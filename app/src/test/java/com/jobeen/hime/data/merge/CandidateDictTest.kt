@@ -12,11 +12,11 @@ class CandidateDictTest {
         assertFalse(CandidateDict.emojiCollapsed(false))
     }
     @Test fun parseAndRollback() {
-        val ok = CandidateDict.parse("你好 100\n世界 50", CandidateDict.Source.TXT)!!
+        val ok = CandidateDict.parse("你好 100\n世界 50", CandidateDict.Source.PLAIN)!!
         assertEquals(2, ok.size)
-        assertEquals(1, CandidateDict.parse("你好", CandidateDict.Source.QQ)!![0].weight)
-        assertNull(CandidateDict.parse("你好 100\n坏行 abc", CandidateDict.Source.TXT))
-        assertNull(CandidateDict.parse("你好 100\n词三个字多 10 20", CandidateDict.Source.SOGOU))
+        assertEquals(1, CandidateDict.parse("你好", CandidateDict.Source.COMPACT)!![0].weight)
+        assertNull(CandidateDict.parse("你好 100\n坏行 abc", CandidateDict.Source.PLAIN))
+        assertNull(CandidateDict.parse("你好 100\n词三个字多 10 20", CandidateDict.Source.STRICT))
     }
     @Test fun mergeDedupMax() {
         val merged = CandidateDict.importTransactional(listOf(CandidateDict.Entry("你好", 10)), listOf(CandidateDict.Entry("你好", 99), CandidateDict.Entry("世界", 5)))
