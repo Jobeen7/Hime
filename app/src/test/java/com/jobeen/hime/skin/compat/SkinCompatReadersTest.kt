@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream
 
 class SkinCompatReadersTest {
 
-    @Test fun trimeYamlParses() {
+    @Test fun themeYamlParses() {
         val yaml = "name: TestTheme\nbackground: bg.png\naccent: \"#FF0000\"\nkeys:\n- q: q\n- w: w\n"
         val layout = ThemeYamlReader.parse(yaml, "t1")
         assertNotNull(layout)
@@ -27,14 +27,14 @@ class SkinCompatReadersTest {
         assertEquals("t1", model.layoutId)
     }
 
-    @Test fun trimeYamlBlankReturnsNull() {
+    @Test fun themeYamlBlankReturnsNull() {
         assertNull(ThemeYamlReader.parse("  ", "t2"))
         assertNull(ThemeYamlReader.parse("name: x\n", "t2"))
     }
 
     @Test fun bdsListsZipEntries() {
         val bytes = makeBds()
-        val listing = BaiduBdsReader.parse(bytes, "bds1")
+        val listing = BdsSkinReader.parse(bytes, "bds1")
         assertNotNull(listing)
         assertTrue(listing!!.entries.any { it.endsWith("keys.txt") })
         assertTrue(listing.entries.any { it.endsWith(".png", true) })
@@ -42,8 +42,8 @@ class SkinCompatReadersTest {
     }
 
     @Test fun bdsEmptyReturnsNull() {
-        assertNull(BaiduBdsReader.parse(byteArrayOf(), "bds2"))
-        assertNull(BaiduBdsReader.parse(byteArrayOf(1, 2, 3), "bds2"))
+        assertNull(BdsSkinReader.parse(byteArrayOf(), "bds2"))
+        assertNull(BdsSkinReader.parse(byteArrayOf(1, 2, 3), "bds2"))
     }
 
     @Test fun customJsonParses() {

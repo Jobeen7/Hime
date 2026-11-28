@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * F10 来源仓-B JSON 直读：解析来源仓-B布局/外观文件（rows[].keys[]，label/text/width），
+ * F10 自定义 JSON 直读：解析布局/外观文件（rows[].keys[]，label/text/width），
  * 直接在 Hime 运行时映射为 LayoutModel 规格，选即用，不经外部转换包。
  */
 object CustomLayoutReader {
