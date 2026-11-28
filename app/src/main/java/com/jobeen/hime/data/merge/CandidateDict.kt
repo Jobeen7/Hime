@@ -3,7 +3,8 @@ package com.jobeen.hime.data.merge
 
 /** F01 候选字卡与词库导入（纯函数）：字卡组装、表情折叠开关、TXT/外部词库格式解析与事务化导入（坏行整批回滚）。真实 Rime 用户词典写盘由调用方承载。 */
 object CandidateDict {
-    enum class Source { TXT, SOGOU, QQ }
+    /** 词库格式：PLAIN=两列 词+权重；STRICT=同 PLAIN 严格校验；COMPACT=允许无权重词单列（默认 1）。 */
+    enum class Source { PLAIN, STRICT, COMPACT }
     data class Detail(val text: String, val readings: List<String>, val radical: String = "", val strokes: Int = 0, val unicodeHex: String, val wubiCode: String = "")
     data class Entry(val word: String, val weight: Int)
 
@@ -26,7 +27,7 @@ object CandidateDict {
             val word = parts[0].trim()
             if (word.isBlank() || word.length > 20) return null
             val weight = when {
-                parts.size == 1 && source == Source.QQ -> 1
+                parts.size == 1 && source == Source.COMPACT -> 1
                 parts.size == 2 -> parts[1].toIntOrNull() ?: return null
                 else -> return null
             }
