@@ -3,6 +3,7 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.skin.diag.DiagLog
 
 /**
@@ -176,6 +177,14 @@ object MergeWiring {
     fun neighborRecord(context: Context, wrong: Char, intended: Char) {
         if (isNeighborCorrectEnabled(context)) NeighborCorrection.recordMistake(wrong, intended)
     }
+
+    /**
+     * F15 计算器候选（A3 接线入口，纯函数无门控）：返回格式化结果或 null。
+     * 生产 CandidateGrid 注入尚未做，当前为 OFFLINE-equivalent 登记，
+     * 不得宣称已上候选栏；真机候选验证未验。
+     */
+    fun calculatorCandidate(text: String): String? =
+        CalculatorExpression.candidateForCandidateBar(text)
 
     fun schemePreset(id: String): SchemePresets.Preset? = SchemePresets.byId(id)
 

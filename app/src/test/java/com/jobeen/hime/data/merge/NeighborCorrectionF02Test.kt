@@ -38,4 +38,17 @@ class NeighborCorrectionF02Test {
         assertEquals("X", NeighborCorrection.rhymeTip('a', mapOf('a' to "X")))
         assertEquals("ɑ", NeighborCorrection.rhymeTip('a', emptyMap()))
     }
+    @Test fun multiKey_noAutoCorrect() {
+        // A3：仅单键纠错，多键连错不得整串改写
+        NeighborCorrection.clearAll()
+        assertEquals('a', NeighborCorrection.correct('a'))
+        assertEquals(1, NeighborCorrection.distance('a', 's'))
+        assertEquals(2, NeighborCorrection.distance('a', 'm'))
+        // 未学过：备选仅供手选
+        assertTrue(NeighborCorrection.alternativesFor('a', "wanxiang").contains('s'))
+    }
+    @Test fun splitSyllables_chunkBehaviorLocked() {
+        assertEquals(listOf("nihao"), NeighborCorrection.splitSyllables("nihao"))
+        assertEquals(listOf("xxxxx", "x"), NeighborCorrection.splitSyllables("xxxxxx"))
+    }
 }

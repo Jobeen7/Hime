@@ -16,4 +16,5 @@ class CalculatorExpressionTest {
     @Test fun invalidNull() { assertNull(CalculatorExpression.evaluate("12++")); assertNull(CalculatorExpression.evaluate("abc")); assertNull(CalculatorExpression.evaluate("(12")); assertNull(CalculatorExpression.evaluate("")) }
     @Test fun candidateFormat() { assertEquals("80", CalculatorExpression.resolveCandidate("12+34*2=")); assertEquals("2.5", CalculatorExpression.resolveCandidate("10/4")) }
     @Test fun likely() { assertTrue(CalculatorExpression.isLikelyExpression("12+34*2=")); assertTrue(!CalculatorExpression.isLikelyExpression("hello")) }
+    @Test fun candidateBarAlias() { assertEquals("80", CalculatorExpression.candidateForCandidateBar("12+34*2=")); assertNull(CalculatorExpression.candidateForCandidateBar("abc")) }
 }
