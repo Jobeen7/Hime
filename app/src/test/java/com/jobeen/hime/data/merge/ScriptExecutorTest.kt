@@ -10,4 +10,17 @@ class ScriptExecutorTest {
     @Test fun len() { val o = ScriptExecutor.exec(cmds, listOf("len"), mapOf("len" to "hello")); assertEquals("5", o.value) }
     @Test fun badManifestDenied() { val o = ScriptExecutor.exec(listOf(ScriptExtension.Command("echo", 99)), listOf("echo"), mapOf("echo" to "hi")); assertEquals(ScriptSandbox.Code.BAD_ARG, o.code) }
     @Test fun emptyManifestDenied() { val o = ScriptExecutor.exec(emptyList(), listOf("echo"), emptyMap()); assertEquals(ScriptSandbox.Code.BAD_ARG, o.code) }
+    @Test fun nowRealClock_fixedDate() {
+        val cmdsNow = listOf(ScriptExtension.Command("now", 0))
+        val o = ScriptExecutor.exec(cmdsNow, listOf("now"), emptyMap(), java.util.Date(0))
+        assertEquals(ScriptSandbox.Code.OK, o.code)
+        assertNotEquals("t", o.value)
+        assertTrue(o.value.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
+    }
+    @Test fun nowUsesInjectedTime() {
+        val cmdsNow = listOf(ScriptExtension.Command("now", 0))
+        val a = ScriptExecutor.exec(cmdsNow, listOf("now"), emptyMap(), java.util.Date(0))
+        val b = ScriptExecutor.exec(cmdsNow, listOf("now"), emptyMap(), java.util.Date(86400000L))
+        assertNotEquals(a.value, b.value)
+    }
 }
