@@ -12,6 +12,7 @@ import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.EngineDeployState
 import com.jobeen.hime.data.manager.discoverSchemes
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.rime.data.DataManager
@@ -423,7 +424,18 @@ object KeyboardStateManager {
                 refreshPolicy.markPending()
                 return
             }
-            updateCurrentSchema(schemas.firstOrNull())
+            // 输入启动方案落点（与 selectSchema 同一引擎落点）：仅当用户已显式
+            // 设置方案偏好且 resolve 结果在已装 schemas 内才应用；未设置或
+            // 未安装均回退既有首项，不盲目切换。真机 schemasList 仍需核对，
+            // 此处以磁盘已装列表（schemas）为校验池，不声称设备匹配已验。
+            val startupId = runCatching {
+                MergeWiring.schemeStartupTarget(
+                    appContext,
+                    schemas.map { it.id },
+                    schemas.firstOrNull()?.id,
+                )
+            }.getOrNull() ?: schemas.firstOrNull()?.id
+            updateCurrentSchema(schemas.find { it.id == startupId } ?: schemas.firstOrNull())
             currentSchema?.id?.let { EngineFactory.current()?.selectSchema(it) }
             // 部署结束复位与切框路径一致（WO30 §4）：只在部署结束
             // 的刷新里补类型复位——resetToFirstSchema 与 startInput

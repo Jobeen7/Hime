@@ -90,6 +90,27 @@ object MergeWiring {
     fun currentScheme(context: Context): String =
         prefs(context).getString(MergePrefs.KEY_SCHEME, "wanxiang") ?: "wanxiang"
 
+    /**
+     * 显式设置的方案偏好：未写入过返回 null（区分“未设置”与“已设置”），
+     * 已写入返回原值。输入启动只在非 null 时才考虑应用，避免默认值
+     * 干扰用户当前方案。
+     */
+    fun schemePrefOrNull(context: Context): String? {
+        val p = prefs(context)
+        if (!p.contains(MergePrefs.KEY_SCHEME)) return null
+        return p.getString(MergePrefs.KEY_SCHEME, null)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * 输入启动目标方案：显式偏好经 [SchemeIdMap.startupTarget] 校验已装
+     * 列表后决定；未设置或未命中已装均回退 [fallbackId]，不盲目切换。
+     */
+    fun schemeStartupTarget(
+        context: Context,
+        available: List<String>,
+        fallbackId: String?,
+    ): String? = SchemeIdMap.startupTarget(schemePrefOrNull(context), available, fallbackId)
+
     /** 设置页写入方案偏好（纯设置写，不读引擎、不改键盘服务）。 */
     fun setScheme(context: Context, id: String) {
         val k = id.trim()
