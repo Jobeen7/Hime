@@ -15,9 +15,11 @@ import com.jobeen.hime.base.speech.cloud.PluginContract
  * - 等待预算 [waitMs]：一个环节从发起等到完成的最长等待（含网络/IO），
  *   只用于异步等待上限，不能当作执行超时同步阻塞输入线程。
  *
- * 域名/hosts 取舍（安全侧更严）：两套宿主统一为精确匹配、无通配、归一化小写、
- * 非空且上限 32、去重；标签格式以语音侧的严格规则为准（每标签不得以横线
- * 开头/结尾）。语音能力门与采样率门只对语音扩展生效，工具栏扩展不强制语音门。
+ * 域名/hosts 取舍：两套宿主统一为精确匹配、无通配、归一化小写、
+ * 非空且上限 32、去重；公网域名须形如带点 TLD（语音侧严格规则原样），
+ * 另设内网白名单分支：localhost、IP 字面量（IPv4/IPv6）与无 TLD 单标签
+ * 内网主机放行（M3）。语音能力门与采样率门只对语音扩展生效，
+ * 工具栏扩展不强制语音门。
  */
 object JsStagePolicy {
 
@@ -56,6 +58,9 @@ object JsStagePolicy {
     private val HOST_REGEX =
         Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\\.[a-z]{2,}$")
 
+    private val SINGLE_LABEL_REGEX =
+        Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+
     private val BUDGETS: Map<Stage, StageBudget> = mapOf(
         Stage.INIT to StageBudget(Stage.INIT, BACKGROUND_EXEC_MS, INIT_WAIT_MS),
         Stage.START to StageBudget(Stage.START, BACKGROUND_EXEC_MS, START_WAIT_MS),
@@ -78,11 +83,28 @@ object JsStagePolicy {
 
     fun normalizeHost(host: String): String = host.trim().lowercase()
 
-    fun isExactHost(host: String): Boolean = HOST_REGEX.matches(normalizeHost(host))
+    /** 内网白名单分支：localhost、IP 字面量、无 TLD 单标签内网主机。 */
+    fun isIntranetHost(host: String): Boolean {
+        val h = normalizeHost(host)
+        if (h.isEmpty()) return false
+        if (h == "localhost") return true
+        // IPv4 字面量：四段 0-255
+        val parts = h.split('.')
+        if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.all { c -> c.isDigit() } && it.length <= 3 }) return true
+        // IPv6 字面量：只含冒号与十六进制字符，至少一个冒号
+        if (h.contains(':') && h.matches(Regex("^[0-9a-f:]+$"))) return true
+        // 无 TLD 单标签内网主机（如局域网设备主机名）
+        if (SINGLE_LABEL_REGEX.matches(h)) return true
+        return false
+    }
+
+    fun isExactHost(host: String): Boolean =
+        isIntranetHost(host) || HOST_REGEX.matches(normalizeHost(host))
 
     /**
      * 统一 hosts 校验；返回 null 表示通过，否则返回原因码。
-     * 空、超限、重复、通配、格式错误一律拒绝（更严侧）。
+     * 空、超限、重复、通配、格式错误一律拒绝；localhost/IP/单标签
+     * 内网走白名单分支（见 [isIntranetHost]）。
      */
     fun validateHosts(hosts: List<String>): String? {
         if (hosts.isEmpty()) return "NO_HOSTS"
@@ -90,7 +112,7 @@ object JsStagePolicy {
         val normalized = hosts.map { normalizeHost(it) }
         if (normalized.any { it.startsWith("*") }) return "HOSTS_WILDCARD_DENIED"
         if (normalized.toSet().size != normalized.size) return "HOSTS_DUPLICATE"
-        if (normalized.any { it.isEmpty() || !HOST_REGEX.matches(it) }) return "HOSTS_FORMAT"
+        if (normalized.any { it.isEmpty() || !isExactHost(it) }) return "HOSTS_FORMAT"
         return null
     }
 

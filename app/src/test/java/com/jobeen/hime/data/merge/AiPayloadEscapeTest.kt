@@ -20,7 +20,10 @@ class AiPayloadEscapeTest {
     }
     @Test fun emptyStaysEmpty() {
         assertEquals("", AiRealClient.jsonEscape(""))
-        assertEquals("{\"prompt\":\"\",\"maxTokens\":64}", AiRealClient.buildBody("", 64))
+        assertEquals(
+            "{\"messages\":[{\"role\":\"user\",\"content\":\"\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true},\"max_tokens\":64}",
+            AiRealClient.buildBody("", 64),
+        )
     }
     @Test fun controlCharUsesUnicodeEscape() {
         assertEquals("\\u0001", AiRealClient.jsonEscape("\u0001"))
@@ -34,11 +37,9 @@ class AiPayloadEscapeTest {
     }
     @Test fun buildBodyContainsEscapes() {
         val body = AiRealClient.buildBody("a\"b\nc\\d", 128)
-        assertTrue(body.startsWith("{\"prompt\":\""))
-        assertTrue(body.endsWith("\",\"maxTokens\":128}"))
-        assertTrue(body.contains("\\\""))
-        assertTrue(body.contains("\\n"))
-        assertTrue(body.contains("\\\\"))
+        assertTrue(body.contains("\"messages\":[{\"role\":\"user\",\"content\":\"a\\\"b\\nc\\\\d\"}]"))
+        assertTrue(body.contains("\"stream\":true"))
+        assertTrue(body.contains("\"max_tokens\":128"))
     }
     @Test fun buildBodyDoesNotThrowOnLongPrompt() {
         val long = "x".repeat(4100)
