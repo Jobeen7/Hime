@@ -22,6 +22,12 @@ object MergeWiring {
 
     const val PREFS_NAME = "merge_prefs"
 
+    /** 词库导入输入上限（字符）；正常 5000 条词库的量级以上已足。 */
+    private const val MAX_DICT_INPUT_CHARS = 500_000
+    /** 既有磁盘词库文件上限（字节）；写盘产物恒为 5000 条以内有序文本。 */
+    private const val MAX_EXISTING_DICT_BYTES = 2L * 1024 * 1024
+    private val USER_DICT_NAME_REGEX = Regex("[^a-zA-Z0-9_-]")
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -261,26 +267,41 @@ object MergeWiring {
      * 真实可达，真机验证未验。
      */
     fun importUserDictToDisk(context: Context, text: String, name: String = "wanxiang"): String {
-        val safeName = name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "wanxiang" }
+        // 输入有界：词库解析的单次输入超过上限直接拒绝，避免设置页主线程
+        // 读入超大文本后整表解析/排序造成 ANR 与内存峰值。5000 条入口
+        // 的存储上限决定了上限的量级，500_000 字符已留足正常词库余量。
+        if (text.length > MAX_DICT_INPUT_CHARS) {
+            return "导入失败：输入过大（>${MAX_DICT_INPUT_CHARS} 字符），请分批导入（磁盘词库未改动）"
+        }
+        val safeName = name.replace(USER_DICT_NAME_REGEX, "_").ifBlank { "wanxiang" }
         val dir = File(context.filesDir, "hime-userdict")
         val target = File(dir, "$safeName.txt")
+        val tmp = File(dir, "$safeName.txt.tmp")
         val parsed = CandidateDict.parseWithSkipped(text, CandidateDict.Source.PLAIN)
         return try {
             dir.mkdirs()
             val existing = if (target.exists()) {
+                // 既有文件同样设防：异常大文件直接拒绝，避免 readText 整体
+                // 载入后才发现过大。本函数写盘的产物恒为有序 5000 条以内，
+                // 2MB 已是数量级上的安全余量。
+                if (target.length() > MAX_EXISTING_DICT_BYTES) {
+                    return "导入失败：磁盘词库过大（>${MAX_EXISTING_DICT_BYTES} 字节），请先清理（磁盘词库未改动）"
+                }
                 CandidateDict.parseWithSkipped(target.readText(Charsets.UTF_8), CandidateDict.Source.PLAIN).entries
             } else {
                 emptyList()
             }
             val merged = CandidateDict.importTransactional(existing, parsed.entries)
-            val tmp = File(dir, "$safeName.txt.tmp")
             tmp.writeText(CandidateDict.serialize(merged), Charsets.UTF_8)
             if (!tmp.renameTo(target)) {
-                target.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+                // renameTo 跨文件系统等极端路径失败时走流式拷贝落盘，
+                // 不把完整词库再经 readText 字符串读回内存。
+                tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
             "已导入 ${parsed.entries.size} 条（跳过 ${parsed.skipped} 行），磁盘词库共 ${merged.size} 条，已写盘 ${target.absolutePath}"
         } catch (e: Exception) {
+            try { if (tmp.exists()) tmp.delete() } catch (_: Exception) { }
             "导入失败：${e.message}（磁盘词库未改动）"
         }
     }
