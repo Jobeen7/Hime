@@ -80,7 +80,7 @@ object NeighborCorrection {
     }
 
     private val VOWELS = setOf('a', 'o', 'e', 'i', 'u', 'v')
-    /** 将编码切为音节：以元音为核，超长单音节截断上限 5。 */
+    /** 将编码切为音节：当前仅为 5 字符截断的简化切分，非真实音节切分（声母/韵母表未实现），不得视为真双拼切分。 */
     fun splitSyllables(code: String): List<String> {
         val s = code.lowercase()
         if (s.trim().length == 0) return emptyList()

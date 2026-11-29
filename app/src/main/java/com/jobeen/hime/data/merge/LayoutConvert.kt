@@ -20,17 +20,18 @@ object LayoutConvert {
 
     fun toYaml(keys: List<LayoutImport.KeyDef>): String =
         keys.take(LayoutImport.MAX_KEYS)
-            .joinToString("\n") { "${it.label}: ${it.value}".take(128) }
+            .joinToString("\n") { "${it.label}: ${it.value}" }
 
     fun toIni(keys: List<LayoutImport.KeyDef>): String =
         keys.take(LayoutImport.MAX_KEYS)
-            .joinToString("\n") { "${it.label}=${it.value}".take(128) }
+            .joinToString("\n") { "${it.label}=${it.value}" }
 
-    /** 按 Dvorak 映射替换单字符值，其余原样保留。 */
+    /** 按 Dvorak 映射替换单字符值，其余原样保留（不静默小写、不静默截断）。 */
     fun toDvorak(keys: List<LayoutImport.KeyDef>): List<LayoutImport.KeyDef> =
         keys.take(LayoutImport.MAX_KEYS).map { k ->
-            val v = k.value.lowercase()
-            val mapped = if (v.length == 1) dvorak[v[0]]?.toString() ?: v else v
+            val v = k.value
+            val lower = v.lowercase()
+            val mapped = if (lower.length == 1) dvorak[lower[0]]?.toString() ?: v else v
             LayoutImport.KeyDef(k.label, mapped)
         }
 }

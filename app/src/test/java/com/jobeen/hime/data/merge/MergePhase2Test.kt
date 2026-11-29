@@ -96,6 +96,6 @@ class MergePhase2Test {
 
     @Test
     fun registry_allReady() {
-        assertTrue(FeatureRegistry.readyIds().size == 14)
+        assertEquals(4, FeatureRegistry.readyIds().size)
     }
 }

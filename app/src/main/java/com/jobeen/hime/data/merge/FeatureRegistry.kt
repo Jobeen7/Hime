@@ -11,24 +11,24 @@ object FeatureRegistry {
 
     enum class Category { LAYOUT, SCHEME, INPUT_STYLE, FLOATING, CLIPBOARD, BACKUP, AI_PLUGIN, ENGINE }
 
-    enum class Status { READY, GATED, PLANNED }
+    enum class Status { READY, GATED, PLANNED, PREVIEW, OFFLINE }
 
     data class Entry(val id: String, val category: Category, val status: Status)
 
     val entries: List<Entry> = listOf(
-        Entry("layout_yaml_import", Category.LAYOUT, Status.READY),
-        Entry("layout_ini_import", Category.LAYOUT, Status.READY),
-        Entry("layout_converter", Category.LAYOUT, Status.READY),
+        Entry("layout_yaml_import", Category.LAYOUT, Status.OFFLINE),
+        Entry("layout_ini_import", Category.LAYOUT, Status.OFFLINE),
+        Entry("layout_converter", Category.LAYOUT, Status.OFFLINE),
         Entry("scheme_presets", Category.SCHEME, Status.READY),
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
-        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.READY),
+        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.PREVIEW),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
-        Entry("floating_keyboard", Category.FLOATING, Status.READY),
-        Entry("clipboard_sync", Category.CLIPBOARD, Status.READY),
-        Entry("ai_assistant", Category.AI_PLUGIN, Status.READY),
-        Entry("multilang_engine", Category.ENGINE, Status.READY),
-        Entry("external_rime_ipc", Category.ENGINE, Status.READY),
-        Entry("script_extension", Category.AI_PLUGIN, Status.READY),
+        Entry("floating_keyboard", Category.FLOATING, Status.PREVIEW),
+        Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
+        Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
+        Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
+        Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
+        Entry("script_extension", Category.AI_PLUGIN, Status.OFFLINE),
         Entry("backup_unified", Category.BACKUP, Status.READY)
     )
 

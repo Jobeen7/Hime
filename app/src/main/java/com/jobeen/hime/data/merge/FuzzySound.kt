@@ -3,12 +3,13 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 模糊音归一化（纯函数）：把常见模糊音拼写统一为标准拼写，
- * 便于词库命中与学习；未命中规则的音节原样返回。
+ * 模糊音（纯函数，候选层）：模糊音只给候选，不改写原文。
+ * 原串必须保留原样，防止 zhuang 被改写为 zuang 的热路径错字。
+ * 止血说明：此前 normalize 对 zh/sh/ch/s/l/r 起首拼音做前缀替换，
+ * 导致拼写正常的输入被改写；现已改为恒等返回，候选走 candidatesFor。
  */
 object FuzzySound {
 
-    // 规范化目标固定（单向，避免循环）：s/z 归 z，f/h 归 h，p/b 归 b，t/d 归 d，k/g 归 g
     private val rules = mapOf(
         "zh" to "z",
         "ch" to "c",
@@ -22,18 +23,24 @@ object FuzzySound {
         "t" to "d"
     )
 
-    fun normalize(pinyin: String): String {
-        val p = pinyin.lowercase().trim()
-        if (p.isEmpty()) return p
-        // 前缀替换（最长匹配优先）
-        val sorted = rules.entries.sortedByDescending { it.key.length }
-        for ((k, v) in sorted) {
-            if (p.startsWith(k) && p.length > k.length) {
-                return v + p.substring(k.length)
-            }
-        }
-        return p
-    }
+    /** 恒等：正确拼写不改写（止血）。仅做小写 trim，不做前缀替换。 */
+    fun normalize(pinyin: String): String = pinyin.lowercase().trim()
 
-    fun isFuzzy(pinyin: String): Boolean = normalize(pinyin) != pinyin.lowercase()
+    fun isFuzzy(pinyin: String): Boolean = candidatesFor(pinyin).isNotEmpty()
+
+    /** 候选模糊：按整音节/整串遍历纠错，不只前缀最长；返回候选列表不改原串。 */
+    fun candidatesFor(pinyin: String): List<String> {
+        val p = pinyin.lowercase().trim()
+        if (p.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        for ((k, v) in rules) {
+            if (p.startsWith(k) && p.length > k.length) {
+                out.add(v + p.substring(k.length))
+            }
+            // 音节内含模糊也给候选（整串遍历）
+            val idx = p.indexOf(k)
+            if (idx > 0) out.add(p.substring(0, idx) + v + p.substring(idx + k.length))
+        }
+        return out.distinct().filter { it != p }
+    }
 }

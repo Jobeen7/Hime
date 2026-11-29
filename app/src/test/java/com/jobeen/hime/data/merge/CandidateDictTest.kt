@@ -15,8 +15,11 @@ class CandidateDictTest {
         val ok = CandidateDict.parse("你好 100\n世界 50", CandidateDict.Source.PLAIN)!!
         assertEquals(2, ok.size)
         assertEquals(1, CandidateDict.parse("你好", CandidateDict.Source.COMPACT)!![0].weight)
-        assertNull(CandidateDict.parse("你好 100\n坏行 abc", CandidateDict.Source.PLAIN))
-        assertNull(CandidateDict.parse("你好 100\n词三个字多 10 20", CandidateDict.Source.STRICT))
+        // 止血：坏行跳过计数，不再整批 null
+        val withBad = CandidateDict.parseWithSkipped("你好 100\n坏行 abc", CandidateDict.Source.PLAIN)
+        assertEquals(1, withBad.entries.size)
+        assertEquals(1, withBad.skipped)
+        assertEquals(1, CandidateDict.parse("你好 100\n词三个字多 10 20", CandidateDict.Source.STRICT)?.size)
     }
     @Test fun mergeDedupMax() {
         val merged = CandidateDict.importTransactional(listOf(CandidateDict.Entry("你好", 10)), listOf(CandidateDict.Entry("你好", 99), CandidateDict.Entry("世界", 5)))
