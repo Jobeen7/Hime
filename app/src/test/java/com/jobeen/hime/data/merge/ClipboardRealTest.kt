@@ -20,5 +20,10 @@ class ClipboardRealTest {
             assertEquals(items, ClipboardReal.load(dir))
         } finally { dir.deleteRecursively() }
     }
+    @Test fun deprecatedSoleWriterIsRoom() {
+        val ann = ClipboardReal::class.java.getAnnotation(Deprecated::class.java)
+            ?: ClipboardReal::class.java.getAnnotation(kotlin.Deprecated::class.java)
+        assertNotNull("ClipboardReal must be @Deprecated so new production callers are blocked; sole writer is Room ClipboardManager", ann)
+    }
     @Test fun rejectsBlank() { assertTrue(ClipboardReal.mergeByTime(listOf(ClipboardReal.Timed(" ", "x", 1L)), emptyList()).isEmpty()) }
 }
