@@ -4,6 +4,8 @@ package com.jobeen.hime.data.merge
 object ScriptExecutor {
     private val allowed = setOf("log", "echo", "now", "len", "upper")
     fun exec(commands: List<ScriptExtension.Command>, script: List<String>, args: Map<String, String>): ScriptSandbox.Outcome {
+        // 清单校验先行：非法清单直接拒执行，不进入命令分发
+        if (ScriptExtension.validateCommands(commands) != null) return ScriptSandbox.Outcome(ScriptSandbox.Code.BAD_ARG)
         if (script.size > ScriptSandbox.MAX_STEPS) return ScriptSandbox.Outcome(ScriptSandbox.Code.TOO_MANY)
         val outputs = mutableListOf<String>()
         var steps = 0

@@ -22,6 +22,15 @@ object ScriptExtension {
         if (name.length > 64) return "name too long"
         if (version.isBlank()) return "version empty"
         if (version.length > 32) return "version too long"
+        return validateCommands(commands)
+    }
+
+    /**
+     * 命令清单部分校验：与 [validate] 同口径，供执行宿主
+     * （ScriptSandbox/ScriptExecutor）在运行前调用，
+     * 清单非法直接拒绝执行，不进入命令分发。
+     */
+    fun validateCommands(commands: List<Command>): String? {
         if (commands.isEmpty()) return "commands empty"
         if (commands.size > MAX_COMMANDS) return "too many commands"
         for (c in commands) {

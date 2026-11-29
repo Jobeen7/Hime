@@ -6,6 +6,8 @@ object ScriptSandbox {
     enum class Code { OK, DENIED, TOO_MANY, BAD_ARG }
     data class Outcome(val code: Code, val value: String = "", val stepsUsed: Int = 0)
     fun run(commands: List<ScriptExtension.Command>, script: List<String>): Outcome {
+        // 清单校验先行：非法清单直接拒执行，不进入命令分发
+        if (ScriptExtension.validateCommands(commands) != null) return Outcome(Code.BAD_ARG)
         if (script.size > MAX_STEPS) return Outcome(Code.TOO_MANY)
         var steps = 0
         for (name in script) {
