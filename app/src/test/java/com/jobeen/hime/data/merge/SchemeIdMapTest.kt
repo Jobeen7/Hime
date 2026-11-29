@@ -36,6 +36,46 @@ class SchemeIdMapTest {
     }
 
     @Test
+    fun startupTarget_explicitHit_applies() {
+        val installed = listOf("wanxiang_lite", "wanxiang_t9")
+        // 预设 wanxiang -> wanxiang_lite 已装，应用
+        assertEquals("wanxiang_lite", SchemeIdMap.startupTarget("wanxiang", installed, "wanxiang_t9"))
+        // 直接 schema_id 已装，应用
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("wanxiang_t9", installed, "wanxiang_lite"))
+    }
+
+    @Test
+    fun startupTarget_notInstalled_fallsBackWithoutBlindSwitch() {
+        val installed = listOf("wanxiang_t9", "wanxiang_mixedcode")
+        // wanxiang 映射的 wanxiang_lite 不在已装 -> 回退既有首项，不切默认
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("wanxiang", installed, "wanxiang_t9"))
+        // 未知偏好 -> 回退既有首项
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("wusong", installed, "wanxiang_t9"))
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("nonexistent", installed, "wanxiang_t9"))
+    }
+
+    @Test
+    fun startupTarget_unset_doesNotInterfere() {
+        val installed = listOf("wanxiang_lite", "wanxiang_t9")
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget(null, installed, "wanxiang_t9"))
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("", installed, "wanxiang_t9"))
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("   ", installed, "wanxiang_t9"))
+        // 无 fallback 时未设置返回 null，调用方保持无方案
+        assertEquals(null, SchemeIdMap.startupTarget(null, installed, null))
+    }
+
+    @Test
+    fun startupTarget_emptyFallbackChain() {
+        // 落空回退链：resolve 仍给安全默认，startupTarget 严格不命中时回退 fallback
+        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve(null))
+        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve("unknown"))
+        assertEquals(null, SchemeIdMap.mappedId("unknown", listOf("wanxiang_t9")))
+        assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("unknown", listOf("wanxiang_t9"), "wanxiang_t9"))
+        // 空已装列表 + 无 fallback -> null，不造假 ID
+        assertEquals(null, SchemeIdMap.startupTarget("wanxiang", emptyList(), null))
+    }
+
+    @Test
     fun availableSubset_respectsInstalled() {
         val installed = listOf("wanxiang_mixedcode", "wanxiang_t9")
         assertEquals("wanxiang_t9", SchemeIdMap.resolve("wanxiang_t9", installed))
