@@ -96,6 +96,11 @@ class MergePhase2Test {
 
     @Test
     fun registry_allReady() {
+        // A4：READY 仅 4 项真生产可达，不将预览/演示提升为 READY
         assertEquals(4, FeatureRegistry.readyIds().size)
+        assertEquals(
+            setOf("scheme_presets", "neighbor_correct", "clipboard_chunk", "backup_unified"),
+            FeatureRegistry.readyIds().toSet(),
+        )
     }
 }
