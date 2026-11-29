@@ -2,6 +2,7 @@
 package com.jobeen.hime.data.merge
 
 import com.jobeen.hime.base.speech.cloud.PluginContract
+import com.jobeen.hime.base.speech.cloud.SUPPORTED_SAMPLE_RATE
 import com.jobeen.hime.base.speech.cloud.PluginHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +112,7 @@ class JsStagePolicyTest {
             JsStagePolicy.validateVoiceGate(listOf("voice.asr"), 8000),
         )
         assertNull(JsStagePolicy.validateVoiceGate(listOf("voice.asr"), 16000))
-        assertEquals(PluginContract.SUPPORTED_SAMPLE_RATE, JsStagePolicy.SUPPORTED_SAMPLE_RATE)
+        assertEquals(SUPPORTED_SAMPLE_RATE, JsStagePolicy.SUPPORTED_SAMPLE_RATE)
         assertEquals(PluginContract.CAPABILITY_VOICE_ASR, JsStagePolicy.CAPABILITY_VOICE_ASR)
     }
 
