@@ -5,6 +5,12 @@ package com.jobeen.hime.data.merge
 /**
  * 双拼邻近键纠错（纯函数）：统计“按错邻键又纠回目标键”的次数，
  * 达到阈值后把邻键映射到目标键。不入热路径，学习只在设置里触发。
+ *
+ * A3 收尾说明（纠错范围）：仅单键纠错，不做多键/整串推断。
+ * - [correct] 只纠单个已学键；未达阈值或未学过原样返回。
+ * - [distance] 距离门限：0 同键、1 直接邻居、2 非邻居（无纠错）。
+ * - 多键连错（相邻两键都错）无法仅靠单键表确定目标，须由上层
+ *   [alternativesFor] 给备选并由用户手选，不得强行整串改写。
  */
 object NeighborCorrection {
 
@@ -16,6 +22,10 @@ object NeighborCorrection {
         counts[k] = (counts[k] ?: 0) + 1
     }
 
+    /**
+     * 单键纠错：仅当该错键已学达阈值时返回目标键，否则原样返回。
+     * 不处理多键连错；多键场景见 [alternativesFor] 手选。
+     */
     fun correct(wrongKey: Char): Char {
         val w = Character.toLowerCase(wrongKey)
         for ((pair, c) in counts) {
@@ -47,6 +57,10 @@ object NeighborCorrection {
         schemeCounts[k] = (schemeCounts[k] ?: 0) + 1
     }
 
+    /**
+     * 邻近距离：0 同键、1 直接邻居、2 步长非邻居。
+     * 仅距离 1 的邻键才进入单键纠错候选；距离 2 不纠。
+     */
     fun distance(a: Char, b: Char): Int {
         val x = Character.toLowerCase(a); val y = Character.toLowerCase(b)
         if (x == y) return 0
@@ -55,7 +69,10 @@ object NeighborCorrection {
         return 2
     }
 
-    /** librime 候选为空/未命中时的备选（按距离升序，同距离学习次数降序）。占第二槽位。 */
+    /**
+     * librime 候选为空/未命中时的备选（按距离升序，同距离学习次数降序）。占第二槽位。
+     * 多键连错时逐键各取备选，由用户手选；本函数不做整串推断。
+     */
     fun alternativesFor(wrongKey: Char, schemeId: String): List<Char> {
         val w = Character.toLowerCase(wrongKey)
         val cand = (NEIGHBORS[w] ?: "").toList()
@@ -79,23 +96,20 @@ object NeighborCorrection {
         while (it.hasNext()) if (it.next().first == schemeId) it.remove()
     }
 
-    private val VOWELS = setOf('a', 'o', 'e', 'i', 'u', 'v')
-    /** 将编码切为音节：当前仅为 5 字符截断的简化切分，非真实音节切分（声母/韵母表未实现），不得视为真双拼切分。 */
+    /**
+     * 将编码切为音节：当前仅为 5 字符截断的简化切分，非真实音节切分
+     * （声母/韵母表未实现），不得视为真双拼切分。
+     * A3：删除元音死分支（seenVowel 仅赋值无断开作用），保留 5 字符截断行为。
+     */
     fun splitSyllables(code: String): List<String> {
         val s = code.lowercase()
         if (s.trim().length == 0) return emptyList()
         val out = mutableListOf<String>()
         var cur = StringBuilder()
-        var seenVowel = false
         for (ch in s) {
             if (ch !in 'a'..'z') continue
-            if (VOWELS.contains(ch)) seenVowel = true
             cur.append(ch)
-            if (seenVowel && cur.length >= 2 && out.size < 8) {
-                // 宁可保守：vowel 后且下一字为声母时断开（简单规则）
-                // 这里仅在已有元音且可能成音节时记录，超 2 音节由上层展开
-            }
-            if (cur.length >= 5) { out.add(cur.toString()); cur = StringBuilder(); seenVowel = false }
+            if (cur.length >= 5) { out.add(cur.toString()); cur = StringBuilder() }
         }
         if (cur.length > 0) out.add(cur.toString())
         return out
@@ -128,4 +142,3 @@ object NeighborCorrection {
         }
     }
 }
-

@@ -42,6 +42,12 @@ class MergeWiringTest {
     }
 
     @Test
+    fun calculatorCandidate_delegates() {
+        assertEquals("80", MergeWiring.calculatorCandidate("12+34*2="))
+        assertEquals(null, MergeWiring.calculatorCandidate("abc"))
+    }
+
+    @Test
     fun statusLines_coverRegistry() {
         assertEquals(FeatureRegistry.entries.size, MergeWiring.statusLines().size)
     }
