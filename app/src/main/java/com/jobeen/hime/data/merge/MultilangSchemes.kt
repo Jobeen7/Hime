@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
-/** F04 多语种 Rime 方案与释义（纯函数）：按需安装清单、事务化安装（校验失败回滚）、键位提示映射。真实下载/写盘由调用方承载。 */
+/** F04 多语种 Rime 方案与释义（纯函数）：按需安装清单、事务化安装（校验失败回滚）、键位提示映射。真实下载/写盘由调用方承载；方案查表另供输入路由键序预览取布局提示（见 [schemeForEngine]），不做引擎切换。 */
 object MultilangSchemes {
     data class Scheme(val id: String, val display: String, val schemaId: String, val packageFile: String, val hint: String)
     val CATALOG = listOf(
@@ -20,6 +20,19 @@ object MultilangSchemes {
     )
     fun find(id: String): Scheme? = CATALOG.find { it.id == id } ?: CATALOG.find { it.schemaId == id }
     fun layoutHint(schemeId: String): String? = find(schemeId)?.hint
+    /**
+     * 引擎 ID → 方案（输入路由键序预览用）：把 MultilangEngine.route 的
+     * 引擎 ID（kana/hangul/latin/zhuyin）映射到本目录对应方案；默认引擎
+     * pinyin 不需要额外方案、未收录的 jyutping 等返回 null。
+     * 只做布局提示查表，不触发下载/安装/引擎切换。
+     */
+    fun schemeForEngine(engineId: String): Scheme? = when (engineId.trim().lowercase()) {
+        "kana" -> find("ja-jaroomaji")
+        "hangul" -> find("ko-hangul")
+        "latin" -> find("western")
+        "zhuyin" -> find("zhuyin")
+        else -> null
+    }
     data class InstallPlan(val scheme: Scheme, val staging: String)
     fun installPlan(schemeId: String): InstallPlan? {
         val s = find(schemeId) ?: return null

@@ -65,13 +65,28 @@ class KeyActionListener(
                 val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
                 // 多语言路由（门控）：仅作标记查询，当前无第二引擎实例可切换，
                 // 标记命中与否都透传原键序（默认中文路径不变），异常不影响分发。
-                runCatching {
+                // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录，不改分发。
+                val langDecision = runCatching {
                     MergeWiring.inputSequenceDecision(
                         normalized,
                         MergeFeatureGate.isEnabled(
                             MergeFeatureGate.Feature.MULTILANG_ENGINE,
                         ),
                     )
+                }.getOrNull()
+                langDecision?.let { d ->
+                    if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
+                        val hint = d.layoutHint
+                        if (hint != null) {
+                            DiagLog.w(
+                                "keymap", "multilang_hint",
+                                mapOf(
+                                    "engine" to d.engineId,
+                                    "hint" to hint,
+                                ),
+                            )
+                        }
+                    }
                 }
                 engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
             }
@@ -759,7 +774,7 @@ class KeyActionListener(
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
      * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
-     * 多语言提交不再拦截，一律透传（仅键序处作检测预览）。
+     * 多语言提交不再拦截，一律透传（仅键序处作检测预览，命中附方案布局提示仅打点）。
      * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
