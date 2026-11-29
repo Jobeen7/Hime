@@ -3,25 +3,19 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,69 +29,197 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.ClipboardSync
+import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.merge.SchemeIdMap
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.data.merge.UnifiedBackup
-import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.data.merge.LayoutImport
 
 /**
- * 合并功能页：10 个重功能的门控开关（写 "merge_prefs" 并即时同步门控）、
- * 功能登记状态，以及布局导入的实际解析演示。纯设置层，
- * 不碰键盘服务与引擎热路径。
+ * 合并功能页：按现有设置页风格（SettingsPageScaffold + SettingsGroup）组织的
+ * 可找到的设置入口：功能开关（中文标签+说明+Switch）、方案点选、助手演示、
+ * 多语言路由、外部编解码、布局导入、悬浮尺寸与模块自检。纯设置层，
+ * 不碰键盘服务与引擎热路径；重功能经 MergeFeatureGate 门控，未开启有默认值。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MergedScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var gates by remember { mutableStateOf(MergeWiring.gateSnapshot(context)) }
+    var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
     var layoutText by remember { mutableStateOf("") }
     var layoutResult by remember { mutableStateOf("") }
     var checkResult by remember { mutableStateOf("") }
+    var assistantIntent by remember { mutableStateOf(Assistant.Intent.SUMMARIZE) }
+    var assistantContext by remember { mutableStateOf("") }
+    var assistantCommand by remember { mutableStateOf("/summarize") }
+    val assistantPromptText = remember(assistantIntent, assistantContext) {
+        MergeWiring.assistantPrompt(assistantIntent, assistantContext)
+    }
+    val assistantParseText = remember(assistantCommand) {
+        MergeWiring.assistantParseIntent(assistantCommand)
+    }
+    val assistantCleanText = remember(assistantContext) {
+        MergeWiring.assistantCleanReply(assistantContext).take(120)
+    }
+    var multilangInput by remember { mutableStateOf("") }
+    val multilangResult = remember(multilangInput) { MergeWiring.multilangRoute(multilangInput) }
+    var externalInput by remember { mutableStateOf("") }
+    val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
+    val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val emptyResultText = stringResource(R.string.merged_empty_result)
+    val resolvedScheme = remember(schemeId) { SchemeIdMap.resolve(schemeId) }
+    val floatingSize = remember(gates) { MergeWiring.floatingSize(context, 1080, 400) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.merged_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
+    SettingsPageScaffold(
+        title = stringResource(R.string.merged_title),
+        onBack = onBack,
+    ) {
+        // 功能开关
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_features)) {
+            val labels = listOf(
+                MergeFeatureGate.Feature.FLOATING to (stringResource(R.string.merged_floating_title) to stringResource(R.string.merged_floating_sub)),
+                MergeFeatureGate.Feature.CLIPBOARD_SYNC to (stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)),
+                MergeFeatureGate.Feature.AI_ASSISTANT to (stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)),
+                MergeFeatureGate.Feature.MULTILANG_ENGINE to (stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)),
+                MergeFeatureGate.Feature.EXTERNAL_ENGINE to (stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)),
+                MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
+                MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
+                MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
             )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(stringResource(R.string.merged_switches))
-            for (feature in MergeFeatureGate.Feature.entries) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(feature.name)
-                    Switch(
-                        checked = gates[feature] == true,
-                        onCheckedChange = { on ->
-                            MergeWiring.setFeature(context, feature, on)
-                            gates = gates + (feature to on)
-                        },
-                    )
+            for ((feature, pair) in labels) {
+                ScreenComponent.SwitchRow(
+                    title = pair.first,
+                    subtitle = pair.second,
+                    checked = gates[feature] == true,
+                    onCheckedChange = { on ->
+                        MergeWiring.setFeature(context, feature, on)
+                        gates = gates + (feature to on)
+                    },
+                )
+            }
+        }
+
+        // 方案
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_scheme)) {
+            Text(
+                text = stringResource(R.string.merged_scheme_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.merged_scheme_current) + ": " + schemeId,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.merged_scheme_resolved) + ": " + resolvedScheme,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (preset in MergeWiring.schemePresets()) {
+                MergedSchemeRow(
+                    name = preset.name,
+                    info = preset.id + " · " + preset.packageName,
+                    selected = preset.id == schemeId,
+                    selectedLabel = stringResource(R.string.merged_scheme_selected),
+                    onClick = {
+                        MergeWiring.setScheme(context, preset.id)
+                        schemeId = preset.id
+                    },
+                )
+            }
+        }
+
+        // 助手演示
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_assistant)) {
+            val intents = listOf(
+                Assistant.Intent.SUMMARIZE to stringResource(R.string.merged_intent_summarize),
+                Assistant.Intent.TRANSLATE to stringResource(R.string.merged_intent_translate),
+                Assistant.Intent.REWRITE to stringResource(R.string.merged_intent_rewrite),
+                Assistant.Intent.UNKNOWN to stringResource(R.string.merged_intent_unknown),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((intent, label) in intents) {
+                    if (intent == assistantIntent) {
+                        Button(onClick = { assistantIntent = intent }) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { assistantIntent = intent }) { Text(label) }
+                    }
                 }
             }
-            Text(stringResource(R.string.merged_status))
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = assistantContext,
+                onValueChange = { assistantContext = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_assistant_context)) },
+                placeholder = { Text(stringResource(R.string.merged_assistant_context_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_assistant_prompt) + ": " + (assistantPromptText.ifBlank { "" }),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedTextField(
+                value = assistantCommand,
+                onValueChange = { assistantCommand = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_assistant_command)) },
+                placeholder = { Text(stringResource(R.string.merged_assistant_command_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_assistant_parse) + ": " + assistantParseText,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.merged_assistant_clean) + ": " + (assistantCleanText.ifBlank { "" }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // 多语言路由
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
+            OutlinedTextField(
+                value = multilangInput,
+                onValueChange = { multilangInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_multilang_input)) },
+                placeholder = { Text(stringResource(R.string.merged_multilang_input_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_multilang_result) + ": " + multilangResult,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        // 外部引擎
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_external)) {
+            OutlinedTextField(
+                value = externalInput,
+                onValueChange = { externalInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_external_input)) },
+                placeholder = { Text(stringResource(R.string.merged_external_input_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_external_encoded) + ": " + externalBytes.size.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.merged_external_decoded) + ": " + externalDecoded,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+
+        // 状态
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status)) {
             for (line in MergeWiring.statusLines()) {
-                Text(line)
+                Text(line, style = MaterialTheme.typography.bodyMedium)
             }
-            Text(stringResource(R.string.merged_layout))
+        }
+
+        // 布局导入
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_layout)) {
             OutlinedTextField(
                 value = layoutText,
                 onValueChange = { layoutText = it },
@@ -127,18 +249,59 @@ fun MergedScreen(onBack: () -> Unit) {
                 ) { Text(stringResource(R.string.merged_parse_ini)) }
             }
             if (layoutResult.isNotEmpty()) {
-                Text(layoutResult)
+                Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
             }
-            Text(stringResource(R.string.merged_floating))
-            val size = MergeWiring.floatingSize(context, 1080, 400)
-            Text("${size.first} x ${size.second}")
-            Text(stringResource(R.string.merged_selfcheck))
+        }
+
+        // 悬浮尺寸
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_floating)) {
+            Text(
+                "${floatingSize.first} x ${floatingSize.second}",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+
+        // 自检
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_selfcheck)) {
             Button(
                 onClick = { checkResult = runSelfCheck(context) },
             ) { Text(stringResource(R.string.merged_selfcheck_run)) }
             if (checkResult.isNotEmpty()) {
-                Text(checkResult)
+                Text(checkResult, style = MaterialTheme.typography.bodyMedium)
             }
+        }
+    }
+}
+
+@Composable
+private fun MergedSchemeRow(
+    name: String,
+    info: String,
+    selected: Boolean,
+    selectedLabel: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = info,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (selected) {
+            Text(
+                text = selectedLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

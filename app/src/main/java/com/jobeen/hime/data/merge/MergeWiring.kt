@@ -90,6 +90,13 @@ object MergeWiring {
     fun currentScheme(context: Context): String =
         prefs(context).getString(MergePrefs.KEY_SCHEME, "wanxiang") ?: "wanxiang"
 
+    /** 设置页写入方案偏好（纯设置写，不读引擎、不改键盘服务）。 */
+    fun setScheme(context: Context, id: String) {
+        val k = id.trim()
+        if (k.isEmpty()) return
+        prefs(context).edit().putString(MergePrefs.KEY_SCHEME, k).apply()
+    }
+
     fun floatingScale(context: Context): Float =
         prefs(context).getFloat(MergePrefs.KEY_FLOATING_SCALE, FloatingKeyboard.SCALE_MEDIUM)
 
