@@ -249,6 +249,51 @@ object MergeWiring {
 
     fun schemePresets(): List<SchemePresets.Preset> = SchemePresets.all
 
+    /** 外置期望映射（万象外 7 预设 → 期望 schema_id）：仅查询，不落引擎。 */
+    fun presetExternalMapping(): Map<String, String> = SchemePresets.externalMapping()
+
+    // ── F05/F06 键位生成与编辑回喂（纯函数，无门控） ──
+
+    /**
+     * F05 键位分组生成：按激活方案字母表产出 9/14/18/26 键分组。
+     * 纯函数无门控，供设置页布局入口与自检调用；非法键数/空表返回空。
+     * 与三仓真实视觉无关，不冒充 18 键视觉（见 KeyLayoutGen 头注）。
+     */
+    fun keyLayoutGenerate(keyCount: Int, alphabet: String): List<String> =
+        KeyLayoutGen.generate(keyCount, alphabet)
+
+    /** F05 分组完整性校验：每字母恰一次且无多余。 */
+    fun keyLayoutIsValid(groups: List<String>, alphabet: String): Boolean =
+        KeyLayoutGen.isValidPartition(groups, alphabet)
+
+    /**
+     * F05→键位回喂：把分组转为统一键位，并经 F06 重排/校验后返回。
+     * stableId 为 "key_<原下标>"（重排只改顺序不改 ID）；生成为空、
+     * 重排非法（丢键）或校验失败时返回空，不抛异常。
+     */
+    fun keyLayoutKeyDefs(
+        keyCount: Int,
+        alphabet: String,
+        moves: List<Pair<Int, Int>> = emptyList(),
+    ): List<LayoutImport.KeyDef> {
+        val groups = keyLayoutGenerate(keyCount, alphabet)
+        if (groups.isEmpty() || !keyLayoutIsValid(groups, alphabet)) return emptyList()
+        val defs = groups.mapIndexed { i, g -> LayoutImport.KeyDef("key_$i", g) }
+        val ids = defs.map { it.label }
+        val reorderedIds = LayoutEditorModel.reorder(ids, moves) ?: return emptyList()
+        if (!LayoutEditorModel.validateIds(reorderedIds)) return emptyList()
+        val byId = defs.associateBy { it.label }
+        return reorderedIds.mapNotNull { byId[it] }
+    }
+
+    /** F06 重排：只改顺序不改 ID，丢键直接拒绝（返回 null）。 */
+    fun layoutEditorReorder(ids: List<String>, moves: List<Pair<Int, Int>>): List<String>? =
+        LayoutEditorModel.reorder(ids, moves)
+
+    /** F06 键 ID 校验：非空、无重复、无空白项。 */
+    fun layoutEditorValidateIds(ids: List<String>): Boolean =
+        LayoutEditorModel.validateIds(ids)
+
     // ── 重功能（门控，未开启返回默认值且不初始化） ──
 
     /** 悬浮几何（门控默认关）：仅 FloatingKeyboard.clamp/sized，未造真视图；clamp 已被 KeyboardWindowGeometry 复用。 */

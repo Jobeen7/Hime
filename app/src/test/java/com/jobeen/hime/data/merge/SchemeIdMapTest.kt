@@ -47,10 +47,23 @@ class SchemeIdMapTest {
 
     @Test
     fun presetWithoutMapping_doesNotPretend() {
-        // 万象外预设无内置对应：严格映射返回 null，启动不切换
-        val installed = listOf("wanxiang_lite", "rime-ice")
+        // 万象外预设无内置对应：期望外置 id 未装时严格映射返回 null，启动不切换
+        val installed = listOf("wanxiang_lite", "wanxiang_t9")
         assertEquals(null, SchemeIdMap.mappedId("wusong", installed))
         assertEquals("wanxiang_lite", SchemeIdMap.startupTarget("wusong", installed, "wanxiang_lite"))
+    }
+
+    @Test
+    fun externalPreset_installedHits_notInstalledDoesNotPretend() {
+        // 万象外 7 预设：期望外置 id 真实已装时命中，未装不假命中
+        val withIce = listOf("wanxiang_lite", "rime-ice")
+        assertEquals("rime-ice", SchemeIdMap.mappedId("wusong", withIce))
+        assertEquals("rime-ice", SchemeIdMap.startupTarget("wusong", withIce, "wanxiang_lite"))
+        assertEquals("rime-ice", SchemeIdMap.resolve("wusong", withIce))
+        val without = listOf("wanxiang_lite", "wanxiang_t9")
+        assertEquals(null, SchemeIdMap.mappedId("xiaohe", without))
+        // bihu 期望 stroke
+        assertEquals("stroke", SchemeIdMap.mappedId("bihu", listOf("stroke")))
     }
 
     @Test
