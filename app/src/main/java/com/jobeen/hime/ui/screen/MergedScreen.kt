@@ -20,12 +20,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.ClipboardSync
@@ -50,6 +54,7 @@ fun MergedScreen(onBack: () -> Unit) {
     var layoutResult by remember { mutableStateOf("") }
     var dictText by remember { mutableStateOf("") }
     var dictResult by remember { mutableStateOf("") }
+    val dictScope = rememberCoroutineScope()
     var checkResult by remember { mutableStateOf("") }
     var assistantIntent by remember { mutableStateOf(Assistant.Intent.SUMMARIZE) }
     var assistantContext by remember { mutableStateOf("") }
@@ -299,7 +304,15 @@ fun MergedScreen(onBack: () -> Unit) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { dictResult = MergeWiring.importUserDictToDisk(context, dictText) },
+                    onClick = {
+                        // 词库导入含磁盘 IO，须在 IO 线程执行，结果回主线程写状态；
+                        // 在主线程直调可被大词库卡住或触发 ANR。
+                        dictScope.launch {
+                            dictResult = withContext(Dispatchers.IO) {
+                                MergeWiring.importUserDictToDisk(context, dictText)
+                            }
+                        }
+                    },
                 ) { Text(stringResource(R.string.merged_dict_import)) }
             }
             if (dictResult.isNotEmpty()) {
