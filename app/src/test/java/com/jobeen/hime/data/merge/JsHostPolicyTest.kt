@@ -39,8 +39,21 @@ class JsHostPolicyTest {
     @Test
     fun checklist_covers_all_decisions() {
         assertTrue(JsHostPolicy.CHECKLIST.size >= 4)
-        assertTrue(JsHostPolicy.CHECKLIST.any { it.contains("50ms") && it.contains("100ms") })
+        assertTrue(JsHostPolicy.CHECKLIST.any { it.contains("50ms") && it.contains("500ms") })
         assertTrue(JsHostPolicy.CHECKLIST.any { it.contains("Rhino") })
         assertTrue(JsHostPolicy.CHECKLIST.any { it.contains("调用链") })
+        assertTrue(JsHostPolicy.CHECKLIST.any { it.contains("精确匹配") })
+    }
+
+    @Test
+    fun stage_budgets_delegate_to_stage_policy() {
+        assertEquals(
+            JsStagePolicy.executionMs(JsStagePolicy.Stage.AUDIO),
+            JsHostPolicy.stageBudget(JsStagePolicy.Stage.AUDIO).executionMs,
+        )
+        assertEquals(
+            JsStagePolicy.waitMs(JsStagePolicy.Stage.CALL),
+            JsHostPolicy.stageBudget(JsStagePolicy.Stage.CALL).waitMs,
+        )
     }
 }
