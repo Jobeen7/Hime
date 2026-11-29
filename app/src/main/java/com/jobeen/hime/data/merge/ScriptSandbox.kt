@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
+/** 保持 OFFLINE：仅清单校验与白名单纯函数，生产零调用，不进输入真路径，不得假接 */
 /** 脚本沙箱执行器（纯函数）：仅白名单命令、步数与参数上限、 deny-by-default。 */
 object ScriptSandbox {
     const val MAX_STEPS = 64

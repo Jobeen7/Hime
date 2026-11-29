@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
+/** 保持 OFFLINE：仅清单校验与白名单纯函数，生产零调用，不进输入真路径，不得假接 */
 /** 脚本执行器：仅白名单命令 log/echo/now/len/upper，参数来自 args 表，超步数即停。 */
 object ScriptExecutor {
     private val allowed = setOf("log", "echo", "now", "len", "upper")
