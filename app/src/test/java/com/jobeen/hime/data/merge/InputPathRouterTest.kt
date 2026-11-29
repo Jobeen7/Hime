@@ -306,4 +306,50 @@ class InputPathRouterTest {
             InputPathRouter.externalRoundTrip("hello"),
         )
     }
+@Test
+    fun externalIpc_nullTarget_echo() {
+        assertEquals("hello", InputPathRouter.externalIpc("hello", null))
+    }
+
+    @Test
+    fun externalIpc_unreachable_fallbackPayload() {
+        val server = java.net.ServerSocket(0)
+        val port = server.localPort
+        server.close()
+        val target = EngineLink.Target("127.0.0.1", port, null, 300)
+        assertEquals("hello", InputPathRouter.externalIpc("hello", target))
+    }
+
+    @Test
+    fun externalIpc_loopback_handshakeEcho() {
+        val server = java.net.ServerSocket(0)
+        server.soTimeout = 3000
+        val port = server.localPort
+        val t = Thread {
+            server.use { s ->
+                val client = s.accept()
+                client.soTimeout = 3000
+                val hello = EngineLink.readFrame(client.getInputStream())
+                assertNotNull(hello)
+                client.getOutputStream().write(ExternalEngine.encode("OK version=1 capabilities=engine"))
+                client.getOutputStream().flush()
+                val req = EngineLink.readFrame(client.getInputStream())
+                assertNotNull(req)
+                client.getOutputStream().write(ExternalEngine.encode("echo:" + req))
+                client.getOutputStream().flush()
+                client.close()
+            }
+        }
+        t.start()
+        val target = EngineLink.Target("127.0.0.1", port, "tok")
+        assertEquals("echo:hi", InputPathRouter.externalIpc("hi", target))
+        t.join(3000)
+    }
+
+    @Test
+    fun parseExternalEndpoint_delegates() {
+        assertNotNull(InputPathRouter.parseExternalEndpoint("127.0.0.1:19000"))
+        assertNull(InputPathRouter.parseExternalEndpoint(""))
+        assertNull(InputPathRouter.parseExternalEndpoint("127.0.0.1:80"))
+    }
 }
