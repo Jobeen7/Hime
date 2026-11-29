@@ -18,4 +18,19 @@ class MultilangSchemesTest {
         assertEquals(setOf("wubi86", "ja-jaroomaji"), MultilangSchemes.transactionalInstall(base, "ja-jaroomaji", verifyOk = true))
         assertEquals(setOf("wubi86"), MultilangSchemes.uninstall(setOf("wubi86", "ja-jaroomaji"), "ja-jaroomaji"))
     }
+    @Test fun schemeForEngineMapsKnownEngines() {
+        assertEquals("ja-jaroomaji", MultilangSchemes.schemeForEngine("kana")?.id)
+        assertEquals("ko-hangul", MultilangSchemes.schemeForEngine("hangul")?.id)
+        assertEquals("western", MultilangSchemes.schemeForEngine("latin")?.id)
+        assertEquals("zhuyin", MultilangSchemes.schemeForEngine("zhuyin")?.id)
+        // 默认引擎/未收录/空：查无方案即返回 null（调用方仅透传，不回落伪切换）
+        assertNull(MultilangSchemes.schemeForEngine("pinyin"))
+        assertNull(MultilangSchemes.schemeForEngine("jyutping"))
+        assertNull(MultilangSchemes.schemeForEngine(""))
+        assertNull(MultilangSchemes.schemeForEngine("unknown"))
+    }
+    @Test fun schemeForEngineCarriesLayoutHint() {
+        assertEquals("kana", MultilangSchemes.schemeForEngine("kana")?.hint)
+        assertEquals("european", MultilangSchemes.schemeForEngine("hangul")?.hint)
+    }
 }
