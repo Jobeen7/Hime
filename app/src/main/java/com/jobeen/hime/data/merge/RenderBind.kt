@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
-/** 视图渲染接线（纯函数）：把窗口状态映射为视图参数，触摸flags/透明/尺寸，未创建真实View。 */
+/** 视图渲染接线（纯函数）：把窗口状态映射为视图参数，触摸flags/透明/尺寸，未创建真实 View。悬浮仍是几何 demo，未接悬浮窗口。 */
+/** dp 转 px（缩放手势/宽度百分比/旋转 reference 仍未实现，不得冒充已接）。 */
+fun dpToPx(dp: Float, density: Float): Int = (dp * density).toInt()
 object RenderBind {
     data class Params(val x: Int, val y: Int, val w: Int, val h: Int, val alpha: Float, val touchMode: Int)
     const val TOUCH_LOCKED = 1

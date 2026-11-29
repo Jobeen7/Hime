@@ -314,7 +314,7 @@ private fun runSelfCheck(context: Context): String {
         sb.append(runCatching(block).getOrElse { "ERR:${it.javaClass.simpleName}" }).append("\n")
     }
     line("neighbor") { MergeWiring.neighborCorrect(context, 'g') }
-    line("fuzzy") { MergeWiring.fuzzyNormalize(context, "zhuang") }
+    line("fuzzy-candidates") { com.jobeen.hime.data.merge.FuzzySound.candidatesFor("zhuang").joinToString(",") }
     line("chunk") { MergeWiring.chunkClipboard(context, "Hime ".repeat(300)).size }
     line("scheme") { MergeWiring.currentScheme(context) }
     line("presets") { MergeWiring.schemePresets().joinToString(",") { it.name } }

@@ -22,8 +22,9 @@ class MergePureModulesTest {
 
     @Test
     fun fuzzy_zh_to_z() {
-        // zh- 归一为 z-（模糊音第一组）
-        assertEquals("zuang", FuzzySound.normalize("zhuang"))
+        // 止血：zhuang 保持原串，不改写为 zuang；候选才含 zuang
+        assertEquals("zhuang", FuzzySound.normalize("zhuang"))
+        assertTrue(FuzzySound.candidatesFor("zhuang").contains("zuang"))
     }
 
     @Test

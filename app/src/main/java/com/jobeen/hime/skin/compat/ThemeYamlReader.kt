@@ -2,9 +2,8 @@
 package com.jobeen.hime.skin.compat
 
 /**
- * F10 YAML 主题直读：解析 .yaml 主题配色、按键样式、九宫格/全键布局与背景图路径，
- * 映射为 CompatLayout（再经 CompatLayoutMapper.toLayoutModel 进 Hime 主干）。
- * 仅实现常用子集：两空格缩进的 key: value、列表行 "- label"、九宫格 keys 段。
+ * YAML 主题子集解析（未真读三仓 YAML）：仅两空格缩进 key: value / "- label" / 九宫格 keys 子集。
+ * 真 来源仓-A 主题含锚点别名（kaml），未实现；来源仓-D 形状直接报不支持，不得冒充免转换。
  */
 object ThemeYamlReader {
 

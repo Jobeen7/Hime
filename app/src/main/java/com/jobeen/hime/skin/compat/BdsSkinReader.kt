@@ -7,8 +7,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 /**
- * F10 BDS 皮肤包直读：.bds 实为 ZIP 包。运行时直接解包，把切图/底图清单与键位/音效映射为中间规格。
- * 本层只清单+解析（不把位图塞 SkinImageStore；落盘由 Android 侧调用方完成）。
+ * BDS 皮肤包清单（未真解析）：.bds 实为 ZIP 包。本层仅清单，未做 Info.txt 页装配/几何/音效/Renderer。
+ * 真转换器未就绪前对外入口应报未支持，不得声称免转换可直接使用。
+ * 有界防护：条目上限 5000、单条 32MB、总量 128MB；恶意包先拒，不得无界驻留内存。
  */
 object BdsSkinReader {
 
