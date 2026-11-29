@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 import java.net.Socket
-/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活（真实 socket）。生产未调用，仅单测回环。 */
+/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活。生产仅单帧回环；握手形态走 sendWithHandshake。 */
 object EngineSocket {
     interface Connection {
         fun write(bytes: ByteArray)
@@ -27,10 +27,15 @@ object EngineSocket {
     }
     interface Connector { fun connect(host: String, port: Int): Connection? }
     class TcpConnector : Connector {
-        override fun connect(host: String, port: Int): Connection? {
+        override fun connect(host: String, port: Int): Connection? =
+            connect(host, port, ExternalEngine.CONNECT_TIMEOUT_MS.toInt())
+        /** 可配置超时建连：超时钳 100..5000ms，非法回默认 1500ms。 */
+        fun connect(host: String, port: Int, timeoutMs: Int): Connection? {
+            val t = if (timeoutMs in 100..5000) timeoutMs else ExternalEngine.CONNECT_TIMEOUT_MS.toInt()
             return try {
                 val s = Socket()
-                s.connect(java.net.InetSocketAddress(host, port), ExternalEngine.CONNECT_TIMEOUT_MS.toInt())
+                s.connect(java.net.InetSocketAddress(host, port), t)
+                s.soTimeout = t
                 TcpConnection(s)
             } catch (e: Exception) { null }
         }
@@ -49,15 +54,33 @@ object EngineSocket {
             }
             return false
         }
+        private fun readOneFrame(c: Connection): String? {
+            val header = c.readExactly(4) ?: return null
+            val len = ((header[0].toInt() and 0xFF) shl 24) or ((header[1].toInt() and 0xFF) shl 16) or ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
+            if (len < 0 || len > ExternalEngine.MAX_BYTES) return null
+            val body = c.readExactly(len) ?: return null
+            return ExternalEngine.decode(header + body)
+        }
         fun send(text: String): String? {
             val c = conn ?: return null
             return try {
                 c.write(ExternalEngine.encode(text))
-                val header = c.readExactly(4) ?: return null
-                val len = ((header[0].toInt() and 0xFF) shl 24) or ((header[1].toInt() and 0xFF) shl 16) or ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
-                if (len < 0 || len > ExternalEngine.MAX_BYTES) return null
-                val body = c.readExactly(len) ?: return null
-                ExternalEngine.decode(header + body)
+                readOneFrame(c)
+            } catch (e: Exception) { null }
+        }
+        /**
+         * 握手形态：先 HELLO（含鉴权字段）-> 校验 OK 应答 -> payload 帧。
+         * 任一步失败返回 null，调用方应回退原文本；不改变单帧 send() 兼容路径。
+         */
+        fun sendWithHandshake(authToken: String?, text: String): String? {
+            val c = conn ?: return null
+            return try {
+                if (text.isBlank()) return null
+                c.write(ExternalEngine.encode(ExternalSession.buildClientHello(authToken)))
+                val helloResp = readOneFrame(c) ?: return null
+                if (ExternalSession.parseServerHello(helloResp) == null) return null
+                c.write(ExternalEngine.encode(text))
+                readOneFrame(c)
             } catch (e: Exception) { null }
         }
         fun ping(): Boolean = conn?.isAlive() == true

@@ -10,16 +10,18 @@ package com.jobeen.hime.data.merge
  * - 助手：仅当 AI 门控开启、密码字段已由调用方排除、且文本以明确
  *   触发起首（/summarize /translate /rewrite 或中文 总结/翻译/改写）
  *   并带非空上下文时拦截；触发词裸奔（无上下文）不拦。
- * - 外部与编解码回显：仅当外部门控开启、且文本以 "/external " 起首时走
- *   编解码回显分支；其余不拦。本分支不是真实引擎 IPC（无会话、无鉴权、
- *   无 librime 参与，见 [codecEcho]；EngineLink/EngineSocket/ExternalSession 无生产调用，不得对外宣称外部引擎可用（D S1）。
+ * - 外部回显/真 IPC：仅当外部门控开启、且文本以 "/external " 起首时走
+ *   外部分支；其余不拦。默认端点未配置走编解码回显（PREVIEW 诚实化，
+ *   见 [codecEcho]）；已配置端点走真实 Socket 握手 IPC（见 [externalIpc]），
+ *   失败回退原文本。生产 KeyActionListener 接线前不得对外宣称外部引擎全可用（D S1）。
  * - 多语言：提交路径不再从这里标记。没有可切换的第二引擎实例，
  *   提交命中一律透传原输入（D S2）；语言检测仅由键序决策
  *   [decideSequence] 保留一处作预览展示，命中时查 MultilangSchemes
  *   方案表附带布局提示（schemeId/layoutHint），仅供预览/打点，
  *   不改变默认中文路径、不切换引擎、不下包安装。
  *
- * 任何异常由调用方隔离，本对象自身不抛异常、不联网、不读配置。
+ * 决策函数本身不抛异常、不读配置；仅 [externalIpc] 在调用方显式传入已解析端点
+ * 时发起网络请求，必须在非输入法热路径（异步 IO）上调用，异常一律回退原文本。
  */
 object InputPathRouter {
 
@@ -178,6 +180,30 @@ object InputPathRouter {
             ExternalEngine.decode(ExternalEngine.encode(payload))
         } catch (_: Exception) {
             ""
+        }
+    }
+
+    /** 解析可配置外部端点字面量（见 EngineLink.parseTarget）；空/非法返回 null，表示未配置。 */
+    fun parseExternalEndpoint(raw: String?): EngineLink.Target? = EngineLink.parseTarget(raw)
+
+    /**
+     * 外部引擎调用入口（PREVIEW->真 IPC 可选）：
+     * - target 为 null（默认未配置）：走 [codecEcho] 编解码回显，不建连、不冒充真 IPC。
+     * - target 非 null：经 EngineLink 握手形态发真实 Socket 请求（超时/鉴权字段已在
+     *   target 内）；请求失败或空应答一律回退 [payload] 原文本，绝不丢字、绝不写死密钥。
+     * 本函数会联网，调用方必须在异步 IO 上调用，不得在输入法热路径同步调用。
+     */
+    fun externalIpc(
+        payload: String,
+        target: EngineLink.Target?,
+        factory: EngineLink.SocketFactory = EngineLink.RealSocketFactory,
+    ): String {
+        return try {
+            if (target == null) return codecEcho(payload)
+            val reply = EngineLink.request(factory, target, payload)
+            if (reply.isNullOrBlank()) payload else reply
+        } catch (_: Exception) {
+            payload
         }
     }
 
