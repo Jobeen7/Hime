@@ -438,6 +438,8 @@ private fun runSelfCheck(context: Context): String {
             MergeWiring.isClipboardChunkEnabled(context),
         ).toString()
     }
+    val displayW = context.resources.displayMetrics.widthPixels
+    val displayH = context.resources.displayMetrics.heightPixels
     line("floating") { MergeWiring.floatingFrame(context, 10, 10, 200, 100, displayW, displayH).toString() }
     return sb.toString().trimEnd()
 }
