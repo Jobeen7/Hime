@@ -226,6 +226,11 @@ fun MergedScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.merged_layout_hint)) },
             )
+            Text(
+                text = stringResource(R.string.merged_layout_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
