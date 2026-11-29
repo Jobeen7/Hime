@@ -18,10 +18,12 @@ object FloatingReal {
         val f = FloatingKeyboard.clamp(x, y, s.w, s.h, screenW, screenH)
         return s.copy(x = f.x, y = f.y)
     }
-    fun dragResult(s: FloatingWindowView.WindowState, dx: Int, dy: Int): FloatingWindowView.WindowState {
+    /** @Deprecated 无屏幕注入的兼容入口。 */
+    fun dragResult(s: FloatingWindowView.WindowState, dx: Int, dy: Int): FloatingWindowView.WindowState = dragResult(s, dx, dy, 1080, 2400)
+    fun dragResult(s: FloatingWindowView.WindowState, dx: Int, dy: Int, screenW: Int, screenH: Int): FloatingWindowView.WindowState {
         if (s.locked) return s
-        val moved = FloatingWindowView.move(s, dx, dy)
-        return snap(moved, 1080, 2400)
+        val moved = FloatingWindowView.move(s, dx, dy, screenW, screenH)
+        return snap(moved, screenW, screenH)
     }
     fun passthroughDepth(on: Boolean): Int = if (on) 1 else 0
 }

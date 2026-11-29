@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.data.merge
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 止血回归：模糊不改原串、流式布局行解析、布局转换不静默截断/小写、候选跳坏行。 */
+class FuzzyConvertStopbloodTest {
+
+    @Test fun zhuangKeptOriginal() {
+        assertEquals("zhuang", FuzzySound.normalize("zhuang"))
+        assertTrue(FuzzySound.candidatesFor("zhuang").contains("zuang"))
+    }
+
+    @Test fun flowLayoutParses() {
+        val keys = LayoutImport.parseYaml("- {label: Q, click: q, width: 10, mie: {row: 1}}")
+        assertEquals(1, keys.size)
+        assertEquals("Q", keys[0].label)
+        assertTrue(keys[0].value.startsWith("q"))
+    }
+
+    @Test fun convertNoSilentTruncate() {
+        val long = "x".repeat(200)
+        val yaml = LayoutConvert.toYaml(listOf(LayoutImport.KeyDef("A", long)))
+        assertTrue(yaml.contains(long))
+        val dv = LayoutConvert.toDvorak(listOf(LayoutImport.KeyDef("A", "B")))
+        // Dvorak 单字符映射保持大小写（b -> x，故 B -> X），不静默小写为 x
+        assertEquals("X", dv[0].value)
+    }
+
+    @Test fun featureCountsHonest() {
+        assertEquals(14, FeatureRegistry.entries.size)
+        assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.OFFLINE })
+        assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.PREVIEW })
+    }
+}

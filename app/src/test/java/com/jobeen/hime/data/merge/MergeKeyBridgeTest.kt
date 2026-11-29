@@ -26,6 +26,7 @@ class MergeKeyBridgeTest {
 
     @Test
     fun fuzzy_zh_to_z() {
-        assertEquals("zuang", MergeKeyBridge.normalizeSequence(null, "zhuang"))
+        // 止血：桥不再改写原文
+        assertEquals("zhuang", MergeKeyBridge.normalizeSequence(null, "zhuang"))
     }
 }

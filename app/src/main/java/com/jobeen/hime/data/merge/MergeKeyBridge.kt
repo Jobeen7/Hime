@@ -8,6 +8,7 @@ import android.content.Context
  * 键序归一化桥：F02 邻近键纠错 + 模糊音归一化 接入真实输入路径的最小接线。
  * 输入路径（KeyActionListener 的 KeySequenceAction）调本桥后再进引擎；
  * 本桥只做字符级纯变换，不碰模型/连接/热路径重功能，异常隔离回原串。
+ * 模糊音已改为候选层，不在此改写原文，正确拼写原样通过。
  */
 object MergeKeyBridge {
 
@@ -26,8 +27,8 @@ object MergeKeyBridge {
                     mapped.append(ch)
                 }
             }
-            val s = mapped.toString()
-            if (context != null) MergeWiring.fuzzyNormalize(context, s) else FuzzySound.normalize(s)
+            // 止血：模糊音不再改写原文，仅在候选层提供；此处恒等返回原串（仅邻键纠错保留）。
+            mapped.toString()
         } catch (_: Exception) {
             sequence
         }

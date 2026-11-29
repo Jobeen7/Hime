@@ -31,10 +31,12 @@ class MergeGapRepairTest {
 
     @Test
     fun fuzzy_expandedInitials() {
-        assertEquals("zan", FuzzySound.normalize("san"))
-        assertEquals("hang", FuzzySound.normalize("fang"))
-        assertEquals("ban", FuzzySound.normalize("pan"))
+        // 止血：正确拼写不改写，模糊只给候选
+        assertEquals("san", FuzzySound.normalize("san"))
+        assertEquals("fang", FuzzySound.normalize("fang"))
+        assertEquals("pan", FuzzySound.normalize("pan"))
         assertEquals("hello", FuzzySound.normalize("hello"))
+        assertTrue(FuzzySound.candidatesFor("san").contains("zan"))
     }
 
     @Test
