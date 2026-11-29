@@ -32,7 +32,6 @@ import com.jobeen.hime.data.merge.ClipboardSync
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.data.merge.SchemeIdMap
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.data.merge.UnifiedBackup
 
@@ -68,8 +67,12 @@ fun MergedScreen(onBack: () -> Unit) {
     val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
     val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val emptyResultText = stringResource(R.string.merged_empty_result)
-    // a14：设置页展示走 previewTarget 严格顺序（与 startupTarget 同口径），仅内置池参考；真实启动用磁盘已装池与首项 fallback。
-    val resolvedScheme = remember(schemeId) { SchemeIdMap.previewTarget(schemeId, SchemeIdMap.BUILTIN_IDS, SchemeIdMap.DEFAULT_ID) ?: "（未命中）" }
+    // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
+    // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
+    // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
+    val schemePool = remember { MergeWiring.installedSchemePool(context) }
+    val poolFailed = schemePool == null
+    val resolvedScheme = remember(schemeId) { MergeWiring.previewScheme(context, schemeId) ?: schemeId }
     val floatingSize = remember(gates) { MergeWiring.floatingSize(context, 1080, 400) }
 
     SettingsPageScaffold(
@@ -122,6 +125,13 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (poolFailed) {
+                Text(
+                    text = stringResource(R.string.merged_scheme_pool_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             for (preset in MergeWiring.schemePresets()) {
                 MergedSchemeRow(
                     name = preset.name,

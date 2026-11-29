@@ -118,6 +118,33 @@ class SchemeIdMapTest {
     }
 
     @Test
+    fun previewDiskPool_nonBuiltinHit_andMissKeepsFallback() {
+        // A1：预览走真实磁盘已装池（含非内置 ID），与启动同一池、同 fallback 结果一致
+        val diskPool = listOf("rime-ice", "wanxiang_t9")
+        assertEquals(
+            SchemeIdMap.startupTarget("rime-ice", diskPool, "wanxiang_t9"),
+            SchemeIdMap.previewTarget("rime-ice", diskPool, "wanxiang_t9"),
+        )
+        assertEquals("rime-ice", SchemeIdMap.previewTarget("rime-ice", diskPool, "wanxiang_t9"))
+        // 磁盘池未含内置默认时，落空不借内置列表造命中，保持 fallback（不盲切）
+        assertEquals("wanxiang_t9", SchemeIdMap.previewTarget("wanxiang", diskPool, "wanxiang_t9"))
+        assertEquals(
+            SchemeIdMap.startupTarget("wanxiang", diskPool, "wanxiang_t9"),
+            SchemeIdMap.previewTarget("wanxiang", diskPool, "wanxiang_t9"),
+        )
+    }
+
+    @Test
+    fun previewDiskPool_emptyKeepsFallback_noBlindSwitch() {
+        // 磁盘池为空时预览与启动均保持 fallback，不引入内置默认冒充命中
+        assertEquals("fallback", SchemeIdMap.previewTarget("rime-ice", emptyList(), "fallback"))
+        assertEquals(
+            SchemeIdMap.startupTarget("rime-ice", emptyList(), "fallback"),
+            SchemeIdMap.previewTarget("rime-ice", emptyList(), "fallback"),
+        )
+    }
+
+    @Test
     fun availableSubset_respectsInstalled() {
         val installed = listOf("wanxiang_mixedcode", "wanxiang_t9")
         assertEquals("wanxiang_t9", SchemeIdMap.resolve("wanxiang_t9", installed))
