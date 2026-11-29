@@ -8,6 +8,13 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeKeyBridge
+import com.jobeen.hime.data.merge.AiHttp
+import com.jobeen.hime.data.merge.AiRealClient
+import com.jobeen.hime.data.merge.InputPathRouter
+import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.data.merge.MergeWiring
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.IEngine
@@ -49,6 +56,16 @@ class KeyActionListener(
             is KeyboardAction.KeySequenceAction -> {
                 // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
                 val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
+                // 多语言路由（门控）：仅作标记查询，当前无第二引擎实例可切换，
+                // 标记命中与否都透传原键序（默认中文路径不变），异常不影响分发。
+                runCatching {
+                    MergeWiring.inputSequenceDecision(
+                        normalized,
+                        MergeFeatureGate.isEnabled(
+                            MergeFeatureGate.Feature.MULTILANG_ENGINE,
+                        ),
+                    )
+                }
                 engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
             }
 
@@ -65,7 +82,7 @@ class KeyActionListener(
             }
 
             is KeyboardAction.CommitAction -> {
-                commitOrPair(action.text)
+                handleMergedCommit(action.text)
             }
 
             is KeyboardAction.BackspaceAction -> {
@@ -729,6 +746,93 @@ class KeyActionListener(
      * 类不读）。成对路径抛错时回退普通提交，永不丢字；异常只记
      * 元数据（操作 + 阶段 + 异常类名），不记提交文本。
      */
+    /**
+     * 合并功能输入路径接线（CommitAction 专用，窄拦截）：
+     * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
+     * 助手命中才走异步网络（IO 线程）再经 engine.commit 回填，
+     * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
+     * 外部命中走编解码往返后提交；多语言命中仅标记，仍原样提交。
+     * 全程异常隔离，绝不拖垮输入进程。
+     */
+    private fun handleMergedCommit(text: String) {
+        try {
+            if (isPasswordField()) {
+                commitOrPair(text)
+                return
+            }
+            val decision = MergeWiring.inputPathDecision(
+                text,
+                aiEnabled = MergeFeatureGate.isEnabled(
+                    MergeFeatureGate.Feature.AI_ASSISTANT,
+                ),
+                externalEnabled = MergeFeatureGate.isEnabled(
+                    MergeFeatureGate.Feature.EXTERNAL_ENGINE,
+                ),
+                multilangEnabled = MergeFeatureGate.isEnabled(
+                    MergeFeatureGate.Feature.MULTILANG_ENGINE,
+                ),
+            )
+            when (decision.action) {
+                InputPathRouter.RouteAction.ASSISTANT ->
+                    runAssistantAsync(decision, text)
+                InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
+                    val decoded = InputPathRouter.externalRoundTrip(decision.payloadText)
+                    commitOrPair(decoded.ifBlank { text })
+                }
+                InputPathRouter.RouteAction.MULTILANG_FLAG,
+                InputPathRouter.RouteAction.PASS_THROUGH -> commitOrPair(text)
+            }
+        } catch (ex: Exception) {
+            DiagLog.w(
+                "keymap", "merged_commit_fallback",
+                mapOf("error" to ex.javaClass.simpleName),
+            )
+            runCatching { commitOrPair(text) }
+        }
+    }
+
+    /**
+     * 助手异步执行：appScope（主线程）发起，网络在 IO 线程，
+     * 完成再经 engine.commit（既有提交通道）回填清洗后回复。
+     * 未配置端点（request 为 null）直接原样提交，绝不联网。
+     */
+    private fun runAssistantAsync(
+        decision: InputPathRouter.RouteDecision,
+        originalText: String,
+    ) {
+        val endpoint = runCatching { MergeWiring.assistantEndpoint(service) }
+            .getOrDefault("")
+        val request = InputPathRouter.buildAssistantRequest(
+            decision.intent, decision.contextText, endpoint,
+        )
+        if (request == null) {
+            commitOrPair(originalText)
+            return
+        }
+        appScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    runCatching { AiHttp.withRetry(AiRealClient.UrlClient(), request) }
+                        .getOrNull()
+                }
+                val cleaned = response?.takeIf { it.ok }?.let {
+                    com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
+                }.orEmpty()
+                if (cleaned.isNotBlank()) {
+                    engine?.commit(cleaned)
+                } else {
+                    commitOrPair(originalText)
+                }
+            } catch (ex: Exception) {
+                DiagLog.w(
+                    "keymap", "assistant_async_failed",
+                    mapOf("error" to ex.javaClass.simpleName),
+                )
+                runCatching { commitOrPair(originalText) }
+            }
+        }
+    }
+
     private fun commitOrPair(text: String) {
         val e = engine ?: return
         val enabled = KeyboardManager.Keyboard.SymbolPairing.isEnabled(service)

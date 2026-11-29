@@ -168,6 +168,29 @@ object MergeWiring {
     fun assistantCleanReply(reply: String): String =
         Assistant.cleanReply(reply)
 
+    /**
+     * 助手端点（设置偏好 merge_ai_endpoint，默认空＝未配置）。
+     * 未配置时输入路径绝不发起网络调用（见 InputPathRouter.buildAssistantRequest）。
+     */
+    fun assistantEndpoint(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_AI_ENDPOINT, "")?.trim().orEmpty()
+
+    /** 输入路径路由：提交文本决策的 Android 侧薄封装（门控现值由调用方传入）。 */
+    fun inputPathDecision(
+        text: String,
+        aiEnabled: Boolean,
+        externalEnabled: Boolean,
+        multilangEnabled: Boolean,
+    ): InputPathRouter.RouteDecision =
+        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled)
+
+    /** 输入路径路由：键序决策的 Android 侧薄封装。 */
+    fun inputSequenceDecision(
+        sequence: String,
+        multilangEnabled: Boolean,
+    ): InputPathRouter.RouteDecision =
+        InputPathRouter.decideSequence(sequence, multilangEnabled)
+
     fun multilangRoute(text: String): String = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.MULTILANG_ENGINE, MultilangEngine.DEFAULT_ENGINE,
     ) {
