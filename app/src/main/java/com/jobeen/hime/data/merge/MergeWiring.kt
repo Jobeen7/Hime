@@ -3,6 +3,9 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.data.manager.SchemaManager
+import com.jobeen.hime.data.manager.discoverSchemes
+import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.skin.diag.DiagLog
 
@@ -146,6 +149,62 @@ object MergeWiring {
         available: List<String>,
         fallbackId: String?,
     ): String? = SchemeIdMap.startupTarget(schemePrefOrNull(context), available, fallbackId)
+
+    /**
+     * 磁盘已装方案池：与输入启动（KeyboardStateManager.refreshSchemasOnce）
+     * 同口径——已启用顺序（schema_settings 的 enabled_schema_ids）∩
+     * 磁盘发现（discoverSchemes(userDataDir, sharedDataDir) 的 id），
+     * 按启用顺序保序，返回磁盘侧的真实 schema_id。设置页预览与启动
+     * 共用本池，消除此前预览用内置池参考、启动用磁盘池实切的观测差。
+     * 读取失败（DataManager/偏好等抛异常）记日志返回 null，调用方
+     * 须保持当前方案并明示，不盲切；读取成功但无可用方案时返回空列表。
+     */
+    fun installedSchemePool(context: Context): List<String>? {
+        return try {
+            val schemaPrefs = context.applicationContext.getSharedPreferences(
+                SchemaManager.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            )
+            val enabledIds = schemaPrefs.getString(SchemaManager.KEY_ENABLED_IDS, "")
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: emptyList()
+            val diskIds = discoverSchemes(
+                DataManager.userDataDir,
+                DataManager.sharedDataDir,
+            ).map { it.id }
+            val diskById = diskIds.associateBy { it }
+            enabledIds.mapNotNull { id -> diskById[id] }
+        } catch (ex: Exception) {
+            DiagLog.w(
+                "merge",
+                "installed_pool_failed",
+                mapOf("error" to ex.javaClass.simpleName),
+                ex,
+            )
+            null
+        }
+    }
+
+    /**
+     * 设置页预览方案：与启动同一严格顺序、同一磁盘已装池。
+     * 池读取失败（null）或空池时返回当前方案（[currentScheme]），不
+     * 回内置默认、不盲切；成功时以池首项为 fallback 走
+     * [SchemeIdMap.previewTarget]，命中即预览命中 ID，未命中保持
+     * fallback，与 [schemeStartupTarget] 在同一池下结果一致。
+     * [prefKey] 默认为显式偏好（[schemePrefOrNull]）；设置页传入
+     * 当前点选的方案 ID 做实时预览。
+     */
+    fun previewScheme(
+        context: Context,
+        prefKey: String? = schemePrefOrNull(context),
+    ): String? {
+        val pool = installedSchemePool(context) ?: return currentScheme(context)
+        if (pool.isEmpty()) return currentScheme(context)
+        val fallback = pool.firstOrNull() ?: return currentScheme(context)
+        return SchemeIdMap.previewTarget(prefKey, pool, fallback) ?: fallback
+    }
 
     /** 设置页写入方案偏好（纯设置写，不读引擎、不改键盘服务）。 */
     fun setScheme(context: Context, id: String) {
