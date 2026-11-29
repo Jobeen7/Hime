@@ -6,9 +6,9 @@ class JsRuntimeHostTest {
     private val good = JsRuntimeHost.Manifest("tb", "1.0", listOf("example.com", "api.test.org"), 2000)
     @Test fun validateRejectWildcardAndTimeout() {
         assertNull(JsRuntimeHost.validate(good))
-        assertEquals("domain wildcard denied", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("*.example.com"))))
+        assertEquals("hosts_wildcard_denied", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("*.example.com"))))
         assertEquals("timeout", JsRuntimeHost.validate(good.copy(timeoutMs = 10)))
-        assertEquals("domain format", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("no-tld"))))
+        assertEquals("hosts_format", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("no-tld"))))
     }
     @Test fun domainDenyByDefault() {
         assertTrue(JsRuntimeHost.canRequest(good, "example.com"))
