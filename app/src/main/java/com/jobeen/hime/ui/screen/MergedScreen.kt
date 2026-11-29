@@ -75,7 +75,10 @@ fun MergedScreen(onBack: () -> Unit) {
     val schemePool = remember { MergeWiring.installedSchemePool(context) }
     val poolFailed = schemePool == null
     val resolvedScheme = remember(schemeId) { MergeWiring.previewScheme(context, schemeId) ?: schemeId }
-    val floatingSize = remember(gates) { MergeWiring.floatingSize(context, 1080, 400) }
+    // 预览几何用真实屏幕宽高（displayMetrics），不得硬编码 1080/1920 演示尺寸
+    val displayW = remember { context.resources.displayMetrics.widthPixels }
+    val displayH = remember { context.resources.displayMetrics.heightPixels }
+    val floatingSize = remember(gates, displayW) { MergeWiring.floatingSize(context, displayW, 400) }
 
     SettingsPageScaffold(
         title = stringResource(R.string.merged_title),
@@ -435,7 +438,9 @@ private fun runSelfCheck(context: Context): String {
             MergeWiring.isClipboardChunkEnabled(context),
         ).toString()
     }
-    line("floating") { MergeWiring.floatingFrame(context, 10, 10, 200, 100, 1080, 1920).toString() }
+    val displayW = context.resources.displayMetrics.widthPixels
+    val displayH = context.resources.displayMetrics.heightPixels
+    line("floating") { MergeWiring.floatingFrame(context, 10, 10, 200, 100, displayW, displayH).toString() }
     return sb.toString().trimEnd()
 }
 

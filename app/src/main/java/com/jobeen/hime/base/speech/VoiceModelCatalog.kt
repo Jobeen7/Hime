@@ -7,6 +7,12 @@ package com.jobeen.hime.base.speech
  * 预设模板（通义千问/豆包/OpenAI/SiliconFlow）。
  * 密钥加密存储由调用方负责：本目录只记录是否需要密钥、端点模板与安全提示；
  * 无密钥时 resolvePreset 返回 null 并提示，不发起网络请求。
+ *
+ * 单一可信源声明（2026-11-30 收尾）：唯一真实可下载资产是
+ * ModelDownloader 钉死的 sherpa-onnx zipformer（k2-fsa/sherpa-onnx，
+ * 见 ModelDownloader GITHUB_OWNER/GITHUB_REPO）；SenseVoice/Paraformer
+ * 仅目录条目、无对应资产，绝不虚构下载；云端四项仅模板、无密钥不
+ * 请求网络。本目录不触网络、不下载、不写盘。
  */
 data class VoiceModelEntry(
     val id: String,
@@ -37,6 +43,16 @@ object VoiceModelCatalog {
         VoicePresetTemplate("openai", "OpenAI 语音", "https://api.openai.com/v1/audio/transcriptions", "OpenAI API Key"),
         VoicePresetTemplate("siliconflow", "SiliconFlow 语音", "https://api.siliconflow.cn/v1/audio/transcriptions", "SiliconFlow API Key"),
     )
+
+    /**
+     * 真实可下载子集：仅 zipformer-streaming 与 ModelDownloader
+     * 单一可信源有实物对应；其余两项为目录占位，不可下载。
+     */
+    val DOWNLOADABLE_IDS: Set<String> = setOf("zipformer-streaming")
+
+    fun isDownloadable(id: String): Boolean = id in DOWNLOADABLE_IDS
+
+    fun downloadableModels(): List<VoiceModelEntry> = MODELS.filter { isDownloadable(it.id) }
 
     fun modelById(id: String): VoiceModelEntry? = MODELS.firstOrNull { it.id == id }
 

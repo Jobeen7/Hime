@@ -28,6 +28,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
+import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
@@ -1338,7 +1339,7 @@ class KeyboardWindowView(
         // 先铺底色，避免异步解码期间空白
         background = null
         setBackgroundColor(baseColor)
-        val reqW = width.takeIf { it > 0 } ?: 1080
+        val reqW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
         val reqH = height.takeIf { it > 0 } ?: 480
         SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
             // 回调恒主线程；资产已变化（主题切换）时丢弃
@@ -1399,13 +1400,27 @@ class KeyboardWindowView(
         }
         layer.setImageBitmap(bitmap)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            layer.setRenderEffect(
-                android.graphics.RenderEffect.createBlurEffect(
-                    18f,
-                    18f,
-                    android.graphics.Shader.TileMode.CLAMP,
-                ),
+            // F09 玻璃材质策略：模糊后端由 GlassMaterialPolicy 决策，
+            // 半径经 effectiveBlurRadius 计算（拖动降半）。拖动态钩子
+            // 未接窗口拖动层，isDragging 恒 false，半径恒全值。
+            // SYSTEM/WINDOW 两种后端在本背景层均走 RenderEffect。
+            val backend = GlassMaterialPolicy.blurBackend(
+                Build.VERSION.SDK_INT,
+                hasSystemBlur = true,
             )
+            if (backend != GlassMaterialPolicy.BlurBackend.NONE) {
+                val radiusPx = GlassMaterialPolicy.effectiveBlurRadius(
+                    isDragging = false,
+                    fullRadiusPx = 18,
+                ).toFloat()
+                layer.setRenderEffect(
+                    android.graphics.RenderEffect.createBlurEffect(
+                        radiusPx,
+                        radiusPx,
+                        android.graphics.Shader.TileMode.CLAMP,
+                    ),
+                )
+            }
         }
         layer.visibility = View.VISIBLE
     }
