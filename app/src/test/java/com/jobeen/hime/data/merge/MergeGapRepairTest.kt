@@ -12,21 +12,29 @@ import org.junit.Test
 class MergeGapRepairTest {
 
     @Test
-    fun sync_sameVersionDifferentText_remoteWins() {
+    fun sync_sameVersionDifferentText_localWins() {
         val d = ClipboardSync.diff(
             listOf(ClipboardSync.Entry("a", "old", 1)),
             listOf(ClipboardSync.Entry("a", "new", 1)),
         )
-        assertEquals(1, d.add.size)
-        assertEquals("new", d.add[0].text)
+        assertEquals(0, d.add.size)
+        assertEquals(1, d.keep.size)
+        assertEquals("old", d.keep[0].text)
+        assertEquals(1, d.conflicts.size)
+        assertEquals("a", d.conflicts[0].id)
     }
 
     @Test
-    fun sync_overlongText_truncatedNotDropped() {
-        val long = "x".repeat(5000)
-        val d = ClipboardSync.diff(emptyList(), listOf(ClipboardSync.Entry("a", long, 1)))
+    fun sync_overlongText_rejectedNotTruncated() {
+        val big = "x".repeat(5000)
+        val d = ClipboardSync.diff(emptyList(), listOf(ClipboardSync.Entry("a", big, 1)))
         assertEquals(1, d.add.size)
-        assertEquals(ClipboardSync.MAX_TEXT_LEN, d.add[0].text.length)
+        assertEquals(5000, d.add[0].text.length)
+        val tooBig = "x".repeat(ClipboardSync.MAX_TEXT_LEN + 1)
+        val d2 = ClipboardSync.diff(emptyList(), listOf(ClipboardSync.Entry("b", tooBig, 1)))
+        assertEquals(0, d2.add.size)
+        assertEquals(1, d2.rejectedIds.size)
+        assertEquals("b", d2.rejectedIds[0])
     }
 
     @Test
