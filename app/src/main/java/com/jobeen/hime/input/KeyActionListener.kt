@@ -14,7 +14,9 @@ import com.jobeen.hime.data.merge.InputPathRouter
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.IEngine
@@ -46,6 +48,11 @@ class KeyActionListener(
      * 不在本文件内，见 [InputKeyGate] 的已知缺口。
      */
     private val inputKeyGate = InputKeyGate()
+
+    // 助手异步守卫（D S3）：同一时刻只跑一个任务，新触发取消旧任务；
+    // 回填前复检会话纪元，切框/切会话丢弃，杜绝错位上屏。
+    private val assistantBusy = AtomicBoolean(false)
+    @Volatile private var assistantJob: Job? = null
 
     override fun onKeyAction(action: KeyboardAction) {
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
@@ -749,9 +756,10 @@ class KeyActionListener(
     /**
      * 合并功能输入路径接线（CommitAction 专用，窄拦截）：
      * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
-     * 助手命中才走异步网络（IO 线程）再经 engine.commit 回填，
+     * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
-     * 外部命中走编解码往返后提交；多语言命中仅标记，仍原样提交。
+     * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
+     * 多语言提交不再拦截，一律透传（仅键序处作检测预览）。
      * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
@@ -760,6 +768,8 @@ class KeyActionListener(
                 commitOrPair(text)
                 return
             }
+            // 门控长居过期补同步（D S4）：节流复检偏好，避免设置后键盘侧过期。
+            runCatching { MergeWiring.refreshIfStale(service) }
             val decision = MergeWiring.inputPathDecision(
                 text,
                 aiEnabled = MergeFeatureGate.isEnabled(
@@ -776,9 +786,25 @@ class KeyActionListener(
                 InputPathRouter.RouteAction.ASSISTANT ->
                     runAssistantAsync(decision, text)
                 InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
-                    val decoded = InputPathRouter.externalRoundTrip(decision.payloadText)
-                    commitOrPair(decoded.ifBlank { text })
+                    val decoded = InputPathRouter.codecEcho(decision.payloadText)
+                    when {
+                        decoded.isBlank() -> commitOrPair(text)
+                        decoded != decision.payloadText -> {
+                            // 回显与载荷不一致＝被 8192 边界截断：回退原样，
+                            // 记日志供排查，绝不静默提交截断尾巴（A 修-4）。
+                            DiagLog.w(
+                                "keymap", "external_echo_truncated",
+                                mapOf(
+                                    "payloadChars" to decision.payloadText.length,
+                                    "decodedChars" to decoded.length,
+                                ),
+                            )
+                            commitOrPair(text)
+                        }
+                        else -> commitOrPair(decoded)
+                    }
                 }
+                // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
                 InputPathRouter.RouteAction.MULTILANG_FLAG,
                 InputPathRouter.RouteAction.PASS_THROUGH -> commitOrPair(text)
             }
@@ -792,8 +818,11 @@ class KeyActionListener(
     }
 
     /**
-     * 助手异步执行：appScope（主线程）发起，网络在 IO 线程，
-     * 完成再经 engine.commit（既有提交通道）回填清洗后回复。
+     * 助手异步执行（D S3）：appScope（主线程）发起，网络在 IO 线程。
+     * 守卫：单任务（新触发取消旧任务）、处理中不重复触发、回填前复检
+     * InputKeyGate 纪元（切框/切会话丢弃，不写入新框）。
+     * 回填走 commitOrPair，与其余分支统一符号成对口径；
+     * engine 为空时回退原样提交并记日志，杜绝命中即丢字（A 修-3）。
      * 未配置端点（request 为 null）直接原样提交，绝不联网。
      */
     private fun runAssistantAsync(
@@ -809,26 +838,49 @@ class KeyActionListener(
             commitOrPair(originalText)
             return
         }
-        appScope.launch {
+        if (!assistantBusy.compareAndSet(false, true)) {
+            // 处理中重复触发：取消旧任务＋立即原样回退，不叠加第二次等待。
+            assistantJob?.cancel()
+            DiagLog.w("keymap", "assistant_busy_fallback", emptyMap())
+            commitOrPair(originalText)
+            return
+        }
+        val capturedEpoch = inputKeyGate.capture()
+        assistantJob = appScope.launch {
             try {
                 val response = withContext(Dispatchers.IO) {
                     runCatching { AiHttp.withRetry(AiRealClient.UrlClient(), request) }
                         .getOrNull()
                 }
+                if (!inputKeyGate.isCurrent(capturedEpoch)) {
+                    DiagLog.w("keymap", "assistant_stale_dropped", emptyMap())
+                    return@launch
+                }
                 val cleaned = response?.takeIf { it.ok }?.let {
                     com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
                 }.orEmpty()
                 if (cleaned.isNotBlank()) {
-                    engine?.commit(cleaned)
+                    if (engine == null) {
+                        DiagLog.w("keymap", "assistant_engine_null_fallback", emptyMap())
+                        commitOrPair(originalText)
+                    } else {
+                        commitOrPair(cleaned)
+                    }
                 } else {
                     commitOrPair(originalText)
                 }
             } catch (ex: Exception) {
-                DiagLog.w(
-                    "keymap", "assistant_async_failed",
-                    mapOf("error" to ex.javaClass.simpleName),
-                )
-                runCatching { commitOrPair(originalText) }
+                if (inputKeyGate.isCurrent(capturedEpoch)) {
+                    DiagLog.w(
+                        "keymap", "assistant_async_failed",
+                        mapOf("error" to ex.javaClass.simpleName),
+                    )
+                    runCatching { commitOrPair(originalText) }
+                } else {
+                    DiagLog.w("keymap", "assistant_stale_dropped", emptyMap())
+                }
+            } finally {
+                assistantBusy.set(false)
             }
         }
     }

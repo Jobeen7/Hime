@@ -151,13 +151,13 @@ class InputPathRouterTest {
     }
 
     @Test
-    fun decideCommit_multilangKana_flagsOnly() {
+    fun decideCommit_multilangKana_passThrough() {
+        // D S2：提交不再标记多语言（无第二引擎可切），一律透传。
         val d = InputPathRouter.decideCommit(
             "こんにちは", aiEnabled = false,
             externalEnabled = false, multilangEnabled = true,
         )
-        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
-        assertEquals("kana", d.engineId)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
 
     @Test
@@ -244,12 +244,20 @@ class InputPathRouterTest {
     // ── 外部编解码 ──
 
     @Test
-    fun externalRoundTrip_preservesText() {
-        assertEquals("hello 世界", InputPathRouter.externalRoundTrip("hello 世界"))
+    fun codecEcho_preservesText() {
+        assertEquals("hello 世界", InputPathRouter.codecEcho("hello 世界"))
     }
 
     @Test
-    fun externalRoundTrip_empty_staysEmpty() {
-        assertEquals("", InputPathRouter.externalRoundTrip(""))
+    fun codecEcho_empty_staysEmpty() {
+        assertEquals("", InputPathRouter.codecEcho(""))
+    }
+
+    @Test
+    fun externalRoundTripAlias_matchesCodecEcho() {
+        assertEquals(
+            InputPathRouter.codecEcho("hello"),
+            InputPathRouter.externalRoundTrip("hello"),
+        )
     }
 }
