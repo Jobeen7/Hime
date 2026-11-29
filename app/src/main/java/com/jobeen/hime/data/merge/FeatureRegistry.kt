@@ -7,7 +7,10 @@ package com.jobeen.hime.data.merge
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard PREVIEW 仅几何 clamp 已被 KeyboardWindowGeometry 复用；
- * external_rime_ipc PREVIEW 仅编解码回显；script_extension OFFLINE 执行器零生产调用。
+ * F08 浮动候选帧/手势意图已可经 MergeWiring 取到，但真浮动候选视图未接，
+ * 保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
+ * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
+ * 未传入 Target 不建连；script_extension OFFLINE 执行器零生产调用。
  *
  * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
  * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct

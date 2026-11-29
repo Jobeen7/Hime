@@ -41,6 +41,30 @@ class SkinCompatReadersTest {
         assertNotNull(listing.layout)
     }
 
+    @Test fun bdsTraversalRejected() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("../evil.txt"))
+            zip.write("pwn".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("keys.txt"))
+            zip.write("A\n".toByteArray())
+            zip.closeEntry()
+        }
+        assertNull(BdsSkinReader.parse(out.toByteArray(), "bds-evil"))
+    }
+
+    @Test fun bdsEntryCountCapRejected() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for (i in 0..BdsSkinReader.MAX_ENTRIES) {
+                zip.putNextEntry(ZipEntry("e$i.txt"))
+                zip.closeEntry()
+            }
+        }
+        assertNull(BdsSkinReader.parse(out.toByteArray(), "bds-many"))
+    }
+
     @Test fun bdsEmptyReturnsNull() {
         assertNull(BdsSkinReader.parse(byteArrayOf(), "bds2"))
         assertNull(BdsSkinReader.parse(byteArrayOf(1, 2, 3), "bds2"))
