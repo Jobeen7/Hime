@@ -23,11 +23,11 @@ import java.nio.file.StandardCopyOption
  */
 object AtomicFiles {
     /**
-     * 原子写目标文件（共用实现）：父目录按需创建；tmp 名带
-     * nanoTime 后缀防并发互踩；写满＋文件 fsync 后 rename 覆盖；
-     * rename 失败删 tmp 并抛 IOException（旧文件原样保留，调用
-     * 方按原失败口径处置——SchemeEnabled/writeJournal 原即抛
-     * IOException）。
+     * 原子写目标文件（共用实现）：父目录按需创建；临时文件由
+     * createTempFile 生成（名唯一）；写满＋文件 fsync 后以原子移动
+     * 替换目标（文件系统不支持时退到覆盖移动）；失败删临时文件
+     * 并抛原异常（旧文件原样保留，调用方按原失败口径处置——
+     * SchemeEnabled/writeJournal 原即抛 IOException）。
      */
     fun write(target: File, bytes: ByteArray) {
         val dir = target.parentFile
