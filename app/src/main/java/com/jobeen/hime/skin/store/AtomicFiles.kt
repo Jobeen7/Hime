@@ -3,9 +3,6 @@ package com.jobeen.hime.skin.store
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /**
  * 原子文件写（定稿八.2/八.3 口径）：临时文件 → 写满 → 文件 fsync →
@@ -17,16 +14,16 @@ import java.nio.file.StandardCopyOption
  * 的 writeJournal 此前各写一遍 tmp＋rename（且皆
  * 无 fsync、tmp 命名与失败口径各异），现统一收成此处，不再另造。
  * 旧两处与本实现的结果语义一致（旧内容或新内容完整二选一），
- * 差别只在耐久性补强（fsync）与并发 tmp 隔离（createTempFile 的
- * 随机后缀；旧 nanoTime 后缀可能在极近时间戳下撞名，撞名时后
- * 写者会与先写者共用同一 tmp）。
+ * 差别只在耐久性补强（fsync）与并发 tmp 隔离（createTempFile
+ * 由操作系统分配唯一文件名；旧 nanoTime 后缀可能在极近时间戳
+ * 下撞名，撞名时后写者会与先写者共用同一 tmp）。
  */
 object AtomicFiles {
     /**
      * 原子写目标文件（共用实现）：父目录按需创建；临时文件由
-     * createTempFile 生成（名唯一）；写满＋文件 fsync 后以原子移动
-     * 替换目标（文件系统不支持时退到覆盖移动）；失败删临时文件
-     * 并抛原异常（旧文件原样保留，调用方按原失败口径处置——
+     * File.createTempFile 生成（名唯一，API 24 可用）；写满＋文件
+     * fsync 后在同目录 rename 替换目标；失败删临时文件并抛原
+     * 异常（旧文件原样保留，调用方按原失败口径处置——
      * SchemeEnabled/writeJournal 原即抛 IOException）。
      */
     fun write(target: File, bytes: ByteArray) {
@@ -34,32 +31,22 @@ object AtomicFiles {
         dir?.mkdirs()
         // 临时名必须由操作系统保证唯一；nanoTime 在粗粒度时钟上
         // 可能让并发写撞名。临时文件只用于承接内容，不直接当目标。
-        val tmpPath = if (dir != null) {
-            Files.createTempFile(dir.toPath(), target.name + ".tmp-", ".part")
-        } else {
-            Files.createTempFile(target.name + ".tmp-", ".part")
-        }
-        val tmp = tmpPath.toFile()
+        // minSdk 24 没有 java.nio.file（File.toPath 需 API 26），
+        // 这里用 API 24 可用的 File.createTempFile，不引入 NIO。
+        val tmp = File.createTempFile(target.name + ".tmp-", ".part", dir)
         try {
             FileOutputStream(tmp).use { out ->
                 out.write(bytes)
                 out.flush()
                 out.channel.force(true)
             }
-            try {
-                Files.move(
-                    tmpPath,
-                    target.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING,
+            if (!tmp.renameTo(target)) {
+                throw java.io.IOException(
+                    "atomic rename failed: ${tmp.path} -> ${target.path}",
                 )
-            } catch (e: AtomicMoveNotSupportedException) {
-                // 目标文件系统不支持原子移动时，用同样的覆盖语义
-                // 完成替换；失败仍走下方统一清理并抛错，不吞错。
-                Files.move(tmpPath, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
         } catch (e: Exception) {
-            runCatching { Files.deleteIfExists(tmpPath) }
+            runCatching { tmp.delete() }
             throw e
         }
         if (dir != null) fsyncDir(dir)
