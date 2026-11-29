@@ -4,11 +4,11 @@ import java.io.File
 /** 模型文件落地：从目录注册/校验模型文件，归一化预处理（真实文件 IO）。 */
 object ModelReal {
     data class Loaded(val descriptor: ModelLoader.Descriptor, val bytes: ByteArray)
-    fun registerFile(dir: File, kind: ModelLoader.Kind, name: String, version: Int): Boolean {
+    fun registerFile(dir: File, name: String, version: Int): Boolean {
         if (name.isBlank() || name.contains("..") || name.contains("/") || name.contains("\\")) return false
         val f = File(dir, name)
         if (!f.exists() || !f.isFile || f.length() <= 0) return false
-        return ModelLoader.register(ModelLoader.Descriptor(kind, name, f.length(), version))
+        return ModelLoader.register(ModelLoader.Descriptor(name, f.length(), version))
     }
     fun loadFile(dir: File, name: String): Loaded? {
         if (name.isBlank() || name.contains("..")) return null

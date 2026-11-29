@@ -9,7 +9,7 @@ class ModelRealTest {
             ModelReal.clear()
             val f = java.io.File(dir, "hw.bin")
             f.writeBytes(ByteArray(100) { 5 })
-            assertTrue(ModelReal.registerFile(dir, ModelLoader.Kind.HANDWRITING, "hw.bin", 1))
+            assertTrue(ModelReal.registerFile(dir, "hw.bin", 1))
             val loaded = ModelReal.loadFile(dir, "hw.bin")!!
             assertEquals(100, loaded.bytes.size)
             assertNull(ModelReal.loadFile(dir, "../escape"))

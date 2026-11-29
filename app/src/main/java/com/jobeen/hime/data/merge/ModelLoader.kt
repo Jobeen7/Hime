@@ -3,8 +3,7 @@ package com.jobeen.hime.data.merge
 /** 模型 loader 与预处理（纯函数）：懒加载守卫、注册表、归一化与尺寸计算；真实模型由调用方懒加载。 */
 object ModelLoader {
     const val MAX_MODEL_BYTES = 256 * 1024 * 1024
-    enum class Kind { HANDWRITING, OCR }
-    data class Descriptor(val kind: Kind, val name: String, val bytes: Long, val version: Int)
+    data class Descriptor(val name: String, val bytes: Long, val version: Int)
     private val registry = mutableMapOf<String, Descriptor>()
     fun register(d: Descriptor): Boolean {
         if (d.name.isBlank() || d.bytes <= 0 || d.bytes > MAX_MODEL_BYTES || d.version <= 0) return false
@@ -21,5 +20,4 @@ object ModelLoader {
         val ratio = w.toFloat() / h.toFloat()
         return if (ratio >= 1f) target to (target / ratio).toInt().coerceAtLeast(1) else (target * ratio).toInt().coerceAtLeast(1) to target
     }
-    fun featureDim(kind: Kind): Int = when (kind) { Kind.HANDWRITING -> 64; Kind.OCR -> 128 }
 }
