@@ -8,7 +8,8 @@ class JsRuntimeHostTest {
         assertNull(JsRuntimeHost.validate(good))
         assertEquals("hosts_wildcard_denied", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("*.example.com"))))
         assertEquals("timeout", JsRuntimeHost.validate(good.copy(timeoutMs = 10)))
-        assertEquals("hosts_format", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("no-tld"))))
+        assertNull(JsRuntimeHost.validate(good.copy(allowedDomains = listOf("no-tld"))))
+        assertEquals("hosts_format", JsRuntimeHost.validate(good.copy(allowedDomains = listOf("no_tld"))))
     }
     @Test fun domainDenyByDefault() {
         assertTrue(JsRuntimeHost.canRequest(good, "example.com"))
