@@ -201,6 +201,22 @@ object MergeWiring {
             UnifiedBackup.verify(manifest)
         }
 
+    /** 备份打包：门控开启时经 [BackupCodec] 组装清单并写入 Store。 */
+    fun backupPack(entries: List<UnifiedBackup.Entry>, store: BackupIo.Store): Boolean =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.BACKUP, false,
+        ) {
+            BackupCodec.packEntries(entries, store)
+        }
+
+    /** 备份还原：门控开启时经 [BackupCodec] 读回已校验清单。 */
+    fun backupUnpack(store: BackupIo.Store): UnifiedBackup.Manifest? =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.BACKUP, null,
+        ) {
+            BackupCodec.unpackVerified(store)
+        }
+
     fun parseLayoutYaml(text: String): List<LayoutImport.KeyDef> =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.LAYOUT_CONVERT, emptyList(),
