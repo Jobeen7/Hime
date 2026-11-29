@@ -50,4 +50,39 @@ object SchemeIdMap {
         // 3) 落空：安全默认（可用优先）
         return pool.firstOrNull { it.equals(DEFAULT_ID, ignoreCase = true) } ?: pool.firstOrNull() ?: DEFAULT_ID
     }
+
+    /**
+     * 严格映射（不回退）：仅当偏好已是已装 schema_id、或为预设目录 ID 且其
+     * 对应内置 ID 在已装列表内时返回该 ID，否则返回 null。供输入启动判定
+     * 使用——启动时不得用落空回退盲目切换用户当前方案。
+     */
+    fun mappedId(prefKey: String?, available: List<String> = BUILTIN_IDS): String? {
+        // 严格口径：已装列表为空即无可命中项，不借内置列表造假命中。
+        val pool = available.map { it.trim() }.filter { it.isNotEmpty() }
+        if (pool.isEmpty()) return null
+        val poolLower = pool.map { it.lowercase() }
+        val key = prefKey?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty()) return null
+        poolLower.indexOf(key).let { if (it >= 0) return pool[it] }
+        val mapped = PRESET_TO_BUILTIN[key] ?: return null
+        poolLower.indexOf(mapped.lowercase()).let { if (it >= 0) return pool[it] }
+        return null
+    }
+
+    /**
+     * 输入启动目标方案判定（纯函数）：
+     * - 偏好未设置（null/空）：返回 [fallbackId]，即沿用既有默认路径，不干扰；
+     * - 偏好已设置且严格映射命中已装列表：返回命中 ID，启动时应用；
+     * - 偏好已设置但未命中已装列表：返回 [fallbackId]（既有默认/当前方案），
+     *   不盲目切到默认 ID，避免把用户切到未安装方案。
+     * [fallbackId] 通常为已装列表首项（既有 refreshSchemas 默认）。
+     */
+    fun startupTarget(
+        prefKey: String?,
+        available: List<String>,
+        fallbackId: String?,
+    ): String? {
+        if (prefKey.isNullOrBlank()) return fallbackId
+        return mappedId(prefKey, available) ?: fallbackId
+    }
 }
