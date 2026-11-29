@@ -94,6 +94,30 @@ class SchemeIdMapTest {
     }
 
     @Test
+    fun previewTarget_matchesStartupTarget() {
+        // A1：预览与启动同严格顺序，同一池与 fallback 下结果一致
+        val installed = listOf("wanxiang_t9", "wanxiang_mixedcode")
+        assertEquals(
+            SchemeIdMap.startupTarget("wanxiang_t9", installed, "wanxiang_mixedcode"),
+            SchemeIdMap.previewTarget("wanxiang_t9", installed, "wanxiang_mixedcode"),
+        )
+        // 未命中：预览不冒充 resolve 的保可用回退，均保持 fallback
+        assertEquals(
+            "wanxiang_t9",
+            SchemeIdMap.previewTarget("wusong", installed, "wanxiang_t9"),
+        )
+        assertEquals(
+            SchemeIdMap.startupTarget("wusong", installed, "wanxiang_t9"),
+            SchemeIdMap.previewTarget("wusong", installed, "wanxiang_t9"),
+        )
+        // 未设置保持 fallback，不干扰
+        assertEquals(
+            "wanxiang_t9",
+            SchemeIdMap.previewTarget(null, installed, "wanxiang_t9"),
+        )
+    }
+
+    @Test
     fun availableSubset_respectsInstalled() {
         val installed = listOf("wanxiang_mixedcode", "wanxiang_t9")
         assertEquals("wanxiang_t9", SchemeIdMap.resolve("wanxiang_t9", installed))

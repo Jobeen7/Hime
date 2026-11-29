@@ -8,6 +8,14 @@ package com.jobeen.hime.data.merge
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard PREVIEW 仅几何 clamp 已被 KeyboardWindowGeometry 复用；
  * external_rime_ipc PREVIEW 仅编解码回显；script_extension OFFLINE 执行器零生产调用。
+ *
+ * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
+ * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct
+ * (READY)、F04=multilang_engine (PREVIEW，仅路由预览提示)、F12=ai_assistant
+ * (PREVIEW，门控窄链真联网）、F13=clipboard_sync (OFFLINE，diff 演示 + Room
+ * 本地真源）、F14=backup_unified (READY，清单演示 + BackupManager 真源）。
+ * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
+ * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
  */
 object FeatureRegistry {
 
