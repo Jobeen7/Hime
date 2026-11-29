@@ -101,10 +101,11 @@ object SchemeIdMap {
     /**
      * 设置页预览目标（与 [startupTarget] 同一严格顺序，a14 统一口径）：
      * 预览与启动只允许走本函数传入的已装池与 fallback，禁止再用
-     * [resolve] 的保可用回退冒充启动结果。调用方须传入真实已装池
-     * （磁盘 schemas）与真实 fallback（已装首项/current）；仅在无
-     * 真实列表的纯展示场景才可传 [BUILTIN_IDS]/[DEFAULT_ID]，且须
-     * 明示为仅内置参考。
+     * [resolve] 的保可用回退冒充启动结果。生产调用方（设置页经
+     * MergeWiring.previewScheme、启动经 KeyboardStateManager）
+     * 须传入真实磁盘已装池（enabled 顺序 ∩ 磁盘）与真实 fallback
+     * （已装首项）；[BUILTIN_IDS]/[DEFAULT_ID] 仅保留给无磁盘的
+     * 纯 JVM 单测与历史保可用回退，生产设置页禁止以内置池做预览参考。
      */
     fun previewTarget(
         prefKey: String?,
