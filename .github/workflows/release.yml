@@ -50,7 +50,7 @@ jobs:
 
       - name: Verify Rime.handleMessage survived R8 (dex grep)
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK=$(ls app/build/outputs/apk/full/release/*.apk | head -n 1)
           echo "APK: $APK" && ls -lh "$APK"
           for DEX in $(unzip -l "$APK" | awk '/classes[0-9]*\.dex/ {print $4}'); do
             unzip -p "$APK" "$DEX" | strings | grep -q handleMessage && exit 0
@@ -63,7 +63,7 @@ jobs:
         if: always()
         with:
           name: r8-mapping-${{ github.sha }}
-          path: app/build/outputs/mapping/release/mapping.txt
+          path: app/build/outputs/mapping/fullRelease/mapping.txt
           if-no-files-found: warn
 
       - name: Publish Release (draft preview)
@@ -71,7 +71,7 @@ jobs:
         # 不设为 Latest；正式版再在网页点 Publish 切换为公开 Latest。
         uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf6318 # v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          files: app/build/outputs/apk/full/release/*.apk
           draft: true
           prerelease: true
           generate_release_notes: true
