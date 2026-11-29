@@ -20,6 +20,7 @@ import com.jobeen.hime.base.util.TextUtil
 import com.jobeen.hime.engine.behavior.IBehavior
 import com.jobeen.hime.input.InputFieldKey
 import com.jobeen.hime.input.InputDropLog
+import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.isInputFieldChanged
 import com.jobeen.hime.engine.rime.behavior.Segmentation
 import com.jobeen.hime.data.database.AppDatabase
@@ -1265,6 +1266,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
+        if (candidate.type == Candidate.TYPE_CALCULATOR) {
+            // 计算器候选点选（F15）：合成候选不在 Rime 菜单里，不进
+            // Rime 选词；只把计算结果上屏（表达式在 comment，仅展示，
+            // 由注入侧 text=结果 保证），不记偏好、不学搭配；
+            // 断链（与生僻字补字同口径），下一打字词不跨计算器配对
+            emitMessage(EngineMessage.Commit(candidate.text))
+            invalidateBeforeCursorCache()
+            lastLearnSegment = null
+            requestPrediction(candidate.text, learnable = false)
+            return
+        }
+
         // Only Rime selection produces the empty candidate response that must be hidden.
         // Prediction candidates bypass Rime and must not arm this flag.
         state.suppressNextEmptyCandidates = true
@@ -1435,7 +1448,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             // 不随拖拽保存进排序表，否则它的文本哈希会套到以后的
             // 真实候选上（与长按删除的墓碑排除同口径）。
             val snapshot = candidates.filterNot {
-                it.type == Candidate.TYPE_PHRASE_SHORTCUT
+                it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
+                    it.type == Candidate.TYPE_CALCULATOR
             }.toList()
             if (snapshot.isEmpty()) return@sendJob
             // 写库与选词偏好同走 preferDbScope 串行 IO 通道（与 28
@@ -2628,6 +2642,20 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
+                // F15 计算器候选：组字原始输入为四则表达式（纯数字／
+                // 运算符／括号）且可求值时，拼到候选帧首（输入码候选
+                // 之后、Rime 候选之前）。只算值不查库；非算式／除零时
+                // 不注入，普通组字零影响。text=结果，comment=表达式
+                // （展示用）；点选只上屏结果，见 selectCandidateInternal。
+                // 迟到批次与输入码候选同口径，不注入。
+                val calculatorPrefix: List<Candidate> = runCatching {
+                    if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else {
+                        calculatorPrefixCandidates(msg.composition.firstRawInput, msg.composition.preedit)
+                    }
+                }.getOrDefault(emptyList())
+
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
                  * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，总数未知（-1）时保持，未知以外加条数。 */
@@ -2642,6 +2670,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         msg.highlighted + deduped.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + deduped.size,
+                        append = msg.append,
+                        revision = msg.revision,
+                        isLastPage = msg.isLastPage,
+                    )
+                }
+
+                /** 计算器候选拼到帧首（输入码候选之后、Rime 之前）：纯展示
+                 * 注入，不做 text 去重——结果与 Rime 候选同文时仍保留计算器
+                 * 条（点选语义不同：只上屏结果）；高亮后移、总数同口径。 */
+                fun withCalculatorPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
+                    if (calculatorPrefix.isEmpty()) return msg
+                    return EngineMessage.Candidates(
+                        calculatorPrefix + msg.list,
+                        msg.highlighted + calculatorPrefix.size,
+                        msg.page,
+                        total = if (msg.total < 0) msg.total else msg.total + calculatorPrefix.size,
                         append = msg.append,
                         revision = msg.revision,
                         isLastPage = msg.isLastPage,
@@ -2731,7 +2775,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     actions.send(
                         Action.CandidatesReady(
                             requestId,
-                            withPhrasePrefix(
+                            withCalculatorPrefix(
+                                withPhrasePrefix(
                                 supplementedCandidates(
                                     ordered, 0, filteredMsg.total, rareSpellings, rareFirstRawInput,
                                     filteredMsg.page, filteredMsg.isLastPage,
@@ -2741,13 +2786,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                         total = filteredMsg.total,
                                         isLastPage = filteredMsg.isLastPage,
                                     )
+                                )
                             )
                         )
                     )
                 } else {
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withPhrasePrefix(
+                            requestId, withCalculatorPrefix(
+                                withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     supplementedCandidates(
                                         filteredMsg.list, filteredMsg.highlighted, filteredMsg.total,
@@ -2766,6 +2813,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                             isLastPage = filteredMsg.isLastPage,
                                         )
                                 }
+                                )
                             )
                         )
                     )
@@ -3873,6 +3921,25 @@ internal fun parseT9PinyinList(raw: String): List<String> =
  *   Selection）；第 0 页偏移为 0。
  * @return Triple(定帧后列表, 页号, 是否末页)
  */
+/**
+ * F15 计算器候选的纯函数本体（restoreCandidates 的可测部分）：
+ * 原始输入（缺时回落组字串）为四则表达式且可求值时返回单条候选，
+ * text=结果、comment=表达式、type/index 见 [Candidate]；
+ * 非算式、除零或超长返回空列表（普通组字零影响）。
+ */
+internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List<Candidate> {
+    val input = rawInput.ifBlank { preedit }
+    val result = CalculatorExpression.resolveCandidate(input) ?: return emptyList()
+    return listOf(
+        Candidate(
+            index = Candidate.CALCULATOR_INDEX_BASE,
+            text = result,
+            comment = input.trim(),
+            type = Candidate.TYPE_CALCULATOR,
+        )
+    )
+}
+
 /**
  * 生僻字补字帧（纯函数，RimeEngine.supplementedCandidates 的可测本体）：
  * 未补时返回 null（调用方原样发出旧帧）；补字时新帧沿用入帧的页号／

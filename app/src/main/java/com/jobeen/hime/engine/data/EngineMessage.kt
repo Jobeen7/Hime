@@ -119,6 +119,18 @@ sealed class EngineMessage {
              */
             const val TYPE_PHRASE_SHORTCUT = "phraseShortcut"
             /**
+             * 计算器候选（F15）：输入为四则表达式时拼到帧首，text 为
+             * 计算结果、comment 为表达式；点选只把结果上屏，不进
+             * Rime 选词、不记偏好、不学搭配（与生僻字补字同口径）。
+             */
+            const val TYPE_CALCULATOR = "calculator"
+            /**
+             * 计算器候选序号基数（2_000_000）：位于输入码候选基数
+             * （1_000_000）之后，Rime 序号占 0..n-1，三段永不相撞；
+             * 点选先按 type 分流，不进排序表与学习链。
+             */
+            const val CALCULATOR_INDEX_BASE = 2_000_000
+            /**
              * 输入码候选序号基数：横条按 `Candidate.index` 做按压／
              * 命中身份（`KawaiiPanelRenderer`），同码多条必须各占
              * 不同序号；Rime 序号占 0..n-1，故输入码候选用此基数

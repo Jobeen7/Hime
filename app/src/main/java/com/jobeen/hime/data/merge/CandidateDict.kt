@@ -54,4 +54,21 @@ object CandidateDict {
         }
         return map.values.toList()
     }
+    /**
+     * F01 写盘序列化（PLAIN「词 权重」逐行）：同词去重取最大权重、按
+     * 词典序排序，保证写盘结果稳定可 diff；与 parse(PLAIN) 往返。
+     * 空词丢弃；纯函数，写盘（原子写与回滚）由调用方负责。
+     */
+    fun serialize(entries: List<Entry>): String {
+        val byWord = LinkedHashMap<String, Int>()
+        for (e in entries) {
+            val w = e.word.trim()
+            if (w.isEmpty()) continue
+            val prev = byWord[w]
+            if (prev == null || e.weight > prev) byWord[w] = e.weight
+        }
+        return byWord.entries
+            .sortedBy { it.key }
+            .joinToString("\n") { "${it.key} ${it.value}" }
+    }
 }

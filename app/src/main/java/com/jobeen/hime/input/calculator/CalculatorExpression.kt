@@ -8,9 +8,9 @@ package com.jobeen.hime.input.calculator
  * 把结果写入首屏/扩展候选；null 表示不是合法算式或除零/非法，调用方按普通输入处理。
  * 除零返回 null（不抛、不返回 Infinity），避免误把除零当作合法候选。
  *
- * A3 接线说明：候选栏入口为 [candidateForCandidateBar]（经 MergeWiring.calculatorCandidate
- * 复用），生产 CandidateGrid 注入尚未做，当前以 OFFLINE-equivalent 登记：
- * 仅纯函数已就绪，禁止宣称已上候选栏；真机候选验证未验。
+ * 接线说明：候选栏入口为 [candidateForCandidateBar]（经 MergeWiring.calculatorCandidate
+ * 复用），生产热路径由 RimeEngine.restoreCandidates 直接注入候选帧首
+ * （text=结果、comment=表达式）；真机候选验证未验。
  */
 object CalculatorExpression {
     private const val MAX_INPUT_LEN = 64

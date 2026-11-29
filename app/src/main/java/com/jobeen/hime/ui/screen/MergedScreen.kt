@@ -48,6 +48,8 @@ fun MergedScreen(onBack: () -> Unit) {
     var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
     var layoutText by remember { mutableStateOf("") }
     var layoutResult by remember { mutableStateOf("") }
+    var dictText by remember { mutableStateOf("") }
+    var dictResult by remember { mutableStateOf("") }
     var checkResult by remember { mutableStateOf("") }
     var assistantIntent by remember { mutableStateOf(Assistant.Intent.SUMMARIZE) }
     var assistantContext by remember { mutableStateOf("") }
@@ -276,6 +278,29 @@ fun MergedScreen(onBack: () -> Unit) {
             }
             if (layoutResult.isNotEmpty()) {
                 Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        // 词库导入（F01）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_dict)) {
+            OutlinedTextField(
+                value = dictText,
+                onValueChange = { dictText = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_dict_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { dictResult = MergeWiring.importUserDictToDisk(context, dictText) },
+                ) { Text(stringResource(R.string.merged_dict_import)) }
+            }
+            if (dictResult.isNotEmpty()) {
+                Text(dictResult, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
