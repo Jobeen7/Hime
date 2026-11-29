@@ -26,12 +26,18 @@ object LayoutConvert {
         keys.take(LayoutImport.MAX_KEYS)
             .joinToString("\n") { "${it.label}=${it.value}" }
 
-    /** 按 Dvorak 映射替换单字符值，其余原样保留（不静默小写、不静默截断）。 */
+    /** 按 Dvorak 映射替换单字符值，其余原样保留（不静默小写、不静默截断）。单字符映射保持大小写：B -> X。 */
     fun toDvorak(keys: List<LayoutImport.KeyDef>): List<LayoutImport.KeyDef> =
         keys.take(LayoutImport.MAX_KEYS).map { k ->
             val v = k.value
-            val lower = v.lowercase()
-            val mapped = if (lower.length == 1) dvorak[lower[0]]?.toString() ?: v else v
+            val mapped = if (v.length == 1) {
+                val m = dvorak[v.lowercase()[0]]
+                when {
+                    m == null -> v
+                    v.isUpperCase() -> m.uppercaseChar().toString()
+                    else -> m.toString()
+                }
+            } else v
             LayoutImport.KeyDef(k.label, mapped)
         }
 }

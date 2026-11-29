@@ -26,7 +26,11 @@ object FuzzySound {
     /** 恒等：正确拼写不改写（止血）。仅做小写 trim，不做前缀替换。 */
     fun normalize(pinyin: String): String = pinyin.lowercase().trim()
 
-    fun isFuzzy(pinyin: String): Boolean = candidatesFor(pinyin).isNotEmpty()
+    /** 起首模糊声母判定：仅看拼音起首是否命中模糊对（与 candidatesFor 的整串候选并存）。非拼音英文词不判模糊。 */
+    fun isFuzzy(pinyin: String): Boolean {
+        val p = pinyin.lowercase().trim()
+        return rules.keys.any { p.startsWith(it) && p.length > it.length }
+    }
 
     /** 候选模糊：按整音节/整串遍历纠错，不只前缀最长；返回候选列表不改原串。 */
     fun candidatesFor(pinyin: String): List<String> {

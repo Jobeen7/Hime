@@ -25,8 +25,8 @@ class FuzzyConvertStopbloodTest {
         val yaml = LayoutConvert.toYaml(listOf(LayoutImport.KeyDef("A", long)))
         assertTrue(yaml.contains(long))
         val dv = LayoutConvert.toDvorak(listOf(LayoutImport.KeyDef("A", "B")))
-        // 大写非空多余时保留原样而非静默小写（单字符 B 不是邻键映射键，保持原样）
-        assertEquals("B", dv[0].value)
+        // Dvorak 单字符映射保持大小写（b -> x，故 B -> X），不静默小写为 x
+        assertEquals("X", dv[0].value)
     }
 
     @Test fun featureCountsHonest() {
