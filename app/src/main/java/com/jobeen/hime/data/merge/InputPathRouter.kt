@@ -12,7 +12,7 @@ package com.jobeen.hime.data.merge
  *   并带非空上下文时拦截；触发词裸奔（无上下文）不拦。
  * - 外部与编解码回显：仅当外部门控开启、且文本以 "/external " 起首时走
  *   编解码回显分支；其余不拦。本分支不是真实引擎 IPC（无会话、无鉴权、
- *   无 librime 参与，见 [codecEcho]），不得对外宣称外部引擎可用（D S1）。
+ *   无 librime 参与，见 [codecEcho]；EngineLink/EngineSocket/ExternalSession 无生产调用，不得对外宣称外部引擎可用（D S1）。
  * - 多语言：提交路径不再从这里标记。没有可切换的第二引擎实例，
  *   提交命中一律透传原输入（D S2）；语言检测仅由键序决策
  *   [decideSequence] 保留一处作预览展示，名称语义为「语言检测预览」，
@@ -157,7 +157,7 @@ object InputPathRouter {
 
     /**
      * 编解码回显：编码再解码的纯函数往返，非法／超长按 ExternalEngine 口径。
-     * 不是真实引擎 IPC：无会话、无鉴权、无 librime 参与，输出恒为回显自身。
+     * 不是真实引擎 IPC：无会话、无鉴权、无 librime 参与，输出恒为回显自身；不调用 EngineLink/EngineSocket。
      * 调用方命中后须比较回显与载荷，不一致表示被截断，不得静默提交截断尾巴。
      */
     fun codecEcho(payload: String): String {

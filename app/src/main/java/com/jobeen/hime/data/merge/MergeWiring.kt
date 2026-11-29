@@ -183,6 +183,7 @@ object MergeWiring {
 
     // ── 重功能（门控，未开启返回默认值且不初始化） ──
 
+    /** 悬浮几何（门控默认关）：仅 FloatingKeyboard.clamp/sized，未造真视图；clamp 已被 KeyboardWindowGeometry 复用。 */
     fun floatingFrame(
         context: Context, x: Int, y: Int, w: Int, h: Int, screenW: Int, screenH: Int,
     ): FloatingKeyboard.Frame = MergeFeatureGate.runIfEnabled(
@@ -192,6 +193,7 @@ object MergeWiring {
         FloatingKeyboard.clamp(x, y, w, h, screenW, screenH)
     }
 
+    /** 悬浮尺寸（门控默认关）：仅 sized 几何，无悬浮窗口；关时返回 0 to 0。 */
     fun floatingSize(context: Context, screenW: Int, baseHeight: Int): Pair<Int, Int> =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.FLOATING,
@@ -253,18 +255,21 @@ object MergeWiring {
         MultilangEngine.route(text)
     }
 
+    /** 外部编解码（门控默认关）：生产仅到编解码回显，非真实 IPC；EngineLink/EngineSocket 无生产调用。 */
     fun externalEncode(text: String): ByteArray = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.EXTERNAL_ENGINE, ByteArray(0),
     ) {
         ExternalEngine.encode(text)
     }
 
+    /** 外部解码（门控默认关）：关时返回空，与 encode 对应。 */
     fun externalDecode(bytes: ByteArray): String = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.EXTERNAL_ENGINE, "",
     ) {
         ExternalEngine.decode(bytes)
     }
 
+    /** 脚本校验（OFFLINE，门控默认关）：仅清单校验；ScriptExecutor/Sandbox 无生产调用，不进输入路径。 */
     fun scriptValidate(
         name: String, version: String, commands: List<ScriptExtension.Command>,
     ): String? = MergeFeatureGate.runIfEnabled(

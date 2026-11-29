@@ -11,6 +11,7 @@ import java.net.Socket
  * 外部引擎真实 Socket 单帧通道（EngineLink，补充 EngineSocket.Client）：长度前缀帧（复用 ExternalEngine 编解码），
  * 建连 1500ms 超时、读写超时与单帧上限 8192；传输失败返回 null/空帧。
  * Socket 工厂可注入，便于单测用 loopback 回环验证真实往返。
+ * 生产未调用：输入路径不进此处，不得宣称已接入真实引擎。
  */
 object EngineLink {
     const val TIMEOUT_MS = 1500
