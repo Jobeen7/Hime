@@ -18,8 +18,9 @@ package com.jobeen.hime.data.merge
  * 2) 预设映射：key 为预设目录 ID 且在 SchemePresets.builtinMapping()
  *    中有显式对应（当前仅 wanxiang → wanxiang_lite），且对应 ID
  *    在已装列表内时返回；
- * 3) 其余（含万象外 7 预设）为落空：严格映射回 null，启动/预览
- *    均回既有 fallback（不盲切）。
+ * 2b) 万象外预设映射：key 在 SchemePresets.externalMapping() 中有
+ *     期望外置 schema_id，且该 id 真实装入已装列表时返回；未装落空；
+ * 3) 其余为落空：严格映射回 null，启动/预览均回既有 fallback（不盲切）。
  * 设置页展示与输入启动判定共用 previewTarget/startupTarget 这同一
  * 严格顺序；resolve 保留为历史保可用回退（仍回安全默认），仅供旧
  * 调用与测试兼容，设置页不再用它做启动观测。
@@ -41,6 +42,10 @@ object SchemeIdMap {
     private val PRESET_TO_BUILTIN: Map<String, String> =
         SchemePresets.builtinMapping()
 
+    /** 预设目录 ID 到外置期望 schema_id 的对应（单源自 SchemePresets）。 */
+    private val PRESET_TO_EXTERNAL: Map<String, String> =
+        SchemePresets.externalMapping()
+
     /**
      * 将偏好 key 解析为可用 schema_id。
      * @param prefKey 偏好值，如 SchemePresets 的 id，或已是 schema_id；可空、含大小写/空白。
@@ -54,10 +59,15 @@ object SchemeIdMap {
         if (key.isEmpty()) return pool.firstOrNull { it.equals(DEFAULT_ID, ignoreCase = true) } ?: pool.firstOrNull() ?: DEFAULT_ID
         // 1) 已经是已装 schema_id（含非内置第三方已装 ID）：直通
         poolLower.indexOf(key).let { if (it >= 0) return pool[it] }
-        // 2) 预设目录 ID
+        // 2) 预设目录 ID（内置映射优先）
         val mapped = PRESET_TO_BUILTIN[key]
         if (mapped != null) {
             poolLower.indexOf(mapped.lowercase()).let { if (it >= 0) return pool[it] }
+        }
+        // 2b) 万象外预设：期望外置 id 已装时直达（磁盘真实装入才命中）
+        val external = PRESET_TO_EXTERNAL[key]
+        if (external != null) {
+            poolLower.indexOf(external.lowercase()).let { if (it >= 0) return pool[it] }
         }
         // 3) 落空：安全默认（可用优先）
         return pool.firstOrNull { it.equals(DEFAULT_ID, ignoreCase = true) } ?: pool.firstOrNull() ?: DEFAULT_ID
@@ -76,8 +86,13 @@ object SchemeIdMap {
         val key = prefKey?.trim()?.lowercase().orEmpty()
         if (key.isEmpty()) return null
         poolLower.indexOf(key).let { if (it >= 0) return pool[it] }
-        val mapped = PRESET_TO_BUILTIN[key] ?: return null
-        poolLower.indexOf(mapped.lowercase()).let { if (it >= 0) return pool[it] }
+        val mapped = PRESET_TO_BUILTIN[key]
+        if (mapped != null) {
+            poolLower.indexOf(mapped.lowercase()).let { if (it >= 0) return pool[it] }
+        }
+        // 万象外预设：期望外置 schema_id 仅在真实已装池内才命中，未装不回退假命中
+        val external = PRESET_TO_EXTERNAL[key] ?: return null
+        poolLower.indexOf(external.lowercase()).let { if (it >= 0) return pool[it] }
         return null
     }
 
