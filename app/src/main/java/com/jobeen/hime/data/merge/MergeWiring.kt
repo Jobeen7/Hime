@@ -8,6 +8,7 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.skin.diag.DiagLog
+import java.io.File
 
 /**
  * 合并功能接线桥：Android 侧唯一入口。
@@ -238,12 +239,50 @@ object MergeWiring {
     }
 
     /**
-     * F15 计算器候选（A3 接线入口，纯函数无门控）：返回格式化结果或 null。
-     * 生产 CandidateGrid 注入尚未做，当前为 OFFLINE-equivalent 登记，
-     * 不得宣称已上候选栏；真机候选验证未验。
+     * F15 计算器候选（纯函数无门控）：返回格式化结果或 null。生产热
+     * 路径由 RimeEngine.restoreCandidates 直接注入候选栏（text=结果、
+     * comment=表达式，与计算器条点选只上屏结果一致）；本桥保留为
+     * 设置层复用入口，与热路径同口径调用同一求值函数。真机候选
+     * 验证未验。
      */
     fun calculatorCandidate(text: String): String? =
         CalculatorExpression.candidateForCandidateBar(text)
+
+    /**
+     * F01 词库导入并写盘：解析（坏行跳过计数，不整批失败）→ 与既有
+     * 磁盘词库 importTransactional 合并（同词取最大重量）→ 原子写盘
+     * （先写临时文件再改名，失败时原文件不动）。落盘格式为 PLAIN
+     * 「词 权重」逐行，可由 CandidateDict.parse 往返读取
+     * （CandidateDict.serialize 保稳态排序）。
+     * 诚实边界：本格式无编码列，不可直接作为 Rime 词库 live 导入
+     * （librime import 需词+编码，编码来源未接入，RimeApi.
+     * importUserDictLive 未在此接线）；本入口仅保证解析、合并与写盘
+     * 真实可达，真机验证未验。
+     */
+    fun importUserDictToDisk(context: Context, text: String, name: String = "wanxiang"): String {
+        val safeName = name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "wanxiang" }
+        val dir = File(context.filesDir, "hime-userdict")
+        val target = File(dir, "$safeName.txt")
+        val parsed = CandidateDict.parseWithSkipped(text, CandidateDict.Source.PLAIN)
+        return try {
+            dir.mkdirs()
+            val existing = if (target.exists()) {
+                CandidateDict.parseWithSkipped(target.readText(Charsets.UTF_8), CandidateDict.Source.PLAIN).entries
+            } else {
+                emptyList()
+            }
+            val merged = CandidateDict.importTransactional(existing, parsed.entries)
+            val tmp = File(dir, "$safeName.txt.tmp")
+            tmp.writeText(CandidateDict.serialize(merged), Charsets.UTF_8)
+            if (!tmp.renameTo(target)) {
+                target.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+                tmp.delete()
+            }
+            "已导入 ${parsed.entries.size} 条（跳过 ${parsed.skipped} 行），磁盘词库共 ${merged.size} 条，已写盘 ${target.absolutePath}"
+        } catch (e: Exception) {
+            "导入失败：${e.message}（磁盘词库未改动）"
+        }
+    }
 
     fun schemePreset(id: String): SchemePresets.Preset? = SchemePresets.byId(id)
 

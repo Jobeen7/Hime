@@ -21,6 +21,15 @@ class CandidateDictTest {
         assertEquals(1, withBad.skipped)
         assertEquals(1, CandidateDict.parse("你好 100\n词三个字多 10 20", CandidateDict.Source.STRICT)?.size)
     }
+    @Test fun serializeRoundTrip() {
+        val text = CandidateDict.serialize(listOf(CandidateDict.Entry("世界", 5), CandidateDict.Entry("你好", 99), CandidateDict.Entry("你好", 10), CandidateDict.Entry("  ", 1)))
+        // 同词取最大权重、词典序、空词丢弃
+        assertEquals("世界 5\n你好 99", text)
+        // 写盘文本可被 PLAIN 解析往返
+        val back = CandidateDict.parse(text, CandidateDict.Source.PLAIN)!!
+        assertEquals(2, back.size)
+        assertEquals(99, back.first { it.word == "你好" }.weight)
+    }
     @Test fun mergeDedupMax() {
         val merged = CandidateDict.importTransactional(listOf(CandidateDict.Entry("你好", 10)), listOf(CandidateDict.Entry("你好", 99), CandidateDict.Entry("世界", 5)))
         assertEquals(2, merged.size)
