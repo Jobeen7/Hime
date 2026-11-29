@@ -8,6 +8,10 @@ import java.io.File
  * 含置顶/收藏/分组与 100 条保留上限）。本对象为早期文件队列实现，在生产代码中无调用者，
  * 不得作为写入路径。新增生产调用除非先完成文件队列与 Room 库的迁移方案，否则一律禁止。
  * 保留现有纯函数以供传输层兼容验证与单元测试使用，不再接入新功能。
+ * 审计证据（2026-11-29，main 43b6793）：app/src/main 全仓 grep "ClipboardReal"
+ * 仅命中本文件对象声明一行，零生产调用；其余引用仅在 ClipboardRealTest
+ *（废弃标记断言+纯函数兼容验证）。本标记≠Room 整端到端已验，输入路径
+ * 消费链仍待真机回归。
  */
 @Deprecated("剪贴板历史唯一真源为 Room ClipboardManager，本文件队列已废弃，仅保留传输兼容验证")
 object ClipboardReal {
