@@ -20,6 +20,7 @@ object MergePrefs {
     const val KEY_FLOATING_ON = "merge_floating_on"
     const val KEY_MULTILANG = "merge_multilang"
     const val KEY_EXTERNAL = "merge_external"
+    const val KEY_EXTERNAL_ENDPOINT = "merge_external_endpoint"
     const val KEY_LAYOUT = "merge_layout"
 
     fun defaultFor(key: String): String = when (key) {
@@ -36,6 +37,7 @@ object MergePrefs {
         KEY_FLOATING_ON -> "false"
         KEY_MULTILANG -> "false"
         KEY_EXTERNAL -> "false"
+        KEY_EXTERNAL_ENDPOINT -> ""
         KEY_LAYOUT -> "false"
         else -> ""
     }

@@ -7,6 +7,7 @@ import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
+import com.jobeen.hime.input.panel.FloatingCandidatePolicy
 import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
 
@@ -354,6 +355,30 @@ object MergeWiring {
             FloatingKeyboard.sized(floatingScale(context), screenW, baseHeight)
         }
 
+    /**
+     * F08 浮动候选帧（门控默认关）：经 FloatingCandidatePolicy 计算跟随光标的
+     * 浮动框（参数化几何，无硬编码演示尺寸）；关时返回 0 帧。真浮动候选
+     * 视图尚未接线，保持 PREVIEW，不得宣称已上屏。
+     */
+    fun floatingCandidateFrame(
+        x: Int, y: Int, w: Int, h: Int, screenW: Int, screenH: Int, above: Boolean = true,
+    ): FloatingCandidatePolicy.Frame = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.FLOATING,
+        FloatingCandidatePolicy.Frame(0, 0, 0, 0),
+    ) {
+        FloatingCandidatePolicy.floatingFrame(x, y, w, h, screenW, screenH, above)
+    }
+
+    /** F08 候选手势意图（纯判定，门控默认关）：关时恒 NONE，不产生手势。 */
+    fun floatingCandidateGesture(
+        dx: Int, dy: Int, durationMs: Long, isLongPress: Boolean, candidateCount: Int,
+    ): FloatingCandidatePolicy.Gesture = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.FLOATING,
+        FloatingCandidatePolicy.Gesture.NONE,
+    ) {
+        FloatingCandidatePolicy.gestureOf(dx, dy, durationMs, isLongPress, candidateCount)
+    }
+
     fun clipboardSyncDiff(
         local: List<ClipboardSync.Entry>, remote: List<ClipboardSync.Entry>,
     ): ClipboardSync.Diff = MergeFeatureGate.runIfEnabled(
@@ -385,6 +410,21 @@ object MergeWiring {
     fun assistantEndpoint(context: Context): String =
         prefs(context).getString(MergePrefs.KEY_AI_ENDPOINT, "")?.trim().orEmpty()
 
+    /**
+     * 外部引擎端点字面量（设置偏好 merge_external_endpoint，默认空＝未配置）。
+     * 格式见 EngineLink.parseTarget：`host:port` 或 `host:port|token`。
+     * 未配置时输入路径走编解码回显、不建连；本函数只读偏好、不联网。
+     */
+    fun externalEndpoint(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty()
+
+    /**
+     * 外部引擎 Target（偏好解析，空/非法返回 null）：供异步调用方传入
+     * InputPathRouter.externalIpc；绝不在输入热路径同步调用联网入口。
+     */
+    fun externalTarget(context: Context): EngineLink.Target? =
+        EngineLink.parseTarget(externalEndpoint(context))
+
     /** 输入路径路由：提交文本决策的 Android 侧薄封装（门控现值由调用方传入）。 */
     fun inputPathDecision(
         text: String,
@@ -407,7 +447,13 @@ object MergeWiring {
         MultilangEngine.route(text)
     }
 
-    /** 外部编解码（门控默认关）：生产仅到编解码回显，非真实 IPC；EngineLink/EngineSocket 无生产调用。 */
+    /**
+     * 外部编解码（门控默认关）：编码/解码纯函数；生产输入热路径
+     * （KeyActionListener）仍仅走 codecEcho 回显，不同步联网。握手/鉴权
+     * 真 IPC 链已就绪（EngineLink 握手形态 + ExternalSession 校验，
+     * 经 InputPathRouter.externalIpc 可达）且偏好链已接
+     * （externalTarget），但生产调用方未传入 Target 时不建连。
+     */
     fun externalEncode(text: String): ByteArray = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.EXTERNAL_ENGINE, ByteArray(0),
     ) {
