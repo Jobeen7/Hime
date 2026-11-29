@@ -471,7 +471,8 @@
     <string name="merged_switches">功能开关</string>
     <string name="merged_status">功能状态</string>
     <string name="merged_layout">布局导入演示</string>
-    <string name="merged_layout_hint">粘贴布局文本后解析</string>
+    <string name="merged_layout_hint">粘贴简版 YAML（label: value）或 INI（label=value）文本后解析</string>
+    <string name="merged_layout_note">仅简版读取，无写回；三仓复杂布局与 BDS/主题完整格式未支持，不可直接互转</string>
     <string name="merged_parse_yaml">解析 YAML</string>
     <string name="merged_parse_ini">解析 INI</string>
     <string name="merged_empty_result">解析结果为空（未开启布局转换或文本非法）</string>
@@ -494,7 +495,7 @@
     <string name="merged_backup_title">备份</string>
     <string name="merged_backup_sub">重功能，开启后备份打包可用</string>
     <string name="merged_layoutconv_title">布局转换</string>
-    <string name="merged_layoutconv_sub">重功能，开启后布局导入转换可用</string>
+    <string name="merged_layoutconv_sub">重功能，开启后仅简版 YAML/INI 读取可用；无写回，复杂格式未支持</string>
     <string name="merged_group_scheme">方案</string>
     <string name="merged_scheme_current">当前方案</string>
     <string name="merged_scheme_resolved">对应 schema_id</string>
