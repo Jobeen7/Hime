@@ -77,13 +77,26 @@ class JsStagePolicyTest {
 
     @Test
     fun hosts_reject_bad_format_strictly() {
-        assertEquals("HOSTS_FORMAT", JsStagePolicy.validateHosts(listOf("no-tld")))
+        // M3 后：无 TLD 单标签走内网白名单分支，不再判格式错
+        assertNull(JsStagePolicy.validateHosts(listOf("no-tld")))
         assertEquals("HOSTS_FORMAT", JsStagePolicy.validateHosts(listOf("-bad.example.com")))
         assertEquals("HOSTS_FORMAT", JsStagePolicy.validateHosts(listOf("bad-.example.com")))
         assertEquals("HOSTS_FORMAT", JsStagePolicy.validateHosts(listOf("example.com:443")))
         assertEquals("HOSTS_FORMAT", JsStagePolicy.validateHosts(listOf("example.com/path")))
         assertNull(JsStagePolicy.validateHosts(listOf("example.com", "api.test.org")))
         assertEquals(32, JsStagePolicy.MAX_HOSTS)
+    }
+
+    @Test
+    fun hosts_allow_intranet_branch() {
+        // M3：localhost/IP/无 TLD 内网放行
+        assertNull(JsStagePolicy.validateHosts(listOf("localhost")))
+        assertNull(JsStagePolicy.validateHosts(listOf("127.0.0.1", "192.168.1.8")))
+        assertNull(JsStagePolicy.validateHosts(listOf("::1")))
+        assertNull(JsStagePolicy.validateHosts(listOf("printer")))
+        assertTrue(JsStagePolicy.isExactHost("10.0.0.5"))
+        assertTrue(JsStagePolicy.isExactHost("localhost"))
+        assertFalse(JsStagePolicy.isExactHost("example.com:443"))
     }
 
     @Test

@@ -36,6 +36,24 @@ class SchemeIdMapTest {
     }
 
     @Test
+    fun installedNonBuiltin_passthrough() {
+        // H4：已装的非内置 schema 按原 schema_id 直通，不回 wanxiang_lite
+        val installed = listOf("wanxiang_lite", "rime-ice", "custom_x")
+        assertEquals("rime-ice", SchemeIdMap.resolve("rime-ice", installed))
+        assertEquals("rime-ice", SchemeIdMap.mappedId(" RIME-ICE ", installed))
+        assertEquals("rime-ice", SchemeIdMap.startupTarget("rime-ice", installed, "wanxiang_lite"))
+        assertEquals("custom_x", SchemeIdMap.resolve("custom_x", installed))
+    }
+
+    @Test
+    fun presetWithoutMapping_doesNotPretend() {
+        // 万象外预设无内置对应：严格映射返回 null，启动不切换
+        val installed = listOf("wanxiang_lite", "rime-ice")
+        assertEquals(null, SchemeIdMap.mappedId("wusong", installed))
+        assertEquals("wanxiang_lite", SchemeIdMap.startupTarget("wusong", installed, "wanxiang_lite"))
+    }
+
+    @Test
     fun startupTarget_explicitHit_applies() {
         val installed = listOf("wanxiang_lite", "wanxiang_t9")
         // 预设 wanxiang -> wanxiang_lite 已装，应用

@@ -58,16 +58,17 @@ class ExternalEngineUtf8Test {
     }
 
     @Test fun multilangRouteMixedCharacterizes() {
-        // 仅刻画当前优先级，不改口径：
-        // hangul>=cjk 时选 ko；其次只要有 kana 即选 ja；否则 cjk>=latin 选 pinyin
-        assertEquals("kana", MultilangEngine.route("你好こんにちは"))
-        assertEquals("hangul", MultilangEngine.route("안녕你好"))
-        // hangul 1 < cjk 2，退到汉字分支
+        // 多数决口径：占多者胜；平局优先 ko > ja > zh > en
+        assertEquals("kana", MultilangEngine.route("你好こんにちは")) // kana 5 > cjk 2
+        assertEquals("hangul", MultilangEngine.route("안녕你好")) // hangul 2 = cjk 2，平局判 ko
+        // hangul 2 < cjk 3，汉字占多
         assertEquals("pinyin", MultilangEngine.route("안녕你好呀"))
-        // hangul 1 与 kana 1：hangul 优先于 kana
+        // hangul 1 与 kana 1：平局判 ko
         assertEquals("hangul", MultilangEngine.route("안こん"))
-        // 纯 latin、CJK 平局时偏汉字
+        // 纯 latin、CJK 平局时判汉字
         assertEquals("pinyin", MultilangEngine.route("hi你好"))
+        // B2 回归：一假名不再一稿改道，汉字占多仍判 zh
+        assertEquals("pinyin", MultilangEngine.route("你好你好こ"))
     }
 
     @Test fun registerLimitCharacterizes() {
