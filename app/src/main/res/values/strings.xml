@@ -475,6 +475,10 @@
     <string name="merged_layout_note">仅简版读取，无写回；三仓复杂布局与 BDS/主题完整格式未支持，不可直接互转</string>
     <string name="merged_parse_yaml">解析 YAML</string>
     <string name="merged_parse_ini">解析 INI</string>
+    <string name="merged_dict">词库导入（F01）</string>
+    <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库</string>
+    <string name="merged_dict_note">解析坏行跳过计数；与磁盘既有词库合并后原子写盘（PLAIN「词 权重」格式）。本格式无编码列，不可直接作为 Rime 原生词库导入；真机验证未验。</string>
+    <string name="merged_dict_import">导入并写盘</string>
     <string name="merged_empty_result">解析结果为空（未开启布局转换或文本非法）</string>
     <string name="merged_floating">悬浮键盘尺寸</string>
     <string name="merged_selfcheck">模块自检（全部 18 个模块）</string>

@@ -20,6 +20,30 @@ class NativeCandidateFrameTest {
         (0 until n).map { Candidate(index = from + it, text = "词$it") }
 
     @Test
+    fun calculatorPrefix_arithmetic_returnsResult() {
+        val out = calculatorPrefixCandidates("12*3", "")
+        assertEquals(1, out.size)
+        assertEquals("36", out[0].text)
+        assertEquals(Candidate.TYPE_CALCULATOR, out[0].type)
+        assertEquals(Candidate.CALCULATOR_INDEX_BASE, out[0].index)
+        assertEquals("12*3", out[0].comment)
+    }
+
+    @Test
+    fun calculatorPrefix_nonArithmetic_returnsEmpty() {
+        assertTrue(calculatorPrefixCandidates("nihao", "nihao").isEmpty())
+        assertTrue(calculatorPrefixCandidates("", "").isEmpty())
+        assertTrue(calculatorPrefixCandidates("1/0", "1/0").isEmpty())
+    }
+
+    @Test
+    fun calculatorPrefix_fallsBackToPreedit() {
+        val out = calculatorPrefixCandidates("", "(2+3)*4")
+        assertEquals(1, out.size)
+        assertEquals("20", out[0].text)
+    }
+
+    @Test
     fun firstPage_knownTotal_notLast_noOffset() {
         val (list, page, isLast) = frameNativeCandidatePage(
             candidates = candidates(6),
