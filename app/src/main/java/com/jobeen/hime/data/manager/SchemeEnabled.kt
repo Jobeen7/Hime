@@ -8,6 +8,10 @@ import java.io.File
 object SchemeEnabled {
     private val ITEM_PATTERN = Regex("[A-Za-z0-9_.\\-]+")
 
+    // 同一 custom 文件的读改写需要整体串行；AtomicFiles 的原子替换只能
+    // 保证单次写不撕裂，不能让并发的“读旧值→算新值→写回”彼此隔离。
+    private val customFileWriteLock = Any()
+
     /** 启用表 ID 白名单：全匹配 [A-Za-z0-9_.\-]+ 且不等于 "."、".."。 */
     fun isValidSchemaId(id: String): Boolean =
         ITEM_PATTERN.matches(id) && id != "." && id != ".."
@@ -131,23 +135,25 @@ object SchemeEnabled {
     /**
      * 写目录启用表：读 customFile 现有文本（不存在视为空，读失败抛 IOException），
      * 经 patchSchemaListYaml 算新文本后经 [AtomicFiles] 原子写
-     * （共用实现：tmp＋fsync＋rename，tmp 名带 nanoTime 后缀防
-     * 并发写互踩）；父目录按需创建；ID 白名单过滤与
-     * patchSchemaListYaml 内一致。写失败时 AtomicFiles 已清 tmp
-     * 并抛错，本函数不再二次删 tmp（旧实现自删 tmp 的口径由
+     * （共用实现：tmp＋fsync＋原子替换，临时名由操作系统保证唯一）。
+     * 同一文件的读改写在 [customFileWriteLock] 下串行；父目录按需创建；
+     * ID 白名单过滤与 patchSchemaListYaml 内一致。写失败时 AtomicFiles
+     * 已清 tmp 并抛错，本函数不再二次删 tmp（旧实现自删 tmp 的口径由
      * 共用实现承接，失败仍抛错、旧文件原样保留）。
      */
     fun writeEnabledCustomFile(customFile: File, ids: List<String>) {
-        val validIds = ids.filter { id -> isValidSchemaId(id) }
+        synchronized(customFileWriteLock) {
+            val validIds = ids.filter { id -> isValidSchemaId(id) }
 
-        val existingText = if (customFile.exists()) {
-            customFile.readText()
-        } else {
-            null
+            val existingText = if (customFile.exists()) {
+                customFile.readText()
+            } else {
+                null
+            }
+
+            val newText = patchSchemaListYaml(existingText, validIds)
+            AtomicFiles.write(customFile, newText)
         }
-
-        val newText = patchSchemaListYaml(existingText, validIds)
-        AtomicFiles.write(customFile, newText)
     }
 
     /**
