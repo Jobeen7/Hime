@@ -64,7 +64,7 @@ class ExternalEngineUtf8Test {
         // hangul 2 < cjk 3，汉字占多
         assertEquals("pinyin", MultilangEngine.route("안녕你好呀"))
         // hangul 1 与 kana 1：平局判 ko
-        assertEquals("hangul", MultilangEngine.route("안こん"))
+        assertEquals("hangul", MultilangEngine.route("안こ"))
         // 纯 latin、CJK 平局时判汉字
         assertEquals("pinyin", MultilangEngine.route("hi你好"))
         // B2 回归：一假名不再一稿改道，汉字占多仍判 zh

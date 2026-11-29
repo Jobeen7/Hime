@@ -78,7 +78,7 @@ class InputPathRouterTest {
         )
         assertNotNull(req)
         assertTrue(req!!.prompt.length <= Assistant.MAX_PROMPT)
-        assertTrue(req.prompt.startsWith("请把下面文本summarize:"))
+        assertTrue(req.prompt.startsWith("请把下面文本总结如下："))
     }
 
     // ── 提交决策：门控与透传 ──
