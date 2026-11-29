@@ -205,6 +205,52 @@ class InputPathRouterTest {
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
 
+    @Test
+    fun decideSequence_hangul_carriesSchemeHint() {
+        // 键序命中时查 MultilangSchemes 附带布局提示（仅预览/打点，不切引擎）
+        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = true)
+        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
+        assertEquals("ko-hangul", d.schemeId)
+        assertEquals("european", d.layoutHint)
+    }
+
+    @Test
+    fun decideSequence_kana_carriesKanaHint() {
+        val d = InputPathRouter.decideSequence("こんにちは", multilangEnabled = true)
+        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
+        assertEquals("ja-jaroomaji", d.schemeId)
+        assertEquals("kana", d.layoutHint)
+    }
+
+    @Test
+    fun decideSequence_passThrough_carriesNoHint() {
+        val d = InputPathRouter.decideSequence("nihao", multilangEnabled = true)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+        assertNull(d.schemeId)
+        assertNull(d.layoutHint)
+    }
+
+    @Test
+    fun decideSequence_disabled_carriesNoHint() {
+        // 门控关闭零行为：不标记、不查方案表
+        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = false)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+        assertNull(d.schemeId)
+        assertNull(d.layoutHint)
+    }
+
+    @Test
+    fun decideCommit_multilang_carriesNoHint() {
+        // 提交路径永不附方案提示；未真切换引擎前提交一律透传（D S2）
+        val d = InputPathRouter.decideCommit(
+            "こんにちは", aiEnabled = false,
+            externalEnabled = false, multilangEnabled = true,
+        )
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+        assertNull(d.schemeId)
+        assertNull(d.layoutHint)
+    }
+
     // ── 请求构造：未配置绝不造请求 ──
 
     @Test

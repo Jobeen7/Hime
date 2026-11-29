@@ -15,8 +15,9 @@ package com.jobeen.hime.data.merge
  *   无 librime 参与，见 [codecEcho]），不得对外宣称外部引擎可用（D S1）。
  * - 多语言：提交路径不再从这里标记。没有可切换的第二引擎实例，
  *   提交命中一律透传原输入（D S2）；语言检测仅由键序决策
- *   [decideSequence] 保留一处作预览展示，名称语义为「语言检测预览」，
- *   不改变默认中文路径。
+ *   [decideSequence] 保留一处作预览展示，命中时查 MultilangSchemes
+ *   方案表附带布局提示（schemeId/layoutHint），仅供预览/打点，
+ *   不改变默认中文路径、不切换引擎、不下包安装。
  *
  * 任何异常由调用方隔离，本对象自身不抛异常、不联网、不读配置。
  */
@@ -30,6 +31,10 @@ object InputPathRouter {
         val contextText: String = "",
         val engineId: String = MultilangEngine.DEFAULT_ENGINE,
         val payloadText: String = "",
+        // 键序预览专用：命中标记时由 MultilangSchemes 方案查表附带的布局提示，
+        // 未命中/未收录/门控关一律 null。仅供预览与打点，不切引擎（D S2）。
+        val schemeId: String? = null,
+        val layoutHint: String? = null,
     )
 
     private val PASS = RouteDecision(RouteAction.PASS_THROUGH)
@@ -112,7 +117,9 @@ object InputPathRouter {
      * 键序决策：仅多语言检测预览（提交路径以外的唯一标记点）。
      * 拼音字母序列走默认引擎（latin 不标记），只有假名／韩文／注音／
      * 粤语拼音等非默认脚本才标记；标记不改变分发（无第二引擎实例可切），
-     * 调用方透传原键序。multilangEnabled 参数保留作门控占位，不再产生拦截。
+     * 调用方透传原键序；命中时查 MultilangSchemes 方案表附带布局提示，
+     * 仅供预览/打点，不做引擎切换或安装（D S2）。
+     * multilangEnabled 参数保留作门控占位：门控关时零行为（含不查方案表）。
      */
     fun decideSequence(sequence: String, multilangEnabled: Boolean): RouteDecision {
         return try {
@@ -121,10 +128,16 @@ object InputPathRouter {
             if (engineId == MultilangEngine.DEFAULT_ENGINE || engineId == "latin") {
                 PASS
             } else {
+                // 方案查表（MultilangSchemes.schemeForEngine）：命中时附带布局
+                // 提示供调用方预览/打点；未命中（未收录/空映射）hint 为 null。
+                // 仅查表，不切引擎、不下包、不改分发（无第二引擎实例，D S2）。
+                val scheme = MultilangSchemes.schemeForEngine(engineId)
                 RouteDecision(
                     RouteAction.MULTILANG_FLAG,
                     engineId = engineId,
                     payloadText = sequence,
+                    schemeId = scheme?.id,
+                    layoutHint = scheme?.hint,
                 )
             }
         } catch (_: Exception) {
