@@ -98,6 +98,11 @@ fun MergedScreen(onBack: () -> Unit) {
                     },
                 )
             }
+            Text(
+                text = stringResource(R.string.merged_script_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // 方案
@@ -209,6 +214,11 @@ fun MergedScreen(onBack: () -> Unit) {
                 text = stringResource(R.string.merged_external_decoded) + ": " + externalDecoded,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            Text(
+                text = stringResource(R.string.merged_external_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // 状态
@@ -258,6 +268,11 @@ fun MergedScreen(onBack: () -> Unit) {
             Text(
                 "${floatingSize.first} x ${floatingSize.second}",
                 style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(R.string.merged_floating_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 import java.net.Socket
-/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活（真实 socket）。 */
+/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活（真实 socket）。生产未调用，仅单测回环。 */
 object EngineSocket {
     interface Connection {
         fun write(bytes: ByteArray)
