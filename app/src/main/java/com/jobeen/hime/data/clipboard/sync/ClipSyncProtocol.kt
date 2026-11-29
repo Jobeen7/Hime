@@ -25,7 +25,7 @@ data class ClipSyncItem(
 
 object ClipSyncProtocol {
     const val MAX_BYTES = 8 * 1024 * 1024
-    const val MAX_TEXT_LEN = 2000
+    const val MAX_TEXT_LEN = 100_000
     private val DENIED_SUFFIX = setOf("exe", "apk", "bat", "sh", "so", "dex")
     private val CODE_REGEX = Regex("\\b(\\d{4,6})\\b")
 
@@ -54,7 +54,7 @@ object ClipSyncProtocol {
         else -> tabOf(item, isLocal) == tab
     }
 
-    /** 差分：委托共享 ClipboardSync.diff（id 空白丢弃/2000 截断/上限 256 由该函数统一口径），
+    /** 差分：委托共享 ClipboardSync.diff（id 空白丢弃/超长拒绝/上限 256 由该函数统一口径），
      *  再按返回的 add id 映射回原始 ClipSyncItem（保留 kind/uri/来源等字段）并 filter。 */
     fun diff(local: List<ClipSyncItem>, remote: List<ClipSyncItem>): List<ClipSyncItem> {
         val d = ClipboardSync.diff(

@@ -37,6 +37,13 @@ object BackupReal {
     }
     object Crypto {
         private val rng = SecureRandom()
+
+        /** 口令新格式（PBKDF2 + 头部 AAD）转发到 [BackupGcm]；旧裸 key 接口保留供老备份。 */
+        fun encryptWithPassword(password: String, plain: ByteArray): ByteArray? =
+            BackupGcm.encryptWithPassword(password.toCharArray(), plain)
+
+        fun decryptWithPassword(password: String, blob: ByteArray): ByteArray? =
+            BackupGcm.decryptWithPassword(password.toCharArray(), blob)
         fun encrypt(key: ByteArray, plain: ByteArray): ByteArray? {
             if (!BackupIo.validCrypto(key.size, 12, 128) || plain.size > BackupIo.MAX_BYTES) return null
             return try {

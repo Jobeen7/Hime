@@ -49,4 +49,26 @@ class BackupCodecTest {
     @Test fun emptyStoreReturnsNull() {
         assertNull(BackupCodec.unpackVerified(BackupIo.MemoryStore()))
     }
+
+    @Test fun restoreExcludesDeviceLocal() {
+        val s = BackupIo.MemoryStore()
+        val entries = listOf(
+            UnifiedBackup.Entry("a.txt", 3, "0000000a"),
+            UnifiedBackup.Entry("speech_model_prefs.xml", 4, "0000000b"),
+            UnifiedBackup.Entry("user_dict_sync", 5, "0000000c"),
+        )
+        assertTrue(BackupCodec.packEntries(entries, s))
+        val full = BackupCodec.unpackVerified(s)
+        assertEquals(3, full?.entries?.size)
+        val restore = BackupCodec.unpackForRestore(s)
+        assertEquals(1, restore?.entries?.size)
+        assertEquals("a.txt", restore?.entries?.get(0)?.path)
+    }
+
+    @Test fun deviceLocalPathMatch() {
+        assertTrue(UnifiedBackup.isDeviceLocalPath("speech_model_prefs"))
+        assertTrue(UnifiedBackup.isDeviceLocalPath("speech_model_prefs.xml"))
+        assertTrue(UnifiedBackup.isDeviceLocalPath("sub/user_dict_sync.xml"))
+        assertFalse(UnifiedBackup.isDeviceLocalPath("a.txt"))
+    }
 }
