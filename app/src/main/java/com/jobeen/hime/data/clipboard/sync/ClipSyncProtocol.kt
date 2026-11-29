@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.data.merge.ClipboardChunker
+import com.jobeen.hime.data.merge.ClipboardSync
+
 /**
  * F13 剪贴板同步协议（纯函数）：跨设备同步的过滤与差分。
  * 复用现有 ClipboardSync.diff 与 ClipboardChunker.chunk 的口径，
@@ -33,7 +36,7 @@ object ClipSyncProtocol {
             val suffix = item.localUri.substringAfterLast('.', "").lowercase()
             if (suffix in DENIED_SUFFIX) return null
         }
-        val clipped = if (item.text.length > MAX_TEXT_LEN) item.text.take(MAX_TEXT_LEN) else item.text
+        val clipped = ClipboardChunker.chunk(item.text, MAX_TEXT_LEN).firstOrNull() ?: ""
         return item.copy(text = clipped)
     }
 
@@ -51,16 +54,14 @@ object ClipSyncProtocol {
         else -> tabOf(item, isLocal) == tab
     }
 
-    /** 差分：远端新增/版本更新视为 add，本版本冲突远端胜出（沿 ClipboardSync 口径）。 */
+    /** 差分：委托共享 ClipboardSync.diff（id 空白丢弃/2000 截断/上限 256 由该函数统一口径），
+     *  再按返回的 add id 映射回原始 ClipSyncItem（保留 kind/uri/来源等字段）并 filter。 */
     fun diff(local: List<ClipSyncItem>, remote: List<ClipSyncItem>): List<ClipSyncItem> {
-        val lm = local.associateBy { it.id }
-        return remote.mapNotNull { r ->
-            val old = lm[r.id] ?: return@mapNotNull filter(r)
-            when {
-                r.version > old.version -> filter(r)
-                r.version == old.version && r.text != old.text -> filter(r)
-                else -> null
-            }
-        }
+        val d = ClipboardSync.diff(
+            local.map { ClipboardSync.Entry(it.id, it.text, it.version) },
+            remote.map { ClipboardSync.Entry(it.id, it.text, it.version) },
+        )
+        val byId = remote.associateBy { it.id }
+        return d.add.mapNotNull { e -> byId[e.id]?.let { filter(it) } }
     }
 }
