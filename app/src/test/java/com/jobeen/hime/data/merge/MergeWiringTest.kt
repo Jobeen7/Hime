@@ -58,6 +58,19 @@ class MergeWiringTest {
         assertEquals(8, MergeWiring.schemePresets().size)
     }
 
+    @Test
+    fun keyLayoutWiring_delegates() {
+        val defs = MergeWiring.keyLayoutKeyDefs(9, "abcdefghijklmnopqrstuvwxyz", listOf(Pair(0, 2)))
+        assertEquals(9, defs.size)
+        assertEquals("key_1", defs[0].label)
+        assertEquals(26, defs.sumOf { it.value.length })
+        assertTrue(MergeWiring.keyLayoutIsValid(MergeWiring.keyLayoutGenerate(18, "abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrstuvwxyz"))
+        assertEquals(0, MergeWiring.keyLayoutKeyDefs(10, "abcdefghijklmnopqrstuvwxyz").size)
+        assertEquals(null, MergeWiring.layoutEditorReorder(listOf("a", "a"), emptyList()))
+        assertTrue(MergeWiring.layoutEditorValidateIds(listOf("k1", "k2")))
+        assertEquals("rime-ice", MergeWiring.presetExternalMapping()["wusong"])
+    }
+
     // floatingFrame 门控路径不读偏好，ContextWrapper 空壳即可（不调用其任何方法）。
     private fun dummyContext(): android.content.Context =
         object : android.content.ContextWrapper(null) {}

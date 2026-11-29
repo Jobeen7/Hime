@@ -382,6 +382,15 @@ private fun runSelfCheck(context: Context): String {
         )
         "add=${d.add.size}"
     }
+    line("keylayout") {
+        val defs = MergeWiring.keyLayoutKeyDefs(9, "abcdefghijklmnopqrstuvwxyz", listOf(Pair(0, 2)))
+        "n=${defs.size},valid=${MergeWiring.keyLayoutIsValid(defs.map { it.value }, "abcdefghijklmnopqrstuvwxyz")}"
+    }
+    line("keylayoutBad") { MergeWiring.keyLayoutGenerate(10, "abcdefghijklmnopqrstuvwxyz").size }
+    line("keylayoutReorder") {
+        val ok = MergeWiring.layoutEditorValidateIds(listOf("k1", "k2"))
+        MergeWiring.layoutEditorReorder(listOf("k1", "k2"), listOf(Pair(0, 1)))?.joinToString(",") + "|ok=$ok"
+    }
     line("layout") { MergeWiring.layoutToYaml(listOf(LayoutImport.KeyDef("a", "b"))) }
     line("dvorak") {
         MergeWiring.layoutToDvorak(
