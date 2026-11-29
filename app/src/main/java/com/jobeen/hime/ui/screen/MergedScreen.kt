@@ -68,7 +68,8 @@ fun MergedScreen(onBack: () -> Unit) {
     val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
     val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val emptyResultText = stringResource(R.string.merged_empty_result)
-    val resolvedScheme = remember(schemeId) { SchemeIdMap.resolve(schemeId) }
+    // a14：设置页展示走 previewTarget 严格顺序（与 startupTarget 同口径），仅内置池参考；真实启动用磁盘已装池与首项 fallback。
+    val resolvedScheme = remember(schemeId) { SchemeIdMap.previewTarget(schemeId, SchemeIdMap.BUILTIN_IDS, SchemeIdMap.DEFAULT_ID) ?: "（未命中）" }
     val floatingSize = remember(gates) { MergeWiring.floatingSize(context, 1080, 400) }
 
     SettingsPageScaffold(

@@ -500,7 +500,7 @@
     <string name="merged_scheme_current">当前方案</string>
     <string name="merged_scheme_resolved">对应 schema_id</string>
     <string name="merged_scheme_selected">已选</string>
-    <string name="merged_scheme_hint">点选方案即保存；对应 id 仅为内置映射展示</string>
+    <string name="merged_scheme_hint">点选即保存；内置预览仅参考，未命中已装将保持当前，不盲切</string>
     <string name="merged_group_assistant">智能助手演示</string>
     <string name="merged_intent_summarize">总结</string>
     <string name="merged_intent_translate">翻译</string>
