@@ -34,7 +34,7 @@ object LayoutConvert {
                 val m = dvorak[v.lowercase()[0]]
                 when {
                     m == null -> v
-                    v.isUpperCase() -> m.uppercaseChar().toString()
+                    v[0].isUpperCase() -> m.uppercaseChar().toString()
                     else -> m.toString()
                 }
             } else v
