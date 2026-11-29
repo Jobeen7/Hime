@@ -3,6 +3,7 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.skin.diag.DiagLog
 
 /**
  * 合并功能接线桥：Android 侧唯一入口。
@@ -18,42 +19,76 @@ object MergeWiring {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 从偏好同步全部 8 个重功能门控；进程启动与设置页打开时调用。 */
+    @Volatile
+    private var lastSyncMs: Long = 0L
+
+    /**
+     * 从偏好同步全部 8 个重功能门控；进程启动与设置页打开时调用。
+     * 冷启兜底：任一偏好异型（如旧版把布尔键存为字符串）抛异常时，
+     * 记日志并回全关默认，绝不因偏好脏数据拖垮输入进程（A 审计修-1）。
+     * 设置与键盘同进程，[setFeature] 已即时落门；长居过期由
+     * [refreshIfStale] 在输入热路径上节流补同步（D S4）。
+     */
     fun syncFromPrefs(context: Context) {
-        val p = prefs(context)
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.FLOATING,
-            p.getBoolean(MergePrefs.KEY_FLOATING_ON, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.CLIPBOARD_SYNC,
-            p.getBoolean(MergePrefs.KEY_CLIPBOARD_SYNC, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.AI_ASSISTANT,
-            p.getBoolean(MergePrefs.KEY_AI, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.MULTILANG_ENGINE,
-            p.getBoolean(MergePrefs.KEY_MULTILANG, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-            p.getBoolean(MergePrefs.KEY_EXTERNAL, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.SCRIPT_EXT,
-            p.getBoolean(MergePrefs.KEY_SCRIPT_ALLOW, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.BACKUP,
-            p.getBoolean(MergePrefs.KEY_BACKUP_ON, false),
-        )
-        MergeFeatureGate.setEnabled(
-            MergeFeatureGate.Feature.LAYOUT_CONVERT,
-            p.getBoolean(MergePrefs.KEY_LAYOUT, false),
-        )
+        try {
+            val p = prefs(context)
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.FLOATING,
+                p.getBoolean(MergePrefs.KEY_FLOATING_ON, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.CLIPBOARD_SYNC,
+                p.getBoolean(MergePrefs.KEY_CLIPBOARD_SYNC, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.AI_ASSISTANT,
+                p.getBoolean(MergePrefs.KEY_AI, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.MULTILANG_ENGINE,
+                p.getBoolean(MergePrefs.KEY_MULTILANG, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.EXTERNAL_ENGINE,
+                p.getBoolean(MergePrefs.KEY_EXTERNAL, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.SCRIPT_EXT,
+                p.getBoolean(MergePrefs.KEY_SCRIPT_ALLOW, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.BACKUP,
+                p.getBoolean(MergePrefs.KEY_BACKUP_ON, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.LAYOUT_CONVERT,
+                p.getBoolean(MergePrefs.KEY_LAYOUT, false),
+            )
+            lastSyncMs = System.currentTimeMillis()
+        } catch (ex: Exception) {
+            DiagLog.w(
+                "merge", "gate_sync_failed",
+                mapOf("error" to ex.javaClass.simpleName),
+                ex,
+            )
+            MergeFeatureGate.clearAll()
+            lastSyncMs = System.currentTimeMillis()
+        }
     }
+
+    /** 设置页切换后输入侧显式同步：节流补同步，避免每键都读偏好。 */
+    fun refreshIfStale(context: Context, maxAgeMs: Long = 2000L) {
+        val now = System.currentTimeMillis()
+        if (now - lastSyncMs >= maxAgeMs) {
+            syncFromPrefs(context)
+        }
+    }
+
+    /**
+     * 门控同步广播名（设置页与键盘同进程时不依赖广播即时生效；
+     * 跨进程或后续启用时由调用方发本广播，接收方复检后调用 [syncFromPrefs]）。
+     */
+    const val ACTION_GATE_SYNC = "com.jobeen.hime.action.MERGE_GATE_SYNC"
 
     /** 设置页开关：写偏好并立即同步门控。 */
     fun setFeature(context: Context, feature: MergeFeatureGate.Feature, on: Boolean) {

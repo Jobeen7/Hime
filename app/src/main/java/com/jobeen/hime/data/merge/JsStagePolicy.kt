@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.speech.cloud.PluginContract
+
 /**
  * JS 按环节预算与统一 hosts 规则（纯常量与纯函数，不持有 Rhino 会话）。
  *
@@ -45,8 +47,11 @@ object JsStagePolicy {
     const val CALLBACK_WAIT_MS: Long = 5_000L
 
     const val MAX_HOSTS: Int = 32
-    const val SUPPORTED_SAMPLE_RATE: Int = 16000
-    const val CAPABILITY_VOICE_ASR: String = "voice.asr"
+
+    // 单源引用：不得在此复制第二份并靠单测对拍（D S7）。
+    const val SUPPORTED_SAMPLE_RATE: Int =
+        com.jobeen.hime.base.speech.cloud.SUPPORTED_SAMPLE_RATE
+    const val CAPABILITY_VOICE_ASR: String = PluginContract.CAPABILITY_VOICE_ASR
 
     private val HOST_REGEX =
         Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\\.[a-z]{2,}$")

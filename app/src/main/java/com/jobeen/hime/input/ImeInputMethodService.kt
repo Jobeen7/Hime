@@ -139,7 +139,15 @@ class ImeInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        MergeWiring.syncFromPrefs(this)
+        // 冷启兜底：门控同步失败也不得终止启用路径（A 审计修-1）。
+        runCatching { MergeWiring.syncFromPrefs(this) }
+            .onFailure {
+                DiagLog.w(
+                    "merge", "gate_sync_in_oncreate_failed",
+                    mapOf("error" to it.javaClass.simpleName),
+                    it,
+                )
+            }
         lastOrientation = resources.configuration.orientation
         // 已删除功能的残留清理：删掉旧版语音专名纠错学到的词对文件
         // （及其 tmp）；只删不建，文件不存在时为空操作，后续不再生成。

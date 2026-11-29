@@ -10,11 +10,13 @@ package com.jobeen.hime.data.merge
  * - 助手：仅当 AI 门控开启、密码字段已由调用方排除、且文本以明确
  *   触发起首（/summarize /translate /rewrite 或中文 总结/翻译/改写）
  *   并带非空上下文时拦截；触发词裸奔（无上下文）不拦。
- * - 外部引擎：仅当外部门控开启、且文本以 "/external " 起首时走
- *   编解码连接器分支；其余不拦。
- * - 多语言：仅作路由标记。当前没有可切换的第二引擎实例，
- *   标记命中时调用方仍透传原输入（见 KeyActionListener 注释），
- *   绝不改变默认中文路径。
+ * - 外部与编解码回显：仅当外部门控开启、且文本以 "/external " 起首时走
+ *   编解码回显分支；其余不拦。本分支不是真实引擎 IPC（无会话、无鉴权、
+ *   无 librime 参与，见 [codecEcho]），不得对外宣称外部引擎可用（D S1）。
+ * - 多语言：提交路径不再从这里标记。没有可切换的第二引擎实例，
+ *   提交命中一律透传原输入（D S2）；语言检测仅由键序决策
+ *   [decideSequence] 保留一处作预览展示，名称语义为「语言检测预览」，
+ *   不改变默认中文路径。
  *
  * 任何异常由调用方隔离，本对象自身不抛异常、不联网、不读配置。
  */
@@ -98,18 +100,8 @@ object InputPathRouter {
                     }
                 }
             }
-            if (multilangEnabled) {
-                val engineId = MultilangEngine.route(text.trim())
-                if (engineId != MultilangEngine.DEFAULT_ENGINE &&
-                    engineId != "latin"
-                ) {
-                    return RouteDecision(
-                        RouteAction.MULTILANG_FLAG,
-                        engineId = engineId,
-                        payloadText = text,
-                    )
-                }
-            }
+            // 提交路径不再标记多语言（无第二引擎可切）：门控仅保留为键序
+            // 检测预览开关，提交一律透传，避免开门后假切换期望（D S2）。
             PASS
         } catch (_: Exception) {
             PASS
@@ -117,9 +109,10 @@ object InputPathRouter {
     }
 
     /**
-     * 键序决策：仅多语言标记。拼音字母序列走默认引擎（latin 不标记），
-     * 只有假名／韩文／注音／粤语拼音等非默认脚本才标记；
-     * 标记不改变分发（无第二引擎实例可切），调用方透传原键序。
+     * 键序决策：仅多语言检测预览（提交路径以外的唯一标记点）。
+     * 拼音字母序列走默认引擎（latin 不标记），只有假名／韩文／注音／
+     * 粤语拼音等非默认脚本才标记；标记不改变分发（无第二引擎实例可切），
+     * 调用方透传原键序。multilangEnabled 参数保留作门控占位，不再产生拦截。
      */
     fun decideSequence(sequence: String, multilangEnabled: Boolean): RouteDecision {
         return try {
@@ -162,12 +155,20 @@ object InputPathRouter {
         }
     }
 
-    /** 外部引擎连接器往返：编码再解码，非法／超长按 ExternalEngine 口径。 */
-    fun externalRoundTrip(payload: String): String {
+    /**
+     * 编解码回显：编码再解码的纯函数往返，非法／超长按 ExternalEngine 口径。
+     * 不是真实引擎 IPC：无会话、无鉴权、无 librime 参与，输出恒为回显自身。
+     * 调用方命中后须比较回显与载荷，不一致表示被截断，不得静默提交截断尾巴。
+     */
+    fun codecEcho(payload: String): String {
         return try {
             ExternalEngine.decode(ExternalEngine.encode(payload))
         } catch (_: Exception) {
             ""
         }
     }
+
+    /** @deprecated 改用 [codecEcho]：本函数从来不是真实 IPC。 */
+    @Deprecated("改用 codecEcho（编解码回显，非真实 IPC）")
+    fun externalRoundTrip(payload: String): String = codecEcho(payload)
 }

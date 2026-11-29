@@ -13,7 +13,10 @@ object MergeFeatureGate {
         EXTERNAL_ENGINE, SCRIPT_EXT, BACKUP, LAYOUT_CONVERT
     }
 
-    private val enabled = mutableSetOf<Feature>()
+    // 线程安全集合：设置线程写、输入进程读，mutableSet 在高频切换时
+    // 有 ConcurrentModificationException 风险，改用并发集合。
+    private val enabled: MutableSet<Feature> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun isEnabled(feature: Feature): Boolean = enabled.contains(feature)
 
