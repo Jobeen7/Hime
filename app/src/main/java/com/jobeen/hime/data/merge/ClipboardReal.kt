@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 import java.io.File
-/** 剪贴板同步文件持久化：队列落盘、时间合并与时钟回拨守卫（纯函数+文件）。 */
+/**
+ * 剪贴板同步文件持久化：队列落盘、时间合并与时钟回拨守卫（纯函数+文件）。
+ *
+ * 剪贴板历史的唯一真源是 Room 剪贴板库（见 ClipboardManager 及 ClipboardDatabase，
+ * 含置顶/收藏/分组与 100 条保留上限）。本对象为早期文件队列实现，在生产代码中无调用者，
+ * 不得作为写入路径。新增生产调用除非先完成文件队列与 Room 库的迁移方案，否则一律禁止。
+ * 保留现有纯函数以供传输层兼容验证与单元测试使用，不再接入新功能。
+ */
+@Deprecated("剪贴板历史唯一真源为 Room ClipboardManager，本文件队列已废弃，仅保留传输兼容验证")
 object ClipboardReal {
     const val MAX_KEEP = 32
     data class Timed(val id: String, val text: String, val atMs: Long)
