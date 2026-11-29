@@ -16,7 +16,7 @@ object AiRealClient {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
-                val body = "{\"prompt\":\"" + r.prompt.replace("\"", "'") + "\",\"maxTokens\":" + r.maxTokens + "}"
+                val body = buildBody(r.prompt, r.maxTokens)
                 conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -25,5 +25,33 @@ object AiRealClient {
             } catch (e: Exception) { AiHttp.Response(false, "", 0) }
         }
     }
+
+    /** 将字符串转义为 JSON 字符串内容（不含外层引号）。 */
+    fun jsonEscape(s: String): String {
+        val out = StringBuilder(s.length + 16)
+        for (c in s) {
+            when (c) {
+                '"' -> out.append("\\\"")
+                '\\' -> out.append("\\\\")
+                '\n' -> out.append("\\n")
+                '\r' -> out.append("\\r")
+                '\t' -> out.append("\\t")
+                else -> {
+                    if (c < ' ') {
+                        out.append("\\u")
+                        out.append(c.code.toString(16).padStart(4, '0'))
+                    } else {
+                        out.append(c)
+                    }
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    /** 构造 {"prompt":"...","maxTokens":N} 请求体。 */
+    fun buildBody(prompt: String, maxTokens: Int): String =
+        "{\"prompt\":\"" + jsonEscape(prompt) + "\",\"maxTokens\":" + maxTokens + "}"
+
     fun budgetMs(tokens: Int, timeoutMs: Long): Long = timeoutMs + tokens.toLong()
 }
