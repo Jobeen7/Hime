@@ -67,10 +67,10 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（21 个一级入口）。 */
+    /** 目录页键直配（23 个一级入口）。 */
     private val catalogPageKeys: Set<String> = setOf(
         "schema", "scheme_update", "rime", "candidates", "skin", "scripts",
-        "keyboard", "keyboardMenu", "toolbar", "symbol_bar",
+        "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
         "skin_editor", "appearance", "clipboard", "phrase",
         "ai", "merged", "voice", "stats", "userdict", "backup", "files",
         "about",

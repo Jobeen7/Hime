@@ -3,9 +3,11 @@ package com.jobeen.hime.input
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
+import android.os.SystemClock
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeKeyBridge
 import com.jobeen.hime.data.merge.AiHttp
@@ -26,7 +28,11 @@ import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
+import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
+import com.jobeen.hime.input.t9.T9PunctuationCycle
+import com.jobeen.hime.input.t9.T9QuickSymbolPrefs
+import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.SherpaSpeechClient
@@ -95,43 +101,60 @@ class KeyActionListener(
     private val assistantBusy = AtomicBoolean(false)
     @Volatile private var assistantJob: Job? = null
 
+    // 九宫格快捷符号循环（C18）：句号键空闲点按的轮换态。纪元只在
+    // 非句号键分发时推进——任何别的按键都让已布防的轮换失效。
+    private val t9PunctuationCycle = T9PunctuationCycle()
+    private var t9CycleRevision = 0
+
     override fun onKeyAction(action: KeyboardAction) {
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
+        // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉
+        // 布防态。句号键本身由 KeySequenceAction 分支内的循环接管。
+        if (action !is KeyboardAction.KeySequenceAction || action.sequence != ".") {
+            t9CycleRevision++
+            t9PunctuationCycle.reset()
+        }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
         // 输入连接）不产生样本——该路径本就不走到引擎分发。
         val dispatchStart = com.jobeen.hime.skin.perf.PerfMonitor.stageStart()
         when (action) {
             is KeyboardAction.KeySequenceAction -> {
-                // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
-                val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                // 多语言路由（门控）：仅作标记查询，当前无第二引擎实例可切换，
-                // 标记命中与否都透传原键序（默认中文路径不变），异常不影响分发。
-                // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录，不改分发。
-                val langDecision = runCatching {
-                    MergeWiring.inputSequenceDecision(
-                        normalized,
-                        MergeFeatureGate.isEnabled(
-                            MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                        ),
-                    )
-                }.getOrNull()
-                langDecision?.let { d ->
-                    if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
-                        val hint = d.layoutHint
-                        if (hint != null) {
-                            DiagLog.w(
-                                "keymap", "multilang_hint",
-                                mapOf(
-                                    "engine" to d.engineId,
-                                    "hint" to hint,
-                                ),
-                            )
+                // 九宫格快捷符号（C18）：句号键空闲点按由循环接管，
+                // 成功即不再进引擎键序；门控不满足时走原键序。
+                if (action.sequence == "." && handleT9QuickSymbolTap()) {
+                    // 已接管。
+                } else {
+                    // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
+                    val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
+                    // 多语言路由（门控）：仅作标记查询，当前无第二引擎实例可切换，
+                    // 标记命中与否都透传原键序（默认中文路径不变），异常不影响分发。
+                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录，不改分发。
+                    val langDecision = runCatching {
+                        MergeWiring.inputSequenceDecision(
+                            normalized,
+                            MergeFeatureGate.isEnabled(
+                                MergeFeatureGate.Feature.MULTILANG_ENGINE,
+                            ),
+                        )
+                    }.getOrNull()
+                    langDecision?.let { d ->
+                        if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
+                            val hint = d.layoutHint
+                            if (hint != null) {
+                                DiagLog.w(
+                                    "keymap", "multilang_hint",
+                                    mapOf(
+                                        "engine" to d.engineId,
+                                        "hint" to hint,
+                                    ),
+                                )
+                            }
                         }
                     }
+                    engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
                 }
-                engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
             }
 
             is KeyboardAction.KeyCodeAction -> {
@@ -1000,6 +1023,63 @@ class KeyActionListener(
                 }
             }
         }
+    }
+
+    /**
+     * 九宫格快捷符号（C18）：九宫格句号键空闲点按。
+     *
+     * 接管条件（缺一即返回 false，调用方走原键序，不抢句号键）：
+     * 当前键盘是九宫格、未组字、非密码框、中文态（偏好 true＝中文，
+     * 见 asciiModeFromPreference）。符号列取用户存下的列，按当前
+     * 标点模式换算全／半角（与左竖栏符号同口径）。
+     *
+     * 轮换：首按打出列首符号；0.8 秒内再按则替换上一次打出的符号。
+     * 替换步经输入连接同步删光标前一符号（显示串长度，半角 "…" 为
+     * "..." 三字符），再把新符号投进引擎提交通道——同步删先行、
+     * 异步提交后行，顺序不倒挂。引擎退格通道是异步 native 往返，
+     * 不能用来做这一步。布防用写出前的上下文（提交是异步作业，
+     * 读到的仍是旧上下文时按预测文本布防，见 T9PunctuationCycle）。
+     * 任何一步失败都只记异常类名，不记提交文本。
+     */
+    private fun handleT9QuickSymbolTap(): Boolean {
+        fun decline(): Boolean {
+            t9PunctuationCycle.reset()
+            return false
+        }
+        val engine = engine ?: return decline()
+        if (KeyboardStateManager.currentKeyboard != T9Keyboard.NAME) return decline()
+        // 组字中、密码框、英文直输态一律原样进引擎。
+        // 偏好 true＝中文（asciiModeFromPreference 极性）。
+        if (KeyboardStateManager.isComposingNow || isPasswordField() ||
+            !CandidateManager.isAsciiModeEnabled(service)
+        ) {
+            return decline()
+        }
+        val ic = service.currentInputConnection ?: return decline()
+        // 有选区时不轮换：删周围文本会误伤选区。
+        val hasSelection = runCatching { !ic.getSelectedText(0).isNullOrEmpty() }
+            .getOrDefault(false)
+        if (hasSelection) return decline()
+        val mode = PunctuationMode.from(
+            KeyboardStateManager.getCurrentSchema()?.punctuation.orEmpty(),
+        )
+        val symbols = T9QuickSymbolPrefs.load(service).symbols.map { ch ->
+            UserSymbolBarOps.displaySymbol(ch.toString(), mode)
+        }.filter { it.isNotEmpty() }.distinct()
+        if (symbols.isEmpty()) return decline()
+        val now = SystemClock.uptimeMillis() / 1000.0
+        val context = runCatching {
+            ic.getTextBeforeCursor(T9PunctuationCycle.CONTEXT_LIMIT, 0)?.toString()
+        }.getOrNull()
+        val edit = t9PunctuationCycle.next(symbols, context, now, t9CycleRevision)
+            ?: return decline()
+        val replacing = edit.replacing
+        if (replacing != null) {
+            runCatching { ic.deleteSurroundingText(replacing.length, 0) }
+        }
+        engine.commit(edit.text)
+        t9PunctuationCycle.record(edit, symbols, context, now, t9CycleRevision)
+        return true
     }
 
     private fun commitOrPair(text: String) {
