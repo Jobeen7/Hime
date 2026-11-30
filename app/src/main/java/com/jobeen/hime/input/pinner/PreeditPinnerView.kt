@@ -44,6 +44,20 @@ class PreeditPinnerView(context: Context) : View(context) {
             }
         }
 
+    /**
+     * F02 音节条：当前组字串切出的音节段（见 SyllableStrip），
+     * 非空时在药丸上方单行显示（只显示、不可点选）；空 = 不显示。
+     * 由窗口层 updateDynamicPreedit 随组字串一起写入，与 preeditItems
+     * 同批变化，测宽缓存的失效口径与 preeditItems 一致。
+     */
+    var syllables: List<String> = emptyList()
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+            invalidate()
+        }
+
     /** 行内联想（2026-10-29 批量第 5 项）：首选候选的淡色预览，缀在组字内容后；
      *  仅显示、不参与输入；组字为空时 onMeasure/onDraw 本就直接返回，天然不显示 */
     var inlineSuggestion: String? = null
@@ -99,6 +113,11 @@ class PreeditPinnerView(context: Context) : View(context) {
     private val scrolledSecondaryTextPaint = Paint()
     private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrolledGhostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** F02 音节条画笔：副色、小一号；随主题副色同步（见 syncDerivedPaints）。 */
+    private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** 音节条行高（px）：字高 + 上下各 3dp；无音节时为 0。 */
+    private val stripHeightPx: Float get() =
+        if (syllables.isEmpty()) 0f else stripPaint.textSize + 6f * density
     private val scroller = OverScroller(context)
     private var velocityTracker: VelocityTracker? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -137,6 +156,8 @@ class PreeditPinnerView(context: Context) : View(context) {
         ghostPaint.set(secondaryTextPaint)
         ghostPaint.alpha = 0x66
         scrolledGhostPaint.set(ghostPaint)
+        stripPaint.set(secondaryTextPaint)
+        stripPaint.textSize = secondaryTextPaint.textSize * 0.85f
         minScale = if (textPaint.textSize > 0f) (10f * density) / textPaint.textSize else 1f
         invalidate()
     }
@@ -187,6 +208,13 @@ class PreeditPinnerView(context: Context) : View(context) {
         totalW += ghostW
         contentWidth = totalW + pad * 2
 
+        // F02 音节条：宽度与组字内容取大者（条比组字宽时药丸随条加宽，
+        // 上限仍是 maxWidth，超宽随内容同滚）；高度另加一行。
+        if (syllables.isNotEmpty()) {
+            val stripW = stripPaint.measureText(syllables.joinToString(" · ")) + pad * 2
+            if (stripW > contentWidth) contentWidth = stripW
+        }
+
         if (contentWidth > maxWidth) {
             val fitScale = (maxWidth - pad * 2f) / totalW
             textScale = fitScale.coerceAtLeast(minScale).coerceAtMost(1f)
@@ -213,7 +241,7 @@ class PreeditPinnerView(context: Context) : View(context) {
         }
 
         val displayW = (contentWidth.roundToInt()).coerceAtMost(maxWidth)
-        setMeasuredDimension(displayW, pillH.roundToInt())
+        setMeasuredDimension(displayW, (pillH + stripHeightPx).roundToInt())
 
         if (pendingScrollToEnd) {
             pendingScrollToEnd = false
@@ -236,7 +264,15 @@ class PreeditPinnerView(context: Context) : View(context) {
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.translate(-scrollX, 0f)
 
-        val textY = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        // F02 音节条：顶行，副色小字，段间以 · 分隔；随内容同滚。
+        val stripH = stripHeightPx
+        if (syllables.isNotEmpty()) {
+            val stripText = syllables.joinToString(" · ")
+            val stripY = stripH / 2f - (stripPaint.descent() + stripPaint.ascent()) / 2f
+            canvas.drawText(stripText, pad, stripY, stripPaint)
+        }
+        val pillH = height - stripH
+        val textY = stripH + pillH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         val widths = itemWidths
         var x = pad
         for ((i, item) in items.withIndex()) {
