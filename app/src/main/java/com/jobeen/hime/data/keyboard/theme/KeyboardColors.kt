@@ -3,6 +3,8 @@ package com.jobeen.hime.data.keyboard.theme
 import android.content.Context
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.appearance.AppearanceStore
+import com.jobeen.hime.skin.appearance.AppearanceStyleMapping
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
@@ -149,24 +151,34 @@ object KeyboardColors {
         // 不再用用户全局值覆盖——否则编辑器里改圆角真机永远不变。
         // 无快照时用户全局值照旧生效。
         val draft = SkinSnapshotStore.peek()
-        if (draft != null && draft.skinId == theme.id) {
-            return SkinSnapshotStore.deriveScheme(context, draft)
-        }
-        if (snapshot == null) {
-            return c.copy(
+        val resolved: ColorScheme = if (draft != null && draft.skinId == theme.id) {
+            SkinSnapshotStore.deriveScheme(context, draft)
+        } else if (snapshot == null) {
+            c.copy(
                 cornerRadius = userRadius,
                 keyHMargin = userHMargin,
                 keyVMargin = userVMargin,
             )
+        } else {
+            val styled = applySnapshotColors(c, snapshot, isDark)
+            // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
+            val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
+            styled.copy(
+                cornerRadius = radius,
+                keyHMargin = userHMargin,
+                keyVMargin = userVMargin,
+            )
         }
-        val styled = applySnapshotColors(c, snapshot, isDark)
-        // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
-        val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
-        return styled.copy(
-            cornerRadius = radius,
-            keyHMargin = userHMargin,
-            keyVMargin = userVMargin,
-        )
+        // C26 外观编辑器：已激活的外观（预设 / 壁纸配色）覆盖在已解析方案之上。
+        // 未激活或读取失败时返回解析结果（不改旧逻辑）；外观样式指定值按分层
+        // 优先级高于用户全局设置，故映射在用户值之后应用；与 F10 快照共存时
+        // 外观层在最后——激活外观是用户在外观编辑器里的显式选择。
+        val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
+        return if (style != null) {
+            AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
+        } else {
+            resolved
+        }
     }
 
     /**

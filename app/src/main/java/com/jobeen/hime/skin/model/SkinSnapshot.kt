@@ -110,6 +110,67 @@ data class SkinStyle(
     @Serializable
     data class KeyFaceStyle(val values: Map<String, String> = emptyMap())
 
+    /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
+    fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
+
+    /**
+     * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。
+     * 覆盖层文件是“补丁”时用 JSON 级深合并（见 AppearanceJsonMerge）；
+     * 本函数用于两个完整样式的合成。
+     */
+    fun mergedOver(base: SkinStyle): SkinStyle = SkinStyle(
+        colors = base.colors + colors,
+        darkColors = base.darkColors + darkColors,
+        backgroundImage = backgroundImage ?: base.backgroundImage,
+        darkBackgroundImage = darkBackgroundImage ?: base.darkBackgroundImage,
+        backgroundColor = backgroundColor ?: base.backgroundColor,
+        typography = Typography(
+            keySize = typography.keySize ?: base.typography.keySize,
+            secondarySize = typography.secondarySize ?: base.typography.secondarySize,
+            candidateSize = typography.candidateSize ?: base.typography.candidateSize,
+            family = typography.family ?: base.typography.family,
+        ),
+        keycap = Keycap(
+            cornerRadius = keycap.cornerRadius ?: base.keycap.cornerRadius,
+            borderWidth = keycap.borderWidth ?: base.keycap.borderWidth,
+            shadow = keycap.shadow ?: base.keycap.shadow,
+            shadowDp = keycap.shadowDp ?: base.keycap.shadowDp,
+            shadowDyDp = keycap.shadowDyDp ?: base.keycap.shadowDyDp,
+        ),
+        spacing = Spacing(
+            visualInsetX = spacing.visualInsetX ?: base.spacing.visualInsetX,
+            visualInsetY = spacing.visualInsetY ?: base.spacing.visualInsetY,
+        ),
+        keyStyles = base.keyStyles + keyStyles,
+    )
+
+    /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */
+    fun validate(): List<String> {
+        val issues = mutableListOf<String>()
+        for ((mode, table) in listOf("light" to colors, "dark" to darkColors)) {
+            for ((role, value) in table) {
+                if (role !in COLOR_ROLES) issues += "variants.$mode.colors.$role: 未知角色"
+                if (!isValidHex(value)) issues += "variants.$mode.colors.$role: 非法色值 $value"
+            }
+        }
+        fun range(name: String, value: Double?, range: ClosedFloatingPointRange<Double>) {
+            if (value != null && value !in range) issues += "$name 越界"
+        }
+        range("typography.keySize", typography.keySize, 16.0..28.0)
+        range("typography.secondarySize", typography.secondarySize, 10.0..16.0)
+        range("typography.candidateSize", typography.candidateSize, 16.0..30.0)
+        range("keycap.cornerRadius", keycap.cornerRadius, 0.0..16.0)
+        range("keycap.borderWidth", keycap.borderWidth, 0.0..2.0)
+        range("keycap.shadowDp", keycap.shadowDp, 0.0..8.0)
+        range("keycap.shadowDyDp", keycap.shadowDyDp, 0.0..4.0)
+        if (keycap.shadow != null && keycap.shadow != "none" && keycap.shadow != "subtle") {
+            issues += "keycap.shadow 非法"
+        }
+        range("spacing.visualInsetX", spacing.visualInsetX, 0.0..6.0)
+        range("spacing.visualInsetY", spacing.visualInsetY, 0.0..6.0)
+        return issues
+    }
+
     companion object {
         /**
          * 外观 JSON 的颜色角色全集（与外观文档的角色表一致）：
@@ -119,6 +180,25 @@ data class SkinStyle(
             "panel", "key", "control", "accent", "text",
             "secondaryText", "accentText", "pressed", "selected", "border",
         )
+
+        /** #RRGGBB 或 #AARRGGBB（严格 # 前缀；0x 形式不在此口径，用 [parseSkinHexColor]）。 */
+        fun isValidHex(value: String): Boolean {
+            if (!value.startsWith("#")) return false
+            val body = value.substring(1)
+            if (body.length != 6 && body.length != 8) return false
+            return body.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        }
+
+        /** 解析 #RRGGBB/#AARRGGBB 为 ARGB Int；非法返回 null（调用方保留基线值）。 */
+        fun parseHex(value: String): Int? {
+            if (!isValidHex(value)) return null
+            val body = value.substring(1)
+            val argb = if (body.length == 6) "FF$body" else body
+            return argb.toLongOrNull(16)?.toInt()
+        }
+
+        /** 空样式：作壁纸取色的合并基线（壁纸样式本身是完整样式，合并后即自身）。 */
+        val EMPTY: SkinStyle = SkinStyle()
     }
 }
 
