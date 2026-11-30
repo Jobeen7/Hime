@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 22 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 23 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -29,7 +29,7 @@ package com.jobeen.hime.data.merge
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 22 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 23 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -41,6 +41,9 @@ package com.jobeen.hime.data.merge
  * appearance_editor（C26 外观编辑器 + 壁纸取色）：PREVIEW——预设/壁纸
  * 已接通生产配色路径（KeyboardColors.resolve + 偏好监听刷新），单测通过；
  * 真机键盘同步尚未验证，核验通过后翻 READY。
+ * space_cursor_drag（C20 空格滑行移光标）：PREVIEW——空格键滑行按
+ * 14dp 起步、24/12dp 自适应步进接通生产键盘（出厂空格 + 自创布局
+ * 空格）与引擎移光标，单测通过；真机滑行手感尚未验证，核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -74,7 +77,11 @@ object FeatureRegistry {
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW)
+        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
+        // C20 空格滑行移光标：空格键滑行按 14dp 起步、24/12dp 自适应步进接通
+        // 生产键盘（出厂空格 + 自创布局空格）与引擎移光标，单测通过；
+        // 真机滑行手感尚未验证，核验通过后翻 READY。
+        Entry("space_cursor_drag", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

@@ -79,6 +79,15 @@ class LayoutKeyDefBuilderTest {
         assertTrue(space.behaviors.any { it is KeyDef.Behavior.Repeat })
     }
 
+    @Test fun spaceKeyGetsCursorDrag() {
+        // C20：自创布局里点按为空格的键同样挂滑行移光标。
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model())
+        val space = defs[1][0]
+        assertTrue(space.behaviors.any { it is KeyDef.Behavior.SwipeMoveCursor })
+        // 非空格键不挂。
+        assertTrue(defs[0].none { def -> def.behaviors.any { it is KeyDef.Behavior.SwipeMoveCursor } })
+    }
+
     @Test fun emptyRowsDropped() {
         val empty = LayoutModel(layoutId = "e", name = "E", rows = listOf(emptyList(), listOf(
             LayoutKeyModel(

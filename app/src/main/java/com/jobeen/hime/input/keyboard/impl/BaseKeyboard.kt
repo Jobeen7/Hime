@@ -3,6 +3,7 @@ package com.jobeen.hime.input.keyboard.impl
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -27,6 +28,7 @@ import com.jobeen.hime.input.keyboard.key.KeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardRippleView
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
+import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.model.StyleStatePriority
@@ -595,6 +597,9 @@ abstract class BaseKeyboard(
             // 后再链式接线（见循环后），避免与 popups/语音分支
             // 的单槽位监听互相覆盖。
             var hasMomentaryShift = false
+            // 空格移光标状态机（C20）：行为循环里建、循环后链语音
+            // 接管标记；同一键只有一个空格行为，最多一个实例。
+            var spaceCursorDrag: SpaceCursorDrag? = null
             def.behaviors.forEach { behavior ->
                 when (behavior) {
                     is KeyDef.Behavior.Press -> {
@@ -735,17 +740,57 @@ abstract class BaseKeyboard(
                         swipeThresholdX = dp(32f)
                         // 纵向滑动不处理，阈值设大等效禁用
                         swipeThresholdY = dp(800f)
+                        // 空格滑行移光标（C20）：起步 14dp 横向占优、慢滑
+                        // 24dp/字、快滑 12dp/字（带迟滞），只动光标、不动
+                        // 候选。计步不走 countX（32dp 固定步进），走原始 x
+                        // 的 SpaceCursorDrag；阈值两行只留给同键 Swipe 的
+                        // 计步与长按摘除，行为不变。
+                        val cursorDrag = SpaceCursorDrag()
+                        spaceCursorDrag = cursorDrag
                         gestureHandlers += { event ->
-                            if (event.type == CustomGestureView.GestureType.Move && event.countX != 0) {
-                                val direction = if (event.countX > 0) 1 else -1
-                                // 滑动步长：每步进移动 slideStepChars 个字符（默认 1）
-                                repeat(kotlin.math.abs(event.countX) * slideStepChars) {
-                                    onAction(KeyboardAction.CursorMoveAction(direction))
+                            when (event.type) {
+                                CustomGestureView.GestureType.Down -> {
+                                    cursorDrag.onDown(
+                                        event.x, event.y,
+                                        resources.displayMetrics.density,
+                                    )
+                                    false
                                 }
-                                // 消费掉手势，抬手时不再触发按键点击（空格）
-                                true
-                            } else {
-                                false
+
+                                CustomGestureView.GestureType.Move -> {
+                                    val result = cursorDrag.onMove(
+                                        event.x, event.y,
+                                        SystemClock.uptimeMillis(),
+                                        // 空格滑行无独立开关，恒开（参数保留，
+                                        // 以后加开关时不用改核心）。
+                                        settingOn = true,
+                                        // 弹窗等覆盖层出现时不起步。
+                                        isIdle = !keyboardPopup.isShowing(),
+                                    )
+                                    if (result.entered) {
+                                        // 起步即取消待发长按：起步位移 14dp
+                                        // 小于语音长按的 20dp 摘除位移，起步
+                                        // 后静止不动仍会在时限到时触发语音。
+                                        cancelPendingLongPress()
+                                        InputFeedbacks.hapticFeedback(this, true)
+                                    }
+                                    if (result.steps != 0) {
+                                        val direction = if (result.steps > 0) 1 else -1
+                                        // 滑动步长：每步进移动 slideStepChars 个字符（默认 1）
+                                        repeat(kotlin.math.abs(result.steps) * slideStepChars) {
+                                            onAction(KeyboardAction.CursorMoveAction(direction))
+                                        }
+                                        if (result.tick) InputFeedbacks.hapticFeedback(this)
+                                    }
+                                    // 起步即消费：起步后抬手不再触发按键点击（空格）；
+                                    // 未起步的小抖动不消费，仍可点按。
+                                    result.consumed
+                                }
+
+                                else -> {
+                                    cursorDrag.reset()
+                                    false
+                                }
                             }
                         }
                     }
@@ -795,6 +840,18 @@ abstract class BaseKeyboard(
             if (hasSwipeBehavior && hasMoveCursorBehavior) {
                 swipeThresholdX = minOf(swipeThresholdX, dp(32f))
                 swipeThresholdYFromSwipe?.let { swipeThresholdY = it }
+            }
+            // 语音长按接管（C20）：onTouchMoveListener 只在长按已触发
+            // 后才被回调，链上标记后本按压不再起步移光标（语音拖动
+            // 独占手势）。链在循环后：LongPress 分支与 SwipeMoveCursor
+            // 分支在 behaviors 集合里的先后次序不定，循环内链会漏。
+            val cursorDrag = spaceCursorDrag
+            val prevTouchMove = onTouchMoveListener
+            if (cursorDrag != null && prevTouchMove != null) {
+                onTouchMoveListener = { pointerId, rawX, rawY ->
+                    cursorDrag.markVoiceOwned()
+                    prevTouchMove(pointerId, rawX, rawY)
+                }
             }
             if (hasMomentaryShift) {
                 // 按住上档链式接线：popups/语音分支已占位时
