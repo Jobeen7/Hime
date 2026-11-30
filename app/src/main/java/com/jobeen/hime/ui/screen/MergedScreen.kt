@@ -59,6 +59,7 @@ fun MergedScreen(onBack: () -> Unit) {
     var layoutId by remember { mutableStateOf("") }
     var fuzzyResult by remember { mutableStateOf("") }
     var bdsResult by remember { mutableStateOf("") }
+    var skinResult by remember { mutableStateOf("") }
     var customLayoutName by remember { mutableStateOf(MergeWiring.currentCustomLayout(context)) }
     var dictText by remember { mutableStateOf("") }
     var dictResult by remember { mutableStateOf("") }
@@ -119,6 +120,33 @@ fun MergedScreen(onBack: () -> Unit) {
                 else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
             if (ok) customLayoutName = layoutId.trim()
             bdsResult = if (ok) bdsOkText else bdsFailText
+        }
+    }
+    val skinOkText = stringResource(R.string.merged_skin_ok)
+    val skinFailText = stringResource(R.string.merged_skin_fail)
+    val skinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            val fileName = runCatching {
+                uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
+            }.getOrDefault("skin")
+            if (bytes == null || bytes.isEmpty()) {
+                skinResult = skinFailText
+            } else {
+                val result = MergeWiring.importSkin(context, bytes, fileName)
+                val skinId = result.skinId
+                val ok = skinId != null && result.snapshot != null &&
+                    MergeWiring.activateSkin(context, skinId)
+                if (ok) customLayoutName = skinId
+                skinResult = if (ok) {
+                    skinOkText
+                } else {
+                    val reason = result.issues.firstOrNull()?.let { "${it.code}：${it.detail}" }
+                    if (reason != null) "$skinFailText（$reason）" else skinFailText
+                }
+            }
         }
     }
 
@@ -410,9 +438,15 @@ fun MergedScreen(onBack: () -> Unit) {
                 OutlinedButton(
                     onClick = { bdsPicker.launch(arrayOf("*/*")) },
                 ) { Text(stringResource(R.string.merged_apply_bds)) }
+                OutlinedButton(
+                    onClick = { skinPicker.launch(arrayOf("*/*")) },
+                ) { Text(stringResource(R.string.merged_skin_import)) }
             }
             if (bdsResult.isNotEmpty()) {
                 Text(bdsResult, style = MaterialTheme.typography.bodySmall)
+            }
+            if (skinResult.isNotEmpty()) {
+                Text(skinResult, style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(

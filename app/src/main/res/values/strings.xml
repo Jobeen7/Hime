@@ -488,7 +488,10 @@
     <string name="merged_fuzzy_ok">模糊音补丁已写入并部署，候选管线生效</string>
     <string name="merged_fuzzy_fail">模糊音补丁未部署（引擎未运行或部署失败，文件已写入，下次部署生效）</string>
     <string name="merged_bds_ok">皮肤包已装配并应用</string>
-    <string name="merged_bds_fail">皮肤包应用失败（无文本键位、门控未开或文件非法）</string>
+    <string name="merged_bds_fail">皮肤包应用失败（无可用布局或文件非法）</string>
+    <string name="merged_skin_import">导入皮肤文件</string>
+    <string name="merged_skin_ok">皮肤已导入并激活</string>
+    <string name="merged_skin_fail">皮肤导入失败（格式不支持或文件非法）</string>
     <string name="merged_dict">词库导入（F01）</string>
     <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库</string>
     <string name="merged_dict_note">解析坏行跳过计数；与磁盘既有词库合并后原子写盘（PLAIN「词 权重」格式）。本格式无编码列，不可直接作为 Rime 原生词库导入；真机验证未验。</string>

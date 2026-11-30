@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.store
+
+import com.jobeen.hime.skin.compat.AppearanceJsonReader
+import com.jobeen.hime.skin.compat.BdsSkinParser
+import com.jobeen.hime.skin.compat.CompatLayoutMapper
+import com.jobeen.hime.skin.compat.CustomLayoutReader
+import com.jobeen.hime.skin.compat.ThemeModelBuilder
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinIssue
+import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinSource
+import com.jobeen.hime.skin.model.SkinStyle
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import java.io.File
+
+/**
+ * 快照工厂：按 skinId 取缓存 / 未命中时从登记的源文件重建；代次 +1；
+ * 失败返回 null（调用方回退，绝不抛）。
+ *
+ * - 缓存只在内存：热路径 `peek()` 是同步内存读，不解析、不扫目录；
+ * - 来源文件永远是真相：缓存未命中即按登记表重读源文件重建；
+ * - 深浅切换由 [noteDarkMode] 通知：深浅翻转时激活快照代次 +1 并清缓存，
+ *   使颜色随之切换且诊断行可观测；
+ * - 布局与外观按 id 配对：同一皮肤的布局源与样式源分开导入时，
+ *   重建把两者合并进同一快照（样式缺失时用布局自带样式或空样式）。
+ */
+object SkinSnapshotFactory {
+
+    @Volatile
+    private var configuredRoot: File? = null
+
+    private val lock = Any()
+    private val cache = mutableMapOf<String, SkinSnapshot>()
+
+    @Volatile
+    private var lastDark: Boolean? = null
+
+    fun configure(root: File) {
+        configuredRoot = root
+    }
+
+    fun configuredRoot(): File? = configuredRoot
+
+    fun peek(skinId: String): SkinSnapshot? {
+        val root = configuredRoot ?: return null
+        synchronized(lock) { cache[skinId]?.let { return it } }
+        val built = rebuild(root, skinId) ?: return null
+        synchronized(lock) { cache[skinId] = built }
+        return built
+    }
+
+    fun peekActive(): SkinSnapshot? {
+        val root = configuredRoot ?: return null
+        val active = SkinCatalog.active(root) ?: return null
+        return peek(active.id)
+    }
+
+    fun invalidate(skinId: String) {
+        synchronized(lock) { cache.remove(skinId) }
+    }
+
+    fun invalidateAll() {
+        synchronized(lock) { cache.clear() }
+    }
+
+    /**
+     * 深浅模式通知：首次调用只记态；翻转时激活快照代次 +1、清缓存。
+     * 返回 true 表示发生了翻转（调用方应重拉颜色）。
+     */
+    fun noteDarkMode(isDark: Boolean): Boolean {
+        val prev = lastDark
+        lastDark = isDark
+        if (prev == null || prev == isDark) return false
+        val root = configuredRoot ?: return true
+        val active = SkinCatalog.active(root) ?: return true
+        val entry = SkinCatalog.get(root, active.id) ?: return true
+        SkinCatalog.upsert(root, entry.copy(generation = entry.generation + 1))
+        invalidate(active.id)
+        return true
+    }
+
+    /** 从登记的源文件重建快照（布局必需；样式可选配对）。 */
+    fun rebuild(root: File, skinId: String): SkinSnapshot? {
+        val entry = SkinCatalog.get(root, skinId) ?: return null
+        if (!entry.hasLayout || entry.layoutSource == null || entry.layoutKind == null) return null
+        val assetDir = SkinCatalog.assetDir(root, skinId)
+        val layoutFile = File(SkinCatalog.skinDir(root, skinId), entry.layoutSource)
+        if (!layoutFile.isFile) return null
+        val (layout, name, styleFromLayout, layoutIssues) =
+            parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
+        val style = parseStyleSource(root, skinId, entry) ?: styleFromLayout ?: SkinStyle()
+        val snapshot = SkinSnapshot(
+            skinId = skinId,
+            name = name,
+            source = runCatching { SkinSource.valueOf(entry.source) }.getOrDefault(SkinSource.LAYOUT_JSON),
+            sourceHash = entry.hash,
+            generation = entry.generation,
+            layout = layout,
+            style = style,
+            assetDir = assetDir,
+        )
+        return snapshot
+    }
+
+    private data class ParsedLayout(
+        val layout: LayoutModel,
+        val name: String,
+        val style: SkinStyle?,
+        val issues: List<SkinIssue>,
+    )
+
+    private fun parseLayoutSource(
+        file: File,
+        kind: String,
+        skinId: String,
+    ): ParsedLayout? {
+        return runCatching {
+            when (kind) {
+                SkinSource.BDS.name -> {
+                    val hash = BdsSkinParser.sha256(file.readBytes())
+                    val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
+                    val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
+                    val snap = result.snapshot ?: return null
+                    ParsedLayout(snap.layout, snap.name, snap.style, result.issues)
+                }
+                SkinSource.YAML_THEME.name -> {
+                    val text = file.readText(Charsets.UTF_8)
+                    val hash = BdsSkinParser.sha256(text.toByteArray(Charsets.UTF_8))
+                    val snap = ThemeModelBuilder.build(
+                        text, skinId, File(file.parentFile, SkinCatalog.ASSETS_DIR), hash,
+                    ) ?: return null
+                    ParsedLayout(snap.layout, snap.name, snap.style, emptyList())
+                }
+                SkinSource.APPEARANCE_JSON.name -> {
+                    val decoded = AppearanceJsonReader.decode(
+                        file.readText(Charsets.UTF_8), skinId,
+                    ) ?: return null
+                    val layout = decoded.layout ?: return null
+                    ParsedLayout(layout, decoded.name, decoded.style, decoded.issues)
+                }
+                SkinSource.LAYOUT_JSON.name -> {
+                    val tree = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
+                        ?: return null
+                    val compat = CustomLayoutReader.parse(tree, skinId) ?: return null
+                    val model = CompatLayoutMapper.toLayoutModel(compat)
+                    ParsedLayout(model, compat.name, null, emptyList())
+                }
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    private fun parseStyleSource(
+        root: File,
+        skinId: String,
+        entry: SkinCatalog.Entry,
+    ): SkinStyle? {
+        val styleFileName = entry.styleSource ?: return null
+        val styleKind = entry.styleKind ?: return null
+        if (styleKind != SkinSource.APPEARANCE_JSON.name) return null
+        val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
+        if (!file.isFile) return null
+        return runCatching {
+            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.style
+        }.getOrNull()
+    }
+}

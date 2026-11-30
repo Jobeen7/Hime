@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 14 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 17 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -23,7 +23,9 @@ package com.jobeen.hime.data.merge
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
+ * 提升为 READY。早期“53 项”口径已删，以本表 17 项为准。
+ * 皮肤直读三项（skin_bds_direct / skin_yaml_direct / skin_json_direct）
+ * 初始 OFFLINE，随 F10 验收通过逐项翻 READY。
  */
 object FeatureRegistry {
 
@@ -37,6 +39,9 @@ object FeatureRegistry {
         Entry("layout_yaml_import", Category.LAYOUT, Status.READY),
         Entry("layout_ini_import", Category.LAYOUT, Status.READY),
         Entry("layout_converter", Category.LAYOUT, Status.READY),
+        Entry("skin_bds_direct", Category.LAYOUT, Status.OFFLINE),
+        Entry("skin_yaml_direct", Category.LAYOUT, Status.OFFLINE),
+        Entry("skin_json_direct", Category.LAYOUT, Status.OFFLINE),
         Entry("scheme_presets", Category.SCHEME, Status.READY),
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
         Entry("fuzzy_sound", Category.INPUT_STYLE, Status.READY),
