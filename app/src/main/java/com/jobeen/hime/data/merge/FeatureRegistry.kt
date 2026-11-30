@@ -89,6 +89,10 @@ object FeatureRegistry {
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
+        // C18 九宫格快捷符号：模型 + 轮换状态机 + 句号键接管 + 自定义
+        // 设置页已接通生产分发路径（KeyActionListener 句号键分支），
+        // 单测通过；真机点按轮换尚未验证，核验通过后翻 READY。
+        Entry("t9_quick_symbols", Category.LAYOUT, Status.PREVIEW),
         // C19 双拼提示：模型 + 方案 kind 门控 + 键盘副标刷新已接通
         // （切双拼方案即见、切全拼即隐），单测通过；真机键盘同步
         // 尚未验证，核验通过后翻 READY。
