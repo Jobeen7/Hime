@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.skin.icon
+
+import android.content.Context
+import androidx.core.content.edit
+import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.ui.theme.LauncherIcon
+import java.io.File
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/**
+ * 图标主题存储（C25，B1.6）：文件 + 活动主题偏好。
+ *
+ * - 主题文件：`filesDir/icon_themes/<安全名>.json`，写盘走
+ *   AtomicFiles（tmp + fsync + rename，崩溃不留半截文件）；
+ * - 安全名：主题名小写化后只留 `[a-z0-9_-]`，非法名用
+ *   `theme-<hash>` 兜底，绝不把用户输入直接拼成路径；
+ * - 活动主题名存在偏好文件 `icon_theme`（键 `active_icon_theme`），
+ *   与桌面图标偏好（`appearance_settings`）分开存；
+ * - 单文件上限 64KB（名 + slug + 64 条短映射远小于此，超限即
+ *   非法文件，读时拒绝）；损坏文件读时抛错、不静默回落。
+ */
+object IconThemeStore {
+    const val DIR_NAME = "icon_themes"
+    const val PREFS_NAME = "icon_theme"
+    const val KEY_ACTIVE = "active_icon_theme"
+    const val MAX_FILE_BYTES = 64 * 1024
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun dir(context: Context): File = File(context.filesDir, DIR_NAME)
+
+    fun safeFileName(name: String): String {
+        val slug = name.trim().lowercase()
+            .map { c -> if (c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_') c else '-' }
+            .joinToString("").trim('-')
+            .take(48)
+        if (slug.isNotBlank()) return "$slug.json"
+        return "theme-${(name.hashCode().toLong() and 0xffffffffL)}.json"
+    }
+
+    fun fileFor(context: Context, name: String): File =
+        File(dir(context), safeFileName(name))
+
+    /** 保存：先校验（非法主题拒绝写盘），再原子写文件。 */
+    fun save(context: Context, theme: HimeIconTheme) {
+        val normalized = theme.normalized()
+        val error = normalized.validate(
+            launcherSlugs = LauncherIcon.SLUGS.toSet(),
+            knownMaterialNames = MaterialSymbols.NAMES.keys,
+        )
+        if (error != null) throw IllegalArgumentException(error)
+        val bytes = json.encodeToString(normalized).toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_FILE_BYTES) throw IllegalArgumentException("图标主题文件过大")
+        AtomicFiles.write(fileFor(context, normalized.name), bytes)
+    }
+
+    fun load(context: Context, name: String): HimeIconTheme? {
+        val file = fileFor(context, name)
+        if (!file.isFile) return null
+        if (file.length() > MAX_FILE_BYTES) throw IllegalArgumentException("图标主题文件过大：$name")
+        val raw = file.readText(Charsets.UTF_8)
+        val theme = json.decodeFromString<HimeIconTheme>(raw)
+        val error = theme.normalized().validate(
+            launcherSlugs = LauncherIcon.SLUGS.toSet(),
+            knownMaterialNames = MaterialSymbols.NAMES.keys,
+        )
+        if (error != null) throw IllegalArgumentException("图标主题损坏：$name（$error）")
+        return theme
+    }
+
+    fun list(context: Context): List<HimeIconTheme> {
+        val d = dir(context)
+        if (!d.isDirectory) return emptyList()
+        return d.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+            .orEmpty().sortedBy { it.name }
+            .mapNotNull { runCatching { load(context, it.nameWithoutExtension) }.getOrNull() }
+    }
+
+    /** 损坏文件不进入列表（读时已拒绝）；删除只删文件，不动偏好。 */
+    fun delete(context: Context, name: String): Boolean {
+        val deleted = fileFor(context, name).delete()
+        if (getActiveName(context) == name) setActiveName(context, null)
+        return deleted
+    }
+
+    fun getActiveName(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE, null)
+
+    fun setActiveName(context: Context, name: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            if (name == null) remove(KEY_ACTIVE) else putString(KEY_ACTIVE, name)
+        }
+    }
+}

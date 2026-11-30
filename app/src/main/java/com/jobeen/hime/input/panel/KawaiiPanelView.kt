@@ -30,6 +30,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarToggleState
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.input.panel.toolbar.voiceInputEnabled
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
 import com.jobeen.hime.input.panel.toolbar.ToolbarRendererResources
@@ -316,7 +317,8 @@ class KawaiiPanelView(context: Context) : View(context) {
             ),
             hPad,
             centerActions = ToolbarConfig.DEFAULT_ACTIONS,
-            centerIconOverrides = emptyMap(),
+            // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO）。
+            centerIconOverrides = IconThemeManager.toolbarOverrides(context),
             // Symbol 名解析接线（参考项）：中央按钮 icon 不是
             // 包内资产 id 时查 Material Symbols 注册表。
             symbolIconProvider = { name ->

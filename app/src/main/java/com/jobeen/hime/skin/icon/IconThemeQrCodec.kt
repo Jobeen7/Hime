@@ -1,0 +1,82 @@
+/*
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ * SPDX-FileCopyrightText: Copyright 2026 来源仓-D/E for Android Contributors
+ */
+package com.jobeen.hime.skin.icon
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 图标主题二维码编解码（C25，B1.6）。
+ *
+ * 由参考实现的 IconThemeQrTransferCodec 移植并按 Hime 口径改写：
+ * - 载荷仍为 `{schema, iconTheme}` 信封，schema 校验不变；
+ * - 不用分块／压缩传输：Hime 没有 xz 依赖，且图标主题载荷很小
+ *   （名 + 桌面 slug + 若干短映射，通常 < 2KB），单张二维码
+ *   即可承载；沿用 Hime 既有单码口径（ThemeCode `IMEKBTHEME:`），
+ *   前缀 `HIMEICONTHEME:` + 信封 JSON 即为码文。
+ * - 兼容旧版裸主题 JSON（无前缀、无 schema 的 HimeIconTheme
+ *   文档），与参考导入器的 legacy 分支同口径。
+ * 解码失败一律抛 IllegalArgumentException（带中文原因），
+ * 调用方据此诚实报错，绝不静默回落。
+ */
+object IconThemeQrCodec {
+    const val SCHEMA = "hime-icon-theme-qr-v1"
+    const val PREFIX = "HIMEICONTHEME:"
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    private data class IconThemeSharePayload(
+        @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.ALWAYS)
+        val schema: String = SCHEMA,
+        val iconTheme: HimeIconTheme,
+    )
+
+    fun encode(theme: HimeIconTheme): String {
+        val payload = IconThemeSharePayload(iconTheme = theme.normalized())
+        return PREFIX + json.encodeToString(payload)
+    }
+
+    fun decode(raw: String): HimeIconTheme {
+        val text = raw.trim()
+        if (text.isEmpty()) throw IllegalArgumentException("二维码内容为空")
+        val body = when {
+            text.startsWith(PREFIX) -> text.removePrefix(PREFIX)
+            text.startsWith("IMEKBTHEME:") -> throw IllegalArgumentException("这是主题码，不是图标主题码")
+            text.startsWith("HIME") && text.contains(":") ->
+                throw IllegalArgumentException("不是图标主题码")
+            else -> text
+        }
+        if (body.isBlank()) throw IllegalArgumentException("二维码内容为空")
+        return decodeJson(body)
+    }
+
+    fun decodeJson(raw: String): HimeIconTheme {
+        val text = raw.trim()
+        return try {
+            if (detectSchema(text) == null) {
+                json.decodeFromString<HimeIconTheme>(text)
+            } else {
+                val payload = json.decodeFromString(IconThemeSharePayload.serializer(), text)
+                check(payload.schema == SCHEMA) { "不支持的图标主题分享格式：${payload.schema}" }
+                payload.iconTheme
+            }
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalArgumentException("图标主题内容无法解析：${e.message}")
+        }
+    }
+
+    fun detectSchema(raw: String): String? =
+        runCatching {
+            json.parseToJsonElement(raw).jsonObject["schema"]?.jsonPrimitive?.content
+        }.getOrNull()
+}

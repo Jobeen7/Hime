@@ -50,6 +50,11 @@ class AppearanceActivity : ComponentActivity() {
                         launcherIcon = slug
                     },
                     onBack = { finish() },
+                    onIconThemeClick = {
+                        startActivity(
+                            android.content.Intent(this, IconThemeActivity::class.java),
+                        )
+                    },
                 )
             }
         }
