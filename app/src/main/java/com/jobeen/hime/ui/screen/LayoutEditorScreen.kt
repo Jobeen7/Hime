@@ -38,6 +38,7 @@ import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.LayoutYamlCodec
 import com.jobeen.hime.skin.layout.ExtraLayouts
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.pack.LayoutPackStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,7 +71,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<LayoutEntry>>(emptyList()) }
-    var presetEntries by remember { mutableStateOf<List<LayoutEntry>>(emptyList()) }
+    var extraEntries by remember { mutableStateOf<List<LayoutEntry>>(emptyList()) }
     var activeId by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var showCreate by remember { mutableStateOf(false) }
@@ -78,8 +79,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     var deleteTarget by remember { mutableStateOf<LayoutEntry?>(null) }
     var entryMenu by remember { mutableStateOf<LayoutEntry?>(null) }
     // C21 附加布局预设的菜单：只给设为当前／取消，不给编辑／导出／
-    // 重命名／删除（预设不可改，见 presetMenu 对话框）。
-    var presetMenu by remember { mutableStateOf<LayoutEntry?>(null) }
+    // 重命名／删除（预设不可改，见 extraMenu 对话框）。
+    var extraMenu by remember { mutableStateOf<LayoutEntry?>(null) }
     var notice by remember { mutableStateOf<EditorNotice?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     val noticeText = when (val n = notice) {
@@ -112,7 +113,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         scope.launch {
             loading = true
             val loaded = withContext(Dispatchers.IO) {
-                CustomLayoutStore.listIds(context).mapNotNull { id ->
+                val mine = CustomLayoutStore.listIds(context).mapNotNull { id ->
                     val decoded = CustomLayoutStore.loadModel(context, id) ?: return@mapNotNull null
                     LayoutEntry(
                         id = id,
@@ -122,11 +123,24 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         issues = decoded.issues,
                     )
                 }.sortedBy { it.name }
+                // F05b 预置布局包：内置包只读列出（不可编辑／重命名／删除／导出），
+                // 与自创布局走同一“设为当前布局”入口切换。
+                val presets = LayoutPackStore.ensureLoaded(context).packs.map { pack ->
+                    LayoutEntry(
+                        id = pack.layoutId,
+                        name = pack.name,
+                        rows = pack.model.rows.size,
+                        keys = pack.model.keyCount,
+                        issues = emptyList(),
+                        isPreset = true,
+                    )
+                }.sortedBy { it.name }
+                mine + presets
             }
             entries = loaded
             // C21 附加布局预设：内置，不落盘、不走文件校验，行／键数
             // 直接取模型值；与用户布局分开展示（见附加布局组）。
-            presetEntries = ExtraLayouts.all.map { model ->
+            extraEntries = ExtraLayouts.all.map { model ->
                 LayoutEntry(
                     id = model.layoutId,
                     name = model.name,
@@ -198,13 +212,15 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
         }
+        val myEntries = entries.filter { !it.isPreset }
+        val presetEntries = entries.filter { it.isPreset }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_my_layouts)) {
             if (loading) {
                 Text(stringResource(R.string.layout_editor_loading))
-            } else if (entries.isEmpty()) {
+            } else if (myEntries.isEmpty()) {
                 Text(stringResource(R.string.layout_editor_empty))
             } else {
-                entries.forEach { entry ->
+                myEntries.forEach { entry ->
                     ScreenComponent.NavRow(
                         title = entry.name,
                         subtitle = stringResource(
@@ -221,10 +237,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             }
         }
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_extra_layouts)) {
-            if (loading) {
-                Text(stringResource(R.string.layout_editor_loading))
-            } else {
+        if (presetEntries.isNotEmpty()) {
+            ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preset_layouts)) {
                 presetEntries.forEach { entry ->
                     ScreenComponent.NavRow(
                         title = entry.name,
@@ -232,8 +246,26 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             R.string.layout_editor_meta,
                             entry.rows,
                             entry.keys,
+                        ) + " · " + stringResource(R.string.layout_editor_preset) +
+                            if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "",
+                        onClick = { entryMenu = entry },
+                    )
+                }
+            }
+        }
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_extra_layouts)) {
+            if (loading) {
+                Text(stringResource(R.string.layout_editor_loading))
+            } else {
+                extraEntries.forEach { entry ->
+                    ScreenComponent.NavRow(
+                        title = entry.name,
+                        subtitle = stringResource(
+                            R.string.layout_editor_meta,
+                            entry.rows,
+                            entry.keys,
                         ) + if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "",
-                        onClick = { presetMenu = entry },
+                        onClick = { extraMenu = entry },
                     )
                 }
             }
@@ -351,8 +383,11 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             },
             confirmButton = {
                 Column {
-                    TextButton(onClick = { entryMenu = null; onEdit(target.id) }) {
-                        Text(stringResource(R.string.layout_editor_edit))
+                    // 预置包只读：只留设为当前／取消，不给编辑／导出／重命名／删除。
+                    if (!target.isPreset) {
+                        TextButton(onClick = { entryMenu = null; onEdit(target.id) }) {
+                            Text(stringResource(R.string.layout_editor_edit))
+                        }
                     }
                     TextButton(onClick = {
                         entryMenu = null
@@ -370,16 +405,18 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             else stringResource(R.string.layout_editor_activate),
                         )
                     }
-                    TextButton(onClick = {
-                        exportLauncher.launch("${target.name}.yaml")
-                    }) {
-                        Text(stringResource(R.string.layout_editor_export_yaml))
-                    }
-                    TextButton(onClick = { renameTarget = target; entryMenu = null }) {
-                        Text(stringResource(R.string.layout_editor_rename))
-                    }
-                    TextButton(onClick = { deleteTarget = target; entryMenu = null }) {
-                        Text(stringResource(R.string.layout_editor_delete))
+                    if (!target.isPreset) {
+                        TextButton(onClick = {
+                            exportLauncher.launch("${target.name}.yaml")
+                        }) {
+                            Text(stringResource(R.string.layout_editor_export_yaml))
+                        }
+                        TextButton(onClick = { renameTarget = target; entryMenu = null }) {
+                            Text(stringResource(R.string.layout_editor_rename))
+                        }
+                        TextButton(onClick = { deleteTarget = target; entryMenu = null }) {
+                            Text(stringResource(R.string.layout_editor_delete))
+                        }
                     }
                 }
             },
@@ -390,10 +427,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     }
     // C21 附加布局预设菜单：只有设为当前／取消使用。预设不可编辑、
     // 重命名、删除或导出，故不复用 entryMenu 的对话框。
-    presetMenu?.let { target ->
+    extraMenu?.let { target ->
         val isActive = target.id == activeId
         AlertDialog(
-            onDismissRequest = { presetMenu = null },
+            onDismissRequest = { extraMenu = null },
             title = { Text(target.name) },
             text = {
                 Column {
@@ -404,7 +441,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    presetMenu = null
+                    extraMenu = null
                     KeyboardManager.Keyboard.setActiveCustomLayoutId(
                         context,
                         if (isActive) null else target.id,
@@ -421,7 +458,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(onClick = { presetMenu = null }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = { extraMenu = null }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -433,6 +470,8 @@ private data class LayoutEntry(
     val rows: Int,
     val keys: Int,
     val issues: List<String>,
+    /** 预置布局包（F05b）：只读，不可编辑／重命名／删除／导出。 */
+    val isPreset: Boolean = false,
 )
 
 private data class ImportOutcome(val imported: Int, val issues: List<String>)

@@ -87,6 +87,7 @@ import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
@@ -800,8 +801,9 @@ class KeyboardWindowView(
     /**
      * 自创布局键盘构建：优先走皮肤快照（`SkinSnapshotFactory.peek`，
      * `LayoutModel → LayoutKeyDefBuilder → GenericLayoutKeyboard`，
-     * 与出厂同一构建路径）；快照未命中时读 F06 编辑器存的 [LayoutModel]
-     * （`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
+     * 与出厂同一构建路径）；快照未命中时走 F05b 预置布局包
+     * （`LayoutPackStore.model` → 同一构建器）；再走 F06 编辑器存的
+     * [LayoutModel]（`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
      * [CompatLayout]（[CustomLayoutStore.keyDefs]）；都没有才记日志并
      * 回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
@@ -825,6 +827,19 @@ class KeyboardWindowView(
                 DiagLog.e(
                     "layout", "layout_keyboard_build_failed",
                     mapOf("layout" to name, "stage" to "snapshot_empty_layout"),
+                )
+            }
+            // F05b 预置布局包（快照未命中时）：内置包模型经同一构建器建键盘。
+            LayoutPackStore.ensureLoaded(context)
+            val packModel = LayoutPackStore.model(layoutId)
+            if (packModel != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                }
+                DiagLog.e(
+                    "layout", "layout_keyboard_build_failed",
+                    mapOf("layout" to name, "stage" to "layout_pack_empty"),
                 )
             }
             // F06 编辑器存的 LayoutModel（快照未命中时）：同一构建器建键盘。
