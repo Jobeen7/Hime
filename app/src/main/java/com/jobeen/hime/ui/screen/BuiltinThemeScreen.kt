@@ -393,6 +393,11 @@ fun BuiltinThemeScreen(
             }
         },
     ) {
+        Text(
+            text = stringResource(R.string.builtin_theme_bds_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         // 内置主题卡（原库页 853-935：主题设置页脱钩后，库页为内置主题
         // 唯一切换入口）：暗夜＋素白合并为一张“默认”卡（浅素白／深暗夜
         // 双槽）；落日已删，不再出卡；卡片只选主题家族，深浅一律由颜色

@@ -13,8 +13,9 @@ import java.net.URI
  * - 手动 URL 包无更新提醒；
  * - 仅限 HTTPS，非 HTTPS 直接拒绝；
  * - 下载完成后不另起管线，走第二期同一条校验 / 安装管线；
- * - 下载条目只保存方案名 + URL；Header 每次下载时输入、不持久化
- *   （避免把可能含令牌的请求头存进偏好）；
+ * - 下载条目只保存方案名 + URL；Header 随条目加密保存
+ *   （SecretStore AES-GCM 落盘，界面层负责加解密，本文件只管
+ *   blob 编解码），不再是每次重填；
  * - 下载失败（网络错误、非 zip、超二期体积上限）按二期错误口径明示，
  *   暂存清理干净；非 zip 由二期 extractZip 以 NOT_ZIP 口径报出。
  */
@@ -99,11 +100,48 @@ object SchemeDownload {
         return HeadersResult.Ok(headers)
     }
 
-    /** 下载条目：只保存方案名 + URL，Header 永不进这条记录。 */
+    /**
+     * 下载条目：只保存方案名 + URL；每条目的请求头另以加密 blob
+     * 存偏好（见 headerPrefsKey），Header 内容绝不进这条记录、
+     * 绝不记日志。
+     */
     data class DownloadEntry(
         val name: String,
         val url: String,
     )
+
+    /**
+     * 请求头偏好键：每条目独立一键（per-entry）。条目名即身份
+     * （upsert 以名区分），故键以条目名派生；删除条目时删键。
+     */
+    fun headerPrefsKey(entryName: String): String =
+        "download_headers_" + sanitizeEntryName(entryName)
+
+    /**
+     * 请求头 blob 编码：一行一头，头名与头值以 Tab 分隔。
+     * 头名已由 buildHeaders 校验（token 字符，不含 Tab/换行），
+     * 头值不含 CR/LF（可含 Tab，解码以首个 Tab 切分不会丢）。
+     * 空表编码为空串。
+     */
+    fun encodeHeaderBlob(headers: List<Pair<String, String>>): String =
+        headers.joinToString("\n") { (headerName, headerValue) -> headerName + "\t" + headerValue }
+
+    /**
+     * 请求头 blob 解码：宽容读取——空 blob、无 Tab 的行、空头名行
+     * 直接丢弃；头值原样保留（不 trim）。合法性仍由调用方
+     * 经 buildHeaders 校验，解码层不做拒绝。
+     */
+    fun decodeHeaderBlob(raw: String?): List<Pair<String, String>> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.lines().mapNotNull { line ->
+            if (line.isBlank()) return@mapNotNull null
+            val parts = line.split('\t', limit = 2)
+            if (parts.size < 2) return@mapNotNull null
+            val name = parts[0].trim()
+            if (name.isEmpty()) return@mapNotNull null
+            name to parts[1]
+        }
+    }
 
     /** 条目名净化（Tab / 换行进编码会断行，统一成下划线）。 */
     fun sanitizeEntryName(raw: String): String =

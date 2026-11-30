@@ -31,8 +31,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.jobeen.hime.R
+import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.ClipboardSync
+import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
@@ -71,9 +73,14 @@ fun MergedScreen(onBack: () -> Unit) {
     var multilangInput by remember { mutableStateOf("") }
     val multilangResult = remember(multilangInput) { MergeWiring.multilangRoute(multilangInput) }
     var externalInput by remember { mutableStateOf("") }
+    var aiEndpointInput by remember { mutableStateOf(MergeWiring.assistantEndpoint(context)) }
+    var externalEndpointInput by remember { mutableStateOf(MergeWiring.externalEndpoint(context)) }
+    var endpointNotice by remember { mutableStateOf<String?>(null) }
     val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
     val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val emptyResultText = stringResource(R.string.merged_empty_result)
+    val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
+    val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
@@ -117,6 +124,60 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        // 服务端点（仅保存，不联网）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
+            Text(
+                text = stringResource(R.string.merged_endpoint_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = aiEndpointInput,
+                onValueChange = { aiEndpointInput = it; endpointNotice = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_ai_endpoint)) },
+                placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = externalEndpointInput,
+                onValueChange = { externalEndpointInput = it; endpointNotice = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_external_endpoint)) },
+                placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = {
+                    val ai = aiEndpointInput.trim()
+                    val ext = externalEndpointInput.trim()
+                    val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
+                    val extValid = ext.isEmpty() || EngineLink.parseTarget(ext) != null
+                    if (!aiValid || !extValid) {
+                        endpointNotice = null
+                    } else {
+                        MergeWiring.setAssistantEndpoint(context, ai)
+                        MergeWiring.setExternalEndpoint(context, ext)
+                        aiEndpointInput = ai
+                        externalEndpointInput = ext
+                    }
+                    endpointNotice = if (aiValid && extValid) {
+                        endpointSavedText
+                    } else {
+                        endpointInvalidText
+                    }
+                },
+            ) { Text(stringResource(R.string.merged_endpoint_save)) }
+            if (endpointNotice != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = endpointNotice!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         // 方案

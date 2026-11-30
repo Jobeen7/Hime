@@ -166,6 +166,17 @@ fun catalogRows(): List<CatalogRow> = listOf(
         R.string.voice_recognition_model, "voice", R.string.voice_model_group,
         R.string.voice_local_model,
     ),
+    // 合并功能：开关/端点行（标题即 MergedScreen 内实渲染文本）。
+    CatalogRow(R.string.merged_floating_title, "merged"),
+    CatalogRow(R.string.merged_clipboard_title, "merged"),
+    CatalogRow(R.string.merged_assistant_title, "merged"),
+    CatalogRow(R.string.merged_multilang_title, "merged"),
+    CatalogRow(R.string.merged_external_title, "merged"),
+    CatalogRow(R.string.merged_script_title, "merged"),
+    CatalogRow(R.string.merged_backup_title, "merged"),
+    CatalogRow(R.string.merged_layoutconv_title, "merged"),
+    CatalogRow(R.string.merged_ai_endpoint, "merged"),
+    CatalogRow(R.string.merged_external_endpoint, "merged"),
     CatalogRow(R.string.cloud_voice_plugins, "voice", R.string.cloud_voice_plugins),
     // 词典：造词／手动备份／定期同步／高级。
     CatalogRow(R.string.word_creation_title, "userdict", R.string.word_creation_title),
@@ -195,7 +206,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
  */
 val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
-    "keyboard", "keyboardMenu", "phrase", "rime", "scheme_update", "symbol_bar",
+    "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "toolbar", "userdict", "voice", "word_creation",
 )
 
