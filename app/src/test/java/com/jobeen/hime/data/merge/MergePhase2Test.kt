@@ -96,14 +96,14 @@ class MergePhase2Test {
 
     @Test
     fun registry_allReady() {
-        // A4 + 布局/模糊/悬浮/主题包：READY 共 10（原 9 + F09b theme_packs），
+        // A4 + 布局/模糊/悬浮/主题包：READY 共 11（原 10 + F06 layout_editor），
         // 均有生产调用；PREVIEW/OFFLINE 不提升。
-        assertEquals(10, FeatureRegistry.readyIds().size)
+        assertEquals(11, FeatureRegistry.readyIds().size)
         assertEquals(
             setOf(
                 "scheme_presets", "neighbor_correct", "clipboard_chunk", "backup_unified",
                 "layout_yaml_import", "layout_ini_import", "layout_converter", "fuzzy_sound",
-                "floating_keyboard", "theme_packs",
+                "floating_keyboard", "theme_packs", "layout_editor",
             ),
             FeatureRegistry.readyIds().toSet(),
         )

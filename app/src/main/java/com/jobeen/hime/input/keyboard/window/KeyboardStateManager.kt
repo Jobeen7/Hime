@@ -9,6 +9,7 @@ import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.EngineDeployState
 import com.jobeen.hime.data.manager.discoverSchemes
@@ -483,8 +484,24 @@ object KeyboardStateManager {
      * 自动往返（竖屏回内置布局，横屏进横屏专属布局）。
      */
     fun switchTo(name: String) {
+        // F06：主键盘位请求（方案布局名或默认键盘名）且用户在布局
+        // 编辑器里“设为当前布局”时，改指该自创布局（`custom:<id>`），
+        // 下次进键盘即生效；其余名（工具板／场景键盘／已是 custom:
+        // 名）原样直达。文件被删／损坏时 buildCustomKeyboard 走
+        // 既有回退链（记 ERROR 回方案默认），不空白。类型切换
+        // （switchKeyboardType）仍走内置类型解析——中／EN 键切回
+        // 出厂主键盘是既有行为，全量类型路由归 F10 的皮肤绑定层。
+        val main = currentSchema?.layout ?: defaultKeyboardName
+        val requested = if (name == main) {
+            KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
+                .takeIf { it.isNotBlank() }
+                ?.let { LayoutTypeRouting.nameFor(it) }
+                ?: name
+        } else {
+            name
+        }
         val target = LayoutTypeRouting.resolveSwitchTarget(
-            name,
+            requested,
             currentSchema?.layout ?: defaultKeyboardName,
         )
         switchToResolved(target)

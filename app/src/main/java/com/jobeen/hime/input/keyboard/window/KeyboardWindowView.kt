@@ -86,6 +86,7 @@ import com.jobeen.hime.input.ImeInputConnection
 import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
 import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
@@ -521,6 +522,13 @@ class KeyboardWindowView(
             }
 
             is KeyboardAction.LayoutSwitchAction -> {
+                // F06：切向自创布局（custom:<id>）直接按名切换，不经
+                // 类型解析——类型解析只认内置名，custom: 名会被解析回
+                // 出厂主键盘（类型分支的既有行为），自创布局将永远到不了。
+                if (LayoutTypeRouting.layoutIdOf(action.target) != null) {
+                    keyboardStateManager.switchTo(action.target)
+                    return null
+                }
                 // Wave-4 类型一致：布局切换键同步类型状态——表内绑定
                 // 或内置名可反查类型时走类型切换（类型解析含内置回
                 // 退，永不空白）；查不到时沿用旧按名切换（类型不动，
@@ -791,8 +799,10 @@ class KeyboardWindowView(
     /**
      * 自创布局键盘构建：优先走皮肤快照（`SkinSnapshotFactory.peek`，
      * `LayoutModel → LayoutKeyDefBuilder → GenericLayoutKeyboard`，
-     * 与出厂同一构建路径）；快照未命中时走自定义布局存储；两者皆无时
-     * 记日志并回退方案默认键盘，绝不空白。自创布局名即运行时名
+     * 与出厂同一构建路径）；快照未命中时读 F06 编辑器存的 [LayoutModel]
+     * （`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
+     * [CompatLayout]（[CustomLayoutStore.keyDefs]）；都没有才记日志并
+     * 回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
      */
     private fun buildCustomKeyboard(name: String): IKeyboard {
@@ -815,6 +825,24 @@ class KeyboardWindowView(
                     "layout", "layout_keyboard_build_failed",
                     mapOf("layout" to name, "stage" to "snapshot_empty_layout"),
                 )
+            }
+            // F06 编辑器存的 LayoutModel（快照未命中时）：同一构建器建键盘。
+            val decoded = CustomLayoutStore.loadModel(context, layoutId)
+            val model = decoded?.model
+            if (model != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(model)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
+                    if (decoded.issues.isNotEmpty()) {
+                        DiagLog.w(
+                            "layout", "layout_file_issues",
+                            mapOf(
+                                "layout" to name,
+                                "issues" to decoded.issues.take(3).joinToString("; "),
+                            ),
+                        )
+                    }
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                }
             }
         }
         val layout = layoutId?.let { CustomLayoutStore.load(context, it) }
