@@ -44,6 +44,10 @@ package com.jobeen.hime.data.merge
  * appearance_editor（C26 外观编辑器 + 壁纸取色）：PREVIEW——预设/壁纸
  * 已接通生产配色路径（KeyboardColors.resolve + 偏好监听刷新），单测通过；
  * 真机键盘同步尚未验证，核验通过后翻 READY。
+ * layout_packs（F05b 预置键盘布局包）：PREVIEW——8 套内置包经登记表
+ * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
+ * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
+ * 渲染尚未验证，核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -78,9 +82,21 @@ object FeatureRegistry {
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
         Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
+        // F05 自动键位生成：26 键/笔画板按方案画像生成、9/14/18 音节型
+        // 才可折叠，生成结果为 LayoutModel、经 LayoutKeyDefBuilder 进
+        // 通用布局键盘；单测通过，真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("auto_layout", Category.LAYOUT, Status.PREVIEW),
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW)
+        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
+        // C21 附加布局：注音 41／仓颉 26／罗马字 26／假名 12 四套
+        // LayoutModel 预设，经 custom:<id> 由通用布局键盘渲染，
+        // 切换板第二行与布局编辑器附加布局组均可切入，单测通过；
+        // 真机逐套渲染尚未验证，核验通过后翻 READY。
+        Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
+        // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
+        // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
+        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

@@ -441,6 +441,36 @@ object MergeWiring {
     fun layoutEditorReorder(ids: List<String>, moves: List<Pair<Int, Int>>): List<String>? =
         LayoutEditorModel.reorder(ids, moves)
 
+    // ── F05 自动键位生成（纯函数，无门控） ──
+
+    /** F05：预设 id → 方案按键画像；目录外 id 返回 null。 */
+    fun autoLayoutProfile(presetId: String): SchemaKeyProfile? =
+        AutoLayoutGenerator.profileForPreset(presetId)
+
+    /** F05：给一个预设生成 26 键布局；画像未知返回 null。 */
+    fun autoLayoutKeys26(presetId: String): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.keys26(schemaId, preset.name, profile)
+    }
+
+    /** F05：给一个预设生成笔画板；非笔画型返回 null。 */
+    fun autoLayoutStrokes(presetId: String): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.strokes(schemaId, preset.name, profile)
+    }
+
+    /** F05：给一个预设生成折叠布局（9/14/18）；非音节型返回 null。 */
+    fun autoLayoutFolded(presetId: String, keyCount: Int): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.folded(schemaId, preset.name, keyCount, profile)
+    }
+
     /** F06 键 ID 校验：非空、无重复、无空白项。 */
     fun layoutEditorValidateIds(ids: List<String>): Boolean =
         LayoutEditorModel.validateIds(ids)

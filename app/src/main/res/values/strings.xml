@@ -98,6 +98,10 @@
     <string name="layout_editor_title">自定义布局</string>
     <string name="row_sub_layout_editor">新建、编辑、导入导出自定义键盘布局</string>
     <string name="layout_editor_my_layouts">我的布局</string>
+    <string name="layout_editor_extra_layouts">附加布局</string>
+    <string name="layout_editor_extra_hint">附加布局为内置预设，不可编辑、重命名或删除；设为当前布局后，下次打开键盘即用该布局。</string>
+    <string name="layout_editor_preset_layouts">预置键盘布局包</string>
+    <string name="layout_editor_preset">预置</string>
     <string name="layout_editor_loading">加载中…</string>
     <string name="layout_editor_empty">还没有自定义布局，点下方新建一个。</string>
     <string name="layout_editor_new">新建布局</string>
