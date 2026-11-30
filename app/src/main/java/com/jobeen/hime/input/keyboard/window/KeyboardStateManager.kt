@@ -550,6 +550,12 @@ object KeyboardStateManager {
         }
         val kb = keyboards[name]
         kb?.updateSpaceKeyText(spaceFallbackText())
+        // 双拼提示（C19）：与标点模式同批刷新——切方案同名复用实例时
+        // 亦在此刷新（提示随 kind 走：双拼见、全拼隐）；随后
+        // updatePunctuationMode 把副标按当前全／半角再换算一次。
+        kb?.updateShuangpinHints(
+            MergeWiring.shuangpinHints(appContext, currentSchema?.kind),
+        )
         kb?.updatePunctuationMode(PunctuationMode.from(currentSchema?.punctuation.orEmpty()))
         kb?.let { callback?.onKeyboardChanged(it) }
         // 切到的键盘实例（新切换或 rebuild 后重建的）还没被下发过 imeAction，
