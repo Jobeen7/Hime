@@ -64,6 +64,16 @@ import kotlinx.coroutines.withContext
  * 样式引用／覆盖（styleRef／styleOverrides）只随文件往返，
  * 不在本页编辑（归 E11 的覆盖层机制）。
  */
+/** 编辑页通知：只存参数，文案在组合期用 stringResource 解析（lint 禁 LocalContext 读资源）。 */
+private sealed interface EditNotice {
+    data object NameEmpty : EditNotice
+    data object HeightNotNumber : EditNotice
+    data object HeightRange : EditNotice
+    data object SaveFailed : EditNotice
+    data class Blocked(val count: Int) : EditNotice
+    data class Saved(val name: String, val activated: Boolean) : EditNotice
+}
+
 @Composable
 fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -71,7 +81,26 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     var draft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var loadIssues by remember { mutableStateOf<List<String>>(emptyList()) }
-    var message by remember { mutableStateOf<String?>(null) }
+    // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
+    val msgLoadFailed = stringResource(R.string.layout_editor_load_failed, layoutId)
+    var notice by remember { mutableStateOf<EditNotice?>(null) }
+    var noticeSeq by remember { mutableStateOf(0) }
+    val noticeText = when (val n = notice) {
+        null -> null
+        EditNotice.NameEmpty -> stringResource(R.string.layout_editor_name_empty)
+        EditNotice.HeightNotNumber -> stringResource(R.string.layout_editor_height_not_number)
+        EditNotice.HeightRange -> stringResource(R.string.layout_editor_height_range)
+        EditNotice.SaveFailed -> stringResource(R.string.layout_editor_save_failed)
+        is EditNotice.Blocked -> stringResource(R.string.layout_editor_save_blocked, n.count)
+        is EditNotice.Saved -> if (n.activated) stringResource(R.string.layout_editor_saved_activated, n.name)
+        else stringResource(R.string.layout_editor_saved, n.name)
+    }
+    // 保存成功才弹 Toast（与原行为一致：校验失败只在页内展示）。
+    LaunchedEffect(noticeSeq) {
+        if (noticeSeq > 0 && notice is EditNotice.Saved) {
+            noticeText?.let { ToastUtil.showToast(context, it) }
+        }
+    }
     var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
     var editingKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var heightText by remember { mutableStateOf("") }
@@ -88,7 +117,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         }
         val decoded = loaded.first
         if (decoded == null) {
-            loadError = context.getString(R.string.layout_editor_load_failed, layoutId)
+            loadError = msgLoadFailed
         } else {
             draft = LayoutEditorDraft(decoded.model, decoded.sourceTree)
             loadIssues = decoded.issues
@@ -101,27 +130,27 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     fun save(activate: Boolean) {
         val current = draft ?: return
         if (nameText.trim().isEmpty()) {
-            message = context.getString(R.string.layout_editor_name_empty)
+            notice = EditNotice.NameEmpty
             return
         }
         val trimmed = heightText.trim()
         if (trimmed.isNotEmpty() && trimmed.toDoubleOrNull() == null) {
-            message = context.getString(R.string.layout_editor_height_not_number)
+            notice = EditNotice.HeightNotNumber
             return
         }
         val renamed = current.rename(nameText.trim()) ?: run {
-            message = context.getString(R.string.layout_editor_name_empty)
+            notice = EditNotice.NameEmpty
             return
         }
         val withHeight = renamed.setHeightPercent(trimmed.toDoubleOrNull())
         if (withHeight == null) {
-            message = context.getString(R.string.layout_editor_height_range)
+            notice = EditNotice.HeightRange
             return
         }
         val problems = withHeight.validate()
         if (problems.isNotEmpty()) {
             issues = problems
-            message = context.getString(R.string.layout_editor_save_blocked, problems.size)
+            notice = EditNotice.Blocked(problems.size)
             return
         }
         saving = true
@@ -131,18 +160,16 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
             }
             saving = false
             if (!ok) {
-                message = context.getString(R.string.layout_editor_save_failed)
+                notice = EditNotice.SaveFailed
                 return@launch
             }
             draft = withHeight
             issues = emptyList()
             if (activate) {
                 KeyboardManager.Keyboard.setActiveCustomLayoutId(context, layoutId)
-                message = context.getString(R.string.layout_editor_saved_activated, withHeight.model.name)
-            } else {
-                message = context.getString(R.string.layout_editor_saved, withHeight.model.name)
             }
-            ToastUtil.showToast(context, message!!)
+            notice = EditNotice.Saved(withHeight.model.name, activate)
+            noticeSeq++
         }
     }
 
@@ -164,8 +191,8 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
             }
             else -> {
                 val model = draft!!.model
-                if (message != null) {
-                    ScreenComponent.WarningCard { Text(message!!) }
+                if (noticeText != null) {
+                    ScreenComponent.WarningCard { Text(noticeText) }
                     Spacer(Modifier.height(12.dp))
                 }
                 if (loadIssues.isNotEmpty()) {

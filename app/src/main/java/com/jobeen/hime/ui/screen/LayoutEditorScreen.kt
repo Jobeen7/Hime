@@ -51,6 +51,19 @@ import java.util.UUID
  * 半成品文件；导入的 YAML／JSON 逐项记 issue 并展示，非法
  * 文件整单拒绝、不静默丢布局。
  */
+/** 列表页通知：只存参数，文案在组合期用 stringResource 解析（lint 禁 LocalContext 读资源）。 */
+private sealed interface EditorNotice {
+    data object CreateFailed : EditorNotice
+    data object RenameFailed : EditorNotice
+    data class ExportFailed(val text: String) : EditorNotice
+    data class Exported(val name: String) : EditorNotice
+    data class Imported(val count: Int, val issues: List<String>) : EditorNotice
+    data class ImportFailed(val issues: List<String>) : EditorNotice
+    data class Renamed(val name: String) : EditorNotice
+    data object Deactivated : EditorNotice
+    data class Activated(val name: String) : EditorNotice
+}
+
 @Composable
 fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     val context = LocalContext.current
@@ -62,7 +75,33 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     var renameTarget by remember { mutableStateOf<LayoutEntry?>(null) }
     var deleteTarget by remember { mutableStateOf<LayoutEntry?>(null) }
     var entryMenu by remember { mutableStateOf<LayoutEntry?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<EditorNotice?>(null) }
+    var noticeSeq by remember { mutableStateOf(0) }
+    val noticeText = when (val n = notice) {
+        null -> null
+        EditorNotice.CreateFailed -> stringResource(R.string.layout_editor_create_failed)
+        EditorNotice.RenameFailed -> stringResource(R.string.layout_editor_rename_failed)
+        is EditorNotice.ExportFailed -> n.text
+        is EditorNotice.Exported -> stringResource(R.string.layout_editor_exported, n.name)
+        is EditorNotice.Imported -> stringResource(R.string.layout_editor_imported, n.count) +
+            if (n.issues.isNotEmpty()) "\n" + n.issues.take(5).joinToString("\n") else ""
+        is EditorNotice.ImportFailed -> stringResource(R.string.layout_editor_import_failed) +
+            if (n.issues.isNotEmpty()) "\n" + n.issues.take(5).joinToString("\n") else ""
+        is EditorNotice.Renamed -> stringResource(R.string.layout_editor_renamed, n.name)
+        EditorNotice.Deactivated -> stringResource(R.string.layout_editor_deactivated)
+        is EditorNotice.Activated -> stringResource(R.string.layout_editor_activated, n.name)
+    }
+    // 弹 Toast 的类型与原行为一致：导出成功、导入（成败都弹）、切换当前布局弹；
+    // 新建/重命名失败只在页内展示，不弹。
+    LaunchedEffect(noticeSeq) {
+        val n = notice
+        if (noticeSeq > 0 && (n is EditorNotice.Exported || n is EditorNotice.Imported ||
+                n is EditorNotice.ImportFailed || n is EditorNotice.Activated ||
+                n is EditorNotice.Deactivated)
+        ) {
+            noticeText?.let { ToastUtil.showToast(context, it) }
+        }
+    }
 
     fun reload() {
         scope.launch {
@@ -105,8 +144,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                     null
                 }.getOrElse { it.message ?: "导出失败" }
             }
-            message = result ?: context.getString(R.string.layout_editor_exported, target.name)
-            if (result == null) ToastUtil.showToast(context, context.getString(R.string.layout_editor_exported, target.name))
+            notice = if (result == null) EditorNotice.Exported(target.name)
+            else EditorNotice.ExportFailed(result)
+            noticeSeq++
         }
     }
 
@@ -120,15 +160,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                     ImportOutcome(0, listOf(e.message ?: "导入失败"))
                 }
             }
-            val text = if (outcome.imported > 0) {
-                context.getString(R.string.layout_editor_imported, outcome.imported) +
-                    if (outcome.issues.isNotEmpty()) "\n" + outcome.issues.take(5).joinToString("\n") else ""
-            } else {
-                context.getString(R.string.layout_editor_import_failed) +
-                    if (outcome.issues.isNotEmpty()) "\n" + outcome.issues.take(5).joinToString("\n") else ""
-            }
-            message = text
-            ToastUtil.showToast(context, text)
+            notice = if (outcome.imported > 0) EditorNotice.Imported(outcome.imported, outcome.issues)
+            else EditorNotice.ImportFailed(outcome.issues)
+            noticeSeq++
             reload()
         }
     }
@@ -142,9 +176,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             }
         },
     ) {
-        if (message != null) {
+        if (noticeText != null) {
             ScreenComponent.WarningCard {
-                Text(message!!)
+                Text(noticeText)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -209,7 +243,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         reload()
                         onEdit(id)
                     } else {
-                        message = context.getString(R.string.layout_editor_create_failed)
+                        notice = EditorNotice.CreateFailed
+                        noticeSeq++
                     }
                 }
             },
@@ -230,8 +265,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             .rename(newName) ?: return@withContext false
                         CustomLayoutStore.saveModel(context, renamed.model, renamed.sourceTree)
                     }
-                    message = if (ok) context.getString(R.string.layout_editor_renamed, newName)
-                    else context.getString(R.string.layout_editor_rename_failed)
+                    notice = if (ok) EditorNotice.Renamed(newName) else EditorNotice.RenameFailed
+                    noticeSeq++
                     reload()
                 }
             },
@@ -290,11 +325,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             if (isActive) null else target.id,
                         )
                         activeId = if (isActive) "" else target.id
-                        ToastUtil.showToast(
-                            context,
-                            if (isActive) context.getString(R.string.layout_editor_deactivated)
-                            else context.getString(R.string.layout_editor_activated, target.name),
-                        )
+                        notice = if (isActive) EditorNotice.Deactivated
+                        else EditorNotice.Activated(target.name)
+                        noticeSeq++
                     }) {
                         Text(
                             if (isActive) stringResource(R.string.layout_editor_deactivate)
