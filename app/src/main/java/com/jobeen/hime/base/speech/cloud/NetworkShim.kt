@@ -292,8 +292,11 @@ class NetworkShim(
         "cookie", "set-cookie", "authorization",
     )
 
+    // Content-Type 允许带参数（如 multipart 的 boundary、charset），但参数必须
+    // 是严格的 token=token 或 token="quoted" 形式：不放行裸分号、无值参数、控制
+    // 字符与换行，脚本仍拼不出注入头。裸类型与旧行为一致。
     private val contentTypeRegex =
-        Regex("^[A-Za-z0-9!#\$&^_.+-]+/[A-Za-z0-9!#\$&^_.+-]+$")
+        Regex("^[A-Za-z0-9!#\$&^_.+-]+/[A-Za-z0-9!#\$&^_.+-]+(\\s*;\\s*[A-Za-z0-9!#\$&^_.+-]+=([A-Za-z0-9!#\$&^_.+-]+|\"[^\"\\r\\n]*\"))*$")
 
     fun httpPost(
         url: String,

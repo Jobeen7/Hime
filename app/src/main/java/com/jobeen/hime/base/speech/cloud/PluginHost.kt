@@ -26,11 +26,16 @@ import java.util.zip.GZIPOutputStream
 /**
  * 插件会话宿主：每插件每会话一个实例、一条串行工作线程、一个引擎实例。
  *
- * 桥接表（固定，超出须另立确认，不可顺带扩权——本轮唯一新增为
- * crypto.hmacSha1Base64，见方法注释；它是签名鉴权类插件所必需，
- * 且与 authHeaders 同信任模型：脚本只给字段名，宿主只返派生值）：
+ * 桥接表（固定，超出须另立确认，不可顺带扩权——本轮新增为
+ * crypto.hmacSha1Base64 与 net.b64ToBytes，见方法注释；前者是签名
+ * 鉴权类插件所必需，且与 authHeaders 同信任模型：脚本只给字段名，
+ * 宿主只返派生值；后者只算脚本已持有的数据，不触密钥／网络／文件）：
  * - net.httpPost(url, headers, bodyBase64, contentType?) → {ok, status?, bodyBase64?, error?}
  * - net.websocketConnect(url, headers?) → {ok, ws?, error?}；ws = {send, sendBytes, close}
+ * - net.b64ToBytes(pcmBase64) → 字节数组（0–255）或 null（宿主一次解码；
+ *   2026-11-30 音频预算轮新增：脚本侧逐字节解码在 Rhino 下超 50ms 事件
+ *   预算，100ms 一块 PCM 实测约 196ms，首块即停用插件；与 2026-10-30
+ *   音频预算轮的 net.audioFrame 同款做法）
  * - net.audioFrame(pcmBase64, last?) → base64 音频帧或 null（宿主组帧，
  *   流式协议帧：[0x11, 0x20/0x22, 0x01, 0x00]＋长度＋gzip(PCM)；只处理
  *   脚本已持有的 PCM，不触密钥／网络／文件。2026-10-30 音频预算轮新增：
@@ -377,6 +382,19 @@ class PluginHost(
             runCatching {
                 base64.encodeToString(gunzipBytes(base64.decode(payloadBase64)))
             }.getOrNull()
+        })
+        net.put("b64ToBytes", net, BridgeFunction { args ->
+            // base64 一次解码返字节数组：脚本侧逐字节解码在 Rhino 下超
+            // 50ms 事件预算（SiliconFlow 音频预算轮：100ms 一块 PCM
+            // 解码实测约 196ms，首块即停用插件），改由宿主一次解码；
+            // 与 net.audioFrame／net.doubaoResult 同款做法、同信任模型
+            // （只算脚本已持有的数据，不触密钥／网络／文件）。null＝
+            // 入参非法或解码后超 1MB 上限；字节以 0–255 无符号值返回。
+            val pcmBase64 = asJsString(args.getOrNull(0)) ?: return@BridgeFunction null
+            val bytes = runCatching { base64.decode(pcmBase64) }.getOrNull()
+                ?: return@BridgeFunction null
+            if (bytes.size > NetworkShim.MAX_REQUEST_BODY) return@BridgeFunction null
+            NativeArray(bytes.map { it.toInt() and 0xFF }.toTypedArray())
         })
         net.put("doubaoResult", net, BridgeFunction { args ->
             val frameBase64 = asJsString(args.getOrNull(0)) ?: return@BridgeFunction null

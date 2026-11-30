@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.speech.VoiceModelCatalog
 import com.jobeen.hime.base.speech.cloud.BuiltinPlugins
 import com.jobeen.hime.base.speech.cloud.CloudVoiceGate
 import com.jobeen.hime.base.speech.cloud.InterfaceProbeFailure
@@ -364,6 +365,19 @@ fun CloudVoicePluginsScreen(
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val preset = VoiceModelCatalog.presetForPlugin(detail.id)
+                if (preset != null) {
+                    Text(
+                        text = stringResource(R.string.cloud_voice_preset_endpoint, preset.endpointTemplate),
+                        fontSize = rowSubFontSize,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_voice_preset_key_hint, preset.keyHint),
+                        fontSize = rowSubFontSize,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 GroupCard {
                     for (decl in detail.settings) {
@@ -1036,5 +1050,8 @@ internal fun builtinDisplayName(id: String): Int? = when (id) {
     "builtin.doubao" -> R.string.cloud_voice_builtin_doubao
     "builtin.nls" -> R.string.cloud_voice_builtin_nls
     "builtin.tencent" -> R.string.cloud_voice_builtin_tencent
+    "builtin.qwen" -> R.string.cloud_voice_builtin_qwen
+    "builtin.openai" -> R.string.cloud_voice_builtin_openai
+    "builtin.siliconflow" -> R.string.cloud_voice_builtin_siliconflow
     else -> null
 }

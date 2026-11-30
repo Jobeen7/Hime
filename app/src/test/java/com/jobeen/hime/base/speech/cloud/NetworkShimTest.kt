@@ -219,18 +219,55 @@ class NetworkShimTest {
 
     @Test
     fun badContentType_rejected() {
+        // 参数形式放行后（见 parameterizedContentType_allowed），仍拒绝结构
+        // 非法的值：无值参数、裸分号、换行注入。
         val s = shim()
-        try {
-            s.httpPost(
-                "https://asr.example.com/x",
-                emptyMap(),
-                ByteArray(0),
-                "text/plain; charset=utf-8",
-            )
-            fail("parameterized content type must be rejected")
-        } catch (e: NetworkException) {
-            assertEquals("bad_content_type", e.reason)
+        for (bad in listOf("text/plain; charset", "text/plain;", "text/html\r\nX-Evil: 1")) {
+            try {
+                s.httpPost(
+                    "https://asr.example.com/x",
+                    emptyMap(),
+                    ByteArray(0),
+                    bad,
+                )
+                fail("malformed content type must be rejected: $bad")
+            } catch (e: NetworkException) {
+                assertEquals("bad_content_type", e.reason)
+            }
         }
+    }
+
+    @Test
+    fun parameterizedContentType_allowed() {
+        // 带严格参数的 Content-Type 必须放行：SiliconFlow 插件用
+        // multipart/form-data; boundary=... 上传音频，整值原样进头。
+        val transport = FakeTransport()
+        val s = NetworkShim(
+            allowedHosts = setOf("asr.example.com"),
+            authHeaders = emptyList(),
+            secretResolver = { null },
+            transport = transport,
+        )
+        s.httpPost(
+            "https://asr.example.com/x",
+            emptyMap(),
+            ByteArray(0),
+            "multipart/form-data; boundary=----hime0123456789abcdef",
+        )
+        assertEquals(
+            "multipart/form-data; boundary=----hime0123456789abcdef",
+            transport.requests.single().headers["Content-Type"],
+        )
+        s.httpPost(
+            "https://asr.example.com/x",
+            emptyMap(),
+            ByteArray(0),
+            "application/json; charset=utf-8",
+        )
+        assertEquals(
+            "application/json; charset=utf-8",
+            transport.requests.last().headers["Content-Type"],
+        )
     }
 
     // ---- 本批新增：流式响应上限（Interceptor 假响应＋计数体，不依赖 MockWebServer）----

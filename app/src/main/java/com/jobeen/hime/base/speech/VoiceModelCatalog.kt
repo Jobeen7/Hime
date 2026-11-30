@@ -3,16 +3,19 @@ package com.jobeen.hime.base.speech
 
 /**
  * F11 语音清单扩充（纯数据目录，不触网络）：在既有 sherpa-onnx 架构上
- * 扩展模型清单（SenseVoice / Paraformer 流式切换），并补充云端语音脚本
- * 预设模板（通义千问/豆包/OpenAI/SiliconFlow）。
+ * 扩展模型清单（SenseVoice / Paraformer 流式切换），并记录云端语音
+ * 服务商端点与密钥提示。
  * 密钥加密存储由调用方负责：本目录只记录是否需要密钥、端点模板与安全提示；
  * 无密钥时 resolvePreset 返回 null 并提示，不发起网络请求。
  *
  * 单一可信源声明（2026-11-30 收尾）：唯一真实可下载资产是
  * ModelDownloader 钉死的 sherpa-onnx zipformer（k2-fsa/sherpa-onnx，
  * 见 ModelDownloader GITHUB_OWNER/GITHUB_REPO）；SenseVoice/Paraformer
- * 仅目录条目、无对应资产，绝不虚构下载；云端四项仅模板、无密钥不
- * 请求网络。本目录不触网络、不下载、不写盘。
+ * 仅目录条目、无对应资产，绝不虚构下载。本目录不触网络、不下载、不写盘。
+ *
+ * 云端四项的真实识别由内置云插件执行（见 cloud/BuiltinPlugins），
+ * 本目录只做服务商端点/密钥提示与插件页文案取数（presetForPlugin，
+ * 被云端插件详情页调用），不发请求。
  */
 data class VoiceModelEntry(
     val id: String,
@@ -38,11 +41,22 @@ object VoiceModelCatalog {
     )
 
     val PRESETS: List<VoicePresetTemplate> = listOf(
-        VoicePresetTemplate("qwen", "通义千问语音", "https://dashscope.aliyuncs.com/api/v1/audio/transcription", "DashScope API Key"),
-        VoicePresetTemplate("doubao", "豆包语音", "https://api.doubao.example.invalid/v1/audio", "豆包 Access Key"),
-        VoicePresetTemplate("openai", "OpenAI 语音", "https://api.openai.com/v1/audio/transcriptions", "OpenAI API Key"),
+        VoicePresetTemplate("qwen", "通义千问语音", "wss://dashscope.aliyuncs.com/api-ws/v1/inference", "DashScope API Key"),
+        VoicePresetTemplate("doubao", "豆包语音", "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async", "豆包 Access Key"),
+        VoicePresetTemplate("openai", "OpenAI 语音", "wss://api.openai.com/v1/realtime", "OpenAI API Key"),
         VoicePresetTemplate("siliconflow", "SiliconFlow 语音", "https://api.siliconflow.cn/v1/audio/transcriptions", "SiliconFlow API Key"),
     )
+
+    /** 内置云插件 id -> 预设（仅展示用；插件页详情文案取数口）。 */
+    private val PRESET_BY_PLUGIN_ID = mapOf(
+        "builtin.qwen" to "qwen",
+        "builtin.doubao" to "doubao",
+        "builtin.openai" to "openai",
+        "builtin.siliconflow" to "siliconflow",
+    )
+
+    fun presetForPlugin(pluginId: String): VoicePresetTemplate? =
+        PRESETS.firstOrNull { it.id == PRESET_BY_PLUGIN_ID[pluginId] }
 
     /**
      * 真实可下载子集：仅 zipformer-streaming 与 ModelDownloader
