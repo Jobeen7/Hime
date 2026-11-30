@@ -36,6 +36,7 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.LayoutYamlCodec
+import com.jobeen.hime.skin.layout.ExtraLayouts
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import kotlinx.coroutines.Dispatchers
@@ -70,12 +71,16 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<LayoutEntry>>(emptyList()) }
+    var extraEntries by remember { mutableStateOf<List<LayoutEntry>>(emptyList()) }
     var activeId by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var showCreate by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<LayoutEntry?>(null) }
     var deleteTarget by remember { mutableStateOf<LayoutEntry?>(null) }
     var entryMenu by remember { mutableStateOf<LayoutEntry?>(null) }
+    // C21 附加布局预设的菜单：只给设为当前／取消，不给编辑／导出／
+    // 重命名／删除（预设不可改，见 extraMenu 对话框）。
+    var extraMenu by remember { mutableStateOf<LayoutEntry?>(null) }
     var notice by remember { mutableStateOf<EditorNotice?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     val noticeText = when (val n = notice) {
@@ -133,6 +138,17 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 mine + presets
             }
             entries = loaded
+            // C21 附加布局预设：内置，不落盘、不走文件校验，行／键数
+            // 直接取模型值；与用户布局分开展示（见附加布局组）。
+            extraEntries = ExtraLayouts.all.map { model ->
+                LayoutEntry(
+                    id = model.layoutId,
+                    name = model.name,
+                    rows = model.rows.size,
+                    keys = model.keyCount,
+                    issues = emptyList(),
+                )
+            }
             activeId = KeyboardManager.Keyboard.getActiveCustomLayoutId(context)
             loading = false
         }
@@ -237,6 +253,26 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             }
         }
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_extra_layouts)) {
+            if (loading) {
+                Text(stringResource(R.string.layout_editor_loading))
+            } else {
+                extraEntries.forEach { entry ->
+                    ScreenComponent.NavRow(
+                        title = entry.name,
+                        subtitle = stringResource(
+                            R.string.layout_editor_meta,
+                            entry.rows,
+                            entry.keys,
+                        ) + if (entry.id == activeId) " · " + stringResource(R.string.layout_editor_in_use) else "",
+                        onClick = { extraMenu = entry },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.layout_editor_extra_hint))
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = { showCreate = true },
             modifier = Modifier.fillMaxWidth(),
@@ -386,6 +422,43 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { entryMenu = null }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
+    // C21 附加布局预设菜单：只有设为当前／取消使用。预设不可编辑、
+    // 重命名、删除或导出，故不复用 entryMenu 的对话框。
+    extraMenu?.let { target ->
+        val isActive = target.id == activeId
+        AlertDialog(
+            onDismissRequest = { extraMenu = null },
+            title = { Text(target.name) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.layout_editor_meta, target.rows, target.keys))
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.layout_editor_extra_hint))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    extraMenu = null
+                    KeyboardManager.Keyboard.setActiveCustomLayoutId(
+                        context,
+                        if (isActive) null else target.id,
+                    )
+                    activeId = if (isActive) "" else target.id
+                    notice = if (isActive) EditorNotice.Deactivated
+                    else EditorNotice.Activated(target.name)
+                    noticeSeq++
+                }) {
+                    Text(
+                        if (isActive) stringResource(R.string.layout_editor_deactivate)
+                        else stringResource(R.string.layout_editor_activate),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { extraMenu = null }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
