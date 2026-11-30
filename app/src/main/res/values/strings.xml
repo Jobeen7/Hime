@@ -499,7 +499,7 @@
     <string name="merged_selfcheck_run">运行自检</string>
     <string name="merged_group_features">功能开关（重功能）</string>
     <string name="merged_floating_title">悬浮键盘</string>
-    <string name="merged_floating_sub">重功能（默认关）。仅尺寸与位置钳制预览，已被窗口几何复用 clamp；真悬浮视图未接。</string>
+    <string name="merged_floating_sub">重功能（默认关）。开启后键盘以悬浮卡形态显示，可拖动与缩放；关闭回普通全宽键盘。</string>
     <string name="merged_clipboard_title">剪贴板同步</string>
     <string name="merged_clipboard_sub">重功能，开启后剪贴板同步可用</string>
     <string name="merged_assistant_title">智能助手</string>
@@ -552,7 +552,7 @@
     <string name="merged_endpoint_saved">已保存</string>
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
     <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。</string>
-    <string name="merged_floating_note">说明：仅几何 clamp/sized 决策，已被 KeyboardWindowGeometry 复用；真视图未接。</string>
+    <string name="merged_floating_note">说明：悬浮卡可拖动、缩放，位置与尺寸按比例保存；窗口几何仍复用同一钳制。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>

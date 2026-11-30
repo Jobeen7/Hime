@@ -48,7 +48,8 @@ class MergeWireTest {
     fun notWiredItems_keepHonestStatuses() {
         // 本批接线后仍未真接通的项：状态一律不得升级为 READY（防假装已合并）
         MergeFeatureGate.clearAll()
-        assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "floating_keyboard" }.status)
+        // #115 起悬浮键盘已真接通（窗内浮动真形态：键盘卡 + 拖动/缩放把手，开关真切换），诚实状态为 READY
+        assertEquals(FeatureRegistry.Status.READY, FeatureRegistry.entries.first { it.id == "floating_keyboard" }.status)
         assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "ai_assistant" }.status)
         assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "external_rime_ipc" }.status)
         assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "multilang_engine" }.status)
