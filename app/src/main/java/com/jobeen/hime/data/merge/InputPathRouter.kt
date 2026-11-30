@@ -25,7 +25,7 @@ package com.jobeen.hime.data.merge
  */
 object InputPathRouter {
 
-    enum class RouteAction { PASS_THROUGH, ASSISTANT, EXTERNAL_CODEC, MULTILANG_FLAG }
+    enum class RouteAction { PASS_THROUGH, ASSISTANT, EXTERNAL_CODEC, MULTILANG_FLAG, SCRIPT }
 
     data class RouteDecision(
         val action: RouteAction,
@@ -53,6 +53,8 @@ object InputPathRouter {
 
     private const val EXTERNAL_PREFIX = "/external "
 
+    private const val SCRIPT_PREFIX = "/script "
+
     /**
      * 解析助手触发：返回 (意图, 上下文) 或 null（未命中／上下文为空）。
      * 斜杠命令要求触发词后为空格或行尾（避免 /summarizeX 误命中）；
@@ -74,14 +76,28 @@ object InputPathRouter {
     }
 
     /**
-     * 提交文本决策。三个门控由调用方按 MergeFeatureGate 现值传入，
-     * 本函数不读门控自身，保证纯函数可测。
+     * 提交文本决策（兼容入口）：无脚本门控，现值透传不变。
+     * 新调用优先用带 scriptEnabled 的重载。
      */
     fun decideCommit(
         text: String,
         aiEnabled: Boolean,
         externalEnabled: Boolean,
         multilangEnabled: Boolean,
+    ): RouteDecision = decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, false)
+
+    /**
+     * 提交文本决策。四个门控由调用方按 MergeFeatureGate 现值传入，
+     * 本函数不读门控自身，保证纯函数可测。
+     * 脚本仅当以 "/script " 起首且命令非空时拦截（/script 命令 参数），
+     * 命令词只在 [ScriptExecutor] 白名单内；门控关一律透传。
+     */
+    fun decideCommit(
+        text: String,
+        aiEnabled: Boolean,
+        externalEnabled: Boolean,
+        multilangEnabled: Boolean,
+        scriptEnabled: Boolean,
     ): RouteDecision {
         return try {
             if (aiEnabled) {
@@ -102,6 +118,18 @@ object InputPathRouter {
                     if (payload.isNotEmpty()) {
                         return RouteDecision(
                             RouteAction.EXTERNAL_CODEC,
+                            payloadText = payload,
+                        )
+                    }
+                }
+            }
+            if (scriptEnabled) {
+                val trimmed = text.trim()
+                if (trimmed.startsWith(SCRIPT_PREFIX)) {
+                    val payload = trimmed.removePrefix(SCRIPT_PREFIX).trim()
+                    if (payload.isNotEmpty()) {
+                        return RouteDecision(
+                            RouteAction.SCRIPT,
                             payloadText = payload,
                         )
                     }

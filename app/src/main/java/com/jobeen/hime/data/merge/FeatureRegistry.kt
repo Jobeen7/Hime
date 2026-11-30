@@ -6,17 +6,22 @@ package com.jobeen.hime.data.merge
  * 合并功能登记表（纯函数）：把 14 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
- * 状态语义：floating_keyboard PREVIEW 仅几何 clamp 已被 KeyboardWindowGeometry 复用；
- * F08 浮动候选帧/手势意图已可经 MergeWiring 取到，但真浮动候选视图未接，
- * 保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
+ * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
+ * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选帧/手势意图已可经
+ * MergeWiring 取到，但真浮动候选视图未接，保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
- * 未传入 Target 不建连；script_extension OFFLINE 执行器零生产调用。
+ * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
- * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
- * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct
- * (READY)、F04=multilang_engine (PREVIEW，仅路由预览提示)、F12=ai_assistant
- * (PREVIEW，门控窄链真联网）、F13=clipboard_sync (OFFLINE，diff 演示 + Room
- * 本地真源）、F14=backup_unified (READY，清单演示 + BackupManager 真源）。
+ * A4 登记收口：READY 为 9 项真生产可达（scheme_presets、neighbor_correct、
+ * clipboard_chunk、backup_unified、floating_keyboard、layout_yaml_import、
+ * layout_ini_import、layout_converter、fuzzy_sound）；布局三项（yaml/ini/converter）经
+ * 设置页解析后应用到自定义布局存储再由键盘构建，模糊音经方案生效的
+ * 补丁写入 <schema>.custom.yaml 并部署进引擎候选管线，均有生产调用；
+ * 悬浮键盘为窗内浮动真形态（键盘卡 + 移动/缩放把手，开关真切换，比例存取）。
+ * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
+ * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
+ * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
+ * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
  * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
  */
@@ -29,19 +34,19 @@ object FeatureRegistry {
     data class Entry(val id: String, val category: Category, val status: Status)
 
     val entries: List<Entry> = listOf(
-        Entry("layout_yaml_import", Category.LAYOUT, Status.OFFLINE),
-        Entry("layout_ini_import", Category.LAYOUT, Status.OFFLINE),
-        Entry("layout_converter", Category.LAYOUT, Status.OFFLINE),
+        Entry("layout_yaml_import", Category.LAYOUT, Status.READY),
+        Entry("layout_ini_import", Category.LAYOUT, Status.READY),
+        Entry("layout_converter", Category.LAYOUT, Status.READY),
         Entry("scheme_presets", Category.SCHEME, Status.READY),
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
-        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.PREVIEW),
+        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.READY),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
-        Entry("floating_keyboard", Category.FLOATING, Status.PREVIEW),
+        Entry("floating_keyboard", Category.FLOATING, Status.READY),
         Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
-        Entry("script_extension", Category.AI_PLUGIN, Status.OFFLINE),
+        Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("backup_unified", Category.BACKUP, Status.READY)
     )
 

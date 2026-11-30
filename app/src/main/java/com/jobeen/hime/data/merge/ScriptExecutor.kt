@@ -49,4 +49,12 @@ object ScriptExecutor {
         }
         return ScriptSandbox.Outcome(ScriptSandbox.Code.OK, value = outputs.joinToString(" "), stepsUsed = steps)
     }
+    /** 内置白名单脚本（PREVIEW）：固定 echo/len/upper/now/log 清单执行。
+     * script 为命令词列表，arg 为单一参数；超清单词直接拒（DENIED）。
+     * 纯函数，适合 JVM 单测与输入路径窄拦截调用。 */
+    fun runBuiltin(script: List<String>, arg: String, now: Date = Date()): ScriptSandbox.Outcome {
+        val names = listOf("log", "echo", "now", "len", "upper")
+        val commands = names.map { ScriptExtension.Command(it, 1) }
+        return exec(commands, script, names.associateWith { arg }, now)
+    }
 }

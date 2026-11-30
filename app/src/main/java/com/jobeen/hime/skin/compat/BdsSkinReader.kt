@@ -24,6 +24,9 @@ object BdsSkinReader {
     /** 解包并列举条目；同时尝试用包内 .ini/.txt 的键位行生成简版 Layout 规格（标签行：每行一个键）。 */
     fun listEntries(bdsBytes: ByteArray): List<String> = readEntries(bdsBytes).map { it.first }
 
+    /** 条目连字节（供真装配使用；与清单同有界同校验口径）。 */
+    fun entriesWithBytes(bdsBytes: ByteArray): List<Pair<String, ByteArray>> = readEntries(bdsBytes)
+
     fun parse(bdsBytes: ByteArray, fallbackId: String): BdsListing? {
         val entries = readEntries(bdsBytes)
         if (entries.isEmpty()) return null

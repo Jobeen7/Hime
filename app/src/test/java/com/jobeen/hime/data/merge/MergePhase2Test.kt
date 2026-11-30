@@ -96,10 +96,15 @@ class MergePhase2Test {
 
     @Test
     fun registry_allReady() {
-        // A4：READY 仅 4 项真生产可达，不将预览/演示提升为 READY
-        assertEquals(4, FeatureRegistry.readyIds().size)
+        // A4 + 布局/模糊/悬浮：READY 共 9（原 4 + layout_yaml/ini/converter + fuzzy_sound + floating_keyboard），
+        // 均有生产调用；PREVIEW/OFFLINE 不提升。
+        assertEquals(9, FeatureRegistry.readyIds().size)
         assertEquals(
-            setOf("scheme_presets", "neighbor_correct", "clipboard_chunk", "backup_unified"),
+            setOf(
+                "scheme_presets", "neighbor_correct", "clipboard_chunk", "backup_unified",
+                "layout_yaml_import", "layout_ini_import", "layout_converter", "fuzzy_sound",
+                "floating_keyboard",
+            ),
             FeatureRegistry.readyIds().toSet(),
         )
     }

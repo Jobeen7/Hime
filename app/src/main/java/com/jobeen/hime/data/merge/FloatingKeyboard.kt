@@ -36,4 +36,12 @@ object FloatingKeyboard {
         val h = (baseHeight * s).toInt().coerceIn(120, 480)
         return w to h
     }
+
+    /**
+     * 悬浮候选栏框：左内缩 MARGIN、顶部对齐 anchorY、宽高钳制进窗。
+     * 宽由调用方按 sized 缩放给出，高为候选网格真实高度，绝不截断；
+     * 窄栏 + 内缩即悬浮候选的可见形态。整键盘真悬浮窗口仍未接。
+     */
+    fun candidateFloatingFrame(w: Int, h: Int, anchorY: Int, screenW: Int, screenH: Int): Frame =
+        clamp(MARGIN, anchorY, w, h, screenW, screenH)
 }

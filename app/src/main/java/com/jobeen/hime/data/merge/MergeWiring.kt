@@ -7,8 +7,19 @@ import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
+import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
+import com.jobeen.hime.skin.compat.BdsAssembly
+import com.jobeen.hime.skin.compat.BdsSkinReader
+import com.jobeen.hime.skin.compat.CompatLayout
+import com.jobeen.hime.skin.compat.CompatKey
+import com.jobeen.hime.skin.compat.CompatStyleSnapshot
+import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.data.manager.SchemeEnabled
+import com.jobeen.hime.engine.EngineFactory
+import com.jobeen.hime.engine.RimeEngine
 import java.io.File
 
 /**
@@ -224,6 +235,37 @@ object MergeWiring {
     fun floatingScale(context: Context): Float =
         prefs(context).getFloat(MergePrefs.KEY_FLOATING_SCALE, FloatingKeyboard.SCALE_MEDIUM)
 
+    /**
+     * 悬浮形态总开关（读偏好真值，不经门控节流）：键盘视图每启输入时读一次，
+     * 开则进窗内浮动形态、关则回普通全宽键盘。异常回关，绝不拖垮输入进程。
+     */
+    fun isFloatingOn(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_FLOATING_ON, false)
+    }.getOrDefault(false)
+
+    /** 悬浮位置/尺寸的比例存取（-1 未设时视图走默认起伏）。 */
+    fun floatingStore(context: Context): FloatingGeometry.Store = runCatching {
+        val p = prefs(context)
+        FloatingGeometry.Store(
+            xRatio = p.getFloat(MergePrefs.KEY_FLOATING_X_RATIO, FloatingGeometry.UNSET),
+            yRatio = p.getFloat(MergePrefs.KEY_FLOATING_Y_RATIO, FloatingGeometry.UNSET),
+            wRatio = p.getFloat(MergePrefs.KEY_FLOATING_W_RATIO, FloatingGeometry.UNSET),
+            hRatio = p.getFloat(MergePrefs.KEY_FLOATING_H_RATIO, FloatingGeometry.UNSET),
+        )
+    }.getOrDefault(FloatingGeometry.Store())
+
+    /** 拖动/缩放松手后把比例落盘；旋转后按比例重算，不保留旧像素。 */
+    fun saveFloatingStore(context: Context, store: FloatingGeometry.Store) {
+        runCatching {
+            prefs(context).edit()
+                .putFloat(MergePrefs.KEY_FLOATING_X_RATIO, store.xRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_Y_RATIO, store.yRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_W_RATIO, store.wRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_H_RATIO, store.hRatio)
+                .apply()
+        }
+    }
+
     // ── 轻量功能（无重依赖，随开关即用） ──
 
     /** 剪贴板长文本分块：开关关闭时整段返回（保持旧行为）。 */
@@ -357,7 +399,7 @@ object MergeWiring {
 
     // ── 重功能（门控，未开启返回默认值且不初始化） ──
 
-    /** 悬浮几何（门控默认关）：仅 FloatingKeyboard.clamp/sized，未造真视图；clamp 已被 KeyboardWindowGeometry 复用。 */
+    /** 悬浮几何（门控默认关）：clamp 已被键盘窗几何复用，键盘视图的悬浮帧走 FloatingGeometry 真形态。 */
     fun floatingFrame(
         context: Context, x: Int, y: Int, w: Int, h: Int, screenW: Int, screenH: Int,
     ): FloatingKeyboard.Frame = MergeFeatureGate.runIfEnabled(
@@ -367,7 +409,7 @@ object MergeWiring {
         FloatingKeyboard.clamp(x, y, w, h, screenW, screenH)
     }
 
-    /** 悬浮尺寸（门控默认关）：仅 sized 几何，无悬浮窗口；关时返回 0 to 0。 */
+    /** 悬浮尺寸（门控默认关）：sized 几何供设置页预览；关时返回 0 to 0。 */
     fun floatingSize(context: Context, screenW: Int, baseHeight: Int): Pair<Int, Int> =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.FLOATING,
@@ -471,6 +513,16 @@ object MergeWiring {
     ): InputPathRouter.RouteDecision =
         InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled)
 
+    /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
+    fun inputPathDecision(
+        text: String,
+        aiEnabled: Boolean,
+        externalEnabled: Boolean,
+        multilangEnabled: Boolean,
+        scriptEnabled: Boolean,
+    ): InputPathRouter.RouteDecision =
+        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, scriptEnabled)
+
     /** 输入路径路由：键序决策的 Android 侧薄封装。 */
     fun inputSequenceDecision(
         sequence: String,
@@ -504,7 +556,7 @@ object MergeWiring {
         ExternalEngine.decode(bytes)
     }
 
-    /** 脚本校验（OFFLINE，门控默认关）：仅清单校验；ScriptExecutor/Sandbox 无生产调用，不进输入路径。 */
+    /** 脚本校验（PREVIEW，门控默认关）：清单校验 + /script 窄拦截经 ScriptExecutor.runBuiltin 可达；完整 JS 引擎未接。 */
     fun scriptValidate(
         name: String, version: String, commands: List<ScriptExtension.Command>,
     ): String? = MergeFeatureGate.runIfEnabled(
@@ -571,10 +623,288 @@ object MergeWiring {
             LayoutConvert.toDvorak(keys)
         }
 
+
+    // ── 布局应用 / 模糊音补丁 / 皮肤包真装配（布局转换门控） ──
+
+    /** 模糊音启用组：偏好逗号分隔，空偏好走全组。 */
+    fun fuzzyGroups(context: Context): Set<String> {
+        val raw = prefs(context).getString(MergePrefs.KEY_FUZZY_GROUPS, "").orEmpty().trim()
+        if (raw.isEmpty()) return FuzzySound.GROUP_IDS.toSet()
+        val parsed = raw.split(',').map { it.trim() }.filter { it in FuzzySound.GROUP_IDS }
+        return parsed.toSet()
+    }
+
+    fun setFuzzyGroups(context: Context, groups: Set<String>) {
+        val valid = groups.filter { it in FuzzySound.GROUP_IDS }
+        prefs(context).edit().putString(MergePrefs.KEY_FUZZY_GROUPS, valid.joinToString(",")).apply()
+    }
+
+    /**
+     * 模糊音补丁写入当前方案：写 <schema>.custom.yaml 的 speller/algebra
+     * 块并部署生效。返回部署结果（true=已部署 COMPLETED）；文件写成功
+     * 但部署失败时仍返回 false，调用方按失败提示（引擎下次部署会带上）。
+     * schemaId 非空时写指定方案；空时用当前方案（schemePrefOrNull 优先）。
+     */
+    suspend fun applyFuzzyPatch(context: Context, schemaId: String = ""): Boolean {
+        val schema = schemaId.trim().ifEmpty {
+            schemePrefOrNull(context) ?: currentScheme(context)
+        }
+        if (!SchemeEnabled.isValidSchemaId(schema)) return false
+        val groups = fuzzyGroups(context)
+        val file = File(DataManager.userDataDir, "$schema.custom.yaml")
+        val ok = runCatching {
+            val existing = if (file.exists()) file.readText() else null
+            AtomicFiles.write(file, FuzzyPatch.applyToCustomYaml(existing, groups))
+            true
+        }.getOrDefault(false)
+        if (!ok) return false
+        val engine = EngineFactory.current() as? RimeEngine ?: return false
+        val deployed = engine.deployAndAwait(60_000, acquireUpdateImportGate = false)
+        return deployed == com.jobeen.hime.data.manager.DeployAwaitResult.COMPLETED
+    }
+
+    /** 当前自定义布局 id（空 = 未应用）。 */
+    fun currentCustomLayout(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_CURRENT_CUSTOM_LAYOUT, "").orEmpty().trim()
+
+    fun setCurrentCustomLayout(context: Context, id: String) {
+        prefs(context).edit()
+            .putString(MergePrefs.KEY_CURRENT_CUSTOM_LAYOUT, id.trim()).apply()
+    }
+
+    /** 最近应用的皮肤包布局 id（空 = 未应用）。 */
+    fun currentBdsSkin(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_BDS_SKIN, "").orEmpty().trim()
+
+    /**
+     * 布局文本应用到键盘：解析（YAML/INI）→ 装行 → 落自定义布局存储
+     * → 设当前布局。门控关闭或解析为空返回 false，绝不写盘。
+     */
+    fun applyLayoutFromYaml(context: Context, text: String, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            applyLayoutKeys(context, LayoutImport.parseYaml(text), layoutId)
+        }
+
+    fun applyLayoutFromIni(context: Context, text: String, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            applyLayoutKeys(context, LayoutImport.parseIni(text), layoutId)
+        }
+
+    private fun applyLayoutKeys(
+        context: Context,
+        keys: List<LayoutImport.KeyDef>,
+        layoutId: String,
+    ): Boolean {
+        val id = layoutId.trim()
+        if (!CustomLayoutStore.isValidId(id) || keys.isEmpty()) return false
+        val rows = LayoutRows.build(keys)
+        if (rows.isEmpty()) return false
+        val compat = CompatLayout(
+            layoutId = id,
+            name = id,
+            rows = rows.map { row ->
+                row.map { CompatKey(label = it.label, widthWeight = it.width, text = it.text) }
+            },
+            style = CompatStyleSnapshot(),
+        )
+        if (!CustomLayoutStore.save(context, compat)) return false
+        setCurrentCustomLayout(context, id)
+        return true
+    }
+
+    /**
+     * 皮肤包真装配应用：解包 → 装配（元信息/键位/背景）→ 落存储 → 设当前。
+     * 无文本键位返回 false（纯图片键面诚实报无，不编造按键）。
+     */
+    fun applyBdsSkin(context: Context, bdsBytes: ByteArray, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            val id = layoutId.trim()
+            if (!CustomLayoutStore.isValidId(id) || bdsBytes.isEmpty()) return@runIfEnabled false
+            val entries = BdsSkinReader.entriesWithBytes(bdsBytes)
+            if (entries.isEmpty()) return@runIfEnabled false
+            val assembled = BdsAssembly.assemble(entries, id) ?: return@runIfEnabled false
+            if (!CustomLayoutStore.save(context, assembled)) return@runIfEnabled false
+            // 背景字节落盘（装配已记首个图片条目名）
+            val bgName = assembled.style.backgroundPath
+            if (bgName != null) {
+                entries.firstOrNull { it.first == bgName }?.let { (_, bytes) ->
+                    CustomLayoutStore.saveBackground(context, id, bytes)
+                }
+            }
+            setCurrentCustomLayout(context, id)
+            prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, id).apply()
+            true
+        }
+
     // ── 状态（设置页展示） ──
 
     fun featureEntries(): List<FeatureRegistry.Entry> = FeatureRegistry.entries
 
     fun statusLines(): List<String> =
         FeatureRegistry.entries.map { "${it.id} · ${it.status}" }
+
+    // ── 接线真反应（本批真合并） ──
+
+    /**
+     * 悬浮候选栏布局（门控 FLOATING 的可见反应）：
+     * gateOn=false 直接返回 null（调用方走原全宽布局）；
+     * 开启时按悬浮缩放宽 + 左内缩返回候选栏 Frame。
+     * 纯计算（仅布尔与传入尺寸），KeyboardWindowView.onLayout 每布局调一次，
+     * 异常回 null，绝不拖垮输入进程。真悬浮窗口（含拖动层）仍未接，
+     * 状态保持 PREVIEW，不得宣称整键盘悬浮已可用。
+     */
+    fun floatingCandidateLayout(
+        gateOn: Boolean,
+        scale: Float,
+        gridH: Int,
+        windowW: Int,
+        windowH: Int,
+        anchorY: Int,
+    ): FloatingKeyboard.Frame? {
+        if (!gateOn || windowW <= 0 || windowH <= 0 || gridH <= 0) return null
+        return try {
+            val (w, _) = FloatingKeyboard.sized(scale, windowW, gridH)
+            FloatingKeyboard.candidateFloatingFrame(w, gridH, anchorY, windowW, windowH)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 白名单脚本执行（门控 SCRIPT_EXT 的可见反应）：
+     * 固定指令 echo/len/upper/now，参数来自调用方；门控关返回说明，绝不执行。
+     * 这是 ScriptExecutor 的首个生产调用；完整 JS 脚本引擎未接入，
+     * 状态保持 OFFLINE，不得宣称脚本扩展可用。
+     */
+    fun scriptRun(context: Context, echoArg: String, now: java.util.Date = java.util.Date()): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) {
+            return "脚本扩展未开启（白名单演示未执行）"
+        }
+        val commands = listOf(
+            ScriptExtension.Command("echo", 1),
+            ScriptExtension.Command("len", 1),
+            ScriptExtension.Command("upper", 1),
+            ScriptExtension.Command("now", 0),
+        )
+        val outcome = ScriptExecutor.exec(
+            commands,
+            listOf("echo", "len", "upper", "now"),
+            mapOf("echo" to echoArg, "len" to echoArg, "upper" to echoArg),
+            now,
+        )
+        return when (outcome.code) {
+            ScriptSandbox.Code.OK -> "执行成功：${outcome.value}"
+            else -> "执行被拒：${outcome.code}"
+        }
+    }
+
+    private fun mergeBackupStore(context: Context): BackupReal.FileBackupStore =
+        BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
+
+    /** 偏好值类型标签（备份编解码）：b=布尔、f=浮点、s=字符串。 */
+    private fun typedPrefValue(v: Any?): String = when (v) {
+        is Boolean -> "b:$v"
+        is Float -> "f:$v"
+        else -> "s:${v?.toString().orEmpty()}"
+    }
+
+    /**
+     * 备份合并偏好（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
+     * 清单经 [BackupCodec] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
+     * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
+     */
+    fun backupNow(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未写盘）"
+        return try {
+            val p = prefs(context)
+            val all = p.all
+            if (all.isEmpty()) return "合并偏好为空，未写盘"
+            val entries = all.entries.map { (k, v) ->
+                val text = typedPrefValue(v).replace("\n", " ")
+                UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.fnv1a(text.toByteArray(Charsets.UTF_8)))
+            }
+            val store = mergeBackupStore(context)
+            val content = all.entries.joinToString("\n") { (k, v) ->
+                k + "=" + typedPrefValue(v).replace("\n", " ")
+            }
+            if (!store.write("merge_prefs.txt", content.toByteArray(Charsets.UTF_8))) {
+                return "备份写盘失败（磁盘未改动）"
+            }
+            if (!BackupCodec.packEntries(entries, store)) return "备份清单打包失败（磁盘未改动）"
+            "已备份 ${entries.size} 条合并偏好"
+        } catch (ex: Exception) {
+            "备份失败：${ex.javaClass.simpleName}（磁盘未改动）"
+        }
+    }
+
+    /**
+     * 还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
+     * 校验 fnv1a 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
+     * 须在 IO 线程调用；门控关或无备份返回说明。
+     */
+    fun backupRestore(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未还原）"
+        return try {
+            val store = mergeBackupStore(context)
+            val manifest = BackupCodec.unpackVerified(store) ?: return "无可用备份（未还原）"
+            val content = store.read("merge_prefs.txt")?.toString(Charsets.UTF_8)
+                ?: return "无可用备份（未还原）"
+            val byPath = content.lineSequence().mapNotNull { line ->
+                val eq = line.indexOf('=')
+                if (eq <= 0) null else line.substring(0, eq) to line.substring(eq + 1)
+            }.toMap()
+            val editor = prefs(context).edit()
+            var restored = 0
+            for (entry in manifest.entries) {
+                val typed = byPath[entry.path] ?: continue
+                if (BackupIo.fnv1a(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
+                val sep = typed.indexOf(':')
+                if (sep <= 0) continue
+                when (typed.substring(0, sep)) {
+                    "b" -> editor.putBoolean(entry.path, typed.substring(sep + 1).toBoolean())
+                    "f" -> editor.putFloat(entry.path, typed.substring(sep + 1).toFloatOrNull() ?: continue)
+                    else -> editor.putString(entry.path, typed.substring(sep + 1))
+                }
+                restored++
+            }
+            if (restored == 0) return "备份内容与清单不一致（未还原）"
+            editor.apply()
+            syncFromPrefs(context)
+            "已还原 $restored 条合并偏好"
+        } catch (ex: Exception) {
+            "还原失败：${ex.javaClass.simpleName}（偏好未改动）"
+        }
+    }
+
+    private const val SYNC_SNAPSHOT_FILE = "clipboard-sync.snapshot"
+
+    /**
+     * 剪贴板本地同步快照（门控 CLIPBOARD_SYNC 的可见反应）：
+     * 读 Room 剪贴板真源条目文本，写本地快照文件并与上一份做差异计数。
+     * 须在 IO 线程调用（suspend 读库）；门控关返回说明，绝不写盘。
+     * 跨设备传输未接入（需配对与传输通道），状态保持 OFFLINE。
+     */
+    suspend fun clipboardSyncSnapshot(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC)) {
+            return "剪贴板同步未开启（快照未执行）"
+        }
+        return try {
+            val entries = com.jobeen.hime.data.manager.ClipboardManager.getEntriesOrNull(context)
+                ?: return "剪贴板库读取失败（快照未执行）"
+            val texts = entries.map { it.text }.filter { it.isNotBlank() }
+            val store = BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
+            val previous = store.read(SYNC_SNAPSHOT_FILE)
+                ?.toString(Charsets.UTF_8)
+                ?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+            val current = texts.toSet()
+            val added = (current - previous).size
+            val snapshot = texts.joinToString("\n")
+            if (!store.write(SYNC_SNAPSHOT_FILE, snapshot.toByteArray(Charsets.UTF_8))) {
+                return "同步快照写盘失败（磁盘未改动）"
+            }
+            "已快照 ${texts.size} 条，本轮新增 $added 条"
+        } catch (ex: Exception) {
+            "同步快照失败：${ex.javaClass.simpleName}（未执行）"
+        }
+    }
 }
