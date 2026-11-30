@@ -204,6 +204,30 @@ class BuiltinPluginsTest {
                 ),
                 emptyList(),
             ),
+            "builtin.qwen" to Triple(
+                listOf("dashscope.aliyuncs.com"),
+                listOf(
+                    "api_key" to SettingType.SECRET,
+                    "model" to SettingType.TEXT,
+                ),
+                listOf(AuthHeaderDecl("Authorization", "api_key", "Bearer ")),
+            ),
+            "builtin.openai" to Triple(
+                listOf("api.openai.com"),
+                listOf(
+                    "api_key" to SettingType.SECRET,
+                    "model" to SettingType.SELECT,
+                ),
+                listOf(AuthHeaderDecl("Authorization", "api_key", "Bearer ")),
+            ),
+            "builtin.siliconflow" to Triple(
+                listOf("api.siliconflow.cn"),
+                listOf(
+                    "api_key" to SettingType.SECRET,
+                    "model" to SettingType.TEXT,
+                ),
+                listOf(AuthHeaderDecl("Authorization", "api_key", "Bearer ")),
+            ),
         )
         for ((id, expected) in expectations) {
             val store = PluginStore(tempDir(), MapPrefsStore())
@@ -326,6 +350,138 @@ class BuiltinPluginsTest {
         assertEquals("Hy-ASR-3.0-preview", runWith("大模型 2.0 · 流式", "Hy-ASR-3.0-preview"))
         // 类别内无此引擎标签时取该类别首项。
         assertEquals("16k_zh", runWith("标准版 · 流式", "Hy-ASR-3.0-preview"))
+    }
+
+    @Test
+    fun openaiSession_transcriptDeltaAndDone() {
+        val store = PluginStore(tempDir(), MapPrefsStore())
+        val plugin = installedFromAsset(store, "builtin.openai")
+        val secrets = MapSecretStore()
+        secrets.put("builtin.openai", "api_key", "test-key")
+        val transport = RecordingTransport()
+        val listener = RecordingListener()
+        val host = PluginHost(
+            plugin,
+            mapOf("model" to "gpt-4o-transcribe"),
+            secrets,
+            transport,
+            listener,
+            JdkBase64Codec,
+        )
+        try {
+            host.start()
+            assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
+            val call = transport.wsCalls.single()
+            assertEquals("wss://api.openai.com/v1/realtime?model=gpt-4o-transcribe", call.url)
+            assertEquals("Bearer test-key", call.headers["Authorization"])
+            awaitCondition {
+                transport.sentTexts.any { it.contains("session.update") && it.contains("gpt-4o-transcribe") }
+            }
+            host.audio(JdkBase64Codec.encodeToString(byteArrayOf(1, 2, 3, 4)))
+            awaitCondition { transport.sentTexts.any { it.contains("input_audio_buffer.append") } }
+            transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"你\"}")
+            assertTrue(listener.partialLatch.await(10, TimeUnit.SECONDS))
+            transport.injectText("{\"type\":\"conversation.item.input_audio_transcription.completed\",\"transcript\":\"你好\"}")
+            assertTrue(listener.finalLatch.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf("你好"), listener.finals)
+            assertTrue(listener.endedLatch.await(10, TimeUnit.SECONDS))
+        } finally {
+            host.kill()
+        }
+    }
+
+    @Test
+    fun qwenSession_runTaskAndSentenceFlow() {
+        val store = PluginStore(tempDir(), MapPrefsStore())
+        val plugin = installedFromAsset(store, "builtin.qwen")
+        val secrets = MapSecretStore()
+        secrets.put("builtin.qwen", "api_key", "test-key")
+        val transport = RecordingTransport()
+        val listener = RecordingListener()
+        val host = PluginHost(
+            plugin,
+            mapOf("model" to "paraformer-realtime-v2"),
+            secrets,
+            transport,
+            listener,
+            JdkBase64Codec,
+        )
+        try {
+            host.start()
+            assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
+            val call = transport.wsCalls.single()
+            assertEquals("wss://dashscope.aliyuncs.com/api-ws/v1/inference", call.url)
+            assertEquals("Bearer test-key", call.headers["Authorization"])
+            awaitCondition {
+                transport.sentTexts.any { it.contains("run-task") && it.contains("paraformer-realtime-v2") }
+            }
+            val pcm = byteArrayOf(9, 8, 7, 6)
+            host.audio(JdkBase64Codec.encodeToString(pcm))
+            awaitCondition { transport.sentBytes.isNotEmpty() }
+            assertTrue(transport.sentBytes.single().contentEquals(pcm))
+            transport.injectText(
+                "{\"header\":{\"event\":\"result-generated\"},\"payload\":{\"output\":{\"sentence\":{\"text\":\"你\",\"sentence_end\":false}}}}",
+            )
+            assertTrue(listener.partialLatch.await(10, TimeUnit.SECONDS))
+            transport.injectText(
+                "{\"header\":{\"event\":\"result-generated\"},\"payload\":{\"output\":{\"sentence\":{\"text\":\"你好\",\"sentence_end\":true}}}}",
+            )
+            assertTrue(listener.finalLatch.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf("你好"), listener.finals)
+            transport.injectText("{\"header\":{\"event\":\"task-finished\"}}")
+            assertTrue(listener.endedLatch.await(10, TimeUnit.SECONDS))
+        } finally {
+            host.kill()
+        }
+    }
+
+    @Test
+    fun siliconflowSession_stopUploadsWavAndReturnsText() {
+        val store = PluginStore(tempDir(), MapPrefsStore())
+        val plugin = installedFromAsset(store, "builtin.siliconflow")
+        val secrets = MapSecretStore()
+        secrets.put("builtin.siliconflow", "api_key", "test-key")
+        val transport = RecordingTransport()
+        transport.httpResponseBody = "{\"text\":\"你好世界\"}".toByteArray(Charsets.UTF_8)
+        val listener = RecordingListener()
+        val host = PluginHost(
+            plugin,
+            mapOf("model" to "whisper-test"),
+            secrets,
+            transport,
+            listener,
+            JdkBase64Codec,
+        )
+        try {
+            host.start()
+            assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
+            val pcm = ByteArray(3200) { (it % 250).toByte() }
+            host.audio(JdkBase64Codec.encodeToString(pcm))
+            host.stop()
+            assertTrue(listener.finalLatch.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf("你好世界"), listener.finals)
+            val call = transport.httpCalls.single()
+            assertEquals("https://api.siliconflow.cn/v1/audio/transcriptions", call.url)
+            assertEquals("Bearer test-key", call.headers["Authorization"])
+            val body = call.body
+            val bodyText = String(body, Charsets.ISO_8859_1)
+            assertTrue(bodyText.contains("RIFF"))
+            assertTrue(bodyText.contains("WAVE"))
+            assertTrue(bodyText.contains("whisper-test"))
+            val riffIdx = bodyText.indexOf("RIFF")
+            val dataIdx = bodyText.indexOf("data", riffIdx)
+            assertTrue(riffIdx >= 0 && dataIdx == riffIdx + 36)
+            val dataSize = (body[dataIdx + 4].toInt() and 0xFF) or
+                ((body[dataIdx + 5].toInt() and 0xFF) shl 8) or
+                ((body[dataIdx + 6].toInt() and 0xFF) shl 16) or
+                ((body[dataIdx + 7].toInt() and 0xFF) shl 24)
+            assertEquals(pcm.size, dataSize)
+            assertTrue(
+                body.copyOfRange(dataIdx + 8, dataIdx + 8 + pcm.size).contentEquals(pcm),
+            )
+        } finally {
+            host.kill()
+        }
     }
 
     /** 阿里云 POP 编码（与测试文件内腾讯用 percentEncode 不同：! ' ( ) * 亦编码）。 */
@@ -544,42 +700,38 @@ class BuiltinPluginsTest {
     }
 
     @Test
-    fun ensure_prunesRemovedQwen() {
+    fun ensure_restoresQwenAsBuiltin() {
+        // builtin.qwen 曾下架，现已以真插件恢复进 SPECS：种子安装须
+        // 装回，且已选首选/已存密钥不被当残留清除。
         val store = PluginStore(tempDir(), MapPrefsStore())
         val secrets = MapSecretStore()
-        // 旧版千问残留（内联最小脚本，不依赖已删资产）。
-        val qwenScript = """
-            register({
-              id: 'builtin.qwen', version: '1.2', hosts: ['dashscope.aliyuncs.com'],
-              features: [{ type: 'voice.asr', sampleRate: 16000 }],
-              settings: [{ key: 'api_key', type: 'secret', label: 'API 密钥' }],
-              auth: [{ header: 'Authorization', field: 'api_key', prefix: 'bearer ' }]
-            });
-            function start(ctx) {}
-            function audio(ctx) {}
-            function onMessage(ctx) {}
-            function stop(ctx) {}
-            function onSocketClosed() {}
-        """.trimIndent()
-        assertTrue(store.seedBuiltin(qwenScript.toByteArray(Charsets.UTF_8)) is PluginStore.SeedResult.Seeded)
-        store.setPreferred("builtin.qwen")
-        secrets.put("builtin.qwen", "api_key", "old-key")
-        val assets = mapOf(
-            "cloud_plugins/builtin.doubao/plugin.js" to assetBytes("builtin.doubao"),
-            "cloud_plugins/builtin.nls/plugin.js" to assetBytes("builtin.nls"),
-            "cloud_plugins/builtin.tencent/plugin.js" to assetBytes("builtin.tencent"),
-        )
+        val assets = allBuiltinAssets()
         val results = BuiltinPlugins.ensure(store, { assets[it] }, secrets)
-        assertEquals(3, results.size)
+        assertEquals(6, results.size)
         assertTrue(results.all { it is PluginStore.SeedResult.Seeded })
-        assertNull(store.get("builtin.qwen"))
-        assertNull(store.getPreferred())
-        assertFalse(secrets.has("builtin.qwen", "api_key"))
+        // store.list() 按 id 排序，不是 SPECS 顺序。
         assertEquals(
-            listOf("builtin.doubao", "builtin.nls", "builtin.tencent"),
+            listOf(
+                "builtin.doubao", "builtin.nls", "builtin.openai",
+                "builtin.qwen", "builtin.siliconflow", "builtin.tencent",
+            ),
             store.list().map { it.id },
         )
+        store.setPreferred("builtin.qwen")
+        secrets.put("builtin.qwen", "api_key", "user-key")
+        BuiltinPlugins.ensure(store, { assets[it] }, secrets)
+        assertEquals("builtin.qwen", store.getPreferred())
+        assertTrue(secrets.has("builtin.qwen", "api_key"))
     }
+
+    private fun allBuiltinAssets(): Map<String, ByteArray> = mapOf(
+        "cloud_plugins/builtin.doubao/plugin.js" to assetBytes("builtin.doubao"),
+        "cloud_plugins/builtin.nls/plugin.js" to assetBytes("builtin.nls"),
+        "cloud_plugins/builtin.tencent/plugin.js" to assetBytes("builtin.tencent"),
+        "cloud_plugins/builtin.qwen/plugin.js" to assetBytes("builtin.qwen"),
+        "cloud_plugins/builtin.openai/plugin.js" to assetBytes("builtin.openai"),
+        "cloud_plugins/builtin.siliconflow/plugin.js" to assetBytes("builtin.siliconflow"),
+    )
 
     @Test
     fun userImport_rejectsBuiltinIds() {
@@ -597,20 +749,20 @@ class BuiltinPluginsTest {
     @Test
     fun ensure_seedsAndIsIdempotent() {
         val store = PluginStore(tempDir(), MapPrefsStore())
-        val assets = mapOf(
-            "cloud_plugins/builtin.doubao/plugin.js" to assetBytes("builtin.doubao"),
-            "cloud_plugins/builtin.nls/plugin.js" to assetBytes("builtin.nls"),
-            "cloud_plugins/builtin.tencent/plugin.js" to assetBytes("builtin.tencent"),
-        )
+        val assets = allBuiltinAssets()
         val first = BuiltinPlugins.ensure(store, { assets[it] })
-        assertEquals(3, first.size)
+        assertEquals(6, first.size)
         assertTrue(first.all { it is PluginStore.SeedResult.Seeded })
+        // store.list() 按 id 排序，不是 SPECS 顺序。
         assertEquals(
-            listOf("builtin.doubao", "builtin.nls", "builtin.tencent"),
+            listOf(
+                "builtin.doubao", "builtin.nls", "builtin.openai",
+                "builtin.qwen", "builtin.siliconflow", "builtin.tencent",
+            ),
             store.list().map { it.id },
         )
         val second = BuiltinPlugins.ensure(store, { assets[it] })
-        assertEquals(3, second.size)
+        assertEquals(6, second.size)
         assertTrue(second.all { it is PluginStore.SeedResult.Unchanged })
     }
 
@@ -618,11 +770,8 @@ class BuiltinPluginsTest {
     fun ensure_upgradeClearsPreferredOnlyOnMetaChange() {
         val store = PluginStore(tempDir(), MapPrefsStore())
         val nls = assetBytes("builtin.nls")
-        val assets = mutableMapOf(
-            "cloud_plugins/builtin.doubao/plugin.js" to assetBytes("builtin.doubao"),
-            "cloud_plugins/builtin.nls/plugin.js" to nls,
-            "cloud_plugins/builtin.tencent/plugin.js" to assetBytes("builtin.tencent"),
-        )
+        val assets = allBuiltinAssets().toMutableMap()
+        assets["cloud_plugins/builtin.nls/plugin.js"] = nls
         BuiltinPlugins.ensure(store, { assets[it] })
         store.setPreferred("builtin.nls")
         // 仅版本号变化：升级但不清首选（NLS 脚本现为 1.0，故 1.0→1.1）。

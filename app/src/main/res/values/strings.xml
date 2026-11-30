@@ -657,6 +657,11 @@
     <string name="cloud_voice_builtin_doubao">豆包</string>
     <string name="cloud_voice_builtin_nls">阿里云</string>
     <string name="cloud_voice_builtin_tencent">腾讯</string>
+    <string name="cloud_voice_builtin_qwen">通义千问</string>
+    <string name="cloud_voice_builtin_openai">OpenAI</string>
+    <string name="cloud_voice_builtin_siliconflow">SiliconFlow</string>
+    <string name="cloud_voice_preset_endpoint">端点：%1$s</string>
+    <string name="cloud_voice_preset_key_hint">密钥：%1$s</string>
     <string name="cloud_voice_clear_preferred">清除首选插件</string>
     <string name="cloud_voice_clear">清除</string>
     <string name="cloud_voice_confirm_import_title">确认导入插件</string>

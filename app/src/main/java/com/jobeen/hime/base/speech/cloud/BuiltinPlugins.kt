@@ -16,10 +16,14 @@ object BuiltinPlugins {
         Spec("builtin.doubao", "cloud_plugins/builtin.doubao/plugin.js"),
         Spec("builtin.nls", "cloud_plugins/builtin.nls/plugin.js"),
         Spec("builtin.tencent", "cloud_plugins/builtin.tencent/plugin.js"),
+        Spec("builtin.qwen", "cloud_plugins/builtin.qwen/plugin.js"),
+        Spec("builtin.openai", "cloud_plugins/builtin.openai/plugin.js"),
+        Spec("builtin.siliconflow", "cloud_plugins/builtin.siliconflow/plugin.js"),
     )
 
-    /** 已下架的内置插件：种子安装时连同残留一并清除（目录＋首选＋设置＋密钥）。 */
-    val REMOVED = listOf("builtin.qwen")
+    /** 已下架的内置插件：种子安装时连同残留一并清除（目录＋首选＋设置＋密钥）。
+     *  builtin.qwen 曾下架,现以真插件恢复进 SPECS,不再在此列出。 */
+    val REMOVED = emptyList<String>()
 
     fun isBuiltin(id: String): Boolean = id.startsWith("builtin.")
 
