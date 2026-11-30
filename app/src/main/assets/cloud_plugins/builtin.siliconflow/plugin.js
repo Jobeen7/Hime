@@ -171,8 +171,16 @@ function audio(ctx) {
     cb.error();
     return;
   }
-  var bytes = b64DecodeBytes(ctx.pcmBase64);
-  for (var i = 0; i < bytes.length; i++) pcmBytes.push(bytes[i]);
+  // base64 解码改由宿主做（net.b64ToBytes）：脚本侧逐字节解码在 Rhino 下
+  // 超 50ms 事件预算，100ms 一块（3200 字节）实测约 196ms，首块即停用
+  // 插件；与豆包组帧轮同款做法（宿主一次算完，脚本只做拼接）。
+  var bytes = net.b64ToBytes(ctx.pcmBase64);
+  if (!bytes) {
+    finished = true;
+    cb.error();
+    return;
+  }
+  pcmBytes = pcmBytes.concat(bytes);
   pcmTotal += bytes.length;
 }
 

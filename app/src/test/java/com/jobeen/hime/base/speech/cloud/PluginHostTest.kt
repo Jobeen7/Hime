@@ -249,6 +249,38 @@ class PluginHostTest {
     }
 
     @Test
+    fun b64ToBytesBridge_roundTripsBytes() {
+        // b64ToBytes 桥：base64 经宿主一次解码返 0–255 字节数组（含 0xFF
+        // 不带符号位），脚本不再逐字节解码（SiliconFlow 音频预算轮）。
+        val raw = byteArrayOf(9, 8, 7, 6, 0, 127, -1)
+        val script = baseScript(
+            "function audio(ctx) { var b = net.b64ToBytes(ctx.pcmBase64); " +
+                "if (b) cb.partial(b.length + ':' + b[0] + ',' + b[5] + ',' + b[6]); else cb.partial('null'); }",
+        )
+        val listener = RecordingListener()
+        val host = PluginHost(
+            fixture(script),
+            mapOf("model" to "a"),
+            MapSecretStore(),
+            FakeTransport(),
+            listener,
+            JdkBase64Codec,
+        )
+        try {
+            host.start()
+            assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
+            host.audio(JdkBase64Codec.encodeToString(raw))
+            assertTrue(listener.partialLatch.await(10, TimeUnit.SECONDS))
+            assertEquals(
+                listOf("7:9,127,255"),
+                listener.partials,
+            )
+        } finally {
+            host.kill()
+        }
+    }
+
+    @Test
     fun secretSettings_neverVisibleToScript() {
         val script = baseScript(
             "function audio(ctx) { if (typeof ctx.settings.api_key === 'undefined') { cb.partial('no-secret'); } else { cb.partial('LEAK'); } }",
