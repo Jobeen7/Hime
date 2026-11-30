@@ -14,26 +14,26 @@ import java.io.RandomAccessFile
  * 的 writeJournal 此前各写一遍 tmp＋rename（且皆
  * 无 fsync、tmp 命名与失败口径各异），现统一收成此处，不再另造。
  * 旧两处与本实现的结果语义一致（旧内容或新内容完整二选一），
- * 差别只在耐久性补强（fsync）与并发 tmp 隔离（nanoTime 后缀，
- * 沿用 SchemeEnabled 的旧口径：固定 .tmp 名在并发写同一文件时
- * 会互踩）。
+ * 差别只在耐久性补强（fsync）与并发 tmp 隔离（createTempFile
+ * 由操作系统分配唯一文件名；旧 nanoTime 后缀可能在极近时间戳
+ * 下撞名，撞名时后写者会与先写者共用同一 tmp）。
  */
 object AtomicFiles {
     /**
-     * 原子写目标文件（共用实现）：父目录按需创建；tmp 名带
-     * nanoTime 后缀防并发互踩；写满＋文件 fsync 后 rename 覆盖；
-     * rename 失败删 tmp 并抛 IOException（旧文件原样保留，调用
-     * 方按原失败口径处置——SchemeEnabled/writeJournal 原即抛
-     * IOException）。
+     * 原子写目标文件（共用实现）：父目录按需创建；临时文件由
+     * File.createTempFile 生成（名唯一，API 24 可用）；写满＋文件
+     * fsync 后在同目录 rename 替换目标；失败删临时文件并抛原
+     * 异常（旧文件原样保留，调用方按原失败口径处置——
+     * SchemeEnabled/writeJournal 原即抛 IOException）。
      */
     fun write(target: File, bytes: ByteArray) {
         val dir = target.parentFile
         dir?.mkdirs()
-        val tmp = if (dir != null) {
-            File(dir, target.name + ".tmp-${System.nanoTime()}")
-        } else {
-            File(target.name + ".tmp-${System.nanoTime()}")
-        }
+        // 临时名必须由操作系统保证唯一；nanoTime 在粗粒度时钟上
+        // 可能让并发写撞名。临时文件只用于承接内容，不直接当目标。
+        // minSdk 24 没有 java.nio.file（File.toPath 需 API 26），
+        // 这里用 API 24 可用的 File.createTempFile，不引入 NIO。
+        val tmp = File.createTempFile(target.name + ".tmp-", ".part", dir)
         try {
             FileOutputStream(tmp).use { out ->
                 out.write(bytes)
@@ -41,11 +41,6 @@ object AtomicFiles {
                 out.channel.force(true)
             }
             if (!tmp.renameTo(target)) {
-                // rename 覆盖失败即抛错、旧文件原样保留：绝不先删
-                // 目标再改名——删后改名再失败会丢旧文件，违背
-                // “旧版完整或新版完整二选一”的承诺（旧 writeAtomically
-                // 的先删后改名回退即此问题，本实现一并收紧；Linux
-                // 上 rename 覆盖本就成功，回退分支极少触发）。
                 throw java.io.IOException(
                     "atomic rename failed: ${tmp.path} -> ${target.path}",
                 )
