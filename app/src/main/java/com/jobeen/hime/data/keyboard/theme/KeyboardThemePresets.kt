@@ -1,6 +1,7 @@
 package com.jobeen.hime.data.keyboard.theme
 
 import android.graphics.Color
+import com.jobeen.hime.skin.image.SceneryBackgrounds
 
 object KeyboardThemePresets {
 
@@ -205,6 +206,82 @@ object KeyboardThemePresets {
         ),
     )
 
+    // ---- 风景背景主题（F10b）：与 Scenic 同一套半透明键面配色，只换
+    // 背景图，每张内置风景背景各一。背景图资产 id 以 SceneryBackgrounds
+    // 登记为准（`skin/scenery/<file>`，经 SkinImageStore 的 `skin/`
+    // 前缀解析）；图缺失时窗口回落纯色底，6 张齐全由单测核对。----
+
+    /** 风景背景：云汐·软屿。 */
+    val SceneryYunxiRuanyu = KeyboardTheme(
+        id = "scenery_yunxi_ruanyu",
+        name = "云汐·软屿",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("yunxi_ruanyu")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 风景背景：墨绒·格调。 */
+    val SceneryMorongGediao = KeyboardTheme(
+        id = "scenery_morong_gediao",
+        name = "墨绒·格调",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("morong_gediao")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 风景背景：深空·钛影。 */
+    val SceneryShenkongTaiying = KeyboardTheme(
+        id = "scenery_shenkong_taiying",
+        name = "深空·钛影",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("shenkong_taiying")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 风景背景：竹月·青釉。 */
+    val SceneryZhuyueQingyou = KeyboardTheme(
+        id = "scenery_zhuyue_qingyou",
+        name = "竹月·青釉",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("zhuyue_qingyou")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 风景背景：霁银·柔光。 */
+    val SceneryJiyinRouguang = KeyboardTheme(
+        id = "scenery_jiyin_rouguang",
+        name = "霁银·柔光",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("jiyin_rouguang")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 风景背景：通用。 */
+    val SceneryFloatGeneric = KeyboardTheme(
+        id = "scenery_float_generic",
+        name = "通用",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("float_generic")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 6 个风景背景主题（与 SceneryBackgrounds 登记一一对应）。 */
+    val SceneryThemes: List<KeyboardTheme>
+        get() = listOf(
+            SceneryYunxiRuanyu,
+            SceneryMorongGediao,
+            SceneryShenkongTaiying,
+            SceneryZhuyueQingyou,
+            SceneryJiyinRouguang,
+            SceneryFloatGeneric,
+        )
+
     /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
     val Glass = KeyboardTheme(
         id = "native_glass",
@@ -299,5 +376,5 @@ object KeyboardThemePresets {
             Scenic,
             Glass,
             Minimal,
-        ) + customThemes
+        ) + SceneryThemes + customThemes
 }
