@@ -2,6 +2,8 @@
 
 package com.jobeen.hime.data.merge
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * 双拼邻近键纠错（纯函数）：统计“按错邻键又纠回目标键”的次数，
  * 达到阈值后把邻键映射到目标键。不入热路径，学习只在设置里触发。
@@ -15,11 +17,11 @@ package com.jobeen.hime.data.merge
 object NeighborCorrection {
 
     private const val THRESHOLD = 3
-    private val counts = mutableMapOf<Pair<Char, Char>, Int>()
+    private val counts = ConcurrentHashMap<Pair<Char, Char>, Int>()
 
     fun recordMistake(wrongKey: Char, intendedKey: Char) {
         val k = Character.toLowerCase(wrongKey) to Character.toLowerCase(intendedKey)
-        counts[k] = (counts[k] ?: 0) + 1
+        counts.compute(k) { _, v -> (v ?: 0) + 1 }
     }
 
     /**
@@ -50,11 +52,11 @@ object NeighborCorrection {
         'l' to "kop", 'z' to "asx", 'x' to "zsdc", 'c' to "xdfv",
         'v' to "cfgb", 'b' to "vghn", 'n' to "bhjm", 'm' to "njk"
     )
-    private val schemeCounts = mutableMapOf<Triple<String, Char, Char>, Int>()
+    private val schemeCounts = ConcurrentHashMap<Triple<String, Char, Char>, Int>()
 
     fun recordMistake(schemeId: String, wrongKey: Char, intendedKey: Char) {
         val k = Triple(schemeId, Character.toLowerCase(wrongKey), Character.toLowerCase(intendedKey))
-        schemeCounts[k] = (schemeCounts[k] ?: 0) + 1
+        schemeCounts.compute(k) { _, v -> (v ?: 0) + 1 }
     }
 
     /**
@@ -92,8 +94,9 @@ object NeighborCorrection {
     }
 
     fun clearScheme(schemeId: String) {
-        val it = schemeCounts.keys.iterator()
-        while (it.hasNext()) if (it.next().first == schemeId) it.remove()
+        // 并发安全快照删除：避免遍历中修改（热路径 alternativesFor 可能并发读）
+        val stale = schemeCounts.keys.filter { it.first == schemeId }
+        for (k in stale) schemeCounts.remove(k)
     }
 
     /**

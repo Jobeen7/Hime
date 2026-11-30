@@ -128,8 +128,8 @@ class SchemeEnabledTest {
             }
             threads.forEach { it.start() }
             threads.forEach { it.join() }
-            // 固定 .tmp 名时并发写必互踩（后写者删 tmp 会删先写者的 tmp，
-            // rename 撞空）；带 nanoTime 后缀后各写各的 tmp，全成功。
+            // 并发写同一 custom 文件时，各轮读改写须串行完成，临时
+            // 文件各自隔离；最终文件是某个完整版本，不抛错不残留。
             assertTrue(errors.isEmpty())
             // 最后写者胜出：文件是某一轮的完整启用表，不是撕裂的半截文本。
             val text = custom.readText()
