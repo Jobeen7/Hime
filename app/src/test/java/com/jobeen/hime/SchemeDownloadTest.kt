@@ -149,6 +149,35 @@ class SchemeDownloadTest {
         )
     }
 
+    // ---- 请求头 blob：随条目加密存（本层只管编解码）----
+
+    @Test
+    fun headerBlobRoundTrip() {
+        val headers = listOf(
+            "Authorization" to "Bearer token",
+            "X-Custom" to "v1",
+        )
+        assertEquals(headers, SchemeDownload.decodeHeaderBlob(SchemeDownload.encodeHeaderBlob(headers)))
+    }
+
+    @Test
+    fun headerBlobKeepsTabInValueAndDropsDirtyLines() {
+        val decoded = SchemeDownload.decodeHeaderBlob(
+            "no-tab-line\n\tvalue-without-name\nX-A\twith\ttab\n\n",
+        )
+        assertEquals(listOf("X-A" to "with\ttab"), decoded)
+        assertEquals(emptyList<Pair<String, String>>(), SchemeDownload.decodeHeaderBlob(null))
+        assertEquals(emptyList<Pair<String, String>>(), SchemeDownload.decodeHeaderBlob(""))
+        assertEquals("", SchemeDownload.encodeHeaderBlob(emptyList()))
+    }
+
+    @Test
+    fun headerPrefsKeyIsPerEntry() {
+        assertEquals("download_headers_雾凇", SchemeDownload.headerPrefsKey("雾凇"))
+        assertEquals(SchemeDownload.headerPrefsKey("a_b"), SchemeDownload.headerPrefsKey("a\tb"))
+        assertTrue(SchemeDownload.headerPrefsKey("甲") != SchemeDownload.headerPrefsKey("乙"))
+    }
+
     // ---- 下载条目编解码：只存名 + URL ----
 
     @Test

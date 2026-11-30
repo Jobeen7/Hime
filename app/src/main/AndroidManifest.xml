@@ -79,7 +79,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_wbg_teal"
             android:roundIcon="@mipmap/ic_yue_wbg_teal_round"
-            android:label="@string/hime_icon_yue_wbg_teal">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -92,7 +92,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_wbg_blue"
             android:roundIcon="@mipmap/ic_yue_wbg_blue_round"
-            android:label="@string/hime_icon_yue_wbg_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -105,7 +105,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_wbg_ruby"
             android:roundIcon="@mipmap/ic_yue_wbg_ruby_round"
-            android:label="@string/hime_icon_yue_wbg_ruby">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -118,7 +118,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_wbg_orange"
             android:roundIcon="@mipmap/ic_yue_wbg_orange_round"
-            android:label="@string/hime_icon_yue_wbg_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -131,7 +131,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_black"
             android:roundIcon="@mipmap/ic_yue_tile_black_round"
-            android:label="@string/hime_icon_yue_tile_black">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -144,7 +144,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_blue"
             android:roundIcon="@mipmap/ic_yue_tile_blue_round"
-            android:label="@string/hime_icon_yue_tile_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -157,7 +157,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_cyan"
             android:roundIcon="@mipmap/ic_yue_tile_cyan_round"
-            android:label="@string/hime_icon_yue_tile_cyan">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -170,7 +170,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_lightblue"
             android:roundIcon="@mipmap/ic_yue_tile_lightblue_round"
-            android:label="@string/hime_icon_yue_tile_lightblue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -183,7 +183,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_orange"
             android:roundIcon="@mipmap/ic_yue_tile_orange_round"
-            android:label="@string/hime_icon_yue_tile_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -196,7 +196,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_red"
             android:roundIcon="@mipmap/ic_yue_tile_red_round"
-            android:label="@string/hime_icon_yue_tile_red">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -209,7 +209,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_violet"
             android:roundIcon="@mipmap/ic_yue_tile_violet_round"
-            android:label="@string/hime_icon_yue_tile_violet">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -222,7 +222,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_white"
             android:roundIcon="@mipmap/ic_yue_tile_white_round"
-            android:label="@string/hime_icon_yue_tile_white">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -235,7 +235,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_yellow"
             android:roundIcon="@mipmap/ic_yue_tile_yellow_round"
-            android:label="@string/hime_icon_yue_tile_yellow">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -248,7 +248,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_yue_tile_mint"
             android:roundIcon="@mipmap/ic_yue_tile_mint_round"
-            android:label="@string/hime_icon_yue_tile_mint">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -261,7 +261,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_wbg_teal"
             android:roundIcon="@mipmap/ic_feng_wbg_teal_round"
-            android:label="@string/hime_icon_feng_wbg_teal">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -274,7 +274,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_wbg_blue"
             android:roundIcon="@mipmap/ic_feng_wbg_blue_round"
-            android:label="@string/hime_icon_feng_wbg_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -287,7 +287,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_wbg_ruby"
             android:roundIcon="@mipmap/ic_feng_wbg_ruby_round"
-            android:label="@string/hime_icon_feng_wbg_ruby">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -300,7 +300,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_wbg_orange"
             android:roundIcon="@mipmap/ic_feng_wbg_orange_round"
-            android:label="@string/hime_icon_feng_wbg_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -313,7 +313,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_black"
             android:roundIcon="@mipmap/ic_feng_tile_black_round"
-            android:label="@string/hime_icon_feng_tile_black">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -326,7 +326,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_blue"
             android:roundIcon="@mipmap/ic_feng_tile_blue_round"
-            android:label="@string/hime_icon_feng_tile_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -339,7 +339,7 @@
             android:enabled="true"
             android:icon="@mipmap/ic_feng_tile_cyan"
             android:roundIcon="@mipmap/ic_feng_tile_cyan_round"
-            android:label="@string/hime_icon_feng_tile_cyan">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -352,7 +352,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_lightblue"
             android:roundIcon="@mipmap/ic_feng_tile_lightblue_round"
-            android:label="@string/hime_icon_feng_tile_lightblue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -365,7 +365,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_orange"
             android:roundIcon="@mipmap/ic_feng_tile_orange_round"
-            android:label="@string/hime_icon_feng_tile_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -378,7 +378,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_red"
             android:roundIcon="@mipmap/ic_feng_tile_red_round"
-            android:label="@string/hime_icon_feng_tile_red">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -391,7 +391,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_violet"
             android:roundIcon="@mipmap/ic_feng_tile_violet_round"
-            android:label="@string/hime_icon_feng_tile_violet">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -404,7 +404,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_white"
             android:roundIcon="@mipmap/ic_feng_tile_white_round"
-            android:label="@string/hime_icon_feng_tile_white">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -417,7 +417,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_yellow"
             android:roundIcon="@mipmap/ic_feng_tile_yellow_round"
-            android:label="@string/hime_icon_feng_tile_yellow">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -430,7 +430,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_feng_tile_mint"
             android:roundIcon="@mipmap/ic_feng_tile_mint_round"
-            android:label="@string/hime_icon_feng_tile_mint">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -443,7 +443,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_wbg_teal"
             android:roundIcon="@mipmap/ic_xiang_wbg_teal_round"
-            android:label="@string/hime_icon_xiang_wbg_teal">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -456,7 +456,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_wbg_blue"
             android:roundIcon="@mipmap/ic_xiang_wbg_blue_round"
-            android:label="@string/hime_icon_xiang_wbg_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -469,7 +469,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_wbg_ruby"
             android:roundIcon="@mipmap/ic_xiang_wbg_ruby_round"
-            android:label="@string/hime_icon_xiang_wbg_ruby">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -482,7 +482,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_wbg_orange"
             android:roundIcon="@mipmap/ic_xiang_wbg_orange_round"
-            android:label="@string/hime_icon_xiang_wbg_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -495,7 +495,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_black"
             android:roundIcon="@mipmap/ic_xiang_tile_black_round"
-            android:label="@string/hime_icon_xiang_tile_black">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -508,7 +508,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_blue"
             android:roundIcon="@mipmap/ic_xiang_tile_blue_round"
-            android:label="@string/hime_icon_xiang_tile_blue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -521,7 +521,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_cyan"
             android:roundIcon="@mipmap/ic_xiang_tile_cyan_round"
-            android:label="@string/hime_icon_xiang_tile_cyan">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -534,7 +534,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_lightblue"
             android:roundIcon="@mipmap/ic_xiang_tile_lightblue_round"
-            android:label="@string/hime_icon_xiang_tile_lightblue">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -547,7 +547,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_orange"
             android:roundIcon="@mipmap/ic_xiang_tile_orange_round"
-            android:label="@string/hime_icon_xiang_tile_orange">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -560,7 +560,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_red"
             android:roundIcon="@mipmap/ic_xiang_tile_red_round"
-            android:label="@string/hime_icon_xiang_tile_red">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -573,7 +573,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_violet"
             android:roundIcon="@mipmap/ic_xiang_tile_violet_round"
-            android:label="@string/hime_icon_xiang_tile_violet">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -586,7 +586,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_white"
             android:roundIcon="@mipmap/ic_xiang_tile_white_round"
-            android:label="@string/hime_icon_xiang_tile_white">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -599,7 +599,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_yellow"
             android:roundIcon="@mipmap/ic_xiang_tile_yellow_round"
-            android:label="@string/hime_icon_xiang_tile_yellow">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -612,7 +612,7 @@
             android:enabled="false"
             android:icon="@mipmap/ic_xiang_tile_mint"
             android:roundIcon="@mipmap/ic_xiang_tile_mint_round"
-            android:label="@string/hime_icon_xiang_tile_mint">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -93,6 +93,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.GramModelDownloader
 import com.jobeen.hime.base.ngram.UpdateImportGate
+import com.jobeen.hime.base.util.SecretStore
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.engine.rime.core.RimeConfig
@@ -196,8 +197,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         context.getSharedPreferences(SchemePackageImport.PREFS_NAME, Context.MODE_PRIVATE)
     }
     // ---- 第三期远程下载：条目列表 / 新增表单 / 下载进度 / 下载错误 ----
-    // 下载条目只存方案名 + URL（SchemeDownload 偏好）；Header 每次下载时
-    // 输入、不持久化，表单里的 Header 只用于紧随其后的那次下载。
+    // 下载条目只存方案名 + URL（SchemeDownload 偏好）；Header 随条目加密
+    // 保存（per-entry 键，SecretStore AES-GCM），Keystore 不可用时不回退
+    // 明文、明示未保存。加解密一律在 IO 线程（非主线程 Keystore）。
     val downloadPrefs = remember {
         context.getSharedPreferences(SchemeDownload.PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -207,6 +209,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     var downloadFormName by remember { mutableStateOf("") }
     var downloadFormUrl by remember { mutableStateOf("") }
     val downloadFormHeaders = remember { mutableStateListOf<Pair<String, String>>() }
+    // 正在编辑的条目名（null=新建）；预填与改名删键用它锚定 per-entry 键。
+    var downloadFormEntryName by remember { mutableStateOf<String?>(null) }
+    // 保存进行中禁用保存钮：加密 + 写盘在 IO 线程完成后关闭。
+    // Keystore 不可用时不回退明文，提示文案进 downloadHeaderNotice。
+    var downloadSavingHeaders by remember { mutableStateOf(false) }
+    var downloadHeaderNotice by remember { mutableStateOf<String?>(null) }
     var downloadFormError by remember { mutableStateOf<DownloadFormError?>(null) }
     var downloadRunning by remember { mutableStateOf(false) }
     var downloadProgressBytes by remember { mutableLongStateOf(0L) }
@@ -239,6 +247,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val msgImportTooLarge = stringResource(R.string.schema_import_error_too_large)
     val msgImportIo = stringResource(R.string.schema_import_error_io)
     val msgImportCopy = stringResource(R.string.schema_import_error_copy)
+    val msgHeaderNotSaved = stringResource(R.string.schema_download_header_not_saved)
 
     // 方案列表来自磁盘发现（当前目录根＋shared 根，绝不递归），不再读引擎实时表：
     // 部署中列表不变空；导入安装 / 部署完成后重调即刷新。
@@ -671,6 +680,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     // ---- 第三期远程下载：手动 URL → cacheDir 暂存 → 二期校验 / 安装 ----
     /** 下载条目读回（菜单打开下载页时刷新一次，之后改动即时写回）。 */
     fun loadDownloadEntries() {
+        downloadHeaderNotice = null
         val entries = SchemeDownload.decodeDownloadEntries(
             downloadPrefs.getString(SchemeDownload.KEY_DOWNLOAD_ENTRIES, null),
         )
@@ -687,7 +697,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    /** 打开下载表单：新增时空表单，行末下载时按条目预填（Header 永不预填）。 */
+    /**
+     * 打开下载表单：新增时空表单，行末下载时按条目预填名/URL/Header
+     *（Header 解密在 IO 线程，解密失败按空处理，不阻塞打开）。
+     */
     fun openDownloadForm(prefill: SchemeDownload.DownloadEntry?) {
         downloadFormName = prefill?.name.orEmpty()
         downloadFormUrl = prefill?.url.orEmpty()
@@ -695,6 +708,33 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         downloadFormHeaders.add("" to "")
         downloadFormError = null
         downloadFormOpen = true
+        val entryName = prefill?.name
+        downloadFormEntryName = entryName
+        if (entryName != null) {
+            appScope.launch {
+                val rows = withContext(Dispatchers.IO) {
+                    val stored = downloadPrefs.getString(
+                        SchemeDownload.headerPrefsKey(entryName),
+                        null,
+                    )
+                    if (stored.isNullOrBlank()) {
+                        emptyList()
+                    } else {
+                        val blob = if (SecretStore.isEncrypted(stored)) {
+                            SecretStore.decrypt(stored)
+                        } else {
+                            stored
+                        }
+                        SchemeDownload.decodeHeaderBlob(blob)
+                    }
+                }
+                // 仅当表单仍停在该条目时回填，防关表单后写到新表单。
+                if (downloadFormOpen && downloadFormEntryName == entryName && rows.isNotEmpty()) {
+                    downloadFormHeaders.clear()
+                    downloadFormHeaders.addAll(rows)
+                }
+            }
+        }
     }
 
     /**
@@ -850,10 +890,13 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
 
     /**
      * 表单提交：名 / URL / Header 校验通过后按名 upsert 条目（只存名 +
-     * URL），随后立即用本次输入的 Header 发起下载——Header 不写偏好，
-     * 本次下载用完即弃；行末再次下载时重新输入。
+     * URL），Header 随条目加密存（per-entry 键），随后立即用本次输入
+     * 的 Header 发起下载；行末再次下载打开表单即预填，不用重填。
+     * 加密/写盘在 IO 线程；Keystore 不可用时不回退明文，条目仍可下载，
+     * 提示文案进 downloadHeaderNotice 明示未保存。
      */
     fun submitDownloadForm() {
+        if (downloadSavingHeaders) return
         val name = downloadFormName.trim()
         if (name.isEmpty()) {
             downloadFormError = DownloadFormError.EMPTY_NAME
@@ -871,18 +914,53 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         }
         downloadFormError = null
         val entry = SchemeDownload.DownloadEntry(name, urlResult.url)
-        val updated = SchemeDownload.upsertEntry(downloadEntries.toList(), entry)
-        downloadEntries.clear()
-        downloadEntries.addAll(updated)
-        saveDownloadEntries()
-        downloadFormOpen = false
-        startDownload(entry.name, entry.url, headersResult.headers)
+        val headers = headersResult.headers
+        val oldEntryName = downloadFormEntryName
+        downloadSavingHeaders = true
+        appScope.launch {
+            val encrypted: String? = withContext(Dispatchers.IO) {
+                val blob = SchemeDownload.encodeHeaderBlob(headers)
+                val enc = SecretStore.encrypt(blob)
+                val key = SchemeDownload.headerPrefsKey(name)
+                downloadPrefs.edit {
+                    if (enc != null) {
+                        putString(key, enc)
+                    }
+                    // 改名：清旧键（若新旧不同）。
+                    if (oldEntryName != null && oldEntryName != name) {
+                        remove(SchemeDownload.headerPrefsKey(oldEntryName))
+                    }
+                }
+                enc
+            }
+            downloadSavingHeaders = false
+            if (encrypted == null && headers.isNotEmpty()) {
+                downloadHeaderNotice = msgHeaderNotSaved
+            }
+            val updated = SchemeDownload.upsertEntry(downloadEntries.toList(), entry)
+            downloadEntries.clear()
+            downloadEntries.addAll(updated)
+            saveDownloadEntries()
+            downloadFormOpen = false
+            downloadFormEntryName = null
+            startDownload(entry.name, entry.url, headers)
+        }
     }
 
-    /** 删除下载条目（只删已存的名 + URL，不动已装方案与登记）。 */
+    /**
+     * 删除下载条目：删条目记录与其 per-entry Header 键（IO 线程删键），
+     * 不动已装方案与登记。
+     */
     fun deleteDownloadEntry(entry: SchemeDownload.DownloadEntry) {
         downloadEntries.remove(entry)
         saveDownloadEntries()
+        appScope.launch {
+            withContext(Dispatchers.IO) {
+                downloadPrefs.edit {
+                    remove(SchemeDownload.headerPrefsKey(entry.name))
+                }
+            }
+        }
     }
 
 
@@ -1183,6 +1261,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = { submitDownloadForm() },
+                    enabled = !downloadSavingHeaders,
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     colors = ButtonDefaults.buttonColors(
@@ -1297,8 +1376,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     )
                 } else {
                     // 下载列表：一张分组卡片，行 = 名 + 中间截断 URL +
-                    // 蓝色下载圆钮；行点按与圆钮同义（打开预填表单补 Header
-                    // 后下载——Header 从不持久化，故重下载必经表单）。
+                    // 蓝色下载圆钮；行点按与圆钮同义（打开预填表单，
+                    // Header 已加密随条目保存，缺省空行直接下载）。
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
@@ -1368,6 +1447,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             }
                         }
                     }
+                }
+                if (downloadHeaderNotice != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        downloadHeaderNotice!!,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
             }

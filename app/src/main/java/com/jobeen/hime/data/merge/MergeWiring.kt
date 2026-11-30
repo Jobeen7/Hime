@@ -446,6 +446,22 @@ object MergeWiring {
     fun externalTarget(context: Context): EngineLink.Target? =
         EngineLink.parseTarget(externalEndpoint(context))
 
+    /**
+     * 写 AI 端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
+     * 不联网、不自动连；合法性由设置页保存时校验（AiHttp 准入）。
+     */
+    fun setAssistantEndpoint(context: Context, value: String) {
+        prefs(context).edit().putString(MergePrefs.KEY_AI_ENDPOINT, value.trim()).apply()
+    }
+
+    /**
+     * 写外部端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
+     * 不联网、不自动连；合法性由设置页保存时校验（EngineLink 解析）。
+     */
+    fun setExternalEndpoint(context: Context, value: String) {
+        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, value.trim()).apply()
+    }
+
     /** 输入路径路由：提交文本决策的 Android 侧薄封装（门控现值由调用方传入）。 */
     fun inputPathDecision(
         text: String,

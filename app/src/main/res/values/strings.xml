@@ -255,7 +255,8 @@
     <string name="schema_download_add">新增下载方案</string>
     <string name="schema_download_name">方案名称</string>
     <string name="schema_download_url">下载地址</string>
-    <string name="schema_download_header">请求头（每次下载时输入，不保存）</string>
+    <string name="schema_download_header">请求头（随方案保存，已加密）</string>
+    <string name="schema_download_header_not_saved">请求头已用于本次下载，但加密保存失败，未保存，下次需重填</string>
     <string name="schema_download_header_name">请求头名</string>
     <string name="schema_download_header_value">请求头值</string>
     <string name="schema_download_add_header">添加 Header</string>
@@ -274,6 +275,7 @@
     <string name="schema_download_error_incomplete">下载不完整，请重试</string>
     <string name="clipboard_manager">剪切板</string>
 
+    <string name="builtin_theme_bds_note">当前为内置皮肤；BDS 皮肤包仅支持清单读取，未支持直接套用，F05/F06 布局未真回写</string>
     <string name="about_us">关于我们</string>
     <!-- 诊断与复位卡 -->
     <string name="about_diag_export">导出诊断日志</string>
@@ -529,6 +531,15 @@
     <string name="merged_external_encoded">编码字节数</string>
     <string name="merged_external_decoded">解码回显</string>
     <string name="merged_external_note">说明：当前生产调用只到编解码回显，EngineLink/EngineSocket 仅测试回环，未接入输入路径。</string>
+    <string name="merged_group_endpoints">服务端点（仅保存，不联网）</string>
+    <string name="merged_ai_endpoint">AI 助手端点</string>
+    <string name="merged_ai_endpoint_hint">https 地址（http 仅限局域网）；空=未配置；保存只写偏好，不联网、不自动连接</string>
+    <string name="merged_external_endpoint">外部引擎端点</string>
+    <string name="merged_external_endpoint_hint">host:port 或 host:port|token；空=未配置；保存只写偏好，不联网、不自动连接</string>
+    <string name="merged_endpoint_save">保存端点</string>
+    <string name="merged_endpoint_saved">已保存</string>
+    <string name="merged_endpoint_invalid">格式不合法，未保存</string>
+    <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。</string>
     <string name="merged_floating_note">说明：仅几何 clamp/sized 决策，已被 KeyboardWindowGeometry 复用；真视图未接。</string>
     <string name="merged_script_note">说明：保持 OFFLINE，ScriptExecutor/Sandbox 仅单测调用，不进输入真路径。</string>
     <string name="ai_providers">服务商</string>
