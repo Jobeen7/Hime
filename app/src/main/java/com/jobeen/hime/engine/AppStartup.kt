@@ -11,6 +11,7 @@ import com.jobeen.hime.base.util.extractWithManifest
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.manager.SchemePackageImport
@@ -53,6 +54,7 @@ object AppStartup {
             runStep("setupLogger") { setupLogger(context) }
             runStep("setupThemeStore") { setupThemeStore(context) }
             runStep("loadThemePacks") { ThemePackStore.load(context) }
+            runStep("loadLayoutPacks") { LayoutPackStore.load(context) }
             val resourcesReady =
                 runStep("releaseResourcesIfNeeded") { releaseResourcesIfNeeded(context) }
             runStep("setupInputFeedbacks") { setupInputFeedbacks(context) }
