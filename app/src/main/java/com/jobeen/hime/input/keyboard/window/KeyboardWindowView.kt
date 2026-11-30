@@ -90,6 +90,7 @@ import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
 import com.jobeen.hime.skin.runtime.LayoutTypeRouting
+import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.engine.EngineFactory
@@ -696,7 +697,7 @@ class KeyboardWindowView(
                 requestLayout()
             }
 
-            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY -> scheduleRefreshColors()
+            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID -> scheduleRefreshColors()
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(

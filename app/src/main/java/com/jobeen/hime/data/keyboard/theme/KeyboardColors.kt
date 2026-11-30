@@ -2,6 +2,8 @@ package com.jobeen.hime.data.keyboard.theme
 
 import android.content.Context
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.appearance.AppearanceStore
+import com.jobeen.hime.skin.appearance.AppearanceStyleMapping
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -113,11 +115,20 @@ object KeyboardColors {
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
-        return c.copy(
+        val base = c.copy(
             cornerRadius = userRadius,
             keyHMargin = userHMargin,
             keyVMargin = userVMargin,
         )
+        // C26 外观编辑器：已激活的外观（预设 / 壁纸配色）覆盖在内置主题之上。
+        // 未激活或读取失败时返回基线行为（null = 无外观激活，不改旧逻辑）；
+        // 样式指定值按分层优先级高于用户全局设置，故映射在用户值之后应用。
+        val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
+        return if (style != null) {
+            AppearanceStyleMapping.applyToScheme(base, style, SkinColorMode.isDark(context))
+        } else {
+            base
+        }
     }
 
     /**

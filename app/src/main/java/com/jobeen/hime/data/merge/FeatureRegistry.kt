@@ -27,7 +27,7 @@ package com.jobeen.hime.data.merge
  */
 object FeatureRegistry {
 
-    enum class Category { LAYOUT, SCHEME, INPUT_STYLE, FLOATING, CLIPBOARD, BACKUP, AI_PLUGIN, ENGINE }
+    enum class Category { LAYOUT, SCHEME, INPUT_STYLE, FLOATING, CLIPBOARD, BACKUP, AI_PLUGIN, ENGINE, APPEARANCE }
 
     enum class Status { READY, GATED, PLANNED, PREVIEW, OFFLINE }
 
@@ -47,7 +47,10 @@ object FeatureRegistry {
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
-        Entry("backup_unified", Category.BACKUP, Status.READY)
+        Entry("backup_unified", Category.BACKUP, Status.READY),
+        // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
+        // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
