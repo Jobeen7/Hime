@@ -3,6 +3,7 @@ package com.jobeen.hime.input.keyboard.window
 
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,7 +86,8 @@ class FloatingGeometryTest {
 
     @Test fun moveHandleAbove_flipsWhenNoRoomOnTop() {
         assertTrue(FloatingGeometry.moveHandleAbove(kbTop = 500, kbH = 600, containerH = 2400, needAbove = 100, needBelow = 120))
-        assertTrue(FloatingGeometry.moveHandleAbove(kbTop = 50, kbH = 600, containerH = 2400, needAbove = 100, needBelow = 120))
+        // 顶部不足、下方有空间：翻到下方（false）
+        assertFalse(FloatingGeometry.moveHandleAbove(kbTop = 50, kbH = 600, containerH = 2400, needAbove = 100, needBelow = 120))
         // 顶部不足且下方也不够：默认回上方（与参考实现迟滞逻辑同向）
         assertTrue(FloatingGeometry.moveHandleAbove(kbTop = 50, kbH = 2300, containerH = 2400, needAbove = 100, needBelow = 120))
     }
