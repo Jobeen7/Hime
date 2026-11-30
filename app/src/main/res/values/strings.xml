@@ -541,7 +541,6 @@
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
     <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。</string>
     <string name="merged_floating_note">说明：仅几何 clamp/sized 决策，已被 KeyboardWindowGeometry 复用；真视图未接。</string>
-    <string name="merged_script_note">说明：保持 OFFLINE，ScriptExecutor/Sandbox 仅单测调用，不进输入真路径。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>
