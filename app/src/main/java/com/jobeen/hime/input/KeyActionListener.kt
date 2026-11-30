@@ -11,6 +11,7 @@ import com.jobeen.hime.data.merge.MergeKeyBridge
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.AiRealClient
 import com.jobeen.hime.data.merge.InputPathRouter
+import com.jobeen.hime.data.merge.ScriptExecutor
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import kotlinx.coroutines.Dispatchers
@@ -796,6 +797,9 @@ class KeyActionListener(
                 multilangEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.MULTILANG_ENGINE,
                 ),
+                scriptEnabled = MergeFeatureGate.isEnabled(
+                    MergeFeatureGate.Feature.SCRIPT_EXT,
+                ),
             )
             when (decision.action) {
                 InputPathRouter.RouteAction.ASSISTANT ->
@@ -818,6 +822,13 @@ class KeyActionListener(
                         }
                         else -> commitOrPair(decoded)
                     }
+                }
+                InputPathRouter.RouteAction.SCRIPT -> {
+                    val cmds = decision.payloadText.trim().split(Regex("\\s+|,")).map { it.trim() }.filter { it.isNotEmpty() }
+                    val arg = cmds.getOrNull(1).orEmpty()
+                    val outcome = runCatching { ScriptExecutor.runBuiltin(cmds, arg) }.getOrNull()
+                    val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
+                    commitOrPair(out ?: text)
                 }
                 // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
                 InputPathRouter.RouteAction.MULTILANG_FLAG,

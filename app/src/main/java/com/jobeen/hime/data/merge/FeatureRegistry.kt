@@ -10,7 +10,7 @@ package com.jobeen.hime.data.merge
  * F08 浮动候选帧/手势意图已可经 MergeWiring 取到，但真浮动候选视图未接，
  * 保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
- * 未传入 Target 不建连；script_extension OFFLINE 执行器零生产调用。
+ * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
  * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
  * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct
@@ -41,7 +41,7 @@ object FeatureRegistry {
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
-        Entry("script_extension", Category.AI_PLUGIN, Status.OFFLINE),
+        Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("backup_unified", Category.BACKUP, Status.READY)
     )
 
