@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,10 +56,21 @@ fun MergedScreen(onBack: () -> Unit) {
     var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
     var layoutText by remember { mutableStateOf("") }
     var layoutResult by remember { mutableStateOf("") }
+    var layoutId by remember { mutableStateOf("") }
+    var fuzzyResult by remember { mutableStateOf("") }
+    var bdsResult by remember { mutableStateOf("") }
+    var customLayoutName by remember { mutableStateOf(MergeWiring.currentCustomLayout(context)) }
     var dictText by remember { mutableStateOf("") }
     var dictResult by remember { mutableStateOf("") }
     val dictScope = rememberCoroutineScope()
     var checkResult by remember { mutableStateOf("") }
+    var backupResult by remember { mutableStateOf("") }
+    var scriptArg by remember { mutableStateOf("Hime") }
+    var scriptResult by remember { mutableStateOf("") }
+    var syncResult by remember { mutableStateOf("") }
+    // 接线状态：端点配置决定真实反应路径（未配置绝不联网）
+    val assistantConfigured = remember(gates) { MergeWiring.assistantEndpoint(context).isNotEmpty() }
+    val externalIpcOn = remember(gates) { MergeWiring.externalTarget(context) != null }
     var assistantIntent by remember { mutableStateOf(Assistant.Intent.SUMMARIZE) }
     var assistantContext by remember { mutableStateOf("") }
     var assistantCommand by remember { mutableStateOf("/summarize") }
@@ -81,6 +94,12 @@ fun MergedScreen(onBack: () -> Unit) {
     val emptyResultText = stringResource(R.string.merged_empty_result)
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
+    val appliedOkText = stringResource(R.string.merged_applied_ok)
+    val appliedFailText = stringResource(R.string.merged_applied_fail)
+    val fuzzyOkText = stringResource(R.string.merged_fuzzy_ok)
+    val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
+    val bdsOkText = stringResource(R.string.merged_bds_ok)
+    val bdsFailText = stringResource(R.string.merged_bds_fail)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
@@ -91,6 +110,17 @@ fun MergedScreen(onBack: () -> Unit) {
     val displayW = remember { context.resources.displayMetrics.widthPixels }
     val displayH = remember { context.resources.displayMetrics.heightPixels }
     val floatingSize = remember(gates, displayW) { MergeWiring.floatingSize(context, displayW, 400) }
+    val bdsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            val ok = if (bytes == null || bytes.isEmpty() || layoutId.trim().isEmpty()) false
+                else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
+            if (ok) customLayoutName = layoutId.trim()
+            bdsResult = if (ok) bdsOkText else bdsFailText
+        }
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.merged_title),
@@ -348,6 +378,55 @@ fun MergedScreen(onBack: () -> Unit) {
             if (layoutResult.isNotEmpty()) {
                 Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = layoutId,
+                onValueChange = { layoutId = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.merged_layout_id_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
+                        if (ok) customLayoutName = layoutId.trim()
+                        layoutResult = if (ok) appliedOkText else appliedFailText
+                    },
+                ) { Text(stringResource(R.string.merged_apply_yaml)) }
+                Button(
+                    onClick = {
+                        val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
+                        if (ok) customLayoutName = layoutId.trim()
+                        layoutResult = if (ok) appliedOkText else appliedFailText
+                    },
+                ) { Text(stringResource(R.string.merged_apply_ini)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { bdsPicker.launch(arrayOf("*/*")) },
+                ) { Text(stringResource(R.string.merged_apply_bds)) }
+            }
+            if (bdsResult.isNotEmpty()) {
+                Text(bdsResult, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        dictScope.launch {
+                            val ok = MergeWiring.applyFuzzyPatch(context)
+                            fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_apply_fuzzy)) }
+            }
+            if (fuzzyResult.isNotEmpty()) {
+                Text(fuzzyResult, style = MaterialTheme.typography.bodySmall)
+            }
         }
 
         // 词库导入（F01）
@@ -392,6 +471,121 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        // 接线状态（真反应路径说明）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status_wiring)) {
+            Text(
+                text = stringResource(R.string.merged_status_assistant) + ": " + (if (assistantConfigured) stringResource(R.string.merged_status_configured) else stringResource(R.string.merged_status_not_configured)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.merged_status_external) + ": " + (if (externalIpcOn) stringResource(R.string.merged_status_ipc) else stringResource(R.string.merged_status_echo)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.merged_status_multilang_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.merged_status_floating_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // 备份操作（门控 BACKUP：真落盘与还原）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_backup_io)) {
+            Text(
+                text = stringResource(R.string.merged_backup_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        dictScope.launch {
+                            backupResult = withContext(Dispatchers.IO) {
+                                MergeWiring.backupNow(context)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_backup_now)) }
+                Button(
+                    onClick = {
+                        dictScope.launch {
+                            backupResult = withContext(Dispatchers.IO) {
+                                MergeWiring.backupRestore(context)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_backup_restore)) }
+            }
+            if (backupResult.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.merged_backup_result) + ": " + backupResult,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        // 脚本白名单演示（门控 SCRIPT_EXT：首个真实执行入口）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_demo)) {
+            Text(
+                text = stringResource(R.string.merged_script_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = scriptArg,
+                onValueChange = { scriptArg = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_script_arg)) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        dictScope.launch {
+                            scriptResult = withContext(Dispatchers.IO) {
+                                MergeWiring.scriptRun(context, scriptArg)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_script_run)) }
+            }
+            if (scriptResult.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.merged_script_result) + ": " + scriptResult,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        // 剪贴板同步快照（门控 CLIPBOARD_SYNC：本地真源快照）
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_clip_sync)) {
+            Text(
+                text = stringResource(R.string.merged_clip_sync_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        dictScope.launch {
+                            syncResult = withContext(Dispatchers.IO) {
+                                MergeWiring.clipboardSyncSnapshot(context)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_clip_sync_run)) }
+            }
+            if (syncResult.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.merged_clip_sync_result) + ": " + syncResult,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
 
         // 自检

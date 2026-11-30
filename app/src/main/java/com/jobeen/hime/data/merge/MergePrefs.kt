@@ -27,6 +27,12 @@ object MergePrefs {
     const val KEY_FLOATING_H_RATIO = "merge_floating_h_ratio"
     const val KEY_EXTERNAL_ENDPOINT = "merge_external_endpoint"
     const val KEY_LAYOUT = "merge_layout"
+    /** 模糊音启用组（逗号分隔 id），空 = 未显式配置走全组。 */
+    const val KEY_FUZZY_GROUPS = "merge_fuzzy_groups"
+    /** 当前自定义布局 id（空 = 未应用）。 */
+    const val KEY_CURRENT_CUSTOM_LAYOUT = "merge_current_custom_layout"
+    /** 最近一次应用的皮肤包布局 id（空 = 未应用）。 */
+    const val KEY_BDS_SKIN = "merge_bds_skin"
 
     fun defaultFor(key: String): String = when (key) {
         KEY_NEIGHBOR_CORRECT -> "true"
@@ -48,6 +54,9 @@ object MergePrefs {
         KEY_FLOATING_H_RATIO -> "-1.0"
         KEY_EXTERNAL_ENDPOINT -> ""
         KEY_LAYOUT -> "false"
+        KEY_FUZZY_GROUPS -> ""
+        KEY_CURRENT_CUSTOM_LAYOUT -> ""
+        KEY_BDS_SKIN -> ""
         else -> ""
     }
 }
