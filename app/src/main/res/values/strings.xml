@@ -474,9 +474,21 @@
     <string name="merged_status">功能状态</string>
     <string name="merged_layout">布局导入演示</string>
     <string name="merged_layout_hint">粘贴简版 YAML（label: value）或 INI（label=value）文本后解析</string>
-    <string name="merged_layout_note">仅简版读取，无写回；三仓复杂布局与 BDS/主题完整格式未支持，不可直接互转</string>
+    <string name="merged_layout_note">粘贴布局文本后可「解析」预览，或填布局名后「应用」到键盘（存为自定义布局）。皮肤包走下方选文件应用；纯图片键面无文本时诚实报无。</string>
     <string name="merged_parse_yaml">解析 YAML</string>
     <string name="merged_parse_ini">解析 INI</string>
+    <string name="merged_layout_id_hint">布局名（字母/数字/_/-，1–64 字）</string>
+    <string name="merged_apply_yaml">应用 YAML 到键盘</string>
+    <string name="merged_apply_ini">应用 INI 到键盘</string>
+    <string name="merged_apply_fuzzy">模糊音补丁写入并部署</string>
+    <string name="merged_apply_bds">选皮肤包文件并应用</string>
+    <string name="merged_current_layout">当前自定义布局</string>
+    <string name="merged_applied_ok">已应用</string>
+    <string name="merged_applied_fail">应用失败（门控未开、布局名非法或解析为空）</string>
+    <string name="merged_fuzzy_ok">模糊音补丁已写入并部署，候选管线生效</string>
+    <string name="merged_fuzzy_fail">模糊音补丁未部署（引擎未运行或部署失败，文件已写入，下次部署生效）</string>
+    <string name="merged_bds_ok">皮肤包已装配并应用</string>
+    <string name="merged_bds_fail">皮肤包应用失败（无文本键位、门控未开或文件非法）</string>
     <string name="merged_dict">词库导入（F01）</string>
     <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库</string>
     <string name="merged_dict_note">解析坏行跳过计数；与磁盘既有词库合并后原子写盘（PLAIN「词 权重」格式）。本格式无编码列，不可直接作为 Rime 原生词库导入；真机验证未验。</string>
@@ -501,7 +513,7 @@
     <string name="merged_backup_title">备份</string>
     <string name="merged_backup_sub">重功能，开启后备份打包可用</string>
     <string name="merged_layoutconv_title">布局转换</string>
-    <string name="merged_layoutconv_sub">重功能，开启后仅简版 YAML/INI 读取可用；无写回，复杂格式未支持</string>
+    <string name="merged_layoutconv_sub">重功能，开启后布局导入/应用与皮肤包装配可用</string>
     <string name="merged_group_scheme">方案</string>
     <string name="merged_scheme_current">当前方案</string>
     <string name="merged_scheme_resolved">对应 schema_id</string>

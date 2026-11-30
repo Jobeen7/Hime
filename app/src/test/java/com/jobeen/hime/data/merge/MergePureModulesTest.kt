@@ -35,7 +35,8 @@ class MergePureModulesTest {
     @Test
     fun fuzzy_isFuzzy_detects() {
         assertTrue(FuzzySound.isFuzzy("shang"))
-        assertFalse(FuzzySound.isFuzzy("hello"))
+        // f_h 组加入后 hello(h->f) 亦判模糊；取无变体词作非模糊对照。
+        assertFalse(FuzzySound.isFuzzy("abc"))
     }
 
     @Test

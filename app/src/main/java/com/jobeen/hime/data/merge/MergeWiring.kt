@@ -8,7 +8,17 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
+import com.jobeen.hime.skin.compat.BdsAssembly
+import com.jobeen.hime.skin.compat.BdsSkinReader
+import com.jobeen.hime.skin.compat.CompatLayout
+import com.jobeen.hime.skin.compat.CompatKey
+import com.jobeen.hime.skin.compat.CompatStyleSnapshot
+import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.data.manager.SchemeEnabled
+import com.jobeen.hime.engine.EngineFactory
+import com.jobeen.hime.engine.RimeEngine
 import java.io.File
 
 /**
@@ -579,6 +589,119 @@ object MergeWiring {
             MergeFeatureGate.Feature.LAYOUT_CONVERT, emptyList(),
         ) {
             LayoutConvert.toDvorak(keys)
+        }
+
+
+    // ── 布局应用 / 模糊音补丁 / 皮肤包真装配（布局转换门控） ──
+
+    /** 模糊音启用组：偏好逗号分隔，空偏好走全组。 */
+    fun fuzzyGroups(context: Context): Set<String> {
+        val raw = prefs(context).getString(MergePrefs.KEY_FUZZY_GROUPS, "").orEmpty().trim()
+        if (raw.isEmpty()) return FuzzySound.GROUP_IDS.toSet()
+        val parsed = raw.split(',').map { it.trim() }.filter { it in FuzzySound.GROUP_IDS }
+        return parsed.toSet()
+    }
+
+    fun setFuzzyGroups(context: Context, groups: Set<String>) {
+        val valid = groups.filter { it in FuzzySound.GROUP_IDS }
+        prefs(context).edit().putString(MergePrefs.KEY_FUZZY_GROUPS, valid.joinToString(",")).apply()
+    }
+
+    /**
+     * 模糊音补丁写入当前方案：写 <schema>.custom.yaml 的 speller/algebra
+     * 块并部署生效。返回部署结果（true=已部署 COMPLETED）；文件写成功
+     * 但部署失败时仍返回 false，调用方按失败提示（引擎下次部署会带上）。
+     * schemaId 非空时写指定方案；空时用当前方案（schemePrefOrNull 优先）。
+     */
+    suspend fun applyFuzzyPatch(context: Context, schemaId: String = ""): Boolean {
+        val schema = schemaId.trim().ifEmpty {
+            schemePrefOrNull(context) ?: currentScheme(context)
+        }
+        if (!SchemeEnabled.isValidSchemaId(schema)) return false
+        val groups = fuzzyGroups(context)
+        val file = File(DataManager.userDataDir, "$schema.custom.yaml")
+        val ok = runCatching {
+            val existing = if (file.exists()) file.readText() else null
+            AtomicFiles.write(file, FuzzyPatch.applyToCustomYaml(existing, groups))
+            true
+        }.getOrDefault(false)
+        if (!ok) return false
+        val engine = EngineFactory.current() as? RimeEngine ?: return false
+        val deployed = engine.deployAndAwait(60_000, acquireUpdateImportGate = false)
+        return deployed == com.jobeen.hime.data.manager.DeployAwaitResult.COMPLETED
+    }
+
+    /** 当前自定义布局 id（空 = 未应用）。 */
+    fun currentCustomLayout(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_CURRENT_CUSTOM_LAYOUT, "").orEmpty().trim()
+
+    fun setCurrentCustomLayout(context: Context, id: String) {
+        prefs(context).edit()
+            .putString(MergePrefs.KEY_CURRENT_CUSTOM_LAYOUT, id.trim()).apply()
+    }
+
+    /** 最近应用的皮肤包布局 id（空 = 未应用）。 */
+    fun currentBdsSkin(context: Context): String =
+        prefs(context).getString(MergePrefs.KEY_BDS_SKIN, "").orEmpty().trim()
+
+    /**
+     * 布局文本应用到键盘：解析（YAML/INI）→ 装行 → 落自定义布局存储
+     * → 设当前布局。门控关闭或解析为空返回 false，绝不写盘。
+     */
+    fun applyLayoutFromYaml(context: Context, text: String, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            applyLayoutKeys(context, LayoutImport.parseYaml(text), layoutId)
+        }
+
+    fun applyLayoutFromIni(context: Context, text: String, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            applyLayoutKeys(context, LayoutImport.parseIni(text), layoutId)
+        }
+
+    private fun applyLayoutKeys(
+        context: Context,
+        keys: List<LayoutImport.KeyDef>,
+        layoutId: String,
+    ): Boolean {
+        val id = layoutId.trim()
+        if (!CustomLayoutStore.isValidId(id) || keys.isEmpty()) return false
+        val rows = LayoutRows.build(keys)
+        if (rows.isEmpty()) return false
+        val compat = CompatLayout(
+            layoutId = id,
+            name = id,
+            rows = rows.map { row ->
+                row.map { CompatKey(label = it.label, widthWeight = it.width, text = it.text) }
+            },
+            style = CompatStyleSnapshot(),
+        )
+        if (!CustomLayoutStore.save(context, compat)) return false
+        setCurrentCustomLayout(context, id)
+        return true
+    }
+
+    /**
+     * 皮肤包真装配应用：解包 → 装配（元信息/键位/背景）→ 落存储 → 设当前。
+     * 无文本键位返回 false（纯图片键面诚实报无，不编造按键）。
+     */
+    fun applyBdsSkin(context: Context, bdsBytes: ByteArray, layoutId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
+            val id = layoutId.trim()
+            if (!CustomLayoutStore.isValidId(id) || bdsBytes.isEmpty()) return@runIfEnabled false
+            val entries = BdsSkinReader.entriesWithBytes(bdsBytes)
+            if (entries.isEmpty()) return@runIfEnabled false
+            val assembled = BdsAssembly.assemble(entries, id) ?: return@runIfEnabled false
+            if (!CustomLayoutStore.save(context, assembled)) return@runIfEnabled false
+            // 背景字节落盘（装配已记首个图片条目名）
+            val bgName = assembled.style.backgroundPath
+            if (bgName != null) {
+                entries.firstOrNull { it.first == bgName }?.let { (_, bytes) ->
+                    CustomLayoutStore.saveBackground(context, id, bytes)
+                }
+            }
+            setCurrentCustomLayout(context, id)
+            prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, id).apply()
+            true
         }
 
     // ── 状态（设置页展示） ──

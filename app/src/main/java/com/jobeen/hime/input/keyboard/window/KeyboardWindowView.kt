@@ -84,6 +84,7 @@ import com.jobeen.hime.input.TypedUndoLedger
 import com.jobeen.hime.input.ImeInputConnection
 import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
+import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
@@ -716,13 +717,36 @@ class KeyboardWindowView(
     }
 
     /**
-     * 自创布局键盘构建（B3 §3.5 第 3 项回退链）：皮肤 v3 死壳删除后
-     * 快照恒为 null，自创布局恒解析失败，记 ERROR 并回退方案默认键盘，绝不空白。
+     * 自创布局键盘构建：经自定义布局存储解出 KeyDef 行，走
+     * GenericLayoutKeyboard 与出厂同一构建路径；存储缺失/非法时
+     * 记日志并回退方案默认键盘，绝不空白。自创布局名即运行时名
+     * `custom:<layoutId>`，name 契约与缓存按名一致。
      */
     private fun buildCustomKeyboard(name: String): IKeyboard {
+        val layoutId = LayoutTypeRouting.layoutIdOf(name)
+        val layout = layoutId?.let { CustomLayoutStore.load(context, it) }
+        val keyDefs = layout?.let { CustomLayoutStore.keyDefs(it) }
+        if (layout != null && !keyDefs.isNullOrEmpty()) {
+            val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+            // 皮肤包背景：落盘字节解码后铺在键盘视图底层（有则渲染，无则沿用配色背景）。
+            layout.style.backgroundPath?.let { bgName ->
+                val bgBytes = layoutId?.let { CustomLayoutStore.loadBackground(context, it) }
+                if (bgBytes != null) {
+                    runCatching {
+                        val bmp = android.graphics.BitmapFactory.decodeByteArray(bgBytes, 0, bgBytes.size)
+                        if (bmp != null) {
+                            (keyboard as android.view.View).setBackground(
+                                android.graphics.drawable.BitmapDrawable(resources, bmp),
+                            )
+                        }
+                    }
+                }
+            }
+            return keyboard
+        }
         DiagLog.e(
             "layout", "layout_keyboard_build_failed",
-            mapOf("layout" to name, "stage" to "factory_resolve"),
+            mapOf("layout" to name, "stage" to "custom_store_miss"),
         )
         val schemaDefault = keyboardStateManager.getCurrentSchema()?.layout
         val fallback = schemaDefault?.takeIf {
