@@ -12,18 +12,20 @@ package com.jobeen.hime.data.merge
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
  * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
- * A4 登记收口：READY 为 9 项真生产可达（scheme_presets、neighbor_correct、
+ * A4 登记收口：READY 为 10 项真生产可达（scheme_presets、neighbor_correct、
  * clipboard_chunk、backup_unified、floating_keyboard、layout_yaml_import、
- * layout_ini_import、layout_converter、fuzzy_sound）；布局三项（yaml/ini/converter）经
+ * layout_ini_import、layout_converter、fuzzy_sound、theme_packs）；布局三项（yaml/ini/converter）经
  * 设置页解析后应用到自定义布局存储再由键盘构建，模糊音经方案生效的
  * 补丁写入 <schema>.custom.yaml 并部署进引擎候选管线，均有生产调用；
  * 悬浮键盘为窗内浮动真形态（键盘卡 + 移动/缩放把手，开关真切换，比例存取）。
+ * 主题包（theme_packs）为 14 套内置主题包经登记表进键盘配色解析，
+ * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
+ * 提升为 READY。早期“53 项”口径已删，以本表 15 项为准。
  */
 object FeatureRegistry {
 
@@ -47,7 +49,8 @@ object FeatureRegistry {
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
-        Entry("backup_unified", Category.BACKUP, Status.READY)
+        Entry("backup_unified", Category.BACKUP, Status.READY),
+        Entry("theme_packs", Category.INPUT_STYLE, Status.READY)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

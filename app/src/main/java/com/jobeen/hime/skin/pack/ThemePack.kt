@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.pack
+
+import android.graphics.Color
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.model.KeyFaceStyle
+import com.jobeen.hime.skin.model.Keycap
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.Spacing
+import com.jobeen.hime.skin.model.Typography
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 内置主题包（F09b）：随包发行的 14 套主题包文件（assets 内
+ * `skin/bundled/themes/` 目录下的 JSON 文件，来源记“内置主题包”）。
+ *
+ * 文件格式：单变体色表 JSON（name / isDark / version / backgroundImage /
+ * 21 个 ARGB 整数色角色 + 可选 waterRippleColor）。未知键一律忽略，
+ * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
+ * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
+ *
+ * 映射到 Hime 的两条路（同一份色表，不另建模型）：
+ * - 键盘配色：[toColorScheme] 投影为 [KeyboardColors.ColorScheme]，
+ *   经 [KeyboardColors.themeFor] 的包分支生效（唯一渲染大脑零改动）；
+ * - 快照外观半边：[toSkinStyle] 转 [SkinStyle]（全部角色原样保留，
+ *   含 ColorScheme 无对应槽位的角色，供 F10 快照与 E11 编辑器消费）。
+ */
+data class ThemePack(
+    /** 稳定 id（`pack:<slug>`；slug 由内置清单定，不由文件名现算）。 */
+    val skinId: String,
+    /** assets 内相对路径（`skin/bundled/themes/<file>`）。 */
+    val assetPath: String,
+    val name: String,
+    val isDark: Boolean,
+    val version: String,
+    /** 角色名 -> ARGB 整数（含可选 waterRippleColor；顺序与文件一致）。 */
+    val colors: Map<String, Int>,
+    /** 背景图（14 套均为 null；非 null 时为包内资产逻辑 id）。 */
+    val backgroundImage: String?,
+) {
+    /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
+    fun color(role: String): Int? = colors[role]
+}
+
+/** 主题包解析结果：成功带包，失败带稳定原因码与诊断细节（细节只记日志，不进 UI）。 */
+sealed class ThemePackResult {
+    data class Ok(val pack: ThemePack) : ThemePackResult()
+    data class Failed(val reason: String, val detail: String) : ThemePackResult()
+}
+
+object ThemePackParser {
+
+    /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；14 套均 < 1 KB）。 */
+    const val MAX_THEME_BYTES = 256 * 1024
+
+    /** 必填色角色：缺任一即解析失败（缺失清单进 detail，不补默认值）。 */
+    val REQUIRED_COLOR_ROLES: List<String> = listOf(
+        "backgroundColor",
+        "barColor",
+        "keyboardColor",
+        "keyBackgroundColor",
+        "keyTextColor",
+        "candidateTextColor",
+        "candidateLabelColor",
+        "candidateCommentColor",
+        "altKeyBackgroundColor",
+        "altKeyTextColor",
+        "accentKeyBackgroundColor",
+        "accentKeyTextColor",
+        "keyPressHighlightColor",
+        "keyShadowColor",
+        "popupBackgroundColor",
+        "popupTextColor",
+        "spaceBarColor",
+        "dividerColor",
+        "clipboardEntryColor",
+        "genericActiveBackgroundColor",
+        "genericActiveForegroundColor",
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * 解析一份主题包字节（纯函数，可 JVM 单测；不读 assets、不碰磁盘）。
+     * 失败口径：超限 / 非 JSON / 非对象 / 缺 name / 缺 isDark / 缺色角色 /
+     * 色值非整数 / backgroundImage 非字符串——一律 Failed，不抛异常。
+     */
+    fun parse(bytes: ByteArray, skinId: String, assetPath: String): ThemePackResult {
+        if (bytes.size > MAX_THEME_BYTES) {
+            return ThemePackResult.Failed("too_large", "size=${bytes.size}")
+        }
+        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrElse {
+            return ThemePackResult.Failed("not_utf8", it.javaClass.simpleName)
+        }
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }
+            .getOrElse {
+                return ThemePackResult.Failed("not_json", it.javaClass.simpleName)
+            }
+        return parseObject(root, skinId, assetPath)
+    }
+
+    /** 对象级解析（供 parse 与测试共用；字段逐项校验，缺失逐项记名）。 */
+    fun parseObject(root: JsonObject, skinId: String, assetPath: String): ThemePackResult {
+        val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: return ThemePackResult.Failed("missing_name", "name absent or blank")
+        val isDark = (root["isDark"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+            ?: return ThemePackResult.Failed("missing_is_dark", "isDark absent or not boolean")
+        val version = (root["version"] as? JsonPrimitive)?.content ?: ""
+        val backgroundImage = when (val v = root["backgroundImage"]) {
+            null, is JsonNull -> null
+            is JsonPrimitive -> v.content.takeIf { it.isNotBlank() }
+            else -> return ThemePackResult.Failed(
+                "invalid_background_image", "backgroundImage is not a string",
+            )
+        }
+        val colors = LinkedHashMap<String, Int>()
+        val missing = ArrayList<String>()
+        val invalid = ArrayList<String>()
+        for (role in REQUIRED_COLOR_ROLES) {
+            val raw = root[role] as? JsonPrimitive
+            val value = raw?.intOrNull
+            when {
+                raw == null -> missing.add(role)
+                value == null -> invalid.add(role)
+                else -> colors[role] = value
+            }
+        }
+        if (missing.isNotEmpty()) {
+            return ThemePackResult.Failed(
+                "missing_colors", "missing=${missing.joinToString(",")}",
+            )
+        }
+        if (invalid.isNotEmpty()) {
+            return ThemePackResult.Failed(
+                "invalid_color", "invalid=${invalid.joinToString(",")}",
+            )
+        }
+        // 可选角色：有且为整数时保留（色表完整性不依赖它，缺失不报错）。
+        (root["waterRippleColor"] as? JsonPrimitive)?.intOrNull?.let {
+            colors["waterRippleColor"] = it
+        }
+        return ThemePackResult.Ok(
+            ThemePack(
+                skinId = skinId,
+                assetPath = assetPath,
+                name = name,
+                isDark = isDark,
+                version = version,
+                colors = colors,
+                backgroundImage = backgroundImage,
+            ),
+        )
+    }
+}
+
+/** ARGB 整数 -> #RRGGBB（快照色表用，alpha 另由合成/字段承载，不进串）。 */
+fun Int.toRgbHex(): String = "#%06X".format(this and 0xFFFFFF)
+
+/**
+ * src-over 合成（与参考实现的 keyboardColor 叠 backgroundColor 同款整数
+ * 数学：前景 alpha 按 0-255 计，分量按前景覆盖背景加权；纯函数，可单测）。
+ */
+fun compositeColors(foreground: Int, background: Int): Int {
+    val fgA = (foreground ushr 24) and 0xFF
+    val bgA = (background ushr 24) and 0xFF
+    val a = 0xFF - (0xFF - fgA) * (0xFF - bgA) / 0xFF
+    if (a == 0) return 0
+    fun comp(fgC: Int, bgC: Int): Int =
+        (fgC * fgA + bgC * bgA * (0xFF - fgA) / 0xFF) / a
+    return (a shl 24) or
+        (comp((foreground shr 16) and 0xFF, (background shr 16) and 0xFF) shl 16) or
+        (comp((foreground shr 8) and 0xFF, (background shr 8) and 0xFF) shl 8) or
+        comp(foreground and 0xFF, background and 0xFF)
+}
+
+/**
+ * 包色表 -> 键盘配色（投影，纯函数）：
+ * - 键盘底 = keyboardColor 叠加 backgroundColor（参考实现同款语义：
+ *   键区底为半透明色，须与窗底合成后才是不透明底色）；
+ * - 候选栏/工具栏底 = barColor；候选底/字 = popupBackgroundColor/popupTextColor；
+ * - 描边三项取透明（Hime 内置口径：2026-11-05 起内置描边全部去掉）；
+ * - 无对应槽位的角色（keyShadowColor / spaceBarColor / clipboardEntryColor /
+ *   waterRippleColor）不在此投影内，它们完整保留在 [toSkinStyle] 的色表里。
+ */
+fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
+    val c = colors
+    fun role(name: String): Int = c[name] ?: 0
+    val scheme = KeyboardColors.ColorScheme(
+        keyBackground = role("keyBackgroundColor"),
+        keyPressed = role("keyPressHighlightColor"),
+        keyBorderStroke = Color.TRANSPARENT,
+        specialKeyBackground = role("altKeyBackgroundColor"),
+        specialKeyPressed = role("keyPressHighlightColor"),
+        specialKeyBorderStroke = Color.TRANSPARENT,
+        accentKeyBackground = role("accentKeyBackgroundColor"),
+        accentKeyPressed = role("keyPressHighlightColor"),
+        accentKeyBorderStroke = Color.TRANSPARENT,
+        keyText = role("keyTextColor"),
+        specialKeyText = role("altKeyTextColor"),
+        accentKeyText = role("accentKeyTextColor"),
+        altText = role("candidateLabelColor"),
+        background = compositeColors(role("keyboardColor"), role("backgroundColor")),
+        backgroundImageAsset = backgroundImage,
+        panel = KeyboardColors.ColorScheme.PanelColors(
+            background = role("barColor"),
+            toolbarText = role("keyTextColor"),
+            toolbarActived = role("genericActiveBackgroundColor"),
+            toolbarIcon = role("altKeyTextColor"),
+            candidateBackground = role("popupBackgroundColor"),
+            candidateText = role("candidateTextColor"),
+            candidateIndex = role("candidateLabelColor"),
+            candidateDivider = role("dividerColor"),
+            toolbarPressed = role("keyPressHighlightColor"),
+            selectedCandidateText = role("genericActiveBackgroundColor"),
+            candidateComment = role("candidateCommentColor"),
+        ),
+        pinner = KeyboardColors.ColorScheme.PinnerColors(
+            background = role("keyBackgroundColor"),
+            textColor = role("accentKeyTextColor"),
+            secondaryTextColor = role("candidateLabelColor"),
+        ),
+        toastBackground = role("popupBackgroundColor"),
+        toastText = role("popupTextColor"),
+    )
+    return scheme
+}
+
+/** 包 -> KeyboardTheme（主题页卡片与键盘解析共用同一投影，不另算一套）。 */
+fun ThemePack.toKeyboardTheme(): KeyboardTheme =
+    KeyboardTheme(id = skinId, name = name, colors = toColorScheme())
+
+/** 包 -> 快照外观半边（全部角色原样保留为 #RRGGBB；深色槽由家族补）。 */
+fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
+    colors = colors.mapValues { (_, v) -> v.toRgbHex() },
+    darkColors = emptyMap(),
+    backgroundImage = backgroundImage,
+    backgroundColor = colors["backgroundColor"]?.toRgbHex(),
+    typography = Typography(),
+    keycap = Keycap(),
+    spacing = Spacing(),
+    keyStyles = emptyMap(),
+)
+
+/** 主题包家族：同名浅/深两变体归一组（深浅切换的单位；单变体包只有一侧）。 */
+data class ThemePackFamily(
+    /** 家族 id：归一化基名（见 [familyIdFor]）。 */
+    val familyId: String,
+    val displayName: String,
+    val light: ThemePack?,
+    val dark: ThemePack?,
+) {
+    /** 家族有深浅两变体（逐套可切深浅的判定口径）。 */
+    val hasBothVariants: Boolean get() = light != null && dark != null
+
+    /** 按深浅取变体：无对应变体时诚实取另一侧（单变体包不伪造变体）。 */
+    fun packFor(isDark: Boolean): ThemePack =
+        if (isDark) dark ?: light!! else light ?: dark!!
+}
+
+/**
+ * 家族基名归一化（纯函数）：小写 → 按非字母数字切词 → 丢深浅标记词
+ *（light / dark / dawn / ember / dim）→ 其余词以 `-` 连接。
+ * 例：`Caramel Dawn`/`Caramel Ember` -> `caramel`；
+ * `github-dark-dim` -> `github`；`森林集·write` -> `森林集-write`。
+ */
+fun familyIdFor(name: String): String {
+    val markers = setOf("light", "dark", "dawn", "ember", "dim")
+    return name.lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() && it !in markers }
+        .joinToString("-")
+}
+
+/** 14 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
+fun groupFamilies(packs: List<ThemePack>): List<ThemePackFamily> {
+    val byFamily = LinkedHashMap<String, MutableList<ThemePack>>()
+    for (pack in packs) {
+        byFamily.getOrPut(familyIdFor(pack.name)) { ArrayList() }.add(pack)
+    }
+    return byFamily.entries.map { (familyId, members) ->
+        val light = members.firstOrNull { !it.isDark }
+        val dark = members.firstOrNull { it.isDark }
+        ThemePackFamily(
+            familyId = familyId,
+            displayName = light?.name ?: dark?.name ?: familyId,
+            light = light,
+            dark = dark,
+        )
+    }
+}
