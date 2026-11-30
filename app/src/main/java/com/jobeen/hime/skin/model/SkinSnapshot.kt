@@ -94,6 +94,10 @@ data class SkinStyle(
         val cornerRadius: Double? = null,
         val borderWidth: Double? = null,
         val shadow: String? = null,
+        /** 阴影尺寸（dp；E11 编辑器用，null = 未指定/关闭）。 */
+        val shadowDp: Double? = null,
+        /** 阴影纵向偏移（dp；E11 编辑器用，null = 未指定/0）。 */
+        val shadowDyDp: Double? = null,
     )
 
     @Serializable

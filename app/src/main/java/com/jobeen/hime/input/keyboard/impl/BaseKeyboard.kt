@@ -31,6 +31,7 @@ import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import kotlin.math.abs
@@ -57,6 +58,14 @@ abstract class BaseKeyboard(
     context: Context,
     protected val colors: KeyboardColors.ColorScheme,
     private val keyLayout: List<List<KeyDef>>,
+    /**
+     * 单键补丁寻址（主题编辑器）：非空时在 init 里对 keyLayout
+     * 打当前快照的补丁（SkinSnapshotStore.patchedKeyDefs，无补丁
+     * 时原样返回同一对象，零开销）；空 = 不打补丁（旧行为）。
+     * 寻址 id 即键盘运行时名（Qwerty/T9/…），与编辑器草稿的
+     * KeyPath.layoutId 同一口径；预览与真机共用同一份打补丁代码。
+     */
+    private val patchLayoutId: String? = null,
 ) : ConstraintLayout(context), IKeyboard {
     override var keyActionListener: KeyActionListener? = null
     private val previewPopup = KeyPreviewPopup(context)
@@ -203,6 +212,11 @@ abstract class BaseKeyboard(
     }
 
     init {
+        // 单键补丁（主题编辑器，见构造参数 patchLayoutId）：
+        // init 内一律用打过补丁的 layout；无补丁时返回同一对象。
+        val layout = patchLayoutId?.let {
+            SkinSnapshotStore.patchedKeyDefs(it, keyLayout, colors)
+        } ?: keyLayout
         /**
          * L1 跨行列模型：spanCol = 其左侧的行内键数（0 = 行首，
          * 已按起始行行内键数钳制）；null 列信息沿用 alignSpanEnd
@@ -219,9 +233,9 @@ abstract class BaseKeyboard(
         )
 
         val spanDefs = mutableListOf<SpanDef>()
-        for (ri in keyLayout.indices) {
-            val inRowCount = keyLayout[ri].count { it.appearance.rowSpan <= 1 }
-            for (def in keyLayout[ri]) {
+        for (ri in layout.indices) {
+            val inRowCount = layout[ri].count { it.appearance.rowSpan <= 1 }
+            for (def in layout[ri]) {
                 if (def.appearance.rowSpan > 1) {
                     val col = spacerCol(
                         def.appearance.spanCol, def.appearance.alignSpanEnd, inRowCount,
@@ -230,7 +244,7 @@ abstract class BaseKeyboard(
                         SpanDef(
                             def,
                             ri,
-                            (ri + def.appearance.rowSpan - 1).coerceAtMost(keyLayout.size - 1),
+                            (ri + def.appearance.rowSpan - 1).coerceAtMost(layout.size - 1),
                             col,
                         )
                     )
@@ -252,8 +266,8 @@ abstract class BaseKeyboard(
         // 行和不变量；行宽重推见 LayoutKeyDefBuilder 空白目标）。
         // rowSpans 每项为（跨行键定义，本行占位格列号）：同一跨行键
         // 在不同行的列号可以不同（靠右键在每行都放最后）。
-        val rowSpans = keyLayout.indices.map { rowIndex ->
-            val inRowCount = keyLayout[rowIndex].count { it.appearance.rowSpan <= 1 }
+        val rowSpans = layout.indices.map { rowIndex ->
+            val inRowCount = layout[rowIndex].count { it.appearance.rowSpan <= 1 }
             spanDefs.filter { rowIndex in it.startRow..it.endRow }
                 .map { sd ->
                     sd to spacerCol(
@@ -264,15 +278,15 @@ abstract class BaseKeyboard(
                 }
                 .sortedBy { it.second }
         }
-        val rowSpanScales = keyLayout.indices.map { rowIndex ->
-            val parts = keyLayout[rowIndex].filterNot { it.appearance.rowSpan > 1 }
+        val rowSpanScales = layout.indices.map { rowIndex ->
+            val parts = layout[rowIndex].filterNot { it.appearance.rowSpan > 1 }
             val inRowSum = parts.sumOf { it.appearance.percentWidth.toDouble() }.toFloat()
             val spanSum = rowSpans[rowIndex]
                 .sumOf { it.first.def.appearance.percentWidth.toDouble() }.toFloat()
             if (inRowSum > 0f) ((1f - spanSum) / inRowSum).coerceAtLeast(0f) else 1f
         }
 
-        keyRows = keyLayout.mapIndexed { rowIndex, row ->
+        keyRows = layout.mapIndexed { rowIndex, row ->
             val parts =
                 row.filterNot { it.appearance.rowSpan > 1 }
             val keyViews = parts.map { def -> createKeyView(def).also { registry[def] = it } }
@@ -349,7 +363,7 @@ abstract class BaseKeyboard(
             // 旧布局（左右边缘 span）：左 span 左缘 0 → bias 0，右 span
             // 左缘 1−w → bias 1，与旧渲染逐像素一致。
             val startParts =
-                keyLayout[sd.startRow].filterNot { it.appearance.rowSpan > 1 }
+                layout[sd.startRow].filterNot { it.appearance.rowSpan > 1 }
             val startCovering = rowSpans[sd.startRow]
             val startScale = rowSpanScales[sd.startRow]
             var left = 0f

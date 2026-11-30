@@ -823,6 +823,7 @@
 
     <string name="appearance_title">外观</string>
     <string name="keyboard_theme">键盘皮肤</string>
+    <string name="theme_editor_title">主题样式</string>
     <string name="row_sub_skin">内置皮肤</string>
     <string name="keyboard_theme_follow_system">跟随系统</string>
     <string name="color_mode_light">浅色</string>

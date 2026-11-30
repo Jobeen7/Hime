@@ -35,6 +35,7 @@ class NumberKeyboard(
     context,
     colors,
     layout,
+    NAME,
 ), ISidePanelKeyboard {
 
     init {

@@ -47,7 +47,7 @@ class GenericLayoutKeyboard(
     colors: KeyboardColors.ColorScheme,
     private val layoutName: String,
     keyLayout: List<List<KeyDef>>,
-) : BaseKeyboard(context, colors, keyLayout), ISidePanelKeyboard {
+) : BaseKeyboard(context, colors, keyLayout, layoutName), ISidePanelKeyboard {
 
     override fun name(): String = layoutName
 
