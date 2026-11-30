@@ -211,7 +211,6 @@ object AppearancePresets {
         darkColors = dark,
         typography = SkinStyle.Typography(
             family = "system",
-            weight = "regular",
             keySize = 22.0,
             secondarySize = 11.0,
             candidateSize = 18.0,

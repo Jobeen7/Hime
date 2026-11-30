@@ -122,8 +122,8 @@ class WallpaperPaletteTest {
         assertEquals("#FF191D1A", style.colors["text"])
         assertEquals("#FF121513", style.darkColors["panel"])
         assertEquals("#FF8FD7AA", style.darkColors["accent"])
-        assertEquals(5.0, style.keycap.cornerRadius, 0.0)
-        assertEquals(0.0, style.keycap.borderWidth, 0.0)
+        assertEquals(5.0, style.keycap.cornerRadius!!, 0.0)
+        assertEquals(0.0, style.keycap.borderWidth!!, 0.0)
         assertTrue(style.validate().isEmpty())
     }
 }

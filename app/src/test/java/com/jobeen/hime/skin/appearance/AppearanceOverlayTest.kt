@@ -69,8 +69,8 @@ class AppearanceOverlayTest {
         val decoded = AppearanceJsonMerge.decodeStyle(AppearanceJsonMerge.encodeStyle(style))
         assertEquals(style.colors, decoded.colors)
         assertEquals(style.darkColors, decoded.darkColors)
-        assertEquals(8.0, decoded.keycap.cornerRadius, 0.0)
-        assertEquals(1.0, decoded.keycap.borderWidth, 0.0)
+        assertEquals(8.0, decoded.keycap.cornerRadius!!, 0.0)
+        assertEquals(1.0, decoded.keycap.borderWidth!!, 0.0)
     }
 
     @Test

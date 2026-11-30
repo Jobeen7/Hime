@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.pack
+
+import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.store.AtomicFiles
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+
+/**
+ * 图标主题（F09b）：随包发行的 5 套图标主题文件（assets 内
+ * `skin/bundled/icon_themes/` 目录下的 JSON 文件，来源记“内置图标主题”）。
+ *
+ * 文件格式：`{name, author, version, thumbnail_svg, icons: {key: svg}}`，
+ * key 如 `keys.capslock.none` / `keys.letter.a`，值为内联 SVG 字符串。
+ * 登记表只存元数据（id / 名称 / 作者 / 版本 / 图标数 / 源哈希 /
+ * 资产路径），不存 SVG 全文；SVG 内容只在激活某套主题时按需解析
+ * 一次并缓存（单套缓存，切换即换出——图标主题文件最大 273 KB，
+ * 启动期与热路径一律不解析）。
+ *
+ * 本文件只做登记与按需取图；图标主题编辑 / QR 导入是 C25 的事，
+ * 不在此做。
+ */
+data class IconThemePack(
+    /** 稳定 id（`icon:<slug>`）。 */
+    val iconThemeId: String,
+    /** assets 内相对路径（`skin/bundled/icon_themes/<file>`）。 */
+    val assetPath: String,
+    val name: String,
+    val author: String,
+    val version: Int,
+    /** 图标键集合（只记键，不记 SVG 全文；按需取图时再读文件）。 */
+    val iconKeys: Set<String>,
+) {
+    val iconCount: Int get() = iconKeys.size
+}
+
+/** 图标主题解析结果：成功带包（不含 SVG 全文），失败带稳定原因码。 */
+sealed class IconThemeResult {
+    data class Ok(val pack: IconThemePack) : IconThemeResult()
+    data class Failed(val reason: String, val detail: String) : IconThemeResult()
+}
+
+object IconThemeParser {
+
+    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；5 套均 < 300 KB）。 */
+    const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * 解析一份图标主题字节（纯函数，可 JVM 单测；只读键名与元数据，
+     * SVG 全文不进内存常驻——解析期取键名后即丢弃）。
+     * 失败口径：超限 / 非 JSON / 缺 name / icons 非对象或为空 /
+     * version 非整数——一律 Failed，不抛异常。
+     */
+    fun parse(bytes: ByteArray, iconThemeId: String, assetPath: String): IconThemeResult {
+        if (bytes.size > MAX_ICON_THEME_BYTES) {
+            return IconThemeResult.Failed("too_large", "size=${bytes.size}")
+        }
+        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrElse {
+            return IconThemeResult.Failed("not_utf8", it.javaClass.simpleName)
+        }
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }
+            .getOrElse {
+                return IconThemeResult.Failed("not_json", it.javaClass.simpleName)
+            }
+        return parseObject(root, iconThemeId, assetPath)
+    }
+
+    fun parseObject(root: JsonObject, iconThemeId: String, assetPath: String): IconThemeResult {
+        val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: return IconThemeResult.Failed("missing_name", "name absent or blank")
+        val author = (root["author"] as? JsonPrimitive)?.content.orEmpty()
+        val version = (root["version"] as? JsonPrimitive)?.content?.toIntOrNull()
+            ?: return IconThemeResult.Failed("missing_version", "version absent or not int")
+        val icons = root["icons"] as? JsonObject
+            ?: return IconThemeResult.Failed("missing_icons", "icons absent or not object")
+        if (icons.isEmpty()) {
+            return IconThemeResult.Failed("empty_icons", "icons is empty")
+        }
+        return IconThemeResult.Ok(
+            IconThemePack(
+                iconThemeId = iconThemeId,
+                assetPath = assetPath,
+                name = name,
+                author = author,
+                version = version,
+                iconKeys = icons.keys.toSet(),
+            ),
+        )
+    }
+}
+
+@Serializable
+data class IconThemeCatalogEntry(
+    val iconThemeId: String,
+    val name: String,
+    val author: String,
+    val version: Int,
+    val iconCount: Int,
+    val sourceHash: String,
+    val assetPath: String,
+    /** 来源：内置记 `bundled-icon-theme`；用户导入（C25）另记它值，清理只删内置。 */
+    val source: String = BUNDLED_ICON_THEME_SOURCE,
+)
+
+/** 内置图标主题的来源标记（顶层常量：数据类构造器默认值不引用 companion）。 */
+const val BUNDLED_ICON_THEME_SOURCE = "bundled-icon-theme"
+
+@Serializable
+data class IconThemeCatalogFile(
+    val version: Int = 1,
+    val entries: List<IconThemeCatalogEntry> = emptyList(),
+)
+
+/**
+ * 图标主题登记 + 按需取图。
+ *
+ * 登记表落盘 `skin_library/icon_themes.json`（原子写；损坏读作空表
+ * 并记错重建）。取图只针对当前激活的一套：首次取图时解析该文件
+ * 全文为 key->svg 映射并缓存，切换主题或源文件变化时失效；
+ * 未激活 / 键缺失 / 文件损坏时返回 null（调用方保留默认图标，
+ * 不以空白或他图标冒充）。
+ */
+object IconThemeStore {
+
+    const val FILE_NAME = "icon_themes.json"
+    const val MAX_CATALOG_BYTES = 1024L * 1024L
+
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+
+    fun fileFor(libraryDir: File): File = File(libraryDir, FILE_NAME)
+
+    fun load(libraryDir: File): List<IconThemeCatalogEntry> {
+        val file = fileFor(libraryDir)
+        if (!file.isFile) return emptyList()
+        if (file.length() > MAX_CATALOG_BYTES) {
+            DiagLog.w("icon-theme", "catalog_too_large", mapOf("size" to file.length()))
+            return emptyList()
+        }
+        val text = runCatching { file.readText(Charsets.UTF_8) }.getOrElse {
+            DiagLog.w(
+                "icon-theme", "catalog_unreadable",
+                mapOf("error" to it.javaClass.simpleName),
+            )
+            return emptyList()
+        }
+        return runCatching { json.decodeFromString<IconThemeCatalogFile>(text).entries }
+            .getOrElse {
+                DiagLog.w(
+                    "icon-theme", "catalog_corrupt",
+                    mapOf("error" to it.javaClass.simpleName),
+                )
+                emptyList()
+            }
+    }
+
+    fun save(libraryDir: File, entries: List<IconThemeCatalogEntry>): Boolean {
+        return runCatching {
+            AtomicFiles.write(
+                fileFor(libraryDir),
+                json.encodeToString(IconThemeCatalogFile(entries = entries)),
+            )
+            true
+        }.getOrElse {
+            DiagLog.w(
+                "icon-theme", "catalog_save_failed",
+                mapOf("error" to it.javaClass.simpleName),
+            )
+            false
+        }
+    }
+
+    /** 内置图标主题登记（幂等，与 SkinCatalog.seedBundled 同口径）。 */
+    fun seedBundled(
+        libraryDir: File,
+        seeds: List<IconThemeSeed>,
+    ): SeedResult {
+        val current = load(libraryDir).toMutableList()
+        var upserted = 0
+        for ((pack, hash) in seeds) {
+            val entry = IconThemeCatalogEntry(
+                iconThemeId = pack.iconThemeId,
+                name = pack.name,
+                author = pack.author,
+                version = pack.version,
+                iconCount = pack.iconCount,
+                sourceHash = hash,
+                assetPath = pack.assetPath,
+            )
+            val old = current.firstOrNull { it.iconThemeId == pack.iconThemeId }
+            if (old != entry) {
+                val idx = current.indexOfFirst { it.iconThemeId == pack.iconThemeId }
+                if (idx >= 0) current[idx] = entry else current.add(entry)
+                upserted++
+            }
+        }
+        val ids = seeds.map { it.pack.iconThemeId }.toSet()
+        val stale = current.filter {
+            it.source == BUNDLED_ICON_THEME_SOURCE && it.iconThemeId !in ids
+        }
+        if (stale.isNotEmpty()) current.removeAll(stale.toSet())
+        val saved = save(libraryDir, current)
+        return SeedResult(entries = current, upserted = upserted, removed = stale.size, saved = saved)
+    }
+
+    data class IconThemeSeed(val pack: IconThemePack, val sourceHash: String)
+
+    data class SeedResult(
+        val entries: List<IconThemeCatalogEntry>,
+        val upserted: Int,
+        val removed: Int,
+        val saved: Boolean,
+    )
+
+    // ---- 按需取图（单套缓存） ----
+
+    @Volatile
+    private var cachedThemeId: String? = null
+
+    @Volatile
+    private var cachedIcons: Map<String, String>? = null
+
+    @Volatile
+    private var cachedSourceHash: String? = null
+
+    /**
+     * 取某键的 SVG（调用方传已读到的文件字节：Store 不直接读 assets，
+     * 保持可测；字节超限或解析失败返回 null 并记错，不抛）。
+     * 缓存 key = 主题 id + 源哈希；任一变化即重解析。
+     */
+    @Synchronized
+    fun svgFor(iconThemeId: String, sourceHash: String, bytes: ByteArray, key: String): String? {
+        if (bytes.size > IconThemeParser.MAX_ICON_THEME_BYTES) {
+            DiagLog.w("icon-theme", "theme_too_large", mapOf("id" to iconThemeId))
+            return null
+        }
+        if (cachedThemeId != iconThemeId || cachedSourceHash != sourceHash) {
+            val parsed = parseIcons(bytes)
+            if (parsed == null) {
+                DiagLog.w("icon-theme", "theme_parse_failed", mapOf("id" to iconThemeId))
+                return null
+            }
+            cachedThemeId = iconThemeId
+            cachedSourceHash = sourceHash
+            cachedIcons = parsed
+        }
+        return cachedIcons?.get(key)
+    }
+
+    /** 清缓存（切换主题 / 登记变化时调；下次取图重解析）。 */
+    @Synchronized
+    fun clearCache() {
+        cachedThemeId = null
+        cachedSourceHash = null
+        cachedIcons = null
+    }
+
+    /** 解析全文为 key->svg（内部用；失败返回 null，不抛）。 */
+    fun parseIcons(bytes: ByteArray): Map<String, String>? {
+        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return null
+        val icons = root["icons"] as? JsonObject ?: return null
+        val out = LinkedHashMap<String, String>(icons.size)
+        for ((key, value) in icons) {
+            val svg = (value as? JsonPrimitive)?.content ?: continue
+            out[key] = svg
+        }
+        return out.ifEmpty { null }
+    }
+}

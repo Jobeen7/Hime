@@ -38,7 +38,7 @@ object AppearanceStyleMapping {
         fun role(name: String): Int? = colors[name]?.let { SkinStyle.parseHex(it) }
         val panel = base.panel
         val pinner = base.pinner
-        val borderStroke = if (style.keycap.borderWidth > 0.0) {
+        val borderStroke = if ((style.keycap.borderWidth ?: 0.0) > 0.0) {
             role("border") ?: 0x00000000
         } else {
             0x00000000
@@ -57,7 +57,7 @@ object AppearanceStyleMapping {
             keyBorderStroke = borderStroke,
             specialKeyBorderStroke = borderStroke,
             accentKeyBorderStroke = borderStroke,
-            cornerRadius = style.keycap.cornerRadius.toFloat(),
+            cornerRadius = style.keycap.cornerRadius?.toFloat() ?: base.cornerRadius,
             panel = panel.copy(
                 background = role("panel") ?: panel.background,
                 toolbarText = role("text") ?: panel.toolbarText,

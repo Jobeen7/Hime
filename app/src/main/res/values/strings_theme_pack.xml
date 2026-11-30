@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  内置主题包新增文案（F09b）：只放这里，不改 strings.xml。
+-->
+<resources>
+    <string name="theme_pack_section">内置主题包</string>
+    <string name="theme_pack_section_note">点按切换；有深浅两变体的家族跟随颜色模式切换，单变体主题只有一侧。</string>
+    <string name="theme_pack_failed">%1$d 套主题包损坏，未加载（见诊断日志）</string>
+    <string name="icon_theme_section">图标主题</string>
+    <string name="icon_theme_count">%1$d 个图标</string>
+    <string name="icon_theme_failed">%1$d 套图标主题损坏，未加载（见诊断日志）</string>
+</resources>

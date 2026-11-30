@@ -52,6 +52,29 @@ object KeyboardManager {
         const val KEY_LIGHT_THEME = "$PREFIX.light_theme"
         const val KEY_DARK_THEME = "$PREFIX.dark_theme"
 
+        /**
+         * 当前启用的自创布局 id（F06 可视化布局编辑器“设为当前布局”写入，
+         * 空 = 不用自创布局，走方案默认主键盘）。输入法进程（`:ime`）
+         * 在 [com.jobeen.hime.input.keyboard.window.KeyboardStateManager.switchTo]
+         * 里读本值：主键盘位请求即改指 `custom:<id>`，下次进键盘即生效；
+         * 场景强制键盘（数字／密码）不经该解析，不受影响。id 对应的
+         * 文件被删／损坏时键盘构建走既有回退链（记 ERROR 回方案默认），
+         * 不空白、不崩溃。
+         */
+        const val KEY_ACTIVE_CUSTOM_LAYOUT = "$PREFIX.active_custom_layout"
+
+        fun getActiveCustomLayoutId(context: Context): String {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ACTIVE_CUSTOM_LAYOUT, "").orEmpty()
+        }
+
+        fun setActiveCustomLayoutId(context: Context, layoutId: String?) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                if (layoutId.isNullOrBlank()) remove(KEY_ACTIVE_CUSTOM_LAYOUT)
+                else putString(KEY_ACTIVE_CUSTOM_LAYOUT, layoutId)
+            }
+        }
+
         fun getHeightPercent(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("$PREFIX.height", DEFAULT_KEYBOARD_HEIGHT)

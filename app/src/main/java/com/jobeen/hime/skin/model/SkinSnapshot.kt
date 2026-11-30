@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
-
+// SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.model
 
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -7,93 +6,115 @@ import java.io.File
 import kotlinx.serialization.Serializable
 
 /**
- * 统一皮肤快照（F10 契约模型，见 f10-plan.md §2.1）。
+ * 统一皮肤快照（F10）：三种来源格式直读后的唯一中间形态，只读值对象。
  *
- * 本文件是 F10 多格式直读与皮肤章各编辑器（E11/F06/C26）共用的快照类型：
- * C26 的外观预设 = 一组 [SkinStyle] 值；C26 只读写外观半边，不碰布局半边。
- * F10 落地时以其快照工厂为准适配：若 F10 的同名类型字段有出入，合入时以
- * F10 为准改本文件的调用方，不另建第二套快照模型。
+ * - 解析期（导入/激活）一次性建成并缓存；键盘热路径只 `peek()`，不解析、
+ *   不扫目录、不解码大图；
+ * - 来源文件永远是真相：[sourceHash] 变化即缓存失效重建；
+ * - 布局半边复用现有 [LayoutModel]；外观半边见 [SkinStyle]；
+ * - 只喂唯一的键盘渲染大脑（`LayoutModel` → KeyDef → 通用布局键盘），
+ *   不另建渲染引擎。
  */
 data class SkinSnapshot(
-    /** 导入后分配的稳定 id（skins/<id>/ 目录名）。 */
+    /** 导入后分配的稳定 id（`skins/<id>/` 目录名），同时是布局 id：`custom:<id>` 即路由名。 */
     val skinId: String,
     val name: String,
     val source: SkinSource,
-    /** 源文件 sha256：缓存失效依据。 */
+    /** 源文件 sha256（十六进制小写）：缓存失效依据。 */
     val sourceHash: String,
-    /** 快照代次：每次重建 +1。 */
+    /** 快照代次：每次重建 +1；深浅切换亦 +1（颜色随之切换时诊断行可观测）。 */
     val generation: Int,
-    /** 布局半边：复用现有 LayoutModel。 */
     val layout: LayoutModel,
-    /** 外观半边：见 [SkinStyle]。 */
     val style: SkinStyle,
-    /** 解包/提取后的资产目录（skins/<id>/assets）。 */
+    /** 解包/提取后的资产目录（`skins/<id>/assets`）。 */
     val assetDir: File,
 )
 
+/** 皮肤来源格式。 */
 enum class SkinSource {
+    /** 皮肤包（ZIP 容器 + INI 几何 + 切图）。 */
     BDS,
-    TRIME_YAML,
+    /** YAML 主题文件（嵌套主题模型：颜色/配色方案/预置键盘）。 */
+    YAML_THEME,
+    /** 外观/布局 JSON（布局文档 + 外观文档，内容嗅探识别）。 */
     APPEARANCE_JSON,
-    HIME_JSON,
+    /** Hime 自有布局 JSON（`rows[].keys[]`）。 */
+    LAYOUT_JSON,
 }
 
 /**
- * 外观半边：颜色、深浅变体、字体、圆角、间距、候选栏、资产。
- *
- * 颜色角色名与外观 JSON 的 10 个角色一致：
- * panel / key / control / accent / accentText / text / secondaryText /
- * pressed / selected / border。深浅两套分开存：[colors] 为浅色，
- * [darkColors] 为深色。
+ * 直读器 issue 构造：复用既有 [SkinIssue]，code 串作机器可读码（测试/界面按
+ * code 判定），kind 按既有枚举语义映射；整包拒收类用 [SkinIssue.Kind.REJECTED]。
  */
+internal fun skinReadIssue(code: String, detail: String, path: String = ""): SkinIssue {
+    val kind = when (code) {
+        "invalid_archive", "no_chinese_page", "no_usable_variant", "too_few_keys",
+        "yaml_parse_failed", "json_decode_failed", "unknown_format", "empty_file",
+        "staging_failed", "import_failed" -> SkinIssue.Kind.REJECTED
+        "action_unsupported", "unknown_action", "unknown_page_target",
+        "action_missing_value", "ascii_value_ignored", "merged_codes_skipped",
+        "candidate_bar_missing", "image_background_unresolved",
+        "style_stored_pending_layout" -> SkinIssue.Kind.RETAINED_INACTIVE
+        "bad_image_name" -> SkinIssue.Kind.RESOURCE_FALLBACK
+        "bad_panel_size" -> SkinIssue.Kind.FIELD_FALLBACK
+        else -> SkinIssue.Kind.INFO
+    }
+    return SkinIssue(path = path, kind = kind, detail = detail, code = code)
+}
+
+/** 外观半边：颜色、深浅变体、字体、圆角、间距、候选栏、资产、具名键面样式。 */
 @Serializable
 data class SkinStyle(
+    /** 角色名 -> `#RRGGBB`（浅色槽）。外观 JSON 的角色名见 [COLOR_ROLES]。 */
     val colors: Map<String, String> = emptyMap(),
+    /** 深色槽；空 = 无深色变体（深色时回落浅色槽）。 */
     val darkColors: Map<String, String> = emptyMap(),
-    /** 资产逻辑 id（经 SkinImageStore 解析），null = 无背景图。 */
+    /** 背景图资产逻辑 id（经图片存储解析）；null = 无背景图。 */
     val backgroundImage: String? = null,
+    /** 深色背景图资产逻辑 id；null = 跟随浅色背景。 */
+    val darkBackgroundImage: String? = null,
+    /** 背景纯色 `#RRGGBB`；null = 无指定（走主题默认背景）。 */
     val backgroundColor: String? = null,
     val typography: Typography = Typography(),
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),
-    /** 具名键面样式（键名 -> 样式）。 */
+    /** 具名键面样式（键样式名 -> 面色等角色取值）；空 = 本皮肤无单键样式。 */
     val keyStyles: Map<String, KeyFaceStyle> = emptyMap(),
 ) {
     @Serializable
     data class Typography(
-        val family: String = "system",
-        val weight: String = "medium",
-        /** 键字号 sp，域 16..28。 */
-        val keySize: Double = 22.0,
-        /** 次级字号 sp，域 10..16。 */
-        val secondarySize: Double = 11.0,
-        /** 候选字号 sp，域 16..30。 */
-        val candidateSize: Double = 20.0,
+        val keySize: Double? = null,
+        val secondarySize: Double? = null,
+        val candidateSize: Double? = null,
+        val family: String? = null,
     )
 
     @Serializable
     data class Keycap(
-        /** 圆角 dp，域 0..16。 */
-        val cornerRadius: Double = 6.0,
-        /** 边框宽 dp，域 0..2；0 = 无边框。 */
-        val borderWidth: Double = 0.0,
-        /** 阴影：none / subtle。 */
-        val shadow: String = "subtle",
+        val cornerRadius: Double? = null,
+        val borderWidth: Double? = null,
+        val shadow: String? = null,
+        /** 阴影尺寸（dp；E11 编辑器用，null = 未指定/关闭）。 */
+        val shadowDp: Double? = null,
+        /** 阴影纵向偏移（dp；E11 编辑器用，null = 未指定/0）。 */
+        val shadowDyDp: Double? = null,
     )
 
     @Serializable
     data class Spacing(
-        /** 键内横向留白 dp，域 0..6。 */
-        val visualInsetX: Double = 2.0,
-        /** 键内纵向留白 dp，域 0..6。 */
-        val visualInsetY: Double = 2.0,
+        val visualInsetX: Double? = null,
+        val visualInsetY: Double? = null,
     )
+
+    /** 单键样式的一组角色取值（角色名 -> 颜色/数值字符串，按原值保留）。 */
+    @Serializable
+    data class KeyFaceStyle(val values: Map<String, String> = emptyMap())
 
     /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
     fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
 
     /**
-     * 角色级合并：[patch] 非空的角色覆盖 [base]，空表 = 不覆盖。
+     * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。
      * 覆盖层文件是“补丁”时用 JSON 级深合并（见 AppearanceJsonMerge）；
      * 本函数用于两个完整样式的合成。
      */
@@ -101,41 +122,66 @@ data class SkinStyle(
         colors = base.colors + colors,
         darkColors = base.darkColors + darkColors,
         backgroundImage = backgroundImage ?: base.backgroundImage,
+        darkBackgroundImage = darkBackgroundImage ?: base.darkBackgroundImage,
         backgroundColor = backgroundColor ?: base.backgroundColor,
-        typography = typography,
-        keycap = keycap,
-        spacing = spacing,
+        typography = Typography(
+            keySize = typography.keySize ?: base.typography.keySize,
+            secondarySize = typography.secondarySize ?: base.typography.secondarySize,
+            candidateSize = typography.candidateSize ?: base.typography.candidateSize,
+            family = typography.family ?: base.typography.family,
+        ),
+        keycap = Keycap(
+            cornerRadius = keycap.cornerRadius ?: base.keycap.cornerRadius,
+            borderWidth = keycap.borderWidth ?: base.keycap.borderWidth,
+            shadow = keycap.shadow ?: base.keycap.shadow,
+            shadowDp = keycap.shadowDp ?: base.keycap.shadowDp,
+            shadowDyDp = keycap.shadowDyDp ?: base.keycap.shadowDyDp,
+        ),
+        spacing = Spacing(
+            visualInsetX = spacing.visualInsetX ?: base.spacing.visualInsetX,
+            visualInsetY = spacing.visualInsetY ?: base.spacing.visualInsetY,
+        ),
         keyStyles = base.keyStyles + keyStyles,
     )
 
-    /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃。 */
+    /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */
     fun validate(): List<String> {
         val issues = mutableListOf<String>()
         for ((mode, table) in listOf("light" to colors, "dark" to darkColors)) {
             for ((role, value) in table) {
-                if (role !in ROLE_NAMES) issues += "variants.$mode.colors.$role: 未知角色"
+                if (role !in COLOR_ROLES) issues += "variants.$mode.colors.$role: 未知角色"
                 if (!isValidHex(value)) issues += "variants.$mode.colors.$role: 非法色值 $value"
             }
         }
-        if (typography.keySize !in 16.0..28.0) issues += "typography.keySize 越界"
-        if (typography.secondarySize !in 10.0..16.0) issues += "typography.secondarySize 越界"
-        if (typography.candidateSize !in 16.0..30.0) issues += "typography.candidateSize 越界"
-        if (keycap.cornerRadius !in 0.0..16.0) issues += "keycap.cornerRadius 越界"
-        if (keycap.borderWidth !in 0.0..2.0) issues += "keycap.borderWidth 越界"
-        if (keycap.shadow != "none" && keycap.shadow != "subtle") issues += "keycap.shadow 非法"
-        if (spacing.visualInsetX !in 0.0..6.0) issues += "spacing.visualInsetX 越界"
-        if (spacing.visualInsetY !in 0.0..6.0) issues += "spacing.visualInsetY 越界"
+        fun range(name: String, value: Double?, range: ClosedFloatingPointRange<Double>) {
+            if (value != null && value !in range) issues += "$name 越界"
+        }
+        range("typography.keySize", typography.keySize, 16.0..28.0)
+        range("typography.secondarySize", typography.secondarySize, 10.0..16.0)
+        range("typography.candidateSize", typography.candidateSize, 16.0..30.0)
+        range("keycap.cornerRadius", keycap.cornerRadius, 0.0..16.0)
+        range("keycap.borderWidth", keycap.borderWidth, 0.0..2.0)
+        range("keycap.shadowDp", keycap.shadowDp, 0.0..8.0)
+        range("keycap.shadowDyDp", keycap.shadowDyDp, 0.0..4.0)
+        if (keycap.shadow != null && keycap.shadow != "none" && keycap.shadow != "subtle") {
+            issues += "keycap.shadow 非法"
+        }
+        range("spacing.visualInsetX", spacing.visualInsetX, 0.0..6.0)
+        range("spacing.visualInsetY", spacing.visualInsetY, 0.0..6.0)
         return issues
     }
 
     companion object {
-        /** 外观 JSON 的 10 个颜色角色。 */
-        val ROLE_NAMES: List<String> = listOf(
-            "panel", "key", "control", "accent", "accentText",
-            "text", "secondaryText", "pressed", "selected", "border",
+        /**
+         * 外观 JSON 的颜色角色全集（与外观文档的角色表一致）：
+         * panel/key/control/accent/text/secondaryText/accentText/pressed/selected/border。
+         */
+        val COLOR_ROLES: List<String> = listOf(
+            "panel", "key", "control", "accent", "text",
+            "secondaryText", "accentText", "pressed", "selected", "border",
         )
 
-        /** #RRGGBB 或 #AARRGGBB。 */
+        /** #RRGGBB 或 #AARRGGBB（严格 # 前缀；0x 形式不在此口径，用 [parseSkinHexColor]）。 */
         fun isValidHex(value: String): Boolean {
             if (!value.startsWith("#")) return false
             val body = value.substring(1)
@@ -156,8 +202,25 @@ data class SkinStyle(
     }
 }
 
-/** 具名键面样式：角色名 -> #RRGGBB。 */
-@Serializable
-data class KeyFaceStyle(
-    val colors: Map<String, String> = emptyMap(),
-)
+/**
+ * 皮肤颜色值解析：接受 `#RRGGBB`、`#AARRGGBB`、`0xAARRGGBB`、`0xRRGGBB`；
+ * 返回 ARGB Int；非法返回 null（调用方回落，不抛）。
+ */
+fun parseSkinHexColor(raw: String?): Int? {
+    val v = raw?.trim() ?: return null
+    if (v.isEmpty()) return null
+    val hex = when {
+        v.startsWith("#") -> v.substring(1)
+        v.startsWith("0x", ignoreCase = true) -> v.substring(2)
+        else -> return null
+    }
+    if (hex.length != 6 && hex.length != 8) return null
+    if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+    val argb = if (hex.length == 6) "FF$hex" else hex
+    return runCatching { argb.toLong(16).toInt() }.getOrNull()
+}
+
+/** ARGB Int → `#RRGGBB`（alpha 为 FF 时）或 `#AARRGGBB`。 */
+fun formatSkinHexColor(argb: Int): String =
+    if ((argb ushr 24) == 0xFF) "#%06X".format(argb and 0xFFFFFF)
+    else "#%08X".format(argb)

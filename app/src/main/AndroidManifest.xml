@@ -689,6 +689,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.ThemeEditorActivity"
+            android:exported="false"
+            android:label="@string/theme_editor_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:exported="false"
             android:screenOrientation="fullSensor"
@@ -763,6 +770,13 @@
             android:name=".ui.MergedActivity"
             android:exported="false"
             android:label="@string/merged_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.LayoutEditorActivity"
+            android:exported="false"
+            android:label="@string/layout_editor_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 

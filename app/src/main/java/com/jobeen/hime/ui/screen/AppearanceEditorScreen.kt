@@ -71,6 +71,8 @@ fun AppearanceEditorScreen() {
     var draft by remember { mutableStateOf<SkinStyle?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用此 val）。
+    val msgWallpaperSaveFailed = stringResource(R.string.appearance_wallpaper_save_failed)
 
     // 激活样式在 IO 线程读（覆盖层文件约 1KB，只在激活变化时读一次）。
     LaunchedEffect(activeId) {
@@ -133,7 +135,7 @@ fun AppearanceEditorScreen() {
                 draft = null
                 error = null
             } else {
-                error = context.getString(R.string.appearance_wallpaper_save_failed)
+                error = msgWallpaperSaveFailed
             }
         }
     }

@@ -27,14 +27,14 @@ class AppearancePresetsTest {
         for (preset in AppearancePresets.ALL) {
             for (dark in listOf(false, true)) {
                 val colors = preset.style.colorsFor(dark)
-                val missing = SkinStyle.ROLE_NAMES.toSet() - colors.keys
+                val missing = SkinStyle.COLOR_ROLES.toSet() - colors.keys
                 assertTrue(
                     "preset ${preset.id} dark=$dark missing=$missing",
                     missing.all { it == "border" },
                 )
                 for ((role, value) in colors) {
                     assertTrue("${preset.id} $role $value", SkinStyle.isValidHex(value))
-                    assertTrue("${preset.id} $role", role in SkinStyle.ROLE_NAMES)
+                    assertTrue("${preset.id} $role", role in SkinStyle.COLOR_ROLES)
                 }
             }
             assertTrue("${preset.id} validate", preset.style.validate().isEmpty())
