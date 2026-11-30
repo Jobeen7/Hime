@@ -91,6 +91,7 @@ import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
 import com.jobeen.hime.skin.runtime.LayoutTypeRouting
 import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.rime.core.IRimeJob
@@ -1683,6 +1684,14 @@ class KeyboardWindowView(
         cachedBottomInset = 0
         lastOrientation = resources.configuration.orientation
         panel.view.setExpanded(false)
+        // 主题编辑器覆盖层：先保证当前主题快照已加载（有覆盖层
+        // 且 stamp 变化时重建；无变化时只做一次文件 stat），再解
+        // 配色——否则编辑器「应用」后本窗口仍用旧快照。
+        runCatching {
+            SkinSnapshotStore.ensureLoaded(
+                context, KeyboardColors.themeFor(context).id,
+            )
+        }
         cachedColors = KeyboardColors.resolve(context)
         applyWindowBackground()
         applyWindowCorners()
@@ -1880,6 +1889,13 @@ class KeyboardWindowView(
     // 可能各调一次：首调在 refreshColors() 内更新 lastOrientation，
     // 次调方向已一致、配色已一致，自然 no-op，不重复重建。
     fun refreshColorsIfChanged() {
+        // 同 refreshColors：先加载覆盖层快照，否则比较用的仍是旧
+        // 配色、应用后的变化会被误判为“无变化”而跳过刷新。
+        runCatching {
+            SkinSnapshotStore.ensureLoaded(
+                context, KeyboardColors.themeFor(context).id,
+            )
+        }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
         if (resolved != cachedColors || orientationChanged) {

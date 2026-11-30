@@ -45,6 +45,7 @@ class T18Keyboard(
     context,
     colors,
     layout,
+    NAME,
 ) {
 
     companion object {

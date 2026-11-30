@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,6 +82,7 @@ import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
 import com.jobeen.hime.skin.library.genericPreviewRows
 import com.jobeen.hime.skin.library.miniPreviewPalette
+import com.jobeen.hime.ui.ThemeEditorActivity
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -460,6 +462,20 @@ fun BuiltinThemeScreen(
                 },
                 modifier = Modifier.weight(1f),
             )
+        }
+        // 编辑入口（只新增入口，不改选择页结构与 ⋮ 菜单）：
+        // 点卡下方按钮进主题样式编辑页，编辑当前生效主题。
+        OutlinedButton(
+            onClick = {
+                context.startActivity(
+                    Intent(context, ThemeEditorActivity::class.java),
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+        ) {
+            Text(text = "编辑当前主题")
         }
     }
 

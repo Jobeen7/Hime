@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 14 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 15 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -23,7 +23,10 @@ package com.jobeen.hime.data.merge
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
+ * 提升为 READY。早期“53 项”口径已删，以本表 15 项为准。
+ * skin_theme_editor（E11 主题可视化编辑器）：PREVIEW——编辑页
+ * 真可用（改配色/单键 → 应用后真机键盘同步、补丁导出/导入），
+ * 但像素级比对测试未在真机跑过，待阶段 3 验收后视情况升 READY。
  */
 object FeatureRegistry {
 
@@ -47,7 +50,8 @@ object FeatureRegistry {
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
-        Entry("backup_unified", Category.BACKUP, Status.READY)
+        Entry("backup_unified", Category.BACKUP, Status.READY),
+        Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
