@@ -61,6 +61,8 @@ fun AppearanceScreen(
     launcherIcon: String,
     onLauncherIconChange: (String) -> Unit,
     onBack: () -> Unit,
+    /** C25：进图标主题编辑页；null = 不提供入口（旧调用方兼容）。 */
+    onIconThemeClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showModeDialog by remember { mutableStateOf(false) }
@@ -198,6 +200,13 @@ fun AppearanceScreen(
                             subtitle = LauncherIcon.displayName(context, launcherIcon),
                             onClick = { showIconDialog = true },
                         )
+                        // C25 图标主题编辑／二维码导入（桌面图标映射＋工具栏图标）。
+                        if (onIconThemeClick != null) {
+                            NavRow(
+                                title = stringResource(R.string.icon_theme_title),
+                                onClick = onIconThemeClick,
+                            )
+                        }
                     }
                     Text(
                         text = stringResource(R.string.app_appearance_monet_note),

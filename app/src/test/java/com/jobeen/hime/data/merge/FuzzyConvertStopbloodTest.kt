@@ -30,7 +30,7 @@ class FuzzyConvertStopbloodTest {
     }
 
     @Test fun featureCountsHonest() {
-        assertEquals(14, FeatureRegistry.entries.size)
+        assertEquals(15, FeatureRegistry.entries.size)
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.OFFLINE })
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.PREVIEW })
     }

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.skin.icon
+
+import android.content.Context
+import com.jobeen.hime.ui.theme.LauncherIcon
+
+/**
+ * 图标主题应用层（C25，B1.6）：内存缓存 + 应用入口。
+ *
+ * - 活动主题只在应用／加载时读一次盘，之后缓存在内存；
+ *   工具栏渲染每次新建渲染器时只读这份内存映射，不做文件 IO，
+ *   不碰热路径。
+ * - 应用 = 保存 + 记活动名 + 刷新缓存 +（主题带桌面 slug 时）
+ *   LauncherIcon.setSelected：只改 42 项 Alias 登记中的启用位，
+ *   不动 manifest 结构；桌面图标随之变化。
+ * - 桌面 slug 为空 = 不改当前桌面图标（主题只换工具栏图标时
+ *   不应把桌面图标打回默认）。
+ */
+object IconThemeManager {
+    @Volatile
+    private var cachedTheme: HimeIconTheme? = null
+
+    @Volatile
+    private var cachedName: String? = null
+
+    @Synchronized
+    fun activeTheme(context: Context): HimeIconTheme {
+        val name = IconThemeStore.getActiveName(context)
+        if (cachedTheme != null && cachedName == name) return cachedTheme!!
+        val theme = name?.let { runCatching { IconThemeStore.load(context, it) }.getOrNull() }
+            ?: HimeIconTheme.default()
+        cachedTheme = theme
+        cachedName = name
+        return theme
+    }
+
+    /** 应用主题：保存 → 记活动 → 刷新缓存 → 切桌面图标。 */
+    @Synchronized
+    fun applyTheme(context: Context, theme: HimeIconTheme) {
+        IconThemeStore.save(context, theme)
+        IconThemeStore.setActiveName(context, theme.name)
+        cachedTheme = theme.normalized()
+        cachedName = theme.name
+        val slug = theme.launcherIcon
+        if (slug.isNotEmpty()) LauncherIcon.setSelected(context, slug)
+    }
+
+    /** 恢复出厂：清活动名 + 缓存，桌面图标回到默认（风青）。 */
+    @Synchronized
+    fun clearActive(context: Context) {
+        IconThemeStore.setActiveName(context, null)
+        cachedTheme = HimeIconTheme.default()
+        cachedName = null
+        LauncherIcon.setSelected(context, LauncherIcon.DEFAULT_SLUG)
+    }
+
+    /**
+     * 工具栏覆盖映射（渲染器构造期调用）：只读内存缓存，
+     * 无 IO；键为池钮 id，值为替换图标名／资产 id。
+     */
+    fun toolbarOverrides(context: Context): Map<String, String> =
+        toolbarOverridesOf(activeTheme(context))
+
+    /** 测试／进程重建后用：丢弃缓存，下次读盘。 */
+    @Synchronized
+    fun invalidate() {
+        cachedTheme = null
+        cachedName = null
+    }
+}

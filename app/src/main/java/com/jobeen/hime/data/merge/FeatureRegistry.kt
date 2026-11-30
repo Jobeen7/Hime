@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 14 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 15 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -18,6 +18,10 @@ package com.jobeen.hime.data.merge
  * 设置页解析后应用到自定义布局存储再由键盘构建，模糊音经方案生效的
  * 补丁写入 <schema>.custom.yaml 并部署进引擎候选管线，均有生产调用；
  * 悬浮键盘为窗内浮动真形态（键盘卡 + 移动/缩放把手，开关真切换，比例存取）。
+ * C25 图标主题 READY：编辑页应用经 LauncherIcon.setSelected 切桌面
+ * 图标（42 项 Alias 登记只改启用位）、工具栏覆盖经
+ * buildToolbarRenderer 的 centerIconOverrides 接线、QR 导入经
+ * IconThemeQrImporter 解码校验后落盘，三者均有生产调用。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
@@ -47,7 +51,8 @@ object FeatureRegistry {
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
-        Entry("backup_unified", Category.BACKUP, Status.READY)
+        Entry("backup_unified", Category.BACKUP, Status.READY),
+        Entry("icon_theme", Category.INPUT_STYLE, Status.READY)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
