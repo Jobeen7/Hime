@@ -7,8 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 诚实接线锁：布局仅简版 YAML/INI 读取，无写回；复杂三仓格式与
- * BDS/主题完整格式未支持，登记表保持 OFFLINE。
+ * 诚实接线锁：布局简版 YAML/INI 解析后经 LayoutRows 装行落盘并由键盘构建，
+ * 登记表三项 READY；复杂三仓格式与 BDS/主题完整格式仍未支持，
+ * 存于 LayoutImportHonestTest 其余用例的解析+装行覆盖中。
  */
 class LayoutImportHonestTest {
 
@@ -65,12 +66,12 @@ class LayoutImportHonestTest {
     }
 
     @Test
-    fun registryLayoutEntries_stayOffline() {
+    fun registryLayoutEntries_ready() {
         val ids = listOf("layout_yaml_import", "layout_ini_import", "layout_converter")
         for (id in ids) {
             assertEquals(
                 id,
-                FeatureRegistry.Status.OFFLINE,
+                FeatureRegistry.Status.READY,
                 FeatureRegistry.entries.first { it.id == id }.status
             )
         }
