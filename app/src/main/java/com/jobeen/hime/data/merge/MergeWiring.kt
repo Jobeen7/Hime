@@ -455,6 +455,16 @@ object MergeWiring {
     ): InputPathRouter.RouteDecision =
         InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled)
 
+    /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
+    fun inputPathDecision(
+        text: String,
+        aiEnabled: Boolean,
+        externalEnabled: Boolean,
+        multilangEnabled: Boolean,
+        scriptEnabled: Boolean,
+    ): InputPathRouter.RouteDecision =
+        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, scriptEnabled)
+
     /** 输入路径路由：键序决策的 Android 侧薄封装。 */
     fun inputSequenceDecision(
         sequence: String,
@@ -488,7 +498,7 @@ object MergeWiring {
         ExternalEngine.decode(bytes)
     }
 
-    /** 脚本校验（OFFLINE，门控默认关）：仅清单校验；ScriptExecutor/Sandbox 无生产调用，不进输入路径。 */
+    /** 脚本校验（PREVIEW，门控默认关）：清单校验 + /script 窄拦截经 ScriptExecutor.runBuiltin 可达；完整 JS 引擎未接。 */
     fun scriptValidate(
         name: String, version: String, commands: List<ScriptExtension.Command>,
     ): String? = MergeFeatureGate.runIfEnabled(
