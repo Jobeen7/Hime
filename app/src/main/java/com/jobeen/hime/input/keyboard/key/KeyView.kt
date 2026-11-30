@@ -1419,7 +1419,7 @@ class TextKeyView(
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1541,7 +1541,7 @@ class AltTextKeyView(
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1934,6 +1934,10 @@ class ImageKeyView(
      */
     fun showTextLabel(text: String) {
         if (textLabel.text.toString() != text) textLabel.text = text
+        // F09b：组字标签同样走字体图标链（主键字体缺字时换图标字体）。
+        textLabel.typeface = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, Typeface.NORMAL, text, textLabel.typeface,
+        )
         val density = resources.displayMetrics.density
         if (density > 0f && width > 0) {
             val fitted = confirmLabelFitSize(width / density, labelRequestedSizeDp)
@@ -2022,7 +2026,7 @@ class ImageTextKeyView(
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText

@@ -3,11 +3,13 @@ package com.jobeen.hime.data.keyboard.theme
 import android.content.Context
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.parseSkinHexColor
+import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import kotlinx.serialization.Serializable
@@ -226,7 +228,21 @@ object KeyboardColors {
     }
 
     fun themeFor(context: Context): KeyboardTheme {
-        // 快照分支在 resolve() 中优先于本函数；无快照时走下方
+        // F09b 内置主题包分支（F10 快照分支的同款位置：有生效包时包优先）：
+        // 生效包家族按当前深浅取对应变体（单变体家族取唯一一侧）；
+        // 家族不可解析（包损坏/登记缺失）时记错并回落内置——包在选择时
+        // 已校验可解析，此分支正常不可达，回落只防资产损坏的极端情形。
+        val isDark = SkinColorMode.isDark(context)
+        val activeFamily = SkinLibraryPrefs.getActivePackFamily(context)
+        if (activeFamily != null) {
+            val packTheme = ThemePackStore.themeForFamily(context, activeFamily, isDark)
+            if (packTheme != null) return packTheme
+            DiagLog.e(
+                "theme-pack", "active_pack_unresolvable",
+                mapOf("familyId" to activeFamily),
+            )
+        }
+        // v3 快照分支在 resolve() 中优先于本函数；无快照时走下方
         // 颜色模式唯一决定逻辑（见 effectiveBuiltinThemeId）。
         //
         // 深浅判定与快照路径同一口径（2026-11-16 debug 问题 4）：
@@ -238,7 +254,6 @@ object KeyboardColors {
         // 所需完全一致），LIGHT/DARK 模式下该参数本就不用，不存在
         // 模式 double-apply。首帧即按同一决议取槽，快照到后刷新
         // （KeyboardWindowView.refreshColorsIfChanged）不再翻色。
-        val isDark = SkinColorMode.isDark(context)
         val themeId = effectiveBuiltinThemeId(
             SkinLibraryPrefs.getColorMode(context),
             KeyboardManager.Keyboard.getThemeId(context),

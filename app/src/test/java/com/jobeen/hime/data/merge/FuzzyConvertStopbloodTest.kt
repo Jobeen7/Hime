@@ -31,7 +31,7 @@ class FuzzyConvertStopbloodTest {
 
     @Test fun featureCountsHonest() {
         // F10 加皮肤直读三项（skin_bds_direct / skin_yaml_direct / skin_json_direct）后为 17。
-        assertEquals(17, FeatureRegistry.entries.size)
+        assertEquals(18, FeatureRegistry.entries.size)
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.OFFLINE })
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.PREVIEW })
     }

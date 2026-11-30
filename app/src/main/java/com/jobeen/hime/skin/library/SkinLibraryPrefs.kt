@@ -50,6 +50,10 @@ enum class SkinColorMode(val stored: String) {
 object SkinLibraryPrefs {
     private const val PREFS_NAME = "skin_library"
     private const val KEY_COLOR_MODE = "color_mode"
+    /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。 */
+    private const val KEY_ACTIVE_PACK_FAMILY = "active_pack_family"
+    /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。 */
+    private const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
 
     fun getColorMode(context: Context): SkinColorMode {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -60,6 +64,30 @@ object SkinLibraryPrefs {
     fun setColorMode(context: Context, mode: SkinColorMode) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_COLOR_MODE, mode.stored)
+        }
+    }
+
+    /** 生效的内置主题包家族（null = 未选包）。 */
+    fun getActivePackFamily(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_PACK_FAMILY, null)?.takeIf { it.isNotBlank() }
+
+    fun setActivePackFamily(context: Context, familyId: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            if (familyId.isNullOrBlank()) remove(KEY_ACTIVE_PACK_FAMILY)
+            else putString(KEY_ACTIVE_PACK_FAMILY, familyId)
+        }
+    }
+
+    /** 生效的图标主题（null = 未选）。 */
+    fun getActiveIconTheme(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACTIVE_ICON_THEME, null)?.takeIf { it.isNotBlank() }
+
+    fun setActiveIconTheme(context: Context, iconThemeId: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            if (iconThemeId.isNullOrBlank()) remove(KEY_ACTIVE_ICON_THEME)
+            else putString(KEY_ACTIVE_ICON_THEME, iconThemeId)
         }
     }
 }
