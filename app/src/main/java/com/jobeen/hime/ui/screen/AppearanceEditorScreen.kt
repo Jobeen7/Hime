@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jobeen.hime.R
+import com.jobeen.hime.data.App
+import com.jobeen.hime.skin.appearance.AppearancePresets
+import com.jobeen.hime.skin.appearance.AppearanceStore
+import com.jobeen.hime.skin.appearance.SkinOverlayStore
+import com.jobeen.hime.skin.appearance.WallpaperPalette
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 外观编辑页（C26）：外观预设 + 壁纸取色。
+ *
+ * 导航：首页 -> 外观组页 -> 本页（≤3 层）。只用统一方案清单里的组件
+ * （SettingsGroup / NavRow / ActionRow / WarningCard）；预览与预设色板
+ * 是内容区自绘的色块，不是新行样式。
+ *
+ * 行为口径：
+ * - 预设点按即时生效：写激活 id，输入法服务监听到偏好变化即刷新键盘配色。
+ * - 壁纸取色分两步：取色 -> 草稿（只改预览，不动键盘）-> 应用（草稿经
+ *   覆盖层落盘 + 写激活 id，键盘同步）。取色失败诚实提示，不静默回落。
+ * - 恢复默认：清激活 id，回到内置主题；壁纸覆盖层文件保留，再取色时覆盖。
+ *
+ * 本页是外观组页的子页（与字体 / 应用外观子页同构）：共用外层 Scaffold，
+ * 不自带顶栏；返回由外层 BackHandler / 顶栏返回键回到分类列表。
+ */
+@Composable
+fun AppearanceEditorScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var activeId by remember { mutableStateOf(AppearanceStore.getActiveId(context)) }
+    var activeStyle by remember { mutableStateOf<SkinStyle?>(null) }
+    var draft by remember { mutableStateOf<SkinStyle?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用此 val）。
+    val msgWallpaperSaveFailed = stringResource(R.string.appearance_wallpaper_save_failed)
+
+    // 激活样式在 IO 线程读（覆盖层文件约 1KB，只在激活变化时读一次）。
+    LaunchedEffect(activeId) {
+        activeStyle = withContext(Dispatchers.IO) {
+            runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
+        }
+    }
+
+    val previewStyle = draft ?: activeStyle
+
+    fun applyPreset(id: String) {
+        error = null
+        draft = null
+        AppearanceStore.setActiveId(context, id)
+        activeId = id
+    }
+
+    fun pickWallpaper() {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { WallpaperPalette.extract(context) }
+            busy = false
+            when (result) {
+                is WallpaperPalette.WallpaperResult.Ok -> {
+                    draft = result.style
+                }
+                is WallpaperPalette.WallpaperResult.Failed -> {
+                    error = result.detail.ifEmpty {
+                        when (result.reason) {
+                            WallpaperPalette.Failure.UNSUPPORTED_SDK -> "壁纸取色需要 Android 12 及以上"
+                            WallpaperPalette.Failure.NO_WALLPAPER_COLORS -> "系统未返回壁纸颜色"
+                            WallpaperPalette.Failure.TONE_READ_FAILED -> "系统壁纸色调读不到"
+                            WallpaperPalette.Failure.LOW_CONTRAST -> "壁纸配色对比度不足"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun applyWallpaperDraft() {
+        val style = draft ?: return
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val libraryDir = App.skinLibraryDir
+                    SkinOverlayStore.writeOverlay(
+                        libraryDir,
+                        AppearancePresets.WALLPAPER_ID,
+                        AppearancePresets.WALLPAPER_ID,
+                        style,
+                    ).isSuccess
+                }.getOrDefault(false)
+            }
+            if (saved) {
+                AppearanceStore.setActiveId(context, AppearancePresets.WALLPAPER_ID)
+                activeId = AppearancePresets.WALLPAPER_ID
+                draft = null
+                error = null
+            } else {
+                error = msgWallpaperSaveFailed
+            }
+        }
+    }
+
+    fun resetDefault() {
+        AppearanceStore.setActiveId(context, null)
+        activeId = null
+        draft = null
+        error = null
+    }
+
+    SettingsGroup(title = stringResource(R.string.appearance_preview_group)) {
+        val style = previewStyle
+        if (style == null) {
+            Text(
+                text = stringResource(R.string.appearance_preview_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            AppearancePreview(style = style)
+        }
+    }
+
+        SettingsGroup(title = stringResource(R.string.appearance_preset_group)) {
+            for (preset in AppearancePresets.ALL) {
+                NavRow(
+                    title = presetDisplayName(preset.id),
+                    subtitle = if (activeId == preset.id) {
+                        stringResource(R.string.appearance_preset_applied)
+                    } else {
+                        null
+                    },
+                    onClick = { applyPreset(preset.id) },
+                )
+                PresetSwatch(style = preset.style)
+                Spacer(Modifier.height(8.dp))
+            }
+            NavRow(
+                title = stringResource(R.string.appearance_reset_default),
+                subtitle = stringResource(R.string.appearance_reset_default_sub),
+                onClick = { resetDefault() },
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.appearance_wallpaper_group)) {
+            val wallpaperActive = activeId == AppearancePresets.WALLPAPER_ID
+            ActionRow(
+                title = stringResource(R.string.appearance_wallpaper_title),
+                subtitle = when {
+                    busy -> stringResource(R.string.appearance_wallpaper_picking)
+                    wallpaperActive -> stringResource(R.string.appearance_wallpaper_applied)
+                    else -> stringResource(R.string.appearance_wallpaper_desc)
+                },
+                trailing = {
+                    Button(
+                        onClick = { pickWallpaper() },
+                        enabled = !busy,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (wallpaperActive) {
+                                    R.string.appearance_wallpaper_retake
+                                } else {
+                                    R.string.appearance_wallpaper_pick
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
+            if (draft != null) {
+                ActionRow(
+                    title = stringResource(R.string.appearance_wallpaper_apply_title),
+                    subtitle = stringResource(R.string.appearance_wallpaper_draft),
+                    trailing = {
+                        Button(onClick = { applyWallpaperDraft() }) {
+                            Text(text = stringResource(R.string.appearance_wallpaper_apply))
+                        }
+                    },
+                )
+            }
+        }
+
+        val failure = error
+        if (failure != null) {
+            WarningCard {
+                Text(
+                    text = failure,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+}
+
+/** 预设显示名（id -> 字符串资源；列表固定，未知 id 不会走到 else）。 */
+@Composable
+private fun presetDisplayName(id: String): String = stringResource(
+    when (id) {
+        "preset-moyun" -> R.string.appearance_preset_moyun
+        "preset-sumo" -> R.string.appearance_preset_sumo
+        "preset-zhuqing" -> R.string.appearance_preset_zhuqing
+        "preset-nuanzhi" -> R.string.appearance_preset_nuanzhi
+        "preset-xingkong" -> R.string.appearance_preset_xingkong
+        "preset-muzi" -> R.string.appearance_preset_muzi
+        else -> R.string.appearance_preset_moyun
+    },
+)
+
+/** 预设色板：底板底色上的键 / 功能键 / 强调键三段色条（浅色变体）。 */
+@Composable
+private fun PresetSwatch(style: SkinStyle) {
+    val colors = style.colorsFor(dark = false)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(20.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(roleColor(colors, "panel")),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(3f)
+                .height(20.dp)
+                .background(roleColor(colors, "key")),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(20.dp)
+                .background(roleColor(colors, "control")),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(20.dp)
+                .background(roleColor(colors, "accent")),
+        )
+    }
+}
+
+/** 深浅双列迷你键盘预览：候选条 + 两排键帽（键 / 功能键 / 强调键）。 */
+@Composable
+private fun AppearancePreview(style: SkinStyle) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.appearance_preview_light),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            MiniKeyboard(style = style, dark = false)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.appearance_preview_dark),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            MiniKeyboard(style = style, dark = true)
+        }
+    }
+}
+
+@Composable
+private fun MiniKeyboard(style: SkinStyle, dark: Boolean) {
+    val colors = style.colorsFor(dark)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(roleColor(colors, "panel"))
+            .padding(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(roleColor(colors, "selected")),
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "key"),
+                label = "A",
+                labelColor = roleColor(colors, "text"),
+            )
+            Spacer(Modifier.width(3.dp))
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "key"),
+                label = null,
+                labelColor = roleColor(colors, "text"),
+            )
+            Spacer(Modifier.width(3.dp))
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "control"),
+                label = null,
+                labelColor = roleColor(colors, "text"),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "key"),
+                label = null,
+                labelColor = roleColor(colors, "text"),
+            )
+            Spacer(Modifier.width(3.dp))
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "accent"),
+                label = null,
+                labelColor = roleColor(colors, "accentText"),
+            )
+            Spacer(Modifier.width(3.dp))
+            KeyCap(
+                modifier = Modifier.weight(1f),
+                fill = roleColor(colors, "key"),
+                label = null,
+                labelColor = roleColor(colors, "text"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeyCap(
+    modifier: Modifier,
+    fill: Color,
+    label: String?,
+    labelColor: Color,
+) {
+    Box(
+        modifier = modifier
+            .height(18.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (label != null) {
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                color = labelColor,
+            )
+        }
+    }
+}
+
+private fun roleColor(colors: Map<String, String>, role: String): Color {
+    val argb = colors[role]?.let { SkinStyle.parseHex(it) } ?: return Color.Transparent
+    return Color(argb)
+}

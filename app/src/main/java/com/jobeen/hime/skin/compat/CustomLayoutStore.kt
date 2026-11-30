@@ -5,8 +5,10 @@ import android.content.Context
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.alphabetKey
 import com.jobeen.hime.input.keyboard.key.commitKey
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 自定义布局存储：布局 JSON 落盘 `filesDir/hime-layouts/<id>.json`
@@ -44,6 +46,28 @@ object CustomLayoutStore {
         return runCatching {
             if (!file.isFile || file.length() > MAX_FILE_BYTES) return null
             CustomLayoutJson.fromJson(file.readText(Charsets.UTF_8), id)
+        }.getOrNull()
+    }
+
+    /**
+     * F06 可视化布局编辑器的存取：[LayoutModel] 经 [LayoutModelJson]
+     * 落盘（同一目录、同一 1MB 上限、同一原子写）。旧文件（只有
+     * label/text/width）同样可读（读入时归一宽度、tap 回落为输入
+     * 标签文字，问题记在返回的 issues 里）；保存一律写新形状。
+     */
+    fun saveModel(context: Context, model: LayoutModel, baseTree: JsonObject? = null): Boolean {
+        val file = fileFor(context, model.layoutId) ?: return false
+        return runCatching {
+            AtomicFiles.write(file, LayoutModelJson.encode(model, baseTree))
+            true
+        }.getOrDefault(false)
+    }
+
+    fun loadModel(context: Context, id: String): LayoutModelJson.DecodedLayout? {
+        val file = fileFor(context, id) ?: return null
+        return runCatching {
+            if (!file.isFile || file.length() > MAX_FILE_BYTES) return null
+            LayoutModelJson.decode(file.readText(Charsets.UTF_8), id)
         }.getOrNull()
     }
 

@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,12 +80,19 @@ import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
+import com.jobeen.hime.skin.pack.IconThemePack
+import com.jobeen.hime.skin.pack.ThemePackFamily
+import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.skin.library.genericPreviewRows
 import com.jobeen.hime.skin.library.miniPreviewPalette
+import com.jobeen.hime.ui.ThemeEditorActivity
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * 内置皮肤选择页——取回原代码（正式版 v1.1.20 皮肤库页 `SkinLibraryScreen`
@@ -136,6 +144,22 @@ fun BuiltinThemeScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     // 切换成功绿勾（2026-11-02 用户定：切换文案改为绿勾图；非空 = 正显示的皮肤名，仅作无障碍描述）。
     var switchCheck by remember { mutableStateOf<String?>(null) }
+    // F09b 内置主题包：启动步已加载一次；本页再确认一次（进程内缓存，
+    // 重复调用不重复解析），失败套数如实展示，不静默跳过。
+    var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
+    var packFailures by remember { mutableStateOf(ThemePackStore.failures()) }
+    var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
+    var iconThemes by remember { mutableStateOf<List<IconThemePack>>(emptyList()) }
+    var iconFailures by remember { mutableStateOf(ThemePackStore.iconFailures()) }
+    var activeIconTheme by remember { mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context)) }
+    LaunchedEffect(Unit) {
+        val report = withContext(Dispatchers.IO) { ThemePackStore.load(context) }
+        packFamilies = report.families
+        packFailures = report.failures
+        val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
+        iconThemes = icons.iconThemes
+        iconFailures = icons.failures
+    }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -166,12 +190,36 @@ fun BuiltinThemeScreen(
     // 内置主题卡选中态派生（原库页 615-622）：生效主题 id 与键盘侧
     // KeyboardColors.themeFor 同口径（颜色模式唯一决定深浅）。
     val systemDark = isSystemInDarkTheme()
+    // 当前颜色模式下的实际深浅（与 effectiveBuiltinThemeId 同口径）：
+    // 包家族取变体与分享／导出取当前主题共用。
+    val effectiveDark = when (colorMode) {
+        SkinColorMode.DARK -> true
+        SkinColorMode.LIGHT -> false
+        SkinColorMode.SYSTEM -> systemDark
+    }
     val effectiveThemeId = KeyboardColors.effectiveBuiltinThemeId(
         colorMode, themeId, themeLightId, themeDarkId, systemDark,
     )
     // 当前生效主题（分享／导出对象，与卡片选中态同一口径；byId 有
     // DEFAULT 兜底，恒非空——原库页“无生效皮肤”分支在此页无触发条件）。
-    fun currentTheme(): KeyboardTheme = KeyboardTheme.byId(effectiveThemeId)
+    // F09b：生效包家族时取包主题（按深浅取家族内对应变体）。
+    fun currentTheme(): KeyboardTheme {
+        val family = activePackFamily
+        if (family != null) {
+            ThemePackStore.themeForFamily(context, family, effectiveDark)?.let { return it }
+        }
+        return KeyboardTheme.byId(effectiveThemeId)
+    }
+    // F09b：包家族切换与清除（切内置卡／重置时清包，不留双生效）。
+    fun activatePackFamily(family: ThemePackFamily) {
+        SkinLibraryPrefs.setActivePackFamily(context, family.familyId)
+        activePackFamily = family.familyId
+        switchCheck = family.displayName
+    }
+    fun clearPackFamily() {
+        SkinLibraryPrefs.setActivePackFamily(context, null)
+        activePackFamily = null
+    }
     // 主题码二维码位图（简意 :~285 的派生逻辑；remember 无条件调用、
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
     // takeIf?.let 里，条件变化会动 slot 表，改成键控写法）。
@@ -422,14 +470,14 @@ fun BuiltinThemeScreen(
             BuiltinThemeCard(
                 theme = defaultTheme,
                 label = stringResource(R.string.builtin_theme_default),
-                isActive = effectiveThemeId in setOf(
+                isActive = activePackFamily == null && effectiveThemeId in setOf(
                     KeyboardTheme.DARK_DEFAULT_ID,
                     KeyboardTheme.LIGHT_DEFAULT_ID,
                 ),
                 enabled = true,
                 onClick = {
-                    // 切默认双槽：主题 id 置入槽位对内，跟随系统下
-                    // effectiveBuiltinThemeId 即按系统取槽位。
+                    // 切默认双槽：清生效包家族（不留双生效），再按原口径置槽位。
+                    clearPackFamily()
                     KeyboardManager.Keyboard.setThemeId(
                         context, KeyboardTheme.DARK_DEFAULT_ID,
                     )
@@ -449,10 +497,12 @@ fun BuiltinThemeScreen(
             val monetTheme = KeyboardTheme.byId(MonetPalette.ID)
             BuiltinThemeCard(
                 theme = monetTheme,
-                isActive = effectiveThemeId == MonetPalette.ID,
+                isActive = activePackFamily == null && effectiveThemeId == MonetPalette.ID,
                 enabled = true,
                 onClick = {
-                    // 切莫奈主题：只置主题 id，深浅由颜色模式三项决定；
+                    // 切莫奈主题：清生效包家族（不留双生效）。
+                    clearPackFamily()
+                    // 只置主题 id，深浅由颜色模式三项决定；
                     // 跟随系统下莫奈调色板自身按系统深浅分支。
                     KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
                     themeId = monetTheme.id
@@ -460,6 +510,132 @@ fun BuiltinThemeScreen(
                 },
                 modifier = Modifier.weight(1f),
             )
+        }
+        // 编辑入口（只新增入口，不改选择页结构与 ⋮ 菜单）：
+        // 点卡下方按钮进主题样式编辑页，编辑当前生效主题。
+        OutlinedButton(
+            onClick = {
+                context.startActivity(
+                    Intent(context, ThemeEditorActivity::class.java),
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+        ) {
+            Text(text = "编辑当前主题")
+        }
+        // F09b 内置主题包（11 个家族，14 套）：与内置卡同形（迷你预览＋
+        // 名称，选中态绿框＋对勾）；点卡即切该家族，深浅由颜色模式决定
+        // （双变体家族跟随切换，单变体家族保持原样，不伪造变体）。
+        // 损坏的包不进列表，失败数如实展示（见诊断日志），不静默跳过。
+        if (packFamilies.isNotEmpty() || packFailures.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.theme_pack_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(
+                text = stringResource(R.string.theme_pack_section_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (packFailures.isNotEmpty()) {
+                Text(
+                    text = String.format(
+                        stringResource(R.string.theme_pack_failed),
+                        packFailures.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            for (row in packFamilies.chunked(2)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for (family in row) {
+                        BuiltinThemeCard(
+                            theme = family.packFor(effectiveDark).toKeyboardTheme(),
+                            label = family.displayName,
+                            isActive = activePackFamily == family.familyId,
+                            enabled = true,
+                            onClick = { activatePackFamily(family) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) {
+                        Box(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        // F09b 图标主题（5 套登记）：只做登记与选择（渲染消费是 C25）；
+        // 点行即选，选中态打勾；损坏的套数如实展示。
+        if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.icon_theme_section),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            if (iconFailures.isNotEmpty()) {
+                Text(
+                    text = String.format(
+                        stringResource(R.string.icon_theme_failed),
+                        iconFailures.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (iconTheme in iconThemes) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                SkinLibraryPrefs.setActiveIconTheme(
+                                    context, iconTheme.iconThemeId,
+                                )
+                                activeIconTheme = iconTheme.iconThemeId
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = iconTheme.name,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = String.format(
+                                    stringResource(R.string.icon_theme_count),
+                                    iconTheme.iconCount,
+                                ),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (activeIconTheme == iconTheme.iconThemeId) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = stringResource(R.string.skin_lib_active),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -589,6 +765,8 @@ fun BuiltinThemeScreen(
             confirmText = stringResource(R.string.skin_lib_reset_confirm),
             onConfirm = {
                 showResetConfirm = false
+                // 重置内置：清生效包家族（与切默认双槽同口径）。
+                clearPackFamily()
                 val previousThemeId = effectiveThemeId
                 KeyboardManager.Keyboard.setThemeId(
                     context, KeyboardTheme.DARK_DEFAULT_ID,

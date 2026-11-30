@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.skin.compat
+
+import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.layout.LayoutEditorValidator
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.SkinAction
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Hime 自有布局 JSON ↔ [LayoutModel]（纯函数，JVM 可单测）。
+ *
+ * 文件形状（与 [CustomLayoutReader] 的 `rows[].keys[]` 同构，向后兼容）：
+ * ```json
+ * {"name":"26 键","heightPercent":100,"rows":[
+ *   {"keys":[
+ *     {"stableId":"a1b2c3d4","label":"q","width":0.1,
+ *      "tap":{"kind":"text","value":"q"},
+ *      "swipeUp":{"kind":"command","action":"delete"},
+ *      "longPress":[{"kind":"text","value":"1"}]}
+ *   ]}
+ * ]}
+ * ```
+ * 动作节点形状见 [LayoutActionJson]；`tap`／`swipeUp`／`swipeDown`／
+ * `swipeLeft`／`swipeRight`／`preeditTap`／`preeditSwipeUp`／
+ * `preeditSwipeDown`／`preeditSwipeLeft`／`preeditSwipeRight`／
+ * `uppercasedTap` 为单个动作，`longPress` 为动作数组，`repeat`
+ * 为单个动作；`styleRef` 为样式名，`styleOverrides` 为角色名→颜色值。
+ *
+ * 读入口径（旧文件兼容）：
+ * - 旧文件（只有 `label`／`text`／`width`，无 `stableId`／动作）：
+ *   stableId 现场生成，tap 回落为 `Text(label)`——与既有
+ *   [CustomLayoutStore.keyDefs] 的旧口径一致。
+ * - 旧文件的任意权重只在行和 > 1.0 时按行归一成占比（行和为 1.0）；
+ *   行和 ≤ 1.0 的占比原样保留：编辑器自有文件行和本就 ≤ 1.0，
+ *   读入再归一会静默改宽、破坏往返。非法宽度（≤0／非数字）
+ *   记 issue 后按行内均分。
+ * - 显式写了却解不出的动作记 issue 后回落为 `Text(label)`；
+ *   文件本身在保存前不被改写，issue 由编辑器展示给用户。
+ * - 解码失败的字段一律记入 [DecodedLayout.issues]，不抛异常。
+ *
+ * 写出口径：从 [DecodedLayout.sourceTree] 出发覆写已知字段，
+ * 模型未覆盖的未知节点（顶层与单键级）原样带回文件，不剥除。
+ */
+object LayoutModelJson {
+
+    /** 单文件上限，与 [CustomLayoutStore] 同口径（1MB）。 */
+    const val MAX_FILE_BYTES = 1024L * 1024L
+
+    data class DecodedLayout(
+        val model: LayoutModel,
+        val sourceTree: JsonObject,
+        val issues: List<String>,
+    )
+
+    fun decode(text: String, layoutId: String): DecodedLayout? {
+        if (text.isBlank() || text.toByteArray(Charsets.UTF_8).size > MAX_FILE_BYTES) return null
+        val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        return decodeTree(tree, layoutId)
+    }
+
+    fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
+        val issues = mutableListOf<String>()
+        val name = tree["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
+        val heightPercent = tree["heightPercent"]?.jsonPrimitive?.doubleOrNull?.let { h ->
+            if (h in 50.0..200.0) h else {
+                issues += "heightPercent $h 超出 50–200，已忽略"
+                null
+            }
+        }
+        val patchOf = tree["patchOf"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val rowsNode = tree["rows"]?.jsonArray ?: return null
+        val rawRows = mutableListOf<List<RawKey>>()
+        for ((rowIdx, rowNode) in rowsNode.withIndex()) {
+            val rowObj = rowNode as? JsonObject ?: continue
+            val keysNode = rowObj["keys"]?.jsonArray ?: continue
+            val rawKeys = mutableListOf<RawKey>()
+            for (keyNode in keysNode) {
+                val keyObj = keyNode as? JsonObject ?: continue
+                rawKeys += decodeKey(keyObj, issues, rowIdx)
+            }
+            if (rawKeys.isNotEmpty()) rawRows += rawKeys
+        }
+        if (rawRows.isEmpty()) return null
+        // 宽度口径：行和 > 1.0 说明是旧文件的任意权重，按行归一成占比；
+        // 行和 ≤ 1.0 已是占比，原样保留——编辑器自有文件往返不改宽。
+        // 非法宽度在 decodeKey 里记 issue 并置哨兵 -1.0，此处先按
+        // 1 份计（行内均分），再按同一规则处理。
+        val rows = rawRows.map { rawRow ->
+            val units = rawRow.map { raw -> if (raw.widthWeight < 0) 1.0 else raw.widthWeight }
+            val sum = units.sum()
+            if (sum > LayoutEditorValidator.MAX_ROW_SUM + LayoutEditorValidator.EPSILON) {
+                val total = sum.takeIf { it > 0 } ?: rawRow.size.toDouble()
+                rawRow.mapIndexed { idx, raw ->
+                    raw.model.copy(widthWeight = (units[idx] / total).coerceIn(0.01, 1.0))
+                }
+            } else {
+                rawRow.mapIndexed { idx, raw -> raw.model.copy(widthWeight = units[idx]) }
+            }
+        }
+        return DecodedLayout(
+            model = LayoutModel(
+                layoutId = layoutId,
+                name = name,
+                rows = rows,
+                heightPercent = heightPercent,
+                patchOf = patchOf,
+            ),
+            sourceTree = tree,
+            issues = issues,
+        )
+    }
+
+    private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
+
+    private fun decodeKey(keyObj: JsonObject, issues: MutableList<String>, rowIdx: Int): RawKey {
+        val label = keyObj["label"]?.jsonPrimitive?.contentOrNull
+            ?: keyObj["text"]?.jsonPrimitive?.contentOrNull
+            ?: ""
+        val text = keyObj["text"]?.jsonPrimitive?.contentOrNull ?: label
+        val stableId = keyObj["stableId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: LayoutEditorDraft.newStableId().also { issues += "第 ${rowIdx + 1} 行有键缺 stableId，已现场生成" }
+        val widthRaw = keyObj["width"]?.jsonPrimitive?.doubleOrNull
+        val width = if (widthRaw == null || widthRaw <= 0.0) {
+            issues += "第 ${rowIdx + 1} 行键“$label”宽度非法，已按行内均分处理"
+            -1.0 // 哨兵：归一前由调用方按行均分
+        } else {
+            widthRaw
+        }
+        fun action(field: String): SkinAction? {
+            val node = keyObj[field] ?: return null
+            return LayoutActionJson.decode(node) ?: run {
+                issues += "第 ${rowIdx + 1} 行键“$label”的 $field 无法解析，已回落为输入标签文字"
+                null
+            }
+        }
+        fun actionList(field: String): List<SkinAction>? {
+            val node = keyObj[field] ?: return null
+            val arr = node as? JsonArray ?: run {
+                issues += "第 ${rowIdx + 1} 行键“$label”的 $field 不是数组，已忽略"
+                return null
+            }
+            val out = mutableListOf<SkinAction>()
+            for (item in arr) {
+                val decoded = LayoutActionJson.decode(item)
+                if (decoded == null) issues += "第 ${rowIdx + 1} 行键“$label”的 $field 有一项无法解析，已跳过该项"
+                else out += decoded
+            }
+            return out.ifEmpty { null }
+        }
+        val tap = action("tap") ?: SkinAction.Text(text)
+        val styleOverrides = (keyObj["styleOverrides"] as? JsonObject)?.entries?.mapNotNull { (roleName, value) ->
+            val role = runCatching { KeyStyleRole.valueOf(roleName) }.getOrNull()
+            if (role == null) {
+                issues += "第 ${rowIdx + 1} 行键“$label”的样式角色 $roleName 未知，已忽略"
+                null
+            } else {
+                role to (value.jsonPrimitive.contentOrNull ?: return@mapNotNull null)
+            }
+        }?.toMap()?.ifEmpty { null }
+        val model = LayoutKeyModel(
+            stableId = stableId,
+            label = label,
+            widthWeight = 0.0, // 占位：归一后由调用方填回
+            rowSpan = keyObj["rowSpan"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 1 } ?: 1,
+            alignSpanEnd = keyObj["alignSpanEnd"]?.jsonPrimitive?.booleanOrNull ?: false,
+            spanCol = keyObj["spanCol"]?.jsonPrimitive?.intOrNull,
+            spanColEnd = keyObj["spanColEnd"]?.jsonPrimitive?.intOrNull,
+            tap = tap,
+            swipeUp = action("swipeUp"),
+            swipeDown = action("swipeDown"),
+            longPress = actionList("longPress"),
+            swipeLeft = action("swipeLeft"),
+            swipeRight = action("swipeRight"),
+            preeditTap = action("preeditTap"),
+            preeditSwipeUp = action("preeditSwipeUp"),
+            preeditSwipeDown = action("preeditSwipeDown"),
+            preeditSwipeLeft = action("preeditSwipeLeft"),
+            preeditSwipeRight = action("preeditSwipeRight"),
+            uppercasedTap = action("uppercasedTap"),
+            repeat = action("repeat"),
+            landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.jsonPrimitive?.doubleOrNull,
+            styleRef = keyObj["styleRef"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            styleOverrides = styleOverrides,
+        )
+        return RawKey(model, width)
+    }
+
+    fun encode(model: LayoutModel, baseTree: JsonObject? = null): String {
+        val root = (baseTree?.toMutableMap() ?: mutableMapOf()).toMutableMap()
+        root["name"] = JsonPrimitive(model.name)
+        if (model.heightPercent != null) root["heightPercent"] = JsonPrimitive(model.heightPercent)
+        else root.remove("heightPercent")
+        if (model.patchOf != null) root["patchOf"] = JsonPrimitive(model.patchOf)
+        else root.remove("patchOf")
+        // 单键级未知节点：按 stableId 从原树找回，原样带回。
+        val baseKeys = mutableMapOf<String, JsonObject>()
+        baseTree?.get("rows")?.jsonArray?.forEach { rowNode ->
+            (rowNode as? JsonObject)?.get("keys")?.jsonArray?.forEach { keyNode ->
+                val keyObj = keyNode as? JsonObject ?: return@forEach
+                keyObj["stableId"]?.jsonPrimitive?.contentOrNull?.let { baseKeys[it] = keyObj }
+            }
+        }
+        root["rows"] = JsonArray(
+            model.rows.map { row ->
+                JsonObject(
+                    mapOf(
+                        "keys" to JsonArray(row.map { key -> encodeKey(key, baseKeys[key.stableId]) }),
+                    ),
+                )
+            },
+        )
+        return Json.encodeToString(JsonElement.serializer(), JsonObject(root))
+    }
+
+    private fun encodeKey(key: LayoutKeyModel, base: JsonObject?): JsonObject {
+        val known = setOf(
+            "stableId", "label", "text", "width", "tap", "swipeUp", "swipeDown",
+            "swipeLeft", "swipeRight", "longPress", "preeditTap", "preeditSwipeUp",
+            "preeditSwipeDown", "preeditSwipeLeft", "preeditSwipeRight",
+            "uppercasedTap", "repeat", "rowSpan", "alignSpanEnd", "spanCol",
+            "spanColEnd", "landscapeWidthWeight", "styleRef", "styleOverrides",
+        )
+        val out = (base?.filterKeys { it !in known } ?: emptyMap()).toMutableMap()
+        out["stableId"] = JsonPrimitive(key.stableId)
+        out["label"] = JsonPrimitive(key.label)
+        val tapText = (key.tap as? SkinAction.Text)?.value ?: key.label
+        out["text"] = JsonPrimitive(tapText)
+        out["width"] = JsonPrimitive(key.widthWeight)
+        fun putAction(field: String, action: SkinAction?) {
+            val encoded = action?.let { LayoutActionJson.encode(it) }
+            if (encoded != null) out[field] = encoded else out.remove(field)
+        }
+        putAction("tap", key.tap)
+        putAction("swipeUp", key.swipeUp)
+        putAction("swipeDown", key.swipeDown)
+        putAction("swipeLeft", key.swipeLeft)
+        putAction("swipeRight", key.swipeRight)
+        putAction("preeditTap", key.preeditTap)
+        putAction("preeditSwipeUp", key.preeditSwipeUp)
+        putAction("preeditSwipeDown", key.preeditSwipeDown)
+        putAction("preeditSwipeLeft", key.preeditSwipeLeft)
+        putAction("preeditSwipeRight", key.preeditSwipeRight)
+        putAction("uppercasedTap", key.uppercasedTap)
+        putAction("repeat", key.repeat)
+        if (key.longPress != null) {
+            val items = key.longPress.mapNotNull { LayoutActionJson.encode(it) }
+            if (items.isNotEmpty()) out["longPress"] = JsonArray(items) else out.remove("longPress")
+        } else {
+            out.remove("longPress")
+        }
+        out["rowSpan"] = JsonPrimitive(key.rowSpan)
+        out["alignSpanEnd"] = JsonPrimitive(key.alignSpanEnd)
+        key.spanCol?.let { out["spanCol"] = JsonPrimitive(it) } ?: out.remove("spanCol")
+        key.spanColEnd?.let { out["spanColEnd"] = JsonPrimitive(it) } ?: out.remove("spanColEnd")
+        key.landscapeWidthWeight?.let { out["landscapeWidthWeight"] = JsonPrimitive(it) }
+            ?: out.remove("landscapeWidthWeight")
+        key.styleRef?.let { out["styleRef"] = JsonPrimitive(it) } ?: out.remove("styleRef")
+        if (key.styleOverrides != null) {
+            out["styleOverrides"] = JsonObject(
+                key.styleOverrides.entries.associate { (role, value) -> role.name to JsonPrimitive(value) },
+            )
+        } else {
+            out.remove("styleOverrides")
+        }
+        return JsonObject(out)
+    }
+}

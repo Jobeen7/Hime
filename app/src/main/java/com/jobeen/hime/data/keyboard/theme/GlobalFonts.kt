@@ -373,6 +373,25 @@ object GlobalFonts {
         }
     }
 
+    /**
+     * 带文本的字形回落（F09b）：主键字体（角色选择）先定，再按文本走
+     * 内置字体图标链——文本含图标字体覆盖的码位、且主键字体缺字时，
+     * 换图标字体；其余一律回主键字体（绝不空白）。default 为调用方
+     * 的保底字体（角色未选时用它，不用系统默认以外的猜测）。
+     */
+    @Synchronized
+    fun typefaceForLabel(
+        context: Context,
+        role: FontRole,
+        style: Int,
+        text: String,
+        default: Typeface,
+    ): Typeface {
+        val base = typefaceFor(context, role, style) ?: default
+        if (text.isEmpty()) return base
+        return com.jobeen.hime.skin.font.BundledIconFont.resolveForLabel(context, base, text)
+    }
+
     sealed class EffectiveSource {
         data class Skin(val family: String) : EffectiveSource()
         /** 皮肤内逐角色（2026-10-29 item-1）：高于皮肤单值 fontFamily。 */

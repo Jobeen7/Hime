@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.compat
+
+import com.jobeen.hime.data.merge.LayoutImport
+import com.jobeen.hime.data.merge.LayoutImport.ListNode
+import com.jobeen.hime.data.merge.LayoutImport.MapNode
+import com.jobeen.hime.data.merge.LayoutImport.Scalar
+import com.jobeen.hime.data.merge.LayoutImport.YamlNode
+import com.jobeen.hime.engine.event.KeyModifier
+import com.jobeen.hime.engine.event.KeyModifiers
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.SkinIssue
+import com.jobeen.hime.skin.model.skinReadIssue
+import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinSource
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.WhitelistAction
+import com.jobeen.hime.skin.model.formatSkinHexColor
+import com.jobeen.hime.skin.model.parseSkinHexColor
+import java.io.File
+
+/**
+ * YAML 主题直读：手写节点树（[LayoutImport.parseTree]）→ [SkinSnapshot]。
+ *
+ * 抽取口径（主题顶层字段）：
+ * - `name` → 皮肤名；`colors` + `fallback_colors`（别名链解析，8 步防环）+
+ *   `preset_color_schemes.<active>` 的十六进制项 → [SkinStyle.colors]；
+ * - `style` 的圆角/字号 → keycap/typography；
+ * - `preset_keyboards.<首选>`（`default` 优先）的扁平 `keys` 流表按宽度累计分行
+ *   （默认宽 10，行和 100 截行）→ [LayoutModel]；其余键盘记 issue 后跳过；
+ * - `preset_keys` 供标签与 `send` 动作回落。
+ * 不支持的节点（多文档、标签、合并键 `<<`）记 issue、不静默丢弃；
+ * 解析失败返回 null + issue，绝不抛异常。
+ * 一期不引 YAML 库：输入上限 2 MB、别名预算 1000 由 [LayoutImport.parseTree] 执行。
+ */
+object ThemeModelBuilder {
+
+    data class ParsedTheme(
+        val name: String,
+        val colors: Map<String, String>,
+        val style: SkinStyle,
+        val layout: CompatLayout,
+        val issues: List<SkinIssue>,
+    )
+
+    private const val ROW_WIDTH_TARGET = 100.0
+    private const val DEFAULT_KEY_WIDTH = 10.0
+    private const val MAX_ALIAS_DEPTH = 8
+
+    /** 顶层字段中一期不消费的（记一条汇总 issue，不逐项刷屏）。 */
+    private val SKIPPED_TOP_KEYS = setOf(
+        "liquid_keyboard", "tool_bar", "window", "preedit", "height",
+        "key_colors", "config_version", "__build_info", "round_corner",
+    )
+
+    fun parseTheme(text: String, fallbackId: String): ParsedTheme? {
+        val root = LayoutImport.parseTree(text) as? MapNode ?: return null
+        val issues = mutableListOf<SkinIssue>()
+        fun issue(code: String, detail: String) {
+            if (issues.none { it.code == code && it.detail == detail }) {
+                if (issues.size < 50) issues += skinReadIssue(code, detail, fallbackId)
+            }
+        }
+        val fields = root.entries.toMap()
+        if ("<<" in fields) issue("unsupported_merge_key", "合并键 << 不支持，已跳过")
+        val skipped = fields.keys.filter { it in SKIPPED_TOP_KEYS && it !in setOf("round_corner") }
+        if (skipped.isNotEmpty()) issue("unsupported_sections_skipped", "未消费的顶层字段：${skipped.joinToString(",")}")
+
+        val name = (fields["name"] as? Scalar)?.text?.takeIf { it.isNotBlank() } ?: fallbackId
+        val colors = extractColors(fields, ::issue)
+        val style = extractStyle(fields)
+        val presetKeys = extractPresetKeys(fields["preset_keys"] as? MapNode)
+        val keyboards = fields["preset_keyboards"] as? MapNode
+        if (keyboards == null || keyboards.entries.isEmpty()) return null
+        val chosenName = if (keyboards.entries.any { it.first == "default" }) "default"
+            else keyboards.entries.first().first
+        val chosen = keyboards.entries.first { it.first == chosenName }.second as? MapNode
+            ?: return null
+        val keysNode = (chosen.entries.toMap()["keys"] as? ListNode)?.items ?: return null
+        if (keysNode.isEmpty()) return null
+        val rows = splitRows(keysNode, chosenName, presetKeys, ::issue)
+        if (rows.isEmpty()) return null
+        if (keyboards.entries.size > 1) {
+            issue(
+                "extra_keyboards_skipped",
+                "仅导入 $chosenName 键盘，其余 ${keyboards.entries.size - 1} 个键盘一期跳过",
+            )
+        }
+        val layout = CompatLayout(
+            layoutId = fallbackId,
+            name = name,
+            rows = rows,
+            style = CompatStyleSnapshot(),
+        )
+        return ParsedTheme(name, colors, style, layout, issues)
+    }
+
+    fun build(text: String, skinId: String, assetDir: File, sourceHash: String): SkinSnapshot? {
+        val parsed = parseTheme(text, skinId) ?: return null
+        val model = CompatLayoutMapper.toLayoutModel(parsed.layout)
+        return SkinSnapshot(
+            skinId = skinId,
+            name = parsed.name,
+            source = SkinSource.YAML_THEME,
+            sourceHash = sourceHash,
+            generation = 1,
+            layout = LayoutModel(
+                layoutId = skinId,
+                name = parsed.layout.name,
+                rows = model.rows,
+            ),
+            style = parsed.style.copy(colors = parsed.colors),
+            assetDir = assetDir,
+        )
+    }
+
+    // ---- 颜色 ----
+
+    private fun extractColors(
+        fields: Map<String, YamlNode>,
+        issue: (String, String) -> Unit,
+    ): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        val rawColors = (fields["colors"] as? MapNode)?.entries?.toMap() ?: emptyMap()
+        val base = mutableMapOf<String, String>()
+        for ((k, v) in rawColors) {
+            val hex = (v as? Scalar)?.text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
+            if (hex != null) {
+                base[k] = hex
+                out[k] = hex
+            }
+        }
+        var unresolvedAliases = 0
+        val fallbacks = (fields["fallback_colors"] as? MapNode)?.entries?.toMap() ?: emptyMap()
+        for ((alias, target) in fallbacks) {
+            val resolved = resolveAlias((target as? Scalar)?.text, fallbacks, base)
+            if (resolved != null) out[alias] = resolved else unresolvedAliases++
+        }
+        if (unresolvedAliases > 0) {
+            issue("unresolved_color_alias", "$unresolvedAliases 个颜色别名未解析到十六进制值（终点为角色名或图片引用），已跳过")
+        }
+        // 激活配色方案的十六进制项（如 back_color）：只补未有的键。
+        val schemes = (fields["preset_color_schemes"] as? MapNode)?.entries?.toMap()
+        if (schemes != null && schemes.isNotEmpty()) {
+            val active = if ("default" in schemes) "default" else schemes.keys.first()
+            val scheme = schemes[active] as? MapNode
+            scheme?.entries?.forEach { (k, v) ->
+                val hex = (v as? Scalar)?.text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
+                if (hex != null && k !in out) out[k] = hex
+            }
+        }
+        return out
+    }
+
+    /** 别名链解析：跟随 fallback_colors，最多 8 步；终点须在 colors 表里有十六进制值。 */
+    private fun resolveAlias(
+        start: String?,
+        fallbacks: Map<String, YamlNode>,
+        base: Map<String, String>,
+    ): String? {
+        var cur = start ?: return null
+        repeat(MAX_ALIAS_DEPTH) {
+            base[cur]?.let { return it }
+            val next = (fallbacks[cur] as? Scalar)?.text ?: return null
+            cur = next
+        }
+        return base[cur]
+    }
+
+    private fun extractStyle(fields: Map<String, YamlNode>): SkinStyle {
+        val style = (fields["style"] as? MapNode)?.entries?.toMap() ?: emptyMap()
+        fun num(key: String): Double? =
+            (style[key] as? Scalar)?.text?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val roundCorner = num("round_corner")
+            ?: (fields["round_corner"] as? Scalar)?.text?.toDoubleOrNull()
+        return SkinStyle(
+            colors = emptyMap(),
+            typography = SkinStyle.Typography(
+                keySize = num("key_text_size"),
+                secondarySize = num("symbol_text_size"),
+                candidateSize = num("candidate_text_size"),
+            ),
+            keycap = SkinStyle.Keycap(cornerRadius = roundCorner),
+        )
+    }
+
+    // ---- 预置键（标签与 send 回落） ----
+
+    data class PresetKey(val label: String?, val send: String?)
+
+    private fun extractPresetKeys(node: MapNode?): Map<String, PresetKey> {
+        if (node == null) return emptyMap()
+        val out = mutableMapOf<String, PresetKey>()
+        for ((name, def) in node.entries) {
+            val map = (def as? MapNode)?.entries?.toMap() ?: continue
+            out[name] = PresetKey(
+                label = (map["label"] as? Scalar)?.text,
+                send = (map["send"] as? Scalar)?.text,
+            )
+        }
+        return out
+    }
+
+    // ---- 键盘行切分 ----
+
+    private fun splitRows(
+        keys: List<YamlNode>,
+        keyboardName: String,
+        presetKeys: Map<String, PresetKey>,
+        issue: (String, String) -> Unit,
+    ): List<List<CompatKey>> {
+        val rows = mutableListOf<List<CompatKey>>()
+        var current = mutableListOf<CompatKey>()
+        var widthSum = 0.0
+        for ((index, item) in keys.withIndex()) {
+            val map = (item as? MapNode)?.entries?.toMap() ?: continue
+            val click = (map["click"] as? Scalar)?.text ?: continue
+            val width = (map["width"] as? Scalar)?.text?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it > 0 } ?: DEFAULT_KEY_WIDTH
+            val label = displayLabel(click, map, presetKeys)
+            val tap = mapClickAction(click, map, presetKeys, issue)
+            val compat = CompatKey(
+                label = label,
+                widthWeight = width,
+                text = click,
+                tap = tap,
+                swipeUp = (map["swipe_up"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
+                swipeDown = (map["swipe_down"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
+                swipeLeft = (map["swipe_left"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
+                swipeRight = (map["swipe_right"] as? Scalar)?.text?.let { mapClickAction(it, map, presetKeys, issue) },
+                longPress = (map["long_click"] as? Scalar)?.text
+                    ?.let { mapClickAction(it, map, presetKeys, issue) }?.let { listOf(it) },
+            )
+            current.add(compat)
+            widthSum += width
+            if (widthSum >= ROW_WIDTH_TARGET - 0.001) {
+                rows.add(current.toList())
+                current = mutableListOf()
+                widthSum = 0.0
+            }
+            if (index == keys.lastIndex && current.isNotEmpty()) {
+                rows.add(current.toList())
+            }
+        }
+        if (current.isNotEmpty() && rows.lastOrNull() != current) rows.add(current.toList())
+        return rows.filter { it.isNotEmpty() }
+    }
+
+    private fun displayLabel(
+        click: String,
+        keyMap: Map<String, YamlNode>,
+        presetKeys: Map<String, PresetKey>,
+    ): String {
+        friendlyLabel(click)?.let { return it }
+        (keyMap["label"] as? Scalar)?.text?.takeIf { it.isNotEmpty() }?.let { return it }
+        presetKeys[click]?.label?.takeIf { it.isNotBlank() }?.let { return it }
+        return click
+    }
+
+    /** 功能键友好显示名（预置键标签多为私用区字形，不直接作显示）。 */
+    private fun friendlyLabel(click: String): String? = when (click) {
+        "BackSpace" -> "退格"
+        "space" -> "空格"
+        "Return" -> "回车"
+        "Shift_L" -> "Shift"
+        "Mode_switch" -> "中/EN"
+        "Hide" -> "收起"
+        "Keyboard_number", "Keyboard_numberb" -> "123"
+        "Keyboard_default", "K_defaultbk", "K_defaultVJ" -> "字母"
+        "Keyboard_symbol", "K_symbolsEN", "K_symbolsCN" -> "符号"
+        else -> null
+    }
+
+    /**
+     * 主题 click 名 → 强类型动作。`send` 形（`Control+BackSpace`）走组合键；
+     * 跨键盘切换（`Keyboard_*`/`K_*`）一期不支持（目标键盘未导入），记 issue 后落空操作；
+     * 未知功能名同理，绝不编造动作。
+     */
+    fun mapClickAction(
+        click: String,
+        @Suppress("UNUSED_PARAMETER") keyMap: Map<String, YamlNode>,
+        presetKeys: Map<String, PresetKey>,
+        issue: (String, String) -> Unit,
+    ): SkinAction {
+        when (click) {
+            "BackSpace" -> return SkinAction.Command(WhitelistAction.DELETE)
+            "space" -> return SkinAction.Command(WhitelistAction.SPACE)
+            "Return" -> return SkinAction.Command(WhitelistAction.ENTER)
+            "Shift_L" -> return SkinAction.Command(WhitelistAction.MOMENTARY_SHIFT)
+            "Mode_switch" -> return SkinAction.Command(WhitelistAction.TOGGLE_ASCII_MODE)
+            "Hide" -> return SkinAction.Command(WhitelistAction.DISMISS_KEYBOARD)
+            "Tab" -> return SkinAction.Command(WhitelistAction.TAB)
+            "Escape" -> return SkinAction.Command(WhitelistAction.ESCAPE)
+            "Left" -> return SkinAction.SendKeyEvent(21)
+            "Right" -> return SkinAction.SendKeyEvent(22)
+            "Up" -> return SkinAction.SendKeyEvent(19)
+            "Down" -> return SkinAction.SendKeyEvent(20)
+            "Page_Up" -> return SkinAction.SendKeyEvent(92)
+            "Page_Down" -> return SkinAction.SendKeyEvent(93)
+            "select_all" -> return SkinAction.Command(WhitelistAction.HASH_SELECT_TEXT)
+            "cut" -> return SkinAction.Command(WhitelistAction.HASH_CUT)
+            "copy" -> return SkinAction.Command(WhitelistAction.HASH_COPY)
+            "paste_clip" -> return SkinAction.Command(WhitelistAction.HASH_PASTE)
+            "undo" -> return SkinAction.Command(WhitelistAction.UNDO)
+            "redo" -> return SkinAction.Command(WhitelistAction.REDO)
+        }
+        if (click.startsWith("Keyboard_") || click.startsWith("K_")) {
+            issue("page_switch_unsupported", "跨键盘切换键一期不支持：$click（目标键盘未导入）")
+            return SkinAction.Command(WhitelistAction.NONE)
+        }
+        // 预置键 send 回落：`Control+X` → 组合键；单名按同表再映射一次。
+        presetKeys[click]?.send?.let { send ->
+            mapSendAction(send, issue)?.let { return it }
+        }
+        if (click.length == 1 || !click.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
+            return SkinAction.Text(click)
+        }
+        issue("unmapped_click", "未映射的主题功能键：$click")
+        return SkinAction.Command(WhitelistAction.NONE)
+    }
+
+    /** `send` 值 → 动作：`Control+X` 组合键；单 token 按键码直送；未知记 issue 落空操作。 */
+    private fun mapSendAction(send: String, issue: (String, String) -> Unit): SkinAction? {
+        val parts = send.split('+').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return null
+        if (parts.size == 1) {
+            val single = parts[0]
+            when (single) {
+                "BackSpace" -> return SkinAction.Command(WhitelistAction.DELETE)
+                "space" -> return SkinAction.Command(WhitelistAction.SPACE)
+                "Return" -> return SkinAction.Command(WhitelistAction.ENTER)
+                "Tab" -> return SkinAction.Command(WhitelistAction.TAB)
+                "Escape" -> return SkinAction.Command(WhitelistAction.ESCAPE)
+                "function" -> return null
+            }
+            keyCodeForToken(single)?.let { return SkinAction.SendKeyEvent(it) }
+            return SkinAction.Text(single)
+        }
+        val mods = parts.dropLast(1)
+        val key = parts.last()
+        val code = keyCodeForToken(key) ?: run {
+            issue("unmapped_send", "未映射的组合键：$send")
+            return SkinAction.Command(WhitelistAction.NONE)
+        }
+        val modifiers = KeyModifiers(
+            *mods.mapNotNull {
+                when (it) {
+                    "Control" -> KeyModifier.Control
+                    "Shift" -> KeyModifier.Shift
+                    "Alt" -> KeyModifier.Alt
+                    "Meta" -> KeyModifier.Meta
+                    else -> null
+                }
+            }.toTypedArray(),
+        )
+        return SkinAction.SendKeys(listOf(KeyboardAction.SendKeyCombo(code, modifiers)))
+    }
+
+    /** 键名 → Android 键码（小表；未知返回 null）。 */
+    private fun keyCodeForToken(token: String): Int? {
+        if (token.length == 1) {
+            val c = token[0]
+            if (c in '0'..'9') return 7 + (c - '0')
+            if (c in 'a'..'z') return 29 + (c - 'a')
+            if (c in 'A'..'Z') return 29 + (c - 'A')
+            return null
+        }
+        return when (token) {
+            "BackSpace" -> 67
+            "Delete" -> 112
+            "space" -> 62
+            "Return" -> 66
+            "Tab" -> 61
+            "Escape" -> 111
+            "Left" -> 21
+            "Right" -> 22
+            "Up" -> 19
+            "Down" -> 20
+            "Page_Up" -> 92
+            "Page_Down" -> 93
+            "Home" -> 122
+            "End" -> 123
+            else -> null
+        }
+    }
+}

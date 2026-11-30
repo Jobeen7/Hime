@@ -183,6 +183,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, KeyboardMenuSettingsActivity::class.java)
                 )
             },
+            onOpenLayoutEditor = {
+                startActivity(
+                    Intent(this@MainActivity, LayoutEditorActivity::class.java)
+                )
+            },
             onOpenKeyboardTheme = {
                 startActivity(
                     Intent(this@MainActivity, KeyboardThemeActivity::class.java)

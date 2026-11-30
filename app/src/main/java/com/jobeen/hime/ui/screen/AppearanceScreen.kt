@@ -158,6 +158,12 @@ fun AppearanceScreen(
                     onClick = { category = AppearanceCategory.APP },
                     icon = Icons.Filled.BrightnessMedium,
                 )
+                NavRow(
+                    title = stringResource(R.string.appearance_editor_title),
+                    subtitle = stringResource(R.string.appearance_editor_subtitle),
+                    onClick = { category = AppearanceCategory.EDITOR },
+                    icon = Icons.Filled.TextFields,
+                )
             }
             Spacer(Modifier.height(20.dp))
         } else {
@@ -187,6 +193,9 @@ fun AppearanceScreen(
                             },
                         )
                     }
+                }
+                AppearanceCategory.EDITOR -> {
+                    AppearanceEditorScreen()
                 }
                 AppearanceCategory.APP -> {
                     SettingsGroup(title = stringResource(R.string.app_appearance)) {
@@ -415,5 +424,5 @@ private fun fontChoiceLabel(choice: FontChoice?): String = when (choice) {
     is FontChoice.Imported -> stringResource(R.string.font_imported)
 }
 
-private enum class AppearanceCategory { FONTS, APP }
+private enum class AppearanceCategory { FONTS, APP, EDITOR }
 

@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.skin.store
+
+import android.content.Context
+import com.jobeen.hime.data.App
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.editor.KeyLayoutGeometry
+import com.jobeen.hime.skin.editor.KeyPatchApplier
+import com.jobeen.hime.skin.editor.SkinColorResolver
+import com.jobeen.hime.skin.editor.SkinColorRoles
+import com.jobeen.hime.skin.editor.SkinOverrides
+import com.jobeen.hime.skin.editor.ThemeDraft
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinSource
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.runtime.SkinColorMode
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
+
+/**
+ * 快照存储（E11 侧的快照接缝，F10 计划 §2.1 的消费契约）：
+ * 内存里持有一份当前生效主题的 [SkinSnapshot]（内置主题配色 +
+ * 覆盖层），供三处共用——
+ * - [KeyboardColors.resolve] 的快照分支（有覆盖层时取快照配色）；
+ * - 编辑器草稿的基线（打开编辑器即读当前快照）；
+ * - 真机单键补丁（BaseKeyboard 构造期经 [patchedKeyDefs] 打补丁）。
+ *
+ * 本存储只建「内置主题 + 覆盖层」的快照：F10 的快照工厂落地后，
+ * 由工厂接管快照构建（导入的真实皮肤文件进快照），本存储的
+ * buildSnapshot 改调工厂、不再自己拼——调用方（resolve/编辑器/
+ * BaseKeyboard）只认 peek()/invalidate()，接口不改。
+ * 内置主题的 skinId 即 themeId（skins/<themeId>/overrides/<themeId>.json）。
+ *
+ * 代次：进程内计数，invalidate 后 +1；缓存 key 混入覆盖层 mtime，
+ * 改了立即重载。进程重启后代次从 1 起计（诊断与缓存用途，不作持久身份）。
+ */
+object SkinSnapshotStore {
+
+    private val lock = Any()
+    private var current: SkinSnapshot? = null
+    private var currentPatches: Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> = emptyMap()
+    private var currentStamp: Long = -1L
+    private val generations = HashMap<String, Int>()
+
+    /** 只读 peek：热路径只读内存，不解析、不读盘。 */
+    fun peek(): SkinSnapshot? = synchronized(lock) { current }
+
+    /** 当前快照的单键补丁（按布局 id 取；无快照时为空）。 */
+    fun patchesFor(layoutId: String): Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> =
+        synchronized(lock) {
+            if (current == null) emptyMap()
+            else currentPatches.filterKeys { it.layoutId == layoutId }
+        }
+
+    /**
+     * 当前快照的全部单键补丁（编辑器打开时恢复已有补丁用；返回
+     * 拷贝，调用方改它不影响内存）。无快照时为空。
+     */
+    fun allPatches(): Map<KeyLayoutGeometry.KeyPath, LinkedHashMap<String, String?>> =
+        synchronized(lock) {
+            currentPatches.mapValues { (_, fields) -> LinkedHashMap(fields) }
+        }
+
+    /**
+     * 无覆盖层的内置主题快照（编辑器打开无覆盖层主题、恢复出厂后
+     * 的草稿基线）：与 [rebuild] 同口径拼两槽配色，不读盘、不置
+     * current、不 bump 代次（代次只属于覆盖层重建）。
+     */
+    fun builtinSnapshot(context: Context, themeId: String): SkinSnapshot {
+        val (theme, lightRoles, darkRoles) = builtinSlots(context, themeId)
+        val style = SkinStyle(
+            colors = lightRoles,
+            darkColors = darkRoles,
+            backgroundColor = SkinColorRoles.hexOf(theme.colors.background),
+            typography = SkinStyle.Typography(keySize = 22.0),
+            keycap = SkinStyle.Keycap(
+                cornerRadius = theme.colors.cornerRadius.toDouble(),
+                borderWidth = theme.colors.keyBorderWidthDp.toDouble(),
+            ),
+            spacing = SkinStyle.Spacing(
+                visualInsetX = theme.colors.keyHMargin.toDouble(),
+                visualInsetY = theme.colors.keyVMargin.toDouble(),
+            ),
+        )
+        return SkinSnapshot(
+            skinId = themeId,
+            name = theme.name,
+            source = SkinSource.LAYOUT_JSON,
+            sourceHash = "builtin:$themeId",
+            generation = synchronized(lock) { generations[themeId] ?: 0 },
+            // 样式-only 快照无布局半边：空布局占位；布局永不从本存储取
+            // （键盘布局走工厂快照/内置布局）。
+            layout = LayoutModel(layoutId = themeId, name = theme.name, rows = emptyList()),
+            style = style,
+            // 样式-only 快照无自有资产目录：背景图只走工厂快照解码，
+            // 此处永不读盘。
+            assetDir = File(""),
+        )
+    }
+
+    /**
+     * 真机单键补丁入口：对一份 KeyDef 行结构打当前快照的补丁
+     * （无补丁时原样返回同一对象，零开销）。
+     */
+    fun patchedKeyDefs(
+        layoutId: String,
+        keyLayout: List<List<KeyDef>>,
+        colors: KeyboardColors.ColorScheme,
+    ): List<List<KeyDef>> {
+        val patches = patchesFor(layoutId)
+        if (patches.isEmpty()) return keyLayout
+        val resolver = SkinColorResolver(
+            SkinColorRoles.schemeToRoleMap(colors),
+        )
+        return KeyPatchApplier.apply(
+            layoutId, keyLayout, patches,
+            KeyPatchApplier.defaultResolveColor(resolver),
+        )
+    }
+
+    /**
+     * 保证当前主题的快照已加载：无覆盖层时返回 null（调用方走旧路）；
+     * 有覆盖层且 stamp 未变时返回内存快照；否则重建（代次 +1）。
+     * 读盘与解析只在主题切换/覆盖层变化时发生一次。
+     */
+    fun ensureLoaded(context: Context, themeId: String): SkinSnapshot? {
+        val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return null
+        if (!SkinOverrides.isActive(libraryRoot, themeId, themeId)) {
+            synchronized(lock) {
+                if (current?.skinId == themeId) {
+                    current = null
+                    currentPatches = emptyMap()
+                    currentStamp = -1L
+                }
+            }
+            return null
+        }
+        val stamp = SkinOverrides.stampOf(libraryRoot, themeId, themeId)
+        synchronized(lock) {
+            if (current?.skinId == themeId && currentStamp == stamp) return current
+        }
+        return rebuild(context, themeId, libraryRoot, stamp)
+    }
+
+    /** 覆盖层变化后失效：下次 ensureLoaded 重建，代次 +1。 */
+    fun invalidate(themeId: String) {
+        synchronized(lock) {
+            if (current?.skinId == themeId) {
+                current = null
+                currentPatches = emptyMap()
+                currentStamp = -1L
+            }
+            generations[themeId] = (generations[themeId] ?: 0) + 1
+        }
+    }
+
+    /** 编辑器「应用」：草稿写覆盖层 → 失效 → 下次取快照即新外观。 */
+    fun applyDraft(context: Context, draft: ThemeDraft): Boolean {
+        val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return false
+        val ok = SkinOverrides.write(
+            libraryRoot, draft.themeId, draft.themeId, draft.toPatchJson(),
+        )
+        if (ok) invalidate(draft.themeId)
+        return ok
+    }
+
+    /** 恢复出厂：删覆盖层 → 失效。 */
+    fun resetFactory(context: Context, themeId: String): Boolean {
+        val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return false
+        val ok = SkinOverrides.clear(libraryRoot, themeId, themeId)
+        if (ok) invalidate(themeId)
+        return ok
+    }
+
+    /**
+     * 快照配色 → 配色方案：以该主题的内置方案为底（非颜色字段与
+     * 未覆盖的颜色槽沿用内置值），只把快照当前深浅槽的颜色写进去；
+     * 圆角/键距/字号/阴影取快照值（分层链：皮肤内指定值 ＞ 用户
+     * 全局设置；resolve() 在快照激活时不再用用户全局值覆盖）。
+     */
+    fun deriveScheme(context: Context, snapshot: SkinSnapshot): KeyboardColors.ColorScheme {
+        val base = KeyboardTheme.byId(snapshot.skinId).colors
+        val isDark = SkinColorMode.isDark(context)
+        val roles = if (isDark) snapshot.style.darkColors else snapshot.style.colors
+        return SkinColorRoles.roleMapToScheme(base, roles).copy(
+            cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
+            keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
+            keyHMargin = snapshot.style.spacing.visualInsetX?.toFloat() ?: 3f,
+            keyVMargin = snapshot.style.spacing.visualInsetY?.toFloat() ?: 4f,
+            keyTextScale = ((snapshot.style.typography.keySize?.toFloat() ?: 22f) / 22f).coerceIn(0.5f, 2f),
+            // 阴影色只在阴影尺寸 > 0 时进方案（与预览的 previewScheme
+            // 同口径）：尺寸为 0 时不带色，否则决议层数据与无阴影
+            // 方案对不上（预览/真机比对误报）。
+            keyShadowColor = if ((snapshot.style.keycap.shadowDp?.toFloat() ?: 0f) > 0f) {
+                SkinColorRoles.parseHex(roles[SkinColorRoles.SHADOW])
+                    ?: base.keyShadowColor
+            } else {
+                null
+            },
+            keyShadowDp = snapshot.style.keycap.shadowDp?.toFloat() ?: 0f,
+            keyShadowDyDp = snapshot.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+        )
+    }
+
+    private fun rebuild(
+        context: Context,
+        themeId: String,
+        libraryRoot: File,
+        stamp: Long,
+    ): SkinSnapshot? {
+        val overrides = SkinOverrides.read(libraryRoot, themeId, themeId) ?: return null
+        val (theme, lightRoles, darkRoles) = builtinSlots(context, themeId)
+        fun stringMap(element: kotlinx.serialization.json.JsonElement?): Map<String, String> {
+            val obj = element as? JsonObject ?: return emptyMap()
+            return obj.entries.mapNotNull { (k, v) ->
+                (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it }
+            }.toMap()
+        }
+        val colors = lightRoles + stringMap(overrides["colors"])
+        val darkColors = darkRoles + stringMap(overrides["darkColors"])
+        val style = SkinStyle(
+            colors = colors,
+            darkColors = darkColors,
+            backgroundColor = (overrides["backgroundColor"] as? JsonPrimitive)
+                ?.takeIf { it.isString }?.content,
+            backgroundImage = (overrides["backgroundImage"] as? JsonPrimitive)
+                ?.takeIf { it.isString }?.content,
+            typography = SkinStyle.Typography(
+                keySize = (overrides["keySizeSp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
+            ),
+            keycap = SkinStyle.Keycap(
+                cornerRadius = (overrides["cornerRadiusDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.cornerRadius.toDouble(),
+                borderWidth = (overrides["keyBorderWidthDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyBorderWidthDp.toDouble(),
+                shadowDp = (overrides["shadowDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.coerceIn(0f, 8f)?.toDouble() ?: 0.0,
+                shadowDyDp = (overrides["shadowDyDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.coerceIn(0f, 4f)?.toDouble() ?: 0.0,
+            ),
+            spacing = SkinStyle.Spacing(
+                visualInsetX = (overrides["keyHMarginDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyHMargin.toDouble(),
+                visualInsetY = (overrides["keyVMarginDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyVMargin.toDouble(),
+            ),
+        )
+        val patches = parseKeyPatches(overrides["keyPatches"] as? JsonObject)
+        val generation = synchronized(lock) {
+            val next = (generations[themeId] ?: 0) + 1
+            generations[themeId] = next
+            next
+        }
+        val snapshot = SkinSnapshot(
+            skinId = themeId,
+            name = theme.name,
+            source = SkinSource.LAYOUT_JSON,
+            sourceHash = "builtin:$themeId:$stamp",
+            generation = generation,
+            layout = LayoutModel(layoutId = themeId, name = theme.name, rows = emptyList()),
+            style = style,
+            assetDir = File(""),
+        )
+        synchronized(lock) {
+            current = snapshot
+            currentPatches = patches
+            currentStamp = stamp
+        }
+        return snapshot
+    }
+
+    /**
+     * 内置主题两槽配色（浅槽/深槽角色表 + 主题本体）：
+     * 当前主题在浅/深槽位对内时，浅槽取浅色主题、深槽取深色主题；
+     * 槽位对之外时（莫奈色、单色板导入主题）两槽都取当前主题
+     * （无深浅变体，保持原样）。[rebuild] 与 [builtinSnapshot] 共用。
+     */
+    private fun builtinSlots(
+        context: Context,
+        themeId: String,
+    ): Triple<KeyboardTheme, Map<String, String>, Map<String, String>> {
+        val theme = KeyboardTheme.byId(themeId)
+        val lightId = runCatching { KeyboardManager.Keyboard.getLightThemeId(context) }
+            .getOrNull() ?: KeyboardTheme.LIGHT_DEFAULT_ID
+        val darkId = runCatching { KeyboardManager.Keyboard.getDarkThemeId(context) }
+            .getOrNull() ?: KeyboardTheme.DARK_DEFAULT_ID
+        val inPair = themeId == lightId || themeId == darkId
+        val lightTheme = if (inPair) KeyboardTheme.byId(lightId) else theme
+        val darkTheme = if (inPair) KeyboardTheme.byId(darkId) else theme
+        return Triple(
+            theme,
+            SkinColorRoles.schemeToRoleMap(lightTheme.colors),
+            SkinColorRoles.schemeToRoleMap(darkTheme.colors),
+        )
+    }
+
+    /** 覆盖层里的 keyPatches → 草稿补丁表（非法定位/字段跳过）。 */
+    fun parseKeyPatches(keyPatches: JsonObject?): Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> {
+        if (keyPatches == null) return emptyMap()
+        val out = linkedMapOf<KeyLayoutGeometry.KeyPath, LinkedHashMap<String, String?>>()
+        for ((layoutId, byKey) in keyPatches) {
+            val byKeyObj = byKey as? JsonObject ?: continue
+            for ((rc, fields) in byKeyObj) {
+                val parts = rc.split(":")
+                if (parts.size != 2) continue
+                val r = parts[0].toIntOrNull() ?: continue
+                val c = parts[1].toIntOrNull() ?: continue
+                val fieldsObj = fields as? JsonObject ?: continue
+                val path = KeyLayoutGeometry.KeyPath(layoutId, r, c)
+                val m = out.getOrPut(path) { LinkedHashMap() }
+                for ((field, value) in fieldsObj) {
+                    if (com.jobeen.hime.skin.model.KeyStyleRole.byJsonName(field) == null) continue
+                    m[field] = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                }
+                if (m.isEmpty()) out.remove(path)
+            }
+        }
+        return out
+    }
+
+    /** 供单测/诊断：当前快照的 (skinId, generation)。 */
+    fun currentIdentity(): Pair<String, Int>? = synchronized(lock) {
+        current?.let { it.skinId to it.generation }
+    }
+
+    /** 供单测：清掉内存快照（不删盘上覆盖层）。 */
+    fun clearMemoryForTest() {
+        synchronized(lock) {
+            current = null
+            currentPatches = emptyMap()
+            currentStamp = -1L
+        }
+    }
+
+    /** 供单测：直接置入一份快照（不读盘）。 */
+    fun setForTest(snapshot: SkinSnapshot, patches: Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> = emptyMap()) {
+        synchronized(lock) {
+            current = snapshot
+            currentPatches = patches
+            currentStamp = 0L
+        }
+    }
+
+    /** 供单测：置入一份布局快照（F10 落地前的编辑器基线）。 */
+    fun snapshotForTest(
+        skinId: String,
+        name: String,
+        style: SkinStyle,
+        layout: LayoutModel,
+        generation: Int = 1,
+    ): SkinSnapshot = SkinSnapshot(
+        skinId = skinId,
+        name = name,
+        source = SkinSource.LAYOUT_JSON,
+        sourceHash = "test:$skinId",
+        generation = generation,
+        layout = layout,
+        style = style,
+        assetDir = File(""),
+    )
+}

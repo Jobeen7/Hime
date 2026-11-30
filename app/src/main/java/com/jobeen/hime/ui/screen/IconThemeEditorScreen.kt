@@ -86,6 +86,27 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var pasteCode by remember { mutableStateOf("") }
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
+    val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
+    val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
+    val msgNameHint = stringResource(R.string.icon_theme_name_hint)
+    val msgNameExists = stringResource(R.string.icon_theme_name_exists)
+    val msgSaved = stringResource(R.string.icon_theme_saved)
+    val msgApplied = stringResource(R.string.icon_theme_applied)
+    val msgDeleted = stringResource(R.string.icon_theme_deleted)
+    val msgCodeCopied = stringResource(R.string.icon_theme_code_copied)
+    val msgScanPrompt = stringResource(R.string.skin_lib_scan_prompt)
+    // 导入成功提示带动态名：名进 state，文案组合期解析，nonce 驱动 Toast。
+    var importedToastName by remember { mutableStateOf<String?>(null) }
+    var importedToastSeq by remember { mutableIntStateOf(0) }
+    val importedToastText = importedToastName?.let {
+        stringResource(R.string.icon_theme_qr_imported, it)
+    }
+    LaunchedEffect(importedToastSeq) {
+        if (importedToastSeq > 0) {
+            importedToastText?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        }
+    }
 
     fun refresh() {
         scope.launch {
@@ -110,23 +131,24 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         refresh()
         editing = theme
         errorText = null
-        toast(context.getString(R.string.icon_theme_qr_imported, theme.name))
+        importedToastName = theme.name
+        importedToastSeq++
     }
 
     fun handleScanResult(result: IconThemeQrImporter.ScanResult) {
         when (result) {
             is IconThemeQrImporter.ScanResult.Imported -> handleImported(result.theme)
             is IconThemeQrImporter.ScanResult.WrongType ->
-                errorText = context.getString(R.string.icon_theme_qr_wrong_type)
+                errorText = msgQrWrongType
             is IconThemeQrImporter.ScanResult.Invalid ->
-                errorText = context.getString(R.string.icon_theme_qr_invalid)
+                errorText = msgQrInvalid
         }
     }
 
     val qrScanOptions = remember {
         ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt(context.getString(R.string.skin_lib_scan_prompt))
+            setPrompt(msgScanPrompt)
             setOrientationLocked(false)
             setBeepEnabled(false)
         }
@@ -153,7 +175,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         scope.launch {
             runCatching { importer.importText(code) }
                 .onSuccess { handleImported(it) }
-                .onFailure { errorText = it.message ?: context.getString(R.string.icon_theme_qr_invalid) }
+                .onFailure { errorText = it.message ?: msgQrInvalid }
         }
     }
 
@@ -276,11 +298,11 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             Button(onClick = {
                 val name = draft.name.trim()
                 if (name.isEmpty()) {
-                    errorText = context.getString(R.string.icon_theme_name_hint)
+                    errorText = msgNameHint
                     return@Button
                 }
                 if (themes.any { it.name == name && it.name != originalName }) {
-                    errorText = context.getString(R.string.icon_theme_name_exists)
+                    errorText = msgNameExists
                     return@Button
                 }
                 val toSave = draft.copy(name = name)
@@ -298,7 +320,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         originalName = name
                         errorText = null
                         refresh()
-                        toast(context.getString(R.string.icon_theme_saved))
+                        toast(msgSaved)
                     }.onFailure {
                         errorText = it.message
                     }
@@ -308,7 +330,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             Button(onClick = {
                 val name = draft.name.trim()
                 if (name.isEmpty()) {
-                    errorText = context.getString(R.string.icon_theme_name_hint)
+                    errorText = msgNameHint
                     return@Button
                 }
                 scope.launch {
@@ -324,7 +346,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         originalName = name
                         errorText = null
                         refresh()
-                        toast(context.getString(R.string.icon_theme_applied))
+                        toast(msgApplied)
                     }.onFailure {
                         errorText = it.message
                     }
@@ -359,7 +381,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { showDeleteConfirm = false },
                 title = { Text(stringResource(R.string.icon_theme_delete)) },
-                text = { Text(context.getString(R.string.icon_theme_delete_confirm, draft.name)) },
+                text = { Text(stringResource(R.string.icon_theme_delete_confirm, draft.name)) },
                 confirmButton = {
                     TextButton(onClick = {
                         showDeleteConfirm = false
@@ -369,7 +391,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                             editing = null
                             originalName = null
                             refresh()
-                            toast(context.getString(R.string.icon_theme_deleted))
+                            toast(msgDeleted)
                         }
                     }) { Text(stringResource(R.string.icon_theme_delete)) }
                 },
@@ -407,7 +429,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                             as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("icon-theme", code.orEmpty()))
-                        toast(context.getString(R.string.icon_theme_code_copied))
+                        toast(msgCodeCopied)
                     }) { Text(stringResource(R.string.icon_theme_copy_code)) }
                 },
                 dismissButton = {
