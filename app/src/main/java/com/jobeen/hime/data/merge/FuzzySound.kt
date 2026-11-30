@@ -104,7 +104,7 @@ object FuzzySound {
     fun isFuzzy(pinyin: String): Boolean {
         val p = pinyin.lowercase().trim()
         if (rules.keys.any { p.startsWith(it) && p.length > it.length }) return true
-        return variantsFor(p, GROUP_IDS).isNotEmpty()
+        return variantsFor(p, GROUP_IDS.toSet()).isNotEmpty()
     }
 
     /**

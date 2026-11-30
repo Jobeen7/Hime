@@ -87,6 +87,10 @@ fun MergedScreen(onBack: () -> Unit) {
     val emptyResultText = stringResource(R.string.merged_empty_result)
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
+    val appliedOkText = stringResource(R.string.merged_applied_ok)
+    val appliedFailText = stringResource(R.string.merged_applied_fail)
+    val fuzzyOkText = stringResource(R.string.merged_fuzzy_ok)
+    val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
@@ -102,7 +106,7 @@ fun MergedScreen(onBack: () -> Unit) {
             val bytes = runCatching {
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }.getOrNull()
-            val ok = if (bytes.isNullOrEmpty() || layoutId.trim().isEmpty()) false
+            val ok = if (bytes == null || bytes.isEmpty() || layoutId.trim().isEmpty()) false
                 else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
             if (ok) customLayoutName = layoutId.trim()
             bdsResult = if (ok) context.getString(R.string.merged_bds_ok)
@@ -383,16 +387,14 @@ fun MergedScreen(onBack: () -> Unit) {
                     onClick = {
                         val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
                         if (ok) customLayoutName = layoutId.trim()
-                        layoutResult = if (ok) stringResource(R.string.merged_applied_ok)
-                            else stringResource(R.string.merged_applied_fail)
+                        layoutResult = if (ok) appliedOkText else appliedFailText
                     },
                 ) { Text(stringResource(R.string.merged_apply_yaml)) }
                 Button(
                     onClick = {
                         val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
                         if (ok) customLayoutName = layoutId.trim()
-                        layoutResult = if (ok) stringResource(R.string.merged_applied_ok)
-                            else stringResource(R.string.merged_applied_fail)
+                        layoutResult = if (ok) appliedOkText else appliedFailText
                     },
                 ) { Text(stringResource(R.string.merged_apply_ini)) }
             }
@@ -409,8 +411,7 @@ fun MergedScreen(onBack: () -> Unit) {
                     onClick = {
                         dictScope.launch {
                             val ok = MergeWiring.applyFuzzyPatch(context)
-                            fuzzyResult = if (ok) stringResource(R.string.merged_fuzzy_ok)
-                                else stringResource(R.string.merged_fuzzy_fail)
+                            fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
                         }
                     },
                 ) { Text(stringResource(R.string.merged_apply_fuzzy)) }

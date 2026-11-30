@@ -12,6 +12,7 @@ import com.jobeen.hime.skin.compat.BdsAssembly
 import com.jobeen.hime.skin.compat.BdsSkinReader
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CompatKey
+import com.jobeen.hime.skin.compat.CompatStyleSnapshot
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.AtomicFiles
@@ -662,6 +663,7 @@ object MergeWiring {
             rows = rows.map { row ->
                 row.map { CompatKey(label = it.label, widthWeight = it.width, text = it.text) }
             },
+            style = CompatStyleSnapshot(),
         )
         if (!CustomLayoutStore.save(context, compat)) return false
         setCurrentCustomLayout(context, id)
@@ -675,11 +677,11 @@ object MergeWiring {
     fun applyBdsSkin(context: Context, bdsBytes: ByteArray, layoutId: String): Boolean =
         MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
             val id = layoutId.trim()
-            if (!CustomLayoutStore.isValidId(id) || bdsBytes.isEmpty()) return false
+            if (!CustomLayoutStore.isValidId(id) || bdsBytes.isEmpty()) return@runIfEnabled false
             val entries = BdsSkinReader.entriesWithBytes(bdsBytes)
-            if (entries.isEmpty()) return false
+            if (entries.isEmpty()) return@runIfEnabled false
             val assembled = BdsAssembly.assemble(entries, id) ?: return@runIfEnabled false
-            if (!CustomLayoutStore.save(context, assembled)) return false
+            if (!CustomLayoutStore.save(context, assembled)) return@runIfEnabled false
             // 背景字节落盘（装配已记首个图片条目名）
             val bgName = assembled.style.backgroundPath
             if (bgName != null) {
