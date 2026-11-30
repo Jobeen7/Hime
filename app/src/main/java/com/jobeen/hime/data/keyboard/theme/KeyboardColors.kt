@@ -12,6 +12,7 @@ import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import kotlinx.serialization.Serializable
 
 object KeyboardColors {
@@ -54,6 +55,19 @@ object KeyboardColors {
         val backgroundImageMode: String = "fill",
         /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
         val glassEnabled: Boolean = false,
+        /**
+         * 主文字全局缩放（主题编辑器字号页；1 = 不缩放）。
+         * 只由快照分支写入（快照字号 / 22sp 基线）；无快照时恒为 1，
+         * 旧行为逐字节一致。
+         */
+        val keyTextScale: Float = 1f,
+        /**
+         * 键阴影（主题编辑器阴影页；颜色 null 或大小 0 = 无阴影）。
+         * 只由快照分支写入；无快照时恒关闭，旧渲染路径不变。
+         */
+        val keyShadowColor: Int? = null,
+        val keyShadowDp: Float = 0f,
+        val keyShadowDyDp: Float = 0f,
     ) {
         @Serializable
         data class PanelColors(
@@ -126,6 +140,18 @@ object KeyboardColors {
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
+        // 快照分支（主题编辑器覆盖层）：内存快照命中且主题一致时
+        // 以快照配色为底（编辑器所见即所得）；无快照时走下方 F10
+        // 已激活快照/内置路。
+        //
+        // 分层链（2026-10-29 定）：皮肤内指定值 ＞ 用户全局设置 ＞
+        // 系统默认。快照激活时圆角/键距/字号/阴影一律取快照值，
+        // 不再用用户全局值覆盖——否则编辑器里改圆角真机永远不变。
+        // 无快照时用户全局值照旧生效。
+        val draft = SkinSnapshotStore.peek()
+        if (draft != null && draft.skinId == theme.id) {
+            return SkinSnapshotStore.deriveScheme(context, draft)
+        }
         if (snapshot == null) {
             return c.copy(
                 cornerRadius = userRadius,

@@ -34,6 +34,7 @@ class T15Keyboard(
     context,
     colors,
     layout,
+    NAME,
 ), ISidePanelKeyboard {
     private val fullWidthPunctuations = listOf("，", "。", "？", "！", "：", "~", "...")
     private val halfWidthPunctuations = listOf(",", ".", "!", "?", ":", "~", "...")
