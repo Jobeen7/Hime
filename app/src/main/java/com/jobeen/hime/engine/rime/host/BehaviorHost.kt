@@ -279,19 +279,25 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
      * 依据 Rime 当前输入（currentInput，对应上游 getRimeInput）和已确认位置
      * （confirmedLen，对应上游 getRimeInputConfirmPosition === RimeApi.getInputConfirmedPosition）
      * 构造可能候选拼音。手动选择拼音时插入的分隔符会修正 confirmedLen。
+     * [fuzzyGroups]：F02 九键模糊音启用组（空 = 不展开近音）；只影响
+     * T9 段的本地展开，全拼段原样（possibleCombinations 内部分流）。
      */
     fun possiblePinYin(
-        candidatePinYinType: String, currentInput: String, confirmedLen: Int
+        candidatePinYinType: String, currentInput: String, confirmedLen: Int,
+        fuzzyGroups: Set<String> = emptySet(),
     ): List<CandidatePinYin> =
-        synchronized(queueLock) { possiblePinYinLocked(candidatePinYinType, currentInput, confirmedLen) }
+        synchronized(queueLock) {
+            possiblePinYinLocked(candidatePinYinType, currentInput, confirmedLen, fuzzyGroups)
+        }
 
     private fun possiblePinYinLocked(
-        candidatePinYinType: String, currentInput: String, confirmedLen: Int
+        candidatePinYinType: String, currentInput: String, confirmedLen: Int,
+        fuzzyGroups: Set<String> = emptySet(),
     ): List<CandidatePinYin> {
         val (sequence, position) = sequenceAndPosition(currentInput, confirmedLen) ?: return emptyList()
         return toCandidatePinYins(
             sequence, position,
-            PinYinUtil.possibleCombinations(candidatePinYinType, sequence),
+            PinYinUtil.possibleCombinations(candidatePinYinType, sequence, fuzzyGroups),
         )
     }
 

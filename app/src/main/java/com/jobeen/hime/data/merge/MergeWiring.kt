@@ -144,6 +144,38 @@ object MergeWiring {
     fun isNeighborCorrectEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_NEIGHBOR_CORRECT, true)
 
+    /**
+     * F02 纠错学习持久化（进程内只加载一次）：
+     * 计数存在 merge_prefs（[MergePrefs.KEY_NEIGHBOR_LEARNED]），
+     * 进程启动后首次纠错／记录时读入内存；此后只记不读。
+     * 顺序铁律：记录前必须先加载（否则加载会盖掉已记的计数）。
+     */
+    @Volatile
+    private var neighborLearnedLoaded = false
+
+    fun ensureNeighborLearnedLoaded(context: Context) {
+        if (neighborLearnedLoaded) return
+        synchronized(this) {
+            if (neighborLearnedLoaded) return
+            val raw = runCatching {
+                prefs(context).getString(MergePrefs.KEY_NEIGHBOR_LEARNED, "").orEmpty()
+            }.getOrDefault("")
+            NeighborCorrection.restore(NeighborLearnStore.decode(raw))
+            neighborLearnedLoaded = true
+        }
+    }
+
+    private fun persistNeighborLearned(context: Context) {
+        runCatching {
+            prefs(context).edit()
+                .putString(
+                    MergePrefs.KEY_NEIGHBOR_LEARNED,
+                    NeighborLearnStore.encode(NeighborCorrection.snapshot()),
+                )
+                .apply()
+        }
+    }
+
     fun isFuzzyEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_FUZZY_SOUND, true)
 
@@ -302,12 +334,23 @@ object MergeWiring {
     fun fuzzyNormalize(context: Context, pinyin: String): String =
         if (isFuzzyEnabled(context)) FuzzySound.normalize(pinyin) else pinyin.lowercase()
 
-    fun neighborCorrect(context: Context, key: Char): Char =
-        if (isNeighborCorrectEnabled(context)) NeighborCorrection.correct(key)
-        else key.lowercaseChar()
+    fun neighborCorrect(context: Context, key: Char): Char {
+        if (!isNeighborCorrectEnabled(context)) return key.lowercaseChar()
+        ensureNeighborLearnedLoaded(context)
+        return NeighborCorrection.correct(key)
+    }
 
+    /**
+     * F02 生产学习入口：退格删错键后立即重打邻键时由输入分发调用
+     * （见 KeyActionListener 的删后重打观测）；计数先入内存、随即
+     * 落盘，重启后仍在。注意：设置页自检演示不得调本函数（会污染
+     * 真实学习计数），演示走按方案隔离的 NeighborCorrection 直调。
+     */
     fun neighborRecord(context: Context, wrong: Char, intended: Char) {
-        if (isNeighborCorrectEnabled(context)) NeighborCorrection.recordMistake(wrong, intended)
+        if (!isNeighborCorrectEnabled(context)) return
+        ensureNeighborLearnedLoaded(context)
+        NeighborCorrection.recordMistake(wrong, intended)
+        persistNeighborLearned(context)
     }
 
     /**
