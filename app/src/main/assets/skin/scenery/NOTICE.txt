@@ -1,0 +1,11 @@
+Scenery background assets shipped with Hime (F10b).
+The six PNG files under this directory come from the
+qxm888/来源仓-A project (v3.8, app/src/debug/assets/
+legacy-floating-icons.zip), licensed GPL-3.0; see that
+project's LICENSE file. Hime itself is GPL-3.0-only.
+Only the six PNG files are included; the source ZIP
+archive itself is not shipped. File names were changed
+from the original Chinese names to ASCII (Gradle 9.3.1
+incremental hashing mangles non-ASCII asset names);
+the original-name mapping is recorded in
+SceneryBackgrounds (skin/image) and in the F10b commit.
