@@ -70,7 +70,8 @@ object LayoutTypeRouting {
      * 快照表命中才返回类型；内置名按原表映射）。
      */
     fun typeForLayoutName(name: String): String? {
-        if (layoutIdOf(name) != null) return null
+        // 自定义布局为字母布局：按字母类型参与面板/类型逻辑。
+        if (layoutIdOf(name) != null) return KeyboardTypes.ALPHABETIC
         return when (name) {
             QwertyKeyboard.NAME -> KeyboardTypes.ALPHABETIC
             T9Keyboard.NAME, T14Keyboard.NAME, T15Keyboard.NAME, T18Keyboard.NAME -> KeyboardTypes.PINYIN
@@ -86,5 +87,6 @@ object LayoutTypeRouting {
      * 非 custom: 名直接返回原样）。
      */
     fun resolveSwitchTarget(requested: String, schemaDefault: String): String =
-        if (layoutIdOf(requested) != null) schemaDefault else requested
+        // 自定义布局已可真实构建（CustomLayoutStore），直达不回落。
+        requested
 }
