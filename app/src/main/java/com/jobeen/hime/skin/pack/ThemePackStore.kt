@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.pack
+
+import android.content.Context
+import com.jobeen.hime.data.App
+import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.store.SkinCatalog
+import java.io.IOException
+
+/**
+ * 内置主题包加载器（F09b）。
+ *
+ * 清单制，不扫 assets 目录：14 套主题包与 5 套图标主题的资产文件名
+ * 与稳定 id 在 [BUNDLED_THEMES] / [BUNDLED_ICON_THEMES] 里显式列出
+ * （启动期与热路径一律不做 assets 全量扫描）。
+ *
+ * 加载时机：
+ * - 主题包（14 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
+ *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
+ * - 图标主题（5 套，最大 273 KB）：只在主题页首次打开时解析元数据
+ *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
+ *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeStore）。
+ * 损坏的内置包：跳过该套并记错 + 进 [LoadReport.failures]（主题页
+ * 如实展示），绝不静默回落到默认主题冒充该包可用。
+ */
+object ThemePackStore {
+
+    /** 资产文件 -> 稳定 id（14 套；文件名与 id 的映射是清单的一部分，不现算）。 */
+    val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
+        "Caramel Dawn.json" to "pack:caramel-dawn",
+        "Caramel Ember.json" to "pack:caramel-ember",
+        "WeChat Dark.json" to "pack:wechat-dark",
+        "braun-minimal-dark.json" to "pack:braun-minimal-dark",
+        "braun-minimal-light.json" to "pack:braun-minimal-light",
+        "github-dark-dim.json" to "pack:github-dark-dim",
+        "industrial-orange-light.json" to "pack:industrial-orange-light",
+        "light-gray.json" to "pack:light-gray",
+        "sage-journey.json" to "pack:sage-journey",
+        "wechat-light.json" to "pack:wechat-light",
+        "senlinji-write.json" to "pack:senlinji-write",
+        "changri-jiangjin.json" to "pack:changri-jiangjin",
+        "pulan.json" to "pack:pulan",
+        "shuicai.json" to "pack:shuicai",
+    )
+
+    /** 资产文件 -> 稳定 id（5 套图标主题）。 */
+    val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
+        "wuti.json" to "icon:wuti",
+        "guge.json" to "icon:guge",
+        "changri-jiangjin.json" to "icon:changri-jiangjin",
+        "pulan.json" to "icon:pulan",
+        "shuicai.json" to "icon:shuicai",
+    )
+
+    const val THEME_ASSET_DIR = "skin/bundled/themes"
+    const val ICON_THEME_ASSET_DIR = "skin/bundled/icon_themes"
+
+    data class PackFailure(
+        val skinId: String,
+        val assetPath: String,
+        val reason: String,
+    )
+
+    data class LoadReport(
+        val packs: List<ThemePack>,
+        val families: List<ThemePackFamily>,
+        val failures: List<PackFailure>,
+        val catalogUpserted: Int,
+    )
+
+    data class IconLoadReport(
+        val iconThemes: List<IconThemePack>,
+        val failures: List<PackFailure>,
+        val catalogUpserted: Int,
+    )
+
+    @Volatile
+    private var loadedReport: LoadReport? = null
+
+    @Volatile
+    private var loadedIcons: IconLoadReport? = null
+
+    /** 已加载的主题包（未加载时为空；调用方用 [load] 或 [ensureLoaded] 取报告）。 */
+    fun packs(): List<ThemePack> = loadedReport?.packs.orEmpty()
+
+    fun families(): List<ThemePackFamily> = loadedReport?.families.orEmpty()
+
+    fun failures(): List<PackFailure> = loadedReport?.failures.orEmpty()
+
+    fun iconThemes(): List<IconThemePack> = loadedIcons?.iconThemes.orEmpty()
+
+    fun iconFailures(): List<PackFailure> = loadedIcons?.failures.orEmpty()
+
+    fun isLoaded(): Boolean = loadedReport != null
+
+    fun isIconLoaded(): Boolean = loadedIcons != null
+
+    /**
+     * 加载 14 套主题包（进程内一次；重复调用返回缓存报告）。
+     * 读 assets -> 解析 -> 登记 skins.json；任一环节对单套失败只影响该套。
+     */
+    @Synchronized
+    fun load(context: Context): LoadReport {
+        loadedReport?.let { return it }
+        val packs = ArrayList<ThemePack>()
+        val seeds = ArrayList<SkinCatalog.ThemePackSeed>()
+        val failures = ArrayList<PackFailure>()
+        for ((fileName, skinId) in BUNDLED_THEMES) {
+            val assetPath = "$THEME_ASSET_DIR/$fileName"
+            val bytes = readAssetBytes(context, assetPath)
+            if (bytes == null) {
+                failures.add(PackFailure(skinId, assetPath, "asset_missing"))
+                DiagLog.e("theme-pack", "pack_asset_missing", mapOf("skinId" to skinId))
+                continue
+            }
+            when (val parsed = ThemePackParser.parse(bytes, skinId, assetPath)) {
+                is ThemePackResult.Ok -> {
+                    packs.add(parsed.pack)
+                    seeds.add(
+                        SkinCatalog.ThemePackSeed(parsed.pack, SkinCatalog.sha256Hex(bytes)),
+                    )
+                }
+                is ThemePackResult.Failed -> {
+                    failures.add(PackFailure(skinId, assetPath, parsed.reason))
+                    DiagLog.e(
+                        "theme-pack", "pack_parse_failed",
+                        mapOf("skinId" to skinId, "reason" to parsed.reason),
+                    )
+                }
+            }
+        }
+        val catalog = runCatching {
+            SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
+        }.getOrElse {
+            DiagLog.w(
+                "theme-pack", "catalog_seed_failed",
+                mapOf("error" to it.javaClass.simpleName),
+            )
+            SkinCatalog.SeedResult(emptyList(), 0, 0, false)
+        }
+        val report = LoadReport(
+            packs = packs,
+            families = groupFamilies(packs),
+            failures = failures,
+            catalogUpserted = catalog.upserted,
+        )
+        loadedReport = report
+        return report
+    }
+
+    /**
+     * 加载 5 套图标主题的元数据（主题页首次打开时在 IO 线程调；
+     * 只解析元数据与键名，SVG 全文不进常驻内存）。
+     */
+    @Synchronized
+    fun loadIconThemes(context: Context): IconLoadReport {
+        loadedIcons?.let { return it }
+        val packs = ArrayList<IconThemePack>()
+        val seeds = ArrayList<IconThemeStore.IconThemeSeed>()
+        val failures = ArrayList<PackFailure>()
+        for ((fileName, iconThemeId) in BUNDLED_ICON_THEMES) {
+            val assetPath = "$ICON_THEME_ASSET_DIR/$fileName"
+            val bytes = readAssetBytes(context, assetPath)
+            if (bytes == null) {
+                failures.add(PackFailure(iconThemeId, assetPath, "asset_missing"))
+                DiagLog.e("icon-theme", "pack_asset_missing", mapOf("id" to iconThemeId))
+                continue
+            }
+            when (val parsed = IconThemeParser.parse(bytes, iconThemeId, assetPath)) {
+                is IconThemeResult.Ok -> {
+                    packs.add(parsed.pack)
+                    seeds.add(
+                        IconThemeStore.IconThemeSeed(parsed.pack, SkinCatalog.sha256Hex(bytes)),
+                    )
+                }
+                is IconThemeResult.Failed -> {
+                    failures.add(PackFailure(iconThemeId, assetPath, parsed.reason))
+                    DiagLog.e(
+                        "icon-theme", "pack_parse_failed",
+                        mapOf("id" to iconThemeId, "reason" to parsed.reason),
+                    )
+                }
+            }
+        }
+        val catalog = runCatching {
+            IconThemeStore.seedBundled(App.skinLibraryDir, seeds)
+        }.getOrElse {
+            DiagLog.w(
+                "icon-theme", "catalog_seed_failed",
+                mapOf("error" to it.javaClass.simpleName),
+            )
+            IconThemeStore.SeedResult(emptyList(), 0, 0, false)
+        }
+        val report = IconLoadReport(
+            iconThemes = packs,
+            failures = failures,
+            catalogUpserted = catalog.upserted,
+        )
+        loadedIcons = report
+        return report
+    }
+
+    /** 测试/重载用：清进程缓存（下次 load 重新读盘；不删登记表）。 */
+    @Synchronized
+    fun clearCacheForTest() {
+        loadedReport = null
+        loadedIcons = null
+    }
+
+    // ---- 激活与解析（键盘配色路径） ----
+
+    /** 当前生效的包家族 id（null = 未选包，走内置主题）。 */
+    fun activeFamilyId(context: Context): String? =
+        SkinLibraryPrefs.getActivePackFamily(context)
+
+    /**
+     * 生效包家族的键盘主题（按深浅取家族内对应变体；单变体家族取唯一一侧）。
+     * 家族不存在 / 包损坏时返回 null（调用方回落内置并记错，不静默冒充）。
+     */
+    fun themeForFamily(context: Context, familyId: String, isDark: Boolean): KeyboardTheme? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
+        val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
+        return family.packFor(isDark).toKeyboardTheme()
+    }
+
+    /** 按包 skinId 取家族（供登记表 iconThemeId 链接与诊断用）。 */
+    fun familyForSkinId(context: Context, skinId: String): ThemePackFamily? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
+        return report.families.firstOrNull { family ->
+            family.light?.skinId == skinId || family.dark?.skinId == skinId
+        }
+    }
+
+    // ---- 内部 ----
+
+    /**
+     * 有界读 assets（上限 2 MB，图标主题预算；超限返回 null 并记错，
+     * 不把整文件读进内存后才发现超限）。
+     */
+    private fun readAssetBytes(context: Context, assetPath: String): ByteArray? {
+        return runCatching {
+            context.assets.open(assetPath).use { input ->
+                val cap = IconThemeParser.MAX_ICON_THEME_BYTES + 1
+                val buf = ByteArray(8192)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > cap) return null
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrElse {
+            if (it is IOException) {
+                DiagLog.w(
+                    "theme-pack", "asset_read_failed",
+                    mapOf("path" to assetPath, "error" to it.javaClass.simpleName),
+                )
+            }
+            null
+        }
+    }
+}
