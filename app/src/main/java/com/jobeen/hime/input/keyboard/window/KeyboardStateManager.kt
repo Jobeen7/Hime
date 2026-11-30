@@ -78,6 +78,9 @@ object KeyboardStateManager {
 
     /** 当前引擎是否处于组字中（剪贴板搜索的退格分流要据此决定归属）。 */
     val isComposingNow: Boolean get() = isComposing
+
+    /** 当前键盘的运行时名（如 "T9"）；null = 尚未确立（首挂前）。 */
+    val currentKeyboard: String? get() = currentKeyboardName
     private var lastEditorInfo: EditorInfo? = null
     private var lastInputEmpty = true
     // 上次实际应用到键盘的回车键入参，用于避免无变化时的重复刷新
@@ -550,6 +553,12 @@ object KeyboardStateManager {
         }
         val kb = keyboards[name]
         kb?.updateSpaceKeyText(spaceFallbackText())
+        // 双拼提示（C19）：与标点模式同批刷新——切方案同名复用实例时
+        // 亦在此刷新（提示随 kind 走：双拼见、全拼隐）；随后
+        // updatePunctuationMode 把副标按当前全／半角再换算一次。
+        kb?.updateShuangpinHints(
+            MergeWiring.shuangpinHints(appContext, currentSchema?.kind),
+        )
         kb?.updatePunctuationMode(PunctuationMode.from(currentSchema?.punctuation.orEmpty()))
         kb?.let { callback?.onKeyboardChanged(it) }
         // 切到的键盘实例（新切换或 rebuild 后重建的）还没被下发过 imeAction，

@@ -47,8 +47,13 @@ class NeighborCorrectionF02Test {
         // 未学过：备选仅供手选
         assertTrue(NeighborCorrection.alternativesFor('a', "wanxiang").contains('s'))
     }
-    @Test fun splitSyllables_chunkBehaviorLocked() {
-        assertEquals(listOf("nihao"), NeighborCorrection.splitSyllables("nihao"))
-        assertEquals(listOf("xxxxx", "x"), NeighborCorrection.splitSyllables("xxxxxx"))
+    @Test fun splitSyllables_realSegmentation() {
+        // F02：splitSyllables 改走真实音节切分（标准音节表最长匹配），
+        // 旧 5 字符截断已废弃（切出的段不是音节）。
+        assertEquals(listOf("ni", "hao"), NeighborCorrection.splitSyllables("nihao"))
+        assertEquals(listOf("zhuang"), NeighborCorrection.splitSyllables("zhuang"))
+        // "x" 本身是合法单字母音节，故逐字切分；无合法音节的串才逐字兜底。
+        assertEquals(listOf("x", "x", "x", "x", "x", "x"), NeighborCorrection.splitSyllables("xxxxxx"))
+        assertTrue(NeighborCorrection.splitSyllables("").isEmpty())
     }
 }

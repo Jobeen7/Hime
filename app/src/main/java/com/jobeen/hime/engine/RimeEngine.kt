@@ -39,6 +39,11 @@ import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.isDeployWindow
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.SchemeDirs
+// F02：九键模糊音组只在此处读一次（快照点），不另建缓存；
+// 引擎层此前不引用 data.merge，本引用是唯一例外——模糊音启用组
+// 只存在 merge 偏好里（MergeWiring.fuzzyGroups），而 T9 左栏的
+// 本地读音展开发生在引擎侧快照里，不得不读。
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.engine.rime.host.BehaviorHost
@@ -382,6 +387,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val t9ListRaw: String? = null,
             /** 紧凑键盘（14/18 键）分组；非空时侧栏走 Kotlin 紧凑展开，t9ListRaw 为 null。 */
             val compactGrouping: CompactGrouping? = null,
+            /** F02 九键模糊音启用组（空 = 不展开近音）；只用于 T9 段本地展开。 */
+            val fuzzyGroups: Set<String> = emptySet(),
         ) : Action
 
         data object Reset : Action
@@ -1518,9 +1525,21 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             }
             val currentInput = getRawInput()
             val confirmedLen = getInputConfirmedPosition()
+            // F02 九键模糊音：快照点读一次用户启用的模糊音组（开关关
+            // 时空集、不展开）；服务取不到时空集（只影响左栏近音，
+            // 不影响候选本身）。紧凑键盘不走本组（先只做九键）。
+            val fuzzyGroups = runCatching {
+                val ctx = serviceRef?.get()
+                if (ctx != null && MergeWiring.isFuzzyEnabled(ctx)) {
+                    MergeWiring.fuzzyGroups(ctx)
+                } else {
+                    emptySet()
+                }
+            }.getOrDefault(emptySet())
             dispatchAction(
                 Action.PossibleCandidatePinYinSnapshot(
-                    schemaCached.candidateKind, currentInput, confirmedLen, t9ListRaw, grouping
+                    schemaCached.candidateKind, currentInput, confirmedLen, t9ListRaw, grouping,
+                    fuzzyGroups,
                 )
             )
         }
@@ -1751,14 +1770,16 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     action.t9ListRaw != null -> {
                         val native = parseT9PinyinList(action.t9ListRaw)
                         val local = behaviorHosted?.possiblePinYin(
-                            action.candidatePinYinType, action.currentInput, action.confirmedLen
+                            action.candidatePinYinType, action.currentInput, action.confirmedLen,
+                            action.fuzzyGroups,
                         ) ?: emptyList()
                         val byPinYin = local.associateBy { it.pinYin }
                         native.mapNotNull { byPinYin[it] }
                     }
                     else -> {
                         behaviorHosted?.possiblePinYin(
-                            action.candidatePinYinType, action.currentInput, action.confirmedLen
+                            action.candidatePinYinType, action.currentInput, action.confirmedLen,
+                            action.fuzzyGroups,
                         ) ?: emptyList()
                     }
                 }

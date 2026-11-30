@@ -29,8 +29,12 @@ object MergePrefs {
     const val KEY_LAYOUT = "merge_layout"
     /** 模糊音启用组（逗号分隔 id），空 = 未显式配置走全组。 */
     const val KEY_FUZZY_GROUPS = "merge_fuzzy_groups"
+    /** 双拼提示文档（C19，ShuangpinHintSnapshot JSON；空 = 未存过，走默认快照）。 */
+    const val KEY_SHUANGPIN_HINTS = "merge_shuangpin_hints"
     /** 当前自定义布局 id（空 = 未应用）。 */
     const val KEY_CURRENT_CUSTOM_LAYOUT = "merge_current_custom_layout"
+    /** 邻近键纠错学习计数（NeighborLearnStore 编码，空 = 未学过）。 */
+    const val KEY_NEIGHBOR_LEARNED = "merge_neighbor_learned"
     /** 最近一次应用的皮肤包布局 id（空 = 未应用）。 */
     const val KEY_BDS_SKIN = "merge_bds_skin"
 
@@ -56,7 +60,9 @@ object MergePrefs {
         KEY_LAYOUT -> "false"
         KEY_FUZZY_GROUPS -> ""
         KEY_CURRENT_CUSTOM_LAYOUT -> ""
+        KEY_NEIGHBOR_LEARNED -> ""
         KEY_BDS_SKIN -> ""
+        KEY_SHUANGPIN_HINTS -> ""
         else -> ""
     }
 }

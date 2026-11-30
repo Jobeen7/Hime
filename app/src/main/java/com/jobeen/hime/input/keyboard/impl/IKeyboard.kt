@@ -15,6 +15,13 @@ interface IKeyboard : IManagedView {
      */
     fun updateDynamicTexts(values: Map<String, String>)
     fun updatePunctuationMode(mode: PunctuationMode)
+    /**
+     * 双拼提示（C19）：按提示表刷新本键盘全部字母键的副标；空表 =
+     * 不画提示，各键回到自身副标。默认空实现（非 BaseKeyboard 的
+     * 实现类不受影响）；状态机切方案漏斗里与标点模式同批调用，
+     * 同名布局切方案复用实例时亦刷新。
+     */
+    fun updateShuangpinHints(hints: Map<Char, String>) = Unit
     fun updateEditorInfo(info: EditorInfo, empty: Boolean, isComposing: Boolean)
     fun setRippleEnabled(enabled: Boolean)
 }

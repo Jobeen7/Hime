@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.pack
+
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * 预置键盘布局包解析器（F05b）。
+ *
+ * 输入是随包发行的预置布局 JSON：顶层为“键盘名 → 行 → 键”，主键盘取
+ * `rime.default`（输入法主键盘），无 `rime` 时回落顶层 `default`，
+ * 再无则取首个行数组键盘。解析结果为 Hime 自有 [LayoutModel]，与
+ * 唯一键盘渲染大脑同一条构建路径（`LayoutKeyDefBuilder`）。
+ *
+ * 宽度口径（来源格式语义，原样保留）：
+ * - 键宽缺失 → 0.1（固定占行宽 10%）；
+ * - 键宽为 0 → 弹性键，平分该行固定键之外的剩余行宽（空格键即此口径）；
+ * - 其余键宽按原值入模型，比例只在构建期算。
+ *
+ * 动作口径：字母／数字／符号键喂组字或字面提交；删除／回车／空格／
+ * 大小写／方向／编辑动作（全选／复制／剪切／粘贴／撤销／重做）按白
+ * 名单映射；层切换只接通“返回上一键盘”与符号／表情板两种目标，
+ * 包内其他分板切换本批未接（键保留显示，点按为空操作，记入
+ * [LayoutPack.inertKeys]，不冒充可用）；应用直达与组合快捷键同
+ * 样未接。组合态覆盖（`composeOverride`）的点按动作进
+ * `preeditTap`。无法映射的点按动作一律落到显式空操作
+ * （`Command(NONE)`），绝不回落成提交键面文字。
+ */
+object LayoutPackReader {
+
+    /** 单个布局文件上限 1 MB（8 套实测最大约 74 KB）。 */
+    const val MAX_BYTES: Int = 1024 * 1024
+
+    /** 弹出定义上限 256 KB（实测约 3 KB）。 */
+    const val MAX_POPUP_BYTES: Int = 256 * 1024
+
+    fun parse(
+        bytes: ByteArray,
+        layoutId: String,
+        name: String,
+        assetPath: String,
+    ): LayoutPackResult {
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return LayoutPackResult.Fail("bad_size")
+        val tree = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"),
+            ) as? JsonObject
+        }.getOrNull() ?: return LayoutPackResult.Fail("bad_json")
+        val keyboards = keyboardNames(tree)
+        val (mainName, rowsNode) = selectMainKeyboard(tree)
+            ?: return LayoutPackResult.Fail("no_keyboard")
+        var mapped = 0
+        var inert = 0
+        var skipped = 0
+        val notes = ArrayList<String>()
+        val rows = ArrayList<List<LayoutKeyModel>>()
+        for ((rowIndex, rowNode) in rowsNode.withIndex()) {
+            val keysNode = rowNode as? JsonArray ?: continue
+            val parsedKeys = ArrayList<Pair<LayoutKeyModel, Double>>()
+            for ((colIndex, keyNode) in keysNode.withIndex()) {
+                val keyObj = keyNode as? JsonObject ?: run { skipped++; continue }
+                val built = buildKey(keyObj, layoutId, rowIndex, colIndex)
+                if (built == null) {
+                    skipped++
+                    continue
+                }
+                if (built.tap is SkinAction.Command && built.tap.action == WhitelistAction.NONE) inert++ else mapped++
+                parsedKeys.add(built to rawWeight(keyObj))
+            }
+            if (parsedKeys.isEmpty()) continue
+            val resolved = resolveRowWeights(parsedKeys.map { it.second })
+            rows.add(parsedKeys.mapIndexed { index, (key, _) ->
+                key.copy(widthWeight = resolved[index])
+            })
+        }
+        if (rows.isEmpty()) return LayoutPackResult.Fail("empty_layout")
+        if (inert > 0) notes.add("$inert 个键点按为空操作（层切换／应用动作未接）")
+        if (skipped > 0) notes.add("$skipped 个键无法识别已跳过")
+        return LayoutPackResult.Ok(
+            LayoutPack(
+                layoutId = layoutId,
+                name = name,
+                model = LayoutModel(layoutId = layoutId, name = name, rows = rows),
+                assetPath = assetPath,
+                mainKeyboard = mainName,
+                keyboards = keyboards,
+                mappedKeys = mapped,
+                inertKeys = inert,
+                skippedKeys = skipped,
+                notes = notes,
+            ),
+        )
+    }
+
+    /**
+     * 弹出定义解析：顶层“键 → 候选字串数组”。格式不对（非对象、值非
+     * 全字符串数组、空表）返回 null，调用方按缺失诚实处理。
+     */
+    fun parsePopupPreset(bytes: ByteArray): Map<String, List<String>>? {
+        if (bytes.isEmpty() || bytes.size > MAX_POPUP_BYTES) return null
+        val tree = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF"),
+            ) as? JsonObject
+        }.getOrNull() ?: return null
+        if (tree.isEmpty()) return null
+        val out = LinkedHashMap<String, List<String>>()
+        for ((key, value) in tree) {
+            val arr = value as? JsonArray ?: return null
+            val items = ArrayList<String>()
+            for (item in arr) {
+                val text = (item as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    ?: return null
+                items.add(text)
+            }
+            out[key] = items
+        }
+        return out.ifEmpty { null }
+    }
+
+    /** 文件内全部键盘名（顶层行数组键盘 + `rime` 子键盘）。 */
+    private fun keyboardNames(tree: JsonObject): List<String> {
+        val names = ArrayList<String>()
+        for ((key, value) in tree) {
+            if (value is JsonArray) {
+                names.add(key)
+            } else if (key == "rime" && value is JsonObject) {
+                for ((sub, subValue) in value) {
+                    if (subValue is JsonArray) names.add("rime.$sub")
+                }
+            }
+        }
+        return names
+    }
+
+    /** 选主键盘：`rime.default` → 顶层 `default` → 首个行数组键盘。 */
+    private fun selectMainKeyboard(tree: JsonObject): Pair<String, JsonArray>? {
+        val rime = tree["rime"] as? JsonObject
+        (rime?.get("default") as? JsonArray)?.let { return "rime.default" to it }
+        (tree["default"] as? JsonArray)?.let { return "default" to it }
+        for ((key, value) in tree) {
+            if (value is JsonArray) return key to value
+        }
+        return null
+    }
+
+    /** 原始键宽：缺失 → 0.1；非法 → 0.1；0 保留（弹性键标记）。 */
+    private fun rawWeight(keyObj: JsonObject): Double {
+        val raw = (keyObj["weight"] as? JsonPrimitive)?.doubleOrNull ?: return 0.1
+        if (!raw.isFinite() || raw < 0.0) return 0.1
+        return raw
+    }
+
+    /**
+     * 行内宽度解析：固定键取原值；弹性键（原值 0）平分 `1 - 固定和`，
+     * 固定和 ≥ 1 时弹性键各取 0.05 保底。无弹性键时原样返回。
+     */
+    private fun resolveRowWeights(raw: List<Double>): List<Double> {
+        val flex = raw.indices.filter { raw[it] == 0.0 }
+        if (flex.isEmpty()) return raw
+        val fixedSum = raw.filter { it > 0.0 }.sum()
+        val share = ((1.0 - fixedSum) / flex.size).coerceAtLeast(0.05)
+        return raw.map { if (it == 0.0) share else it }
+    }
+
+    private fun buildKey(
+        keyObj: JsonObject,
+        layoutId: String,
+        row: Int,
+        col: Int,
+    ): LayoutKeyModel? {
+        val type = (keyObj["type"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val preeditTap = (keyObj["composeOverride"] as? JsonObject)
+            ?.get("tap")?.let { mapMacro(it as? JsonObject) }
+        val spanCol = (keyObj["column"] as? JsonPrimitive)?.intOrNull
+        val span = (keyObj["columnSpan"] as? JsonPrimitive)?.intOrNull
+        val rowSpan = ((keyObj["rowSpan"] as? JsonPrimitive)?.intOrNull ?: 1).coerceIn(1, 3)
+        val base = LayoutKeyModel(
+            stableId = "r${row}c$col",
+            label = "",
+            widthWeight = 1.0,
+            rowSpan = rowSpan,
+            alignSpanEnd = false,
+            spanCol = spanCol,
+            spanColEnd = if (spanCol != null && span != null && span > 0) spanCol + span else null,
+            tap = SkinAction.Command(WhitelistAction.NONE),
+            swipeUp = null,
+            swipeDown = null,
+            longPress = null,
+            preeditTap = preeditTap,
+        )
+        return when (type) {
+            "AlphabetKey" -> {
+                val main = (keyObj["main"] as? JsonPrimitive)?.contentOrNull ?: return null
+                val alt = (keyObj["alt"] as? JsonPrimitive)?.contentOrNull
+                base.copy(label = main, secondaryLabel = alt, tap = SkinAction.Text(main))
+            }
+            "MacroKey" -> {
+                val label = (keyObj["displayText"] as? JsonPrimitive)?.contentOrNull
+                    ?: (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
+                val alt = (keyObj["altLabel"] as? JsonPrimitive)?.contentOrNull
+                base.copy(
+                    label = label,
+                    secondaryLabel = alt,
+                    tap = mapMacro(keyObj["tap"] as? JsonObject)
+                        ?: SkinAction.Command(WhitelistAction.NONE),
+                    swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
+                    swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                    longPress = mapMacro(keyObj["longPress"] as? JsonObject)?.let { listOf(it) },
+                )
+            }
+            "BackspaceKey" -> base.copy(
+                label = "删除",
+                tap = SkinAction.Command(WhitelistAction.DELETE),
+                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
+                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+            )
+            "ReturnKey" -> base.copy(
+                label = "回车",
+                tap = SkinAction.Command(WhitelistAction.ENTER),
+                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
+                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+            )
+            "SpaceKey", "MiniSpaceKey" -> {
+                val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: "空格"
+                base.copy(label = label, tap = SkinAction.Command(WhitelistAction.SPACE))
+            }
+            "CapsKey" -> base.copy(
+                label = "大写",
+                tap = SkinAction.Command(WhitelistAction.CAPS),
+                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
+                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+            )
+            "CommaKey" -> base.copy(label = "，", tap = SkinAction.Text("，"))
+            "LanguageKey" -> base.copy(
+                label = "中/英",
+                tap = SkinAction.Command(WhitelistAction.TOGGLE_ASCII_MODE),
+            )
+            "LayoutSwitchKey" -> {
+                val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
+                val sub = (keyObj["subLabel"] as? JsonPrimitive)?.contentOrNull
+                // 文件内无切换目标：点按为空操作（目标分板本批未接）。
+                base.copy(label = label, secondaryLabel = sub)
+            }
+            "SymbolKey" -> {
+                val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
+                base.copy(
+                    label = label,
+                    tap = SkinAction.Command(WhitelistAction.SYMBOL, label),
+                    swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
+                    swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                )
+            }
+            "NumPadKey" -> {
+                val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
+                val sym = (keyObj["sym"] as? JsonPrimitive)?.contentOrNull
+                base.copy(label = label, secondaryLabel = sym, tap = SkinAction.Text(label))
+            }
+            "PlaceholderKey" -> base.copy(label = "")
+            else -> null
+        }
+    }
+
+    /**
+     * 宏映射：`{"macro": [步骤…]}` → 单个动作（单步直出，多步组合，
+     * 空步／全不可映射 → null）。步骤类型只认 text／tap／edit／
+     * layer 四种，其余（应用直达、组合快捷键）返回 null。
+     */
+    private fun mapMacro(node: JsonObject?): SkinAction? {
+        val steps = node?.get("macro") as? JsonArray ?: return null
+        val mapped = steps.mapNotNull { (it as? JsonObject)?.let(::mapStep) }
+        if (mapped.isEmpty()) return null
+        return if (mapped.size == 1) mapped[0] else SkinAction.Combine(mapped)
+    }
+
+    private fun mapStep(step: JsonObject): SkinAction? {
+        return when ((step["type"] as? JsonPrimitive)?.contentOrNull) {
+            "text" -> {
+                val text = (step["text"] as? JsonPrimitive)?.contentOrNull
+                if (text.isNullOrEmpty()) null else SkinAction.Text(text)
+            }
+            "tap" -> {
+                val keys = step["keys"] as? JsonArray ?: return null
+                if (keys.isEmpty()) return null
+                val mapped = keys.mapNotNull { keyNode ->
+                    val keyObj = keyNode as? JsonObject ?: return@mapNotNull null
+                    // 键名取键对象唯一字段的值（来源格式以该字段记键名）。
+                    val name = keyObj.values.firstOrNull()
+                        ?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return@mapNotNull null
+                    mapKeyName(name)
+                }
+                if (mapped.size != keys.size || mapped.isEmpty()) return null
+                if (mapped.size == 1) mapped[0] else SkinAction.Combine(mapped)
+            }
+            "edit" -> when ((step["action"] as? JsonPrimitive)?.contentOrNull) {
+                "selectAll" -> SkinAction.Command(WhitelistAction.HASH_SELECT_TEXT)
+                "copy" -> SkinAction.Command(WhitelistAction.HASH_COPY)
+                "cut" -> SkinAction.Command(WhitelistAction.HASH_CUT)
+                "paste" -> SkinAction.Command(WhitelistAction.HASH_PASTE)
+                "undo" -> SkinAction.Command(WhitelistAction.UNDO)
+                "redo" -> SkinAction.Command(WhitelistAction.REDO)
+                else -> null
+            }
+            "layer" -> when ((step["mode"] as? JsonPrimitive)?.contentOrNull) {
+                "back" -> SkinAction.Command(WhitelistAction.RETURN_LAST_KEYBOARD)
+                "to" -> when ((step["target"] as? JsonPrimitive)?.contentOrNull) {
+                    "Symbol" -> SkinAction.KeyboardType("symbolic")
+                    "Emoji" -> SkinAction.KeyboardType("emojis")
+                    "Kaomoji" -> SkinAction.KeyboardType("kaomoji")
+                    else -> null
+                }
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * 键名映射：单字符直送组字；小键盘键名换算为对应字符；具名功能
+     * 键按白名单映射；上下翻页无白名单动作 → null（上层落空操作）。
+     */
+    private fun mapKeyName(name: String): SkinAction? {
+        if (name.length == 1) return SkinAction.Text(name)
+        when (name) {
+            "Back", "BackSpace", "Delete" -> return SkinAction.Command(WhitelistAction.DELETE)
+            "Left" -> return SkinAction.Command(WhitelistAction.CURSOR_LEFT)
+            "Right" -> return SkinAction.Command(WhitelistAction.CURSOR_RIGHT)
+            "Home" -> return SkinAction.Command(WhitelistAction.HOME)
+            "End" -> return SkinAction.Command(WhitelistAction.END)
+            "Tab" -> return SkinAction.Command(WhitelistAction.TAB)
+            "Escape" -> return SkinAction.Command(WhitelistAction.ESCAPE)
+            "Space", "space" -> return SkinAction.Command(WhitelistAction.SPACE)
+            "Return" -> return SkinAction.Command(WhitelistAction.ENTER)
+            "Caps_Lock" -> return SkinAction.Command(WhitelistAction.CAPS)
+            "Shift_L", "Shift_R" -> return SkinAction.Command(WhitelistAction.MOMENTARY_SHIFT)
+            "apostrophe" -> return SkinAction.Text("'")
+            "asciicircum" -> return SkinAction.Text("^")
+            "asciitilde" -> return SkinAction.Text("~")
+            "asterisk" -> return SkinAction.Text("*")
+            "at" -> return SkinAction.Text("@")
+            "backslash" -> return SkinAction.Text("\\")
+            "braceleft" -> return SkinAction.Text("{")
+            "braceright" -> return SkinAction.Text("}")
+            "bracketleft" -> return SkinAction.Text("[")
+            "bracketright", "Bracket_R" -> return SkinAction.Text("]")
+            "colon" -> return SkinAction.Text(":")
+            "comma" -> return SkinAction.Text(",")
+            "equal" -> return SkinAction.Text("=")
+            "exclam" -> return SkinAction.Text("!")
+            "grave" -> return SkinAction.Text("`")
+            "greater" -> return SkinAction.Text(">")
+            "less" -> return SkinAction.Text("<")
+            "minus" -> return SkinAction.Text("-")
+            "numbersign" -> return SkinAction.Text("#")
+            "parenleft" -> return SkinAction.Text("(")
+            "parenright" -> return SkinAction.Text(")")
+            "percent" -> return SkinAction.Text("%")
+            "period" -> return SkinAction.Text(".")
+            "plus" -> return SkinAction.Text("+")
+            "question" -> return SkinAction.Text("?")
+            "quotedbl" -> return SkinAction.Text("\"")
+            "semicolon" -> return SkinAction.Text(";")
+            "slash" -> return SkinAction.Text("/")
+            "underscore" -> return SkinAction.Text("_")
+            "Multiply" -> return SkinAction.Text("*")
+            "KP_Add" -> return SkinAction.Text("+")
+            "KP_Subtract" -> return SkinAction.Text("-")
+            "KP_Multiply" -> return SkinAction.Text("*")
+            "KP_Divide" -> return SkinAction.Text("/")
+            "KP_Decimal" -> return SkinAction.Text(".")
+            "KP_Equal" -> return SkinAction.Text("=")
+            "KP_Separator" -> return SkinAction.Text(",")
+        }
+        if (name.startsWith("KP_") && name.length == 4 && name[3].isDigit()) {
+            return SkinAction.Text(name[3].toString())
+        }
+        return null
+    }
+}
+
+/** 单套预置布局包：解析产物（[LayoutModel]）＋登记信息＋映射统计。 */
+data class LayoutPack(
+    val layoutId: String,
+    /** 显示名：来源布局名（原文件名去前后缀），不由 ASCII 资产文件名现算。 */
+    val name: String,
+    val model: LayoutModel,
+    val assetPath: String,
+    /** 实际取用的键盘（恒为 `rime.default`，8 套全有；回落时为所取键盘名）。 */
+    val mainKeyboard: String,
+    /** 文件内全部键盘名（主键盘之外各分板，供后续多键盘包扩展参考）。 */
+    val keyboards: List<String>,
+    /** 点按动作已映射的键数。 */
+    val mappedKeys: Int,
+    /** 点按为空操作的键数（层切换／应用动作未接，键保留显示）。 */
+    val inertKeys: Int,
+    /** 未知类型／畸形而跳过的键数。 */
+    val skippedKeys: Int,
+    /** 人读诊断（空操作／跳过键的汇总说明）。 */
+    val notes: List<String>,
+)
+
+sealed interface LayoutPackResult {
+    data class Ok(val pack: LayoutPack) : LayoutPackResult
+    data class Fail(val reason: String) : LayoutPackResult
+}

@@ -98,6 +98,10 @@
     <string name="layout_editor_title">自定义布局</string>
     <string name="row_sub_layout_editor">新建、编辑、导入导出自定义键盘布局</string>
     <string name="layout_editor_my_layouts">我的布局</string>
+    <string name="layout_editor_extra_layouts">附加布局</string>
+    <string name="layout_editor_extra_hint">附加布局为内置预设，不可编辑、重命名或删除；设为当前布局后，下次打开键盘即用该布局。</string>
+    <string name="layout_editor_preset_layouts">预置键盘布局包</string>
+    <string name="layout_editor_preset">预置</string>
     <string name="layout_editor_loading">加载中…</string>
     <string name="layout_editor_empty">还没有自定义布局，点下方新建一个。</string>
     <string name="layout_editor_new">新建布局</string>
@@ -1047,6 +1051,16 @@
     <string name="symbol_bar_empty">未添加自定义符号</string>
     <string name="symbol_bar_note">修改在下次打开符号面板时生效。</string>
     <string name="symbol_bar_delete">删除</string>
+    <!-- 九宫格快捷符号（C18） -->
+    <string name="t9_quick_symbols_title">九宫格快捷符号</string>
+    <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>
+    <string name="t9_quick_symbols_desc">九宫格下点句号键（。）依次打出这些符号；0.8 秒内再点替换为下一个符号。</string>
+    <string name="t9_quick_symbols_hint">输入符号列，如，。？！、…</string>
+    <string name="t9_quick_symbols_save">保存</string>
+    <string name="t9_quick_symbols_reset">恢复默认</string>
+    <string name="t9_quick_symbols_invalid">符号无效：1–12 个不重复的单字符号，不能含空白、控制字符或表情。</string>
+    <string name="t9_quick_symbols_current">当前符号列</string>
+    <string name="t9_quick_symbols_note">修改立即生效，下次点句号键即用新列表；半角标点模式下自动换算为半角符号。</string>
     <!-- 键盘菜单管理（WO52 12-⑨） -->
     <string name="keyboard_menu_title">键盘菜单设置</string>
     <string name="row_sub_keyboard_menu">键盘菜单选项自定义</string>

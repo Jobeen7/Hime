@@ -31,6 +31,7 @@ import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
 import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
+import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import com.jobeen.hime.skin.store.SkinSnapshotStore
@@ -1113,6 +1114,38 @@ abstract class BaseKeyboard(
             }
         }
         spanPanelViews.forEach { it.updateMode(mode) }
+    }
+
+    /**
+     * 自创布局的副标是作者写的，提示不覆盖（上游
+     * `preservingSecondaryLabel` 口径）；出厂板（26 键／紧凑键）
+     * 的副标只是长按标点指示，提示顶替显示。出厂板为 false，
+     * [GenericLayoutKeyboard] 复写为 true。
+     */
+    protected open val shuangpinPreservesSecondaryLabel: Boolean get() = false
+
+    /**
+     * 双拼提示（C19）：按提示表刷新本键盘全部字母键副标——有提示
+     * 的字母键画提示，无提示的回到自身副标（出厂数字／作者副标）。
+     * 只动副标文本视图，不动键定义、不动动作、不动主文字；随后
+     * 漏斗里的 updatePunctuationMode 会把副标按当前全／半角再
+     * 换算一次（提示本身是纯字母，不受换算影响）。
+     * 空表时亦逐键恢复原副标，故切回全拼即隐。
+     */
+    override fun updateShuangpinHints(hints: Map<Char, String>) {
+        for (row in keyRows) {
+            for (index in 0 until row.childCount) {
+                val child = row.getChildAt(index) as? AltTextKeyView ?: continue
+                val appearance = child.def as? KeyDef.Appearance.AltText ?: continue
+                val hint = ShuangpinHintOverlay.hintForKey(
+                    appearance.displayText,
+                    appearance.altText,
+                    hints,
+                    shuangpinPreservesSecondaryLabel,
+                )
+                child.updateAltText(hint ?: appearance.altText)
+            }
+        }
     }
 }
 

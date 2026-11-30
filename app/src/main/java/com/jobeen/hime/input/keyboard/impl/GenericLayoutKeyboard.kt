@@ -51,6 +51,9 @@ class GenericLayoutKeyboard(
 
     override fun name(): String = layoutName
 
+    /** 自创布局的副标是作者写的，双拼提示不覆盖（见 BaseKeyboard）。 */
+    override val shuangpinPreservesSecondaryLabel: Boolean get() = true
+
     /** 自创布局的集合键模式：T9 左栏／数字左栏／无。 */
     private enum class PanelMode { NONE, T9, NUMERIC }
 

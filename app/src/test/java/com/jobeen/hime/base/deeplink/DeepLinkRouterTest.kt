@@ -177,12 +177,12 @@ class DeepLinkRouterTest {
     fun `catalog keys route directly`() {
         val keys = listOf(
             "schema", "scheme_update", "rime", "candidates", "skin", "scripts",
-            "keyboard", "keyboardMenu", "toolbar", "symbol_bar",
+            "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
             "skin_editor", "appearance", "clipboard", "phrase",
             "ai", "merged", "voice", "stats", "userdict", "backup", "files",
             "about",
         )
-        assertEquals(22, keys.size)
+        assertEquals(23, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
