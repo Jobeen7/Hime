@@ -10,6 +10,11 @@ data class SkinIssue(
     val path: String,
     val kind: Kind,
     val detail: String,
+    /**
+     * 机器可读码（如 `no_chinese_page`）：直读器/导入器按码判定与展示；
+     * 空 = 未分类（定稿前的旧口径只填 path/kind/detail）。
+     */
+    val code: String = "",
 ) {
     enum class Kind {
         /** 已知字段取值损坏，已按优先级链回填下一级（定稿九.2）。 */
@@ -23,6 +28,9 @@ data class SkinIssue(
 
         /** 其他需明示事项（不改变生效结果）。 */
         INFO,
+
+        /** 整包/整项拒收：无可用回落（直读器整包拒收、导入失败）。 */
+        REJECTED,
     }
 }
 

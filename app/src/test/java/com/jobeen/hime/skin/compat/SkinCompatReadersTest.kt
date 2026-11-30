@@ -6,68 +6,37 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
+/**
+ * 兼容读器旧口径：YAML 走真实 preset_keyboards 形（旧顶层 keys: 子集已随
+ * ThemeYamlReader 删旧解析而失效）；BDS 验收已移入 BdsSkinParserTest；
+ * 自有布局 JSON 口径不变。
+ */
 class SkinCompatReadersTest {
 
     @Test fun themeYamlParses() {
-        val yaml = "name: TestTheme\nbackground: bg.png\naccent: \"#FF0000\"\nkeys:\n- q: q\n- w: w\n"
+        val yaml = """
+            name: TestTheme
+            preset_keyboards:
+              default:
+                width: 10
+                keys: [{click: q}, {click: w, width: 20}]
+        """.trimIndent()
         val layout = ThemeYamlReader.parse(yaml, "t1")
         assertNotNull(layout)
         assertEquals("TestTheme", layout!!.name)
-        assertEquals("bg.png", layout.style.backgroundPath)
         assertEquals(1, layout.rows.size)
         assertEquals("q", layout.rows[0][0].label)
         val model = CompatLayoutMapper.toLayoutModel(layout)
         assertEquals(2, model.keyCount)
         assertEquals("t1", model.layoutId)
+        assertEquals(20.0, model.rows[0][1].widthWeight, 0.001)
     }
 
     @Test fun themeYamlBlankReturnsNull() {
         assertNull(ThemeYamlReader.parse("  ", "t2"))
         assertNull(ThemeYamlReader.parse("name: x\n", "t2"))
-    }
-
-    @Test fun bdsListsZipEntries() {
-        val bytes = makeBds()
-        val listing = BdsSkinReader.parse(bytes, "bds1")
-        assertNotNull(listing)
-        assertTrue(listing!!.entries.any { it.endsWith("keys.txt") })
-        assertTrue(listing.entries.any { it.endsWith(".png", true) })
-        assertNotNull(listing.layout)
-    }
-
-    @Test fun bdsTraversalRejected() {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("../evil.txt"))
-            zip.write("pwn".toByteArray())
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry("keys.txt"))
-            zip.write("A\n".toByteArray())
-            zip.closeEntry()
-        }
-        assertNull(BdsSkinReader.parse(out.toByteArray(), "bds-evil"))
-    }
-
-    @Test fun bdsEntryCountCapRejected() {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            for (i in 0..BdsSkinReader.MAX_ENTRIES) {
-                zip.putNextEntry(ZipEntry("e$i.txt"))
-                zip.closeEntry()
-            }
-        }
-        assertNull(BdsSkinReader.parse(out.toByteArray(), "bds-many"))
-    }
-
-    @Test fun bdsEmptyReturnsNull() {
-        assertNull(BdsSkinReader.parse(byteArrayOf(), "bds2"))
-        assertNull(BdsSkinReader.parse(byteArrayOf(1, 2, 3), "bds2"))
     }
 
     @Test fun customJsonParses() {
@@ -85,18 +54,5 @@ class SkinCompatReadersTest {
     @Test fun customMissingRowsReturnsNull() {
         val tree = Json.parseToJsonElement("""{"name":"X"}""") as JsonObject
         assertNull(CustomLayoutReader.parse(tree, "sy2"))
-    }
-
-    private fun makeBds(): ByteArray {
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("bg.png"))
-            zip.write(ByteArray(16) { 1 })
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry("keys.txt"))
-            zip.write("A\nB\nC\n".toByteArray())
-            zip.closeEntry()
-        }
-        return out.toByteArray()
     }
 }
