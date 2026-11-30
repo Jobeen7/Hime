@@ -712,11 +712,17 @@ abstract class KeyView(
     private fun logKeyFaceOnce(variantFace: Int) {
         // 诊断模式关时直接返回：不 peek 快照、不拼签名，热路径零开销。
         if (!com.jobeen.hime.skin.diag.DiagPrefs.isDiagnosticMode(context)) return
+        val snapshot = runCatching {
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(
+                com.jobeen.hime.data.App.skinLibraryDir,
+            )
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()
+        }.getOrNull()
         val info = KeyFaceDiag.resolve(
             keyLabel = keyFaceLabel(),
-            skinId = null,
-            generation = null,
-            keyStylesEmpty = true,
+            skinId = snapshot?.skinId,
+            generation = snapshot?.generation,
+            keyStylesEmpty = snapshot?.style?.keyStyles?.isEmpty() ?: true,
             overrideColor = backgroundOverride,
             skinFaceColor = def.skinFaceColor,
             variantDefaultColor = variantFace,

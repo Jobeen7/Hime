@@ -1,12 +1,17 @@
 package com.jobeen.hime.data.keyboard.theme
 
 import android.content.Context
+import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import kotlinx.serialization.Serializable
 
 object KeyboardColors {
@@ -108,6 +113,12 @@ object KeyboardColors {
     }
 
     fun resolve(context: Context): ColorScheme {
+        val isDark = SkinColorMode.isDark(context)
+        // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
+        // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
+        runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
+        SkinSnapshotFactory.noteDarkMode(isDark)
+        val snapshot = SkinSnapshotFactory.peekActive()
         val theme = themeFor(context)
         // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
         // 低版本或取色失败时 MonetPalette 内部回落静态色板。
@@ -115,11 +126,75 @@ object KeyboardColors {
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
-        return c.copy(
-            cornerRadius = userRadius,
+        if (snapshot == null) {
+            return c.copy(
+                cornerRadius = userRadius,
+                keyHMargin = userHMargin,
+                keyVMargin = userVMargin,
+            )
+        }
+        val styled = applySnapshotColors(c, snapshot, isDark)
+        // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
+        val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
+        return styled.copy(
+            cornerRadius = radius,
             keyHMargin = userHMargin,
             keyVMargin = userVMargin,
         )
+    }
+
+    /**
+     * 快照配色叠加（纯函数）：按深浅取快照颜色槽，逐角色覆盖内置方案；
+     * 快照未给的角色保持内置值（不猜颜色）。背景图资产 id 与背景色同理。
+     * 角色名口径见 [SkinStyle.COLOR_ROLES]（外观 JSON）；YAML/皮肤包的颜色
+     * 多为编号或图片引用，未落到角色名时不参与覆盖。
+     */
+    fun applySnapshotColors(
+        base: ColorScheme,
+        snapshot: SkinSnapshot,
+        isDark: Boolean,
+    ): ColorScheme {
+        val style = snapshot.style
+        val colors = if (isDark && style.darkColors.isNotEmpty()) style.darkColors else style.colors
+        fun color(vararg roles: String): Int? =
+            roles.firstNotNullOfOrNull { role -> colors[role]?.let { parseSkinHexColor(it) } }
+        val backgroundImage = if (isDark) {
+            style.darkBackgroundImage ?: style.backgroundImage
+        } else {
+            style.backgroundImage
+        }
+        val panel = base.panel.copy(
+            background = color("panel") ?: base.panel.background,
+            toolbarText = color("text") ?: base.panel.toolbarText,
+            toolbarActived = color("accent") ?: base.panel.toolbarActived,
+            toolbarIcon = color("secondaryText") ?: base.panel.toolbarIcon,
+            candidateBackground = color("panel") ?: base.panel.candidateBackground,
+            candidateText = color("text") ?: base.panel.candidateText,
+            candidateIndex = color("secondaryText") ?: base.panel.candidateIndex,
+            candidateDivider = color("border") ?: base.panel.candidateDivider,
+            toolbarPressed = color("pressed") ?: base.panel.toolbarPressed,
+        )
+        val result = base.copy(
+            keyBackground = color("key") ?: base.keyBackground,
+            keyPressed = color("pressed") ?: base.keyPressed,
+            keyBorderStroke = color("border") ?: base.keyBorderStroke,
+            specialKeyBackground = color("control") ?: base.specialKeyBackground,
+            specialKeyPressed = color("pressed") ?: base.specialKeyPressed,
+            specialKeyBorderStroke = color("border") ?: base.specialKeyBorderStroke,
+            accentKeyBackground = color("accent") ?: base.accentKeyBackground,
+            accentKeyPressed = color("pressed") ?: base.accentKeyPressed,
+            accentKeyBorderStroke = color("border") ?: base.accentKeyBorderStroke,
+            keyText = color("text") ?: base.keyText,
+            specialKeyText = color("secondaryText") ?: base.specialKeyText,
+            accentKeyText = color("accentText") ?: base.accentKeyText,
+            altText = color("secondaryText") ?: base.altText,
+            background = color("panel")
+                ?: style.backgroundColor?.let { parseSkinHexColor(it) }
+                ?: base.background,
+            panel = panel,
+            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+        )
+        return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }
 
     /**

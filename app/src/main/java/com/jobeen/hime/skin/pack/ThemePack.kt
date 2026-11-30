@@ -4,11 +4,7 @@ package com.jobeen.hime.skin.pack
 import android.graphics.Color
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
-import com.jobeen.hime.skin.model.KeyFaceStyle
-import com.jobeen.hime.skin.model.Keycap
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.Spacing
-import com.jobeen.hime.skin.model.Typography
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -242,9 +238,9 @@ fun ThemePack.toSkinStyle(): SkinStyle = SkinStyle(
     darkColors = emptyMap(),
     backgroundImage = backgroundImage,
     backgroundColor = colors["backgroundColor"]?.toRgbHex(),
-    typography = Typography(),
-    keycap = Keycap(),
-    spacing = Spacing(),
+    typography = SkinStyle.Typography(),
+    keycap = SkinStyle.Keycap(),
+    spacing = SkinStyle.Spacing(),
     keyStyles = emptyMap(),
 )
 

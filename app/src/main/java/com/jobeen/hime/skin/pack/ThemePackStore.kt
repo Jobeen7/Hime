@@ -107,7 +107,6 @@ object ThemePackStore {
         val packs = ArrayList<ThemePack>()
         val seeds = ArrayList<SkinCatalog.ThemePackSeed>()
         val failures = ArrayList<PackFailure>()
-        val iconSlugs = BUNDLED_ICON_THEMES.map { it.second.removePrefix("icon:") }.toSet()
         for ((fileName, skinId) in BUNDLED_THEMES) {
             val assetPath = "$THEME_ASSET_DIR/$fileName"
             val bytes = readAssetBytes(context, assetPath)
@@ -133,10 +132,7 @@ object ThemePackStore {
             }
         }
         val catalog = runCatching {
-            SkinCatalog.seedBundled(App.skinLibraryDir, seeds) { pack ->
-                val slug = pack.skinId.removePrefix("pack:")
-                if (slug in iconSlugs) "icon:$slug" else null
-            }
+            SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
             DiagLog.w(
                 "theme-pack", "catalog_seed_failed",
