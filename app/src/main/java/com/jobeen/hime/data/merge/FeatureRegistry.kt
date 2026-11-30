@@ -44,6 +44,9 @@ package com.jobeen.hime.data.merge
  * appearance_editor（C26 外观编辑器 + 壁纸取色）：PREVIEW——预设/壁纸
  * 已接通生产配色路径（KeyboardColors.resolve + 偏好监听刷新），单测通过；
  * 真机键盘同步尚未验证，核验通过后翻 READY。
+ * space_cursor_drag（C20 空格滑行移光标）：PREVIEW——空格键滑行按
+ * 14dp 起步、24/12dp 自适应步进接通生产键盘（出厂空格 + 自创布局
+ * 空格）与引擎移光标，单测通过；真机滑行手感尚未验证，核验通过后翻 READY。
  * layout_packs（F05b 预置键盘布局包）：PREVIEW——8 套内置包经登记表
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
@@ -89,6 +92,10 @@ object FeatureRegistry {
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
+        // C20 空格滑行移光标：空格键滑行按 14dp 起步、24/12dp 自适应步进接通
+        // 生产键盘（出厂空格 + 自创布局空格）与引擎移光标，单测通过；
+        // 真机滑行手感尚未验证，核验通过后翻 READY。
+        Entry("space_cursor_drag", Category.INPUT_STYLE, Status.PREVIEW),
         // C18 九宫格快捷符号：模型 + 轮换状态机 + 句号键接管 + 自定义
         // 设置页已接通生产分发路径（KeyActionListener 句号键分支），
         // 单测通过；真机点按轮换尚未验证，核验通过后翻 READY。

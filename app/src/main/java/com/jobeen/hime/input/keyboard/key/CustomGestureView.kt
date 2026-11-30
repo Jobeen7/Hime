@@ -96,6 +96,16 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
         }
     }
 
+    /**
+     * 取消待发的长按（C20 空格移光标起步时调用）：移光标起步位移
+     * 14dp 小于空格语音长按的 20dp 摘除位移，起步后手指静止不动
+     * 仍会在长按时限到时触发语音；起步即取消，语音与移光标不共存。
+     * 已触发的长按不受影响（语音拖动另由接管标记处理）。
+     */
+    fun cancelPendingLongPress() {
+        repeatHandler.removeCallbacks(longPressRunnable)
+    }
+
     private fun fireRepeat() {
         // 长按已触发时不连发（I-L6 的另一半：与长按 Runnable 的摘除
         // 互为兜底，时序上谁先跑到都不让两者同存）。

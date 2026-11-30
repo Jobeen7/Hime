@@ -365,7 +365,7 @@ open class KeyDef(
             val preeditRightAction: KeyboardAction? = null,
         ) : Behavior()
 
-        /** 空格键左右滑动移动光标（连续触发，每跨过一个阈值移动一格） */
+        /** 空格键左右滑动移动光标（C20）：起步 14dp 横向占优，慢滑 24dp/字、快滑 12dp/字；计步与起步见 SpaceCursorDrag。 */
         data object SwipeMoveCursor : Behavior()
         class DoubleTap(val action: KeyboardAction) : Behavior()
     }
