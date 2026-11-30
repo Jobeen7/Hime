@@ -10,6 +10,7 @@ import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeKeyBridge
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.AiRealClient
+import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.InputPathRouter
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
@@ -801,22 +802,12 @@ class KeyActionListener(
                 InputPathRouter.RouteAction.ASSISTANT ->
                     runAssistantAsync(decision, text)
                 InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
-                    val decoded = InputPathRouter.codecEcho(decision.payloadText)
-                    when {
-                        decoded.isBlank() -> commitOrPair(text)
-                        decoded != decision.payloadText -> {
-                            // 回显与载荷不一致＝被 8192 边界截断：回退原样，
-                            // 记日志供排查，绝不静默提交截断尾巴（A 修-4）。
-                            DiagLog.w(
-                                "keymap", "external_echo_truncated",
-                                mapOf(
-                                    "payloadChars" to decision.payloadText.length,
-                                    "decodedChars" to decoded.length,
-                                ),
-                            )
-                            commitOrPair(text)
-                        }
-                        else -> commitOrPair(decoded)
+                    // 已配置端点走真实 Socket IPC（异步）；未配置回编解码回显（同步）。
+                    val target = runCatching { MergeWiring.externalTarget(service) }.getOrNull()
+                    if (target != null) {
+                        runExternalAsync(target, decision, text)
+                    } else {
+                        runExternalEcho(decision, text)
                     }
                 }
                 // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
@@ -896,6 +887,65 @@ class KeyActionListener(
                 }
             } finally {
                 assistantBusy.set(false)
+            }
+        }
+    }
+
+    /**
+     * 外部编解码回显（同步）：未配置端点时的同步路径。
+     * 回显与载荷不一致（8192 边界截断）时回退原样并记日志，
+     * 绝不静默提交截断尾巴。
+     */
+    private fun runExternalEcho(decision: InputPathRouter.RouteDecision, originalText: String) {
+        val decoded = InputPathRouter.codecEcho(decision.payloadText)
+        when {
+            decoded.isBlank() -> commitOrPair(originalText)
+            decoded != decision.payloadText -> {
+                DiagLog.w(
+                    "keymap", "external_echo_truncated",
+                    mapOf(
+                        "payloadChars" to decision.payloadText.length,
+                        "decodedChars" to decoded.length,
+                    ),
+                )
+                commitOrPair(originalText)
+            }
+            else -> commitOrPair(decoded)
+        }
+    }
+
+    /**
+     * 外部真 IPC（异步）：已配置端点时经 [InputPathRouter.externalIpc]
+     * 发真实 Socket 请求（IO 线程，回填前复检纪元，失败回退原样）。
+     * 与助手路径同守卫口径；未配置端点绝不走本路径。
+     */
+    private fun runExternalAsync(
+        target: EngineLink.Target,
+        decision: InputPathRouter.RouteDecision,
+        originalText: String,
+    ) {
+        val capturedEpoch = inputKeyGate.capture()
+        appScope.launch {
+            try {
+                val reply = withContext(Dispatchers.IO) {
+                    runCatching { InputPathRouter.externalIpc(decision.payloadText, target) }
+                        .getOrNull()
+                }
+                if (!inputKeyGate.isCurrent(capturedEpoch)) {
+                    DiagLog.w("keymap", "external_stale_dropped", emptyMap())
+                    return@launch
+                }
+                commitOrPair(reply?.takeIf { it.isNotBlank() } ?: originalText)
+            } catch (ex: Exception) {
+                if (inputKeyGate.isCurrent(capturedEpoch)) {
+                    DiagLog.w(
+                        "keymap", "external_async_failed",
+                        mapOf("error" to ex.javaClass.simpleName),
+                    )
+                    runCatching { commitOrPair(originalText) }
+                } else {
+                    DiagLog.w("keymap", "external_stale_dropped", emptyMap())
+                }
             }
         }
     }
