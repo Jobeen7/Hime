@@ -710,4 +710,169 @@ object MergeWiring {
 
     fun statusLines(): List<String> =
         FeatureRegistry.entries.map { "${it.id} · ${it.status}" }
+
+    // ── 接线真反应（本批真合并） ──
+
+    /**
+     * 悬浮候选栏布局（门控 FLOATING 的可见反应）：
+     * gateOn=false 直接返回 null（调用方走原全宽布局）；
+     * 开启时按悬浮缩放宽 + 左内缩返回候选栏 Frame。
+     * 纯计算（仅布尔与传入尺寸），KeyboardWindowView.onLayout 每布局调一次，
+     * 异常回 null，绝不拖垮输入进程。真悬浮窗口（含拖动层）仍未接，
+     * 状态保持 PREVIEW，不得宣称整键盘悬浮已可用。
+     */
+    fun floatingCandidateLayout(
+        gateOn: Boolean,
+        scale: Float,
+        gridH: Int,
+        windowW: Int,
+        windowH: Int,
+        anchorY: Int,
+    ): FloatingKeyboard.Frame? {
+        if (!gateOn || windowW <= 0 || windowH <= 0 || gridH <= 0) return null
+        return try {
+            val (w, _) = FloatingKeyboard.sized(scale, windowW, gridH)
+            FloatingKeyboard.candidateFloatingFrame(w, gridH, anchorY, windowW, windowH)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 白名单脚本执行（门控 SCRIPT_EXT 的可见反应）：
+     * 固定指令 echo/len/upper/now，参数来自调用方；门控关返回说明，绝不执行。
+     * 这是 ScriptExecutor 的首个生产调用；完整 JS 脚本引擎未接入，
+     * 状态保持 OFFLINE，不得宣称脚本扩展可用。
+     */
+    fun scriptRun(context: Context, echoArg: String, now: java.util.Date = java.util.Date()): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) {
+            return "脚本扩展未开启（白名单演示未执行）"
+        }
+        val commands = listOf(
+            ScriptExtension.Command("echo", 1),
+            ScriptExtension.Command("len", 1),
+            ScriptExtension.Command("upper", 1),
+            ScriptExtension.Command("now", 0),
+        )
+        val outcome = ScriptExecutor.exec(
+            commands,
+            listOf("echo", "len", "upper", "now"),
+            mapOf("echo" to echoArg, "len" to echoArg, "upper" to echoArg),
+            now,
+        )
+        return when (outcome.code) {
+            ScriptSandbox.Code.OK -> "执行成功：${outcome.value}"
+            else -> "执行被拒：${outcome.code}"
+        }
+    }
+
+    private fun mergeBackupStore(context: Context): BackupReal.FileBackupStore =
+        BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
+
+    /** 偏好值类型标签（备份编解码）：b=布尔、f=浮点、s=字符串。 */
+    private fun typedPrefValue(v: Any?): String = when (v) {
+        is Boolean -> "b:$v"
+        is Float -> "f:$v"
+        else -> "s:${v?.toString().orEmpty()}"
+    }
+
+    /**
+     * 备份合并偏好（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
+     * 清单经 [BackupCodec] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
+     * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
+     */
+    fun backupNow(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未写盘）"
+        return try {
+            val p = prefs(context)
+            val all = p.all
+            if (all.isEmpty()) return "合并偏好为空，未写盘"
+            val entries = all.entries.map { (k, v) ->
+                val text = typedPrefValue(v).replace("\n", " ")
+                UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.fnv1a(text.toByteArray(Charsets.UTF_8)))
+            }
+            val store = mergeBackupStore(context)
+            val content = all.entries.joinToString("\n") { (k, v) ->
+                k + "=" + typedPrefValue(v).replace("\n", " ")
+            }
+            if (!store.write("merge_prefs.txt", content.toByteArray(Charsets.UTF_8))) {
+                return "备份写盘失败（磁盘未改动）"
+            }
+            if (!BackupCodec.packEntries(entries, store)) return "备份清单打包失败（磁盘未改动）"
+            "已备份 ${entries.size} 条合并偏好"
+        } catch (ex: Exception) {
+            "备份失败：${ex.javaClass.simpleName}（磁盘未改动）"
+        }
+    }
+
+    /**
+     * 还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
+     * 校验 fnv1a 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
+     * 须在 IO 线程调用；门控关或无备份返回说明。
+     */
+    fun backupRestore(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未还原）"
+        return try {
+            val store = mergeBackupStore(context)
+            val manifest = BackupCodec.unpackVerified(store) ?: return "无可用备份（未还原）"
+            val content = store.read("merge_prefs.txt")?.toString(Charsets.UTF_8)
+                ?: return "无可用备份（未还原）"
+            val byPath = content.lineSequence().mapNotNull { line ->
+                val eq = line.indexOf('=')
+                if (eq <= 0) null else line.substring(0, eq) to line.substring(eq + 1)
+            }.toMap()
+            val editor = prefs(context).edit()
+            var restored = 0
+            for (entry in manifest.entries) {
+                val typed = byPath[entry.path] ?: continue
+                if (BackupIo.fnv1a(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
+                val sep = typed.indexOf(':')
+                if (sep <= 0) continue
+                when (typed.substring(0, sep)) {
+                    "b" -> editor.putBoolean(entry.path, typed.substring(sep + 1).toBoolean())
+                    "f" -> editor.putFloat(entry.path, typed.substring(sep + 1).toFloatOrNull() ?: continue)
+                    else -> editor.putString(entry.path, typed.substring(sep + 1))
+                }
+                restored++
+            }
+            if (restored == 0) return "备份内容与清单不一致（未还原）"
+            editor.apply()
+            syncFromPrefs(context)
+            "已还原 $restored 条合并偏好"
+        } catch (ex: Exception) {
+            "还原失败：${ex.javaClass.simpleName}（偏好未改动）"
+        }
+    }
+
+    private const val SYNC_SNAPSHOT_FILE = "clipboard-sync.snapshot"
+
+    /**
+     * 剪贴板本地同步快照（门控 CLIPBOARD_SYNC 的可见反应）：
+     * 读 Room 剪贴板真源条目文本，写本地快照文件并与上一份做差异计数。
+     * 须在 IO 线程调用（suspend 读库）；门控关返回说明，绝不写盘。
+     * 跨设备传输未接入（需配对与传输通道），状态保持 OFFLINE。
+     */
+    suspend fun clipboardSyncSnapshot(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC)) {
+            return "剪贴板同步未开启（快照未执行）"
+        }
+        return try {
+            val entries = com.jobeen.hime.data.manager.ClipboardManager.getEntriesOrNull(context)
+                ?: return "剪贴板库读取失败（快照未执行）"
+            val texts = entries.map { it.text }.filter { it.isNotBlank() }
+            val store = BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
+            val previous = store.read(SYNC_SNAPSHOT_FILE)
+                ?.toString(Charsets.UTF_8)
+                ?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+            val current = texts.toSet()
+            val added = (current - previous).size
+            val snapshot = texts.joinToString("\n")
+            if (!store.write(SYNC_SNAPSHOT_FILE, snapshot.toByteArray(Charsets.UTF_8))) {
+                return "同步快照写盘失败（磁盘未改动）"
+            }
+            "已快照 ${texts.size} 条，本轮新增 $added 条"
+        } catch (ex: Exception) {
+            "同步快照失败：${ex.javaClass.simpleName}（未执行）"
+        }
+    }
 }

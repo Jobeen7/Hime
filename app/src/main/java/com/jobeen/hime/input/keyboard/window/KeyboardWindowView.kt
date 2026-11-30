@@ -39,6 +39,8 @@ import com.jobeen.hime.skin.symbolbar.SymbolBarLoadResult
 import com.jobeen.hime.skin.symbolbar.resolveCurrentType
 import com.jobeen.hime.data.manager.CandidateLinePolicy
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
@@ -1161,7 +1163,27 @@ class KeyboardWindowView(
             candidateGrid.lineLimitEnabled, candidateGrid.lineAutoShrink,
             candidateGrid.naturalRowHeightPx(), cHeight,
         )
-        candidateGrid.layout(baseLeft, y0, baseLeft + contentW, y0 + gridH)
+        // 合并接线（悬浮门控）：门控开时候选栏按悬浮缩放宽收窄并左内缩；
+        // 关时原全宽布局。各布局测一次门控节流同步（2s），热路径不读偏好。
+        runCatching { MergeWiring.refreshIfStale(context) }
+        val floatFrame = runCatching {
+            MergeWiring.floatingCandidateLayout(
+                gateOn = MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.FLOATING),
+                scale = MergeWiring.floatingScale(context),
+                gridH = gridH,
+                windowW = right - left,
+                windowH = bottom - top,
+                anchorY = y0,
+            )
+        }.getOrNull()
+        if (floatFrame != null) {
+            candidateGrid.layout(
+                floatFrame.x, floatFrame.y,
+                floatFrame.x + floatFrame.width, floatFrame.y + floatFrame.height,
+            )
+        } else {
+            candidateGrid.layout(baseLeft, y0, baseLeft + contentW, y0 + gridH)
+        }
         panel.textEditingView.layout(baseLeft, y0, baseLeft + contentW, y0 + cHeight)
         panel.clipboardView.layout(
             baseLeft, y0, baseLeft + contentW,

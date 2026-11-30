@@ -553,7 +553,6 @@
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
     <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。</string>
     <string name="merged_floating_note">说明：仅几何 clamp/sized 决策，已被 KeyboardWindowGeometry 复用；真视图未接。</string>
-    <string name="merged_script_note">说明：保持 OFFLINE，ScriptExecutor/Sandbox 仅单测调用，不进输入真路径。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>
@@ -1325,4 +1324,27 @@
     <string name="backup_db_main">主库</string>
     <string name="backup_db_clipboard">剪贴板库</string>
     <string name="backup_disk_write_failed">写盘失败</string>
+    <string name="merged_status_wiring">接线状态（真反应）</string>
+    <string name="merged_status_assistant">助手端点</string>
+    <string name="merged_status_configured">已配置（命中触发词时联网）</string>
+    <string name="merged_status_not_configured">未配置（不联网，命中仅回退原样）</string>
+    <string name="merged_status_external">外部引擎</string>
+    <string name="merged_status_ipc">真实 IPC（已配置端点，异步 Socket）</string>
+    <string name="merged_status_echo">编解码回显（未配置端点）</string>
+    <string name="merged_status_multilang_note">多语言引擎：仅键序检测预览（路由结果见上方多语言分组），无第二引擎可切换，未接入前开关不切引擎；可切换状态需先接入第二引擎实例。</string>
+    <string name="merged_status_floating_note">悬浮键盘：候选栏按悬浮缩放收窄可见；整键盘真悬浮窗口（含拖动层）未接，仍为预览形态。</string>
+    <string name="merged_backup_io">备份操作</string>
+    <string name="merged_backup_now">立即备份</string>
+    <string name="merged_backup_restore">还原备份</string>
+    <string name="merged_backup_result">备份结果</string>
+    <string name="merged_backup_note">门控关闭时不写盘；备份对象为合并偏好清单（fnv1a 校验），还原逐条校验后写入。</string>
+    <string name="merged_script_demo">脚本白名单演示</string>
+    <string name="merged_script_arg">参数</string>
+    <string name="merged_script_run">运行脚本</string>
+    <string name="merged_script_result">脚本结果</string>
+    <string name="merged_script_note">门控开启后执行白名单指令（echo/len/upper/now）；完整 JS 脚本引擎未接入，状态保持 OFFLINE。</string>
+    <string name="merged_clip_sync">剪贴板同步快照</string>
+    <string name="merged_clip_sync_run">执行同步快照</string>
+    <string name="merged_clip_sync_result">同步结果</string>
+    <string name="merged_clip_sync_note">本地快照：落盘剪贴板条目并计数新增；跨设备传输未接入。</string>
 </resources>
