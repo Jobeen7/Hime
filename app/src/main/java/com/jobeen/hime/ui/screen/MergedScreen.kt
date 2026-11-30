@@ -91,6 +91,8 @@ fun MergedScreen(onBack: () -> Unit) {
     val appliedFailText = stringResource(R.string.merged_applied_fail)
     val fuzzyOkText = stringResource(R.string.merged_fuzzy_ok)
     val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
+    val bdsOkText = stringResource(R.string.merged_bds_ok)
+    val bdsFailText = stringResource(R.string.merged_bds_fail)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
@@ -109,8 +111,7 @@ fun MergedScreen(onBack: () -> Unit) {
             val ok = if (bytes == null || bytes.isEmpty() || layoutId.trim().isEmpty()) false
                 else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
             if (ok) customLayoutName = layoutId.trim()
-            bdsResult = if (ok) context.getString(R.string.merged_bds_ok)
-                else context.getString(R.string.merged_bds_fail)
+            bdsResult = if (ok) bdsOkText else bdsFailText
         }
     }
 
