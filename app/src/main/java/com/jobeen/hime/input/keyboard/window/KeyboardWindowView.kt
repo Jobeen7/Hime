@@ -845,6 +845,16 @@ class KeyboardWindowView(
                     return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
                 }
             }
+            // C21 附加布局预设（快照／用户文件未命中时）：同一构建器
+            // 建键盘。用户文件优先——同 id 文件存在时上面已返回，
+            // 预设永不覆盖用户编辑过的内容。
+            val preset = com.jobeen.hime.skin.layout.ExtraLayouts.byId(layoutId)
+            if (preset != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                }
+            }
         }
         val layout = layoutId?.let { CustomLayoutStore.load(context, it) }
         val keyDefs = layout?.let { CustomLayoutStore.keyDefs(it) }

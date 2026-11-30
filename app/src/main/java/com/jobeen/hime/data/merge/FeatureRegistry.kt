@@ -29,7 +29,7 @@ package com.jobeen.hime.data.merge
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 22 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 23 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -74,7 +74,12 @@ object FeatureRegistry {
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW)
+        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
+        // C21 附加布局：注音 41／仓颉 26／罗马字 26／假名 12 四套
+        // LayoutModel 预设，经 custom:<id> 由通用布局键盘渲染，
+        // 切换板第二行与布局编辑器附加布局组均可切入，单测通过；
+        // 真机逐套渲染尚未验证，核验通过后翻 READY。
+        Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
