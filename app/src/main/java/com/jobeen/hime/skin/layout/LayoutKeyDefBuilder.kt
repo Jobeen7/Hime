@@ -1,111 +1,114 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.layout
 
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 
 /**
- * [LayoutModel] → 运行时 [KeyDef] 行（纯函数，JVM 可单测）。
- *
- * 这就是 F10 计划 §2.1 点名的 `LayoutKeyDefBuilder`：快照的布局
- * 半边经此喂给唯一渲染大脑（[com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard]
- * 与出厂同一条 [com.jobeen.hime.input.keyboard.impl.BaseKeyboard] 路径），
- * 不另建渲染引擎。F10 分支并行施工、本分支基线里尚无此类型，
- * 故在此实现；F10 落地自己的同名构建器时以其为准合并（本文件
- * 即合入时的适配点，行为口径以本文件为准：占比不重归一、动作
- * 全量映射、问题记入 issues 不静默丢）。
+ * 布局模型 → 运行时键定义（F10 快照的唯一键盘接线）：
+ * `LayoutModel` → `List<List<KeyDef>>` → 通用布局键盘，与出厂布局同一条
+ * `BaseKeyboard` 渲染/手势路径。纯函数，可 JVM 单测（KeyDef 本身无 Android 依赖，
+ * 但 [KeyActionMapping.toRuntime] 内的动作映射亦为纯逻辑）。
  *
  * 口径：
- * - 宽度：`widthWeight`（行宽占比）原样进 `percentWidth`，不重
- *   归一——编辑器预览与键盘用同一组占比，所见即所得；行和
- *   < 1.0 的行按键居中（`CHAIN_PACKED` 的既有行为），不拉伸。
- * - 动作：点按／上滑／下滑／左滑／右滑／长按／组合态／大写态／
- *   重复经 [KeyActionMapping.toRuntime] 全量映射；`longPress`
- *   列表只取第 1 个（[KeyDef.Behavior.LongPress] 只容一个动作），
- *   多于 1 个时记 issue（编辑器保存校验会直接拒绝，不静默丢）。
- * - 键 id：[LayoutModel.logicalId]（`layoutId:K-stableId`），与
- *   集合键（左竖栏）的既有探测口径一致。
- * - 单键样式引用／覆盖（`styleRef`／`styleOverrides`）不进本
- *   构建器：键面样式由快照的外观半边（E11 的覆盖层机制）负责，
- *   本构建器只建几何与行为。
+ * - 宽度：行内按原始 widthWeight 归一（比例只在构建期算，永不回写）；
+ * - 动作：tap/swipe/longPress/repeat/preedit/uppercased 经 [KeyActionMapping]；
+ *   映射失败（白名单缺值等）的槽位跳过，tap 失败时回落 Text(label)；
+ * - 副标：有 secondaryLabel 时走 AltText 外观，否则 Text；
+ * - 变体：回车 Accent、其余命令键 Alternative、文本键 Normal；
+ *   功能键一期显示文字标签（来源文件的友好名），不用图标键面；
+ * - 单键样式引用/覆盖原样写到 KeyDef 的皮肤槽位（渲染侧覆写装配消费）。
  */
 object LayoutKeyDefBuilder {
 
-    data class BuildResult(val keyDefs: List<List<KeyDef>>, val issues: List<String>)
-
-    fun build(model: LayoutModel): BuildResult {
-        val issues = mutableListOf<String>()
-        val rows = model.rows.mapIndexed { rowIdx, row ->
-            row.mapIndexed { colIdx, key ->
-                buildKey(model.layoutId, key, rowIdx, colIdx, issues)
+    fun toKeyDefs(model: LayoutModel): List<List<KeyDef>> {
+        return model.rows.map { row ->
+            val sum = row.sumOf { it.widthWeight.coerceAtLeast(0.1) }.takeIf { it > 0 } ?: 1.0
+            row.map { key ->
+                val width = (key.widthWeight.coerceAtLeast(0.1) / sum).toFloat()
+                    .coerceIn(0.05f, 0.95f)
+                buildKey(model.layoutId, key, width)
             }
-        }
-        return BuildResult(rows, issues)
+        }.filter { it.isNotEmpty() }
     }
 
-    private fun buildKey(
-        layoutId: String,
-        key: LayoutKeyModel,
-        rowIdx: Int,
-        colIdx: Int,
-        issues: MutableList<String>,
-    ): KeyDef {
-        val where = "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键“${key.label}”"
-        val width = key.widthWeight.toFloat()
-        val clamped = width.coerceIn(0.01f, 1.0f)
-        if (clamped != width) {
-            issues += "$where 宽度 $width 不在 (0, 1] 内，已钳制为 $clamped"
-        }
-        val behaviors = mutableSetOf<KeyDef.Behavior>()
-        val tap = key.tap
-        if (tap == null) {
-            issues += "$where 未设置点按动作，该键只显示不响应"
-        } else {
-            behaviors += KeyDef.Behavior.Press(
-                action = KeyActionMapping.toRuntime(tap),
-                preeditAction = key.preeditTap?.let { KeyActionMapping.toRuntime(it) },
-                uppercasedAction = key.uppercasedTap?.let { KeyActionMapping.toRuntime(it) },
-            )
-        }
-        val swipe = KeyDef.Behavior.Swipe(
-            upAction = key.swipeUp?.let { KeyActionMapping.toRuntime(it) },
-            downAction = key.swipeDown?.let { KeyActionMapping.toRuntime(it) },
-            leftAction = key.swipeLeft?.let { KeyActionMapping.toRuntime(it) },
-            rightAction = key.swipeRight?.let { KeyActionMapping.toRuntime(it) },
-            preeditUpAction = key.preeditSwipeUp?.let { KeyActionMapping.toRuntime(it) },
-            preeditDownAction = key.preeditSwipeDown?.let { KeyActionMapping.toRuntime(it) },
-            preeditLeftAction = key.preeditSwipeLeft?.let { KeyActionMapping.toRuntime(it) },
-            preeditRightAction = key.preeditSwipeRight?.let { KeyActionMapping.toRuntime(it) },
-        )
-        if (swipe.upAction != null || swipe.downAction != null || swipe.leftAction != null ||
-            swipe.rightAction != null || swipe.preeditUpAction != null ||
-            swipe.preeditDownAction != null || swipe.preeditLeftAction != null ||
-            swipe.preeditRightAction != null
-        ) {
-            behaviors += swipe
-        }
-        val longPress = key.longPress
-        if (!longPress.isNullOrEmpty()) {
-            if (longPress.size > 1) {
-                issues += "$where 长按动作有 ${longPress.size} 个，只取第 1 个"
+    private fun buildKey(layoutId: String, key: LayoutKeyModel, percentWidth: Float): KeyDef {
+        val id = LayoutModel.logicalId(layoutId, key.stableId)
+        val tapAction = key.tap?.let { toRuntimeOrNull(it) }
+            ?: KeyboardAction.KeySequenceAction(key.label)
+        val variant = when (val tap = key.tap) {
+            is SkinAction.Command -> when (tap.action) {
+                WhitelistAction.ENTER -> KeyDef.Appearance.Variant.Accent
+                else -> KeyDef.Appearance.Variant.Alternative
             }
-            behaviors += KeyDef.Behavior.LongPress(KeyActionMapping.toRuntime(longPress.first()))
+            else -> KeyDef.Appearance.Variant.Normal
         }
-        key.repeat?.let { behaviors += KeyDef.Behavior.Repeat(KeyActionMapping.toRuntime(it)) }
-        return KeyDef(
-            appearance = KeyDef.Appearance.Text(
+        val appearance: KeyDef.Appearance = if (key.secondaryLabel != null) {
+            KeyDef.Appearance.AltText(
                 displayText = key.label,
+                altText = key.secondaryLabel,
                 textSize = 20f,
-                percentWidth = clamped,
-                variant = Variant.Normal,
-                rowSpan = key.rowSpan.coerceAtLeast(1),
+                percentWidth = percentWidth,
+                variant = variant,
+                rowSpan = key.rowSpan,
                 alignSpanEnd = key.alignSpanEnd,
                 spanCol = key.spanCol,
                 spanColEnd = key.spanColEnd,
-            ),
-            behaviors = behaviors,
-            id = LayoutModel.logicalId(layoutId, key.stableId),
+            )
+        } else {
+            KeyDef.Appearance.Text(
+                displayText = key.label,
+                textSize = 20f,
+                percentWidth = percentWidth,
+                variant = variant,
+                rowSpan = key.rowSpan,
+                alignSpanEnd = key.alignSpanEnd,
+                spanCol = key.spanCol,
+                spanColEnd = key.spanColEnd,
+            )
+        }
+        val behaviors = mutableSetOf<KeyDef.Behavior>()
+        behaviors += KeyDef.Behavior.Press(
+            action = tapAction,
+            preeditAction = key.preeditTap?.let { toRuntimeOrNull(it) },
+            uppercasedAction = key.uppercasedTap?.let { toRuntimeOrNull(it) },
         )
+        val swipeUp = key.swipeUp?.let { toRuntimeOrNull(it) }
+        val swipeDown = key.swipeDown?.let { toRuntimeOrNull(it) }
+        val swipeLeft = key.swipeLeft?.let { toRuntimeOrNull(it) }
+        val swipeRight = key.swipeRight?.let { toRuntimeOrNull(it) }
+        if (swipeUp != null || swipeDown != null || swipeLeft != null || swipeRight != null) {
+            behaviors += KeyDef.Behavior.Swipe(
+                upAction = swipeUp,
+                downAction = swipeDown,
+                leftAction = swipeLeft,
+                rightAction = swipeRight,
+                preeditUpAction = key.preeditSwipeUp?.let { toRuntimeOrNull(it) },
+                preeditDownAction = key.preeditSwipeDown?.let { toRuntimeOrNull(it) },
+                preeditLeftAction = key.preeditSwipeLeft?.let { toRuntimeOrNull(it) },
+                preeditRightAction = key.preeditSwipeRight?.let { toRuntimeOrNull(it) },
+            )
+        }
+        val longPress = key.longPress
+            ?.mapNotNull { toRuntimeOrNull(it) }
+            ?.takeIf { it.isNotEmpty() }
+        if (longPress != null) {
+            val action = if (longPress.size == 1) longPress[0]
+                else KeyboardAction.CombineAction(longPress)
+            behaviors += KeyDef.Behavior.LongPress(action)
+        }
+        key.repeat?.let { toRuntimeOrNull(it) }?.let { behaviors += KeyDef.Behavior.Repeat(it) }
+        val def = KeyDef(appearance = appearance, behaviors = behaviors, id = id)
+        def.skinStyleRef = key.styleRef
+        def.skinStyleOverrides = key.styleOverrides?.entries
+            ?.associate { (role, value) -> role.jsonName to value }
+        return def
     }
+
+    /** 动作映射失败返回 null（调用方跳过该槽位，tap 槽回落文本键）。 */
+    private fun toRuntimeOrNull(action: SkinAction): KeyboardAction? =
+        runCatching { KeyActionMapping.toRuntime(action) }.getOrNull()
 }

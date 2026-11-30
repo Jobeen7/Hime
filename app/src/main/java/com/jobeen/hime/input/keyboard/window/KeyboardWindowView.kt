@@ -92,6 +92,7 @@ import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
 import com.jobeen.hime.skin.runtime.LayoutTypeRouting
 import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.rime.core.IRimeJob
@@ -796,38 +797,52 @@ class KeyboardWindowView(
     }
 
     /**
-     * 自创布局键盘构建：先读 F06 编辑器存的 [LayoutModel]（[LayoutKeyDefBuilder]
-     * → [GenericLayoutKeyboard]，与出厂同一构建路径）；无模型文件时
-     * 回落旧形状 [CompatLayout]（[CustomLayoutStore.keyDefs]）；都
-     * 没有才记日志并回退方案默认键盘，绝不空白。自创布局名即运行时名
+     * 自创布局键盘构建：优先走皮肤快照（`SkinSnapshotFactory.peek`，
+     * `LayoutModel → LayoutKeyDefBuilder → GenericLayoutKeyboard`，
+     * 与出厂同一构建路径）；快照未命中时读 F06 编辑器存的 [LayoutModel]
+     * （`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
+     * [CompatLayout]（[CustomLayoutStore.keyDefs]）；都没有才记日志并
+     * 回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
      */
     private fun buildCustomKeyboard(name: String): IKeyboard {
         val layoutId = LayoutTypeRouting.layoutIdOf(name)
-        val decoded = layoutId?.let { CustomLayoutStore.loadModel(context, it) }
-        val model = decoded?.model
-        if (model != null) {
-            val built = LayoutKeyDefBuilder.build(model)
-            if (built.keyDefs.isNotEmpty() && built.keyDefs.any { it.isNotEmpty() }) {
-                if (built.issues.isNotEmpty()) {
-                    DiagLog.w(
-                        "layout", "layout_keyboard_build_issues",
-                        mapOf(
-                            "layout" to name,
-                            "issues" to built.issues.take(3).joinToString("; "),
-                        ),
-                    )
+        if (layoutId != null) {
+            runCatching {
+                com.jobeen.hime.data.App.skinLibraryDir
+            }.onSuccess { libraryDir ->
+                com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(libraryDir)
+            }
+            val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
+            if (snapshot != null) {
+                val keyDefs = com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout)
+                if (keyDefs.isNotEmpty()) {
+                    val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    applySnapshotBackground(keyboard, snapshot)
+                    return keyboard
                 }
-                if (decoded.issues.isNotEmpty()) {
-                    DiagLog.w(
-                        "layout", "layout_file_issues",
-                        mapOf(
-                            "layout" to name,
-                            "issues" to decoded.issues.take(3).joinToString("; "),
-                        ),
-                    )
+                DiagLog.e(
+                    "layout", "layout_keyboard_build_failed",
+                    mapOf("layout" to name, "stage" to "snapshot_empty_layout"),
+                )
+            }
+            // F06 编辑器存的 LayoutModel（快照未命中时）：同一构建器建键盘。
+            val decoded = CustomLayoutStore.loadModel(context, layoutId)
+            val model = decoded?.model
+            if (model != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(model)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
+                    if (decoded.issues.isNotEmpty()) {
+                        DiagLog.w(
+                            "layout", "layout_file_issues",
+                            mapOf(
+                                "layout" to name,
+                                "issues" to decoded.issues.take(3).joinToString("; "),
+                            ),
+                        )
+                    }
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
                 }
-                return GenericLayoutKeyboard(context, cachedColors, name, built.keyDefs)
             }
         }
         val layout = layoutId?.let { CustomLayoutStore.load(context, it) }
@@ -861,6 +876,37 @@ class KeyboardWindowView(
         return createKeyboard(fallback)
     }
 
+
+    /**
+     * 快照背景图铺底：资产 id 取文件名，在快照资产目录内解码（最长边 ≤1024，
+     * 文件 ≤4 MB，越界/失败即跳过，颜色背景兜底）。构建期同步解码一次，
+     * 不在按键热路径执行。
+     */
+    private fun applySnapshotBackground(
+        keyboard: GenericLayoutKeyboard,
+        snapshot: com.jobeen.hime.skin.model.SkinSnapshot,
+    ) {
+        val assetId = snapshot.style.backgroundImage ?: return
+        val fileName = assetId.substringAfterLast('/')
+        if (fileName.isEmpty() || fileName.contains("..") || fileName.contains('/')) return
+        val file = java.io.File(snapshot.assetDir, fileName)
+        if (!file.isFile || file.length() <= 0 || file.length() > 4L * 1024 * 1024) return
+        runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return
+            val sample = com.jobeen.hime.skin.image.SkinImageStoreLogic.sampleSizeFor(
+                bounds.outWidth, bounds.outHeight, 0, 0,
+            )
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.path, options) ?: return
+            (keyboard as android.view.View).background =
+                android.graphics.drawable.BitmapDrawable(resources, bmp)
+        }
+    }
 
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
 
@@ -1718,6 +1764,14 @@ class KeyboardWindowView(
         cachedBottomInset = 0
         lastOrientation = resources.configuration.orientation
         panel.view.setExpanded(false)
+        // 主题编辑器覆盖层：先保证当前主题快照已加载（有覆盖层
+        // 且 stamp 变化时重建；无变化时只做一次文件 stat），再解
+        // 配色——否则编辑器「应用」后本窗口仍用旧快照。
+        runCatching {
+            SkinSnapshotStore.ensureLoaded(
+                context, KeyboardColors.themeFor(context).id,
+            )
+        }
         cachedColors = KeyboardColors.resolve(context)
         applyWindowBackground()
         applyWindowCorners()
@@ -1915,6 +1969,13 @@ class KeyboardWindowView(
     // 可能各调一次：首调在 refreshColors() 内更新 lastOrientation，
     // 次调方向已一致、配色已一致，自然 no-op，不重复重建。
     fun refreshColorsIfChanged() {
+        // 同 refreshColors：先加载覆盖层快照，否则比较用的仍是旧
+        // 配色、应用后的变化会被误判为“无变化”而跳过刷新。
+        runCatching {
+            SkinSnapshotStore.ensureLoaded(
+                context, KeyboardColors.themeFor(context).id,
+            )
+        }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
         if (resolved != cachedColors || orientationChanged) {

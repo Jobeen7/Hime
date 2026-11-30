@@ -1,10 +1,18 @@
 package com.jobeen.hime.data.keyboard.theme
 
 import android.content.Context
+import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSkinHexColor
+import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import kotlinx.serialization.Serializable
 
 object KeyboardColors {
@@ -47,6 +55,19 @@ object KeyboardColors {
         val backgroundImageMode: String = "fill",
         /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
         val glassEnabled: Boolean = false,
+        /**
+         * 主文字全局缩放（主题编辑器字号页；1 = 不缩放）。
+         * 只由快照分支写入（快照字号 / 22sp 基线）；无快照时恒为 1，
+         * 旧行为逐字节一致。
+         */
+        val keyTextScale: Float = 1f,
+        /**
+         * 键阴影（主题编辑器阴影页；颜色 null 或大小 0 = 无阴影）。
+         * 只由快照分支写入；无快照时恒关闭，旧渲染路径不变。
+         */
+        val keyShadowColor: Int? = null,
+        val keyShadowDp: Float = 0f,
+        val keyShadowDyDp: Float = 0f,
     ) {
         @Serializable
         data class PanelColors(
@@ -106,6 +127,12 @@ object KeyboardColors {
     }
 
     fun resolve(context: Context): ColorScheme {
+        val isDark = SkinColorMode.isDark(context)
+        // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
+        // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
+        runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
+        SkinSnapshotFactory.noteDarkMode(isDark)
+        val snapshot = SkinSnapshotFactory.peekActive()
         val theme = themeFor(context)
         // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
         // 低版本或取色失败时 MonetPalette 内部回落静态色板。
@@ -113,11 +140,87 @@ object KeyboardColors {
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
-        return c.copy(
-            cornerRadius = userRadius,
+        // 快照分支（主题编辑器覆盖层）：内存快照命中且主题一致时
+        // 以快照配色为底（编辑器所见即所得）；无快照时走下方 F10
+        // 已激活快照/内置路。
+        //
+        // 分层链（2026-10-29 定）：皮肤内指定值 ＞ 用户全局设置 ＞
+        // 系统默认。快照激活时圆角/键距/字号/阴影一律取快照值，
+        // 不再用用户全局值覆盖——否则编辑器里改圆角真机永远不变。
+        // 无快照时用户全局值照旧生效。
+        val draft = SkinSnapshotStore.peek()
+        if (draft != null && draft.skinId == theme.id) {
+            return SkinSnapshotStore.deriveScheme(context, draft)
+        }
+        if (snapshot == null) {
+            return c.copy(
+                cornerRadius = userRadius,
+                keyHMargin = userHMargin,
+                keyVMargin = userVMargin,
+            )
+        }
+        val styled = applySnapshotColors(c, snapshot, isDark)
+        // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
+        val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
+        return styled.copy(
+            cornerRadius = radius,
             keyHMargin = userHMargin,
             keyVMargin = userVMargin,
         )
+    }
+
+    /**
+     * 快照配色叠加（纯函数）：按深浅取快照颜色槽，逐角色覆盖内置方案；
+     * 快照未给的角色保持内置值（不猜颜色）。背景图资产 id 与背景色同理。
+     * 角色名口径见 [SkinStyle.COLOR_ROLES]（外观 JSON）；YAML/皮肤包的颜色
+     * 多为编号或图片引用，未落到角色名时不参与覆盖。
+     */
+    fun applySnapshotColors(
+        base: ColorScheme,
+        snapshot: SkinSnapshot,
+        isDark: Boolean,
+    ): ColorScheme {
+        val style = snapshot.style
+        val colors = if (isDark && style.darkColors.isNotEmpty()) style.darkColors else style.colors
+        fun color(vararg roles: String): Int? =
+            roles.firstNotNullOfOrNull { role -> colors[role]?.let { parseSkinHexColor(it) } }
+        val backgroundImage = if (isDark) {
+            style.darkBackgroundImage ?: style.backgroundImage
+        } else {
+            style.backgroundImage
+        }
+        val panel = base.panel.copy(
+            background = color("panel") ?: base.panel.background,
+            toolbarText = color("text") ?: base.panel.toolbarText,
+            toolbarActived = color("accent") ?: base.panel.toolbarActived,
+            toolbarIcon = color("secondaryText") ?: base.panel.toolbarIcon,
+            candidateBackground = color("panel") ?: base.panel.candidateBackground,
+            candidateText = color("text") ?: base.panel.candidateText,
+            candidateIndex = color("secondaryText") ?: base.panel.candidateIndex,
+            candidateDivider = color("border") ?: base.panel.candidateDivider,
+            toolbarPressed = color("pressed") ?: base.panel.toolbarPressed,
+        )
+        val result = base.copy(
+            keyBackground = color("key") ?: base.keyBackground,
+            keyPressed = color("pressed") ?: base.keyPressed,
+            keyBorderStroke = color("border") ?: base.keyBorderStroke,
+            specialKeyBackground = color("control") ?: base.specialKeyBackground,
+            specialKeyPressed = color("pressed") ?: base.specialKeyPressed,
+            specialKeyBorderStroke = color("border") ?: base.specialKeyBorderStroke,
+            accentKeyBackground = color("accent") ?: base.accentKeyBackground,
+            accentKeyPressed = color("pressed") ?: base.accentKeyPressed,
+            accentKeyBorderStroke = color("border") ?: base.accentKeyBorderStroke,
+            keyText = color("text") ?: base.keyText,
+            specialKeyText = color("secondaryText") ?: base.specialKeyText,
+            accentKeyText = color("accentText") ?: base.accentKeyText,
+            altText = color("secondaryText") ?: base.altText,
+            background = color("panel")
+                ?: style.backgroundColor?.let { parseSkinHexColor(it) }
+                ?: base.background,
+            panel = panel,
+            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+        )
+        return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }
 
     /**
@@ -151,6 +254,20 @@ object KeyboardColors {
     }
 
     fun themeFor(context: Context): KeyboardTheme {
+        // F09b 内置主题包分支（F10 快照分支的同款位置：有生效包时包优先）：
+        // 生效包家族按当前深浅取对应变体（单变体家族取唯一一侧）；
+        // 家族不可解析（包损坏/登记缺失）时记错并回落内置——包在选择时
+        // 已校验可解析，此分支正常不可达，回落只防资产损坏的极端情形。
+        val isDark = SkinColorMode.isDark(context)
+        val activeFamily = SkinLibraryPrefs.getActivePackFamily(context)
+        if (activeFamily != null) {
+            val packTheme = ThemePackStore.themeForFamily(context, activeFamily, isDark)
+            if (packTheme != null) return packTheme
+            DiagLog.e(
+                "theme-pack", "active_pack_unresolvable",
+                mapOf("familyId" to activeFamily),
+            )
+        }
         // v3 快照分支在 resolve() 中优先于本函数；无快照时走下方
         // 颜色模式唯一决定逻辑（见 effectiveBuiltinThemeId）。
         //
@@ -163,7 +280,6 @@ object KeyboardColors {
         // 所需完全一致），LIGHT/DARK 模式下该参数本就不用，不存在
         // 模式 double-apply。首帧即按同一决议取槽，快照到后刷新
         // （KeyboardWindowView.refreshColorsIfChanged）不再翻色。
-        val isDark = SkinColorMode.isDark(context)
         val themeId = effectiveBuiltinThemeId(
             SkinLibraryPrefs.getColorMode(context),
             KeyboardManager.Keyboard.getThemeId(context),

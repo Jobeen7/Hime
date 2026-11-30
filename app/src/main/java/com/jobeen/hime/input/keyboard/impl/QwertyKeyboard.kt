@@ -42,6 +42,7 @@ class QwertyKeyboard(
     context,
     colors,
     layout,
+    NAME,
 ) {
 
     enum class CapsState {

@@ -30,10 +30,13 @@ abstract class CompactKeyboard(
     context: Context,
     colors: KeyboardColors.ColorScheme,
     layout: List<List<KeyDef>>,
+    /** 单键补丁寻址（主题编辑器）：透传给 [BaseKeyboard]，见其注释。 */
+    patchLayoutId: String? = null,
 ) : BaseKeyboard(
     context,
     colors,
     layout,
+    patchLayoutId,
 ), ISidePanelKeyboard {
     /** 14/18 键与九宫格一样有专用换行键（第二行那颗）。 */
     override val hasDedicatedNewlineKey: Boolean = true

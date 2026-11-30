@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.jobeen.hime.skin.pack
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 图标主题解析与按需取图单测（F09b）：解析用随包发行的 5 套真实文件
+ *（`src/test/resources/bundled-icon-themes/`，与 assets 内文件同字节）。
+ */
+class IconThemeParserTest {
+
+    private fun resourceBytes(name: String): ByteArray {
+        val stream = IconThemeParserTest::class.java
+            .getResourceAsStream("/bundled-icon-themes/$name")
+        assertNotNull("missing test resource: $name", stream)
+        return stream!!.readBytes()
+    }
+
+    private val allFiles = listOf(
+        "wuti.json" to "icon:wuti",
+        "guge.json" to "icon:guge",
+        "changri-jiangjin.json" to "icon:changri-jiangjin",
+        "pulan.json" to "icon:pulan",
+        "shuicai.json" to "icon:shuicai",
+    )
+
+    @Test fun allFiveIconThemesParse() {
+        val packs = allFiles.map { (file, id) ->
+            val result = IconThemeParser.parse(
+                resourceBytes(file), id, "skin/bundled/icon_themes/$file",
+            )
+            assertTrue("expected Ok for $file, got $result", result is IconThemeResult.Ok)
+            (result as IconThemeResult.Ok).pack
+        }
+        assertEquals(5, packs.size)
+        assertEquals(
+            listOf("无题", "谷歌", "长日将烬", "普蓝", "水彩"),
+            packs.map { it.name },
+        )
+        assertEquals(listOf(5, 40, 39, 71, 126), packs.map { it.iconCount })
+        // 键名分四族 keys./toolbar./system./text_editor.；普蓝/水彩有作者，其余作者为空。
+        val guge = packs.first { it.iconThemeId == "icon:guge" }
+        // 键名分四族：keys./toolbar./system./text_editor.（不是全 keys.）。
+        assertTrue(
+            guge.iconKeys.all {
+                it.startsWith("keys.") || it.startsWith("toolbar.") ||
+                    it.startsWith("system.") || it.startsWith("text_editor.")
+            },
+        )
+        assertTrue(guge.iconKeys.contains("keys.return.previous"))
+        val pulan = packs.first { it.iconThemeId == "icon:pulan" }
+        assertTrue(pulan.author.isNotBlank())
+        assertTrue(packs.first { it.iconThemeId == "icon:wuti" }.author.isEmpty())
+    }
+
+    @Test fun corruptIconThemeFailsHonestly() {
+        val notJson = IconThemeParser.parse(
+            "nope".toByteArray(), "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(notJson is IconThemeResult.Failed)
+        assertEquals("not_json", (notJson as IconThemeResult.Failed).reason)
+
+        val emptyIcons = IconThemeParser.parse(
+            """{"name": "X", "version": 1, "icons": {}}""".toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(emptyIcons is IconThemeResult.Failed)
+        assertEquals("empty_icons", (emptyIcons as IconThemeResult.Failed).reason)
+
+        val missingVersion = IconThemeParser.parse(
+            """{"name": "X", "icons": {"keys.a": "<svg/>"}}""".toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(missingVersion is IconThemeResult.Failed)
+        assertEquals("missing_version", (missingVersion as IconThemeResult.Failed).reason)
+
+        val tooLarge = IconThemeParser.parse(
+            ByteArray(IconThemeParser.MAX_ICON_THEME_BYTES + 1),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(tooLarge is IconThemeResult.Failed)
+        assertEquals("too_large", (tooLarge as IconThemeResult.Failed).reason)
+    }
+
+    @Test fun svgForReturnsSvgOnlyForKnownKeys() {
+        IconThemeStore.clearCache()
+        val bytes = resourceBytes("wuti.json")
+        val hash = "test-hash-wuti"
+        // 无题只有 5 个键（system./toolbar. 族，无 keys. 族）；值是带 <?xml 头的
+        // SVG 原文，Store 原样返回、不做规范化。
+        val svg = IconThemeStore.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
+        assertNotNull(svg)
+        assertTrue(svg!!.contains("<svg"))
+        // 缺失键返回 null（调用方保留默认图标，不冒充）。
+        assertNull(IconThemeStore.svgFor("icon:wuti", hash, bytes, "keys.nope"))
+        // 同主题同哈希走缓存；换哈希重解析（同一主题文件更新后不命中旧缓存）。
+        val again = IconThemeStore.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
+        assertEquals(svg, again)
+        IconThemeStore.clearCache()
+    }
+
+    @Test fun parseIconsRejectsBadBytes() {
+        assertNull(IconThemeStore.parseIcons("not json".toByteArray()))
+        assertNull(IconThemeStore.parseIcons("""{"name": "X"}""".toByteArray()))
+    }
+}
