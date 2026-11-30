@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,10 @@ fun MergedScreen(onBack: () -> Unit) {
     var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
     var layoutText by remember { mutableStateOf("") }
     var layoutResult by remember { mutableStateOf("") }
+    var layoutId by remember { mutableStateOf("") }
+    var fuzzyResult by remember { mutableStateOf("") }
+    var bdsResult by remember { mutableStateOf("") }
+    var customLayoutName by remember { mutableStateOf(MergeWiring.currentCustomLayout(context)) }
     var dictText by remember { mutableStateOf("") }
     var dictResult by remember { mutableStateOf("") }
     val dictScope = rememberCoroutineScope()
@@ -81,6 +87,12 @@ fun MergedScreen(onBack: () -> Unit) {
     val emptyResultText = stringResource(R.string.merged_empty_result)
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
+    val appliedOkText = stringResource(R.string.merged_applied_ok)
+    val appliedFailText = stringResource(R.string.merged_applied_fail)
+    val fuzzyOkText = stringResource(R.string.merged_fuzzy_ok)
+    val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
+    val bdsOkText = stringResource(R.string.merged_bds_ok)
+    val bdsFailText = stringResource(R.string.merged_bds_fail)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
@@ -91,6 +103,17 @@ fun MergedScreen(onBack: () -> Unit) {
     val displayW = remember { context.resources.displayMetrics.widthPixels }
     val displayH = remember { context.resources.displayMetrics.heightPixels }
     val floatingSize = remember(gates, displayW) { MergeWiring.floatingSize(context, displayW, 400) }
+    val bdsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            val ok = if (bytes == null || bytes.isEmpty() || layoutId.trim().isEmpty()) false
+                else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
+            if (ok) customLayoutName = layoutId.trim()
+            bdsResult = if (ok) bdsOkText else bdsFailText
+        }
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.merged_title),
@@ -347,6 +370,55 @@ fun MergedScreen(onBack: () -> Unit) {
             }
             if (layoutResult.isNotEmpty()) {
                 Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = layoutId,
+                onValueChange = { layoutId = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.merged_layout_id_hint)) },
+            )
+            Text(
+                text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
+                        if (ok) customLayoutName = layoutId.trim()
+                        layoutResult = if (ok) appliedOkText else appliedFailText
+                    },
+                ) { Text(stringResource(R.string.merged_apply_yaml)) }
+                Button(
+                    onClick = {
+                        val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
+                        if (ok) customLayoutName = layoutId.trim()
+                        layoutResult = if (ok) appliedOkText else appliedFailText
+                    },
+                ) { Text(stringResource(R.string.merged_apply_ini)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { bdsPicker.launch(arrayOf("*/*")) },
+                ) { Text(stringResource(R.string.merged_apply_bds)) }
+            }
+            if (bdsResult.isNotEmpty()) {
+                Text(bdsResult, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        dictScope.launch {
+                            val ok = MergeWiring.applyFuzzyPatch(context)
+                            fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
+                        }
+                    },
+                ) { Text(stringResource(R.string.merged_apply_fuzzy)) }
+            }
+            if (fuzzyResult.isNotEmpty()) {
+                Text(fuzzyResult, style = MaterialTheme.typography.bodySmall)
             }
         }
 

@@ -12,11 +12,13 @@ package com.jobeen.hime.data.merge
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
  * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
- * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
- * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct
- * (READY)、F04=multilang_engine (PREVIEW，仅路由预览提示)、F12=ai_assistant
- * (PREVIEW，门控窄链真联网）、F13=clipboard_sync (OFFLINE，diff 演示 + Room
- * 本地真源）、F14=backup_unified (READY，清单演示 + BackupManager 真源）。
+ * A4 登记收口：READY 含真生产可达项；布局三项（yaml/ini/converter）经
+ * 设置页解析后应用到自定义布局存储再由键盘构建，模糊音经方案生效的
+ * 补丁写入 <schema>.custom.yaml 并部署进引擎候选管线，均有生产调用。
+ * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
+ * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
+ * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
+ * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
  * 提升为 READY。早期“53 项”口径已删，以本表 14 项为准。
  */
@@ -29,12 +31,12 @@ object FeatureRegistry {
     data class Entry(val id: String, val category: Category, val status: Status)
 
     val entries: List<Entry> = listOf(
-        Entry("layout_yaml_import", Category.LAYOUT, Status.OFFLINE),
-        Entry("layout_ini_import", Category.LAYOUT, Status.OFFLINE),
-        Entry("layout_converter", Category.LAYOUT, Status.OFFLINE),
+        Entry("layout_yaml_import", Category.LAYOUT, Status.READY),
+        Entry("layout_ini_import", Category.LAYOUT, Status.READY),
+        Entry("layout_converter", Category.LAYOUT, Status.READY),
         Entry("scheme_presets", Category.SCHEME, Status.READY),
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
-        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.PREVIEW),
+        Entry("fuzzy_sound", Category.INPUT_STYLE, Status.READY),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
         Entry("floating_keyboard", Category.FLOATING, Status.PREVIEW),
         Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
