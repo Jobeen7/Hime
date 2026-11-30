@@ -38,6 +38,7 @@ import com.jobeen.hime.skin.symbolbar.SymbolBarConfigLoader
 import com.jobeen.hime.skin.symbolbar.SymbolBarLoadResult
 import com.jobeen.hime.skin.symbolbar.resolveCurrentType
 import com.jobeen.hime.data.manager.CandidateLinePolicy
+import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
@@ -193,6 +194,76 @@ class KeyboardWindowView(
     private var glassBlurLayer: android.widget.ImageView? = null
 
     /**
+     * 键盘卡（悬浮形态的载体）：普通态铺满根视图（与原全宽键盘等价），
+     * 悬浮态只占根视图内的一块矩形并靠平移定位。键盘子视图全部挂在
+     * kbHost 上，度量与布局坐标系不变；根视图只负责装卡与把手。
+     * 根视图恒透明，背景与圆角归卡，悬浮时卡外区域透出宿主应用。
+     */
+    private val kbHost = object : FrameLayout(context) {
+        // 子视图由父视图按旧口径手动度量与布局（普通态与悬浮态同一套），
+        // 本卡只记录父视图给定的尺寸，不再走 FrameLayout 的默认度量/布局，
+        // 否则子视图会被默认规则覆盖成全宽或盖在左上角。
+        override fun onMeasure(wms: Int, hms: Int) {
+            setMeasuredDimension(
+                android.view.View.MeasureSpec.getSize(wms),
+                android.view.View.MeasureSpec.getSize(hms),
+            )
+        }
+
+        override fun onLayout(
+            changed: Boolean,
+            left: Int,
+            top: Int,
+            right: Int,
+            bottom: Int,
+        ) {
+            // 子视图位置已由父视图 layoutKb() 按坐标逐个摆好，这里不重排。
+        }
+    }
+
+    /** 悬浮把手：顶部移动条、右侧缩放提手、底部缩放提手（仅悬浮态可见）。 */
+    private val moveHandle = View(context)
+    private val resizeRightHandle = View(context)
+    private val resizeBottomHandle = View(context)
+
+    /** 当前是否悬浮形态；由设置开关在挂载/每次输入开始时重读。 */
+    private var floatingOn: Boolean = false
+
+    /** 当前悬浮帧（null = 普通全宽形态）；拖动只改平移，缩放按帧合并提交。 */
+    private var floatingFrame: FloatingKeyboard.Frame? = null
+
+    private var floatDragAnchorRawX: Float = 0f
+    private var floatDragAnchorRawY: Float = 0f
+    private var floatDragAnchorFrame: FloatingKeyboard.Frame? = null
+    private var floatResizeAnchorRawX: Float = 0f
+    private var floatResizeAnchorRawY: Float = 0f
+    private var floatResizeAnchorFrame: FloatingKeyboard.Frame? = null
+    private var floatResizePendingW: Int = 0
+    private var floatResizePendingH: Int = 0
+    private var floatResizeQueued: Boolean = false
+    private var floatTouchApplied: Boolean = false
+
+    private val moveTouchListener = View.OnTouchListener { _, ev -> onFloatMoveTouch(ev) }
+    private val rightResizeTouchListener =
+        View.OnTouchListener { _, ev -> onFloatResizeTouch(ev, horizontal = true) }
+    private val bottomResizeTouchListener =
+        View.OnTouchListener { _, ev -> onFloatResizeTouch(ev, horizontal = false) }
+
+    /**
+     * 缩放按帧合并提交：MOVE 只写 pending 尺寸并排一次提交，真正改尺寸
+     * 只在帧回调里发生（每帧至多一次重排）；松手时先清排队再立即刷一次。
+     */
+    private val floatResizeCommit = Runnable {
+        floatResizeQueued = false
+        val anchor = floatResizeAnchorFrame ?: return@Runnable
+        val w = if (floatResizePendingW > 0) floatResizePendingW else anchor.width
+        val h = if (floatResizePendingH > 0) floatResizePendingH else anchor.height
+        val rootW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        floatingFrame = FloatingKeyboard.clamp(anchor.x, anchor.y, w, h, rootW, fullScreenHeight())
+        requestLayout()
+    }
+
+    /**
      * 键盘顶角（2026-10-29 外观轮全局样式）：贴底键盘只论顶角——
      * 上方两角按全局值倒圆，下方两角保持直角；未设为直角（现行行为）。
      * 轮廓提供器常驻（半径 0 时路径即矩形），裁剪只在半径＞0 时开。
@@ -221,11 +292,11 @@ class KeyboardWindowView(
     private fun applyWindowCorners() {
         // 全局样式已删：顶部圆角无主题／皮肤来源，恒为 0（直角）。
         windowTopCornerRadiusPx = 0f
-        if (outlineProvider !== topCornerOutlineProvider) {
-            outlineProvider = topCornerOutlineProvider
+        if (kbHost.outlineProvider !== topCornerOutlineProvider) {
+            kbHost.outlineProvider = topCornerOutlineProvider
         }
-        clipToOutline = windowTopCornerRadiusPx > 0f
-        invalidateOutline()
+        kbHost.clipToOutline = windowTopCornerRadiusPx > 0f
+        kbHost.invalidateOutline()
     }
 
     // 实测：语音拖拽时 UP 事件到不了空格按键的 onTouchUpListener（MOVE 能到，
@@ -387,14 +458,14 @@ class KeyboardWindowView(
         )
         bar.bind(config, config.panelFor(type), type)
         symbolBarView = bar
-        addView(bar)
+        kbHost.addView(bar)
         requestLayout()
     }
 
 
     private fun closeSymbolBar() {
         val bar = symbolBarView ?: return
-        removeView(bar)
+        kbHost.removeView(bar)
         symbolBarView = null
         requestLayout()
     }
@@ -655,7 +726,7 @@ class KeyboardWindowView(
         val view = keyboard as View
         (view.parent as? ViewGroup)?.removeView(view)
         if (view.parent == null) {
-            addView(
+            kbHost.addView(
                 view, 0, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
                 )
@@ -826,37 +897,68 @@ class KeyboardWindowView(
             cachedColors.accentKeyText
         )
 
-        setBackgroundColor(cachedColors.background)
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        kbHost.setBackgroundColor(cachedColors.background)
+        addView(kbHost, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        // 悬浮把手挂在根视图（键盘卡外层），这样卡片平移/缩放不牵动把手坐标系。
+        val handleColor = cachedColors.specialKeyBackground
+        moveHandle.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(12).toFloat()
+            setColor(handleColor)
+        }
+        resizeRightHandle.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(10).toFloat()
+            setColor(handleColor)
+        }
+        resizeBottomHandle.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(10).toFloat()
+            setColor(handleColor)
+        }
+        moveHandle.isClickable = true
+        resizeRightHandle.isClickable = true
+        resizeBottomHandle.isClickable = true
+        moveHandle.visibility = View.GONE
+        resizeRightHandle.visibility = View.GONE
+        resizeBottomHandle.visibility = View.GONE
+        moveHandle.setOnTouchListener(moveTouchListener)
+        resizeRightHandle.setOnTouchListener(rightResizeTouchListener)
+        resizeBottomHandle.setOnTouchListener(bottomResizeTouchListener)
+        addView(moveHandle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(resizeRightHandle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(resizeBottomHandle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
-        addView(panel.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        kbHost.addView(panel.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // 内联自动填充覆盖层：后加＝画在条区视图之上，矩形与条区相同。
-        addView(inlineAutofillBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        kbHost.addView(inlineAutofillBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        addView(
+        kbHost.addView(
             panel.candidateGrid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(
+        kbHost.addView(
             panel.textEditingView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(
+        kbHost.addView(
             panel.clipboardView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(
+        kbHost.addView(
             panel.performanceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(
+        kbHost.addView(
             panel.menuGridView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(
+        kbHost.addView(
             panel.confirmOverlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
 
-        addView(
+        kbHost.addView(
             addPhraseLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         )
-        addView(imeToastView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        kbHost.addView(imeToastView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
 
         addPhraseLayer.onConfirm = { panelListener?.onAddPhraseSave(it) }
         addPhraseLayer.onClose = { panelListener?.onAddPhraseCancel() }
@@ -903,6 +1005,7 @@ class KeyboardWindowView(
         super.onAttachedToWindow()
         refreshToolbarHidden()
         applyWindowCorners()
+        applyFloatingMode()
         // 性能埋点（2026-10-29 item-1 B）：冷启动结算（仅首个
         // 窗口）＋掉帧计数（帧间隔＞100ms 记一次，回调本身只做
         // 一次减法比较，不进热路径）。
@@ -942,6 +1045,8 @@ class KeyboardWindowView(
         SchemaPickerDialog.dismiss()
         // 设置变化的配色刷新若还挂在防抖窗口里，销毁后不必再执行
         removeCallbacks(pendingRefresh)
+        removeCallbacks(floatResizeCommit)
+        floatResizeQueued = false
         // 全高缓存随窗口生命周期结束失效，重建/重新挂载时重新查询
         cachedFullScreenHeight = -1
         // 语音桥回调在销毁时置空（桥内已是弱引用后备，这里再显式清一遍，双保险）
@@ -1015,6 +1120,46 @@ class KeyboardWindowView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!floatingOn) {
+            val rootW = android.view.View.MeasureSpec.getSize(widthMeasureSpec)
+            val neededH = measureKb(rootW)
+            kbHost.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(rootW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(neededH, android.view.View.MeasureSpec.EXACTLY),
+            )
+            moveHandle.visibility = View.GONE
+            resizeRightHandle.visibility = View.GONE
+            resizeBottomHandle.visibility = View.GONE
+            setMeasuredDimension(rootW, neededH)
+            return
+        }
+        // 悬浮态：根视图占满全屏（卡外区域透明透出宿主应用），键盘卡按
+        // 当前帧度量；高度不小于内容所需，避免搜索条区等被裁。
+        val rootW = android.view.View.MeasureSpec.getSize(widthMeasureSpec)
+            .takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val rootH = fullScreenHeight()
+        val frame = floatingFrame ?: FloatingGeometry.frame(
+            MergeWiring.floatingStore(context),
+            rootW,
+            rootH,
+            contentHeight() + panelBarHeightPx(resources.displayMetrics.density),
+        ).also { floatingFrame = it }
+        val neededH = measureKb(frame.width)
+        val kbH = maxOf(frame.height, neededH)
+        kbHost.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(frame.width, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(kbH, android.view.View.MeasureSpec.EXACTLY),
+        )
+        measureHandles(frame.width)
+        setMeasuredDimension(rootW, rootH)
+    }
+
+    /**
+     * 键盘子视图度量（原 onMeasure 的子视图部分，坐标系归 kbHost）：
+     * 按 kbW 度量全部键盘子视图，返回卡内内容所需高度；尺寸由调用方
+     * 决定（普通态即所需高度，悬浮态取帧高度与所需高度的较大值）。
+     */
+    private fun measureKb(kbW: Int): Int {
         val density = resources.displayMetrics.density
         // S5：左右内边距按侧生效（皮肤值优先于全局水平边距）。
         val lPad = dpToPx(effectiveLeftInsetDp())
@@ -1025,102 +1170,126 @@ class KeyboardWindowView(
         // 仍可显示）；覆盖层（剪贴板／菜单等）不受影响（各自仍按内容高布局）。
         val barH = panelBarHeightPx(density)
         val cHeight = contentHeight()
-        val totalWidth = MeasureSpec.getSize(widthMeasureSpec)
         val bottomInset = resolveBottomInset()
-        val contentW = (totalWidth - lPad - rPad).coerceAtLeast(0)
+        val contentW = (kbW - lPad - rPad).coerceAtLeast(0)
 
         val stripH = if (addPhraseActive) (fullScreenHeight() * 0.20f).roundToInt() else 0
 
         panel.view.measure(
-            MeasureSpec.makeMeasureSpec(totalWidth, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(barH, MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
         )
 
         // 搜索态多出一段结果列表区（键盘全尺寸不变，窗口总高相应拉高）
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
+        for (i in 0 until kbHost.childCount) {
+            val child = kbHost.getChildAt(i)
             if (child === panel.view || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
             child.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         // 应用级符号栏：键盘内容宽 × 配置高；窗口总高相应拉高一栏，
-        // 键盘本身全尺寸不变（下移，见 onLayout）。
+        // 键盘本身全尺寸不变（下移，见 layoutKb）。
         symbolBarView?.measure(
-            MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(symbolBarHeightPx, MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(symbolBarHeightPx, android.view.View.MeasureSpec.EXACTLY),
         )
 
         // 内联自动填充覆盖层：与条区同尺寸（全宽×条高），GONE 时不度量。
         if (!inlineAutofillBar.isGone) {
             inlineAutofillBar.measure(
-                MeasureSpec.makeMeasureSpec(totalWidth, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(barH, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
-        // 覆盖层大多时候是 GONE 的：旧实现每次 onMeasure 都连 GONE 的一起
+        // 覆盖层大多时候是 GONE 的：旧实现每次度量都连 GONE 的一起
         // 全量测一遍，逐个加可见性守卫（布局阶段对 GONE 子视图同样跳过）
         if (!panel.textEditingView.isGone) {
             panel.textEditingView.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (!panel.clipboardView.isGone) {
             val clipH = if (clipStripH > 0) clipStripH else cHeight
             panel.clipboardView.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(clipH, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(clipH, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (!panel.menuGridView.isGone) {
             panel.menuGridView.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (!panel.performanceView.isGone) {
             panel.performanceView.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (!panel.confirmOverlay.isGone) {
             panel.confirmOverlay.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (addPhraseActive && !addPhraseLayer.isGone) {
             addPhraseLayer.measure(
-                MeasureSpec.makeMeasureSpec(totalWidth, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(stripH, MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(stripH, android.view.View.MeasureSpec.EXACTLY),
             )
         }
 
         if (!imeToastView.isGone) {
             imeToastView.measure(
-                MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.AT_MOST),
-                MeasureSpec.makeMeasureSpec(cHeight, MeasureSpec.AT_MOST),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.AT_MOST),
+                android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.AT_MOST),
             )
         }
 
-        // S5：顶部内边距计入窗口总高（整块键盘下移，见 onLayout 的 y0）。
-        val totalHeight = tPad + stripH + barH + clipStripH + cHeight + bPad + bottomInset + symbolBarHeightPx
-        setMeasuredDimension(totalWidth, totalHeight)
+        // S5：顶部内边距计入窗口总高（整块键盘下移，见 layoutKb 的 y0）。
+        return tPad + stripH + barH + clipStripH + cHeight + bPad + bottomInset + symbolBarHeightPx
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        // S5：左右内边距按侧生效，顶部内边距整块下移（与 onMeasure 同值）。
+        if (!floatingOn) {
+            val kbW = kbHost.measuredWidth
+            val kbH = kbHost.measuredHeight
+            layoutKb(0, 0, kbW, kbH)
+            kbHost.layout(0, 0, kbW, kbH)
+            kbHost.translationX = 0f
+            kbHost.translationY = 0f
+            moveHandle.visibility = View.GONE
+            resizeRightHandle.visibility = View.GONE
+            resizeBottomHandle.visibility = View.GONE
+            return
+        }
+        val frame = floatingFrame ?: return
+        val kbW = kbHost.measuredWidth
+        val kbH = kbHost.measuredHeight
+        layoutKb(0, 0, kbW, kbH)
+        // 卡片恒布局在根原点，位置只靠平移：拖动期间改平移即可，
+        // 不走整窗重排（性能/稳定性口径）。
+        kbHost.layout(0, 0, kbW, kbH)
+        kbHost.translationX = frame.x.toFloat()
+        kbHost.translationY = frame.y.toFloat()
+        layoutHandles(frame, kbW, kbH)
+    }
+
+    /** 键盘子视图布局（原 onLayout，坐标系归 kbHost：宽高即卡内尺寸）。 */
+    private fun layoutKb(left: Int, top: Int, right: Int, bottom: Int) {
+        // S5：左右内边距按侧生效，顶部内边距整块下移（与 measureKb 同值）。
         val lPad = dpToPx(effectiveLeftInsetDp())
         val rPad = dpToPx(effectiveRightInsetDp())
         val tPad = dpToPx(effectiveTopInsetDp())
@@ -1141,8 +1310,8 @@ class KeyboardWindowView(
             cHeight, barH, dpToPx(KeyboardManager.Keyboard.Padding.getBottomDp(context)),
             resolveBottomInset()
         )
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
+        for (i in 0 until kbHost.childCount) {
+            val child = kbHost.getChildAt(i)
             if (child === panel.view || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH + symbolBarHeightPx, baseLeft + contentW, y0 + clipStripH + symbolBarHeightPx + cHeight)
@@ -1205,6 +1374,198 @@ class KeyboardWindowView(
     }
 
     /**
+     * 悬浮形态应用（挂载与每次输入开始时调用）：读开关真值，
+     * 开则按比例存取算悬浮帧并占满全屏根，关则回普通全宽键盘。
+     * 状态无变化时不触发重排；异常回普通形态，绝不拖垮输入进程。
+     */
+    private fun applyFloatingMode() {
+        val on = runCatching { MergeWiring.isFloatingOn(context) }.getOrDefault(false)
+        var frame: FloatingKeyboard.Frame? = null
+        if (on) {
+            val rootW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val rootH = fullScreenHeight()
+            val approxH = contentHeight() + panelBarHeightPx(resources.displayMetrics.density)
+            frame = runCatching {
+                FloatingGeometry.frame(MergeWiring.floatingStore(context), rootW, rootH, approxH)
+            }.getOrNull()
+            if (frame == null) {
+                floatingOn = false
+                floatingFrame = null
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                kbHost.setBackgroundColor(cachedColors.background)
+                requestLayout()
+                return
+            }
+        }
+        val changed = on != floatingOn || frame != floatingFrame
+        floatingOn = on
+        floatingFrame = frame
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        kbHost.setBackgroundColor(cachedColors.background)
+        if (!floatTouchApplied || changed) {
+            floatTouchApplied = true
+            requestLayout()
+        }
+    }
+
+    /** 把手度量（悬浮态）：移动条与卡同宽，两个缩放提手为固定触摸尺寸。 */
+    private fun measureHandles(kbW: Int) {
+        val moveH = dpToPx(24)
+        val gripW = dpToPx(28)
+        val gripH = dpToPx(72)
+        val bottomW = dpToPx(96)
+        val bottomH = dpToPx(28)
+        moveHandle.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(moveH, android.view.View.MeasureSpec.EXACTLY),
+        )
+        resizeRightHandle.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(gripW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(gripH, android.view.View.MeasureSpec.EXACTLY),
+        )
+        resizeBottomHandle.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(bottomW, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(bottomH, android.view.View.MeasureSpec.EXACTLY),
+        )
+    }
+
+    /** 把手布局（根坐标，沿卡片边走；顶空不足时移动条翻到卡下沿）。 */
+    private fun layoutHandles(frame: FloatingKeyboard.Frame, kbW: Int, kbH: Int) {
+        if (!floatingOn) {
+            moveHandle.visibility = View.GONE
+            resizeRightHandle.visibility = View.GONE
+            resizeBottomHandle.visibility = View.GONE
+            return
+        }
+        moveHandle.visibility = View.VISIBLE
+        resizeRightHandle.visibility = View.VISIBLE
+        resizeBottomHandle.visibility = View.VISIBLE
+        val moveH = dpToPx(24)
+        val gap = dpToPx(8)
+        val need = moveH + gap
+        val above = FloatingGeometry.moveHandleAbove(frame.y, kbH, fullScreenHeight(), need, need)
+        val moveY = if (above) (frame.y - need).coerceAtLeast(0) else frame.y + kbH + gap
+        moveHandle.layout(frame.x, moveY, frame.x + kbW, moveY + moveH)
+        val rW = dpToPx(28)
+        val rH = dpToPx(72)
+        val rx = (frame.x + kbW - rW).coerceAtLeast(0)
+        val ry = (frame.y + kbH / 2 - rH / 2).coerceAtLeast(0)
+        resizeRightHandle.layout(rx, ry, rx + rW, ry + rH)
+        val bW = dpToPx(96)
+        val bH = dpToPx(28)
+        val bx = (frame.x + kbW / 2 - bW / 2).coerceAtLeast(0)
+        val by = (frame.y + kbH - bH).coerceAtLeast(0)
+        resizeBottomHandle.layout(bx, by, bx + bW, by + bH)
+    }
+
+    /** 拖动后只挪把手（尺寸不变，不走度量/重排）。 */
+    private fun positionHandlesOnly() {
+        val frame = floatingFrame ?: return
+        layoutHandles(frame, kbHost.measuredWidth, kbHost.measuredHeight)
+    }
+
+    /**
+     * 移动把手触摸：DOWN 锚定，MOVE 只改键盘卡平移（帧已钳制在屏内），
+     * UP 把比例落盘。坐标用原始屏幕坐标，视图自身位移不影响增量。
+     */
+    private fun onFloatMoveTouch(ev: android.view.MotionEvent): Boolean {
+        val rootW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val rootH = fullScreenHeight()
+        return when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                floatDragAnchorRawX = ev.rawX
+                floatDragAnchorRawY = ev.rawY
+                floatDragAnchorFrame = floatingFrame
+                true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val anchor = floatDragAnchorFrame ?: return true
+                val dx = (ev.rawX - floatDragAnchorRawX).toInt()
+                val dy = (ev.rawY - floatDragAnchorRawY).toInt()
+                val frame = FloatingGeometry.dragFrame(anchor, dx, dy, rootW, rootH)
+                floatingFrame = frame
+                kbHost.translationX = frame.x.toFloat()
+                kbHost.translationY = frame.y.toFloat()
+                positionHandlesOnly()
+                true
+            }
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL,
+            -> {
+                val frame = floatingFrame
+                if (frame != null) {
+                    runCatching {
+                        MergeWiring.saveFloatingStore(
+                            context,
+                            FloatingGeometry.storeOf(frame, rootW, rootH),
+                        )
+                    }
+                }
+                floatDragAnchorFrame = null
+                true
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * 缩放提手触摸：MOVE 只记录待提交尺寸并按帧合并提交（见
+     * floatResizeCommit），UP 先刷一次再落盘比例。
+     */
+    private fun onFloatResizeTouch(ev: android.view.MotionEvent, horizontal: Boolean): Boolean {
+        val rootW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val rootH = fullScreenHeight()
+        return when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                floatResizeAnchorRawX = ev.rawX
+                floatResizeAnchorRawY = ev.rawY
+                floatResizeAnchorFrame = floatingFrame
+                val frame = floatingFrame
+                if (frame != null) {
+                    floatResizePendingW = frame.width
+                    floatResizePendingH = frame.height
+                }
+                true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val anchor = floatResizeAnchorFrame ?: return true
+                val dx = (ev.rawX - floatResizeAnchorRawX).toInt()
+                val dy = (ev.rawY - floatResizeAnchorRawY).toInt()
+                if (horizontal) {
+                    floatResizePendingW = FloatingGeometry.resizeWidth(anchor, dx, rootW)
+                } else {
+                    val reserved = dpToPx(24) + dpToPx(28) + dpToPx(8)
+                    floatResizePendingH = FloatingGeometry.resizeHeight(anchor, dy, rootH, reserved)
+                }
+                if (!floatResizeQueued) {
+                    floatResizeQueued = true
+                    post(floatResizeCommit)
+                }
+                true
+            }
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL,
+            -> {
+                removeCallbacks(floatResizeCommit)
+                floatResizeQueued = false
+                floatResizeCommit.run()
+                val frame = floatingFrame
+                if (frame != null) {
+                    runCatching {
+                        MergeWiring.saveFloatingStore(
+                            context,
+                            FloatingGeometry.storeOf(frame, rootW, rootH),
+                        )
+                    }
+                }
+                floatResizeAnchorFrame = null
+                true
+            }
+            else -> false
+        }
+    }
+
+    /**
      * 剪贴板文本输入态（搜索/条目编辑）的结果列表区高度（拉高
      * 形态）：点搜索后整个窗口往上拉高到宿主标题栏下方（顶部预留约
      * 136dp 给状态栏+标题，即「放在名字下面」），工具栏（搜索框）之下、
@@ -1258,6 +1619,7 @@ class KeyboardWindowView(
         // 通知变化，旧三个刷新点（挂载／颜色／通知）都不触发，唯有
         // onStartInput 必经；在此重读 hideToolbar，开关当次回聊天即生效。
         refreshToolbarHidden()
+        applyFloatingMode()
         panel.onStartInputView()
         keyboardStateManager.startInput(info, fieldChanged)
     }
@@ -1371,8 +1733,9 @@ class KeyboardWindowView(
             windowBackgroundAsset = null
             windowBackgroundBitmap = null
             hideGlassLayer()
-            background = null
-            setBackgroundColor(baseColor)
+            kbHost.background = null
+            kbHost.setBackgroundColor(baseColor)
+            if (!floatingOn) setBackgroundColor(baseColor)
             return
         }
         if (assetId == windowBackgroundAsset && windowBackgroundBitmap != null) {
@@ -1382,9 +1745,10 @@ class KeyboardWindowView(
         windowBackgroundAsset = assetId
         windowBackgroundBitmap = null
         hideGlassLayer()
-        // 先铺底色，避免异步解码期间空白
-        background = null
-        setBackgroundColor(baseColor)
+        // 先铺底色，避免异步解码期间空白（背景归键盘卡，悬浮根保持透明）
+        kbHost.background = null
+        kbHost.setBackgroundColor(baseColor)
+        if (!floatingOn) setBackgroundColor(baseColor)
         val reqW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
         val reqH = height.takeIf { it > 0 } ?: 480
         SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
@@ -1415,12 +1779,13 @@ class KeyboardWindowView(
         baseColor: Int,
     ) {
         if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            background = null
-            setBackgroundColor(baseColor)
+            kbHost.background = null
+            kbHost.setBackgroundColor(baseColor)
+            if (!floatingOn) setBackgroundColor(baseColor)
             showGlassLayer(bitmap, mode)
         } else {
             hideGlassLayer()
-            background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
         }
     }
 
@@ -1430,7 +1795,7 @@ class KeyboardWindowView(
             glassBlurLayer = it
             it.isClickable = false
             it.isFocusable = false
-            addView(
+            kbHost.addView(
                 it,
                 0,
                 android.widget.FrameLayout.LayoutParams(
@@ -2109,7 +2474,7 @@ class KeyboardWindowView(
             cachedColors.specialKeyText
         )
         if (voiceOverlay.parent == null) {
-            addView(voiceOverlay)
+            kbHost.addView(voiceOverlay)
         }
         voiceOverlay.show()
         voiceOverlay.bringToFront()
@@ -2234,7 +2599,7 @@ class KeyboardWindowView(
             cachedColors.specialKeyText
         )
         if (voiceOverlay.parent == null) {
-            addView(voiceOverlay)
+            kbHost.addView(voiceOverlay)
         }
         if (locked) voiceOverlay.setDragLocked()
 
