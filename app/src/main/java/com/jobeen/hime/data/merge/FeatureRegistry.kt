@@ -72,6 +72,10 @@ object FeatureRegistry {
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
         Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
+        // F05 自动键位生成：26 键/笔画板按方案画像生成、9/14/18 音节型
+        // 才可折叠，生成结果为 LayoutModel、经 LayoutKeyDefBuilder 进
+        // 通用布局键盘；单测通过，真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("auto_layout", Category.LAYOUT, Status.PREVIEW),
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW)
