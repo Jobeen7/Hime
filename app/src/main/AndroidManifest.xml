@@ -767,6 +767,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.LayoutEditorActivity"
+            android:exported="false"
+            android:label="@string/layout_editor_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.WordCreationActivity"
             android:exported="false"
             android:label="@string/word_creation_title"
