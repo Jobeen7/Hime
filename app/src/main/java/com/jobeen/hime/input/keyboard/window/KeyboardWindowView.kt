@@ -42,6 +42,7 @@ import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.merge.SyllableStrip
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
@@ -2235,6 +2236,10 @@ class KeyboardWindowView(
             ic?.setComposingText(joined, 1)
             preeditPinner.hide(wm)
         } else {
+            // F02 音节条：组字串切音节后随药丸一起显示（药丸顶行）；
+            // 组字为空时切分为空、条随之隐藏。内嵌模式药丸不显示，
+            // 音节条由 hide() 一并清空（与药丸同限，见 FeatureRegistry）。
+            preeditPinner.view.syllables = SyllableStrip.segmentsFor(inlinePreeditJoined(items))
             preeditPinner.updateDynamicPreedit(items)
             // 行内联想：组字变化时先算幽灵文本，再按含幽灵文本的宽度显隐
             refreshInlineSuggestion()

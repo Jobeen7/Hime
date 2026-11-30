@@ -43,6 +43,22 @@ object NeighborCorrection {
 
     fun clearAll() = counts.clear()
 
+    /**
+     * F02 持久化：进程内计数的快照／恢复（重启后仍在）。
+     * 快照只含正计数；恢复时整表替换（调用方须先加载再记录，
+     * 否则后加载会盖掉已记的计数，见 MergeWiring 的顺序）。
+     */
+    fun snapshot(): Map<Pair<Char, Char>, Int> = counts.toMap()
+
+    fun restore(snapshot: Map<Pair<Char, Char>, Int>) {
+        counts.clear()
+        for ((k, v) in snapshot) {
+            if (k.first in 'a'..'z' && k.second in 'a'..'z' && v > 0) {
+                counts[k] = v.coerceAtMost(NeighborLearnStore.MAX_COUNT)
+            }
+        }
+    }
+
     // ---- F02 新增：邻近距离、按方案学习、音节条与韵母提示（纯函数） ----
     private val NEIGHBORS: Map<Char, String> = mapOf(
         'q' to "wa", 'w' to "qea", 'e' to "wrs", 'r' to "etd", 't' to "ryf",
@@ -100,23 +116,15 @@ object NeighborCorrection {
     }
 
     /**
-     * 将编码切为音节：当前仅为 5 字符截断的简化切分，非真实音节切分
-     * （声母/韵母表未实现），不得视为真双拼切分。
-     * A3：删除元音死分支（seenVowel 仅赋值无断开作用），保留 5 字符截断行为。
+     * 将编码切为音节：F02 起走真实音节切分（标准音节表最长匹配，
+     * 见 [SyllableSegmenter]）；旧 5 字符截断已废弃（切出的段不是
+     * 音节，音节条不能用它）。
      */
-    fun splitSyllables(code: String): List<String> {
-        val s = code.lowercase()
-        if (s.trim().length == 0) return emptyList()
-        val out = mutableListOf<String>()
-        var cur = StringBuilder()
-        for (ch in s) {
-            if (ch !in 'a'..'z') continue
-            cur.append(ch)
-            if (cur.length >= 5) { out.add(cur.toString()); cur = StringBuilder() }
-        }
-        if (cur.length > 0) out.add(cur.toString())
-        return out
-    }
+    fun splitSyllables(code: String): List<String> =
+        SyllableSegmenter.segment(
+            code.lowercase().filter { it in 'a'..'z' || it == 'ü' }
+                .map { if (it == 'ü') 'v' else it }.joinToString("")
+        )
 
     /** 音节条是否需要展开（>2）。 */
     fun needsExpand(syllables: List<String>): Boolean = syllables.size > 2
