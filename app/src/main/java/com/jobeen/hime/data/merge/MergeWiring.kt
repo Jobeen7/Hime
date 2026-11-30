@@ -147,6 +147,24 @@ object MergeWiring {
     fun isFuzzyEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_FUZZY_SOUND, true)
 
+    /**
+     * 双拼提示（C19）：当前方案应画的提示表（字母 → 韵母）。
+     * 只读存过的提示文档与当前方案 kind：双拼 kind 下取选中预设
+     * 的提示，全拼 kind 或文档损坏时为空（见 ShuangpinHints）。
+     * 未存过文档时走默认快照（开启 + 内置预设），切双拼即见。
+     */
+    fun shuangpinHints(context: Context, schemaKind: String?): Map<Char, String> {
+        val doc = prefs(context).getString(MergePrefs.KEY_SHUANGPIN_HINTS, null)
+        return com.jobeen.hime.skin.layout.ShuangpinHints.resolveHints(doc, schemaKind)
+    }
+
+    /** 双拼提示文档写入（供后续设置页接线；null = 清除，回到默认快照）。 */
+    fun setShuangpinHintDocument(context: Context, text: String?) {
+        val editor = prefs(context).edit()
+        if (text == null) editor.remove(MergePrefs.KEY_SHUANGPIN_HINTS) else editor.putString(MergePrefs.KEY_SHUANGPIN_HINTS, text)
+        editor.apply()
+    }
+
     fun isClipboardChunkEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_CLIPBOARD_CHUNK_ON, false)
 
