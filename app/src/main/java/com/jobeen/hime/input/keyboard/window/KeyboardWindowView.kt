@@ -42,6 +42,7 @@ import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.merge.SyllableStrip
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
@@ -87,6 +88,7 @@ import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
 import com.jobeen.hime.skin.runtime.BuiltinFallbackLayout
@@ -800,8 +802,9 @@ class KeyboardWindowView(
     /**
      * 自创布局键盘构建：优先走皮肤快照（`SkinSnapshotFactory.peek`，
      * `LayoutModel → LayoutKeyDefBuilder → GenericLayoutKeyboard`，
-     * 与出厂同一构建路径）；快照未命中时读 F06 编辑器存的 [LayoutModel]
-     * （`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
+     * 与出厂同一构建路径）；快照未命中时走 F05b 预置布局包
+     * （`LayoutPackStore.model` → 同一构建器）；再走 F06 编辑器存的
+     * [LayoutModel]（`CustomLayoutStore.loadModel` → 同一构建器）；再回落旧形状
      * [CompatLayout]（[CustomLayoutStore.keyDefs]）；都没有才记日志并
      * 回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
@@ -827,6 +830,19 @@ class KeyboardWindowView(
                     mapOf("layout" to name, "stage" to "snapshot_empty_layout"),
                 )
             }
+            // F05b 预置布局包（快照未命中时）：内置包模型经同一构建器建键盘。
+            LayoutPackStore.ensureLoaded(context)
+            val packModel = LayoutPackStore.model(layoutId)
+            if (packModel != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                }
+                DiagLog.e(
+                    "layout", "layout_keyboard_build_failed",
+                    mapOf("layout" to name, "stage" to "layout_pack_empty"),
+                )
+            }
             // F06 编辑器存的 LayoutModel（快照未命中时）：同一构建器建键盘。
             val decoded = CustomLayoutStore.loadModel(context, layoutId)
             val model = decoded?.model
@@ -842,6 +858,16 @@ class KeyboardWindowView(
                             ),
                         )
                     }
+                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                }
+            }
+            // C21 附加布局预设（快照／用户文件未命中时）：同一构建器
+            // 建键盘。用户文件优先——同 id 文件存在时上面已返回，
+            // 预设永不覆盖用户编辑过的内容。
+            val preset = com.jobeen.hime.skin.layout.ExtraLayouts.byId(layoutId)
+            if (preset != null) {
+                val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset)
+                if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
                     return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
                 }
             }
@@ -2235,6 +2261,10 @@ class KeyboardWindowView(
             ic?.setComposingText(joined, 1)
             preeditPinner.hide(wm)
         } else {
+            // F02 音节条：组字串切音节后随药丸一起显示（药丸顶行）；
+            // 组字为空时切分为空、条随之隐藏。内嵌模式药丸不显示，
+            // 音节条由 hide() 一并清空（与药丸同限，见 FeatureRegistry）。
+            preeditPinner.view.syllables = SyllableStrip.segmentsFor(inlinePreeditJoined(items))
             preeditPinner.updateDynamicPreedit(items)
             // 行内联想：组字变化时先算幽灵文本，再按含幽灵文本的宽度显隐
             refreshInlineSuggestion()

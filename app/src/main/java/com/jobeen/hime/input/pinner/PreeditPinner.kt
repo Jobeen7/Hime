@@ -175,6 +175,7 @@ class PreeditPinner(context: Context) : IPinner {
 
     private fun hide() {
         view.preeditItems = emptyList()
+        view.syllables = emptyList()
         view.visibility = View.GONE
         lastMeasuredItems = null
     }

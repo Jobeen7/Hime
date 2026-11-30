@@ -144,8 +144,58 @@ object MergeWiring {
     fun isNeighborCorrectEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_NEIGHBOR_CORRECT, true)
 
+    /**
+     * F02 纠错学习持久化（进程内只加载一次）：
+     * 计数存在 merge_prefs（[MergePrefs.KEY_NEIGHBOR_LEARNED]），
+     * 进程启动后首次纠错／记录时读入内存；此后只记不读。
+     * 顺序铁律：记录前必须先加载（否则加载会盖掉已记的计数）。
+     */
+    @Volatile
+    private var neighborLearnedLoaded = false
+
+    fun ensureNeighborLearnedLoaded(context: Context) {
+        if (neighborLearnedLoaded) return
+        synchronized(this) {
+            if (neighborLearnedLoaded) return
+            val raw = runCatching {
+                prefs(context).getString(MergePrefs.KEY_NEIGHBOR_LEARNED, "").orEmpty()
+            }.getOrDefault("")
+            NeighborCorrection.restore(NeighborLearnStore.decode(raw))
+            neighborLearnedLoaded = true
+        }
+    }
+
+    private fun persistNeighborLearned(context: Context) {
+        runCatching {
+            prefs(context).edit()
+                .putString(
+                    MergePrefs.KEY_NEIGHBOR_LEARNED,
+                    NeighborLearnStore.encode(NeighborCorrection.snapshot()),
+                )
+                .apply()
+        }
+    }
+
     fun isFuzzyEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_FUZZY_SOUND, true)
+
+    /**
+     * 双拼提示（C19）：当前方案应画的提示表（字母 → 韵母）。
+     * 只读存过的提示文档与当前方案 kind：双拼 kind 下取选中预设
+     * 的提示，全拼 kind 或文档损坏时为空（见 ShuangpinHints）。
+     * 未存过文档时走默认快照（开启 + 内置预设），切双拼即见。
+     */
+    fun shuangpinHints(context: Context, schemaKind: String?): Map<Char, String> {
+        val doc = prefs(context).getString(MergePrefs.KEY_SHUANGPIN_HINTS, null)
+        return com.jobeen.hime.skin.layout.ShuangpinHints.resolveHints(doc, schemaKind)
+    }
+
+    /** 双拼提示文档写入（供后续设置页接线；null = 清除，回到默认快照）。 */
+    fun setShuangpinHintDocument(context: Context, text: String?) {
+        val editor = prefs(context).edit()
+        if (text == null) editor.remove(MergePrefs.KEY_SHUANGPIN_HINTS) else editor.putString(MergePrefs.KEY_SHUANGPIN_HINTS, text)
+        editor.apply()
+    }
 
     fun isClipboardChunkEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_CLIPBOARD_CHUNK_ON, false)
@@ -284,12 +334,23 @@ object MergeWiring {
     fun fuzzyNormalize(context: Context, pinyin: String): String =
         if (isFuzzyEnabled(context)) FuzzySound.normalize(pinyin) else pinyin.lowercase()
 
-    fun neighborCorrect(context: Context, key: Char): Char =
-        if (isNeighborCorrectEnabled(context)) NeighborCorrection.correct(key)
-        else key.lowercaseChar()
+    fun neighborCorrect(context: Context, key: Char): Char {
+        if (!isNeighborCorrectEnabled(context)) return key.lowercaseChar()
+        ensureNeighborLearnedLoaded(context)
+        return NeighborCorrection.correct(key)
+    }
 
+    /**
+     * F02 生产学习入口：退格删错键后立即重打邻键时由输入分发调用
+     * （见 KeyActionListener 的删后重打观测）；计数先入内存、随即
+     * 落盘，重启后仍在。注意：设置页自检演示不得调本函数（会污染
+     * 真实学习计数），演示走按方案隔离的 NeighborCorrection 直调。
+     */
     fun neighborRecord(context: Context, wrong: Char, intended: Char) {
-        if (isNeighborCorrectEnabled(context)) NeighborCorrection.recordMistake(wrong, intended)
+        if (!isNeighborCorrectEnabled(context)) return
+        ensureNeighborLearnedLoaded(context)
+        NeighborCorrection.recordMistake(wrong, intended)
+        persistNeighborLearned(context)
     }
 
     /**
@@ -397,6 +458,36 @@ object MergeWiring {
     /** F06 重排：只改顺序不改 ID，丢键直接拒绝（返回 null）。 */
     fun layoutEditorReorder(ids: List<String>, moves: List<Pair<Int, Int>>): List<String>? =
         LayoutEditorModel.reorder(ids, moves)
+
+    // ── F05 自动键位生成（纯函数，无门控） ──
+
+    /** F05：预设 id → 方案按键画像；目录外 id 返回 null。 */
+    fun autoLayoutProfile(presetId: String): SchemaKeyProfile? =
+        AutoLayoutGenerator.profileForPreset(presetId)
+
+    /** F05：给一个预设生成 26 键布局；画像未知返回 null。 */
+    fun autoLayoutKeys26(presetId: String): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.keys26(schemaId, preset.name, profile)
+    }
+
+    /** F05：给一个预设生成笔画板；非笔画型返回 null。 */
+    fun autoLayoutStrokes(presetId: String): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.strokes(schemaId, preset.name, profile)
+    }
+
+    /** F05：给一个预设生成折叠布局（9/14/18）；非音节型返回 null。 */
+    fun autoLayoutFolded(presetId: String, keyCount: Int): com.jobeen.hime.skin.layout.LayoutModel? {
+        val schemaId = AutoLayoutGenerator.schemaIdForPreset(presetId) ?: return null
+        val profile = AutoLayoutGenerator.profileForPreset(presetId) ?: return null
+        val preset = SchemePresets.byId(presetId) ?: return null
+        return AutoLayoutGenerator.folded(schemaId, preset.name, keyCount, profile)
+    }
 
     /** F06 键 ID 校验：非空、无重复、无空白项。 */
     fun layoutEditorValidateIds(ids: List<String>): Boolean =

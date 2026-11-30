@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.util
 
+import com.jobeen.hime.data.merge.NineKeyFuzzyReadings
 import com.jobeen.hime.skin.layout.CompactGrouping
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import java.util.concurrent.ConcurrentHashMap
@@ -54,7 +55,14 @@ object PinYinUtil {
         '9' to 'W'
     )
 
-    private val allPinyin = setOf(
+    /** 单字母 → 九键组码（A/D/G/J/M/P/T/W）；数字键直接归组。无组码返回 null。 */
+    internal fun t9CodeOf(letter: Char): Char? = t9KeyMap[letter]
+
+    /**
+     * 标准拼音音节表（F02 音节切分与九键模糊音索引共用）：
+     * 本文件内建表、merge 层只读；ü 一律写作 v。
+     */
+    internal val allPinyin = setOf(
         "a",
         "ai",
         "an",
@@ -529,21 +537,23 @@ object PinYinUtil {
      * 根据输入类型获取可能的拼音组合。
      *
      * T9:
-     *   按 T9 键位进行前缀模糊匹配。
+     *   按 T9 键位进行前缀模糊匹配；[fuzzyGroups] 非空时在精确读音
+     *   之后补同码近音读音（F02 九键模糊音，见 [NineKeyFuzzyReadings]）。
      *
      * Full:
      *   按完整拼音音节进行逐级截断。
      */
     fun possibleCombinations(
         type: String,
-        sequence: String?
+        sequence: String?,
+        fuzzyGroups: Set<String> = emptySet(),
     ): Array<String> {
         if (sequence.isNullOrBlank()) {
             return emptyArray()
         }
 
         return when (type) {
-            CandidateKindT9 -> possibleT9Combinations(sequence)
+            CandidateKindT9 -> possibleT9Combinations(sequence, fuzzyGroups)
             CandidateKindFull -> possibleFullCombinations(sequence)
             else -> emptyArray()
         }
@@ -611,7 +621,19 @@ object PinYinUtil {
     fun t9Grouping(): CompactGrouping =
         CompactLayoutGenerator.groupingFor(9) ?: error("unreachable T9 grouping")
 
-    private fun possibleT9Combinations(sequence: String): Array<String> {
+    /**
+     * 九键模糊音索引缓存（与 compactMapCache 同口径）：索引只与启用
+     * 组有关，按组集合 key 缓存；生产上只有一组偏好值，最多 1 份。
+     */
+    private val fuzzyReadingsCache = ConcurrentHashMap<Set<String>, NineKeyFuzzyReadings>()
+
+    private fun fuzzyReadingsFor(groups: Set<String>): NineKeyFuzzyReadings =
+        fuzzyReadingsCache.computeIfAbsent(groups.toSet()) { NineKeyFuzzyReadings(it) }
+
+    private fun possibleT9Combinations(
+        sequence: String,
+        fuzzyGroups: Set<String> = emptySet(),
+    ): Array<String> {
         val mappedSequence = buildString(sequence.length) {
             sequence.forEach { c ->
                 append(t9KeyMap[c.lowercaseChar()] ?: c)
@@ -635,6 +657,23 @@ object PinYinUtil {
                 result.addAll(
                     matches.filterNot { it.length == 1 && it in NO_SPELLING_SINGLE_LETTERS }
                 )
+            }
+        }
+
+        if (fuzzyGroups.isNotEmpty()) {
+            // F02 九键模糊音：同码近音读音补在全部精确读音之后
+            // （精确在前、近音在后，与九键读音索引同口径）；近音
+            // 只补本地精确展开里没有的读音，单字母 i/u/v 同样不产出。
+            // 引擎侧 native 列表只含已部署补丁的派生，本地多补的
+            // 近音在 reduce 的 native∩local 交集中自然被滤掉，
+            // 不会凭空多出读音。
+            val exact = result.toHashSet()
+            for (reading in fuzzyReadingsFor(fuzzyGroups).options(numString)) {
+                if (!reading.near) continue
+                if (reading.pinyin in exact) continue
+                if (reading.pinyin.length == 1 && reading.pinyin in NO_SPELLING_SINGLE_LETTERS) continue
+                result.add(reading.pinyin)
+                exact.add(reading.pinyin)
             }
         }
 

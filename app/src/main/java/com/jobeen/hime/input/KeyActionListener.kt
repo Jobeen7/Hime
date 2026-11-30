@@ -57,6 +57,45 @@ class KeyActionListener(
      */
     private val inputKeyGate = InputKeyGate()
 
+    // F02 删后重打学习观测（生产学习信号）：退格删错键后紧接着重打
+    // 邻键时记一次纠错学习（计数持久化，见 MergeWiring.neighborRecord）。
+    // 只认“组字中删键 → 下一键即重打邻键”这一紧邻序列；其余动作
+    // （选词／提交／切框等）都清掉待学习态，不猜测、不补记。
+    private var lastTypedLetter: Char? = null
+    private var pendingDeletedLetter: Char? = null
+
+    private fun noteTypingForCorrection(action: KeyboardAction) {
+        when (action) {
+            is KeyboardAction.KeySequenceAction -> {
+                val raw = action.sequence
+                val pending = pendingDeletedLetter
+                pendingDeletedLetter = null
+                if (pending != null && raw.length == 1) {
+                    val typed = raw[0]
+                    if (typed in 'a'..'z' && typed != pending &&
+                        com.jobeen.hime.data.merge.NeighborCorrection.distance(pending, typed) == 1
+                    ) {
+                        runCatching {
+                            MergeWiring.neighborRecord(service, pending, typed)
+                        }
+                    }
+                }
+                lastTypedLetter =
+                    if (raw.isNotEmpty() && raw.all { it in 'a'..'z' }) raw.last() else null
+            }
+            is KeyboardAction.BackspaceAction -> {
+                // 只学组字中的删键：删的是已上屏正文时不学。
+                pendingDeletedLetter =
+                    if (KeyboardStateManager.isComposingNow) lastTypedLetter else null
+                lastTypedLetter = null
+            }
+            else -> {
+                lastTypedLetter = null
+                pendingDeletedLetter = null
+            }
+        }
+    }
+
     // 助手异步守卫（D S3）：同一时刻只跑一个任务，新触发取消旧任务；
     // 回填前复检会话纪元，切框/切会话丢弃，杜绝错位上屏。
     private val assistantBusy = AtomicBoolean(false)
@@ -68,6 +107,8 @@ class KeyActionListener(
     private var t9CycleRevision = 0
 
     override fun onKeyAction(action: KeyboardAction) {
+        // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
+        noteTypingForCorrection(action)
         // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉
         // 布防态。句号键本身由 KeySequenceAction 分支内的循环接管。
         if (action !is KeyboardAction.KeySequenceAction || action.sequence != ".") {

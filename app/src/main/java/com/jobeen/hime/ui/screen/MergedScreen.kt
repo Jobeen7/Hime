@@ -40,6 +40,7 @@ import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.data.merge.UnifiedBackup
 
@@ -729,8 +730,11 @@ private fun runSelfCheck(context: Context): String {
     }
     line("features") { MergeWiring.featureEntries().size }
     line("neighborRec") {
-        MergeWiring.neighborRecord(context, 'g', 'f')
-        MergeWiring.neighborCorrect(context, 'g')
+        // F02：自检演示不得调 MergeWiring.neighborRecord（会污染真实
+        // 学习计数并落盘），改走按方案隔离的直调演示（selfcheck 方案
+        // 的计数只在内存、不持久化、不进生产纠错）。
+        NeighborCorrection.recordMistake("selfcheck", 'g', 'f')
+        NeighborCorrection.learnedForScheme("selfcheck")['g'] ?: '?'
     }
     line("presetOne") { MergeWiring.schemePreset("wusong")?.name ?: "none" }
     line("gates") {
