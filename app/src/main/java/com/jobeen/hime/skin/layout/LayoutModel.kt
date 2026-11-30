@@ -67,6 +67,11 @@ data class LayoutKeyModel(
     val styleRef: String? = null,
     /** 单键样式覆盖（2026-10-27 并入项）：逐角色取值，优先于引用样式。 */
     val styleOverrides: Map<KeyStyleRole, String>? = null,
+    /**
+     * 副标（F10 外观 JSON 布局直读）：长按提示/次要文字，如 26 键字母键的数字角标；
+     * null = 无副标。渲染侧有副标时按 AltText 口径显示。
+     */
+    val secondaryLabel: String? = null,
 )
 
 /** 校验通过的布局（行序 = 文件数组序）。 */
