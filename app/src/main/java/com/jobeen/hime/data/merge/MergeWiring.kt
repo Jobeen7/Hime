@@ -7,6 +7,7 @@ import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
+import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
 import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
@@ -224,6 +225,37 @@ object MergeWiring {
     fun floatingScale(context: Context): Float =
         prefs(context).getFloat(MergePrefs.KEY_FLOATING_SCALE, FloatingKeyboard.SCALE_MEDIUM)
 
+    /**
+     * 悬浮形态总开关（读偏好真值，不经门控节流）：键盘视图每启输入时读一次，
+     * 开则进窗内浮动形态、关则回普通全宽键盘。异常回关，绝不拖垮输入进程。
+     */
+    fun isFloatingOn(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_FLOATING_ON, false)
+    }.getOrDefault(false)
+
+    /** 悬浮位置/尺寸的比例存取（-1 未设时视图走默认起伏）。 */
+    fun floatingStore(context: Context): FloatingGeometry.Store = runCatching {
+        val p = prefs(context)
+        FloatingGeometry.Store(
+            xRatio = p.getFloat(MergePrefs.KEY_FLOATING_X_RATIO, FloatingGeometry.UNSET),
+            yRatio = p.getFloat(MergePrefs.KEY_FLOATING_Y_RATIO, FloatingGeometry.UNSET),
+            wRatio = p.getFloat(MergePrefs.KEY_FLOATING_W_RATIO, FloatingGeometry.UNSET),
+            hRatio = p.getFloat(MergePrefs.KEY_FLOATING_H_RATIO, FloatingGeometry.UNSET),
+        )
+    }.getOrDefault(FloatingGeometry.Store())
+
+    /** 拖动/缩放松手后把比例落盘；旋转后按比例重算，不保留旧像素。 */
+    fun saveFloatingStore(context: Context, store: FloatingGeometry.Store) {
+        runCatching {
+            prefs(context).edit()
+                .putFloat(MergePrefs.KEY_FLOATING_X_RATIO, store.xRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_Y_RATIO, store.yRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_W_RATIO, store.wRatio)
+                .putFloat(MergePrefs.KEY_FLOATING_H_RATIO, store.hRatio)
+                .apply()
+        }
+    }
+
     // ── 轻量功能（无重依赖，随开关即用） ──
 
     /** 剪贴板长文本分块：开关关闭时整段返回（保持旧行为）。 */
@@ -357,7 +389,7 @@ object MergeWiring {
 
     // ── 重功能（门控，未开启返回默认值且不初始化） ──
 
-    /** 悬浮几何（门控默认关）：仅 FloatingKeyboard.clamp/sized，未造真视图；clamp 已被 KeyboardWindowGeometry 复用。 */
+    /** 悬浮几何（门控默认关）：clamp 已被键盘窗几何复用，键盘视图的悬浮帧走 FloatingGeometry 真形态。 */
     fun floatingFrame(
         context: Context, x: Int, y: Int, w: Int, h: Int, screenW: Int, screenH: Int,
     ): FloatingKeyboard.Frame = MergeFeatureGate.runIfEnabled(
@@ -367,7 +399,7 @@ object MergeWiring {
         FloatingKeyboard.clamp(x, y, w, h, screenW, screenH)
     }
 
-    /** 悬浮尺寸（门控默认关）：仅 sized 几何，无悬浮窗口；关时返回 0 to 0。 */
+    /** 悬浮尺寸（门控默认关）：sized 几何供设置页预览；关时返回 0 to 0。 */
     fun floatingSize(context: Context, screenW: Int, baseHeight: Int): Pair<Int, Int> =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.FLOATING,

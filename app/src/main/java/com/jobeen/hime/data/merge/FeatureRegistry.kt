@@ -6,14 +6,14 @@ package com.jobeen.hime.data.merge
  * 合并功能登记表（纯函数）：把 14 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
- * 状态语义：floating_keyboard PREVIEW 仅几何 clamp 已被 KeyboardWindowGeometry 复用；
- * F08 浮动候选帧/手势意图已可经 MergeWiring 取到，但真浮动候选视图未接，
- * 保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
+ * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
+ * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选帧/手势意图已可经
+ * MergeWiring 取到，但真浮动候选视图未接，保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
  * 未传入 Target 不建连；script_extension OFFLINE 执行器零生产调用。
  *
- * A4 登记收口：READY 仅 4 项真生产可达（scheme_presets、neighbor_correct、
- * clipboard_chunk、backup_unified）；可达带限 5 项为 F02=neighbor_correct
+ * A4 登记收口：READY 为 5 项真生产可达（scheme_presets、neighbor_correct、
+ * clipboard_chunk、backup_unified、floating_keyboard）；可达带限 5 项为 F02=neighbor_correct
  * (READY)、F04=multilang_engine (PREVIEW，仅路由预览提示)、F12=ai_assistant
  * (PREVIEW，门控窄链真联网）、F13=clipboard_sync (OFFLINE，diff 演示 + Room
  * 本地真源）、F14=backup_unified (READY，清单演示 + BackupManager 真源）。
@@ -36,7 +36,7 @@ object FeatureRegistry {
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
         Entry("fuzzy_sound", Category.INPUT_STYLE, Status.PREVIEW),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
-        Entry("floating_keyboard", Category.FLOATING, Status.PREVIEW),
+        Entry("floating_keyboard", Category.FLOATING, Status.READY),
         Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),

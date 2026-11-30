@@ -96,10 +96,14 @@ class MergePhase2Test {
 
     @Test
     fun registry_allReady() {
-        // A4：READY 仅 4 项真生产可达，不将预览/演示提升为 READY
-        assertEquals(4, FeatureRegistry.readyIds().size)
+        // A4：READY 为 5 项真生产可达（悬浮键盘已接窗内浮动真形态），
+        // 不将预览/演示提升为 READY
+        assertEquals(5, FeatureRegistry.readyIds().size)
         assertEquals(
-            setOf("scheme_presets", "neighbor_correct", "clipboard_chunk", "backup_unified"),
+            setOf(
+                "scheme_presets", "neighbor_correct", "clipboard_chunk",
+                "backup_unified", "floating_keyboard",
+            ),
             FeatureRegistry.readyIds().toSet(),
         )
     }
