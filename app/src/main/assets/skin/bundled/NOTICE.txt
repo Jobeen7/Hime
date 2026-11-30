@@ -5,3 +5,10 @@ licensed LGPL-2.1-or-later; see that project's LICENSE file.
 Hime itself is GPL-3.0-only. These asset files are data files
 used as bundled theme packs; no source code from that project
 is included in Hime.
+
+Bundled keyboard layout packs shipped with Hime.
+Assets under layouts/ come from the same project and license
+(LGPL-2.1-or-later); the eight TextKeyboardLayout files and
+PopupPreset.json are data files used as bundled layout packs,
+renamed to ASCII file names only (display names and file bytes
+unchanged). No source code from that project is included in Hime.

@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.jobeen.hime.skin.pack
+
+import com.jobeen.hime.data.merge.FeatureRegistry
+import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 预置键盘布局包单测（F05b）：8 套真实文件逐套解析为 LayoutModel、
+ * 逐套经 LayoutKeyDefBuilder 建键定义（与真机同一构建路径）、
+ * 清单与资产一致、缺失／损坏诚实失败。只用主机 JVM，不触 Android 运行时。
+ */
+class LayoutPackTest {
+
+    /** 源码树资产根（Gradle 工作目录两种可能，与风景资产测试同口径）。 */
+    private fun assetsRoot(): File {
+        val candidates = listOf(
+            File("app/src/main/assets"),
+            File("src/main/assets"),
+        )
+        return candidates.firstOrNull { File(it, "skin/bundled/layouts").isDirectory }
+            ?: throw AssertionError("layout pack assets dir missing (tried $candidates)")
+    }
+
+    /** 清单顺序即 BUNDLED_LAYOUTS 顺序；行／键／映射数按真实文件实测值钉死。 */
+    private val expected = listOf(
+        PackExpect("layout_qm_zhaohua.json", "pack-qm-zhaohua", "QM-朝花", 5, 33, 32, 1),
+        PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 43, 3),
+        PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
+        PackExpect("layout_datong.json", "pack-datong", "大同-9+18+26keys", 4, 36, 35, 1),
+        PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 33, 3),
+        PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 33, 4),
+        PackExpect("layout_xingzhi_26.json", "pack-xingzhi-26", "行之-26键", 4, 44, 35, 9),
+        PackExpect("layout_xingzhi_t9v2.json", "pack-xingzhi-t9v2", "行之-万象九键v2", 4, 35, 34, 1),
+    )
+
+    private data class PackExpect(
+        val assetFile: String,
+        val layoutId: String,
+        val displayName: String,
+        val rows: Int,
+        val keys: Int,
+        val mapped: Int,
+        val inert: Int,
+    )
+
+    private fun parseAll(): List<LayoutPack> = expected.map { e ->
+        val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${e.assetFile}")
+        assertTrue("${e.assetFile} must exist", file.isFile)
+        val result = LayoutPackReader.parse(file.readBytes(), e.layoutId, e.displayName, "skin/bundled/layouts/${e.assetFile}")
+        assertTrue("expected Ok for ${e.assetFile}, got $result", result is LayoutPackResult.Ok)
+        (result as LayoutPackResult.Ok).pack
+    }
+
+    @Test
+    fun `registry lists exactly eight packs with unique ids files and names`() {
+        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.size)
+        assertEquals(expected.map { it.assetFile }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile })
+        assertEquals(expected.map { it.layoutId }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId })
+        assertEquals(expected.map { it.displayName }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.displayName })
+        for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
+            assertTrue("file name must be ASCII: ${entry.assetFile}", entry.assetFile.all { it.code < 128 })
+            assertTrue("layout id must use pack- prefix: ${entry.layoutId}", entry.layoutId.startsWith("pack-"))
+        }
+        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId }.toSet().size)
+        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile }.toSet().size)
+    }
+
+    @Test
+    fun `all eight assets exist in the source tree and none is missing`() {
+        assertTrue(LayoutPackStore.missingInSourceTree(assetsRoot()).isEmpty())
+        for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
+            val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${entry.assetFile}")
+            assertTrue("${entry.assetFile} must exist", file.isFile)
+            assertTrue("${entry.assetFile} must be non-empty", file.length() > 0)
+        }
+        val popup = File(assetsRoot(), LayoutPackStore.POPUP_PRESET_ASSET)
+        assertTrue("popup_preset.json must exist", popup.isFile)
+        assertTrue("popup_preset.json must be non-empty", popup.length() > 0)
+        // 空目录下 8 套 + 弹出定义全报缺失，不静默当作齐全。
+        val empty = File(System.getProperty("java.io.tmpdir"), "hime-f05b-empty-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            assertEquals(9, LayoutPackStore.missingInSourceTree(empty).size)
+        } finally {
+            empty.delete()
+        }
+    }
+
+    @Test
+    fun `all eight packs parse to models with expected rows keys and mapping`() {
+        val packs = parseAll()
+        assertEquals(8, packs.size)
+        for ((pack, e) in packs.zip(expected)) {
+            assertEquals(e.layoutId, pack.layoutId)
+            assertEquals(e.displayName, pack.name)
+            assertEquals("rime.default", pack.mainKeyboard)
+            assertEquals(e.rows, pack.model.rows.size)
+            assertEquals(e.keys, pack.model.keyCount)
+            assertEquals(e.mapped, pack.mappedKeys)
+            assertEquals(e.inert, pack.inertKeys)
+            assertEquals(0, pack.skippedKeys)
+            assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
+            assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains("rime.default"))
+        }
+        // 合计：302 键，279 已映射，23 空操作（层切换／应用动作未接），0 跳过。
+        assertEquals(302, packs.sumOf { it.model.keyCount })
+        assertEquals(279, packs.sumOf { it.mappedKeys })
+        assertEquals(23, packs.sumOf { it.inertKeys })
+        assertEquals(0, packs.sumOf { it.skippedKeys })
+    }
+
+    @Test
+    fun `every pack builds key defs through the same builder as the live keyboard`() {
+        for (pack in parseAll()) {
+            val keyDefs = LayoutKeyDefBuilder.toKeyDefs(pack.model)
+            assertEquals(pack.model.rows.size, keyDefs.size)
+            assertEquals(pack.model.keyCount, keyDefs.sumOf { it.size })
+            assertTrue("all rows must be non-empty for ${pack.layoutId}", keyDefs.all { it.isNotEmpty() })
+            // 宽度：行内归一后每键占 (0, 1)，不留 0 宽／超宽键。
+            for (row in keyDefs) {
+                for (def in row) {
+                    val width = when (val a = def.appearance) {
+                        is com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Text -> a.percentWidth
+                        is com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.AltText -> a.percentWidth
+                        else -> 0f
+                    }
+                    assertTrue("width must be in (0, 1) for ${pack.layoutId}: $width", width > 0f && width < 1f)
+                }
+            }
+            // 逻辑 ID 全唯一（layoutId + 行列稳定号），且无空 id。
+            val ids = keyDefs.flatten().mapNotNull { it.id }
+            assertEquals(pack.model.keyCount, ids.size)
+            assertTrue("ids must carry the pack layout id", ids.all { it.startsWith("${pack.layoutId}:K-") })
+        }
+    }
+
+    @Test
+    fun `space key takes the remaining row width instead of collapsing`() {
+        // 九键布局底行：固定键 0.15+0.1+0.1+0.1+0.15，空格弹性键应占剩余 0.4。
+        val pack = parseAll().first { it.layoutId == "pack-t9" }
+        val bottomRow = pack.model.rows.last()
+        val space = bottomRow.first { it.label == "空格" }
+        assertEquals(0.4, space.widthWeight, 0.001)
+        assertTrue("space must be the widest key in its row", space.widthWeight > bottomRow.filter { it !== space }.maxOf { it.widthWeight })
+    }
+
+    @Test
+    fun `popup preset parses with expected entries`() {
+        val file = File(assetsRoot(), LayoutPackStore.POPUP_PRESET_ASSET)
+        val preset = LayoutPackReader.parsePopupPreset(file.readBytes())
+        assertNotNull(preset)
+        val p = requireNotNull(preset)
+        assertEquals(112, p.size)
+        assertEquals(listOf("¡"), p["!"])
+        assertEquals(listOf("¿", "‽"), p["?"])
+        assertEquals(listOf("¢", "€", "£", "¥", "₹", "₽", "₺", "₩", "₱", "₿"), p["\$"])
+    }
+
+    @Test
+    fun `reader fails honestly on bad input`() {
+        val empty = LayoutPackReader.parse(ByteArray(0), "x", "X", "x.json")
+        assertTrue(empty is LayoutPackResult.Fail)
+        val garbage = LayoutPackReader.parse("not json".toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue(garbage is LayoutPackResult.Fail)
+        val noKeyboard = LayoutPackReader.parse("{}".toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue(noKeyboard is LayoutPackResult.Fail)
+        val emptyRime = LayoutPackReader.parse(
+            """{"rime": {}}""".toByteArray(Charsets.UTF_8), "x", "X", "x.json",
+        )
+        assertTrue(emptyRime is LayoutPackResult.Fail)
+        val emptyLayout = LayoutPackReader.parse(
+            """{"rime": {"default": []}}""".toByteArray(Charsets.UTF_8), "x", "X", "x.json",
+        )
+        assertTrue(emptyLayout is LayoutPackResult.Fail)
+        val oversize = LayoutPackReader.parse(ByteArray(LayoutPackReader.MAX_BYTES + 1), "x", "X", "x.json")
+        assertTrue(oversize is LayoutPackResult.Fail)
+        assertNull(LayoutPackReader.parsePopupPreset(ByteArray(0)))
+        assertNull(LayoutPackReader.parsePopupPreset("[]".toByteArray(Charsets.UTF_8)))
+        assertNull(LayoutPackReader.parsePopupPreset("""{"a": "not-an-array"}""".toByteArray(Charsets.UTF_8)))
+        assertNull(LayoutPackReader.parsePopupPreset("""{"a": [1]}""".toByteArray(Charsets.UTF_8)))
+    }
+
+    @Test
+    fun `registry gates the pack feature as preview`() {
+        val entry = FeatureRegistry.entries.firstOrNull { it.id == "layout_packs" }
+        assertNotNull(entry)
+        assertEquals(FeatureRegistry.Status.PREVIEW, entry!!.status)
+        assertEquals(FeatureRegistry.Category.LAYOUT, entry.category)
+    }
+}
