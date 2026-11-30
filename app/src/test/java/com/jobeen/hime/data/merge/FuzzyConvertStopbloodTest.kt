@@ -33,8 +33,8 @@ class FuzzyConvertStopbloodTest {
         // F10 加皮肤直读三项（skin_bds_direct / skin_yaml_direct / skin_json_direct）后为 17；
         // F09b 加 theme_packs、E11 加 skin_theme_editor 后为 19；F06 加 layout_editor 后为 20；
         // C26 加 appearance_editor 后为 21；C25 加 icon_theme 后为 22；
-        // F05 加 auto_layout 后为 23；F05b 加 layout_packs 后为 24；C21 加 extra_layouts 后为 25。
-        assertEquals(25, FeatureRegistry.entries.size)
+        // F05 加 auto_layout 后为 23；F05b 加 layout_packs 后为 24；C21 加 extra_layouts 后为 25；F02 加 syllable_strip 后为 26。
+        assertEquals(26, FeatureRegistry.entries.size)
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.OFFLINE })
         assertTrue(FeatureRegistry.entries.any { it.status == FeatureRegistry.Status.PREVIEW })
     }
