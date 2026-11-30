@@ -101,6 +101,11 @@ object LayoutKeyDefBuilder {
             behaviors += KeyDef.Behavior.LongPress(action)
         }
         key.repeat?.let { toRuntimeOrNull(it) }?.let { behaviors += KeyDef.Behavior.Repeat(it) }
+        // C20 空格滑行移光标：点按为空格的键（与出厂空格同款）
+        // 挂滑行移光标行为，走 BaseKeyboard 与出厂空格同一条手势路径。
+        if (tapAction is KeyboardAction.SpaceAction) {
+            behaviors += KeyDef.Behavior.SwipeMoveCursor
+        }
         val def = KeyDef(appearance = appearance, behaviors = behaviors, id = id)
         def.skinStyleRef = key.styleRef
         def.skinStyleOverrides = key.styleOverrides?.entries

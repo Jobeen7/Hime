@@ -198,6 +198,8 @@ fun spaceKey(percentWidth: Float = 0.23333f, id: String? = null): KeyDef = KeyDe
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
         KeyDef.Behavior.LongPress(KeyboardAction.VoiceInputAction()),
+        // C20 空格滑行移光标：横滑起步移光标，抬手不打空格。
+        KeyDef.Behavior.SwipeMoveCursor,
     ),
 )
 
@@ -400,7 +402,11 @@ fun miniSpaceKey(percentWidth: Float = 0.15f, id: String? = null): KeyDef = KeyD
         percentWidth = percentWidth,
         variant = Variant.Alternative,
     ),
-    behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.SpaceAction)),
+    // C20 空格滑行移光标：数字键盘的小空格同款横滑移光标。
+    behaviors = setOf(
+        KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
+        KeyDef.Behavior.SwipeMoveCursor,
+    ),
 )
 
 fun atKey(percentWidth: Float = 0.15f, id: String? = null): KeyDef = KeyDef(
