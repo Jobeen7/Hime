@@ -56,9 +56,9 @@ object BackupReal {
         fun writeBounded(path: String, source: java.io.InputStream, maxBytes: Int = BackupIo.MAX_BYTES): Boolean {
             val f = safe(path) ?: return false
             if (maxBytes <= 0) return false
+            val tmp = File(dir, path + ".tmp")
             return try {
                 dir.mkdirs()
-                val tmp = File(dir, path + ".tmp")
                 var total = 0
                 tmp.outputStream().buffered().use { output ->
                     val buf = ByteArray(8192)
@@ -67,7 +67,7 @@ object BackupReal {
                             val n = input.read(buf)
                             if (n < 0) break
                             total += n
-                            if (total > maxBytes) return false.also { runCatching { tmp.delete() } }
+                            if (total > maxBytes) { runCatching { tmp.delete() }; return false }
                             output.write(buf, 0, n)
                         }
                     }
