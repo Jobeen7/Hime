@@ -7,11 +7,26 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /** 皮肤包装配与布局 JSON 往返。 */
 class BdsAssemblyTest {
+
+    /** 本地解包助手（旧 BdsSkinReader.entriesWithBytes 已随假布局删除）。 */
+    private fun entriesWithBytes(bytes: ByteArray): List<Pair<String, ByteArray>> {
+        val out = mutableListOf<Pair<String, ByteArray>>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) out += entry.name to zip.readBytes()
+                entry = zip.nextEntry
+            }
+        }
+        return out
+    }
 
     private fun zip(files: Map<String, String>): ByteArray {
         val baos = ByteArrayOutputStream()
@@ -33,7 +48,7 @@ class BdsAssemblyTest {
                 "bg.png" to "not-a-png-but-bytes",
             ),
         )
-        val entries = BdsSkinReader.entriesWithBytes(bytes)
+        val entries = entriesWithBytes(bytes)
         val layout = BdsAssembly.assemble(entries, "fallback")!!
         assertEquals("TestSkin", layout.name)
         assertEquals(2, layout.rows.size)
@@ -43,14 +58,14 @@ class BdsAssemblyTest {
 
     @Test fun assembleIniPairs() {
         val bytes = zip(mapOf("layout.ini" to "Q=q\nA=a\n"))
-        val layout = BdsAssembly.assemble(BdsSkinReader.entriesWithBytes(bytes), "x")!!
+        val layout = BdsAssembly.assemble(entriesWithBytes(bytes), "x")!!
         assertEquals(2, layout.rows.size)
         assertEquals("q", layout.rows[0][0].text)
     }
 
     @Test fun imageOnlyReturnsNullHonest() {
         val bytes = zip(mapOf("a.png" to "x", "b.jpg" to "y"))
-        assertNull(BdsAssembly.assemble(BdsSkinReader.entriesWithBytes(bytes), "x"))
+        assertNull(BdsAssembly.assemble(entriesWithBytes(bytes), "x"))
         assertNull(BdsAssembly.assemble(emptyList(), "x"))
         assertNull(BdsAssembly.assemble(listOf("keys.txt" to "".toByteArray()), "x"))
     }

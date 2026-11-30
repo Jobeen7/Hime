@@ -789,13 +789,34 @@ class KeyboardWindowView(
     }
 
     /**
-     * 自创布局键盘构建：经自定义布局存储解出 KeyDef 行，走
-     * GenericLayoutKeyboard 与出厂同一构建路径；存储缺失/非法时
+     * 自创布局键盘构建：优先走皮肤快照（`SkinSnapshotFactory.peek`，
+     * `LayoutModel → LayoutKeyDefBuilder → GenericLayoutKeyboard`，
+     * 与出厂同一构建路径）；快照未命中时走自定义布局存储；两者皆无时
      * 记日志并回退方案默认键盘，绝不空白。自创布局名即运行时名
      * `custom:<layoutId>`，name 契约与缓存按名一致。
      */
     private fun buildCustomKeyboard(name: String): IKeyboard {
         val layoutId = LayoutTypeRouting.layoutIdOf(name)
+        if (layoutId != null) {
+            runCatching {
+                com.jobeen.hime.data.App.skinLibraryDir
+            }.onSuccess { libraryDir ->
+                com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(libraryDir)
+            }
+            val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
+            if (snapshot != null) {
+                val keyDefs = com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout)
+                if (keyDefs.isNotEmpty()) {
+                    val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    applySnapshotBackground(keyboard, snapshot)
+                    return keyboard
+                }
+                DiagLog.e(
+                    "layout", "layout_keyboard_build_failed",
+                    mapOf("layout" to name, "stage" to "snapshot_empty_layout"),
+                )
+            }
+        }
         val layout = layoutId?.let { CustomLayoutStore.load(context, it) }
         val keyDefs = layout?.let { CustomLayoutStore.keyDefs(it) }
         if (layout != null && !keyDefs.isNullOrEmpty()) {
@@ -827,6 +848,37 @@ class KeyboardWindowView(
         return createKeyboard(fallback)
     }
 
+
+    /**
+     * 快照背景图铺底：资产 id 取文件名，在快照资产目录内解码（最长边 ≤1024，
+     * 文件 ≤4 MB，越界/失败即跳过，颜色背景兜底）。构建期同步解码一次，
+     * 不在按键热路径执行。
+     */
+    private fun applySnapshotBackground(
+        keyboard: GenericLayoutKeyboard,
+        snapshot: com.jobeen.hime.skin.model.SkinSnapshot,
+    ) {
+        val assetId = snapshot.style.backgroundImage ?: return
+        val fileName = assetId.substringAfterLast('/')
+        if (fileName.isEmpty() || fileName.contains("..") || fileName.contains('/')) return
+        val file = java.io.File(snapshot.assetDir, fileName)
+        if (!file.isFile || file.length() <= 0 || file.length() > 4L * 1024 * 1024) return
+        runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return
+            val sample = com.jobeen.hime.skin.image.SkinImageStoreLogic.sampleSizeFor(
+                bounds.outWidth, bounds.outHeight, 0, 0,
+            )
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val bmp = android.graphics.BitmapFactory.decodeFile(file.path, options) ?: return
+            (keyboard as android.view.View).background =
+                android.graphics.drawable.BitmapDrawable(resources, bmp)
+        }
+    }
 
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
 

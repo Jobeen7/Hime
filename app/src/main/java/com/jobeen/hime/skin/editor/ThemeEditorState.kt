@@ -143,21 +143,21 @@ class ThemeEditorState(
             draft.style.colors
         }
         return SkinColorRoles.roleMapToScheme(base, roles).copy(
-            cornerRadius = draft.style.keycap.cornerRadiusDp,
-            keyBorderWidthDp = draft.style.keycap.borderWidthDp,
-            keyHMargin = draft.style.spacing.visualInsetXDp,
-            keyVMargin = draft.style.spacing.visualInsetYDp,
-            keyTextScale = (draft.style.typography.keySizeSp / 22f).coerceIn(0.5f, 2f),
+            cornerRadius = draft.style.keycap.cornerRadius?.toFloat() ?: 5f,
+            keyBorderWidthDp = draft.style.keycap.borderWidth?.toFloat() ?: 1f,
+            keyHMargin = draft.style.spacing.visualInsetX?.toFloat() ?: 3f,
+            keyVMargin = draft.style.spacing.visualInsetY?.toFloat() ?: 4f,
+            keyTextScale = ((draft.style.typography.keySize?.toFloat() ?: 22f) / 22f).coerceIn(0.5f, 2f),
             // 阴影色只在阴影尺寸 > 0 时进方案：尺寸为 0 时不带色，
             // 否则零尺寸阴影会让决议层数据与无阴影方案对不上
             // （预览/真机比对误报），且 KeyFace 会多带一个无用色值。
-            keyShadowColor = if (draft.style.keycap.shadowDp > 0f) {
+            keyShadowColor = if ((draft.style.keycap.shadowDp?.toFloat() ?: 0f) > 0f) {
                 SkinColorRoles.parseHex(roles[SkinColorRoles.SHADOW])
             } else {
                 null
             },
-            keyShadowDp = draft.style.keycap.shadowDp,
-            keyShadowDyDp = draft.style.keycap.shadowDyDp,
+            keyShadowDp = draft.style.keycap.shadowDp?.toFloat() ?: 0f,
+            keyShadowDyDp = draft.style.keycap.shadowDyDp?.toFloat() ?: 0f,
         )
     }
 

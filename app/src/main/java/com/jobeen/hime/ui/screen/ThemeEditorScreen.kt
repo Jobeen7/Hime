@@ -771,52 +771,52 @@ private fun KeyboardTab(
     SectionTitle(text = "键盘")
     SliderRow(
         title = "圆角",
-        value = style.keycap.cornerRadiusDp,
+        value = style.keycap.cornerRadius?.toFloat() ?: 5f,
         range = 0f..16f,
         step = 1f,
         format = { "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(cornerRadiusDp = v)) }
+            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(cornerRadius = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
     )
     SliderRow(
         title = "描边宽",
-        value = style.keycap.borderWidthDp,
+        value = style.keycap.borderWidth?.toFloat() ?: 1f,
         range = 0f..4f,
         step = 0.5f,
         format = { "${it}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(borderWidthDp = v)) }
+            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(borderWidth = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
     )
     SliderRow(
         title = "横向间距",
-        value = style.spacing.visualInsetXDp,
+        value = style.spacing.visualInsetX?.toFloat() ?: 3f,
         range = 0f..8f,
         step = 1f,
         format = { "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(spacing = it.spacing.copy(visualInsetXDp = v)) }
+            state.updateStyleDirect { it.copy(spacing = it.spacing.copy(visualInsetX = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
     )
     SliderRow(
         title = "纵向间距",
-        value = style.spacing.visualInsetYDp,
+        value = style.spacing.visualInsetY?.toFloat() ?: 4f,
         range = 0f..8f,
         step = 1f,
         format = { "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(spacing = it.spacing.copy(visualInsetYDp = v)) }
+            state.updateStyleDirect { it.copy(spacing = it.spacing.copy(visualInsetY = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
@@ -838,7 +838,7 @@ private fun FontSizeTab(
     onDragStart: () -> Unit,
     onChanged: () -> Unit,
 ) {
-    val size = state.draft.style.typography.keySizeSp
+    val size = state.draft.style.typography.keySize?.toFloat() ?: 22f
     SectionTitle(text = "字号")
     MultiChipsRow(
         title = "档位",
@@ -854,7 +854,7 @@ private fun FontSizeTab(
                 2 -> 26f
                 else -> 22f
             }
-            state.updateStyle { it.copy(typography = it.typography.copy(keySizeSp = target)) }
+            state.updateStyle { it.copy(typography = it.typography.copy(keySize = target.toDouble())) }
             onChanged()
         },
     )
@@ -866,7 +866,7 @@ private fun FontSizeTab(
         format = { "${it.toInt()}sp（缩放 ${String.format("%.0f%%", it / 22f * 100)}）" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(typography = it.typography.copy(keySizeSp = v)) }
+            state.updateStyleDirect { it.copy(typography = it.typography.copy(keySize = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
@@ -903,7 +903,7 @@ private fun ShadowTab(
     val currentShadow = state.draft.currentColors()[SkinColorRoles.SHADOW]
     ColorRow(
         title = "阴影颜色",
-        subtitle = if (style.keycap.shadowDp <= 0f) "阴影大小为 0，当前不显示" else null,
+        subtitle = if ((style.keycap.shadowDp?.toFloat() ?: 0f) <= 0f) "阴影大小为 0，当前不显示" else null,
         argb = ctx.color(SkinColorRoles.SHADOW),
         onReset = if (currentShadow != baseShadow) {
             { onReset(SkinColorRoles.SHADOW) }
@@ -914,26 +914,26 @@ private fun ShadowTab(
     )
     SliderRow(
         title = "阴影大小",
-        value = style.keycap.shadowDp,
+        value = style.keycap.shadowDp?.toFloat() ?: 0f,
         range = 0f..8f,
         step = 1f,
         format = { if (it <= 0f) "关闭" else "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(shadowDp = v)) }
+            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(shadowDp = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},
     )
     SliderRow(
         title = "阴影下移",
-        value = style.keycap.shadowDyDp,
+        value = style.keycap.shadowDyDp?.toFloat() ?: 0f,
         range = 0f..4f,
         step = 1f,
         format = { "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
-            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(shadowDyDp = v)) }
+            state.updateStyleDirect { it.copy(keycap = it.keycap.copy(shadowDyDp = v.toDouble())) }
             onChanged()
         },
         onDragEnd = {},

@@ -2,12 +2,10 @@
 package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.skin.model.Keycap
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.Spacing
-import com.jobeen.hime.skin.model.Typography
 
 /**
  * 编辑器单测共享夹具：每槽各取不同值，任一取错槽都看得出来。
@@ -70,9 +68,9 @@ internal object EditorTestFixtures {
             colors = light,
             darkColors = dark,
             backgroundColor = "#FFF0F0F0",
-            typography = Typography(keySizeSp = 22f),
-            keycap = Keycap(cornerRadiusDp = 5f, borderWidthDp = 1f),
-            spacing = Spacing(visualInsetXDp = 3f, visualInsetYDp = 4f),
+            typography = SkinStyle.Typography(keySize = 22.0),
+            keycap = SkinStyle.Keycap(cornerRadius = 5.0, borderWidth = 1.0),
+            spacing = SkinStyle.Spacing(visualInsetX = 3.0, visualInsetY = 4.0),
         )
     }
 
@@ -80,11 +78,11 @@ internal object EditorTestFixtures {
         SkinSnapshot(
             skinId = skinId,
             name = name,
-            source = SkinSource.HIME_JSON,
+            source = SkinSource.LAYOUT_JSON,
             sourceHash = "test:$skinId",
             generation = 1,
-            layout = null,
+            layout = LayoutModel(layoutId = skinId, name = name, rows = emptyList()),
             style = testStyle(),
-            assetDir = null,
+            assetDir = java.io.File(""),
         )
 }

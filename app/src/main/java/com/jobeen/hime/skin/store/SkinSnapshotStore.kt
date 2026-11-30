@@ -14,12 +14,9 @@ import com.jobeen.hime.skin.editor.SkinColorRoles
 import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.layout.LayoutModel
-import com.jobeen.hime.skin.model.Keycap
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.Spacing
-import com.jobeen.hime.skin.model.Typography
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -80,25 +77,29 @@ object SkinSnapshotStore {
             colors = lightRoles,
             darkColors = darkRoles,
             backgroundColor = SkinColorRoles.hexOf(theme.colors.background),
-            typography = Typography(keySizeSp = 22f),
-            keycap = Keycap(
-                cornerRadiusDp = theme.colors.cornerRadius,
-                borderWidthDp = theme.colors.keyBorderWidthDp,
+            typography = SkinStyle.Typography(keySize = 22.0),
+            keycap = SkinStyle.Keycap(
+                cornerRadius = theme.colors.cornerRadius.toDouble(),
+                borderWidth = theme.colors.keyBorderWidthDp.toDouble(),
             ),
-            spacing = Spacing(
-                visualInsetXDp = theme.colors.keyHMargin,
-                visualInsetYDp = theme.colors.keyVMargin,
+            spacing = SkinStyle.Spacing(
+                visualInsetX = theme.colors.keyHMargin.toDouble(),
+                visualInsetY = theme.colors.keyVMargin.toDouble(),
             ),
         )
         return SkinSnapshot(
             skinId = themeId,
             name = theme.name,
-            source = SkinSource.HIME_JSON,
+            source = SkinSource.LAYOUT_JSON,
             sourceHash = "builtin:$themeId",
             generation = synchronized(lock) { generations[themeId] ?: 0 },
-            layout = null,
+            // 样式-only 快照无布局半边：空布局占位；布局永不从本存储取
+            // （键盘布局走工厂快照/内置布局）。
+            layout = LayoutModel(layoutId = themeId, name = theme.name, rows = emptyList()),
             style = style,
-            assetDir = null,
+            // 样式-only 快照无自有资产目录：背景图只走工厂快照解码，
+            // 此处永不读盘。
+            assetDir = File(""),
         )
     }
 
@@ -187,22 +188,22 @@ object SkinSnapshotStore {
         val isDark = SkinColorMode.isDark(context)
         val roles = if (isDark) snapshot.style.darkColors else snapshot.style.colors
         return SkinColorRoles.roleMapToScheme(base, roles).copy(
-            cornerRadius = snapshot.style.keycap.cornerRadiusDp,
-            keyBorderWidthDp = snapshot.style.keycap.borderWidthDp,
-            keyHMargin = snapshot.style.spacing.visualInsetXDp,
-            keyVMargin = snapshot.style.spacing.visualInsetYDp,
-            keyTextScale = (snapshot.style.typography.keySizeSp / 22f).coerceIn(0.5f, 2f),
+            cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
+            keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
+            keyHMargin = snapshot.style.spacing.visualInsetX?.toFloat() ?: 3f,
+            keyVMargin = snapshot.style.spacing.visualInsetY?.toFloat() ?: 4f,
+            keyTextScale = ((snapshot.style.typography.keySize?.toFloat() ?: 22f) / 22f).coerceIn(0.5f, 2f),
             // 阴影色只在阴影尺寸 > 0 时进方案（与预览的 previewScheme
             // 同口径）：尺寸为 0 时不带色，否则决议层数据与无阴影
             // 方案对不上（预览/真机比对误报）。
-            keyShadowColor = if (snapshot.style.keycap.shadowDp > 0f) {
+            keyShadowColor = if ((snapshot.style.keycap.shadowDp?.toFloat() ?: 0f) > 0f) {
                 SkinColorRoles.parseHex(roles[SkinColorRoles.SHADOW])
                     ?: base.keyShadowColor
             } else {
                 null
             },
-            keyShadowDp = snapshot.style.keycap.shadowDp,
-            keyShadowDyDp = snapshot.style.keycap.shadowDyDp,
+            keyShadowDp = snapshot.style.keycap.shadowDp?.toFloat() ?: 0f,
+            keyShadowDyDp = snapshot.style.keycap.shadowDyDp?.toFloat() ?: 0f,
         )
     }
 
@@ -229,25 +230,25 @@ object SkinSnapshotStore {
                 ?.takeIf { it.isString }?.content,
             backgroundImage = (overrides["backgroundImage"] as? JsonPrimitive)
                 ?.takeIf { it.isString }?.content,
-            typography = Typography(
-                keySizeSp = (overrides["keySizeSp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull() ?: 22f,
+            typography = SkinStyle.Typography(
+                keySize = (overrides["keySizeSp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
             ),
-            keycap = Keycap(
-                cornerRadiusDp = (overrides["cornerRadiusDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull() ?: theme.colors.cornerRadius,
-                borderWidthDp = (overrides["keyBorderWidthDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull() ?: theme.colors.keyBorderWidthDp,
+            keycap = SkinStyle.Keycap(
+                cornerRadius = (overrides["cornerRadiusDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.cornerRadius.toDouble(),
+                borderWidth = (overrides["keyBorderWidthDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyBorderWidthDp.toDouble(),
                 shadowDp = (overrides["shadowDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull()?.coerceIn(0f, 8f) ?: 0f,
+                    ?.content?.toFloatOrNull()?.coerceIn(0f, 8f)?.toDouble() ?: 0.0,
                 shadowDyDp = (overrides["shadowDyDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull()?.coerceIn(0f, 4f) ?: 0f,
+                    ?.content?.toFloatOrNull()?.coerceIn(0f, 4f)?.toDouble() ?: 0.0,
             ),
-            spacing = Spacing(
-                visualInsetXDp = (overrides["keyHMarginDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull() ?: theme.colors.keyHMargin,
-                visualInsetYDp = (overrides["keyVMarginDp"] as? JsonPrimitive)
-                    ?.content?.toFloatOrNull() ?: theme.colors.keyVMargin,
+            spacing = SkinStyle.Spacing(
+                visualInsetX = (overrides["keyHMarginDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyHMargin.toDouble(),
+                visualInsetY = (overrides["keyVMarginDp"] as? JsonPrimitive)
+                    ?.content?.toFloatOrNull()?.toDouble() ?: theme.colors.keyVMargin.toDouble(),
             ),
         )
         val patches = parseKeyPatches(overrides["keyPatches"] as? JsonObject)
@@ -259,12 +260,12 @@ object SkinSnapshotStore {
         val snapshot = SkinSnapshot(
             skinId = themeId,
             name = theme.name,
-            source = SkinSource.HIME_JSON,
+            source = SkinSource.LAYOUT_JSON,
             sourceHash = "builtin:$themeId:$stamp",
             generation = generation,
-            layout = null,
+            layout = LayoutModel(layoutId = themeId, name = theme.name, rows = emptyList()),
             style = style,
-            assetDir = null,
+            assetDir = File(""),
         )
         synchronized(lock) {
             current = snapshot
@@ -351,16 +352,16 @@ object SkinSnapshotStore {
         skinId: String,
         name: String,
         style: SkinStyle,
-        layout: LayoutModel?,
+        layout: LayoutModel,
         generation: Int = 1,
     ): SkinSnapshot = SkinSnapshot(
         skinId = skinId,
         name = name,
-        source = SkinSource.HIME_JSON,
+        source = SkinSource.LAYOUT_JSON,
         sourceHash = "test:$skinId",
         generation = generation,
         layout = layout,
         style = style,
-        assetDir = null,
+        assetDir = File(""),
     )
 }

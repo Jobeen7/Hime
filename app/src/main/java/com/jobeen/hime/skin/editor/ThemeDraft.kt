@@ -205,13 +205,15 @@ class ThemeDraft(
                 "backgroundImage",
                 style.backgroundImage?.let { JsonPrimitive(it) } ?: JsonNull,
             )
-            put("cornerRadiusDp", JsonPrimitive(style.keycap.cornerRadiusDp))
-            put("keyBorderWidthDp", JsonPrimitive(style.keycap.borderWidthDp))
-            put("shadowDp", JsonPrimitive(style.keycap.shadowDp))
-            put("shadowDyDp", JsonPrimitive(style.keycap.shadowDyDp))
-            put("keyHMarginDp", JsonPrimitive(style.spacing.visualInsetXDp))
-            put("keyVMarginDp", JsonPrimitive(style.spacing.visualInsetYDp))
-            put("keySizeSp", JsonPrimitive(style.typography.keySizeSp))
+            // 数值字段只写非 null 值：null 表示“未指定、走回退链”，缺键即不覆盖；
+            // 若无条件写回退值，撤销快照往返会把 null 写成 0.0，isDirty 永远粘住。
+            style.keycap.cornerRadius?.let { put("cornerRadiusDp", JsonPrimitive(it.toFloat())) }
+            style.keycap.borderWidth?.let { put("keyBorderWidthDp", JsonPrimitive(it.toFloat())) }
+            style.keycap.shadowDp?.let { put("shadowDp", JsonPrimitive(it.toFloat())) }
+            style.keycap.shadowDyDp?.let { put("shadowDyDp", JsonPrimitive(it.toFloat())) }
+            style.spacing.visualInsetX?.let { put("keyHMarginDp", JsonPrimitive(it.toFloat())) }
+            style.spacing.visualInsetY?.let { put("keyVMarginDp", JsonPrimitive(it.toFloat())) }
+            style.typography.keySize?.let { put("keySizeSp", JsonPrimitive(it.toFloat())) }
             put("keyPatches", keyPatches)
         }
     }
@@ -239,25 +241,25 @@ class ThemeDraft(
             style = style.copy(backgroundImage = it.content)
         }
         (patch["cornerRadiusDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(cornerRadiusDp = v))
+            style = style.copy(keycap = style.keycap.copy(cornerRadius = v.toDouble()))
         }
         (patch["keyBorderWidthDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(borderWidthDp = v))
+            style = style.copy(keycap = style.keycap.copy(borderWidth = v.toDouble()))
         }
         (patch["shadowDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(shadowDp = v.coerceIn(0f, 8f)))
+            style = style.copy(keycap = style.keycap.copy(shadowDp = v.coerceIn(0f, 8f).toDouble()))
         }
         (patch["shadowDyDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(shadowDyDp = v.coerceIn(0f, 4f)))
+            style = style.copy(keycap = style.keycap.copy(shadowDyDp = v.coerceIn(0f, 4f).toDouble()))
         }
         (patch["keyHMarginDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(spacing = style.spacing.copy(visualInsetXDp = v))
+            style = style.copy(spacing = style.spacing.copy(visualInsetX = v.toDouble()))
         }
         (patch["keyVMarginDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(spacing = style.spacing.copy(visualInsetYDp = v))
+            style = style.copy(spacing = style.spacing.copy(visualInsetY = v.toDouble()))
         }
         (patch["keySizeSp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(typography = style.typography.copy(keySizeSp = v))
+            style = style.copy(typography = style.typography.copy(keySize = v.toDouble()))
         }
         val keyPatches = patch["keyPatches"] as? JsonObject ?: return
         for ((layoutId, byKey) in keyPatches) {

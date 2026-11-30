@@ -3,20 +3,25 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
-import com.jobeen.hime.skin.compat.BdsAssembly
-import com.jobeen.hime.skin.compat.BdsSkinReader
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CompatKey
 import com.jobeen.hime.skin.compat.CompatStyleSnapshot
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.model.SkinIssue
+import com.jobeen.hime.skin.model.skinReadIssue
+import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.skin.store.SkinCatalog
+import com.jobeen.hime.skin.store.SkinImporter
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import com.jobeen.hime.data.manager.SchemeEnabled
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
@@ -713,28 +718,63 @@ object MergeWiring {
     }
 
     /**
-     * 皮肤包真装配应用：解包 → 装配（元信息/键位/背景）→ 落存储 → 设当前。
-     * 无文本键位返回 false（纯图片键面诚实报无，不编造按键）。
+     * 皮肤导入（F10）：皮肤包 / YAML 主题 / 外观·布局 JSON 直读导入。
+     * 导入本身不设门控（纯文件操作）；激活才放行生产路径（见 [activateSkin]）。
+     * 返回快照（外观-only 导入暂无布局时为 null）与 issue 列表。
      */
-    fun applyBdsSkin(context: Context, bdsBytes: ByteArray, layoutId: String): Boolean =
-        MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.LAYOUT_CONVERT, false) {
-            val id = layoutId.trim()
-            if (!CustomLayoutStore.isValidId(id) || bdsBytes.isEmpty()) return@runIfEnabled false
-            val entries = BdsSkinReader.entriesWithBytes(bdsBytes)
-            if (entries.isEmpty()) return@runIfEnabled false
-            val assembled = BdsAssembly.assemble(entries, id) ?: return@runIfEnabled false
-            if (!CustomLayoutStore.save(context, assembled)) return@runIfEnabled false
-            // 背景字节落盘（装配已记首个图片条目名）
-            val bgName = assembled.style.backgroundPath
-            if (bgName != null) {
-                entries.firstOrNull { it.first == bgName }?.let { (_, bytes) ->
-                    CustomLayoutStore.saveBackground(context, id, bytes)
-                }
-            }
-            setCurrentCustomLayout(context, id)
-            prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, id).apply()
-            true
+    fun importSkin(
+        context: Context,
+        bytes: ByteArray,
+        fileName: String,
+        hintId: String? = null,
+    ): SkinImporter.ImportResult {
+        return runCatching {
+            SkinImporter.import(App.skinLibraryDir, bytes, fileName, hintId)
+        }.getOrElse { e ->
+            SkinImporter.ImportResult(
+                null, null,
+                listOf(skinReadIssue("import_failed", e.message ?: "导入失败", hintId ?: fileName)),
+            )
         }
+    }
+
+    /**
+     * 皮肤激活：登记激活 + 开启布局转换门控（生产路径放行）+ 设当前布局。
+     * 激活要求快照有布局；外观-only 登记返回 false。
+     */
+    fun activateSkin(context: Context, skinId: String): Boolean {
+        val root = App.skinLibraryDir
+        SkinSnapshotFactory.configure(root)
+        val snapshot = SkinSnapshotFactory.peek(skinId) ?: return false
+        if (!SkinCatalog.setActivated(root, skinId)) return false
+        setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
+        setCurrentCustomLayout(context, skinId)
+        prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()
+        return snapshot.layout.rows.isNotEmpty()
+    }
+
+    /** 当前激活皮肤的快照（只读缓存 peek；未激活返回 null）。 */
+    fun peekSnapshot(): SkinSnapshot? {
+        return runCatching {
+            SkinSnapshotFactory.configure(App.skinLibraryDir)
+            SkinSnapshotFactory.peekActive()
+        }.getOrNull()
+    }
+
+    /**
+     * 皮肤包真装配应用：直读导入（皮肤包 → 快照）→ 激活 → 设当前。
+     * 无可用布局返回 false（纯图片键面无文本无法装配，诚实报无，不编造按键）。
+     * 激活时一并开启布局转换门控（见 [activateSkin]）。
+     */
+    fun applyBdsSkin(context: Context, bdsBytes: ByteArray, layoutId: String): Boolean {
+        if (bdsBytes.isEmpty()) return false
+        val hint = layoutId.trim().takeIf { SkinImporter.isValidSkinId(it) }
+        val result = importSkin(context, bdsBytes, "skin.bds", hint)
+        val skinId = result.skinId ?: return false
+        val snapshot = result.snapshot ?: return false
+        if (snapshot.layout.rows.isEmpty()) return false
+        return activateSkin(context, skinId)
+    }
 
     // ── 状态（设置页展示） ──
 

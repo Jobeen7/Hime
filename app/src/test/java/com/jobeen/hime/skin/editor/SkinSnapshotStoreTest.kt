@@ -122,12 +122,12 @@ class SkinSnapshotStoreTest {
     fun deriveScheme_usesSnapshotSlotAndScale() {
         val snapshot = EditorTestFixtures.testSnapshot().copy(
             style = EditorTestFixtures.testStyle().copy(
-                typography = com.jobeen.hime.skin.model.Typography(keySizeSp = 33f),
+                typography = com.jobeen.hime.skin.model.SkinStyle.Typography(keySize = 33.0),
             ),
         )
         // deriveScheme 需 Context（判深浅）：主机单测无法提供，
         // 故此处只验证快照本身可构造、样式可复制；deriveScheme
         // 的深浅槽选择由 PreviewLiveParityTest 的角色表往返覆盖。
-        assertEquals(33f, snapshot.style.typography.keySizeSp)
+        assertEquals(33.0, snapshot.style.typography.keySize!!, 0.0)
     }
 }

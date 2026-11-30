@@ -55,12 +55,12 @@ class ThemeEditorStateTest {
     fun sliderDrag_pushesUndoOnce() {
         val s = state()
         s.beginChange()
-        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySizeSp = 24f)) }
-        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySizeSp = 26f)) }
-        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySizeSp = 28f)) }
+        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySize = 24.0)) }
+        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySize = 26.0)) }
+        s.updateStyleDirect { it.copy(typography = it.typography.copy(keySize = 28.0)) }
         assertEquals(1, s.undoDepth)
         s.undo()
-        assertEquals(22f, s.draft.style.typography.keySizeSp)
+        assertEquals(22.0, s.draft.style.typography.keySize!!, 0.0)
     }
 
     @Test
@@ -88,7 +88,7 @@ class ThemeEditorStateTest {
     fun previewScheme_appliesDraftColorsAndTextScale() {
         val s = state()
         s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
-        s.updateStyle { it.copy(typography = it.typography.copy(keySizeSp = 33f)) }
+        s.updateStyle { it.copy(typography = it.typography.copy(keySize = 33.0)) }
         val scheme = s.previewScheme(EditorTestFixtures.testScheme())
         assertEquals(0xFF00FF00.toInt(), scheme.keyBackground)
         assertEquals(1.5f, scheme.keyTextScale, 0.001f)
@@ -99,7 +99,7 @@ class ThemeEditorStateTest {
         val s = state()
         s.setColor(SkinColorRoles.SHADOW, "#FF101010")
         s.updateStyle {
-            it.copy(keycap = it.keycap.copy(shadowDp = 4f, shadowDyDp = 2f))
+            it.copy(keycap = it.keycap.copy(shadowDp = 4.0, shadowDyDp = 2.0))
         }
         val scheme = s.previewScheme(EditorTestFixtures.testScheme())
         assertEquals(0xFF101010.toInt(), scheme.keyShadowColor)

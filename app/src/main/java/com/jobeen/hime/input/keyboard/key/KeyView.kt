@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -22,12 +23,11 @@ import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import androidx.annotation.FloatRange
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import com.jobeen.hime.R
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.editor.KeyFacePainter
-import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.PunctuationMode.CharacterSet
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
@@ -712,9 +712,12 @@ abstract class KeyView(
     private fun logKeyFaceOnce(variantFace: Int) {
         // 诊断模式关时直接返回：不 peek 快照、不拼签名，热路径零开销。
         if (!com.jobeen.hime.skin.diag.DiagPrefs.isDiagnosticMode(context)) return
-        // 快照信息来自内存 peek（F10 工厂落地后由同一 peek 供给；
-        // 本分支只在诊断模式下读，无快照时仍记 null，与旧行一致）。
-        val snapshot = SkinSnapshotStore.peek()
+        val snapshot = runCatching {
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(
+                com.jobeen.hime.data.App.skinLibraryDir,
+            )
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()
+        }.getOrNull()
         val info = KeyFaceDiag.resolve(
             keyLabel = keyFaceLabel(),
             skinId = snapshot?.skinId,
@@ -742,43 +745,127 @@ abstract class KeyView(
     }
 
     protected fun setupBackgroundWithPress() {
-        // 键面决议委托给 KeyFacePainter（与编辑器预览同一份代码，
-        // 施工方案 §2.3 第 2 条）：面色/按压色/描边/圆角/样式面/
-        // 全局阴影全部由它决议，本函数只把两态 Drawable 组装成
-        // LayerDrawable 挂到视图上。无快照/无样式时决议与原逻辑
-        // 逐字一致；新增行为只有两处——快照全局阴影生效时走样式
-        // 键面画阴影、皮肤内阴影字段存在时画内阴影（旧代码静默丢弃）。
-        val face = KeyFacePainter.resolveFace(
-            colors, def, backgroundOverride, bordered, borderStroke,
-        )
-        // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
-        // 变体默认面色仍按原式单独算，只供诊断用。
+        // 单键样式色优先（2026-10-27 并入项）：有解析色时覆盖变体取色，
+        // 无样式时表达式与原逻辑逐字节一致。运行时覆盖最优先。
         val variantFace = when (def.variant) {
             Variant.Normal, Variant.AltForeground -> colors.keyBackground
             Variant.Alternative -> colors.specialKeyBackground
             Variant.Accent -> colors.accentKeyBackground
             Variant.None -> Color.TRANSPARENT
         }
+        val bkgColor = backgroundOverride ?: def.skinFaceColor ?: variantFace
+        // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
         logKeyFaceOnce(variantFace)
-        val density = resources.displayMetrics.density
-        val normalBg = KeyFacePainter.stateDrawable(
-            face, pressed = false, density,
-            hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
-        )
-        val pressedBg = KeyFacePainter.stateDrawable(
-            face, pressed = true, density,
-            hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
-        )
+        val pressedColor = def.skinPressedColor ?: when (def.variant) {
+            Variant.Normal, Variant.AltForeground -> colors.keyPressed
+            Variant.Alternative -> colors.specialKeyPressed
+            Variant.Accent -> colors.accentKeyPressed
+            Variant.None -> Color.TRANSPARENT
+        }
+        val hasShape = (bordered && def.border != Border.Off) || def.border == Border.On
+        // 审计 A 项：样式几何面（渐变/阴影/描边/圆角/下边缘任一
+        // 指定）→ 样式键面；全无时与原逻辑逐字节一致（旧形）。
+        // 样式圆角优先于全局圆角；样式描边宽优先于全局描边宽。
+        val radiusPx = def.skinCornerRadiusDp?.let { dp(it) } ?: radius
+        val continuous = def.skinCornerCurve ==
+            com.jobeen.hime.skin.model.KeyCornerCurve.CONTINUOUS
+        val styled = def.skinGradient != null || def.skinPressedGradient != null ||
+            def.skinShadow != null || def.skinBorderWidthDp != null ||
+            def.skinPressedBorderColor != null || def.skinLowerEdgeColor != null ||
+            def.skinPressedLowerEdgeColor != null ||
+            def.skinCornerRadiusDp != null || def.skinCornerCurve != null
+        val strokeWidthPx = def.skinBorderWidthDp?.let { dp(it).roundToInt() }
+            ?: strokeWidthFor()
+        val normalBg: Drawable = if (hasShape) {
+            if (styled) {
+                styledFaceDrawable(
+                    fillColor = bkgColor,
+                    gradient = def.skinGradient,
+                    strokeColor = strokeColorFor(pressed = false),
+                    strokeWidthPx = strokeWidthPx,
+                    shadowLayer = def.skinShadow?.normal,
+                    lowerEdgeColor = def.skinLowerEdgeColor,
+                    radiusPx = radiusPx,
+                    continuous = continuous,
+                )
+            } else {
+                // 皮肤 v3 死壳删除后快照 keyShadow 恒缺席，恒走平面旧形。
+                createShapeBkg(bkgColor)
+            }
+        } else {
+            Color.TRANSPARENT.toDrawable()
+        }
+        val pressedBg: Drawable = if (hasShape) {
+            if (styled) {
+                styledFaceDrawable(
+                    fillColor = pressedColor,
+                    gradient = def.skinPressedGradient,
+                    strokeColor = strokeColorFor(pressed = true),
+                    strokeWidthPx = strokeWidthPx,
+                    shadowLayer = def.skinShadow?.pressed ?: def.skinShadow?.normal,
+                    lowerEdgeColor = def.skinPressedLowerEdgeColor
+                        ?: def.skinLowerEdgeColor,
+                    radiusPx = radiusPx,
+                    continuous = continuous,
+                )
+            } else {
+                createShapeBkg(pressedColor)
+            }
+        } else {
+            InsetDrawable(
+                pressedColor.toDrawable(),
+                hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
+            )
+        }
         val layered = LayerDrawable(arrayOf(normalBg, pressedBg))
         pressedBg.alpha = 0
         pressedLayerAlpha = 0
         appearanceView.background = layered
         // 样式阴影用模糊画笔，须软件层（只在有阴影时设置；
         // 无阴影键不碰图层类型，保持既有渲染路径）。
-        if (face.hasShadow) {
+        if (styled && def.skinShadow != null) {
             appearanceView.setLayerType(
                 android.view.View.LAYER_TYPE_SOFTWARE, null,
             )
+        }
+    }
+
+    /**
+     * 审计 A 项样式键面（带键间距内缩的 LayerDrawable 单层）：
+     * 填充取渐变（有值时优先于纯色）、描边取按压态色（未指定
+     * 时回落常态描边）、阴影取生效色与 dp→px 换算、下边缘条
+     * 固定 1dp（对端只给颜色、不给厚度）。
+     */
+    private fun styledFaceDrawable(
+        fillColor: Int,
+        gradient: com.jobeen.hime.skin.model.KeyGradient?,
+        strokeColor: Int,
+        strokeWidthPx: Int,
+        shadowLayer: com.jobeen.hime.skin.model.KeyShadowLayer?,
+        lowerEdgeColor: Int?,
+        radiusPx: Float,
+        continuous: Boolean,
+    ): Drawable {
+        val face = StyledKeyDrawable(
+            solidColor = fillColor,
+            gradient = gradient,
+            cornerRadiusPx = radiusPx,
+            strokeWidthPx = strokeWidthPx,
+            strokeColor = strokeColor,
+            continuous = continuous,
+            shadowColor = shadowLayer?.effectiveColor(),
+            shadowRadiusPx = shadowLayer?.let { dp(it.radiusDp) } ?: 0f,
+            shadowDxPx = shadowLayer?.let { dp(it.offsetXDp) } ?: 0f,
+            shadowDyPx = shadowLayer?.let { dp(it.offsetYDp) } ?: 0f,
+            lowerEdgeColor = lowerEdgeColor,
+            lowerEdgeHeightPx = if (lowerEdgeColor != null) {
+                dp(1f).roundToInt().coerceAtLeast(1)
+            } else {
+                0
+            },
+        )
+        return LayerDrawable(arrayOf(face)).apply {
+            setLayerInset(0, hMarginLeft, vMarginTop, hMarginRight, vMarginBottom)
         }
     }
 
@@ -1023,6 +1110,34 @@ abstract class KeyView(
         com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT ->
             AccelerateDecelerateInterpolator()
         com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OvershootInterpolator(2f)
+    }
+
+    private fun strokeWidthFor(): Int = dp(colors.keyBorderWidthDp).roundToInt()
+
+    private fun strokeColorFor(pressed: Boolean = false): Int {
+        // 审计 A 项：按压描边未指定时回落常态描边（与阴影/
+        // 下边缘的按压回落口径一致）。
+        var strokeColor = if (pressed) {
+            def.skinPressedBorderColor ?: def.skinBorderColor
+        } else {
+            def.skinBorderColor
+        } ?: when (def.variant) {
+            Variant.Alternative -> colors.specialKeyBorderStroke
+            Variant.Accent -> colors.accentKeyBorderStroke
+            else -> colors.keyBorderStroke
+        }
+        if (!borderStroke) {
+            strokeColor = Color.TRANSPARENT
+        }
+        return strokeColor
+    }
+
+    private fun createShapeBkg(color: Int): Drawable {
+        // 边框宽来自配色（全局值恒生效，未设为 1dp，与旧硬编码一致）。
+        return borderedKeyBackgroundDrawable(
+            color, strokeColorFor(),
+            radius, strokeWidthFor(), hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
+        )
     }
 
     override fun setEnabled(enabled: Boolean) {
@@ -1301,10 +1416,10 @@ class TextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, (def.skinTextSize ?: def.textSize) * colors.keyTextScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1423,10 +1538,10 @@ class AltTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, (def.skinTextSize ?: def.textSize) * colors.keyTextScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText
@@ -1734,7 +1849,7 @@ class ImageKeyView(
     }
 
     /** 组字态文字标签请求字号（dp）：skinTextSize 优先、缺省 16f；WO36 缩字号只缩不放，永不改它。 */
-    private val labelRequestedSizeDp: Float = (def.skinTextSize ?: RETURN_KEY_TEXT_LABEL_SIZE_DP) * colors.keyTextScale
+    private val labelRequestedSizeDp: Float = def.skinTextSize ?: RETURN_KEY_TEXT_LABEL_SIZE_DP
 
     /** 组字态文字标签当前已应用字号（dp）：初值即请求字号，WO36 缩字号后记缩小值。 */
     private var labelAppliedSizeDp: Float = labelRequestedSizeDp
@@ -1819,6 +1934,10 @@ class ImageKeyView(
      */
     fun showTextLabel(text: String) {
         if (textLabel.text.toString() != text) textLabel.text = text
+        // F09b：组字标签同样走字体图标链（主键字体缺字时换图标字体）。
+        textLabel.typeface = GlobalFonts.typefaceForLabel(
+            context, FontRole.KEY, Typeface.NORMAL, text, textLabel.typeface,
+        )
         val density = resources.displayMetrics.density
         if (density > 0f && width > 0) {
             val fitted = confirmLabelFitSize(width / density, labelRequestedSizeDp)
@@ -1904,10 +2023,10 @@ class ImageTextKeyView(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         text = def.displayText
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, (def.skinTextSize ?: def.textSize) * colors.keyTextScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, def.skinTextSize ?: def.textSize)
         gravity = android.view.Gravity.CENTER
         textDirection = TEXT_DIRECTION_FIRST_STRONG_LTR
-        setTypeface(GlobalFonts.typefaceFor(context, FontRole.KEY, def.textStyle) ?: typeface, def.textStyle)
+        setTypeface(GlobalFonts.typefaceForLabel(context, FontRole.KEY, def.textStyle, def.displayText, typeface), def.textStyle)
         setTextColor(
             def.skinTextColor ?: when (def.variant) {
                 Variant.Normal, Variant.AltForeground -> colors.keyText

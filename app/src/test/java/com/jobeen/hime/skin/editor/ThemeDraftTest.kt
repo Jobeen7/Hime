@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.editor
 
-import com.jobeen.hime.skin.model.Keycap
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.skin.model.Spacing
-import com.jobeen.hime.skin.model.Typography
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,9 +23,9 @@ class ThemeDraftTest {
             SkinColorRoles.BACK to "#FF111111",
             SkinColorRoles.KEY_BACK to "#FF222222",
         ),
-        typography = Typography(keySizeSp = 22f),
-        keycap = Keycap(cornerRadiusDp = 5f, borderWidthDp = 1f),
-        spacing = Spacing(visualInsetXDp = 3f, visualInsetYDp = 4f),
+        typography = SkinStyle.Typography(keySize = 22.0),
+        keycap = SkinStyle.Keycap(cornerRadius = 5.0, borderWidth = 1.0),
+        spacing = SkinStyle.Spacing(visualInsetX = 3.0, visualInsetY = 4.0),
     )
 
     private fun draft() = ThemeDraft(
@@ -108,8 +105,8 @@ class ThemeDraftTest {
     @Test
     fun updateStyle_bumpsRevisionAndDirties() {
         val d = draft()
-        d.updateStyle { it.copy(typography = it.typography.copy(keySizeSp = 26f)) }
-        assertEquals(26f, d.style.typography.keySizeSp)
+        d.updateStyle { it.copy(typography = it.typography.copy(keySize = 26.0)) }
+        assertEquals(26.0, d.style.typography.keySize!!, 0.0)
         assertTrue(d.isDirty())
         assertEquals(1L, d.revision)
     }
@@ -119,7 +116,7 @@ class ThemeDraftTest {
         val d = draft()
         d.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
         d.setKeyField(KeyLayoutGeometry.KeyPath("Qwerty", 1, 2), "face", "#FFFF0000")
-        d.updateStyle { it.copy(keycap = it.keycap.copy(shadowDp = 4f, shadowDyDp = 2f)) }
+        d.updateStyle { it.copy(keycap = it.keycap.copy(shadowDp = 4.0, shadowDyDp = 2.0)) }
         val json = d.toPatchJson()
         val restored = draft()
         restored.applyPatchJson(json)
@@ -128,8 +125,8 @@ class ThemeDraftTest {
             "#FFFF0000",
             restored.keyField(KeyLayoutGeometry.KeyPath("Qwerty", 1, 2), "face"),
         )
-        assertEquals(4f, restored.style.keycap.shadowDp)
-        assertEquals(2f, restored.style.keycap.shadowDyDp)
+        assertEquals(4.0, restored.style.keycap.shadowDp!!, 0.0)
+        assertEquals(2.0, restored.style.keycap.shadowDyDp!!, 0.0)
     }
 
     @Test
