@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.ui.screen
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.jobeen.hime.R
+import com.jobeen.hime.data.keyboard.theme.ThemeCode
+import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
+import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.icon.IconThemeManager
+import com.jobeen.hime.skin.icon.IconThemeQrCodec
+import com.jobeen.hime.skin.icon.IconThemeQrImporter
+import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
+import com.jobeen.hime.ui.theme.LauncherIcon
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 图标主题编辑页（C25，B1.6）。
+ *
+ * 可改两项映射（其余槽位只随 QR 导入保留，不在本页开放）：
+ * 1. 桌面图标：42 项 Alias 登记中的一个 slug，应用时经
+ *    LauncherIcon.setSelected 切换，桌面图标随之变化；
+ * 2. 工具栏图标：15 个池钮 id → 替换图标名（内置资产 id 或
+ *    Material 名），应用后下次新建工具栏渲染器即生效。
+ * QR 分享／扫码／粘贴码字共用 IconThemeQrCodec + IconThemeQrImporter；
+ * 非法码文一律诚实报错、不写盘。
+ */
+@Composable
+fun IconThemeEditorScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var themes by remember { mutableStateOf<List<HimeIconTheme>>(emptyList()) }
+    var activeName by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<HimeIconTheme?>(null) }
+    /** 打开编辑时的原名（null = 新建）：重名检查与改名后删旧文件用。 */
+    var originalName by remember { mutableStateOf<String?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    var pasteCode by remember { mutableStateOf("") }
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
+    val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
+    val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
+    val msgNameHint = stringResource(R.string.icon_theme_name_hint)
+    val msgNameExists = stringResource(R.string.icon_theme_name_exists)
+    val msgSaved = stringResource(R.string.icon_theme_saved)
+    val msgApplied = stringResource(R.string.icon_theme_applied)
+    val msgDeleted = stringResource(R.string.icon_theme_deleted)
+    val msgCodeCopied = stringResource(R.string.icon_theme_code_copied)
+    val msgScanPrompt = stringResource(R.string.skin_lib_scan_prompt)
+    // 导入成功提示带动态名：名进 state，文案组合期解析，nonce 驱动 Toast。
+    var importedToastName by remember { mutableStateOf<String?>(null) }
+    var importedToastSeq by remember { mutableIntStateOf(0) }
+    val importedToastText = importedToastName?.let {
+        stringResource(R.string.icon_theme_qr_imported, it)
+    }
+    LaunchedEffect(importedToastSeq) {
+        if (importedToastSeq > 0) {
+            importedToastText?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    fun refresh() {
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) { IconThemeStore.list(context) }
+            themes = loaded
+            activeName = IconThemeStore.getActiveName(context)
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    val draft = editing
+    val importer = remember {
+        IconThemeQrImporter(saveTheme = { IconThemeStore.save(context, it) })
+    }
+
+    fun toast(text: String) =
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    /** 扫码／粘贴共用的导入处理：成功进列表并打开编辑，失败诚实报错。 */
+    fun handleImported(theme: HimeIconTheme) {
+        refresh()
+        editing = theme
+        errorText = null
+        importedToastName = theme.name
+        importedToastSeq++
+    }
+
+    fun handleScanResult(result: IconThemeQrImporter.ScanResult) {
+        when (result) {
+            is IconThemeQrImporter.ScanResult.Imported -> handleImported(result.theme)
+            is IconThemeQrImporter.ScanResult.WrongType ->
+                errorText = msgQrWrongType
+            is IconThemeQrImporter.ScanResult.Invalid ->
+                errorText = msgQrInvalid
+        }
+    }
+
+    val qrScanOptions = remember {
+        ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt(msgScanPrompt)
+            setOrientationLocked(false)
+            setBeepEnabled(false)
+        }
+    }
+    val qrScanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val contents = result.contents ?: return@rememberLauncherForActivityResult
+        scope.launch { handleScanResult(importer.addScan(contents)) }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) qrScanLauncher.launch(qrScanOptions)
+    }
+    fun launchQrScan() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) qrScanLauncher.launch(qrScanOptions)
+        else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    fun importPastedCode() {
+        val code = pasteCode.trim()
+        if (code.isEmpty()) return
+        scope.launch {
+            runCatching { importer.importText(code) }
+                .onSuccess { handleImported(it) }
+                .onFailure { errorText = it.message ?: msgQrInvalid }
+        }
+    }
+
+    SettingsPageScaffold(
+        title = stringResource(R.string.icon_theme_title),
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = {
+                val names = themes.map { it.name }.toSet()
+                var i = 1
+                while ("未命名 $i" in names) i++
+                editing = HimeIconTheme(name = "未命名 $i")
+                originalName = null
+                errorText = null
+            }) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.icon_theme_new))
+            }
+            IconButton(onClick = { launchQrScan() }) {
+                Icon(Icons.Filled.QrCode2, contentDescription = stringResource(R.string.icon_theme_qr_scan))
+            }
+        },
+    ) {
+        if (draft == null) {
+            // ---- 主题列表 ----
+            GroupCard {
+                if (themes.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.icon_theme_no_themes),
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                themes.forEach { theme ->
+                    NavRow(
+                        title = theme.name +
+                            if (theme.name == activeName) "（${stringResource(R.string.icon_theme_active)}）" else "",
+                        subtitle = LauncherIcon.displayName(context, theme.launcherIcon.ifEmpty { LauncherIcon.getSelected(context) }),
+                        onClick = { editing = theme; originalName = theme.name; errorText = null },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            GroupCard {
+                Column(Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = pasteCode,
+                        onValueChange = { pasteCode = it },
+                        label = { Text(stringResource(R.string.icon_theme_qr_paste)) },
+                        placeholder = { Text(stringResource(R.string.icon_theme_qr_paste_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { importPastedCode() }) {
+                        Text(stringResource(R.string.icon_theme_qr_import))
+                    }
+                }
+            }
+            errorText?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+            return@SettingsPageScaffold
+        }
+
+        // ---- 编辑草稿 ----
+        val launcherOptions = listOf(stringResource(R.string.icon_theme_launcher_icon_none)) +
+            LauncherIcon.SLUGS.map { LauncherIcon.displayName(context, it) }
+        val launcherIndex = if (draft.launcherIcon.isEmpty()) 0
+            else LauncherIcon.SLUGS.indexOf(draft.launcherIcon) + 1
+        var showLauncherDialog by remember { mutableStateOf(false) }
+
+        GroupCard {
+            Column(Modifier.padding(16.dp)) {
+                OutlinedTextField(
+                    value = draft.name,
+                    onValueChange = { editing = draft.copy(name = it) },
+                    label = { Text(stringResource(R.string.icon_theme_name)) },
+                    placeholder = { Text(stringResource(R.string.icon_theme_name_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(12.dp))
+                NavRow(
+                    title = stringResource(R.string.icon_theme_launcher_icon),
+                    subtitle = launcherOptions[launcherIndex.coerceIn(0, launcherOptions.lastIndex)],
+                    onClick = { showLauncherDialog = true },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+            Column(Modifier.padding(16.dp)) {
+                Text(text = stringResource(R.string.icon_theme_toolbar_icons))
+                Spacer(Modifier.height(8.dp))
+                HimeIconTheme.HIME_TOOLBAR_ICON_IDS.forEach { id ->
+                    val label = ToolbarConfig.item(id)?.label ?: id
+                    OutlinedTextField(
+                        value = draft.icons["toolbar.$id"].orEmpty(),
+                        onValueChange = { value ->
+                            val icons = draft.icons.toMutableMap()
+                            if (value.isBlank()) icons.remove("toolbar.$id")
+                            else icons["toolbar.$id"] = value.trim()
+                            editing = draft.copy(icons = icons)
+                        },
+                        label = { Text(label) },
+                        placeholder = { Text(stringResource(R.string.icon_theme_toolbar_icon_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        errorText?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = {
+                val name = draft.name.trim()
+                if (name.isEmpty()) {
+                    errorText = msgNameHint
+                    return@Button
+                }
+                if (themes.any { it.name == name && it.name != originalName }) {
+                    errorText = msgNameExists
+                    return@Button
+                }
+                val toSave = draft.copy(name = name)
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            IconThemeStore.save(context, toSave)
+                            // 改名：删旧名文件，不留孤文件。
+                            if (originalName != null && originalName != name) {
+                                IconThemeStore.delete(context, originalName!!)
+                            }
+                        }
+                    }.onSuccess {
+                        editing = toSave
+                        originalName = name
+                        errorText = null
+                        refresh()
+                        toast(msgSaved)
+                    }.onFailure {
+                        errorText = it.message
+                    }
+                }
+            }) { Text(stringResource(R.string.icon_theme_save)) }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = {
+                val name = draft.name.trim()
+                if (name.isEmpty()) {
+                    errorText = msgNameHint
+                    return@Button
+                }
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            IconThemeManager.applyTheme(context, draft.copy(name = name))
+                            if (originalName != null && originalName != name) {
+                                IconThemeStore.delete(context, originalName!!)
+                            }
+                        }
+                    }.onSuccess {
+                        editing = draft.copy(name = name)
+                        originalName = name
+                        errorText = null
+                        refresh()
+                        toast(msgApplied)
+                    }.onFailure {
+                        errorText = it.message
+                    }
+                }
+            }) { Text(stringResource(R.string.icon_theme_apply)) }
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = { showQrDialog = true }) {
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.icon_theme_qr_share))
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { showDeleteConfirm = true }) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.icon_theme_delete))
+            }
+        }
+
+        if (showLauncherDialog) {
+            SingleChoiceDialog(
+                title = stringResource(R.string.icon_theme_launcher_icon),
+                options = launcherOptions,
+                selectedIndex = launcherIndex,
+                onSelect = { index ->
+                    editing = draft.copy(
+                        launcherIcon = if (index == 0) "" else LauncherIcon.SLUGS[index - 1],
+                    )
+                    showLauncherDialog = false
+                },
+                onDismiss = { showLauncherDialog = false },
+            )
+        }
+
+        if (showDeleteConfirm) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = { Text(stringResource(R.string.icon_theme_delete)) },
+                text = { Text(stringResource(R.string.icon_theme_delete_confirm, draft.name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDeleteConfirm = false
+                        val target = originalName ?: draft.name
+                        scope.launch {
+                            withContext(Dispatchers.IO) { IconThemeStore.delete(context, target) }
+                            editing = null
+                            originalName = null
+                            refresh()
+                            toast(msgDeleted)
+                        }
+                    }) { Text(stringResource(R.string.icon_theme_delete)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirm = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        if (showQrDialog) {
+            val code = runCatching { IconThemeQrCodec.encode(draft) }.getOrNull()
+            val bitmap = remember(code) {
+                runCatching { code?.let { ThemeCode.toBitmap(it) } }.getOrNull()
+            }
+            AlertDialog(
+                onDismissRequest = { showQrDialog = false },
+                title = { Text(stringResource(R.string.icon_theme_qr_share)) },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(text = stringResource(R.string.icon_theme_qr_invalid))
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                            as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("icon-theme", code.orEmpty()))
+                        toast(msgCodeCopied)
+                    }) { Text(stringResource(R.string.icon_theme_copy_code)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showQrDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+    }
+}

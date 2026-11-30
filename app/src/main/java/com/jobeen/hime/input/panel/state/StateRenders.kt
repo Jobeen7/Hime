@@ -13,6 +13,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarRenderer
 import com.jobeen.hime.input.panel.toolbar.ToolbarRendererResources
 import com.jobeen.hime.input.panel.toolbar.ToolbarToggleState
 import com.jobeen.hime.input.panel.toolbar.voiceInputEnabled
+import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.MaterialSymbols
 
 private fun StateRenderContext.idleHorizontalPaddingDp(): Float =
@@ -33,7 +34,9 @@ private fun StateRenderContext.buildToolbarRenderer(
         idleResources,
         idleHorizontalPaddingDp(),
         centerActions = ToolbarConfig.DEFAULT_ACTIONS,
-        centerIconOverrides = emptyMap(),
+        // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO；
+        // 无活动主题时为空，与旧口径一致）。
+        centerIconOverrides = IconThemeManager.toolbarOverrides(context),
         // Symbol 名解析接线（参考项）：中央按钮 icon 不是
         // 包内资产 id 时查 Material Symbols 注册表。
         symbolIconProvider = { name ->

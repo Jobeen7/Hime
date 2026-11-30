@@ -682,6 +682,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.IconThemeActivity"
+            android:exported="false"
+            android:label="@string/icon_theme_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.KeyboardThemeActivity"
             android:exported="false"
             android:label="@string/keyboard_theme"

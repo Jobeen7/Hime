@@ -1435,4 +1435,33 @@
     <string name="merged_clip_sync_run">执行同步快照</string>
     <string name="merged_clip_sync_result">同步结果</string>
     <string name="merged_clip_sync_note">本地快照：落盘剪贴板条目并计数新增；跨设备传输未接入。</string>
+    <!-- C25 图标主题编辑／二维码导入 -->
+    <string name="icon_theme_title">图标主题</string>
+    <string name="icon_theme_new">新建图标主题</string>
+    <string name="icon_theme_name">主题名</string>
+    <string name="icon_theme_name_hint">输入主题名</string>
+    <string name="icon_theme_launcher_icon">桌面图标</string>
+    <string name="icon_theme_launcher_icon_none">不改桌面图标</string>
+    <string name="icon_theme_toolbar_icons">工具栏图标</string>
+    <string name="icon_theme_toolbar_icon_hint">替换图标名（留空为默认）</string>
+    <string name="icon_theme_save">保存</string>
+    <string name="icon_theme_apply">应用</string>
+    <string name="icon_theme_delete">删除</string>
+    <string name="icon_theme_delete_confirm">删除图标主题“%1$s”？</string>
+    <string name="icon_theme_saved">图标主题已保存</string>
+    <string name="icon_theme_applied">图标主题已应用</string>
+    <string name="icon_theme_deleted">图标主题已删除</string>
+    <string name="icon_theme_active">使用中</string>
+    <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
+    <string name="icon_theme_qr_share">分享二维码</string>
+    <string name="icon_theme_qr_scan">扫码导入</string>
+    <string name="icon_theme_qr_paste">粘贴码字导入</string>
+    <string name="icon_theme_qr_paste_hint">粘贴 HIMEICONTHEME: 开头的码字</string>
+    <string name="icon_theme_qr_import">导入</string>
+    <string name="icon_theme_qr_imported">已导入图标主题“%1$s”</string>
+    <string name="icon_theme_qr_invalid">二维码内容无效：不是图标主题码，或内容已损坏</string>
+    <string name="icon_theme_qr_wrong_type">这不是图标主题码</string>
+    <string name="icon_theme_copy_code">复制码字</string>
+    <string name="icon_theme_code_copied">码字已复制</string>
+    <string name="icon_theme_name_exists">同名图标主题已存在</string>
 </resources>

@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 21 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 22 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -12,12 +12,16 @@ package com.jobeen.hime.data.merge
  * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
  * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
- * A4 登记收口：READY 为 11 项真生产可达（scheme_presets、neighbor_correct、
+ * A4 登记收口：READY 为 12 项真生产可达（scheme_presets、neighbor_correct、
  * clipboard_chunk、backup_unified、floating_keyboard、layout_yaml_import、
- * layout_ini_import、layout_converter、layout_editor、fuzzy_sound、theme_packs）；布局三项（yaml/ini/converter）经
+ * layout_ini_import、layout_converter、layout_editor、fuzzy_sound、theme_packs、icon_theme）；布局三项（yaml/ini/converter）经
  * 设置页解析后应用到自定义布局存储再由键盘构建，模糊音经方案生效的
  * 补丁写入 <schema>.custom.yaml 并部署进引擎候选管线，均有生产调用；
  * 悬浮键盘为窗内浮动真形态（键盘卡 + 移动/缩放把手，开关真切换，比例存取）。
+ * C25 图标主题 READY：编辑页应用经 LauncherIcon.setSelected 切桌面
+ * 图标（42 项 Alias 登记只改启用位）、工具栏覆盖经
+ * buildToolbarRenderer 的 centerIconOverrides 接线、QR 导入经
+ * IconThemeQrImporter 解码校验后落盘，三者均有生产调用。
  * 主题包（theme_packs）为 14 套内置主题包经登记表进键盘配色解析，
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
@@ -25,7 +29,7 @@ package com.jobeen.hime.data.merge
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 21 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 22 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -66,6 +70,7 @@ object FeatureRegistry {
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("backup_unified", Category.BACKUP, Status.READY),
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
+        Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
         // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
         // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
