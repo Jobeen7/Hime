@@ -6,6 +6,7 @@ import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,5 +88,157 @@ class LayoutKeyDefBuilderTest {
             ),
         )))
         assertEquals(1, LayoutKeyDefBuilder.toKeyDefs(empty).size)
+    }
+
+    // ---- 以下移植自 F06 分支的覆盖（合入时构建器以 F10 的 toKeyDefs 为准，
+    // 旧 build()/issues 口径按新语义改写；不重归一那条与主线行为冲突，已丢弃） ----
+
+    private fun key(
+        stableId: String,
+        label: String,
+        width: Double,
+        tap: SkinAction? = SkinAction.Text(label),
+        swipeUp: SkinAction? = null,
+        swipeDown: SkinAction? = null,
+        longPress: List<SkinAction>? = null,
+        swipeLeft: SkinAction? = null,
+        swipeRight: SkinAction? = null,
+        repeat: SkinAction? = null,
+    ) = LayoutKeyModel(
+        stableId = stableId,
+        label = label,
+        widthWeight = width,
+        rowSpan = 1,
+        alignSpanEnd = false,
+        tap = tap,
+        swipeUp = swipeUp,
+        swipeDown = swipeDown,
+        longPress = longPress,
+        swipeLeft = swipeLeft,
+        swipeRight = swipeRight,
+        repeat = repeat,
+    )
+
+    @Test fun logicalIds() {
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(listOf(key("k1", "q", 1.0))),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        assertEquals("layout-b:K-k1", def.id)
+        assertEquals("q", (def.appearance as KeyDef.Appearance.Text).displayText)
+    }
+
+    @Test fun mapsTapSwipeLongPressRepeat() {
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(
+                listOf(
+                    key(
+                        "k1", "q", 1.0,
+                        tap = SkinAction.Command(WhitelistAction.DELETE),
+                        swipeUp = SkinAction.Text("Q"),
+                        swipeDown = SkinAction.Command(WhitelistAction.SPACE),
+                        swipeLeft = SkinAction.Command(WhitelistAction.CURSOR_LEFT),
+                        swipeRight = SkinAction.Command(WhitelistAction.CURSOR_RIGHT),
+                        longPress = listOf(SkinAction.Text("1")),
+                        repeat = SkinAction.Text("q"),
+                    ),
+                ),
+            ),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.BackspaceAction, press.action)
+        val swipe = def.behaviors.filterIsInstance<KeyDef.Behavior.Swipe>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("Q"), swipe.upAction)
+        assertEquals(KeyboardAction.SpaceAction, swipe.downAction)
+        assertEquals(KeyboardAction.CursorMoveAction(-1), swipe.leftAction)
+        assertEquals(KeyboardAction.CursorMoveAction(1), swipe.rightAction)
+        val long = def.behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("1"), long.action)
+        val repeat = def.behaviors.filterIsInstance<KeyDef.Behavior.Repeat>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("q"), repeat.action)
+    }
+
+    @Test fun textTap_isKeySequence() {
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(listOf(key("k1", "a", 1.0))),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("a"), press.action)
+    }
+
+    @Test fun missingTap_fallsBackToTextKey() {
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(listOf(key("k1", "q", 1.0, tap = null))),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("q"), press.action)
+    }
+
+    @Test fun longPressMany_combined() {
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(
+                listOf(
+                    key(
+                        "k1", "q", 1.0,
+                        longPress = listOf(SkinAction.Text("1"), SkinAction.Text("2")),
+                    ),
+                ),
+            ),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        val long = def.behaviors.filterIsInstance<KeyDef.Behavior.LongPress>().single()
+        assertEquals(
+            KeyboardAction.CombineAction(
+                listOf(
+                    KeyboardAction.KeySequenceAction("1"),
+                    KeyboardAction.KeySequenceAction("2"),
+                ),
+            ),
+            long.action,
+        )
+    }
+
+    @Test fun preeditAndUppercased() {
+        val k = key("k1", "q", 1.0).copy(
+            preeditTap = SkinAction.Text("Q"),
+            uppercasedTap = SkinAction.Text("Q"),
+        )
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(listOf(k)),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(model)[0][0]
+        val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.KeySequenceAction("Q"), press.preeditAction)
+        assertEquals(KeyboardAction.KeySequenceAction("Q"), press.uppercasedAction)
+        assertNotNull(press.action)
+    }
+
+    @Test fun spanFields_passThrough() {
+        val k = key("k1", " tall ", 0.2).copy(rowSpan = 3, alignSpanEnd = true, spanCol = 2, spanColEnd = 3)
+        val model = LayoutModel(
+            layoutId = "layout-b",
+            name = "构建",
+            rows = listOf(listOf(k)),
+        )
+        val appearance = LayoutKeyDefBuilder.toKeyDefs(model)[0][0].appearance as KeyDef.Appearance.Text
+        assertEquals(3, appearance.rowSpan)
+        assertTrue(appearance.alignSpanEnd)
+        assertEquals(2, appearance.spanCol)
+        assertEquals(3, appearance.spanColEnd)
     }
 }

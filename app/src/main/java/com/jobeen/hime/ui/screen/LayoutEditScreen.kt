@@ -1,0 +1,762 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jobeen.hime.R
+import com.jobeen.hime.base.util.ToastUtil
+import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.layout.LayoutIssue
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.withEqualWidths
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 单布局可视化编辑器（F06）。
+ *
+ * 对应参考实现的单键盘编辑页（行卡片＋键条＋键编辑对话框＋
+ * 底部实时预览）：改 label／宽度／动作后点保存，校验通过才
+ * 落盘；行宽和 > 1.0 等问题逐条展示、拒绝保存，绝不静默丢键。
+ * 预览与键盘用同一组行宽占比，所见即所得。
+ *
+ * 不做的事（网页编辑器是二期）：本页只做 App 内编辑；单键
+ * 样式引用／覆盖（styleRef／styleOverrides）只随文件往返，
+ * 不在本页编辑（归 E11 的覆盖层机制）。
+ */
+/** 编辑页通知：只存参数，文案在组合期用 stringResource 解析（lint 禁 LocalContext 读资源）。 */
+private sealed interface EditNotice {
+    data object NameEmpty : EditNotice
+    data object HeightNotNumber : EditNotice
+    data object HeightRange : EditNotice
+    data object SaveFailed : EditNotice
+    data class Blocked(val count: Int) : EditNotice
+    data class Saved(val name: String, val activated: Boolean) : EditNotice
+}
+
+@Composable
+fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var loadIssues by remember { mutableStateOf<List<String>>(emptyList()) }
+    // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
+    val msgLoadFailed = stringResource(R.string.layout_editor_load_failed, layoutId)
+    var notice by remember { mutableStateOf<EditNotice?>(null) }
+    var noticeSeq by remember { mutableStateOf(0) }
+    val noticeText = when (val n = notice) {
+        null -> null
+        EditNotice.NameEmpty -> stringResource(R.string.layout_editor_name_empty)
+        EditNotice.HeightNotNumber -> stringResource(R.string.layout_editor_height_not_number)
+        EditNotice.HeightRange -> stringResource(R.string.layout_editor_height_range)
+        EditNotice.SaveFailed -> stringResource(R.string.layout_editor_save_failed)
+        is EditNotice.Blocked -> stringResource(R.string.layout_editor_save_blocked, n.count)
+        is EditNotice.Saved -> if (n.activated) stringResource(R.string.layout_editor_saved_activated, n.name)
+        else stringResource(R.string.layout_editor_saved, n.name)
+    }
+    // 保存成功才弹 Toast（与原行为一致：校验失败只在页内展示）。
+    LaunchedEffect(noticeSeq) {
+        if (noticeSeq > 0 && notice is EditNotice.Saved) {
+            noticeText?.let { ToastUtil.showToast(context, it) }
+        }
+    }
+    var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
+    var editingKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var heightText by remember { mutableStateOf("") }
+    var nameText by remember { mutableStateOf("") }
+    var customLayouts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(layoutId) {
+        val loaded = withContext(Dispatchers.IO) {
+            CustomLayoutStore.loadModel(context, layoutId) to
+                CustomLayoutStore.listIds(context).mapNotNull { id ->
+                    CustomLayoutStore.loadModel(context, id)?.model?.let { id to it.name }
+                }
+        }
+        val decoded = loaded.first
+        if (decoded == null) {
+            loadError = msgLoadFailed
+        } else {
+            draft = LayoutEditorDraft(decoded.model, decoded.sourceTree)
+            loadIssues = decoded.issues
+            heightText = decoded.model.heightPercent?.let { trimNumber(it) } ?: ""
+            nameText = decoded.model.name
+            customLayouts = loaded.second.filter { it.first != layoutId }
+        }
+    }
+
+    fun save(activate: Boolean) {
+        val current = draft ?: return
+        if (nameText.trim().isEmpty()) {
+            notice = EditNotice.NameEmpty
+            return
+        }
+        val trimmed = heightText.trim()
+        if (trimmed.isNotEmpty() && trimmed.toDoubleOrNull() == null) {
+            notice = EditNotice.HeightNotNumber
+            return
+        }
+        val renamed = current.rename(nameText.trim()) ?: run {
+            notice = EditNotice.NameEmpty
+            return
+        }
+        val withHeight = renamed.setHeightPercent(trimmed.toDoubleOrNull())
+        if (withHeight == null) {
+            notice = EditNotice.HeightRange
+            return
+        }
+        val problems = withHeight.validate()
+        if (problems.isNotEmpty()) {
+            issues = problems
+            notice = EditNotice.Blocked(problems.size)
+            return
+        }
+        saving = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                CustomLayoutStore.saveModel(context, withHeight.model, withHeight.sourceTree)
+            }
+            saving = false
+            if (!ok) {
+                notice = EditNotice.SaveFailed
+                return@launch
+            }
+            draft = withHeight
+            issues = emptyList()
+            if (activate) {
+                KeyboardManager.Keyboard.setActiveCustomLayoutId(context, layoutId)
+            }
+            notice = EditNotice.Saved(withHeight.model.name, activate)
+            noticeSeq++
+        }
+    }
+
+    SettingsPageScaffold(
+        title = draft?.model?.name ?: stringResource(R.string.layout_editor_title),
+        onBack = onBack,
+        actions = {
+            TextButton(enabled = draft != null && !saving, onClick = { save(false) }) {
+                Text(stringResource(R.string.layout_editor_save))
+            }
+        },
+    ) {
+        when {
+            loadError != null -> {
+                ScreenComponent.WarningCard { Text(loadError!!) }
+            }
+            draft == null -> {
+                Text(stringResource(R.string.layout_editor_loading))
+            }
+            else -> {
+                val model = draft!!.model
+                if (noticeText != null) {
+                    ScreenComponent.WarningCard { Text(noticeText) }
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (loadIssues.isNotEmpty()) {
+                    ScreenComponent.WarningCard {
+                        Column {
+                            Text(stringResource(R.string.layout_editor_file_issues_title))
+                            loadIssues.take(5).forEach { Text("· $it") }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (issues.isNotEmpty()) {
+                    ScreenComponent.WarningCard {
+                        Column {
+                            Text(stringResource(R.string.layout_editor_save_blocked, issues.size))
+                            issues.take(8).forEach { Text("· ${it.message}") }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                // 实时预览：与键盘同一组占比。
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preview)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(8.dp),
+                    ) {
+                        model.rows.forEach { row ->
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                row.forEach { key ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
+                                            .height(44.dp)
+                                            .padding(1.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MaterialTheme.colorScheme.surface),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = key.label.ifEmpty { "·" },
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // 布局名与高度。
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_layout)) {
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { nameText = it },
+                        label = { Text(stringResource(R.string.layout_editor_name_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = heightText,
+                        onValueChange = { heightText = it },
+                        label = { Text(stringResource(R.string.layout_editor_height_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.layout_editor_height_desc))
+                }
+                // 行卡片。
+                model.rows.forEachIndexed { rowIdx, row ->
+                    val sum = row.sumOf { it.widthWeight }
+                    ScreenComponent.SettingsGroup(
+                        title = stringResource(R.string.layout_editor_row_title, rowIdx + 1) +
+                            " · " + stringResource(R.string.layout_editor_row_sum, trimNumber(sum)),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = rowIdx > 0,
+                                onClick = { draft = draft!!.moveRow(rowIdx, -1) ?: draft },
+                            ) { Text(stringResource(R.string.layout_editor_move_up)) }
+                            OutlinedButton(
+                                enabled = rowIdx < model.rows.size - 1,
+                                onClick = { draft = draft!!.moveRow(rowIdx, 1) ?: draft },
+                            ) { Text(stringResource(R.string.layout_editor_move_down)) }
+                            OutlinedButton(
+                                enabled = model.rows.size > 1,
+                                onClick = { draft = draft!!.removeRow(rowIdx) ?: draft },
+                            ) { Text(stringResource(R.string.layout_editor_delete_row)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            row.forEachIndexed { colIdx, key ->
+                                OutlinedButton(onClick = { editingKey = rowIdx to colIdx }) {
+                                    Text(
+                                        (key.label.ifEmpty { "·" }) +
+                                            " " + trimNumber(key.widthWeight),
+                                    )
+                                }
+                            }
+                            OutlinedButton(onClick = {
+                                val added = draft!!.addKey(rowIdx)
+                                draft = added?.withEqualWidths(rowIdx) ?: draft
+                            }) { Text(stringResource(R.string.layout_editor_add_key)) }
+                        }
+                        if (sum > 1.0 + 1e-6) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.layout_editor_row_over),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = { draft = draft!!.addRow() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.layout_editor_add_row))
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    enabled = !saving,
+                    onClick = { save(true) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.layout_editor_save_activate))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.layout_editor_save_hint))
+            }
+        }
+    }
+
+    editingKey?.let { (rowIdx, colIdx) ->
+        val key = draft?.model?.rows?.getOrNull(rowIdx)?.getOrNull(colIdx) ?: run {
+            editingKey = null
+            return@let
+        }
+        KeyEditorDialog(
+            key = key,
+            customLayouts = customLayouts,
+            onDismiss = { editingKey = null },
+            onConfirm = { updated ->
+                val updatedDraft = draft!!.updateKey(rowIdx, colIdx, updated)
+                if (updatedDraft != null) draft = updatedDraft
+                editingKey = null
+            },
+            onDelete = {
+                val updatedDraft = draft!!.removeKey(rowIdx, colIdx)?.withEqualWidths(rowIdx)
+                if (updatedDraft != null) draft = updatedDraft
+                editingKey = null
+            },
+            onMove = { delta ->
+                val target = colIdx + delta
+                val moved = draft!!.moveKey(rowIdx, colIdx, target)
+                if (moved != null) {
+                    draft = moved
+                    editingKey = rowIdx to target
+                }
+            },
+        )
+    }
+}
+
+private fun trimNumber(v: Double): String {
+    val s = "%.4f".format(v).trimEnd('0').trimEnd('.')
+    return s.ifEmpty { "0" }
+}
+
+/** 对话框里的动作编辑态（点按／上滑／下滑／长按共用）。 */
+private sealed interface ActionEdit {
+    data object None : ActionEdit
+    data class Text(val value: String) : ActionEdit
+    data class Command(val action: WhitelistAction, val value: String?) : ActionEdit
+    data class RimeOption(val name: String) : ActionEdit
+    data class Snippet(val template: String) : ActionEdit
+    data class KeyboardType(val type: String) : ActionEdit
+    /** 组合／按键序列／延时：编辑器不改，保存时原样保留。 */
+    data class Unsupported(val original: SkinAction) : ActionEdit
+}
+
+private fun SkinAction?.toEdit(): ActionEdit = when (this) {
+    null -> ActionEdit.None
+    is SkinAction.Text -> ActionEdit.Text(value)
+    is SkinAction.Command -> ActionEdit.Command(action, value)
+    is SkinAction.RimeOption -> ActionEdit.RimeOption(name)
+    is SkinAction.Snippet -> ActionEdit.Snippet(template)
+    is SkinAction.KeyboardType -> ActionEdit.KeyboardType(type)
+    else -> ActionEdit.Unsupported(this)
+}
+
+private fun ActionEdit.toAction(): SkinAction? = when (this) {
+    ActionEdit.None -> null
+    is ActionEdit.Text -> SkinAction.Text(value)
+    is ActionEdit.Command -> SkinAction.Command(action, value)
+    is ActionEdit.RimeOption -> SkinAction.RimeOption(name)
+    is ActionEdit.Snippet -> SkinAction.Snippet(template)
+    is ActionEdit.KeyboardType -> SkinAction.KeyboardType(type)
+    is ActionEdit.Unsupported -> original
+}
+
+private fun describeAction(edit: ActionEdit): String = when (edit) {
+    ActionEdit.None -> "无动作"
+    is ActionEdit.Text -> "文字“${edit.value}”"
+    is ActionEdit.Command -> edit.action.formatName +
+        (edit.value?.let { "（$it）" } ?: "")
+    is ActionEdit.RimeOption -> "选项 ${edit.name}"
+    is ActionEdit.Snippet -> "片段"
+    is ActionEdit.KeyboardType -> "切键盘 ${edit.type}"
+    is ActionEdit.Unsupported -> "组合／按键序列（原样保留）"
+}
+
+@Composable
+private fun KeyEditorDialog(
+    key: LayoutKeyModel,
+    customLayouts: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+    onConfirm: (LayoutKeyModel) -> Unit,
+    onDelete: () -> Unit,
+    onMove: (Int) -> Unit,
+) {
+    var label by remember { mutableStateOf(key.label) }
+    var widthText by remember { mutableStateOf(trimNumber(key.widthWeight)) }
+    var widthError by remember { mutableStateOf<String?>(null) }
+    var tap by remember { mutableStateOf(key.tap.toEdit()) }
+    var swipeUp by remember { mutableStateOf(key.swipeUp.toEdit()) }
+    var swipeDown by remember { mutableStateOf(key.swipeDown.toEdit()) }
+    var longPress by remember { mutableStateOf(key.longPress?.firstOrNull().toEdit() ?: ActionEdit.None) }
+    val longPressNote = (key.longPress?.size ?: 0) > 1
+    var picking by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (key.label.isEmpty()) "编辑按键" else "编辑“${key.label}”") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(stringResource(R.string.layout_editor_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = widthText,
+                    onValueChange = { widthText = it; widthError = null },
+                    label = { Text(stringResource(R.string.layout_editor_width)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = widthError != null,
+                    supportingText = widthError?.let { { Text(it) } },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.layout_editor_width_desc))
+                Spacer(Modifier.height(8.dp))
+                ActionField(stringResource(R.string.layout_editor_tap), tap) { picking = "tap" }
+                ActionField(stringResource(R.string.layout_editor_swipe_up), swipeUp) { picking = "swipeUp" }
+                ActionField(stringResource(R.string.layout_editor_swipe_down), swipeDown) { picking = "swipeDown" }
+                ActionField(stringResource(R.string.layout_editor_long_press), longPress) { picking = "longPress" }
+                if (longPressNote) {
+                    Text(stringResource(R.string.layout_editor_long_press_truncated))
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onMove(-1) }) {
+                        Text(stringResource(R.string.layout_editor_move_left))
+                    }
+                    OutlinedButton(onClick = { onMove(1) }) {
+                        Text(stringResource(R.string.layout_editor_move_right))
+                    }
+                    OutlinedButton(onClick = onDelete) {
+                        Text(stringResource(R.string.layout_editor_delete_key))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val width = widthText.trim().toDoubleOrNull()
+                if (width == null || width <= 0.0 || width > 1.0) {
+                    widthError = "宽度须在 (0, 1] 内"
+                    return@TextButton
+                }
+                // 点按未设时默认输入标签文字（对话框里可见的规则）；
+                // 标签与动作都空时留给保存校验报 missing_tap。
+                val tapAction = when (val t = tap) {
+                    ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
+                    else -> t.toAction()
+                }
+                onConfirm(
+                    key.copy(
+                        label = label,
+                        widthWeight = width,
+                        tap = tapAction,
+                        swipeUp = swipeUp.toAction(),
+                        swipeDown = swipeDown.toAction(),
+                        longPress = longPress.toAction()?.let { listOf(it) },
+                    ),
+                )
+            }) { Text(stringResource(android.R.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+
+    when (picking) {
+        "tap" -> ActionPickerDialog(
+            title = stringResource(R.string.layout_editor_tap),
+            initial = tap,
+            customLayouts = customLayouts,
+            onDismiss = { picking = null },
+            onConfirm = { tap = it; picking = null },
+        )
+        "swipeUp" -> ActionPickerDialog(
+            title = stringResource(R.string.layout_editor_swipe_up),
+            initial = swipeUp,
+            customLayouts = customLayouts,
+            onDismiss = { picking = null },
+            onConfirm = { swipeUp = it; picking = null },
+        )
+        "swipeDown" -> ActionPickerDialog(
+            title = stringResource(R.string.layout_editor_swipe_down),
+            initial = swipeDown,
+            customLayouts = customLayouts,
+            onDismiss = { picking = null },
+            onConfirm = { swipeDown = it; picking = null },
+        )
+        "longPress" -> ActionPickerDialog(
+            title = stringResource(R.string.layout_editor_long_press),
+            initial = longPress,
+            customLayouts = customLayouts,
+            onDismiss = { picking = null },
+            onConfirm = { longPress = it; picking = null },
+        )
+        else -> Unit
+    }
+}
+
+@Composable
+private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            describeAction(edit),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val PICKABLE_COMMANDS: List<Pair<WhitelistAction, String>> = listOf(
+    WhitelistAction.DELETE to "退格",
+    WhitelistAction.SPACE to "空格",
+    WhitelistAction.ENTER to "回车",
+    WhitelistAction.CAPS to "大写锁定",
+    WhitelistAction.TOGGLE_ASCII_MODE to "中英切换",
+    WhitelistAction.SWITCH_SYSTEM_IME to "切换输入法",
+    WhitelistAction.HIDE_KEYBOARD to "收起键盘",
+    WhitelistAction.VOICE_INPUT to "语音输入",
+    WhitelistAction.UNDO to "撤销",
+    WhitelistAction.REDO to "重做",
+    WhitelistAction.CLEAR to "清空",
+    WhitelistAction.CURSOR_LEFT to "光标左移",
+    WhitelistAction.CURSOR_RIGHT to "光标右移",
+    WhitelistAction.TAB to "Tab",
+    WhitelistAction.ESCAPE to "Esc",
+    WhitelistAction.ROTATE_SCHEMA to "切换方案",
+    WhitelistAction.OPEN_SCHEMA_PICKER to "方案选择",
+    WhitelistAction.SWITCH_LAYOUT to "切换布局",
+    WhitelistAction.SWITCH_SCHEMA to "切换方案（指定）",
+    WhitelistAction.COMMIT_DIRECT to "直接上屏",
+    WhitelistAction.SYMBOL to "符号上屏",
+    WhitelistAction.OPEN_URL to "打开链接",
+)
+
+@Composable
+private fun ActionPickerDialog(
+    title: String,
+    initial: ActionEdit,
+    customLayouts: List<Pair<String, String>>,
+    onDismiss: () -> Unit,
+    onConfirm: (ActionEdit) -> Unit,
+) {
+    var kind by remember {
+        mutableStateOf(
+            when (initial) {
+                ActionEdit.None -> 0
+                is ActionEdit.Text -> 1
+                is ActionEdit.Command -> 2
+                is ActionEdit.RimeOption -> 3
+                is ActionEdit.Snippet -> 4
+                is ActionEdit.KeyboardType -> 5
+                is ActionEdit.Unsupported -> 6
+            },
+        )
+    }
+    var textValue by remember { mutableStateOf((initial as? ActionEdit.Text)?.value ?: "") }
+    var commandIndex by remember {
+        mutableStateOf(
+            (initial as? ActionEdit.Command)?.let { c ->
+                PICKABLE_COMMANDS.indexOfFirst { it.first == c.action }.takeIf { it >= 0 }
+            } ?: 0,
+        )
+    }
+    var commandValue by remember { mutableStateOf((initial as? ActionEdit.Command)?.value ?: "") }
+    var optionName by remember { mutableStateOf((initial as? ActionEdit.RimeOption)?.name ?: "") }
+    var snippet by remember { mutableStateOf((initial as? ActionEdit.Snippet)?.template ?: "") }
+    var keyboardType by remember { mutableStateOf((initial as? ActionEdit.KeyboardType)?.type ?: "") }
+    val kinds = listOf("无动作", "文字", "命令", "选项开关", "片段", "切换键盘类型")
+    val command = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
+    val needsValue = command != null &&
+        command.valueRule == WhitelistAction.ValueRule.REQUIRED
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (initial is ActionEdit.Unsupported) {
+                    Text("当前动作是组合／按键序列，编辑器不支持修改，保存时原样保留；选其它类型会替换它。")
+                    Spacer(Modifier.height(8.dp))
+                }
+                kinds.forEachIndexed { index, kindLabel ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { kind = index }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(if (kind == index) "● " else "○ ")
+                        Text(kindLabel)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                when (kind) {
+                    1 -> OutlinedTextField(
+                        value = textValue,
+                        onValueChange = { textValue = it },
+                        label = { Text(stringResource(R.string.layout_editor_action_value)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    2 -> {
+                        Column {
+                            PICKABLE_COMMANDS.forEachIndexed { index, (_, label) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { commandIndex = index }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(if (commandIndex == index) "● " else "○ ")
+                                    Text(label)
+                                }
+                            }
+                            if (needsValue) {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = commandValue,
+                                    onValueChange = { commandValue = it },
+                                    label = {
+                                        Text(
+                                            when (command) {
+                                                WhitelistAction.SWITCH_LAYOUT -> "目标布局（Qwerty／T9／custom:<id>）"
+                                                WhitelistAction.SWITCH_SCHEMA -> "方案 id"
+                                                WhitelistAction.OPEN_URL -> "链接（仅 http/https）"
+                                                else -> "内容"
+                                            },
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (command == WhitelistAction.SWITCH_LAYOUT && customLayouts.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("已有自创布局：")
+                                    customLayouts.forEach { (id, name) ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { commandValue = "custom:$id" }
+                                                .padding(vertical = 4.dp),
+                                        ) {
+                                            Text("custom:$id（$name）")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    3 -> OutlinedTextField(
+                        value = optionName,
+                        onValueChange = { optionName = it },
+                        label = { Text("选项名") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    4 -> OutlinedTextField(
+                        value = snippet,
+                        onValueChange = { snippet = it },
+                        label = { Text("片段模板") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    5 -> OutlinedTextField(
+                        value = keyboardType,
+                        onValueChange = { keyboardType = it },
+                        label = { Text("键盘类型") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val result: ActionEdit = when (kind) {
+                    0 -> ActionEdit.None
+                    1 -> ActionEdit.Text(textValue)
+                    2 -> {
+                        val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
+                            ?: WhitelistAction.DELETE
+                        ActionEdit.Command(
+                            action,
+                            if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
+                                commandValue.trim().ifEmpty { null }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    3 -> ActionEdit.RimeOption(optionName.trim())
+                    4 -> ActionEdit.Snippet(snippet)
+                    5 -> ActionEdit.KeyboardType(keyboardType.trim())
+                    else -> initial
+                }
+                onConfirm(result)
+            }) { Text(stringResource(android.R.string.ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}

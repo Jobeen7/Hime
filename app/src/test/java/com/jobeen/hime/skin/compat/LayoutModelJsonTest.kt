@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.skin.compat
+
+import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LayoutModelJsonTest {
+
+    private fun key(
+        stableId: String,
+        label: String,
+        width: Double,
+        tap: SkinAction? = SkinAction.Text(label),
+        swipeUp: SkinAction? = null,
+        longPress: List<SkinAction>? = null,
+    ) = LayoutKeyModel(
+        stableId = stableId,
+        label = label,
+        widthWeight = width,
+        rowSpan = 1,
+        alignSpanEnd = false,
+        tap = tap,
+        swipeUp = swipeUp,
+        swipeDown = null,
+        longPress = longPress,
+    )
+
+    private fun sampleModel() = LayoutModel(
+        layoutId = "layout-abc",
+        name = "测试布局",
+        rows = listOf(
+            listOf(
+                key("k1", "q", 0.1, swipeUp = SkinAction.Command(WhitelistAction.DELETE)),
+                key("k2", "w", 0.1, longPress = listOf(SkinAction.Text("1"))),
+                key("k3", "⌫", 0.15, tap = SkinAction.Command(WhitelistAction.DELETE)),
+            ),
+            listOf(
+                key("k4", "空格", 0.6, tap = SkinAction.Command(WhitelistAction.SPACE)),
+                key("k5", "回车", 0.4, tap = SkinAction.Command(WhitelistAction.ENTER)),
+            ),
+        ),
+        heightPercent = 120.0,
+    )
+
+    @Test fun roundTrip_preservesLabelWidthActions() {
+        val model = sampleModel()
+        val text = LayoutModelJson.encode(model)
+        val decoded = LayoutModelJson.decode(text, "layout-abc")
+        assertNotNull(decoded)
+        val back = decoded!!.model
+        assertEquals(model.layoutId, back.layoutId)
+        assertEquals(model.name, back.name)
+        assertEquals(model.heightPercent, back.heightPercent)
+        assertEquals(2, back.rows.size)
+        assertEquals(3, back.rows[0].size)
+        assertEquals(2, back.rows[1].size)
+        val q = back.rows[0][0]
+        assertEquals("k1", q.stableId)
+        assertEquals("q", q.label)
+        assertEquals(0.1, q.widthWeight, 1e-9)
+        assertEquals(SkinAction.Text("q"), q.tap)
+        assertEquals(SkinAction.Command(WhitelistAction.DELETE), q.swipeUp)
+        val w = back.rows[0][1]
+        assertEquals(listOf(SkinAction.Text("1")), w.longPress)
+        val backspace = back.rows[0][2]
+        assertEquals(SkinAction.Command(WhitelistAction.DELETE), backspace.tap)
+        assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
+        assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun legacyFile_labelTextWidth_readsWithTextTap() {
+        val legacy = """{"name":"旧布局","rows":[
+            {"keys":[{"label":"q","text":"q","width":1},{"label":"w","text":"w","width":1}]},
+            {"keys":[{"label":"a","width":2}]}
+        ]}"""
+        val decoded = LayoutModelJson.decode(legacy, "layout-old")
+        assertNotNull(decoded)
+        val model = decoded!!.model
+        assertEquals("旧布局", model.name)
+        assertEquals(2, model.rows.size)
+        // 旧权重 1/1 与 2：按行归一成占比。
+        assertEquals(0.5, model.rows[0][0].widthWeight, 1e-9)
+        assertEquals(0.5, model.rows[0][1].widthWeight, 1e-9)
+        assertEquals(1.0, model.rows[1][0].widthWeight, 1e-9)
+        assertEquals(SkinAction.Text("q"), model.rows[0][0].tap)
+        assertEquals(SkinAction.Text("a"), model.rows[1][0].tap)
+        assertTrue(model.rows.flatten().all { it.stableId.isNotBlank() })
+        assertTrue(decoded.issues.isNotEmpty())
+    }
+
+    @Test fun unknownNodes_surviveRoundTrip() {
+        val withUnknown = """{"name":"带未知字段","vendorNote":"keep-me","rows":[
+            {"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"},"mystery":42}]}
+        ]}"""
+        val decoded = LayoutModelJson.decode(withUnknown, "layout-u")
+        assertNotNull(decoded)
+        val text = LayoutModelJson.encode(decoded!!.model, decoded.sourceTree)
+        assertTrue(text.contains("keep-me"))
+        assertTrue(text.contains("mystery"))
+        val again = LayoutModelJson.decode(text, "layout-u")
+        assertNotNull(again)
+        assertEquals("q", again!!.model.rows[0][0].label)
+    }
+
+    @Test fun badAction_fallsBackToTextWithIssue() {
+        val text = """{"name":"坏动作","rows":[
+            {"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"command","action":"no_such_action"}}]}
+        ]}"""
+        val decoded = LayoutModelJson.decode(text, "layout-bad")
+        assertNotNull(decoded)
+        assertEquals(SkinAction.Text("q"), decoded!!.model.rows[0][0].tap)
+        assertTrue(decoded.issues.any { it.contains("tap") })
+    }
+
+    @Test fun invalidJson_returnsNull() {
+        assertNull(LayoutModelJson.decode("not json", "layout-x"))
+        assertNull(LayoutModelJson.decode("", "layout-x"))
+        assertNull(LayoutModelJson.decode("""{"name":"无行"}""", "layout-x"))
+        assertNull(LayoutModelJson.decode("""{"name":"空行","rows":[]}""", "layout-x"))
+    }
+
+    @Test fun actionJson_roundTrip_allKinds() {
+        val actions: List<SkinAction> = listOf(
+            SkinAction.Text("你好"),
+            SkinAction.Command(WhitelistAction.DELETE),
+            SkinAction.Command(WhitelistAction.SWITCH_LAYOUT, "custom:layout-1"),
+            SkinAction.RimeOption("ascii_mode"),
+            SkinAction.Snippet("{{date:yyyy-MM-dd}}"),
+            SkinAction.KeyboardType("Qwerty"),
+            SkinAction.Delay(120),
+            SkinAction.Combine(listOf(SkinAction.Text("a"), SkinAction.Command(WhitelistAction.SPACE))),
+            SkinAction.SendKeyEvent(61, ctrl = true),
+            SkinAction.SendKeys(
+                listOf(
+                    com.jobeen.hime.input.keyboard.key.KeyboardAction.SendKeyCombo(
+                        30,
+                        com.jobeen.hime.engine.event.KeyModifiers(
+                            com.jobeen.hime.engine.event.KeyModifier.Control,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        for (action in actions) {
+            val encoded = LayoutActionJson.encode(action)
+            assertNotNull("encode failed for $action", encoded)
+            assertEquals(action, LayoutActionJson.decode(encoded))
+        }
+    }
+
+    @Test fun actionJson_rejectsBadValues() {
+        // 带值命令缺 value、禁值命令带 value、未知 kind 一律拒绝。
+        assertNull(LayoutActionJson.decode(LayoutActionJson.encode(SkinAction.SequencePlaceholder)))
+        val missing = kotlinx.serialization.json.JsonObject(
+            mapOf(
+                "kind" to kotlinx.serialization.json.JsonPrimitive("command"),
+                "action" to kotlinx.serialization.json.JsonPrimitive("switch_layout"),
+            ),
+        )
+        assertNull(LayoutActionJson.decode(missing))
+        val forbidden = kotlinx.serialization.json.JsonObject(
+            mapOf(
+                "kind" to kotlinx.serialization.json.JsonPrimitive("command"),
+                "action" to kotlinx.serialization.json.JsonPrimitive("delete"),
+                "value" to kotlinx.serialization.json.JsonPrimitive("x"),
+            ),
+        )
+        assertNull(LayoutActionJson.decode(forbidden))
+    }
+}
