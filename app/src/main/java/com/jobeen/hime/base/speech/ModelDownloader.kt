@@ -92,10 +92,38 @@ object ModelDownloader {
             "8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336f6410319c399",
     )
 
-    /** 本地已安装模型的标识（现行是 gh identity；旧版本记录的清单 md5/link 不含可比对的版本信息，视同无记录） */
+    /**
+     * APK 内置钉死的标点模型包摘要（与语音模型同一份钉死表口径）：
+     * k2-fsa/sherpa-onnx 的 punctuation-models 发布、资产
+     * sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2
+     * （64,717,756 B；包内 model.int8.onnx 75,519,198 B）。摘要经
+     * GitHub 资产登记 digest 与该发布 checksum.txt 双重核对一致
+     * （c0d5aa5f…，2026-12-01 实测下载验包通过）。
+     */
+    private val PINNED_PUNCT_SHA256 = mapOf(
+        "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2" to
+            "c0d5aa5f8eeb686032345e180bedf39319dc2e0556781c6264bcadba8328a6e1",
+    )
+
+    /** 标点模型在语音模型清单文件里的标识键（与语音共用同一份清单文件）。 */
+    private const val KEY_PUNCT_MANIFEST_ID = "punct_manifest_id"
+
+    /** 本地已安装语音模型的标识（现行是 gh identity；旧版本记录的清单 md5/link 不含可比对的版本信息，视同无记录） */
     fun getStoredManifestId(context: Context): String? {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_MANIFEST_ID, null)
+    }
+
+    /** 本地已安装标点模型的标识（与语音同一份清单文件、不同键）。 */
+    fun getStoredPunctManifestId(context: Context): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PUNCT_MANIFEST_ID, null)
+    }
+
+    private fun storePunctManifestId(context: Context, id: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_PUNCT_MANIFEST_ID, id)
+        }
     }
 
     private fun storeManifestId(context: Context, id: String) {
@@ -117,11 +145,13 @@ object ModelDownloader {
         val fromLiveApi: Boolean = false,
         /** 摘要是否来自 APK 内置钉死表（而非 GitHub 资产清单登记值）：只影响校验失败时的提示措辞 */
         val shaFromPinned: Boolean = false,
+        /** 资产所在的 Release 标签（语音为 asr-models，标点为 punctuation-models）。 */
+        val tag: String,
     ) {
         val identity: String = "gh:$name:$sha256"
         val downloadUrl: String =
             "https://gh-proxy.org/https://github.com/$GITHUB_OWNER/$GITHUB_REPO" +
-                "/releases/download/$ASR_MODELS_TAG/$name"
+                "/releases/download/$tag/$name"
     }
 
     /**
@@ -134,6 +164,13 @@ object ModelDownloader {
      */
     @Volatile
     private var announcedTarget: SpeechModelTarget? = null
+
+    /**
+     * 最近一次标点检查更新解析出的目标（进程内）：与语音的
+     * announcedTarget 同口径，downloadPunctModel 优先固定使用它。
+     */
+    @Volatile
+    private var announcedPunctTarget: SpeechModelTarget? = null
 
     /**
      * 解析目标资产：直接查 k2-fsa/sherpa-onnx 的 asr-models 资产
@@ -162,6 +199,7 @@ object ModelDownloader {
                 pinnedPicked,
                 PINNED_SPEECH_SHA256.getValue(pinnedPicked),
                 shaFromPinned = true,
+                tag = ASR_MODELS_TAG,
             )
         }
         return null
@@ -176,10 +214,10 @@ object ModelDownloader {
     internal fun resolveLiveTarget(assets: List<Pair<String, String?>>): SpeechModelTarget? {
         val picked = selectSpeechModelAsset(assets.map { it.first }) ?: return null
         val registered = assets.firstOrNull { it.first == picked }?.second?.ifEmpty { null }
-        if (registered != null) return SpeechModelTarget(picked, registered, fromLiveApi = true)
+        if (registered != null) return SpeechModelTarget(picked, registered, fromLiveApi = true, tag = ASR_MODELS_TAG)
         val pinned = PINNED_SPEECH_SHA256[picked]
         if (!pinned.isNullOrEmpty()) {
-            return SpeechModelTarget(picked, pinned, shaFromPinned = true, fromLiveApi = true)
+            return SpeechModelTarget(picked, pinned, shaFromPinned = true, fromLiveApi = true, tag = ASR_MODELS_TAG)
         }
         return null
     }
@@ -467,6 +505,195 @@ object ModelDownloader {
         }
     }
 
+    // ---------------- 标点模型（E06）：与语音同一份下载通道 ----------------
+    // 标点模型（CT-Transformer int8，约 72MB）是另一份资产（k2-fsa/
+    // sherpa-onnx 的 punctuation-models 发布），但下载不另建通道：
+    // 同一个 ModelDownloader 对象、同一把 downloadMutex、同一套解析
+    // 目标／SHA 校验／解压安装／清单记录流程，只换目标资产与落盘目录
+    // （App.punctModelDir）。语音与标点各下一份自己的模型文件，但绝不
+    // 出现第二套下载器、第二份缓存、第二份清单。
+
+    /** 本地是否已有完整标点模型：与运行时就绪判定共用同一份定位规则（[PunctModel.isInstalled]）。 */
+    fun isPunctModelInstalled(): Boolean = PunctModel.isInstalled(App.punctModelDir)
+
+    private fun resolvePunctTarget(): SpeechModelTarget? {
+        val assets = com.jobeen.hime.base.net.fetchGithubReleaseAssets(
+            client, GITHUB_OWNER, GITHUB_REPO, PUNCT_MODELS_TAG,
+        )
+        resolveLivePunctTarget(assets)?.let { return it }
+        // 实时清单点名了新资产、但其登记摘要与钉死表里都没有：
+        // fail-closed，绝不静默回落装钉死旧包（与语音的 B-M2 同口径）。
+        if (selectPunctModelAsset(assets.map { it.first }) != null) {
+            Timber.w("Punct model target has no verifiable digest, refusing pinned fallback")
+            return null
+        }
+        val pinnedPicked = selectPunctModelAsset(PINNED_PUNCT_SHA256.keys.toList())
+        if (pinnedPicked != null) {
+            return SpeechModelTarget(
+                pinnedPicked,
+                PINNED_PUNCT_SHA256.getValue(pinnedPicked),
+                shaFromPinned = true,
+                tag = PUNCT_MODELS_TAG,
+            )
+        }
+        return null
+    }
+
+    /**
+     * 实时清单选出的标点目标（纯函数，供单测）：与
+     * [resolveLiveTarget] 同口径，只换资产家族与发布标签。
+     */
+    internal fun resolveLivePunctTarget(assets: List<Pair<String, String?>>): SpeechModelTarget? {
+        val picked = selectPunctModelAsset(assets.map { it.first }) ?: return null
+        val registered = assets.firstOrNull { it.first == picked }?.second?.ifEmpty { null }
+        if (registered != null) {
+            return SpeechModelTarget(picked, registered, fromLiveApi = true, tag = PUNCT_MODELS_TAG)
+        }
+        val pinned = PINNED_PUNCT_SHA256[picked]
+        if (!pinned.isNullOrEmpty()) {
+            return SpeechModelTarget(picked, pinned, shaFromPinned = true, fromLiveApi = true, tag = PUNCT_MODELS_TAG)
+        }
+        return null
+    }
+
+    /** 检查标点模型是否有新版：与 [checkForUpdate] 同口径，只换清单键与在盘判定。 */
+    suspend fun checkForPunctUpdate(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
+        val target = resolvePunctTarget()
+        if (target == null) {
+            Timber.w("Punct model target unavailable, check failed")
+            return@withContext UpdateCheckResult.Failed
+        }
+        announcedPunctTarget = target
+        val localId = getStoredPunctManifestId(context)
+        if (localId != null && localId.startsWith("gh:")) {
+            if (localId.equals(target.identity, ignoreCase = true)) {
+                return@withContext if (isPunctModelInstalled()) {
+                    verified(UpdateCheckResult.UpToDate, target)
+                } else {
+                    UpdateCheckResult.HasUpdate
+                }
+            }
+            return@withContext if (target.fromLiveApi) {
+                UpdateCheckResult.HasUpdate
+            } else {
+                UpdateCheckResult.Unverified
+            }
+        }
+        return@withContext if (isPunctModelInstalled()) {
+            storePunctManifestId(context, target.identity)
+            Timber.i("Punct model id baseline recorded for existing install")
+            verified(UpdateCheckResult.UpToDate, target)
+        } else {
+            UpdateCheckResult.HasUpdate
+        }
+    }
+
+    /**
+     * 下载并安装标点模型：与 [download] 同口径（同一把 downloadMutex、
+     * 同一份归档复用／SHA 校验／解压安装流程），只换目标解析、落盘
+     * 目录与安装校验。校验失败时不弹语音模型文案（mismatchToast 传
+     * null 静默），由调用方统一收尾提示。
+     */
+    suspend fun downloadPunctModel(
+        context: Context,
+        onProgress: (Progress) -> Unit = {},
+        onExtract: (current: Long, total: Long) -> Unit = { _, _ -> },
+    ): Boolean {
+        downloadMutex.lock()
+        try {
+            return withContext(Dispatchers.IO) {
+                val announced = announcedPunctTarget
+                val target = if (announced != null) {
+                    announced
+                } else {
+                    val resolved = resolvePunctTarget()
+                    if (resolved == null) {
+                        Timber.w("Punct model target unavailable, download aborted")
+                        return@withContext false
+                    }
+                    resolved
+                }
+                val tempDir = App.downloadDir
+                val modelDir = App.punctModelDir
+                val stageDir = File(tempDir, STAGE_DIR)
+                val archiveFile = File(tempDir, target.name)
+                val link = target.downloadUrl
+                currentCoroutineContext().ensureActive()
+                val expectedSha = ExpectedSha256(target.sha256, fromGithubLink = !target.shaFromPinned)
+                currentCoroutineContext().ensureActive()
+                if (!ensureArchive(link, archiveFile, expectedSha, onProgress)) return@withContext false
+                currentCoroutineContext().ensureActive()
+                if (!verifyArchiveSha256(archiveFile, expectedSha, mismatchToast = null)) {
+                    return@withContext false
+                }
+                if (!extractAndInstallPunct(archiveFile, stageDir, modelDir, onExtract)) return@withContext false
+                storePunctManifestId(context, target.identity)
+                // 新模型已装：主进程内懒加载的标点引擎若已建，必须释放，
+                // 下次调用以新文件重新加载，否则一直用旧模型。
+                PunctModel.release()
+                true
+            }
+        } finally {
+            downloadMutex.unlock()
+        }
+    }
+
+    private fun extractAndInstallPunct(
+        archiveFile: File,
+        stageDir: File,
+        modelDir: File,
+        onExtract: (Long, Long) -> Unit,
+    ): Boolean {
+        return runCatching {
+            stageDir.deleteRecursively()
+            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
+            Timber.i("Extracting punct model: %s", archiveFile.name)
+            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, ::shouldExtractPunct)
+            val model = findPunctModel(stageDir) ?: error("Punct model is incomplete")
+            Timber.i("Punct model file located: %s", model.name)
+            installPunctModel(model, modelDir)
+            stageDir.deleteRecursively()
+            archiveFile.delete()
+            true
+        }.onFailure { e ->
+            Timber.e(e, "Failed to extract/install punct model")
+            runCatching { stageDir.deleteRecursively() }
+        }.getOrDefault(false)
+    }
+
+    /** 标点包里只要主模型文件：其余脚本／配置／词表与推理无关，不进模型目录。 */
+    private fun shouldExtractPunct(name: String): Boolean {
+        val fileName = name.substringAfterLast('/')
+        return fileName == PunctModel.PRIMARY_FILE
+    }
+
+    private fun findPunctModel(root: File): File? =
+        findFile(root) { it.name == PunctModel.PRIMARY_FILE }
+
+    private fun installPunctModel(model: File, modelDir: File) {
+        val parent = modelDir.parentFile
+            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
+        parent.mkdirs()
+        // 先把完整的新模型组装到同目录临时目录，确认完整后再整体替换目标，
+        // 避免把半套文件写进最终目录（与语音的 installModel 同口径）。
+        val staging = File(parent, modelDir.name + ".tmp")
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
+        moveTo(staging, model)
+        if (!PunctModel.isInstalled(staging)) {
+            staging.deleteRecursively()
+            throw IOException("New punct model is incomplete before installation")
+        }
+        try {
+            replaceModelDirectoryChecked(staging, modelDir, { source, destination ->
+                source.renameTo(destination)
+            }) { PunctModel.isInstalled(it) }
+        } catch (e: IOException) {
+            staging.deleteRecursively()
+            throw e
+        }
+    }
+
     private suspend fun ensureArchive(
         url: String,
         archiveFile: File,
@@ -677,6 +904,20 @@ object ModelDownloader {
         staging: File,
         modelDir: File,
         rename: (File, File) -> Boolean = { source, destination -> source.renameTo(destination) },
+    ) = replaceModelDirectoryChecked(staging, modelDir, rename) { findModel(it) != null }
+
+    /**
+     * 原子换装的通用实现（语音/标点两模型共用，完整性判定由调用方
+     * 以 [isComplete] 注入）：三步换名、自愈恢复、备份处置与失败
+     * 回滚口径与 [replaceModelDirectory] 的文档完全一致，见该函数
+     * 的 KDoc；本函数只把「在位模型是否完整」的判定参数化，不另立
+     * 一套换装逻辑。
+     */
+    private fun replaceModelDirectoryChecked(
+        staging: File,
+        modelDir: File,
+        rename: (File, File) -> Boolean,
+        isComplete: (File) -> Boolean,
     ) {
         val parent = modelDir.parentFile
             ?: error("Model directory has no parent: ${modelDir.absolutePath}")
@@ -697,7 +938,7 @@ object ModelDownloader {
         // 或残缺在位与备份并存。完整在位→备份已被取代，删之腾位；
         // 残缺在位→备份是最后一把好模型，先恢复在位再正常换装。
         if (modelDir.exists() && backup.exists()) {
-            if (findModel(modelDir) == null) {
+            if (!isComplete(modelDir)) {
                 modelDir.deleteRecursively()
                 if (!rename(backup, modelDir)) {
                     throw IOException(
@@ -732,7 +973,7 @@ object ModelDownloader {
         }
         // 新模型已提交：在位再次校验完整，才删刚换下的旧备份。
         if (hadOld) {
-            if (findModel(modelDir) == null) {
+            if (!isComplete(modelDir)) {
                 // 在位新模型不完整：清掉它、把旧模型换回来；回滚失败则
                 // 备份保留，下次安装走自愈分支。
                 modelDir.deleteRecursively()
@@ -911,6 +1152,45 @@ internal fun selectSpeechModelAsset(names: List<String>): String? {
         if (!name.startsWith(SPEECH_MODEL_ASSET_PREFIX)) continue
         if (!name.endsWith(".tar.bz2")) continue
         val match = SPEECH_MODEL_DATE_REGEX.find(name) ?: continue
+        val (y, m, d) = match.destructured
+        val month = m.toInt()
+        val day = d.toInt()
+        if (month !in 1..12 || day !in 1..31) continue
+        // yyyyMMdd 拼成整数即与日期同序，可直接比大小
+        val dateKey = y.toInt() * 10000 + month * 100 + day
+        if (dateKey > bestDateKey ||
+            (dateKey == bestDateKey && best != null && name > best)
+        ) {
+            best = name
+            bestDateKey = dateKey
+        }
+    }
+    return best
+}
+
+/** 标点模型资产所在的 Release 标签（k2-fsa/sherpa-onnx）。 */
+private const val PUNCT_MODELS_TAG = "punctuation-models"
+
+/** 标点模型资产家族前缀：CT-Transformer 中英、int8 量化版（fp32 同家族不带 -int8-，不匹配）。 */
+private const val PUNCT_MODEL_ASSET_PREFIX =
+    "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-"
+
+/** 标点资产名里的日期：日期后还跟 -int8，与语音的日期直贴 .tar.bz2 不同，不能复用语音的正则。 */
+private val PUNCT_MODEL_DATE_REGEX = Regex("""-(\d{4})-(\d{2})-(\d{2})-int8\.tar\.bz2$""")
+
+/**
+ * 从资产名列表中选标点模型目标（纯函数）：只认 [PUNCT_MODEL_ASSET_PREFIX]
+ * 前缀 + "-int8.tar.bz2" 后缀、且文件名带合法 yyyy-MM-dd 日期者，取日期
+ * 最大的一份；同日期取字典序大者。无匹配、或候选全无合法日期时返回
+ * null——选包规则写死在这里：上游改命名规则时跟着发版适配，不做模糊猜测。
+ */
+internal fun selectPunctModelAsset(names: List<String>): String? {
+    var best: String? = null
+    var bestDateKey = -1
+    for (name in names) {
+        if (!name.startsWith(PUNCT_MODEL_ASSET_PREFIX)) continue
+        if (!name.endsWith("-int8.tar.bz2")) continue
+        val match = PUNCT_MODEL_DATE_REGEX.find(name) ?: continue
         val (y, m, d) = match.destructured
         val month = m.toInt()
         val day = d.toInt()

@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 37 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 39 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -32,7 +32,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 37 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 39 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -61,6 +61,9 @@ package com.jobeen.hime.data.merge
  * 单测通过；真机逐项（主失败切备、断网本地兜底、切换无丢音）尚未验证，
  * 核验通过后翻 READY。F11/D03 合入后链改取其后端与注册表（本项的
  * 引擎 id 已是配置层字符串，可直接对接，不另造映射）。
+ * auto_punct（E06 自动标点）：PREVIEW——句末上屏触发、标点模型整段
+ * 重写（模型未装／开关未开时静默不触发），单测通过；真机键盘同步
+ * 尚未验证，核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -163,7 +166,13 @@ object FeatureRegistry {
         // 保留音频随下一跳重放（云端重放泵／离线种子注入），窗口层
         // 主→备→本地串行切换已接通；单测通过，真机逐项尚未验证，
         // 核验通过后翻 READY。
-        Entry("asr_failover", Category.ENGINE, Status.PREVIEW)
+        Entry("asr_failover", Category.ENGINE, Status.PREVIEW),
+        // E06 自动标点：句末触发补标点（AutoPunctParser 纯判定 + 标点模型
+        // 推理 + 整段替换，改写前回读校验、回退账本 consume/record 整句）；
+        // 模型与语音共用同一份下载通道与模型根
+        // （ModelDownloader.downloadPunctModel，model/punct/）；单测通过，
+        // 真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

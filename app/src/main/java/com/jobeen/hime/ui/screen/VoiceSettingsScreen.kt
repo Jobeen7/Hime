@@ -100,6 +100,15 @@ fun VoiceSettingsScreen(
     var progressFraction by remember { mutableStateOf(0f) }
     var isExtracting by remember { mutableStateOf(false) }
 
+    // 标点模型（E06）：与本地语音模型同一套状态机口径，只换目标与
+    // 调用方——模型文件只下一份（model/punct/），语音页与自动标点
+    // 共用；不跟随语音模型的自动下载（autoDownload 只拉语音模型）。
+    var punctModelReady by remember { mutableStateOf(SherpaSpeechClient.isPunctModelReady(context)) }
+    var punctDownloadState by remember { mutableStateOf<DownloadUiState>(DownloadUiState.Idle) }
+    var punctUpdateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
+    var punctProgressFraction by remember { mutableStateOf(0f) }
+    var punctIsExtracting by remember { mutableStateOf(false) }
+
     // 语音输入总开关：默认开；关闭后两个语音启动入口均不启动
     // （空格长按、工具栏语音键、自定义语音按钮同经该口）。
     val voiceSwitchStore = remember {
@@ -215,6 +224,65 @@ fun VoiceSettingsScreen(
                 downloadState = DownloadUiState.Idle
             } else {
                 downloadState = DownloadUiState.Failed
+            }
+        }
+    }
+
+    val checkPunctUpdate: () -> Unit = check@{
+        if (punctUpdateCheckState is UpdateCheckState.Checking) return@check
+        punctUpdateCheckState = UpdateCheckState.Checking
+        scope.launch {
+            punctUpdateCheckState = when (SherpaSpeechClient.checkPunctModelUpdate(context)) {
+                ModelDownloader.UpdateCheckResult.HasUpdate -> UpdateCheckState.HasUpdate
+                ModelDownloader.UpdateCheckResult.UpToDate -> UpdateCheckState.UpToDate
+                ModelDownloader.UpdateCheckResult.Failed -> UpdateCheckState.CheckFailed
+                ModelDownloader.UpdateCheckResult.Unverified -> UpdateCheckState.Unverified
+            }
+        }
+    }
+
+    val startPunctDownload: () -> Unit = download@{
+        // 下载中禁止重复触发；失败后允许重试、已就绪时允许重新下载
+        if (punctDownloadState is DownloadUiState.Downloading) return@download
+        punctDownloadState = DownloadUiState.Downloading()
+        punctProgressFraction = 0f
+        punctIsExtracting = false
+        scope.launch {
+            val ok = runCatching {
+                SherpaSpeechClient.downloadPunctModel(
+                    context = context,
+                    onProgress = { p ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            val fileFraction = if (p.total > 0) {
+                                p.downloaded.toFloat() / p.total.toFloat()
+                            } else {
+                                0f
+                            }
+                            punctProgressFraction =
+                                ((p.fileIndex - 1) + fileFraction) / p.fileCount.coerceAtLeast(1)
+                        }
+                    },
+                    onExtract = { current, total ->
+                        scope.launch(Dispatchers.Main.immediate) {
+                            punctIsExtracting = true
+                            punctProgressFraction =
+                                if (total > 0) current.toFloat() / total.toFloat() else 0f
+                        }
+                    },
+                )
+            }.getOrElse { e ->
+                Timber.e(e, "Punct model download failed")
+                false
+            }
+            punctProgressFraction = 0f
+            punctIsExtracting = false
+            if (ok) {
+                punctModelReady = SherpaSpeechClient.isPunctModelReady(context)
+                // 刚从服务端下载的一定是最新版
+                punctUpdateCheckState = UpdateCheckState.UpToDate
+                punctDownloadState = DownloadUiState.Idle
+            } else {
+                punctDownloadState = DownloadUiState.Failed
             }
         }
     }
@@ -394,6 +462,67 @@ fun VoiceSettingsScreen(
             )
         }
         if (updateCheckState is UpdateCheckState.Unverified) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.voice_model_update_unverified),
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // 标点模型行（E06）：与本地语音模型行同口径——点按即原模型卡
+        // 动作（未下载／有新版→下载，未设值／检查失败／未验证→检查
+        // 更新，下载中／检查中／已是最新→无动作）；状态放副标题。
+        // 模型文件只下一份：语音页与自动标点共用同一份 model/punct/。
+        val punctDownloading = punctDownloadState is DownloadUiState.Downloading
+        val punctSubtitle = when {
+            punctDownloading -> stringResource(R.string.downloading) +
+                " ${(punctProgressFraction * 100).toInt()}%"
+            punctUpdateCheckState is UpdateCheckState.HasUpdate ->
+                stringResource(R.string.update_available)
+            punctUpdateCheckState is UpdateCheckState.UpToDate ->
+                stringResource(R.string.update_latest)
+            punctModelReady -> stringResource(R.string.voice_model_ready)
+            else -> stringResource(R.string.voice_punct_model_not_ready)
+        }
+        val onPunctCardClick: (() -> Unit)? = when {
+            punctDownloading -> null
+            !punctModelReady -> startPunctDownload
+            punctUpdateCheckState is UpdateCheckState.HasUpdate -> startPunctDownload
+            punctUpdateCheckState is UpdateCheckState.Idle ||
+                punctUpdateCheckState is UpdateCheckState.CheckFailed ||
+                punctUpdateCheckState is UpdateCheckState.Unverified -> checkPunctUpdate
+            else -> null
+        }
+        val punctClick = onPunctCardClick
+        if (punctClick == null) {
+            VoiceStaticRow(
+                title = stringResource(R.string.voice_punct_model),
+                subtitle = punctSubtitle,
+            )
+        } else {
+            NavRow(
+                title = stringResource(R.string.voice_punct_model),
+                subtitle = punctSubtitle,
+                onClick = { punctClick() },
+            )
+        }
+        if (punctDownloadState is DownloadUiState.Failed) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.voice_model_download_failed),
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (punctUpdateCheckState is UpdateCheckState.CheckFailed) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.update_check_failed),
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (punctUpdateCheckState is UpdateCheckState.Unverified) {
             Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.voice_model_update_unverified),

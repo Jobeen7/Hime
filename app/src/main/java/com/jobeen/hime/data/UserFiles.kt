@@ -74,6 +74,12 @@ object UserFiles {
     /** 本地语音模型子目录（App.speechModelDir；model/speech/）。 */
     const val SPEECH_MODEL_DIR_NAME = "speech"
 
+    /** 本地标点模型子目录（App.punctModelDir；model/punct/）。标点模型与语音模型
+     * 共用同一份下载通道（ModelDownloader）与同一个模型根（App.modelDir），只
+     * 是落盘子目录不同：语音是 model/speech/，标点是 model/punct/，两处绝不
+     * 各下一份、也不各建一套下载器。 */
+    const val PUNCT_MODEL_DIR_NAME = "punct"
+
     /** 皮肤库子目录（SkinLibraryLayout；根为 [SKIN_LIBRARY_DIR_NAME]）。 */
     val SKIN_LIBRARY_CHILD_DIRS: Set<String> =
         setOf("skins", "layouts", "assets", "staging", "drafts")
@@ -148,6 +154,7 @@ object UserFiles {
     fun downloadDir(extRoot: File): File = File(extRoot, DOWNLOAD_DIR_NAME)
     fun modelDir(extRoot: File): File = File(extRoot, MODEL_DIR_NAME)
     fun speechModelDir(extRoot: File): File = File(modelDir(extRoot), SPEECH_MODEL_DIR_NAME)
+    fun punctModelDir(extRoot: File): File = File(modelDir(extRoot), PUNCT_MODEL_DIR_NAME)
     fun prebuiltDataDir(extRoot: File): File = File(sharedDir(extRoot), BUILD_DIR_NAME)
 
     /** 引擎 user 目录 = 方案根 / 当前目录名（缺省初始目录；与 DataManager.userDataDir 同口径）。 */
