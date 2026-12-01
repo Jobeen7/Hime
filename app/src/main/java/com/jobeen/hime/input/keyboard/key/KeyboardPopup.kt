@@ -199,6 +199,7 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.LayoutSwitchAction -> "LayoutSwitchAction"
         is KeyboardAction.ResumeAction -> "ResumeAction"
         is KeyboardAction.BackspaceAction -> "BackspaceAction"
+        is KeyboardAction.CommitRollbackAction -> "CommitRollbackAction"
         is KeyboardAction.ReturnAction -> "ReturnAction"
         is KeyboardAction.SpaceAction -> "SpaceAction"
         is KeyboardAction.CursorMoveAction -> "CursorMoveAction"
