@@ -61,6 +61,9 @@ class SettingsScreenshotTest {
     @Before
     fun setUp() {
         outDir.mkdirs()
+        // 诊断用：shots.log 里写明实际落盘目录（外存不可用时会回落到
+        // 内部 filesDir，adb pull 够不着，需 run-as 取）。
+        Log.i(TAG, "outDir=${outDir.absolutePath} storage=${android.os.Environment.getExternalStorageState()}")
     }
 
     // ---------- 基础工具 ----------

@@ -5,6 +5,8 @@
 # x86_64 宿主跑 API 28+ arm64 镜像直接拒绝启动（APANIC），故用
 # google_apis / x86_64 / API 31 镜像（带 ndk-translation 转译 arm64 APK）。
 # 目标 platform 37.0 尚无公开可用的稳定模拟器镜像，故取仓库已定组合。
+# 外存回落：run 46686972288 上 /sdcard/.../files/ 根本不存在（测试写到
+# 内部 filesDir 时外存 pull 够不着），故同时用 run-as tar 取内部目录。
 # 注意：emulator-runner 的 script 每行各跑一个独立 shell，变量跨行不保留，
 # 故 adb 调用必须写在一行内（不用 ADB=... 再引用的两行写法，见 run 46681182924）。
 # 注意：install-deps.sh（Boost + librime 等原生依赖）与 CMake 原生构建
@@ -56,9 +58,12 @@ jobs:
             ./gradlew connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.jobeen.hime.ui.SettingsScreenshotTest
             mkdir -p screenshots
             ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb pull /sdcard/Android/data/com.jobeen.hime.debug/files/settings-screenshots screenshots || true
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb exec-out run-as com.jobeen.hime.debug tar -czf - -C files settings-screenshots > screenshots-internal.tgz || true
+            tar -xzf screenshots-internal.tgz -C screenshots --strip-components=1 || true
             ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb logcat -d -s SettingsShots > screenshots/shots.log || true
             ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb shell ls -la /sdcard/Android/data/com.jobeen.hime.debug/files/ > screenshots/device-files.txt || true
             ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb shell ls /sdcard/Android/data/ > screenshots/device-data.txt || true
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb shell run-as com.jobeen.hime.debug ls -la files/settings-screenshots/ > screenshots/device-internal.txt || true
             ls -la screenshots || true
 
       - name: Upload settings renders
