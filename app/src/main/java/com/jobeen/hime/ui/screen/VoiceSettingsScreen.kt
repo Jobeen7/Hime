@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,8 +37,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
+import com.jobeen.hime.base.speech.AsrLanguage
+import com.jobeen.hime.base.speech.AsrModelArch
+import com.jobeen.hime.base.speech.AsrModelManager
+import com.jobeen.hime.base.speech.AsrModelStore
+import com.jobeen.hime.base.speech.CatalogModelFiles
 import com.jobeen.hime.base.speech.ModelDownloader
+import com.jobeen.hime.base.speech.OfflineAsrModelCatalog
 import com.jobeen.hime.base.speech.SherpaSpeechClient
+import com.jobeen.hime.base.speech.VoiceCorrectionPrefs
+import com.jobeen.hime.base.speech.VoiceCorrections
 import com.jobeen.hime.base.speech.VoiceInputSwitchStore
 import com.jobeen.hime.base.speech.cloud.BuiltinPlugins
 import com.jobeen.hime.base.speech.cloud.KeystoreSecretStore
@@ -129,6 +138,24 @@ fun VoiceSettingsScreen(
     }
 
     val scope = rememberCoroutineScope()
+
+    // F11 离线模型清单 + 语音纠错：就绪态走 IO 读盘（切换/下载/卸载后刷新）。
+    var catalogRefresh by remember { mutableStateOf(0) }
+    var catalogReadyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var catalogSelectedId by remember { mutableStateOf<String?>(null) }
+    var catalogDownloadingId by remember { mutableStateOf<String?>(null) }
+    var catalogDownloadProgress by remember { mutableStateOf(0f) }
+    var catalogDownloadFailedId by remember { mutableStateOf<String?>(null) }
+    var correctionSettings by remember { mutableStateOf(VoiceCorrectionPrefs.load(context)) }
+    var correctionRulesText by remember { mutableStateOf(correctionSettings.rules) }
+
+    LaunchedEffect(catalogRefresh) {
+        val store = AsrModelStore.forApp(context)
+        catalogReadyIds = withContext(Dispatchers.IO) {
+            OfflineAsrModelCatalog.MODELS.map { it.id }.filter { store.isReady(it) }.toSet()
+        }
+        catalogSelectedId = store.getSelectedModelId()
+    }
 
     val checkUpdate: () -> Unit = check@{
         if (updateCheckState is UpdateCheckState.Checking) return@check
@@ -377,6 +404,164 @@ fun VoiceSettingsScreen(
             subtitle = stringResource(R.string.cloud_voice_plugins_desc),
             onClick = { onOpenCloudVoicePlugins(null) },
         )
+        }
+        Spacer(Modifier.height(12.dp))
+        // F11 离线模型清单：8 编目模型逐行显示真实状态（已选／点按切换／
+        // 已下载引擎待接／点按下载／布局未核对）；切换写全局＋中文选择，
+        // 下次语音绑定生效；卸载只列已下载且未被选中的模型。
+        // Toast 文案在组合期取好（协程回调里不得调 context.getString，
+        // lint LocalContextGetResourceValueCall）。
+        val switchedText = stringResource(R.string.voice_model_switched)
+        val uninstalledText = stringResource(R.string.voice_model_uninstalled)
+        Text(
+            text = stringResource(R.string.voice_offline_catalog),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        )
+        GroupCard {
+            OfflineAsrModelCatalog.MODELS.forEach { entry ->
+                val ready = entry.id in catalogReadyIds
+                val runnable = entry.arch == AsrModelArch.TRANSDUCER
+                val layoutVerified = CatalogModelFiles.isLayoutVerified(entry.arch)
+                val selected = catalogSelectedId == entry.id
+                val downloading = catalogDownloadingId == entry.id
+                val subtitle = when {
+                    downloading -> stringResource(R.string.downloading) +
+                        " ${(catalogDownloadProgress * 100).toInt()}%"
+                    selected && ready -> stringResource(R.string.voice_model_selected)
+                    ready && !runnable -> stringResource(R.string.voice_model_engine_pending)
+                    ready -> stringResource(R.string.voice_model_tap_select)
+                    layoutVerified -> stringResource(R.string.voice_model_tap_download)
+                    else -> stringResource(R.string.voice_model_layout_unverified)
+                }
+                val onClick: (() -> Unit)? = when {
+                    downloading || selected -> null
+                    ready && runnable -> {
+                        {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching {
+                                    AsrModelManager(AsrModelStore.forApp(context))
+                                        .setModel(entry.id, AsrLanguage.CHINESE)
+                                }.onSuccess {
+                                    withContext(Dispatchers.Main) {
+                                        ToastUtil.showToast(
+                                            context,
+                                            switchedText,
+                                        )
+                                        catalogRefresh++
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    !ready && layoutVerified -> {
+                        {
+                            catalogDownloadFailedId = null
+                            catalogDownloadingId = entry.id
+                            catalogDownloadProgress = 0f
+                            scope.launch {
+                                val result = runCatching {
+                                    AsrModelManager(AsrModelStore.forApp(context)).download(
+                                        entry.id,
+                                        onProgress = { p ->
+                                            scope.launch(Dispatchers.Main.immediate) {
+                                                val frac =
+                                                    if (p.total > 0) p.downloaded.toFloat() / p.total.toFloat() else 0f
+                                                catalogDownloadProgress =
+                                                    ((p.fileIndex - 1) + frac) / p.fileCount.coerceAtLeast(1)
+                                            }
+                                        },
+                                    )
+                                }.getOrElse { AsrModelManager.DownloadResult.Failed }
+                                catalogDownloadingId = null
+                                catalogDownloadProgress = 0f
+                                if (result == AsrModelManager.DownloadResult.Downloaded) {
+                                    modelReady = SherpaSpeechClient.isModelReady(context)
+                                    catalogRefresh++
+                                } else {
+                                    catalogDownloadFailedId = entry.id
+                                }
+                            }
+                        }
+                    }
+                    else -> null
+                }
+                if (onClick == null) {
+                    VoiceStaticRow(title = entry.displayName, subtitle = subtitle)
+                } else {
+                    NavRow(title = entry.displayName, subtitle = subtitle, onClick = onClick)
+                }
+            }
+            OfflineAsrModelCatalog.MODELS.forEach { entry ->
+                if (entry.id in catalogReadyIds && catalogSelectedId != entry.id) {
+                    NavRow(
+                        title = stringResource(R.string.voice_model_uninstall, entry.displayName),
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                AsrModelStore.forApp(context).uninstall(entry.id)
+                                withContext(Dispatchers.Main) {
+                                    ToastUtil.showToast(
+                                        context,
+                                        uninstalledText,
+                                    )
+                                    catalogRefresh++
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (catalogDownloadFailedId != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.voice_model_download_failed),
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        // F11 语音纠错：开关默认关；开后出词表（每行一条：错词 空格 正词）。
+        GroupCard {
+            SwitchRow(
+                title = stringResource(R.string.voice_correction),
+                checked = correctionSettings.enabled,
+                onCheckedChange = {
+                    VoiceCorrectionPrefs.setEnabled(context, it)
+                    correctionSettings = VoiceCorrectionPrefs.load(context)
+                },
+            )
+            if (correctionSettings.enabled) {
+                Text(
+                    text = stringResource(R.string.voice_correction_desc),
+                    fontSize = rowSubFontSize,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                OutlinedTextField(
+                    value = correctionRulesText,
+                    onValueChange = {
+                        correctionRulesText = it
+                        VoiceCorrectionPrefs.setRules(context, it)
+                        correctionSettings = correctionSettings.copy(rules = it)
+                    },
+                    label = { Text(stringResource(R.string.voice_correction_rules)) },
+                    placeholder = { Text("南崩 难绷\n塞伯朋克 赛博朋克") },
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                R.string.voice_correction_count,
+                                VoiceCorrections.of(correctionRulesText).size,
+                            ),
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                )
+            }
         }
             if (providerDialog) {
                 // 服务商选择对话框：Hime 通用对话框样式（深色跟随 Hime 深色主题），

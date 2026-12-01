@@ -359,6 +359,114 @@ object ModelDownloader {
         }
     }
 
+    /**
+     * F11 下载编目模型资产到 [destDir]（与既有单模型下载同款
+     * fail-closed 口径，不动单模型路径）：
+     * - 目标资产名须在 k2-fsa/sherpa-onnx `asr-models` 发布清单内，
+     *   且其官方登记 SHA-256 可得；查不到摘要一律不下载（不回落
+     *   钉死表——钉死表只有单模型资产，与编目资产无关）。
+     * - 下载/校验复用 [ensureArchive]/[verifyArchiveSha256]；解压
+     *   安装按条目架构的文件布局走 [extractAndInstallCatalog]
+     *   （transducer 四件套 / SenseVoice 两件 / Paraformer 三件；
+     *   布局未核对的架构调用方不得调本函数）。
+     * - 归档缓存与单模型下载共用 [App.downloadDir]；并发下载由
+     *   [downloadMutex] 互斥（与 download() 同锁）。
+     */
+    suspend fun downloadCatalogAsset(
+        entry: OfflineAsrModelEntry,
+        destDir: File,
+        onProgress: (Progress) -> Unit = {},
+        onExtract: (Long, Long) -> Unit = { _, _ -> },
+    ): Boolean {
+        downloadMutex.lock()
+        try {
+            return withContext(Dispatchers.IO) {
+                currentCoroutineContext().ensureActive()
+                val assets = com.jobeen.hime.base.net.fetchGithubReleaseAssets(
+                    client, GITHUB_OWNER, GITHUB_REPO, ASR_MODELS_TAG,
+                )
+                val digest = assets.firstOrNull { it.first == entry.archiveName }?.second.orEmpty()
+                if (digest.isEmpty()) {
+                    Timber.w("Catalog model asset has no registered digest, refusing download: %s", entry.archiveName)
+                    return@withContext false
+                }
+                val expectedSha = ExpectedSha256(digest, fromGithubLink = true)
+                val tempDir = App.downloadDir
+                val stageDir = File(tempDir, STAGE_DIR)
+                val archiveFile = File(tempDir, entry.archiveName)
+                val link = "https://gh-proxy.org/https://github.com/$GITHUB_OWNER/$GITHUB_REPO" +
+                    "/releases/download/$ASR_MODELS_TAG/${entry.archiveName}"
+                currentCoroutineContext().ensureActive()
+                if (!ensureArchive(link, archiveFile, expectedSha, onProgress)) return@withContext false
+                currentCoroutineContext().ensureActive()
+                if (!verifyArchiveSha256(archiveFile, expectedSha, mismatchToast = shaMismatchToast(expectedSha))) {
+                    return@withContext false
+                }
+                if (!extractAndInstallCatalog(archiveFile, stageDir, destDir, entry.arch, onExtract)) {
+                    return@withContext false
+                }
+                true
+            }
+        } finally {
+            downloadMutex.unlock()
+        }
+    }
+
+    /**
+     * 编目模型的解压安装：只取 [CatalogModelFiles.shouldExtract]
+     * 白名单内的文件（tokens.txt + .onnx），按条目架构定位完整
+     * 文件集后经 [installCatalogFiles] 原子换装进 [modelDir]。
+     * 定位不到完整文件集即失败（不装半套）。
+     */
+    private fun extractAndInstallCatalog(
+        archiveFile: File,
+        stageDir: File,
+        modelDir: File,
+        arch: AsrModelArch,
+        onExtract: (Long, Long) -> Unit,
+    ): Boolean {
+        return runCatching {
+            stageDir.deleteRecursively()
+            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
+            Timber.i("Extracting catalog speech model: %s", archiveFile.name)
+            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, CatalogModelFiles::shouldExtract)
+            val files = CatalogModelFiles.locate(stageDir, arch)
+                ?: error("Catalog speech model is incomplete")
+            installCatalogFiles(files, modelDir, arch)
+            stageDir.deleteRecursively()
+            archiveFile.delete()
+            true
+        }.onFailure { e ->
+            Timber.e(e, "Failed to extract/install catalog speech model")
+            runCatching { stageDir.deleteRecursively() }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 编目模型文件的原子换装（与 [installModel] 同款三步：
+     * 同父目录临时组装 → 在位校验 → [replaceModelDirectory] 换名；
+     * 任一步失败抛 IOException，备份原地保留）。
+     */
+    private fun installCatalogFiles(files: List<File>, modelDir: File, arch: AsrModelArch) {
+        val parent = modelDir.parentFile
+            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
+        parent.mkdirs()
+        val staging = File(parent, modelDir.name + ".tmp")
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
+        files.forEach { moveTo(staging, it) }
+        if (CatalogModelFiles.locate(staging, arch) == null) {
+            staging.deleteRecursively()
+            throw IOException("New catalog model is incomplete before installation")
+        }
+        try {
+            replaceModelDirectory(staging, modelDir)
+        } catch (e: IOException) {
+            staging.deleteRecursively()
+            throw e
+        }
+    }
+
     private suspend fun ensureArchive(
         url: String,
         archiveFile: File,

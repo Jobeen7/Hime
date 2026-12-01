@@ -1,6 +1,7 @@
 package com.jobeen.hime.base.speech
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -937,6 +938,21 @@ object SherpaSpeechClient {
             if (hadRetainedAudio) startFailureHint = appContext.getString(R.string.voice_hint_input_switched)
             Timber.i("SpeechCli pending-finish audio discarded on input view finish")
         }
+        // F11 内存压力：视图结束且未按住录音时，系统缺内存即解绑
+        // :speech 服务（空闲模型随进程回收）；会话进行中不释放。
+        releaseIdleModelIfMemoryTight()
+    }
+
+    private fun releaseIdleModelIfMemoryTight() {
+        if (holding.get()) return
+        val activityManager =
+            appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+        val info = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(info)
+        if (AsrMemoryPressure.isTight(info.availMem, info.threshold, info.totalMem, info.lowMemory)) {
+            Timber.i("SpeechCli memory tight on input view finish: releasing idle speech service")
+            forceDisconnect()
+        }
     }
 
     private fun onRecordingStarted(gen: Int) {
@@ -1001,7 +1017,10 @@ object SherpaSpeechClient {
                     activeGen, SystemClock.uptimeMillis() - sessionStartUptimeMs,
                 )
             }
-            composingText.set(it)
+            // F11 语音纠错：预览同样过纠错词表（与定稿同一套，只调用一次）。
+            val corrected = SpeechFinalizer.finalizePartial(it, voiceCorrections())
+            lastPartialText = corrected
+            composingText.set(corrected)
             composingSignal.trySend(Unit)
         }
     }
@@ -1009,9 +1028,25 @@ object SherpaSpeechClient {
     private fun onFinal(text: String?) {
         if (discarding.get()) return
         text?.takeIf { it.isNotEmpty() }?.let {
-            composingText.set(it)
+            // F11 语音纠错：定稿先过词表、再过二次校正把关（无词组模型时
+            // 把关放行，见 SecondPassGate 类注）；预览取本代最后一次 partial。
+            val finalized = SpeechFinalizer.finalize(
+                preview = lastPartialText,
+                final = it,
+                corrections = voiceCorrections(),
+                gate = null,
+            )
+            composingText.set(finalized)
             composingSignal.trySend(Unit)
         }
+    }
+
+    /** 当前纠错词表（开关关着或词表为空时 null；解析结果按词表文本缓存）。 */
+    private fun voiceCorrections(): VoiceCorrections? {
+        val settings = runCatching { VoiceCorrectionPrefs.load(appContext) }.getOrNull()
+            ?: return null
+        if (!settings.enabled || settings.rules.isBlank()) return null
+        return VoiceCorrections.of(settings.rules)
     }
 
     // 上屏前按繁体开关做 s2t 转换；默认简体不做处理。
@@ -1048,6 +1083,15 @@ object SherpaSpeechClient {
 
     @Volatile
     private var lastDisplayedGen = 0
+
+    /**
+     * F11 二次校正的第一遍：本代最后一次 partial（纠错后的展示文本）。
+     * onFinal 到达时与定稿一起过 SecondPassGate；新会话开始时由
+     * startHoldSession 的代次推进自然失效（本代结算只认同代快照，
+     * 见 settlePreviousSession 的代次门控）。
+     */
+    @Volatile
+    private var lastPartialText: String? = null
 
 
     /** 未绑定时补预热的最短间隔：防绑定进行中被高频弹起叠发，也不闩死 */
