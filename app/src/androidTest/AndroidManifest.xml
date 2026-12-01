@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 截图测试专用 Activity 声明（仅测试 APK，不进主 Manifest）。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.jobeen.hime.ui.ScreenshotHostActivity"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,65 @@
+# 设置页截图：仅本分支（feat/settings-design-preview）跑，不动主线 CI。
+# 用途：SettingsScreenshotTest 在模拟器上逐页渲染 37 页设置页 PNG，
+# adb pull 取出后由 actions/upload-artifact 传出，供设计图核对。
+# 模拟器组合沿用 android-test.yml 的实测结论：App 只打 arm64-v8a，
+# x86_64 宿主跑 API 28+ arm64 镜像直接拒绝启动（APANIC），故用
+# google_apis / x86_64 / API 31 镜像（带 ndk-translation 转译 arm64 APK）。
+# 目标 platform 37.0 尚无公开可用的稳定模拟器镜像，故取仓库已定组合。
+# 注意：install-deps.sh（Boost + librime 等原生依赖）与 CMake 原生构建
+# 耗时较长，超时放宽到 180 分钟。
+name: SettingsScreenshots
+
+on:
+  push:
+    branches: [feat/settings-design-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  settings-screenshots:
+    if: github.ref == 'refs/heads/feat/settings-design-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with cache)
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Install native deps
+        run: bash install-deps.sh
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Run settings screenshot tests on emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 31
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            ./gradlew connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.jobeen.hime.ui.SettingsScreenshotTest
+            if command -v adb >/dev/null 2>&1; then ADB=adb; else ADB="$ANDROID_HOME/platform-tools/adb"; fi
+            "$ADB" pull /sdcard/Android/data/com.jobeen.hime.debug/files/settings-screenshots screenshots || true
+            echo "--- screenshots ---"
+            ls -la screenshots || true
+
+      - name: Upload settings renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-renders
+          path: screenshots/
+          if-no-files-found: error
