@@ -55,6 +55,12 @@ package com.jobeen.hime.data.merge
  * 混打，`I木木`→林、`I木口`→杏）+ IDS 文本数据另下载（读回校验 + 失败
  * 回滚）+ 候选栏前缀注入已接线，单测通过；真机键盘同步尚未验证，
  * 核验通过后翻 READY。
+ * asr_failover（D04 主备引擎与本地兜底）：PREVIEW——主备切换纯策略 +
+ * 兜底音频缓冲（切换不丢已录音频）+ 云端会话保留音频重放泵（2 倍速，
+ * 先于新录音频）+ 离线端种子注入 + 窗口层主→备→本地串行切换已接通，
+ * 单测通过；真机逐项（主失败切备、断网本地兜底、切换无丢音）尚未验证，
+ * 核验通过后翻 READY。F11/D03 合入后链改取其后端与注册表（本项的
+ * 引擎 id 已是配置层字符串，可直接对接，不另造映射）。
  */
 object FeatureRegistry {
 
@@ -152,7 +158,12 @@ object FeatureRegistry {
         // D03 本地模型目录：7 项登记，下载源均未核对（Q34，GigaAm
         // 仅代码有载），无一可下载，不冒充可用；下载源逐项核对后
         // 逐项翻 PREVIEW。
-        Entry("asr_local_models", Category.ENGINE, Status.OFFLINE)
+        Entry("asr_local_models", Category.ENGINE, Status.OFFLINE),
+        // D04 主备引擎与本地兜底：主失败按策略切备用（断网直跳本地）、
+        // 保留音频随下一跳重放（云端重放泵／离线种子注入），窗口层
+        // 主→备→本地串行切换已接通；单测通过，真机逐项尚未验证，
+        // 核验通过后翻 READY。
+        Entry("asr_failover", Category.ENGINE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

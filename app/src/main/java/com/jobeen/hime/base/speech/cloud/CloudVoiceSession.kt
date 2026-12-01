@@ -118,6 +118,17 @@ class CloudVoiceSession(
     private val graceScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
     private val generationGate: CloudVoiceGeneration? = null,
     private val generation: Long = 0L,
+    /**
+     * 兜底重放音频（D04）：主引擎失败切备用时，已录 PCM 块随新会话带来，
+     * 宿主就绪后先于新录音频重放，不丢切换前的说话。空表示首选会话（无重放）。
+     * 新增参在 markBudgetDisabled 之前（尾随 lambda 绑定口径，见下方注释）。
+     */
+    private val retainedAudio: List<ByteArray> = emptyList(),
+    /**
+     * 重放泵调度器：默认走主线程 Handler 延时；单测注入（JVM 侧 Looper
+     * 是空桩，默认调度器不可用）。签名与宽限调度器同款：返回取消句柄。
+     */
+    private val replayScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
 ) {
     companion object {
         /**
@@ -127,6 +138,13 @@ class CloudVoiceSession(
          * 旧语义停录即杀 socket，服务端在途尾巴必丢）。
          */
         const val GRACE_TIMEOUT_MS = 1500L
+
+        /**
+         * 重放泵步进：每块 40ms 音频、每 20ms 喂一块（2 倍速）。2 倍速
+         * 快于实时故队列能收敛（新录块同时以 1 倍速入队），又远低于
+         * 宿主 1280ms 积压上限（泵在途积压约 40–80ms），不触发拥塞丢弃。
+         */
+        const val REPLAY_INTERVAL_MS = 20L
     }
     interface Listener {
         fun onStarted()
@@ -151,6 +169,22 @@ class CloudVoiceSession(
     private var recorder: CloudRecorder? = null
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    /**
+     * 兜底重放泵（D04）：保留音频与泵工作期间新录的块都排在这里，
+     * 泵按 20ms/块依次喂给宿主，顺序即录制顺序。泵只在切备用后的
+     * 会话里起作用；首选会话无保留音频，泵永不启动，热路径零变化。
+     * 取块与喂块在同一把锁内完成：喂块先于失活判定，失活后的新录块
+     * 才走直发，顺序永不乱。
+     */
+    private val replayLock = Any()
+    private val replayQueue = ArrayDeque<ByteArray>()
+
+    /** 重放泵工作中：为真时新录块一律入队排后，不直发。 */
+    private var replayActive = false
+
+    /** 重放泵取消句柄（注入调度器或默认 Handler 延时返回）。 */
+    private var replayCancel: (() -> Unit)? = null
 
     /** 是否已出过 partial（窗口层空探针 discard 的判断依据）。 */
     val hasPartial: Boolean get() = settle.hasPartial
@@ -180,6 +214,10 @@ class CloudVoiceSession(
             listener = object : PluginHost.Listener {
                 override fun onReady() {
                     if (stopped) return
+                    // 兜底重放先行（D04）：保留音频入队并起泵，须赶在录音器
+                    // 启动之前——此后新录块才会在泵工作期间排进同一队列、
+                    // 跟在保留音频后面，顺序不乱。
+                    startRetainedReplay()
                     recorder = recorderFactory(
                         { chunk -> onRecorderChunk(chunk) },
                         { amp -> postMain { if (isCurrentGeneration()) listener.onAmplitude(amp) } },
@@ -294,6 +332,7 @@ class CloudVoiceSession(
             graceCancel = null
             stopping = false
             stopped = true
+            cancelReplay()
             stopRecorder()
             settle.stop(discard = true)
             host?.kill()
@@ -302,6 +341,7 @@ class CloudVoiceSession(
         }
         if (discard) {
             stopped = true
+            cancelReplay()
             stopRecorder()
             settle.stop(discard = true)
             host?.stop()
@@ -339,6 +379,7 @@ class CloudVoiceSession(
         if (!stopping) return
         stopping = false
         stopped = true
+        cancelReplay()
         runCatching { graceCancel?.invoke() }
         graceCancel = null
         host?.kill()
@@ -359,8 +400,102 @@ class CloudVoiceSession(
 
     private fun onRecorderChunk(chunk: ByteArray) {
         if (stopped) return
+        // 泵工作中新录块入队排后（保留音频在前、新录在后，顺序不乱）；
+        // 泵停后直发（首选会话常态，热路径零变化）。
+        val queued = synchronized(replayLock) {
+            if (replayActive) {
+                replayQueue.addLast(chunk)
+                true
+            } else {
+                false
+            }
+        }
+        if (queued) return
         val encoded = runCatching { codec.encodeToString(chunk) }.getOrNull() ?: return
         host?.audio(encoded)
+    }
+
+    /**
+     * 兜底重放起泵（D04）：保留音频入队，泵按 20ms/块喂给宿主。
+     * 无保留音频时不启动（首选会话）。调度失败是极端情况（主线程
+     * Handler 不可用）：保留音频不得静默丢一半——整队丢弃并记日志，
+     * 会话仍按无重放继续（新录不受影响）。
+     */
+    private fun startRetainedReplay() {
+        if (retainedAudio.isEmpty()) return
+        synchronized(replayLock) {
+            replayQueue.addAll(retainedAudio)
+            replayActive = true
+        }
+        scheduleReplayTick()
+    }
+
+    /** 默认重放调度：主线程 Handler 延时＋可取消（与注入调度器同口径）。 */
+    private fun defaultReplayScheduler(delay: Long, task: () -> Unit): () -> Unit {
+        val runnable = Runnable { task() }
+        runCatching { mainHandler.postDelayed(runnable, delay) }
+        return { runCatching { mainHandler.removeCallbacks(runnable) } }
+    }
+
+    private fun scheduleReplayTick() {
+        val scheduler = replayScheduler ?: { delay: Long, task: () -> Unit ->
+            defaultReplayScheduler(delay, task)
+        }
+        replayCancel = runCatching { scheduler(REPLAY_INTERVAL_MS) { pumpReplayTick() } }.getOrNull()
+        if (replayCancel == null) {
+            Timber.w("cloudVoice replay scheduler failed; retained audio dropped")
+            synchronized(replayLock) {
+                replayQueue.clear()
+                replayActive = false
+            }
+        }
+    }
+
+    /**
+     * 重放泵单步：取一块、喂给宿主（取与喂同一把锁内，喂完才失活，
+     * 失活后的新录块直发必在其后）；队空即停泵，不再调度。
+     * 会话已停或宿主已死时清队停泵（丢弃的是已无接收方的音频）。
+     */
+    private fun pumpReplayTick() {
+        val reschedule = synchronized(replayLock) {
+            if (stopped) {
+                replayQueue.clear()
+                replayActive = false
+                replayCancel = null
+                false
+            } else {
+                val next = replayQueue.removeFirstOrNull()
+                if (next == null) {
+                    replayActive = false
+                    replayCancel = null
+                    false
+                } else {
+                    val currentHost = host
+                    if (currentHost == null) {
+                        replayQueue.clear()
+                        replayActive = false
+                        replayCancel = null
+                        false
+                    } else {
+                        runCatching { codec.encodeToString(next) }.getOrNull()?.let {
+                            currentHost.audio(it)
+                        }
+                        true
+                    }
+                }
+            }
+        }
+        if (reschedule) scheduleReplayTick()
+    }
+
+    /** 停泵并清队：丢弃（用户主动丢弃）与终结收尾时调用。 */
+    private fun cancelReplay() {
+        runCatching { replayCancel?.invoke() }
+        replayCancel = null
+        synchronized(replayLock) {
+            replayQueue.clear()
+            replayActive = false
+        }
     }
 
     private fun onRecorderInitFailed() {
@@ -407,6 +542,7 @@ class CloudVoiceSession(
      * 音频）。宽限路径不走这里，继续走 finalizeGrace。
      */
     private fun terminateHost() {
+        cancelReplay()
         host?.kill()
         host = null
         stopped = true
