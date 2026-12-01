@@ -1164,7 +1164,18 @@ object SherpaSpeechClient {
     suspend fun checkModelUpdate(context: Context): ModelDownloader.UpdateCheckResult =
         ModelDownloader.checkForUpdate(context)
 
-    fun startHoldSession(service: ImeInputMethodService) {
+    /**
+     * 按住会话启动。
+     *
+     * @param retainedAudio 兜底重放音频（D04）：云端主引擎失败切本地时，
+     *   切换前已录的 PCM 块（与本地录音器同格式 16kHz 单声道）。种子进
+     *   保留队列头部、就绪后按序回灌，新录块排在其后，切换不丢已录音频；
+     *   超保留上限时只留最近部分（与既有溢出口径一致）。空表示正常启动。
+     */
+    fun startHoldSession(
+        service: ImeInputMethodService,
+        retainedAudio: List<ByteArray> = emptyList(),
+    ) {
         // 密码框禁用语音（入口层已拦，这里再兜一层，任何调用方都绕不过）
         if (com.jobeen.hime.base.util.InputFieldPolicy.isPasswordField(service.currentInputEditorInfo)) {
             Timber.i("startHoldSession blocked: password field")
@@ -1197,6 +1208,12 @@ object SherpaSpeechClient {
         synchronized(audioSendLock) {
             sessionAudio.clear()
             sendOffset = 0
+            // D04 兜底重放种子：与清队同锁、代次切换之前完成，种子块
+            // 恒排在新录块之前（录音器在本行之后才启动），就绪后回灌
+            // 按序发出（见 onRecordingStarted 的偏移重发）。
+            if (retainedAudio.isNotEmpty()) {
+                sessionAudio.addAll(retainedAudio.takeLast(MAX_SESSION_AUDIO_BLOCKS))
+            }
         }
         val gen = genCounter.incrementAndGet()
         activeGen = gen

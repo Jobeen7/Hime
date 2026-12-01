@@ -77,9 +77,14 @@ import com.jobeen.hime.base.speech.cloud.CloudVoiceGeneration
 import com.jobeen.hime.base.speech.cloud.CloudVoiceSession
 import com.jobeen.hime.base.speech.cloud.KeystoreSecretStore
 import com.jobeen.hime.base.speech.cloud.PluginStore
+import com.jobeen.hime.base.speech.cloud.SecretStore
 import com.jobeen.hime.base.speech.cloud.ServiceTextSink
 import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.base.speech.cloud.VoiceRecorderAdapter
+import com.jobeen.hime.base.speech.failover.AsrEngineRef
+import com.jobeen.hime.base.speech.failover.AsrFailoverChain
+import com.jobeen.hime.base.speech.failover.AsrFailoverSession
+import com.jobeen.hime.base.speech.failover.toAsrFailureKind
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.input.TypedUndoLedger
@@ -2511,14 +2516,47 @@ class KeyboardWindowView(
             return true
         }
         val plugin = installed ?: return false
-        startCloudSession(store, plugin, secrets)
+        // D04 主备会话：主引擎即首选插件，备用取首个除主用外、未停用且
+        // 密钥齐全的已装插件；没有即无备选（只剩本地兜底）。同一会话
+        // 对象随备用会话复用（已试引擎与保留音频都在里面），不重建。
+        val failover = AsrFailoverSession(
+            AsrFailoverChain(
+                primary = AsrEngineRef(plugin.meta.id, isLocal = false),
+                backup = pickBackupCloudPlugin(store, secrets, plugin.meta.id)
+                    ?.let { AsrEngineRef(it.meta.id, isLocal = false) },
+            ),
+        )
+        failover.begin(failover.chain.primary)
+        startCloudSession(store, plugin, secrets, failover)
         return true
+    }
+
+    /**
+     * 备用云端插件：首个除主用外、未停用且密钥齐全的已装插件（按
+     * PluginStore.list 的 id 排序，确定性取首个）。没有即 null。
+     */
+    private fun pickBackupCloudPlugin(
+        store: PluginStore,
+        secrets: SecretStore,
+        primaryId: String,
+    ): PluginStore.InstalledPlugin? {
+        return store.list().firstNotNullOfOrNull { meta ->
+            if (meta.id == primaryId || store.isBudgetDisabled(meta.id)) {
+                null
+            } else {
+                val installed = store.get(meta.id) ?: return@firstNotNullOfOrNull null
+                val secretsMissing = installed.meta.authHeaders
+                    .any { !secrets.has(meta.id, it.field) }
+                if (secretsMissing) null else installed
+            }
+        }
     }
 
     private fun startCloudSession(
         store: PluginStore,
         installed: PluginStore.InstalledPlugin,
         secrets: KeystoreSecretStore,
+        failover: AsrFailoverSession,
     ) {
         val service = context as ImeInputMethodService
         val session = CloudVoiceSession(
@@ -2560,23 +2598,62 @@ class KeyboardWindowView(
                     isVoiceRecording = false
                     panel.recording = false
                     voiceOverlay.hide()
-                    if (wasRecording) {
-                        // 中途失败回落本地：先提示（不静默），再用本地
-                        // Zipformer 重新开始本次录音会话（复用本地启动
-                        // 路径）；锁定态随 overlay 现状保留。
-                        showImeToast(context.getString(R.string.cloud_voice_failed_fallback))
-                        startLocalVoiceInput(pointerId, locked = wasLocked)
-                    } else {
+                    if (!wasRecording) {
+                        // 尚未开始录音即失败：无已录音频可保，不自动切换，只提示。
                         showImeToast(context.getString(R.string.cloud_voice_failed))
+                        return
+                    }
+                    // D04 主备切换：按策略取下一跳（断网直跳本地；否则先备
+                    // 用云端、再本地；本地失败即终结）。同一会话对象复用，
+                    // 保留音频随下一跳重放，不丢切换前的说话。
+                    val failedEngine = failover.currentEngine ?: failover.chain.primary
+                    val next = failover.nextAfterFailure(
+                        failed = failedEngine,
+                        kind = reason.toAsrFailureKind(),
+                        networkAvailable = CloudVoiceGate.networkAvailable(context),
+                    )
+                    when {
+                        next == null -> {
+                            showImeToast(context.getString(R.string.cloud_voice_failed))
+                        }
+                        next.isLocal -> {
+                            showImeToast(context.getString(R.string.cloud_voice_failed_fallback))
+                            startLocalVoiceInput(
+                                pointerId,
+                                locked = wasLocked,
+                                retainedAudio = failover.replayAudio(),
+                            )
+                        }
+                        else -> {
+                            val backupPlugin = store.get(next.id)
+                            if (backupPlugin == null) {
+                                // 备选插件在会话期间被卸：退回本地兜底。
+                                showImeToast(context.getString(R.string.cloud_voice_failed_fallback))
+                                startLocalVoiceInput(
+                                    pointerId,
+                                    locked = wasLocked,
+                                    retainedAudio = failover.replayAudio(),
+                                )
+                            } else {
+                                showImeToast(context.getString(R.string.cloud_voice_failed_backup))
+                                startCloudSession(store, backupPlugin, secrets, failover)
+                            }
+                        }
                     }
                 }
             },
             markBudgetDisabled = { store.setBudgetDisabled(installed.meta.id, true) },
             recorderFactory = { onChunk, onAmplitude, onInitFailed, onCaptureFailed, onFocusLost ->
                 VoiceRecorderAdapter(
-                    context, onChunk, onAmplitude, onInitFailed, onCaptureFailed, onFocusLost,
+                    context,
+                    // D04：每块新录音频先入兜底缓冲（本引擎失败时随会话
+                    // 重放给下一跳），再喂给当前宿主。
+                    { chunk -> failover.recordAudio(chunk); onChunk(chunk) },
+                    onAmplitude, onInitFailed, onCaptureFailed, onFocusLost,
                 )
             },
+            // D04：切备用后的会话带上切换前已录音频，宿主就绪后重放。
+            retainedAudio = failover.replayAudio(),
             networkAvailable = { CloudVoiceGate.networkAvailable(context) },
             displayTransform = { text ->
                 if (CandidateManager.isTraditionalChineseEnabled(context)) {
@@ -2706,7 +2783,11 @@ class KeyboardWindowView(
      * pointerId：启动本次语音的指针 id；locked=true 时锁定浮层
      * （工具栏锁定启动／云端回落时保留锁定态）。
      */
-    private fun startLocalVoiceInput(pointerId: Int, locked: Boolean = false) {
+    private fun startLocalVoiceInput(
+        pointerId: Int,
+        locked: Boolean = false,
+        retainedAudio: List<ByteArray> = emptyList(),
+    ) {
         // 模型缺失时直接弹下载提示，不进入录音态：
         // 避免工具栏闪一下变暗、语音动画又永远不出现。
         if (!SherpaSpeechClient.isModelReady(context)) {
@@ -2743,7 +2824,9 @@ class KeyboardWindowView(
         // MultiReturnAction 同口径）；无组字时为空操作。jobs 串行，
         // 复位一定落在后续按键之前。
         (context as ImeInputMethodService).engine?.resetComposition()
-        SherpaSpeechClient.startHoldSession(context as ImeInputMethodService)
+        // D04：云端切本地时带上切换前已录音频（种子进保留队列回灌）；
+        // 正常启动时为空，原样。
+        SherpaSpeechClient.startHoldSession(context as ImeInputMethodService, retainedAudio)
         // 启动即显示浮层：录音已在本地开始，引擎冷启动期间浮层先
         // 在（动画本体不变、不加任何文字），就绪后由回调带到最前
         voiceOverlay.show()

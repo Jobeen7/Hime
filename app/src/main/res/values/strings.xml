@@ -834,6 +834,7 @@
     <string name="cloud_voice_unavailable_message">云端语音暂不可用（插件缺失、密钥未填、已停用或无网络），是否前往语音设置检查，或关闭云端语音回到离线识别？</string>
     <string name="cloud_voice_failed">云端语音失败，请重试或在语音设置中切换回离线识别</string>
     <string name="cloud_voice_failed_fallback">云端语音失败，已切换本地继续录音</string>
+    <string name="cloud_voice_failed_backup">云端语音失败，已切换备用识别继续录音</string>
     <string name="download">下载</string>
     <string name="downloading">下载中</string>
     <string name="model_rerank_enable">启用重排增强</string>
