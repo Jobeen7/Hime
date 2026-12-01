@@ -1145,6 +1145,28 @@ object SherpaSpeechClient {
         return findSpeechModelFiles(App.speechModelDir) != null
     }
 
+    /**
+     * 标点模型是否就绪（E06 自动标点／F11 语音后处理共用）：与语音
+     * 模型的 isModelReady 同口径，只换定位规则（PunctModel.isInstalled）。
+     */
+    fun isPunctModelReady(context: Context): Boolean =
+        ModelDownloader.isPunctModelInstalled()
+
+    /**
+     * 下载标点模型（E06）：与语音模型的 downloadModel 同口径，只换
+     * 目标资产与落盘目录；不碰 :speech 进程（标点引擎跑在主进程，
+     * 新模型装好后由 ModelDownloader 内部释放旧引擎、下次调用重载）。
+     */
+    suspend fun downloadPunctModel(
+        context: Context,
+        onProgress: (ModelDownloader.Progress) -> Unit = {},
+        onExtract: (current: Long, total: Long) -> Unit = { _, _ -> },
+    ): Boolean = ModelDownloader.downloadPunctModel(context, onProgress, onExtract)
+
+    /** 检查标点模型是否有新版 */
+    suspend fun checkPunctModelUpdate(context: Context): ModelDownloader.UpdateCheckResult =
+        ModelDownloader.checkForPunctUpdate(context)
+
     suspend fun downloadModel(
         context: Context,
         onProgress: (ModelDownloader.Progress) -> Unit = {},

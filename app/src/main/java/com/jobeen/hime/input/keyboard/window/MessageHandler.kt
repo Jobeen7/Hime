@@ -7,6 +7,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.PairCommitQueue
+import com.jobeen.hime.input.AutoPunct
 import com.jobeen.hime.input.ClearedTextLedger
 import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.ImeInputMethodService
@@ -61,6 +62,12 @@ class MessageHandler(
                 // 故剪贴板上屏内容同样可回退。
                 if (effects.recordUndo && !isPasswordField()) {
                     CommitRollbackLedger.record(message.text)
+                    // 自动标点（E06）：与回退记账同口径——只看真正落屏的
+                    // 提交、密码框不进；开关未开／模型未装时内部静默返回，
+                    // 不触发下载、不弹提示。
+                    if (ic != null) {
+                        AutoPunct.onCommitted(service.applicationContext, ic, message.text)
+                    }
                 }
                 // 新文字落屏即作废「上滑清掉的文字」的恢复未来（通用
                 // 撤销语义）：清完又打了字，那段就不再是最后一次编辑，

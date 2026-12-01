@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -75,6 +76,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     }
     var symbolPairingFullWidth by remember {
         mutableStateOf(symbolPairingSettings.fullWidth)
+    }
+    // 自动标点（E06）：总开关，默认关；模型未装时开了也不触发。
+    var autoPunctEnabled by remember {
+        mutableStateOf(AutoPunctPrefs.load(context).enabled)
     }
     var mnemonicEnabled by remember {
         mutableStateOf(KeyboardManager.Keyboard.Mnemonic.isEnabled(context))
@@ -658,6 +663,15 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     SymbolPairingPrefs.setFullWidth(context, it)
                                 },
                                 enabled = symbolPairingEnabled,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.auto_punct),
+                                subtitle = stringResource(R.string.auto_punct_desc),
+                                checked = autoPunctEnabled,
+                                onCheckedChange = {
+                                    autoPunctEnabled = it
+                                    AutoPunctPrefs.setEnabled(context, it)
+                                },
                             )
                         }
                     }

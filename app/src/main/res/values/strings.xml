@@ -16,6 +16,8 @@
     <string name="symbol_pairing_half_width_desc">圆括号、方括号、花括号与英文引号</string>
     <string name="symbol_pairing_full_width">全角符号成对</string>
     <string name="symbol_pairing_full_width_desc">全角括号、书名号与中文引号</string>
+    <string name="auto_punct">自动标点</string>
+    <string name="auto_punct_desc">句末自动补全标点，需先在语音设置页下载标点模型</string>
     <string name="mnemonic_hints">助记提示</string>
     <string name="decoration_effects">装饰效果</string>
     <string name="key_x_gap">X轴间隔</string>
@@ -723,6 +725,8 @@
     <string name="voice_recognition_model">识别模型</string>
     <string name="voice_model_ready">已就绪</string>
     <string name="voice_model_not_ready">未下载，请先下载模型</string>
+    <string name="voice_punct_model">标点模型</string>
+    <string name="voice_punct_model_not_ready">未下载，请先下载模型（与语音共用同一份下载通道）</string>
     <string name="voice_model_download_failed">下载失败，请重试</string>
     <string name="voice_mic_grant">授予麦克风权限</string>
     <string name="voice_mic_on">麦克风权限已开启</string>

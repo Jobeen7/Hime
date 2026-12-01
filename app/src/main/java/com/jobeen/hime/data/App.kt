@@ -16,4 +16,5 @@ object App {
     var downloadDir = extDir(UserFiles.DOWNLOAD_DIR_NAME)
     val modelDir = extDir(UserFiles.MODEL_DIR_NAME)
     val speechModelDir = File(modelDir, UserFiles.SPEECH_MODEL_DIR_NAME).also { it.mkdirs() }
+    val punctModelDir = File(modelDir, UserFiles.PUNCT_MODEL_DIR_NAME).also { it.mkdirs() }
 }
