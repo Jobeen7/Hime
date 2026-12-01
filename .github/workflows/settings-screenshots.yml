@@ -5,6 +5,8 @@
 # x86_64 宿主跑 API 28+ arm64 镜像直接拒绝启动（APANIC），故用
 # google_apis / x86_64 / API 31 镜像（带 ndk-translation 转译 arm64 APK）。
 # 目标 platform 37.0 尚无公开可用的稳定模拟器镜像，故取仓库已定组合。
+# 注意：emulator-runner 的 script 每行各跑一个独立 shell，变量跨行不保留，
+# 故 adb 调用必须写在一行内（不用 ADB=... 再引用的两行写法，见 run 46681182924）。
 # 注意：install-deps.sh（Boost + librime 等原生依赖）与 CMake 原生构建
 # 耗时较长，超时放宽到 180 分钟。
 name: SettingsScreenshots
@@ -52,8 +54,7 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.jobeen.hime.ui.SettingsScreenshotTest
-            if command -v adb >/dev/null 2>&1; then ADB=adb; else ADB="$ANDROID_HOME/platform-tools/adb"; fi
-            "$ADB" pull /sdcard/Android/data/com.jobeen.hime.debug/files/settings-screenshots screenshots || true
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb pull /sdcard/Android/data/com.jobeen.hime.debug/files/settings-screenshots screenshots || true
             echo "--- screenshots ---"
             ls -la screenshots || true
 
