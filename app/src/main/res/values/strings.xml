@@ -352,6 +352,8 @@
     <string name="settings_restore_page">恢复本页默认</string>
     <string name="settings_restore_page_desc">只重置本页，其他页不动</string>
     <string name="settings_restore_page_confirm">恢复默认</string>
+    <!-- 分节导航（叶子页规范 §五 SectionNavRow）：未入节的选项进末尾“其他”兜底节 -->
+    <string name="settings_section_other">其他</string>
     <string name="rime_title">RIME</string>
     <string name="ime_not_current_switch">不是当前输入法，点按切换输入法</string>
     <string name="rime_deploy">部署</string>

@@ -1,15 +1,18 @@
 package com.jobeen.hime.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +42,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -113,11 +118,37 @@ fun UserDictScreen(
     val dicts = state.dicts
     val enabled = !state.busy && state.selectedDict != null
 
-    SettingsPageScaffold(
+    // 分节导航（叶子页规范 §五 SectionNavRow）：本页 5 节＋末尾“其他”兜底节
+    // （未入节的切换词典行）；页顶先出分节链接卡；点行用
+    // LazyListState.animateScrollToItem 跳到对应节，不走搜索定位
+    // （focusTitle / PendingFocus）。分节卡只在词典已加载时出现。
+    val sectionListState = rememberLazyListState()
+    val sectionScope = rememberCoroutineScope()
+    val sectionNavIndex = if (state.busy) 1 else 0
+    // 分节标题顺序必须与下方 LazyColumn 里的节顺序一致
+    // （第 i 节在 item sectionNavIndex+1+i）。
+    val sectionEntries = buildList {
+        if (dicts != null && dicts.isNotEmpty()) {
+            add(ScreenComponent.SectionNavEntry("word_creation", stringResource(R.string.word_creation_title)))
+            add(ScreenComponent.SectionNavEntry("manual_backup", stringResource(R.string.user_dict_manual_backup)))
+            add(ScreenComponent.SectionNavEntry("webdav_sync", stringResource(R.string.user_dict_webdav_sync)))
+            add(ScreenComponent.SectionNavEntry("periodic_sync", stringResource(R.string.user_dict_periodic_sync)))
+            add(ScreenComponent.SectionNavEntry("advanced", stringResource(R.string.user_dict_advanced)))
+            if (dicts.size > 1) {
+                add(ScreenComponent.SectionNavEntry("other", stringResource(R.string.settings_section_other)))
+            }
+        }
+    }
+    SettingsPageLazyScaffold(
         title = stringResource(R.string.user_dict),
         onBack = onBack,
     ) {
+        LazyColumn(
+            state = sectionListState,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         if (state.busy) {
+            item(key = "busy") {
                 Text(
                     text = state.busyMessage,
                     style = MaterialTheme.typography.bodyMedium,
@@ -126,225 +157,257 @@ fun UserDictScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             }
+        }
 
             when {
                 dicts == null && state.dictsLoadFailed -> {
-                    // 加载失败态：不冒充“暂无词典”，给重试入口。
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = SettingsMetrics.Spacing.pageMargin),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.user_dict_load_failed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
-                        androidx.compose.material3.Button(onClick = onRetryDictList) {
-                            Text(stringResource(R.string.user_dict_retry))
+                    item(key = "load_failed") {
+                        // 加载失败态：不冒充“暂无词典”，给重试入口。
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = SettingsMetrics.Spacing.pageMargin),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.user_dict_load_failed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
+                            androidx.compose.material3.Button(onClick = onRetryDictList) {
+                                Text(stringResource(R.string.user_dict_retry))
+                            }
                         }
                     }
                 }
                 dicts == null -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(SettingsMetrics.Spacing.sectionPadding)
-                            .align(Alignment.CenterHorizontally),
-                    )
+                    item(key = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SettingsMetrics.Spacing.sectionPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
                 }
                 dicts.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.user_dict_no_dict),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
-                    )
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(R.string.user_dict_no_dict),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        )
+                    }
                 }
                 else -> {
-                    if (dicts.size > 1) {
-                        GroupCard {
+                    item(key = "section_nav") {
+                        ScreenComponent.SectionNavCard(
+                            entries = sectionEntries,
+                            onSelect = { index ->
+                                sectionScope.launch {
+                                    sectionListState.animateScrollToItem(sectionNavIndex + 1 + index)
+                                }
+                            },
+                        )
+                    }
+                    item(key = "word_creation") {
+                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
                             NavRow(
-                                title = state.selectedDict.orEmpty(),
-                                subtitle = stringResource(R.string.user_dict_switch_dict),
-                                onClick = { if (!state.busy) showDictDialog = true },
+                                title = stringResource(R.string.word_creation_title),
+                                subtitle = stringResource(R.string.word_creation_desc),
+                                onClick = { if (!state.busy) onOpenWordCreation() },
                             )
                         }
                     }
 
-                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
-                        NavRow(
-                            title = stringResource(R.string.word_creation_title),
-                            subtitle = stringResource(R.string.word_creation_desc),
-                            onClick = { if (!state.busy) onOpenWordCreation() },
-                        )
-                    }
-
+                    item(key = "manual_backup") {
                     SettingsGroup(title = stringResource(R.string.user_dict_manual_backup)) {
-                        NavRow(
-                            title = stringResource(R.string.user_dict_export),
-                            subtitle = stringResource(R.string.user_dict_export_desc),
-                            onClick = { if (enabled) onExport() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_import),
-                            subtitle = stringResource(R.string.user_dict_import_desc),
-                            onClick = { if (enabled) onImport() },
-                        )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_export),
+                                subtitle = stringResource(R.string.user_dict_export_desc),
+                                onClick = { if (enabled) onExport() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_import),
+                                subtitle = stringResource(R.string.user_dict_import_desc),
+                                onClick = { if (enabled) onImport() },
+                            )
+                        }
                     }
 
+                    item(key = "webdav_sync") {
                     SettingsGroup(title = stringResource(R.string.user_dict_webdav_sync)) {
-                        // WebDAV 表单：字段与保存逻辑不动，只收进分组卡片。
-                        Column(Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
-                            ScreenComponent.TextInputRow(
-                                title = stringResource(R.string.user_dict_server),
-                                value = serverText,
-                                onValueChange = { serverText = it },
-                                keyboardType = KeyboardType.Uri,
-                                placeholder = stringResource(R.string.user_dict_server_hint),
-                                enabled = !state.busy,
-                            )
-                            ScreenComponent.TextInputRow(
-                                title = stringResource(R.string.user_dict_username),
-                                value = usernameText,
-                                onValueChange = { usernameText = it },
-                                enabled = !state.busy,
-                            )
-                            ScreenComponent.TextInputRow(
-                                title = stringResource(R.string.user_dict_password),
-                                value = passwordText,
-                                onValueChange = { passwordText = it },
-                                password = true,
-                                enabled = !state.busy,
-                            )
-                            ScreenComponent.TextInputRow(
-                                title = stringResource(R.string.user_dict_sync_path),
-                                value = syncPathText,
-                                onValueChange = { syncPathText = it },
-                                keyboardType = KeyboardType.Uri,
-                                placeholder = stringResource(R.string.user_dict_sync_path_hint),
-                                enabled = !state.busy,
-                            )
-                            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing, Alignment.End),
-                            ) {
-                                OutlinedButton(
-                                    onClick = onTestConnection,
+                            // WebDAV 表单：字段与保存逻辑不动，只收进分组卡片。
+                            Column(Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
+                                ScreenComponent.TextInputRow(
+                                    title = stringResource(R.string.user_dict_server),
+                                    value = serverText,
+                                    onValueChange = { serverText = it },
+                                    keyboardType = KeyboardType.Uri,
+                                    placeholder = stringResource(R.string.user_dict_server_hint),
                                     enabled = !state.busy,
-                                ) {
-                                    Text(stringResource(R.string.user_dict_test_connection))
-                                }
-                                Button(
-                                    onClick = { onSaveWebDav(serverText, usernameText, passwordText, syncPathText) },
+                                )
+                                ScreenComponent.TextInputRow(
+                                    title = stringResource(R.string.user_dict_username),
+                                    value = usernameText,
+                                    onValueChange = { usernameText = it },
                                     enabled = !state.busy,
+                                )
+                                ScreenComponent.TextInputRow(
+                                    title = stringResource(R.string.user_dict_password),
+                                    value = passwordText,
+                                    onValueChange = { passwordText = it },
+                                    password = true,
+                                    enabled = !state.busy,
+                                )
+                                ScreenComponent.TextInputRow(
+                                    title = stringResource(R.string.user_dict_sync_path),
+                                    value = syncPathText,
+                                    onValueChange = { syncPathText = it },
+                                    keyboardType = KeyboardType.Uri,
+                                    placeholder = stringResource(R.string.user_dict_sync_path_hint),
+                                    enabled = !state.busy,
+                                )
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing, Alignment.End),
                                 ) {
-                                    Text(stringResource(R.string.user_dict_save))
+                                    OutlinedButton(
+                                        onClick = onTestConnection,
+                                        enabled = !state.busy,
+                                    ) {
+                                        Text(stringResource(R.string.user_dict_test_connection))
+                                    }
+                                    Button(
+                                        onClick = { onSaveWebDav(serverText, usernameText, passwordText, syncPathText) },
+                                        enabled = !state.busy,
+                                    ) {
+                                        Text(stringResource(R.string.user_dict_save))
+                                    }
                                 }
                             }
                         }
                     }
 
 
+                    item(key = "periodic_sync") {
                     SettingsGroup(title = stringResource(R.string.user_dict_periodic_sync)) {
-                        SwitchRow(
-                            title = stringResource(R.string.user_dict_periodic_sync),
-                            checked = state.periodicSyncEnabled,
-                            onCheckedChange = onPeriodicSyncEnabledChange,
-                            showDivider = true,
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_periodic_interval),
-                            subtitle = stringResource(
-                                R.string.user_dict_periodic_every_hours,
-                                state.periodicIntervalHours,
-                            ),
-                            onClick = { showIntervalDialog = true },
-                        )
-                        val lastSyncText = if (state.lastPeriodicSync <= 0L) {
-                            formatTime(0L, stringResource(R.string.user_dict_never))
-                        } else {
-                            formatTime(state.lastPeriodicSync, stringResource(R.string.user_dict_never)) + "（" +
-                                stringResource(
-                                    if (state.lastPeriodicSyncOk) {
-                                        R.string.user_dict_periodic_last_ok
-                                    } else {
-                                        R.string.user_dict_periodic_last_failed
-                                    }
-                                ) + "）"
-                        }
-                        Text(
-                            text = stringResource(
-                                R.string.user_dict_periodic_last_sync,
-                                lastSyncText,
-                            ),
-                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapLarge),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-
-                    SettingsGroup(title = stringResource(R.string.user_dict_advanced)) {
-                        Column(Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding)) {
                             SwitchRow(
-                                title = stringResource(R.string.user_dict_allow_http),
-                                checked = state.webdavAllowHttp,
-                                onCheckedChange = { wantOn ->
-                                    // 开启必须先弹风险确认；关闭直接生效
-                                    if (wantOn) showHttpRiskConfirm = true else onAllowHttpChange(false)
-                                },
-                                enabled = !state.busy,
+                                title = stringResource(R.string.user_dict_periodic_sync),
+                                checked = state.periodicSyncEnabled,
+                                onCheckedChange = onPeriodicSyncEnabledChange,
+                                showDivider = true,
                             )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_periodic_interval),
+                                subtitle = stringResource(
+                                    R.string.user_dict_periodic_every_hours,
+                                    state.periodicIntervalHours,
+                                ),
+                                onClick = { showIntervalDialog = true },
+                            )
+                            val lastSyncText = if (state.lastPeriodicSync <= 0L) {
+                                formatTime(0L, stringResource(R.string.user_dict_never))
+                            } else {
+                                formatTime(state.lastPeriodicSync, stringResource(R.string.user_dict_never)) + "（" +
+                                    stringResource(
+                                        if (state.lastPeriodicSyncOk) {
+                                            R.string.user_dict_periodic_last_ok
+                                        } else {
+                                            R.string.user_dict_periodic_last_failed
+                                        }
+                                    ) + "）"
+                            }
                             Text(
-                                text = stringResource(R.string.user_dict_allow_http_desc),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(
+                                    R.string.user_dict_periodic_last_sync,
+                                    lastSyncText,
+                                ),
+                                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapLarge),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        NavRow(
-                            title = stringResource(R.string.user_dict_upload),
-                            subtitle = stringResource(R.string.user_dict_last_upload, formatTime(state.lastUpload, stringResource(R.string.user_dict_never))),
-                            onClick = { if (enabled) onUpload() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_download),
-                            subtitle = stringResource(
-                                R.string.user_dict_download_hint,
-                                formatTime(state.lastDownload, stringResource(R.string.user_dict_never)),
-                            ),
-                            onClick = { if (enabled) onDownload() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_upload_schemes),
-                            subtitle = stringResource(R.string.user_dict_upload_schemes_hint),
-                            onClick = { if (!state.busy) onUploadSchemes() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_download_schemes),
-                            subtitle = stringResource(R.string.user_dict_download_schemes_hint),
-                            onClick = { if (!state.busy) onDownloadSchemes() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_deleted_words),
-                            subtitle = stringResource(R.string.user_dict_deleted_words_hint),
-                            onClick = { if (!state.busy) onShowDeletedWords() },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.user_dict_backup_title),
-                            subtitle = state.backupInfo
-                                ?: stringResource(R.string.user_dict_backup_none),
-                            onClick = {
-                                if (!state.busy && state.backupInfo != null) {
-                                    showRestoreConfirm = true
-                                }
-                            },
-                        )
+                    }
+
+
+                    item(key = "advanced") {
+                    SettingsGroup(title = stringResource(R.string.user_dict_advanced)) {
+                            Column(Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding)) {
+                                SwitchRow(
+                                    title = stringResource(R.string.user_dict_allow_http),
+                                    checked = state.webdavAllowHttp,
+                                    onCheckedChange = { wantOn ->
+                                        // 开启必须先弹风险确认；关闭直接生效
+                                        if (wantOn) showHttpRiskConfirm = true else onAllowHttpChange(false)
+                                    },
+                                    enabled = !state.busy,
+                                )
+                                Text(
+                                    text = stringResource(R.string.user_dict_allow_http_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            NavRow(
+                                title = stringResource(R.string.user_dict_upload),
+                                subtitle = stringResource(R.string.user_dict_last_upload, formatTime(state.lastUpload, stringResource(R.string.user_dict_never))),
+                                onClick = { if (enabled) onUpload() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_download),
+                                subtitle = stringResource(
+                                    R.string.user_dict_download_hint,
+                                    formatTime(state.lastDownload, stringResource(R.string.user_dict_never)),
+                                ),
+                                onClick = { if (enabled) onDownload() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_upload_schemes),
+                                subtitle = stringResource(R.string.user_dict_upload_schemes_hint),
+                                onClick = { if (!state.busy) onUploadSchemes() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_download_schemes),
+                                subtitle = stringResource(R.string.user_dict_download_schemes_hint),
+                                onClick = { if (!state.busy) onDownloadSchemes() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_deleted_words),
+                                subtitle = stringResource(R.string.user_dict_deleted_words_hint),
+                                onClick = { if (!state.busy) onShowDeletedWords() },
+                            )
+                            NavRow(
+                                title = stringResource(R.string.user_dict_backup_title),
+                                subtitle = state.backupInfo
+                                    ?: stringResource(R.string.user_dict_backup_none),
+                                onClick = {
+                                    if (!state.busy && state.backupInfo != null) {
+                                        showRestoreConfirm = true
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    if (dicts.size > 1) {
+                        item(key = "other") {
+                            SettingsGroup(title = stringResource(R.string.settings_section_other)) {
+                                NavRow(
+                                    title = state.selectedDict.orEmpty(),
+                                    subtitle = stringResource(R.string.user_dict_switch_dict),
+                                    onClick = { if (!state.busy) showDictDialog = true },
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
     }
 
     if (showDictDialog && dicts != null) {

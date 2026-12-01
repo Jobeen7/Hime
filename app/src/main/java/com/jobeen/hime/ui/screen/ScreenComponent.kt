@@ -1670,6 +1670,34 @@ object ScreenComponent {
     }
 
     /**
+     * 分节链接卡（叶子页规范 §五 SectionNavRow）：长配置页页顶出
+     * 一组 SectionNavRow，列出本页各节；点一行滚动到对应节（调用方
+     * 用 LazyColumn 的 scrollToItem / animateScrollToItem 跳转，不走
+     * 搜索定位的 focusTitle）。未入节的选项由调用方归入末尾“其他”节。
+     */
+    data class SectionNavEntry(
+        val key: String,
+        val title: String,
+        val subtitle: String? = null,
+    )
+
+    @Composable
+    fun SectionNavCard(
+        entries: List<SectionNavEntry>,
+        onSelect: (Int) -> Unit,
+    ) {
+        GroupCard {
+            entries.forEachIndexed { index, entry ->
+                SectionNavRow(
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    onClick = { onSelect(index) },
+                )
+            }
+        }
+    }
+
+    /**
      * 皮肤卡（叶子页规范 §四.4，收编 BuiltinThemeCard）：
      * 卡面莫奈色、圆角 large 20dp；激活态 2dp 主色边框＋左上角 20dp
      * 圆形主色徽章＋14dp 白色勾；未激活 1dp outline 边框；名称 14sp

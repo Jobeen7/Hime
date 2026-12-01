@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -149,496 +152,566 @@ fun MergedScreen(onBack: () -> Unit) {
         }
     }
 
-    SettingsPageScaffold(
+    // 分节导航（叶子页规范 §五 SectionNavRow）：本页 15 节，页顶先出
+    // 分节链接卡；点行用 LazyListState.animateScrollToItem 跳到对应节，
+    // 不走搜索定位（focusTitle / PendingFocus）。本页全部选项都已入节，
+    // 无未入节项，故无末尾“其他”兜底节。
+    val sectionListState = rememberLazyListState()
+    // 分节标题顺序必须与下方 LazyColumn 里的节顺序一致（第 i 节在 item i+1）。
+    val sectionTitles = listOf(
+        stringResource(R.string.merged_group_features),
+        stringResource(R.string.merged_group_endpoints),
+        stringResource(R.string.merged_group_scheme),
+        stringResource(R.string.merged_group_assistant),
+        stringResource(R.string.merged_group_multilang),
+        stringResource(R.string.merged_group_external),
+        stringResource(R.string.merged_status),
+        stringResource(R.string.merged_layout),
+        stringResource(R.string.merged_dict),
+        stringResource(R.string.merged_floating),
+        stringResource(R.string.merged_status_wiring),
+        stringResource(R.string.merged_backup_io),
+        stringResource(R.string.merged_script_demo),
+        stringResource(R.string.merged_clip_sync),
+        stringResource(R.string.merged_selfcheck),
+    )
+    SettingsPageLazyScaffold(
         title = stringResource(R.string.merged_title),
         onBack = onBack,
     ) {
-        // 功能开关
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_features)) {
-            val labels = listOf(
-                MergeFeatureGate.Feature.FLOATING to (stringResource(R.string.merged_floating_title) to stringResource(R.string.merged_floating_sub)),
-                MergeFeatureGate.Feature.CLIPBOARD_SYNC to (stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)),
-                MergeFeatureGate.Feature.AI_ASSISTANT to (stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)),
-                MergeFeatureGate.Feature.MULTILANG_ENGINE to (stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)),
-                MergeFeatureGate.Feature.EXTERNAL_ENGINE to (stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)),
-                MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
-                MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
-                MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
-                MergeFeatureGate.Feature.IDS_LOOKUP to (stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)),
-            )
-            for ((feature, pair) in labels) {
-                ScreenComponent.SwitchRow(
-                    title = pair.first,
-                    subtitle = pair.second,
-                    checked = gates[feature] == true,
-                    onCheckedChange = { on ->
-                        MergeWiring.setFeature(context, feature, on)
-                        gates = gates + (feature to on)
+        LazyColumn(
+            state = sectionListState,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "section_nav") {
+                ScreenComponent.SectionNavCard(
+                    entries = sectionTitles.mapIndexed { index, title ->
+                        ScreenComponent.SectionNavEntry("merged_$index", title)
+                    },
+                    onSelect = { index ->
+                        dictScope.launch {
+                            sectionListState.animateScrollToItem(index + 1)
+                        }
                     },
                 )
             }
-            Text(
-                text = stringResource(R.string.merged_script_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // 服务端点（仅保存，不联网）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
-            Text(
-                text = stringResource(R.string.merged_endpoint_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = aiEndpointInput,
-                onValueChange = { aiEndpointInput = it; endpointNotice = null },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_ai_endpoint)) },
-                placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
-            )
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
-            OutlinedTextField(
-                value = externalEndpointInput,
-                onValueChange = { externalEndpointInput = it; endpointNotice = null },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_external_endpoint)) },
-                placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
-            )
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
-            Button(
-                onClick = {
-                    val ai = aiEndpointInput.trim()
-                    val ext = externalEndpointInput.trim()
-                    val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
-                    val extValid = ext.isEmpty() || EngineLink.parseTarget(ext) != null
-                    if (!aiValid || !extValid) {
-                        endpointNotice = null
-                    } else {
-                        MergeWiring.setAssistantEndpoint(context, ai)
-                        MergeWiring.setExternalEndpoint(context, ext)
-                        aiEndpointInput = ai
-                        externalEndpointInput = ext
+            item(key = "merged_group_features") {
+                // 功能开关
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_features)) {
+                    val labels = listOf(
+                        MergeFeatureGate.Feature.FLOATING to (stringResource(R.string.merged_floating_title) to stringResource(R.string.merged_floating_sub)),
+                        MergeFeatureGate.Feature.CLIPBOARD_SYNC to (stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)),
+                        MergeFeatureGate.Feature.AI_ASSISTANT to (stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)),
+                        MergeFeatureGate.Feature.MULTILANG_ENGINE to (stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)),
+                        MergeFeatureGate.Feature.EXTERNAL_ENGINE to (stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)),
+                        MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
+                        MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
+                        MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
+                        MergeFeatureGate.Feature.IDS_LOOKUP to (stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)),
+                    )
+                    for ((feature, pair) in labels) {
+                        ScreenComponent.SwitchRow(
+                            title = pair.first,
+                            subtitle = pair.second,
+                            checked = gates[feature] == true,
+                            onCheckedChange = { on ->
+                                MergeWiring.setFeature(context, feature, on)
+                                gates = gates + (feature to on)
+                            },
+                        )
                     }
-                    endpointNotice = if (aiValid && extValid) {
-                        endpointSavedText
-                    } else {
-                        endpointInvalidText
-                    }
-                },
-            ) { Text(stringResource(R.string.merged_endpoint_save)) }
-            if (endpointNotice != null) {
-                Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
-                Text(
-                    text = endpointNotice!!,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    Text(
+                        text = stringResource(R.string.merged_script_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        }
 
-        // 方案
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_scheme)) {
-            Text(
-                text = stringResource(R.string.merged_scheme_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.merged_scheme_current) + ": " + schemeId,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_scheme_resolved) + ": " + resolvedScheme,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (poolFailed) {
-                Text(
-                    text = stringResource(R.string.merged_scheme_pool_failed),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            for (preset in MergeWiring.schemePresets()) {
-                ScreenComponent.RadioListRow(
-                    title = preset.name,
-                    subtitle = preset.id + " · " + preset.packageName,
-                    selected = preset.id == schemeId,
-                    selectedLabel = stringResource(R.string.merged_scheme_selected),
-                    onClick = {
-                        MergeWiring.setScheme(context, preset.id)
-                        schemeId = preset.id
-                    },
-                )
-            }
-        }
-
-        // 助手演示
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_assistant)) {
-            val intents = listOf(
-                Assistant.Intent.SUMMARIZE to stringResource(R.string.merged_intent_summarize),
-                Assistant.Intent.TRANSLATE to stringResource(R.string.merged_intent_translate),
-                Assistant.Intent.REWRITE to stringResource(R.string.merged_intent_rewrite),
-                Assistant.Intent.UNKNOWN to stringResource(R.string.merged_intent_unknown),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                for ((intent, label) in intents) {
-                    if (intent == assistantIntent) {
-                        Button(onClick = { assistantIntent = intent }) { Text(label) }
-                    } else {
-                        OutlinedButton(onClick = { assistantIntent = intent }) { Text(label) }
+            item(key = "merged_group_endpoints") {
+                // 服务端点（仅保存，不联网）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
+                    Text(
+                        text = stringResource(R.string.merged_endpoint_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = aiEndpointInput,
+                        onValueChange = { aiEndpointInput = it; endpointNotice = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_ai_endpoint)) },
+                        placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
+                    )
+                    Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+                    OutlinedTextField(
+                        value = externalEndpointInput,
+                        onValueChange = { externalEndpointInput = it; endpointNotice = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_external_endpoint)) },
+                        placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
+                    )
+                    Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
+                    Button(
+                        onClick = {
+                            val ai = aiEndpointInput.trim()
+                            val ext = externalEndpointInput.trim()
+                            val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
+                            val extValid = ext.isEmpty() || EngineLink.parseTarget(ext) != null
+                            if (!aiValid || !extValid) {
+                                endpointNotice = null
+                            } else {
+                                MergeWiring.setAssistantEndpoint(context, ai)
+                                MergeWiring.setExternalEndpoint(context, ext)
+                                aiEndpointInput = ai
+                                externalEndpointInput = ext
+                            }
+                            endpointNotice = if (aiValid && extValid) {
+                                endpointSavedText
+                            } else {
+                                endpointInvalidText
+                            }
+                        },
+                    ) { Text(stringResource(R.string.merged_endpoint_save)) }
+                    if (endpointNotice != null) {
+                        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
+                        Text(
+                            text = endpointNotice!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
-            OutlinedTextField(
-                value = assistantContext,
-                onValueChange = { assistantContext = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_assistant_context)) },
-                placeholder = { Text(stringResource(R.string.merged_assistant_context_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_assistant_prompt) + ": " + (assistantPromptText.ifBlank { "" }),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedTextField(
-                value = assistantCommand,
-                onValueChange = { assistantCommand = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_assistant_command)) },
-                placeholder = { Text(stringResource(R.string.merged_assistant_command_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_assistant_parse) + ": " + assistantParseText,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_assistant_clean) + ": " + (assistantCleanText.ifBlank { "" }),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
 
-        // 多语言路由
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
-            OutlinedTextField(
-                value = multilangInput,
-                onValueChange = { multilangInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_multilang_input)) },
-                placeholder = { Text(stringResource(R.string.merged_multilang_input_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_multilang_result) + ": " + multilangResult,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        // 外部引擎
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_external)) {
-            OutlinedTextField(
-                value = externalInput,
-                onValueChange = { externalInput = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_external_input)) },
-                placeholder = { Text(stringResource(R.string.merged_external_input_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_external_encoded) + ": " + externalBytes.size.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_external_decoded) + ": " + externalDecoded,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_external_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // 状态
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status)) {
-            for (line in MergeWiring.statusLines()) {
-                Text(line, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        // 布局导入
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_layout)) {
-            OutlinedTextField(
-                value = layoutText,
-                onValueChange = { layoutText = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.merged_layout_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_layout_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutYaml(layoutText)
-                        layoutResult = if (keys.isEmpty()) {
-                            emptyResultText
-                        } else {
-                            appendLayoutConvert(keys)
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_parse_yaml)) }
-                Button(
-                    onClick = {
-                        val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutIni(layoutText)
-                        layoutResult = if (keys.isEmpty()) {
-                            emptyResultText
-                        } else {
-                            appendLayoutConvert(keys)
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_parse_ini)) }
-            }
-            if (layoutResult.isNotEmpty()) {
-                Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
-            }
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
-            OutlinedTextField(
-                value = layoutId,
-                onValueChange = { layoutId = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.merged_layout_id_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
-                        if (ok) customLayoutName = layoutId.trim()
-                        layoutResult = if (ok) appliedOkText else appliedFailText
-                    },
-                ) { Text(stringResource(R.string.merged_apply_yaml)) }
-                Button(
-                    onClick = {
-                        val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
-                        if (ok) customLayoutName = layoutId.trim()
-                        layoutResult = if (ok) appliedOkText else appliedFailText
-                    },
-                ) { Text(stringResource(R.string.merged_apply_ini)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                OutlinedButton(
-                    onClick = { bdsPicker.launch(arrayOf("*/*")) },
-                ) { Text(stringResource(R.string.merged_apply_bds)) }
-                OutlinedButton(
-                    onClick = { skinPicker.launch(arrayOf("*/*")) },
-                ) { Text(stringResource(R.string.merged_skin_import)) }
-            }
-            if (bdsResult.isNotEmpty()) {
-                Text(bdsResult, style = MaterialTheme.typography.bodySmall)
-            }
-            if (skinResult.isNotEmpty()) {
-                Text(skinResult, style = MaterialTheme.typography.bodySmall)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                OutlinedButton(
-                    onClick = {
-                        dictScope.launch {
-                            val ok = MergeWiring.applyFuzzyPatch(context)
-                            fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_apply_fuzzy)) }
-            }
-            if (fuzzyResult.isNotEmpty()) {
-                Text(fuzzyResult, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
-        // 词库导入（F01）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_dict)) {
-            OutlinedTextField(
-                value = dictText,
-                onValueChange = { dictText = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_dict_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        // 词库导入含磁盘 IO，须在 IO 线程执行，结果回主线程写状态；
-                        // 在主线程直调可被大词库卡住或触发 ANR。
-                        dictScope.launch {
-                            dictResult = withContext(Dispatchers.IO) {
-                                MergeWiring.importUserDictToDiskAndLive(context, dictText)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_dict_import)) }
-                OutlinedButton(
-                    onClick = {
-                        context.startActivity(
-                            android.content.Intent(
-                                context,
-                                com.jobeen.hime.ui.DictionarySettingsActivity::class.java,
-                            ),
+            item(key = "merged_group_scheme") {
+                // 方案
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_scheme)) {
+                    Text(
+                        text = stringResource(R.string.merged_scheme_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_scheme_current) + ": " + schemeId,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_scheme_resolved) + ": " + resolvedScheme,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (poolFailed) {
+                        Text(
+                            text = stringResource(R.string.merged_scheme_pool_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    },
-                ) { Text(stringResource(R.string.merged_dict_open)) }
+                    }
+                    for (preset in MergeWiring.schemePresets()) {
+                        ScreenComponent.RadioListRow(
+                            title = preset.name,
+                            subtitle = preset.id + " · " + preset.packageName,
+                            selected = preset.id == schemeId,
+                            selectedLabel = stringResource(R.string.merged_scheme_selected),
+                            onClick = {
+                                MergeWiring.setScheme(context, preset.id)
+                                schemeId = preset.id
+                            },
+                        )
+                    }
+                }
             }
-            if (dictResult.isNotEmpty()) {
-                Text(dictResult, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
 
-        // 悬浮尺寸
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_floating)) {
-            Text(
-                "${floatingSize.first} x ${floatingSize.second}",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = stringResource(R.string.merged_floating_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // 接线状态（真反应路径说明）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status_wiring)) {
-            Text(
-                text = stringResource(R.string.merged_status_assistant) + ": " + (if (assistantConfigured) stringResource(R.string.merged_status_configured) else stringResource(R.string.merged_status_not_configured)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_status_external) + ": " + (if (externalIpcOn) stringResource(R.string.merged_status_ipc) else stringResource(R.string.merged_status_echo)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = stringResource(R.string.merged_status_multilang_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.merged_status_floating_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // 备份操作（门控 BACKUP：真落盘与还原）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_backup_io)) {
-            Text(
-                text = stringResource(R.string.merged_backup_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        dictScope.launch {
-                            backupResult = withContext(Dispatchers.IO) {
-                                MergeWiring.backupNow(context)
+            item(key = "merged_group_assistant") {
+                // 助手演示
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_assistant)) {
+                    val intents = listOf(
+                        Assistant.Intent.SUMMARIZE to stringResource(R.string.merged_intent_summarize),
+                        Assistant.Intent.TRANSLATE to stringResource(R.string.merged_intent_translate),
+                        Assistant.Intent.REWRITE to stringResource(R.string.merged_intent_rewrite),
+                        Assistant.Intent.UNKNOWN to stringResource(R.string.merged_intent_unknown),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        for ((intent, label) in intents) {
+                            if (intent == assistantIntent) {
+                                Button(onClick = { assistantIntent = intent }) { Text(label) }
+                            } else {
+                                OutlinedButton(onClick = { assistantIntent = intent }) { Text(label) }
                             }
                         }
-                    },
-                ) { Text(stringResource(R.string.merged_backup_now)) }
-                Button(
-                    onClick = {
-                        dictScope.launch {
-                            backupResult = withContext(Dispatchers.IO) {
-                                MergeWiring.backupRestore(context)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_backup_restore)) }
+                    }
+                    Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+                    OutlinedTextField(
+                        value = assistantContext,
+                        onValueChange = { assistantContext = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_assistant_context)) },
+                        placeholder = { Text(stringResource(R.string.merged_assistant_context_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_assistant_prompt) + ": " + (assistantPromptText.ifBlank { "" }),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedTextField(
+                        value = assistantCommand,
+                        onValueChange = { assistantCommand = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_assistant_command)) },
+                        placeholder = { Text(stringResource(R.string.merged_assistant_command_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_assistant_parse) + ": " + assistantParseText,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_assistant_clean) + ": " + (assistantCleanText.ifBlank { "" }),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            if (backupResult.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.merged_backup_result) + ": " + backupResult,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
 
-        // 脚本白名单演示（门控 SCRIPT_EXT：首个真实执行入口）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_demo)) {
-            Text(
-                text = stringResource(R.string.merged_script_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = scriptArg,
-                onValueChange = { scriptArg = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_script_arg)) },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        dictScope.launch {
-                            scriptResult = withContext(Dispatchers.IO) {
-                                MergeWiring.scriptRun(context, scriptArg)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_script_run)) }
+            item(key = "merged_group_multilang") {
+                // 多语言路由
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
+                    OutlinedTextField(
+                        value = multilangInput,
+                        onValueChange = { multilangInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_multilang_input)) },
+                        placeholder = { Text(stringResource(R.string.merged_multilang_input_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_multilang_result) + ": " + multilangResult,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
-            if (scriptResult.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.merged_script_result) + ": " + scriptResult,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
 
-        // 剪贴板同步快照（门控 CLIPBOARD_SYNC：本地真源快照）
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_clip_sync)) {
-            Text(
-                text = stringResource(R.string.merged_clip_sync_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    onClick = {
-                        dictScope.launch {
-                            syncResult = withContext(Dispatchers.IO) {
-                                MergeWiring.clipboardSyncSnapshot(context)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_clip_sync_run)) }
+            item(key = "merged_group_external") {
+                // 外部引擎
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_external)) {
+                    OutlinedTextField(
+                        value = externalInput,
+                        onValueChange = { externalInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_external_input)) },
+                        placeholder = { Text(stringResource(R.string.merged_external_input_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_external_encoded) + ": " + externalBytes.size.toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_external_decoded) + ": " + externalDecoded,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_external_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            if (syncResult.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.merged_clip_sync_result) + ": " + syncResult,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
 
-        // 自检
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_selfcheck)) {
-            Button(
-                onClick = { checkResult = runSelfCheck(context) },
-            ) { Text(stringResource(R.string.merged_selfcheck_run)) }
-            if (checkResult.isNotEmpty()) {
-                Text(checkResult, style = MaterialTheme.typography.bodyMedium)
+            item(key = "merged_status") {
+                // 状态
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status)) {
+                    for (line in MergeWiring.statusLines()) {
+                        Text(line, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+
+            item(key = "merged_layout") {
+                // 布局导入
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_layout)) {
+                    OutlinedTextField(
+                        value = layoutText,
+                        onValueChange = { layoutText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.merged_layout_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_layout_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutYaml(layoutText)
+                                layoutResult = if (keys.isEmpty()) {
+                                    emptyResultText
+                                } else {
+                                    appendLayoutConvert(keys)
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_parse_yaml)) }
+                        Button(
+                            onClick = {
+                                val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutIni(layoutText)
+                                layoutResult = if (keys.isEmpty()) {
+                                    emptyResultText
+                                } else {
+                                    appendLayoutConvert(keys)
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_parse_ini)) }
+                    }
+                    if (layoutResult.isNotEmpty()) {
+                        Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+                    OutlinedTextField(
+                        value = layoutId,
+                        onValueChange = { layoutId = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.merged_layout_id_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
+                                if (ok) customLayoutName = layoutId.trim()
+                                layoutResult = if (ok) appliedOkText else appliedFailText
+                            },
+                        ) { Text(stringResource(R.string.merged_apply_yaml)) }
+                        Button(
+                            onClick = {
+                                val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
+                                if (ok) customLayoutName = layoutId.trim()
+                                layoutResult = if (ok) appliedOkText else appliedFailText
+                            },
+                        ) { Text(stringResource(R.string.merged_apply_ini)) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        OutlinedButton(
+                            onClick = { bdsPicker.launch(arrayOf("*/*")) },
+                        ) { Text(stringResource(R.string.merged_apply_bds)) }
+                        OutlinedButton(
+                            onClick = { skinPicker.launch(arrayOf("*/*")) },
+                        ) { Text(stringResource(R.string.merged_skin_import)) }
+                    }
+                    if (bdsResult.isNotEmpty()) {
+                        Text(bdsResult, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (skinResult.isNotEmpty()) {
+                        Text(skinResult, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        OutlinedButton(
+                            onClick = {
+                                dictScope.launch {
+                                    val ok = MergeWiring.applyFuzzyPatch(context)
+                                    fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_apply_fuzzy)) }
+                    }
+                    if (fuzzyResult.isNotEmpty()) {
+                        Text(fuzzyResult, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            item(key = "merged_dict") {
+                // 词库导入（F01）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_dict)) {
+                    OutlinedTextField(
+                        value = dictText,
+                        onValueChange = { dictText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_dict_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                // 词库导入含磁盘 IO，须在 IO 线程执行，结果回主线程写状态；
+                                // 在主线程直调可被大词库卡住或触发 ANR。
+                                dictScope.launch {
+                                    dictResult = withContext(Dispatchers.IO) {
+                                        MergeWiring.importUserDictToDiskAndLive(context, dictText)
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_dict_import)) }
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        context,
+                                        com.jobeen.hime.ui.DictionarySettingsActivity::class.java,
+                                    ),
+                                )
+                            },
+                        ) { Text(stringResource(R.string.merged_dict_open)) }
+                    }
+                    if (dictResult.isNotEmpty()) {
+                        Text(dictResult, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+
+            item(key = "merged_floating") {
+                // 悬浮尺寸
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_floating)) {
+                    Text(
+                        "${floatingSize.first} x ${floatingSize.second}",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_floating_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            item(key = "merged_status_wiring") {
+                // 接线状态（真反应路径说明）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_status_wiring)) {
+                    Text(
+                        text = stringResource(R.string.merged_status_assistant) + ": " + (if (assistantConfigured) stringResource(R.string.merged_status_configured) else stringResource(R.string.merged_status_not_configured)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_status_external) + ": " + (if (externalIpcOn) stringResource(R.string.merged_status_ipc) else stringResource(R.string.merged_status_echo)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_status_multilang_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.merged_status_floating_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            item(key = "merged_backup_io") {
+                // 备份操作（门控 BACKUP：真落盘与还原）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_backup_io)) {
+                    Text(
+                        text = stringResource(R.string.merged_backup_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                dictScope.launch {
+                                    backupResult = withContext(Dispatchers.IO) {
+                                        MergeWiring.backupNow(context)
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_backup_now)) }
+                        Button(
+                            onClick = {
+                                dictScope.launch {
+                                    backupResult = withContext(Dispatchers.IO) {
+                                        MergeWiring.backupRestore(context)
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_backup_restore)) }
+                    }
+                    if (backupResult.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.merged_backup_result) + ": " + backupResult,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            item(key = "merged_script_demo") {
+                // 脚本白名单演示（门控 SCRIPT_EXT：首个真实执行入口）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_demo)) {
+                    Text(
+                        text = stringResource(R.string.merged_script_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = scriptArg,
+                        onValueChange = { scriptArg = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.merged_script_arg)) },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                dictScope.launch {
+                                    scriptResult = withContext(Dispatchers.IO) {
+                                        MergeWiring.scriptRun(context, scriptArg)
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_script_run)) }
+                    }
+                    if (scriptResult.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.merged_script_result) + ": " + scriptResult,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            item(key = "merged_clip_sync") {
+                // 剪贴板同步快照（门控 CLIPBOARD_SYNC：本地真源快照）
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_clip_sync)) {
+                    Text(
+                        text = stringResource(R.string.merged_clip_sync_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
+                        Button(
+                            onClick = {
+                                dictScope.launch {
+                                    syncResult = withContext(Dispatchers.IO) {
+                                        MergeWiring.clipboardSyncSnapshot(context)
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.merged_clip_sync_run)) }
+                    }
+                    if (syncResult.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.merged_clip_sync_result) + ": " + syncResult,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            item(key = "merged_selfcheck") {
+                // 自检
+                ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_selfcheck)) {
+                    Button(
+                        onClick = { checkResult = runSelfCheck(context) },
+                    ) { Text(stringResource(R.string.merged_selfcheck_run)) }
+                    if (checkResult.isNotEmpty()) {
+                        Text(checkResult, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }

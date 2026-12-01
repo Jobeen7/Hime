@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -246,7 +247,20 @@ fun InputStatsScreen(onBack: () -> Unit) {
             }
         },
     ) {
+        // 分节导航（叶子页规范 §五 SectionNavRow）：本页 5 节；分节链接卡放在
+        // 页头控件（恢复默认／Hero／方案／周期）之后、各节之前；点行用
+        // LazyListState.animateScrollToItem 跳到对应节，不走搜索定位。
+        // 节顺序：分节卡在 item 4，第 i 节在 item 5+i。
+        val sectionListState = rememberLazyListState()
+        val sectionEntries = listOf(
+            ScreenComponent.SectionNavEntry("stats_total", segmentLabel(period)),
+            ScreenComponent.SectionNavEntry("stats_input_speed", stringResource(R.string.stats_input_speed)),
+            ScreenComponent.SectionNavEntry("stats_word_len_dist", stringResource(R.string.stats_word_len_dist)),
+            ScreenComponent.SectionNavEntry("stats_code_len_dist", stringResource(R.string.stats_code_len_dist)),
+            ScreenComponent.SectionNavEntry("stats_keyboard_heat", stringResource(R.string.stats_keyboard_heat)),
+        )
         LazyColumn(
+            state = sectionListState,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
         ) {
@@ -399,6 +413,16 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         },
                     )
                 }
+            }
+            item(key = "section_nav") {
+                ScreenComponent.SectionNavCard(
+                    entries = sectionEntries,
+                    onSelect = { index ->
+                        scope.launch {
+                            sectionListState.animateScrollToItem(5 + index)
+                        }
+                    },
+                )
             }
             item {
                 // 分段四项：上屏次数／输入字数／击键次数／误触率；

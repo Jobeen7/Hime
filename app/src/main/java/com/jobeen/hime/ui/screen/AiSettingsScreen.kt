@@ -5,12 +5,16 @@ package com.jobeen.hime.ui.screen
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -130,346 +134,385 @@ fun AiSettingsScreen(
         return cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
     }
 
-    SettingsPageScaffold(
+    // 分节导航（叶子页规范 §五 SectionNavRow）：本页 5 节（编辑卡只在正在
+    // 编辑服务商时出现），页顶先出分节链接卡；点行用
+    // LazyListState.animateScrollToItem 跳到对应节，不走搜索定位
+    // （focusTitle / PendingFocus）。本页全部选项都已入节，无未入节项，
+    // 故无末尾“其他”兜底节。
+    val sectionListState = rememberLazyListState()
+    // 分节标题顺序必须与下方 LazyColumn 里的节顺序一致（第 i 节在 item i+1）。
+    val sectionEntries = buildList {
+        add(ScreenComponent.SectionNavEntry("providers", stringResource(R.string.ai_providers)))
+        if (editing != null) {
+            add(ScreenComponent.SectionNavEntry("provider_edit", stringResource(R.string.ai_provider_edit)))
+        }
+        add(ScreenComponent.SectionNavEntry("instructions", stringResource(R.string.ai_instructions)))
+        add(ScreenComponent.SectionNavEntry("system_prompts", stringResource(R.string.ai_system_prompts)))
+        add(ScreenComponent.SectionNavEntry("prefix", stringResource(R.string.ai_prefix_title)))
+    }
+    SettingsPageLazyScaffold(
         title = stringResource(R.string.ai_title),
         onBack = onBack,
     ) {
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_providers),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-            )
-            for (provider in providers) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = provider.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = models[provider.id]?.modelID ?: provider.baseURL,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { editingId = provider.id }) {
-                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
-                    }
-                    if (provider.builtInCanBeDelete) {
-                        IconButton(onClick = { confirmDeleteId = provider.id }) {
-                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
-                        }
-                    }
-                }
-            }
-            val newProviderName = stringResource(R.string.ai_new_provider)
-            TextButton(onClick = {
-                val fresh = AIProvider(
-                    id = UUID.randomUUID().toString(),
-                    name = newProviderName,
-                    baseURL = "https://api.openai.com",
-                    apiPath = "v1",
-                )
-                scope.launch {
-                    repository.insertProvider(fresh)
-                    refreshTick++
-                    editingId = fresh.id
-                }
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(text = stringResource(R.string.ai_provider_add))
-            }
-        }
-        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
-        editing?.let { provider ->
-            ScreenComponent.GroupCard {
-                Text(
-                    text = stringResource(R.string.ai_provider_edit),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-                )
-                var name by rememberSaveable(provider.id) { mutableStateOf(provider.name) }
-                var baseUrl by rememberSaveable(provider.id) { mutableStateOf(provider.baseURL) }
-                var apiPath by rememberSaveable(provider.id) { mutableStateOf(provider.apiPath) }
-                var token by rememberSaveable(provider.id) { mutableStateOf(provider.apiToken) }
-                var timeout by rememberSaveable(provider.id) { mutableStateOf(provider.requestTimeout.toString()) }
-                var temperature by rememberSaveable(provider.id) { mutableStateOf(provider.temperature?.toString().orEmpty()) }
-                var enabled by rememberSaveable(provider.id) { mutableStateOf(provider.isEnabled) }
-                var modelId by rememberSaveable(provider.id) { mutableStateOf(models[provider.id]?.modelID.orEmpty()) }
-                var baseUrlError by rememberSaveable(provider.id) { mutableStateOf(false) }
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = name, onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.ai_provider_name)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = baseUrl, onValueChange = { baseUrl = it; baseUrlError = false },
-                    label = { Text(stringResource(R.string.ai_provider_base_url)) },
-                    isError = baseUrlError,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (baseUrlError) {
-                    Text(
-                        text = stringResource(R.string.ai_base_url_scheme_error),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = apiPath, onValueChange = { apiPath = it },
-                    label = { Text(stringResource(R.string.ai_provider_api_path)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = token, onValueChange = { token = it },
-                    label = { Text(stringResource(R.string.ai_provider_token)) },
-                    placeholder = { Text(stringResource(R.string.ai_provider_token_hint)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = stringResource(R.string.ai_provider_token_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = modelId, onValueChange = { modelId = it },
-                    label = { Text(stringResource(R.string.ai_provider_model)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = timeout, onValueChange = { timeout = it },
-                    label = { Text(stringResource(R.string.ai_provider_timeout)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
-                    value = temperature, onValueChange = { temperature = it },
-                    label = { Text(stringResource(R.string.ai_provider_temperature)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ScreenComponent.SwitchRow(
-                    title = stringResource(R.string.ai_provider_enabled),
-                    checked = enabled,
-                    onCheckedChange = { enabled = it },
-                )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = { editingId = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                    TextButton(onClick = {
-                        // C-L-15：保存时校验 scheme——https 放行，http
-                        // 只放行局域网；不合规则拒存并在地址框下标红提示。
-                        if (!isAllowedBaseUrl(baseUrl.trim())) {
-                            baseUrlError = true
-                            return@TextButton
-                        }
+        LazyColumn(
+            state = sectionListState,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
+        ) {
+            item(key = "section_nav") {
+                ScreenComponent.SectionNavCard(
+                    entries = sectionEntries,
+                    onSelect = { index ->
                         scope.launch {
-                            val saved = provider.copy(
-                                name = name.trim().ifBlank { provider.name },
-                                baseURL = baseUrl.trim(),
-                                apiPath = apiPath.trim(),
-                                apiToken = token,
-                                requestTimeout = timeout.toDoubleOrNull() ?: 60.0,
-                                temperature = temperature.toDoubleOrNull(),
-                                isEnabled = enabled,
-                            )
-                            repository.updateProvider(saved)
-                            val trimmedModel = modelId.trim()
-                            if (trimmedModel.isNotEmpty()) {
-                                val existing = models[provider.id]
-                                if (existing != null) {
-                                    repository.updateModel(existing.copy(modelID = trimmedModel, displayName = trimmedModel))
-                                } else {
-                                    val row = AIProviderModel(
-                                        id = UUID.randomUUID().toString(),
-                                        providerId = provider.id,
-                                        displayName = trimmedModel,
-                                        modelID = trimmedModel,
-                                    )
-                                    repository.insertModel(row)
-                                    repository.updateProvider(saved.copy(defaultModelId = row.id))
+                            sectionListState.animateScrollToItem(index + 1)
+                        }
+                    },
+                )
+            }
+            item(key = "providers") {
+                ScreenComponent.GroupCard {
+                    Text(
+                        text = stringResource(R.string.ai_providers),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                    )
+                    for (provider in providers) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = provider.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = models[provider.id]?.modelID ?: provider.baseURL,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { editingId = provider.id }) {
+                                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
+                            }
+                            if (provider.builtInCanBeDelete) {
+                                IconButton(onClick = { confirmDeleteId = provider.id }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
                                 }
                             }
-                            editingId = null
+                        }
+                    }
+                    val newProviderName = stringResource(R.string.ai_new_provider)
+                    TextButton(onClick = {
+                        val fresh = AIProvider(
+                            id = UUID.randomUUID().toString(),
+                            name = newProviderName,
+                            baseURL = "https://api.openai.com",
+                            apiPath = "v1",
+                        )
+                        scope.launch {
+                            repository.insertProvider(fresh)
                             refreshTick++
+                            editingId = fresh.id
                         }
                     }) {
-                        Text(stringResource(R.string.save))
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text(text = stringResource(R.string.ai_provider_add))
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
-        }
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_instructions),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-            )
-            for (instruction in instructions) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+            editing?.let { provider ->
+                item(key = "provider_edit") {
+                    ScreenComponent.GroupCard {
                         Text(
-                            text = instruction.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = stringResource(R.string.ai_provider_edit),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                        )
+                        var name by rememberSaveable(provider.id) { mutableStateOf(provider.name) }
+                        var baseUrl by rememberSaveable(provider.id) { mutableStateOf(provider.baseURL) }
+                        var apiPath by rememberSaveable(provider.id) { mutableStateOf(provider.apiPath) }
+                        var token by rememberSaveable(provider.id) { mutableStateOf(provider.apiToken) }
+                        var timeout by rememberSaveable(provider.id) { mutableStateOf(provider.requestTimeout.toString()) }
+                        var temperature by rememberSaveable(provider.id) { mutableStateOf(provider.temperature?.toString().orEmpty()) }
+                        var enabled by rememberSaveable(provider.id) { mutableStateOf(provider.isEnabled) }
+                        var modelId by rememberSaveable(provider.id) { mutableStateOf(models[provider.id]?.modelID.orEmpty()) }
+                        var baseUrlError by rememberSaveable(provider.id) { mutableStateOf(false) }
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = name, onValueChange = { name = it },
+                            label = { Text(stringResource(R.string.ai_provider_name)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = baseUrl, onValueChange = { baseUrl = it; baseUrlError = false },
+                            label = { Text(stringResource(R.string.ai_provider_base_url)) },
+                            isError = baseUrlError,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (baseUrlError) {
+                            Text(
+                                text = stringResource(R.string.ai_base_url_scheme_error),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = apiPath, onValueChange = { apiPath = it },
+                            label = { Text(stringResource(R.string.ai_provider_api_path)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = token, onValueChange = { token = it },
+                            label = { Text(stringResource(R.string.ai_provider_token)) },
+                            placeholder = { Text(stringResource(R.string.ai_provider_token_hint)) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = instruction.detail,
+                            text = stringResource(R.string.ai_provider_token_info),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = modelId, onValueChange = { modelId = it },
+                            label = { Text(stringResource(R.string.ai_provider_model)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = timeout, onValueChange = { timeout = it },
+                            label = { Text(stringResource(R.string.ai_provider_timeout)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            shape = MaterialTheme.shapes.medium,
+                            value = temperature, onValueChange = { temperature = it },
+                            label = { Text(stringResource(R.string.ai_provider_temperature)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        ScreenComponent.SwitchRow(
+                            title = stringResource(R.string.ai_provider_enabled),
+                            checked = enabled,
+                            onCheckedChange = { enabled = it },
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.weight(1f))
+                            TextButton(onClick = { editingId = null }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                            TextButton(onClick = {
+                                // C-L-15：保存时校验 scheme——https 放行，http
+                                // 只放行局域网；不合规则拒存并在地址框下标红提示。
+                                if (!isAllowedBaseUrl(baseUrl.trim())) {
+                                    baseUrlError = true
+                                    return@TextButton
+                                }
+                                scope.launch {
+                                    val saved = provider.copy(
+                                        name = name.trim().ifBlank { provider.name },
+                                        baseURL = baseUrl.trim(),
+                                        apiPath = apiPath.trim(),
+                                        apiToken = token,
+                                        requestTimeout = timeout.toDoubleOrNull() ?: 60.0,
+                                        temperature = temperature.toDoubleOrNull(),
+                                        isEnabled = enabled,
+                                    )
+                                    repository.updateProvider(saved)
+                                    val trimmedModel = modelId.trim()
+                                    if (trimmedModel.isNotEmpty()) {
+                                        val existing = models[provider.id]
+                                        if (existing != null) {
+                                            repository.updateModel(existing.copy(modelID = trimmedModel, displayName = trimmedModel))
+                                        } else {
+                                            val row = AIProviderModel(
+                                                id = UUID.randomUUID().toString(),
+                                                providerId = provider.id,
+                                                displayName = trimmedModel,
+                                                modelID = trimmedModel,
+                                            )
+                                            repository.insertModel(row)
+                                            repository.updateProvider(saved.copy(defaultModelId = row.id))
+                                        }
+                                    }
+                                    editingId = null
+                                    refreshTick++
+                                }
+                            }) {
+                                Text(stringResource(R.string.save))
+                            }
+                        }
                     }
-                    TextButton(
-                        onClick = {
-                            if (running) return@TextButton
-                            // C-L-17：运行先弹确认框（目标服务商名＋将发送
-                            // 内容前 200 字），确认后才发；剪贴板文本在
-                            // 点击时快照，确认期间变了也不改已确认的内容。
-                            confirmRunInput = clipboardText()
-                            confirmRunId = instruction.id
+                    Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
+                }
+            }
+            item(key = "instructions") {
+                ScreenComponent.GroupCard {
+                    Text(
+                        text = stringResource(R.string.ai_instructions),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                    )
+                    for (instruction in instructions) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = instruction.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = instruction.detail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    if (running) return@TextButton
+                                    // C-L-17：运行先弹确认框（目标服务商名＋将发送
+                                    // 内容前 200 字），确认后才发；剪贴板文本在
+                                    // 点击时快照，确认期间变了也不改已确认的内容。
+                                    confirmRunInput = clipboardText()
+                                    confirmRunId = instruction.id
+                                },
+                                enabled = !running,
+                            ) {
+                                Text(stringResource(R.string.ai_run))
+                            }
+                        }
+                    }
+                    if (runName.isNotEmpty()) {
+                        Text(
+                            text = runName,
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(top = SettingsMetrics.Spacing.touchSpacing),
+                        )
+                        // 错误文案在组合作用域派生（collect 体内调不了 stringResource）。
+                        val runErrorText = runErrorEvent?.let { ev ->
+                            ev.messageRes?.let { stringResource(it) }
+                                ?: if (ev.code == "missing_token") aiMissingTokenText else ev.message
+                        } ?: runError
+                        if (runErrorText.isNotEmpty()) {
+                            Text(
+                                text = runErrorText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (runResult.isNotEmpty()) {
+                            Text(
+                                text = runResult,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            TextButton(onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("ai", runResult))
+                            }) {
+                                Text(stringResource(R.string.ai_copy_result))
+                            }
+                        } else if (running) {
+                            Text(
+                                text = stringResource(R.string.ai_running),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    TextButton(onClick = { confirmReset = true }) {
+                        Text(stringResource(R.string.ai_reset_instructions))
+                    }
+                }
+            }
+            item(key = "system_prompts") {
+                ScreenComponent.GroupCard {
+                    Text(
+                        text = stringResource(R.string.ai_system_prompts),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                    )
+                    for (prompt in systemPrompts) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
+                            Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
+                            if (prompt.purpose.isNotEmpty()) {
+                                Text(
+                                    text = prompt.purpose,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.ai_user_prompts),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                    )
+                    for (prompt in userPrompts) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
+                            Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
+                            if (prompt.purpose.isNotEmpty()) {
+                                Text(
+                                    text = prompt.purpose,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "prefix") {
+                ScreenComponent.GroupCard {
+                    Text(
+                        text = stringResource(R.string.ai_prefix_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
+                    )
+                    ScreenComponent.TextInputRow(
+                        title = stringResource(R.string.ai_prefix),
+                        value = aiPrefix,
+                        onValueChange = {
+                            aiPrefix = it
+                            AiPrefs.setCommandViewAiPrefix(context, it)
                         },
-                        enabled = !running,
-                    ) {
-                        Text(stringResource(R.string.ai_run))
-                    }
-                }
-            }
-            if (runName.isNotEmpty()) {
-                Text(
-                    text = runName,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.touchSpacing),
-                )
-                // 错误文案在组合作用域派生（collect 体内调不了 stringResource）。
-                val runErrorText = runErrorEvent?.let { ev ->
-                    ev.messageRes?.let { stringResource(it) }
-                        ?: if (ev.code == "missing_token") aiMissingTokenText else ev.message
-                } ?: runError
-                if (runErrorText.isNotEmpty()) {
-                    Text(
-                        text = runErrorText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
                     )
-                } else if (runResult.isNotEmpty()) {
-                    Text(
-                        text = runResult,
-                        style = MaterialTheme.typography.bodyMedium,
+                    ScreenComponent.TextInputRow(
+                        title = stringResource(R.string.ai_history_prefix),
+                        value = aiHistoryPrefix,
+                        onValueChange = {
+                            aiHistoryPrefix = it
+                            AiPrefs.setCommandViewAiHistoryPrefix(context, it)
+                        },
                     )
-                    TextButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("ai", runResult))
-                    }) {
-                        Text(stringResource(R.string.ai_copy_result))
-                    }
-                } else if (running) {
-                    Text(
-                        text = stringResource(R.string.ai_running),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ScreenComponent.TextInputRow(
+                        title = stringResource(R.string.ai_history_limit),
+                        value = historyLimit,
+                        onValueChange = {
+                            historyLimit = it.filter { c -> c.isDigit() }
+                            historyLimit.toIntOrNull()?.let { n ->
+                                AiPrefs.setConversationHistoryLimit(context, n)
+                            }
+                        },
+                        keyboardType = KeyboardType.Number,
                     )
                 }
             }
-            TextButton(onClick = { confirmReset = true }) {
-                Text(stringResource(R.string.ai_reset_instructions))
-            }
-        }
-        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_system_prompts),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-            )
-            for (prompt in systemPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
-                    Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
-                    if (prompt.purpose.isNotEmpty()) {
-                        Text(
-                            text = prompt.purpose,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.ai_user_prompts),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-            )
-            for (prompt in userPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
-                    Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
-                    if (prompt.purpose.isNotEmpty()) {
-                        Text(
-                            text = prompt.purpose,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_prefix_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
-            )
-            ScreenComponent.TextInputRow(
-                title = stringResource(R.string.ai_prefix),
-                value = aiPrefix,
-                onValueChange = {
-                    aiPrefix = it
-                    AiPrefs.setCommandViewAiPrefix(context, it)
-                },
-            )
-            ScreenComponent.TextInputRow(
-                title = stringResource(R.string.ai_history_prefix),
-                value = aiHistoryPrefix,
-                onValueChange = {
-                    aiHistoryPrefix = it
-                    AiPrefs.setCommandViewAiHistoryPrefix(context, it)
-                },
-            )
-            ScreenComponent.TextInputRow(
-                title = stringResource(R.string.ai_history_limit),
-                value = historyLimit,
-                onValueChange = {
-                    historyLimit = it.filter { c -> c.isDigit() }
-                    historyLimit.toIntOrNull()?.let { n ->
-                        AiPrefs.setConversationHistoryLimit(context, n)
-                    }
-                },
-                keyboardType = KeyboardType.Number,
-            )
         }
     }
 
