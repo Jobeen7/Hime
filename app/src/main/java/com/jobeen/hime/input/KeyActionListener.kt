@@ -184,7 +184,17 @@ class KeyActionListener(
                             KeyEvent.CodeEvent.keyCode("DEL"), KeyModifiers.Empty
                         )
                     )
+                    // E01：非组字退格删的是已上屏文字，按实删量扣回退账
+                    // （组字中退格只删组字码，不扣账；被面板拦截时不删字，
+                    // 也不扣账）。引擎异步删字与此处扣账的顺序不影响总量。
+                    noteManualBackspaceForRollback()
                 }
+            }
+
+            // 上屏回退（E01）：退格右滑删最近一笔上屏（见
+            // handleCommitRollback）。
+            is KeyboardAction.CommitRollbackAction -> {
+                handleCommitRollback()
             }
 
             // 向前删除（deleteForward，Wave-4 遗留缺口补齐）：
@@ -222,6 +232,14 @@ class KeyActionListener(
                         }.getOrNull().orEmpty()
                         if (ic.commitText("", 1)) {
                             ClearedTextLedger.record(selected?.toString().orEmpty(), anchor, ic)
+                            // E01：选区删掉了已上屏文字时按实删量扣回退账，
+                            // 否则账本会把已删的文字再算作可回退。
+                            val deleted = selected?.toString().orEmpty()
+                            if (deleted.isNotEmpty()) {
+                                CommitRollbackLedger.consume(
+                                    deleted.codePointCount(0, deleted.length),
+                                )
+                            }
                         }
                     }
                 } catch (ex: Exception) {
@@ -1182,6 +1200,47 @@ class KeyActionListener(
     private fun clearEditorComposingSpanSync(ic: InputConnection) {
         if (!KeyboardStateManager.isComposingNow) return
         runCatching { ic.setComposingText("", 1) }
+    }
+
+    /**
+     * 上屏回退（E01）：组字中先同步清掉编辑器侧组字 span（与直发前
+     * 的清组字同口径），再让引擎清组字态，删的才是已上屏文字；
+     * 随后在主线程协程里删账本栈顶一笔并按实删量扣账。账本空了
+     * 且删不动时提示一次。
+     */
+    private fun handleCommitRollback() {
+        val ic = service.currentInputConnection ?: return
+        if (KeyboardStateManager.isComposingNow) {
+            clearEditorComposingSpanSync(ic)
+            engine?.clear(service)
+        }
+        appScope.launch {
+            val deleted = runCatching { CommitRollback.revert(ic) }.getOrDefault(0)
+            if (deleted <= 0 && CommitRollbackLedger.size() == 0) {
+                com.jobeen.hime.base.util.ToastUtil.showToast(
+                    service, service.getString(R.string.commit_rollback_empty),
+                )
+            }
+        }
+    }
+
+    /**
+     * 手动退格的回退账本扣账（E01）：非组字退格删已上屏文字时，
+     * 按选区长度（有选区）或 1 字（光标前有字）扣账；组字中、
+     * 光标前无字、无连接时不扣。只记元数据、不崩溃。
+     */
+    private fun noteManualBackspaceForRollback() {
+        if (KeyboardStateManager.isComposingNow) return
+        val ic = service.currentInputConnection ?: return
+        runCatching {
+            val selected = ic.getSelectedText(0)?.toString().orEmpty()
+            if (selected.isNotEmpty()) {
+                CommitRollbackLedger.consume(selected.codePointCount(0, selected.length))
+                return
+            }
+            val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+            if (before.isNotEmpty()) CommitRollbackLedger.consume(1)
+        }
     }
 
     /**

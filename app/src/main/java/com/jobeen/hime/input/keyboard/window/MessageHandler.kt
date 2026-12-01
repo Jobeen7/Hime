@@ -1,12 +1,14 @@
 package com.jobeen.hime.input.keyboard.window
 
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.PairCommitQueue
 import com.jobeen.hime.input.ClearedTextLedger
+import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.input.TypedUndoLedger
 import com.jobeen.hime.skin.diag.DiagLog
@@ -53,6 +55,13 @@ class MessageHandler(
                 // 空提交由 record 忽略）：下滑撤销在污染会话内凭此
                 // 整段直删，不再把命运交给编辑器撤销栈。
                 if (effects.recordUndo) TypedUndoLedger.record(message.text)
+                // 上屏回退入账（E01）：与打字撤销账本同口径——只记真正
+                // 落屏的提交；密码框不记（口令不得进账本）。剪贴板／
+                // 常用语／符号等经同一 Commit 通道上屏的文本一并入账，
+                // 故剪贴板上屏内容同样可回退。
+                if (effects.recordUndo && !isPasswordField()) {
+                    CommitRollbackLedger.record(message.text)
+                }
                 // 新文字落屏即作废「上滑清掉的文字」的恢复未来（通用
                 // 撤销语义）：清完又打了字，那段就不再是最后一次编辑，
                 // 下滑不该再把旧文字插回当前光标处。
@@ -125,6 +134,22 @@ class MessageHandler(
 
             else -> {}
         }
+    }
+
+    /**
+     * 密码框判定（E01 记账口径）：文本密码三变体＋数字密码均不记账；
+     * 与 KeyActionListener 的判定同口径，另补数字密码一格。
+     */
+    private fun isPasswordField(): Boolean {
+        val info = service.currentInputEditorInfo ?: return false
+        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return (inputClass == InputType.TYPE_CLASS_TEXT &&
+            (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
+            (inputClass == InputType.TYPE_CLASS_NUMBER &&
+                variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
     }
 }
 

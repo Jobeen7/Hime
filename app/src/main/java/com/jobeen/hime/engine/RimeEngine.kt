@@ -81,6 +81,7 @@ import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.engine.rime.util.OptionsApplier
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.input.ClearedTextLedger
+import com.jobeen.hime.input.CommitRollbackLedger
 import com.jobeen.hime.input.EnterDecision
 import com.jobeen.hime.input.EnterField
 import com.jobeen.hime.input.EnterFieldBoundary
@@ -2370,6 +2371,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     // 入口通过才失效前文缓存，与旧口径一致。
                     if (ic != null && clearCommittedText(ic)) {
                         invalidateBeforeCursorCache()
+                        // E01：整段清字后回退账本整表作废——被清掉的
+                        // 文字已不在编辑器里，再按账本删会误删旧文。
+                        CommitRollbackLedger.clear()
                     }
                 }
             }

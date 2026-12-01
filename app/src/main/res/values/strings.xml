@@ -1163,6 +1163,7 @@
     <string name="action_resume">恢复</string>
     <string name="action_clear">清空</string>
     <string name="action_undo">撤销</string>
+    <string name="commit_rollback_empty">没有可回退的内容</string>
     <string name="action_redo">重做</string>
     <string name="action_voice_input">语音输入</string>
     <string name="action_character">输入字符</string>

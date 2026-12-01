@@ -80,6 +80,13 @@ object LayoutKeyDefBuilder {
         val swipeDown = key.swipeDown?.let { toRuntimeOrNull(it) }
         val swipeLeft = key.swipeLeft?.let { toRuntimeOrNull(it) }
         val swipeRight = key.swipeRight?.let { toRuntimeOrNull(it) }
+            // E01 上屏回退：点按为退格的键未显式配右滑时，默认右滑
+            // 回退最近一笔上屏（与出厂退格键同款）；显式配置优先。
+            ?: if (tapAction is KeyboardAction.BackspaceAction) {
+                KeyboardAction.CommitRollbackAction
+            } else {
+                null
+            }
         if (swipeUp != null || swipeDown != null || swipeLeft != null || swipeRight != null) {
             behaviors += KeyDef.Behavior.Swipe(
                 upAction = swipeUp,
