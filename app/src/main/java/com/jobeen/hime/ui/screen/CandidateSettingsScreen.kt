@@ -1,5 +1,7 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,12 +11,16 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
+import com.jobeen.hime.ui.screen.ScreenComponent.StepperRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,10 +82,54 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
         mutableStateOf(CandidateManager.isManualPagingButtonEnabled(context))
     }
 
+    // 恢复本页默认：全部开关与数值回出厂默认值（与各 Prefs getter
+    // 的缺省值／各行 defaultValue 同口径），并立即落盘。
+    fun resetToDefaults() {
+        predictionEnabled = true
+        CandidateManager.setPredictionEnabled(context, true)
+        rerankEnabled = true
+        CandidateManager.setRerankEnabled(context, true)
+        emailSuffixEnabled = true
+        CandidateManager.setEmailSuffixEnabled(context, true)
+        rareCharactersEnabled = true
+        CandidateManager.setRareCharactersEnabled(context, true)
+        showIndex = true
+        CandidateManager.setShowIndex(context, true)
+        showComment = false
+        CandidateManager.setShowComment(context, false)
+        inlineInputModeEnabled = false
+        CandidateManager.setInlineInputModeEnabled(context, false)
+        borderEnabled = false
+        CandidateManager.setBorderEnabled(context, false)
+        lineLimitEnabled = true
+        CandidateManager.setLineLimitEnabled(context, true)
+        maxLines = 5f
+        CandidateManager.setMaxLines(context, 5)
+        spacing = CandidateManager.CANDIDATE_SPACING_DEFAULT_DP
+        CandidateManager.setCandidateSpacingDp(context, CandidateManager.CANDIDATE_SPACING_DEFAULT_DP)
+        candidateScale = CandidateManager.CANDIDATE_SCALE_DEFAULT
+        CandidateManager.setCandidateScale(context, CandidateManager.CANDIDATE_SCALE_DEFAULT)
+        autoShrinkEnabled = true
+        CandidateManager.setAutoShrinkEnabled(context, true)
+        fullDisplayEnabled = true
+        CandidateManager.setFullDisplayEnabled(context, true)
+        inlineSuggestionEnabled = false
+        CandidateManager.setInlineSuggestionEnabled(context, false)
+        swipePagingEnabled = true
+        CandidateManager.setSwipePagingEnabled(context, true)
+        manualPagingButtonEnabled = true
+        CandidateManager.setManualPagingButtonEnabled(context, true)
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.prediction_candidates),
         onBack = onBack,
     ) {
+        // 每页首行：恢复本页默认。
+        GroupCard {
+            RestoreDefaultsRow(onRestore = { resetToDefaults() })
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         // 候选页分组（2026-10-29 批量第 3 项，按参考分类重组）：
             // 候选内容（预测与增强）＋窗口显示（序号、注释、边框）。
             SettingsGroup(title = stringResource(R.string.candidate_content)) {
@@ -167,18 +217,17 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     },
                     showDivider = true,
                 )
-                SliderRow(
+                // 离散小整数（1–10 行，档位型）改步进器（§四.3）；
+                // 间距与缩放为连续量，保留滑杆。
+                StepperRow(
                     title = stringResource(R.string.candidate_max_lines),
-                    value = maxLines,
-                    defaultValue = 5f,
-                    valueLabel = stringResource(R.string.candidate_max_lines_value, maxLines.toInt()),
-                    range = 1f..10f,
+                    value = maxLines.toInt(),
+                    range = 1..10,
                     enabled = lineLimitEnabled,
                     onValueChange = {
-                        maxLines = it
-                        CandidateManager.setMaxLines(context, it.toInt())
+                        maxLines = it.toFloat()
+                        CandidateManager.setMaxLines(context, it)
                     },
-                    showDivider = true,
                 )
                 SliderRow(
                     title = stringResource(R.string.candidate_spacing),

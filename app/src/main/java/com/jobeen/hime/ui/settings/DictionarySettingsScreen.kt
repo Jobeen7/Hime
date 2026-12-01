@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.DictRegistry
 import com.jobeen.hime.ui.screen.ScreenComponent
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.SettingsMetrics
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import kotlinx.coroutines.Dispatchers
@@ -171,13 +172,16 @@ private fun DictListTab(
     onToggle: (DictRegistry.DictEntry, Boolean) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        WordListStatus(modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.cardVerticalPadding))
-        Text(
-            text = stringResource(R.string.dict_manage_enabled_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.gapSmall),
-        )
+        // 词库页签头（状态行＋启用说明）进分组卡；下方词库列表为懒列，
+        // 不宜嵌进卡内，行本身已用共用 InlineSwitch＋Popconfirm 删除。
+        SettingsGroup(title = stringResource(R.string.dict_manage_tab_dicts)) {
+            WordListStatus(modifier = Modifier.fillMaxWidth())
+            Text(
+                text = stringResource(R.string.dict_manage_enabled_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         when {
             entries == null -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

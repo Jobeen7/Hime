@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -436,6 +438,14 @@ fun BuiltinThemeScreen(
             }
         },
     ) {
+        // 每页首行：恢复本页默认（接 ⋮ 菜单“重置内置”同一确认框，
+        // 只重置内置主题，不动用户导入的主题包）。
+        ScreenComponent.GroupCard {
+            ScreenComponent.RestoreDefaultsRow(
+                onRestore = { showResetConfirm = true },
+            )
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         Text(
             text = stringResource(R.string.builtin_theme_bds_note),
             style = MaterialTheme.typography.bodySmall,

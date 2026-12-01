@@ -7,8 +7,10 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +77,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -123,6 +127,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
@@ -1915,6 +1920,15 @@ private fun ManageEnabledList(
     onUncheck: (SchemaItem) -> Unit,
 ) {
     val dragState = remember { DragReorderState() }
+    val reduceMotion = ScreenComponent.isReduceMotionEnabled()
+    val density = LocalDensity.current
+    val primary = MaterialTheme.colorScheme.primary
+    // 插入目标行（拖拽中才有效）：邻项涟漪与插入线都按它算。
+    val targetIndex = if (dragState.isDragging) {
+        dragState.targetIndex(items.size)
+    } else {
+        -1
+    }
 
     Column {
         items.forEachIndexed { index, schema ->
@@ -1929,10 +1943,42 @@ private fun ManageEnabledList(
                 ),
                 label = "dragScale",
             )
+            // 涟漪让位（Vibe §十.3）：邻项按距插入线的行距偏移
+            // 10px × 0.7ⁿ、延迟 24ms × n，只动 transform（graphicsLayer），
+            // 不动布局；减弱动效时位移为 0，只留插入线。
+            val distance = if (targetIndex >= 0) abs(index - targetIndex) else 0
+            val rippleTarget = ScreenComponent.reorderRippleOffsetY(
+                index = index,
+                dragIndex = dragState.dragIndex,
+                targetIndex = targetIndex,
+                isDragging = dragState.isDragging,
+                reduceMotion = reduceMotion,
+            )
+            val ripple by animateDpAsState(
+                targetValue = rippleTarget,
+                animationSpec = tween(
+                    durationMillis = SettingsMetrics.Motion.stateChangeDurationMs,
+                    delayMillis = ScreenComponent.reorderRippleDelayMs(distance),
+                ),
+                label = "reorderRipple",
+            )
+            // 插入线画在目标行顶（目标行不是拖拽行本身时）；减弱动效时也留。
+            val showInsertionLine = dragState.isDragging &&
+                targetIndex == index && index != dragState.dragIndex
 
             Box(
                 modifier = Modifier
                     .zIndex(if (isDragging) 1f else 0f)
+                    .then(
+                        ScreenComponent.reorderInsertionLineModifier(
+                            show = showInsertionLine,
+                            atBottom = false,
+                            color = primary,
+                        ),
+                    )
+                    .graphicsLayer {
+                        translationY = with(density) { ripple.toPx() }
+                    }
                     .offset { IntOffset(0, if (isDragging) dragState.dragOffset.roundToInt() else 0) }
                     .scale(dragScale)
                     .shadow(

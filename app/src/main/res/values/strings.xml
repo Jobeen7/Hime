@@ -1006,6 +1006,7 @@
     <string name="user_dict_cancel">取消</string>
 
     <string name="appearance_title">外观</string>
+    <string name="appearance_category_title">设置分类</string>
     <string name="appearance_editor_title">外观编辑</string>
     <string name="appearance_editor_subtitle">外观预设与壁纸取色</string>
     <string name="appearance_preview_group">预览</string>
@@ -1176,6 +1177,7 @@
     <string name="symbol_bar_add_hint">新增符号</string>
     <string name="symbol_bar_save">保存</string>
     <string name="symbol_bar_list_desc">列表就是符号面板上那排符号，拖动手柄排序，点垃圾桶删除。</string>
+    <string name="symbol_bar_list_title">符号列表</string>
     <string name="symbol_bar_empty">未添加自定义符号</string>
     <string name="symbol_bar_note">修改在下次打开符号面板时生效。</string>
     <string name="symbol_bar_delete">删除</string>
@@ -1188,12 +1190,14 @@
     <string name="t9_quick_symbols_reset">恢复默认</string>
     <string name="t9_quick_symbols_invalid">符号无效：1–12 个不重复的单字符号，不能含空白、控制字符或表情。</string>
     <string name="t9_quick_symbols_current">当前符号列</string>
+    <string name="t9_quick_symbols_edit">编辑符号</string>
     <string name="t9_quick_symbols_note">修改立即生效，下次点句号键即用新列表；半角标点模式下自动换算为半角符号。</string>
     <!-- 键盘菜单管理（WO52 12-⑨） -->
     <string name="keyboard_menu_title">键盘菜单设置</string>
     <string name="row_sub_keyboard_menu">键盘菜单选项自定义</string>
     <string name="keyboard_menu_desc">列表就是键盘菜单里的顺序，点上移／下移调整顺序，点垃圾桶移出菜单。</string>
     <string name="keyboard_menu_addable">可添加：</string>
+    <string name="keyboard_menu_current">当前菜单</string>
     <string name="keyboard_menu_note">修改在下次打开键盘菜单时生效；全部移出后菜单为空。</string>
     <string name="action_commit_direct">提交文字</string>
     <string name="action_literal_newline">换行</string>
@@ -1358,6 +1362,7 @@
     <string name="stats_accuracy_rating">%1$s · 精准</string>
     <string name="stats_accuracy_note">注：准确率＝提交字数 ÷（提交字数＋删除数），删除不一定都是纠错，仅供参考。</string>
     <string name="stats_scheme_line">方案：%1$s%2$s</string>
+    <string name="stats_period">统计周期</string>
     <string name="stats_unknown_scheme">未知方案</string>
     <string name="stats_just_started"> · 🐢 今天刚起步～</string>
     <string name="stats_commits">上屏次数</string>
@@ -1624,6 +1629,9 @@
     <string name="ids_rollback_none">没有可回滚的上一份数据</string>
     <string name="ids_test_query">试查</string>
     <string name="ids_test_hint">输入如 I木木</string>
+    <string name="ids_group_lookup">反查</string>
+    <string name="ids_group_data">数据</string>
+    <string name="ids_group_test">试查</string>
     <string name="ids_test_need_trigger">以大写 I 开头，如 I木木</string>
     <string name="ids_test_no_result">没有匹配的字</string>
 </resources>

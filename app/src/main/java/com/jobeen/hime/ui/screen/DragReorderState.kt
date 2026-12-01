@@ -50,14 +50,22 @@ class DragReorderState {
     fun onDragEnd(itemCount: Int): Pair<Int, Int>? {
         if (dragIndex < 0) return null
         val from = dragIndex
-        val target = if (itemHeight > 0f) {
-            (from + (dragOffset / itemHeight).roundToInt()).coerceIn(0, itemCount - 1)
-        } else {
-            from
-        }
+        val target = targetIndex(itemCount)
         dragIndex = -1
         dragOffset = 0f
         return if (target != from) from to target else null
+    }
+
+    /**
+     * 拖拽中的插入目标下标（Vibe §十.3 涟漪接线用）：
+     * 跟手偏移按行高取整，钳制到表内；未拖拽返回 -1。
+     * 与 [onDragEnd] 同口径（行高为 0 时目标＝起点）。
+     */
+    fun targetIndex(itemCount: Int): Int {
+        if (dragIndex < 0) return -1
+        if (itemHeight <= 0f) return dragIndex
+        return (dragIndex + (dragOffset / itemHeight).roundToInt())
+            .coerceIn(0, itemCount - 1)
     }
 
     /** 拖拽取消（手势被打断）：不移动，只复位拖拽态。 */

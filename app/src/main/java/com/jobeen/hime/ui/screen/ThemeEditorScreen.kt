@@ -385,6 +385,14 @@ fun ThemeEditorScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = SettingsMetrics.Spacing.gapSmall),
             ) {
+                // 每页首行：恢复本页默认（接 ⋮ 菜单“恢复主题出厂样式”
+                // 同一确认框，只重置当前主题的出厂样式，不动其他主题）。
+                ScreenComponent.GroupCard {
+                    ScreenComponent.RestoreDefaultsRow(
+                        onRestore = { showResetFactoryDialog = true },
+                    )
+                }
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
                 when (state.tab) {
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
                         pickerTarget = target

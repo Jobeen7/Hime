@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.CandidateDict
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -115,19 +116,16 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                OutlinedButton(
-                    onClick = { filePicker.launch(arrayOf("text/*")) },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.dict_import_file_pick)) }
-            }
-            if (fileName.isNotEmpty()) {
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall),
-                )
-            }
+            ActionRow(
+                title = stringResource(R.string.dict_import_file_pick),
+                subtitle = fileName.ifEmpty { null },
+                trailing = {
+                    OutlinedButton(
+                        onClick = { filePicker.launch(arrayOf("text/*")) },
+                        enabled = !busy,
+                    ) { Text(stringResource(R.string.dict_import_file_pick)) }
+                },
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.dict_import_paste)) {

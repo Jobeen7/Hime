@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,10 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.screen.ScreenComponent.TextInputRow
 
 /**
  * 中断还原横幅主文案是否提回滚（D-L1，WO36）：回滚入口禁用时
@@ -58,7 +55,6 @@ fun BackupScreen(
     onRollbackInterruptedRestore: () -> Unit = {},
     onDismissInterruptedRestore: () -> Unit = {},
 ) {
-    val barFontSize = SettingsMetrics.Type.topBarTitleSize
     val locale = LocalConfiguration.current.locales[0]
     SettingsPageScaffold(
         title = stringResource(R.string.backup_title),
@@ -197,24 +193,18 @@ fun BackupScreen(
             title = stringResource(R.string.backup_create),
             body = {
                 Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                    OutlinedTextField(
-                        shape = MaterialTheme.shapes.medium,
+                    TextInputRow(
+                        title = stringResource(R.string.backup_password),
                         value = pw,
                         onValueChange = { pw = it; error = null },
-                        label = { Text(stringResource(R.string.backup_password)) },
-                        supportingText = { Text(stringResource(R.string.backup_password_hint)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        password = true,
+                        subtitle = stringResource(R.string.backup_password_hint),
                     )
-                    OutlinedTextField(
-                        shape = MaterialTheme.shapes.medium,
+                    TextInputRow(
+                        title = stringResource(R.string.backup_password_confirm),
                         value = pw2,
                         onValueChange = { pw2 = it; error = null },
-                        label = { Text(stringResource(R.string.backup_password_confirm)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        password = true,
                     )
                     error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
@@ -249,14 +239,11 @@ fun BackupScreen(
             onDismissRequest = { state.showRestorePasswordDialog = false },
             title = stringResource(R.string.backup_restore_from_file),
             body = {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                TextInputRow(
+                    title = stringResource(R.string.backup_password),
                     value = pw,
                     onValueChange = { pw = it },
-                    label = { Text(stringResource(R.string.backup_password)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    password = true,
                 )
             },
             actions = listOf(

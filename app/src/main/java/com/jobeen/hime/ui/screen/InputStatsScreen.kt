@@ -9,7 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +31,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,12 +43,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.jobeen.hime.input.stats.InputStats
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.RadioListRow
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SegmentedRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -250,6 +250,18 @@ fun InputStatsScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
         ) {
+            item {
+                // 每页首行：恢复本页默认（周期回“今日”、方案过滤回“全部”；
+                // 只复位本页查看态，不清统计数据——清数据在 ⋮ 菜单里）。
+                GroupCard {
+                    RestoreDefaultsRow(
+                        onRestore = {
+                            period = InputStats.Period.DAY
+                            scheme = null
+                        },
+                    )
+                }
+            }
 
             item {
                 // Hero 卡：五阶段位 pill＋Lv＋EXP 条＋累计／迅速／精准；
@@ -353,17 +365,12 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                // 方案行：单行＋点按开方案选择对话框（图示为纯文本行，
-                // 此处为功能保留的呈现偏离，等否决）。
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showSchemeDialog = true }
-                        .padding(vertical = SettingsMetrics.Spacing.gapSmall),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(
+                // 方案行：导航行（标题＋当前方案副标题），点按开方案选择对话框
+                // （图示为纯文本行，此处为功能保留的呈现偏离，等否决）。
+                GroupCard {
+                    NavRow(
+                        title = stringResource(R.string.stats_choose_scheme),
+                        subtitle = stringResource(
                             R.string.stats_scheme_line,
                             scheme?.ifBlank { stringResource(R.string.stats_unknown_scheme) }
                                 ?: stringResource(R.string.schema_manage_all),
@@ -375,41 +382,32 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 ""
                             },
                         ),
-                        fontSize = SettingsMetrics.Type.rowSubtitleSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { showSchemeDialog = true },
                     )
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                    for (p in InputStats.Period.entries) {
-                        val label = segmentLabel(p)
-                        if (p == period) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { period = p; scheme = null },
-                            ) { Text(label) }
-                        }
-                    }
+                // 统计周期：2–4 档高频切换用分段选择（§四.6）。
+                GroupCard {
+                    SegmentedRow(
+                        title = stringResource(R.string.stats_period),
+                        options = InputStats.Period.entries.map { segmentLabel(it) },
+                        selectedIndex = InputStats.Period.entries.indexOf(period),
+                        onSelect = {
+                            period = InputStats.Period.entries[it]
+                            scheme = null
+                        },
+                    )
                 }
             }
             item {
                 // 分段四项：上屏次数／输入字数／击键次数／误触率；
                 // 0 值显“—”（与图示零数据态一致）。
                 val t = stats.total
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                SettingsGroup(title = segmentLabel(period)) {
                     Column(
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                         verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
-                        Text(segmentLabel(period), fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             StatMetric(
                                 stringResource(R.string.stats_commits),
@@ -440,18 +438,10 @@ fun InputStatsScreen(onBack: () -> Unit) {
             item {
                 // 速度卡：极速（全局最快单日）／均速（本期全局均速，
                 // 不受方案过滤影响，与 hero 同口径）。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                SettingsGroup(title = stringResource(R.string.stats_input_speed)) {
                     Column(
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                         verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
-                        Text(stringResource(R.string.stats_input_speed), fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             StatMetric(
                                 stringResource(R.string.stats_fastest),
@@ -475,18 +465,10 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 val double = wl.wordLen2
                 val multi = wl.wordLen3 + wl.wordLen4plus
                 val wlTotal = single + double + multi
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                SettingsGroup(title = stringResource(R.string.stats_word_len_dist)) {
                     Column(
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                         verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
-                        Text(stringResource(R.string.stats_word_len_dist), fontWeight = FontWeight.Bold)
                         for ((label, count) in listOf(
                             stringResource(R.string.stats_word_len_1) to single,
                             stringResource(R.string.stats_word_len_2) to double,
@@ -507,6 +489,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                         "0%"
                                     },
                                     fontSize = SettingsMetrics.Type.navRowSubtitleSize,
+                                    fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.width(SettingsMetrics.Spacing.segmentHeight),
                                     textAlign = TextAlign.End,
                                 )
@@ -524,24 +507,12 @@ fun InputStatsScreen(onBack: () -> Unit) {
             }
             item {
                 // 码长分布卡：无干净采集源，只留空态（不建脏近似采集）。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
-                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
-                    ) {
-                        Text(stringResource(R.string.stats_code_len_dist), fontWeight = FontWeight.Bold)
-                        Text(
-                            stringResource(R.string.stats_no_data),
-                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                SettingsGroup(title = stringResource(R.string.stats_code_len_dist)) {
+                    Text(
+                        stringResource(R.string.stats_no_data),
+                        fontSize = SettingsMetrics.Type.navRowSubtitleSize,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             item {
@@ -549,18 +520,10 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 // 过滤影响；历史为 0%，向前采集）。
                 val heat = heroStats.heat
                 val heatTotal = heat.values.sum()
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                SettingsGroup(title = stringResource(R.string.stats_keyboard_heat)) {
                     Column(
-                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                         verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
-                        Text(stringResource(R.string.stats_keyboard_heat), fontWeight = FontWeight.Bold)
                         for (rowKeys in InputStats.HEAT_GRID) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -581,6 +544,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                         Text(
                                             pct,
                                             fontSize = SettingsMetrics.Type.groupTitleSize,
+                                            fontFamily = FontFamily.Monospace,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -645,8 +609,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
             title = stringResource(R.string.stats_choose_scheme),
             body = {
                 Column {
-                    SchemeRow(
-                        label = stringResource(R.string.schema_manage_all),
+                    RadioListRow(
+                        title = stringResource(R.string.schema_manage_all),
                         selected = scheme == null,
                         onClick = {
                             scheme = null
@@ -654,8 +618,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         },
                     )
                     for (id in schemes) {
-                        SchemeRow(
-                            label = id.ifBlank { stringResource(R.string.stats_unknown_scheme) },
+                        RadioListRow(
+                            title = id.ifBlank { stringResource(R.string.stats_unknown_scheme) },
                             selected = scheme == id,
                             onClick = {
                                 scheme = id
@@ -716,18 +680,18 @@ fun InputStatsScreen(onBack: () -> Unit) {
             title = stringResource(R.string.stats_share_title),
             body = {
                 Column {
-                    ShareOptionRow(
-                        label = stringResource(R.string.stats_share_short),
+                    RadioListRow(
+                        title = stringResource(R.string.stats_share_short),
                         selected = shareOption == ShareOption.SHORT,
                         onClick = { shareOption = ShareOption.SHORT },
                     )
-                    ShareOptionRow(
-                        label = stringResource(R.string.stats_share_long),
+                    RadioListRow(
+                        title = stringResource(R.string.stats_share_long),
                         selected = shareOption == ShareOption.LONG,
                         onClick = { shareOption = ShareOption.LONG },
                     )
-                    ShareOptionRow(
-                        label = stringResource(R.string.stats_share_image),
+                    RadioListRow(
+                        title = stringResource(R.string.stats_share_image),
                         selected = shareOption == ShareOption.IMAGE,
                         onClick = { shareOption = ShareOption.IMAGE },
                     )
@@ -779,60 +743,18 @@ fun InputStatsScreen(onBack: () -> Unit) {
 private enum class ShareOption { SHORT, LONG, IMAGE }
 
 @Composable
-private fun SchemeRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShareOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-@Composable
 private fun StatMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapExtraSmall),
     ) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = SettingsMetrics.Type.rowTitleSize)
+        // 变化中的数字用等宽数字防抖动（Vibe §十.5）。
+        Text(
+            value,
+            fontWeight = FontWeight.Bold,
+            fontSize = SettingsMetrics.Type.rowTitleSize,
+            fontFamily = FontFamily.Monospace,
+        )
         Text(
             label,
             fontSize = SettingsMetrics.Type.groupTitleSize,

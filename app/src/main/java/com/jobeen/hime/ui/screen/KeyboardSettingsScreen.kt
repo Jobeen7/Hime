@@ -37,8 +37,10 @@ import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
+import com.jobeen.hime.ui.screen.ScreenComponent.StepperRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 
 /** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
@@ -211,10 +213,93 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     var category by remember { mutableStateOf<KeyboardCategory?>(null) }
     BackHandler(enabled = category != null) { category = null }
 
+    // 恢复本页默认：全部开关与数值回出厂默认值（与各行 defaultValue／
+    // 各 Prefs getter 的缺省值同口径），并立即落盘；自定义音效文件
+    // 随路径清空一并删除（与“清除自定义音效”按钮同款处理）。
+    fun resetToDefaults() {
+        keySoundEnabled = true
+        KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, true)
+        soundVolume = 100f
+        KeyboardManager.Keyboard.Feedback.setSoundVolume(context, 100)
+        customSoundEnabled = false
+        KeyboardManager.Keyboard.Feedback.setCustomSoundEnabled(context, false)
+        if (customSoundPath.isNotEmpty()) {
+            runCatching { java.io.File(customSoundPath).delete() }
+            customSoundPath = ""
+            KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, "")
+        }
+        customSoundError = false
+        keyVibrationEnabled = true
+        KeyboardManager.Keyboard.Feedback.setVibrationEnabled(context, true)
+        vibrationFollowSystem = true
+        KeyboardManager.Keyboard.Feedback.setVibrationFollowSystem(context, true)
+        vibrationAmplitude = 100f
+        KeyboardManager.Keyboard.Feedback.setVibrationAmplitude(context, 100)
+        vibrationDurationMs = 15f
+        KeyboardManager.Keyboard.Feedback.setVibrationDurationMs(context, 15)
+        releaseVibrationEnabled = false
+        KeyboardManager.Keyboard.Feedback.setReleaseVibrationEnabled(context, false)
+        swipeThreshold = 36f
+        KeyboardManager.Keyboard.SwipeThreshold.setDp(context, 36f)
+        swipeVelocity = 0f
+        KeyboardManager.Keyboard.Gesture.setMinSwipeVelocityPxPerSec(context, 0)
+        longPressTimeoutMs = 250f
+        KeyboardManager.Keyboard.Gesture.setLongPressTimeoutMs(context, 250)
+        repeatIntervalMs = 100f
+        KeyboardManager.Keyboard.Gesture.setRepeatIntervalMs(context, 100)
+        doubleTapTimeoutMs = 250f
+        KeyboardManager.Keyboard.Gesture.setDoubleTapTimeoutMs(context, 250)
+        slideStepChars = 1f
+        KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, 1)
+        mnemonicEnabled = true
+        KeyboardManager.Keyboard.Mnemonic.setEnabled(context, true)
+        decorationEnabled = true
+        KeyboardManager.Keyboard.Decoration.setEnabled(context, true)
+        rippleEnabled = false
+        KeyboardManager.Keyboard.RippleEffect.setEnabled(context, false)
+        keyBorderEnabled = true
+        KeyboardManager.Keyboard.KeyBorderStroke.setEnabled(context, true)
+        expandBorder = true
+        KeyboardManager.Keyboard.ExpandBorder.setEnabled(context, true)
+        hideSymbol = false
+        KeyboardManager.Keyboard.Display.setHideSymbol(context, false)
+        hideHint = false
+        KeyboardManager.Keyboard.Display.setHideHint(context, false)
+        keyRadius = 9f
+        KeyboardManager.Keyboard.KeyRadius.setDp(context, 9)
+        keyXGap = 4f
+        KeyboardManager.Keyboard.Gap.setHorizontalDp(context, 4)
+        keyYGap = 3f
+        KeyboardManager.Keyboard.Gap.setVerticalDp(context, 3)
+        keyboardHeight = 24f
+        KeyboardManager.Keyboard.setHeightPercent(context, 24)
+        keyboardHeightLandscape = 44f
+        KeyboardManager.Keyboard.setHeightPercentLandscape(context, 44)
+        horizontalPadding = 4f
+        KeyboardManager.Keyboard.Padding.setHorizontalDp(context, 4)
+        bottomPadding = 4f
+        KeyboardManager.Keyboard.Padding.setBottomDp(context, 4)
+        ignoreInsets = false
+        KeyboardManager.Keyboard.setIgnoreInsets(context, false)
+        symbolPairingEnabled = false
+        SymbolPairingPrefs.setEnabled(context, false)
+        symbolPairingHalfWidth = true
+        SymbolPairingPrefs.setHalfWidth(context, true)
+        symbolPairingFullWidth = true
+        SymbolPairingPrefs.setFullWidth(context, true)
+        autoPunctEnabled = false
+        AutoPunctPrefs.setEnabled(context, false)
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.keyboard_settings),
         onBack = { if (category != null) category = null else onBack() },
     ) {
+        // 每页首行：恢复本页默认（分类列表与各分类详情共用同一首行）。
+        GroupCard {
+            RestoreDefaultsRow(onRestore = { resetToDefaults() })
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         val open = category
         if (open == null) {
             GroupCard {
@@ -454,15 +539,15 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                                 showDivider = true,
                             )
-                            SliderRow(
+                            // 离散小整数（1–5 字/步，档位型）改步进器（§四.3）；
+                            // 其余连续量保留滑杆。
+                            StepperRow(
                                 title = stringResource(R.string.gesture_slide_step),
-                                value = slideStepChars,
-                                defaultValue = 1f,
-                                valueLabel = "${slideStepChars.toInt()} 字/步",
-                                range = 1f..5f,
+                                value = slideStepChars.toInt(),
+                                range = 1..5,
                                 onValueChange = {
-                                    slideStepChars = it
-                                    KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, it.toInt())
+                                    slideStepChars = it.toFloat()
+                                    KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, it)
                                 },
                             )
                         }
@@ -552,27 +637,23 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                                 showDivider = true,
                             )
-                            SliderRow(
+                            // 离散小整数（0–16dp 档位）改步进器（§四.3）。
+                            StepperRow(
                                 title = stringResource(R.string.key_x_gap),
-                                value = keyXGap,
-                                defaultValue = 4f,
-                                valueLabel = "${keyXGap.toInt()} dp",
-                                range = 0f..16f,
+                                value = keyXGap.toInt(),
+                                range = 0..16,
                                 onValueChange = {
-                                    keyXGap = it
-                                    KeyboardManager.Keyboard.Gap.setHorizontalDp(context, it.toInt())
+                                    keyXGap = it.toFloat()
+                                    KeyboardManager.Keyboard.Gap.setHorizontalDp(context, it)
                                 },
-                                showDivider = true,
                             )
-                            SliderRow(
+                            StepperRow(
                                 title = stringResource(R.string.key_y_gap),
-                                value = keyYGap,
-                                defaultValue = 3f,
-                                valueLabel = "${keyYGap.toInt()} dp",
-                                range = 0f..16f,
+                                value = keyYGap.toInt(),
+                                range = 0..16,
                                 onValueChange = {
-                                    keyYGap = it
-                                    KeyboardManager.Keyboard.Gap.setVerticalDp(context, it.toInt())
+                                    keyYGap = it.toFloat()
+                                    KeyboardManager.Keyboard.Gap.setVerticalDp(context, it)
                                 },
                             )
                         }
@@ -601,17 +682,16 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                                 showDivider = true,
                             )
-                            SliderRow(
+                            // 离散小整数（0–20dp 档位）改步进器（§四.3）；
+                            // 底部边距 0–40dp 跨度大，保留滑杆。
+                            StepperRow(
                                 title = stringResource(R.string.horizontal_padding),
-                                value = horizontalPadding,
-                                defaultValue = 4f,
-                                valueLabel = "${horizontalPadding.toInt()} dp",
-                                range = 0f..20f,
+                                value = horizontalPadding.toInt(),
+                                range = 0..20,
                                 onValueChange = {
-                                    horizontalPadding = it
-                                    KeyboardManager.Keyboard.Padding.setHorizontalDp(context, it.toInt())
+                                    horizontalPadding = it.toFloat()
+                                    KeyboardManager.Keyboard.Padding.setHorizontalDp(context, it)
                                 },
-                                showDivider = true,
                             )
                             SliderRow(
                                 title = stringResource(R.string.bottom_padding),

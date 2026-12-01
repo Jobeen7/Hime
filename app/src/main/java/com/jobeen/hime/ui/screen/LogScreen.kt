@@ -12,7 +12,6 @@ import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,18 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,9 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.R
 import com.jobeen.hime.base.CrashTrap
@@ -56,12 +48,10 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.data.manager.takeCodePoints
-import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -90,107 +80,96 @@ fun LogScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_logs), fontSize = barFontSize, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
-                actions = {
-                    val crash = pendingCrash
-                    if (crash != null) {
-                        val copiedLabel = stringResource(R.string.crash_copied)
-                        IconButton(onClick = {
-                            copySensitiveClip(
-                                context,
-                                // 字素口径截断：String.take 按 UTF-16
-                                // 码元计数会劈开代理对/组合 emoji
-                                crash.text.takeCodePoints(CrashTrap.MAX_CHARS),
-                                "Hime crash log",
+    SettingsPageLazyScaffold(
+        title = stringResource(R.string.app_logs),
+        onBack = onBack,
+        actions = {
+            val crash = pendingCrash
+            if (crash != null) {
+                val copiedLabel = stringResource(R.string.crash_copied)
+                IconButton(onClick = {
+                    copySensitiveClip(
+                        context,
+                        // 字素口径截断：String.take 按 UTF-16
+                        // 码元计数会劈开代理对/组合 emoji
+                        crash.text.takeCodePoints(CrashTrap.MAX_CHARS),
+                        "Hime crash log",
+                    )
+                    ToastUtil.showToast(context, copiedLabel)
+                }) {
+                    Icon(
+                        Icons.Filled.BugReport,
+                        contentDescription = stringResource(R.string.copy_last_crash),
+                    )
+                }
+            }
+            // 导出诊断日志（详设十三.5）：DiagLog 近期日志 +
+            // CrashTrap 崩溃文件打成单个 zip 走系统分享
+            val exportFailedLabel = stringResource(R.string.diag_export_failed)
+            IconButton(onClick = {
+                scope.launch {
+                    val zip = withContext(Dispatchers.IO) {
+                        runCatching {
+                            DiagLog.flush()
+                            DiagExporter.buildExportZip(
+                                logsDir = DiagLog.logsDir()
+                                    ?: File(context.filesDir, "logs"),
+                                // CrashTrap 的崩溃目录（filesDir/crash）
+                                crashDir = File(context.filesDir, "crash"),
+                                outDir = File(context.cacheDir, "shared"),
+                                // 性能报告目录（2026-10-29 item-1 B）
+                                performanceDir = File(
+                                    context.filesDir,
+                                    "Logs/performance",
+                                ),
                             )
-                            ToastUtil.showToast(context, copiedLabel)
-                        }) {
-                            Icon(
-                                Icons.Filled.BugReport,
-                                contentDescription = stringResource(R.string.copy_last_crash),
-                            )
-                        }
+                        }.getOrNull()
                     }
-                    // 导出诊断日志（详设十三.5）：DiagLog 近期日志 +
-                    // CrashTrap 崩溃文件打成单个 zip 走系统分享
-                    val exportFailedLabel = stringResource(R.string.diag_export_failed)
-                    IconButton(onClick = {
-                        scope.launch {
-                            val zip = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    DiagLog.flush()
-                                    DiagExporter.buildExportZip(
-                                        logsDir = DiagLog.logsDir()
-                                            ?: File(context.filesDir, "logs"),
-                                        // CrashTrap 的崩溃目录（filesDir/crash）
-                                        crashDir = File(context.filesDir, "crash"),
-                                        outDir = File(context.cacheDir, "shared"),
-                                        // 性能报告目录（2026-10-29 item-1 B）
-                                        performanceDir = File(
-                                            context.filesDir,
-                                            "Logs/performance",
-                                        ),
-                                    )
-                                }.getOrNull()
-                            }
-                            if (zip == null) {
-                                ToastUtil.showToast(context, exportFailedLabel)
-                            } else {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    zip,
-                                )
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/zip"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, null))
-                            }
-                        }
-                    }) {
-                        Icon(
-                            Icons.Filled.Share,
-                            contentDescription = stringResource(R.string.export_diag_logs),
+                    if (zip == null) {
+                        ToastUtil.showToast(context, exportFailedLabel)
+                    } else {
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            zip,
                         )
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/zip"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent, null))
                     }
-                    val logsLabel = stringResource(R.string.app_logs)
-                    IconButton(onClick = { copyLogs(context, entries.joinToString("\n") { "${it.time} ${it.tag} ${it.message}" }, logsLabel) }, enabled = entries.isNotEmpty()) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy_logs))
-                    }
-                    IconButton(
-                        onClick = {
-                            AppLogBuffer.clear()
-                            // 崩溃记录一并清除（此前只清日志：崩溃文件
-                            // 只读不删、旧崩溃入口永久留在页面上）
-                            pendingCrash = null
-                            scope.launch(Dispatchers.IO) {
-                                CrashTrap.clearPendingCrashes(context)
-                            }
-                        },
-                        enabled = entries.isNotEmpty() || pendingCrash != null,
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.clear_logs))
+                }
+            }) {
+                Icon(
+                    Icons.Filled.Share,
+                    contentDescription = stringResource(R.string.export_diag_logs),
+                )
+            }
+            val logsLabel = stringResource(R.string.app_logs)
+            IconButton(onClick = { copyLogs(context, entries.joinToString("\n") { "${it.time} ${it.tag} ${it.message}" }, logsLabel) }, enabled = entries.isNotEmpty()) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy_logs))
+            }
+            IconButton(
+                onClick = {
+                    AppLogBuffer.clear()
+                    // 崩溃记录一并清除（此前只清日志：崩溃文件
+                    // 只读不删、旧崩溃入口永久留在页面上）
+                    pendingCrash = null
+                    scope.launch(Dispatchers.IO) {
+                        CrashTrap.clearPendingCrashes(context)
                     }
                 },
-                
-            )
+                enabled = entries.isNotEmpty() || pendingCrash != null,
+            ) {
+                Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.clear_logs))
+            }
         },
-    ) { padding ->
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(SettingsMetrics.Spacing.touchSpacing)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             // 最近崩溃的发生时间：记录只读不删，没有时间用户无从判断
@@ -237,9 +216,12 @@ internal fun shouldFollowTail(lastVisibleIndex: Int?, previousSize: Int): Boolea
 
 @Composable
 private fun LogLine(entry: AppLogEntry) {
+    // WARN 用冻结警告色（浅 #B45309／深 #FBBF24），不用 tertiary
+    // （信息蓝）表警告语义；ERROR／INFO 语义色不变。
+    val warningColor = ScreenComponent.warningColor()
     val color = when (entry.priority) {
         android.util.Log.ERROR, android.util.Log.ASSERT -> MaterialTheme.colorScheme.error
-        android.util.Log.WARN -> MaterialTheme.colorScheme.tertiary
+        android.util.Log.WARN -> warningColor
         android.util.Log.INFO -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }

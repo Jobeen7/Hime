@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -97,6 +99,7 @@ import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.pow
 
 object ScreenComponent {
@@ -1485,6 +1488,78 @@ object ScreenComponent {
 
     fun reorderRippleDelayMs(distance: Int): Int =
         24 * distance.coerceAtLeast(0)
+
+    /**
+     * 拖拽涟漪让位位移（Vibe §十.3，接线用）：插入线位于目标行
+     * [targetIndex] 之上；插入线上方的邻项向上让位、下方邻项向下
+     * 让位，位移量 10px × 0.7ⁿ（n＝距插入线的行距）；拖拽行本身、
+     * 未拖拽、目标无效时返回 0dp。只动 transform，不动布局。
+     * 调用方用 animateDpAsState + tween(delayMillis =
+     * [reorderRippleDelayMs] (n)) 做 24ms × n 的级联延迟。
+     */
+    fun reorderRippleOffsetY(
+        index: Int,
+        dragIndex: Int,
+        targetIndex: Int,
+        isDragging: Boolean,
+        reduceMotion: Boolean,
+    ): Dp {
+        if (!isDragging || reduceMotion || index == dragIndex || targetIndex < 0) {
+            return 0.dp
+        }
+        val distance = abs(index - targetIndex)
+        val magnitude = reorderRippleOffset(distance)
+        return if (index < targetIndex) -magnitude else magnitude
+    }
+
+    /**
+     * 拖拽插入线（Vibe §十.3 规则 1）：目标间隙处的细线（2dp 主色），
+     * 用 drawBehind 画在行顶（[atBottom] 时画行底），不占布局高度、
+     * 不推挤邻行。减弱动效时只留此线（邻项位移由
+     * [reorderRippleOffsetY] 在减弱动效时返回 0dp）。
+     */
+    fun reorderInsertionLineModifier(
+        show: Boolean,
+        atBottom: Boolean,
+        color: Color,
+    ): Modifier = Modifier.drawBehind {
+        if (show) {
+            val y = if (atBottom) size.height else 0f
+            drawLine(
+                color = color,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = SettingsMetrics.Spacing.gapExtraSmall.toPx(),
+            )
+        }
+    }
+
+    /**
+     * 减弱动效开关：系统“移除动画”（动画时长缩放＝0）时为 true，
+     * 拖拽只留插入线、邻项不做涟漪位移（Vibe §十.3 规则 4；
+     * 统一方案指南 No.99：尊重系统动画开关）。
+     */
+    @Composable
+    fun isReduceMotionEnabled(): Boolean {
+        val context = LocalContext.current
+        return remember {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }
+    }
+
+    /**
+     * 警告色（统一方案定案②）：浅 #B45309／深 #FBBF24，
+     * 不用 tertiary（信息蓝）表警告语义。深浅按系统深色判断，
+     * 与 SegmentedRow 选中白片的深色分支同口径。
+     */
+    @Composable
+    fun warningColor(): Color =
+        if (isSystemInDarkThemeCompat()) SettingsMetrics.ColorsDark.warning
+        else SettingsMetrics.ColorsLight.warning
 
     /**
      * 恢复本页默认行（叶子页规范 §五）：每页首行，只重置本页

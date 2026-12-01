@@ -1,16 +1,10 @@
 package com.jobeen.hime.ui.screen
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,17 +13,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.IdsDataManager
 import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.IdsPrefs
 import com.jobeen.hime.data.merge.IdsSync
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.screen.ScreenComponent.TextInputRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,13 +82,21 @@ fun IdsReverseScreen(onBack: () -> Unit) {
         title = stringResource(R.string.ids_reverse_title),
         onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(SettingsMetrics.Spacing.pageMargin),
-            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
-        ) {
-            ScreenComponent.SwitchRow(
+        // 每页首行：恢复本页默认（反查默认关；只复位本页开关与试查草稿，
+        // 已下载的反查数据不动——数据不是设置项）。
+        GroupCard {
+            RestoreDefaultsRow(
+                onRestore = {
+                    enabled = false
+                    IdsPrefs.setEnabled(context, false)
+                    query = ""
+                    message = ""
+                },
+            )
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
+        SettingsGroup(title = stringResource(R.string.ids_group_lookup)) {
+            SwitchRow(
                 title = stringResource(R.string.ids_lookup_enable),
                 subtitle = stringResource(R.string.ids_lookup_enable_desc),
                 checked = enabled,
@@ -99,63 +105,67 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                     IdsPrefs.setEnabled(context, it)
                 },
             )
-
-            Text(
-                text = stringResource(R.string.ids_data_status, statusText),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        busy = true
-                        message = ""
-                        scope.launch(Dispatchers.IO) {
-                            val url = IdsPrefs.getDataUrl(context)
-                            val sha = IdsPrefs.getDataSha256(context).ifBlank { null }
-                            val result = IdsSync.sync(
-                                url = url,
-                                dir = dir,
-                                expectedSha256 = sha,
-                                fetcher = IdsSync::httpFetch,
-                            )
-                            withContext(Dispatchers.Main) {
-                                when (result) {
-                                    is IdsSync.Result.Success -> {
-                                        IdsPrefs.setLastSyncMs(
-                                            context, System.currentTimeMillis()
-                                        )
-                                        IdsPrefs.setLastResult(context, "ok")
-                                        IdsIndex.invalidate()
-                                        message = downloadOkFormat.format(result.entries)
+        }
+        SettingsGroup(title = stringResource(R.string.ids_group_data)) {
+            ActionRow(
+                title = stringResource(R.string.ids_data_download),
+                subtitle = stringResource(R.string.ids_data_status, statusText),
+                trailing = {
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch(Dispatchers.IO) {
+                                val url = IdsPrefs.getDataUrl(context)
+                                val sha = IdsPrefs.getDataSha256(context).ifBlank { null }
+                                val result = IdsSync.sync(
+                                    url = url,
+                                    dir = dir,
+                                    expectedSha256 = sha,
+                                    fetcher = IdsSync::httpFetch,
+                                )
+                                withContext(Dispatchers.Main) {
+                                    when (result) {
+                                        is IdsSync.Result.Success -> {
+                                            IdsPrefs.setLastSyncMs(
+                                                context, System.currentTimeMillis()
+                                            )
+                                            IdsPrefs.setLastResult(context, "ok")
+                                            IdsIndex.invalidate()
+                                            message = downloadOkFormat.format(result.entries)
+                                        }
+                                        is IdsSync.Result.Failed -> {
+                                            IdsPrefs.setLastResult(context, result.reason)
+                                            message = downloadFailedFormat.format(result.reason)
+                                        }
                                     }
-                                    is IdsSync.Result.Failed -> {
-                                        IdsPrefs.setLastResult(context, result.reason)
-                                        message = downloadFailedFormat.format(result.reason)
-                                    }
+                                    busy = false
+                                    refresh++
                                 }
-                                busy = false
-                                refresh++
                             }
-                        }
-                    },
-                ) {
-                    Text(text = stringResource(R.string.ids_data_download))
-                }
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        val ok = IdsDataManager.rollback(dir)
-                        if (ok) IdsIndex.invalidate()
-                        message = if (ok) rollbackOkText else rollbackNoneText
-                        refresh++
-                    },
-                ) {
-                    Text(text = stringResource(R.string.ids_data_rollback))
-                }
-            }
-
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.ids_data_download))
+                    }
+                },
+            )
+            ActionRow(
+                title = stringResource(R.string.ids_data_rollback),
+                trailing = {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            val ok = IdsDataManager.rollback(dir)
+                            if (ok) IdsIndex.invalidate()
+                            message = if (ok) rollbackOkText else rollbackNoneText
+                            refresh++
+                        },
+                    ) {
+                        Text(text = stringResource(R.string.ids_data_rollback))
+                    }
+                },
+            )
             if (message.isNotEmpty()) {
                 Text(
                     text = message,
@@ -163,18 +173,13 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-
-            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
-            Text(
-                text = stringResource(R.string.ids_test_query),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            OutlinedTextField(
+        }
+        SettingsGroup(title = stringResource(R.string.ids_group_test)) {
+            TextInputRow(
+                title = stringResource(R.string.ids_test_query),
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = stringResource(R.string.ids_test_hint)) },
-                singleLine = true,
+                placeholder = stringResource(R.string.ids_test_hint),
             )
             if (query.isNotEmpty()) {
                 val text = when {

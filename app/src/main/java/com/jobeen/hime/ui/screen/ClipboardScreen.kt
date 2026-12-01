@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
@@ -61,12 +63,37 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
     }
 
+    // 恢复本页默认：全部开关与数值回出厂默认值（与各 Prefs getter
+    // 的缺省值／各行 defaultValue 同口径），并立即落盘；上限回 100
+    // 条会按新上限裁剪历史（与滑杆确定落盘同款语义）。
+    fun resetToDefaults() {
+        listeningEnabled = true
+        ClipboardManager.setListeningEnabled(context, true)
+        promptEnabled = true
+        ClipboardManager.setPromptEnabled(context, true)
+        autoExtractCode = false
+        ClipboardManager.setAutoExtractCodeEnabled(context, false)
+        dedupEnabled = true
+        ClipboardManager.setDedupEnabled(context, true)
+        returnAfterPaste = false
+        ClipboardManager.setReturnAfterPasteEnabled(context, false)
+        maxEntries = 100f
+        ClipboardManager.setMaxEntries(context, 100)
+        retentionDays = 30f
+        ClipboardManager.setRetentionDays(context, 30)
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.clipboard_manager),
         onBack = onBack,
         // 目标行经 rowAnchor 注册同名锚点，脚手架等锚点出现后滚到该条。
         focusTitle = if (targetIndex >= 0) "clipboard_entry_$initialClipboardId" else null,
     ) {
+        // 每页首行：恢复本页默认。
+        GroupCard {
+            RestoreDefaultsRow(onRestore = { resetToDefaults() })
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         SettingsGroup(title = stringResource(R.string.clipboard_listening)) {
                 Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 SwitchRow(

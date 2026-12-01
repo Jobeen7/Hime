@@ -2,7 +2,6 @@
 
 package com.jobeen.hime.ui.screen
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -11,11 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +37,8 @@ import android.content.Context
 import android.text.format.Formatter
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SegmentedRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
@@ -50,8 +48,9 @@ import java.io.ByteArrayOutputStream
 import androidx.compose.ui.unit.sp
 
 /**
- * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观，
- * 各行进各详情页；各详情页内容复用旧长页的各段，不新做设置项、不改行为。
+ * 外观页：三档（字体／应用外观／外观编辑）用分段选择切换（§四.6），
+ * 分段常驻页首，点段即切；各档内容复用旧长页的各段，不新做设置项、
+ * 不改行为。应用外观四档（跟随系统／莫奈色／亮色／暗色）行内分段直切。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,10 +64,10 @@ fun AppearanceScreen(
     onIconThemeClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    var showModeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
-    // 2026-11-01 默认跟随系统：选项为跟随系统／莫奈色／亮色／暗色
-    // （与枚举顺序一致；标签与 modeValues 按下标配对，增项须同序增标签）。
+    // 应用外观四档：跟随系统／莫奈色／亮色／暗色（与枚举顺序一致；
+    // 标签与 modeValues 按下标配对，增项须同序增标签）。
+    // 2026-11-01 默认跟随系统。
     val modeLabels = listOf(
         stringResource(R.string.app_appearance_follow_system),
         stringResource(R.string.app_appearance_monet),
@@ -135,109 +134,105 @@ fun AppearanceScreen(
         }
     }
 
-    // 分类列表页（与键盘设置同构）：主页为分类行列表，点行进各详情页；
-    // 皮肤行直达皮肤库页，不另开详情页。顶栏标题仍为外观，子页标题在组内，
-    // 主页之下不再有标题为外观的长单页。
-    var category by remember { mutableStateOf<AppearanceCategory?>(null) }
-    BackHandler(enabled = category != null) { category = null }
+    // 分类（三档）用分段选择切换（§四.6：2–4 档高频互斥切换）：
+    // 字体／应用外观／外观编辑，默认字体；分段常驻页首，点段即切，
+    // 不再经分类列表中转。返回直接退出本页。
+    var category by remember { mutableStateOf(AppearanceCategory.FONTS) }
 
     SettingsPageScaffold(
         title = stringResource(R.string.appearance_title),
-        onBack = { if (category != null) category = null else onBack() },
+        onBack = onBack,
     ) {
-        val open = category
-        if (open == null) {
-            GroupCard {
-                NavRow(
-                    title = stringResource(R.string.fonts_title),
-                    onClick = { category = AppearanceCategory.FONTS },
-                    icon = Icons.Filled.TextFields,
-                )
-                NavRow(
-                    title = stringResource(R.string.app_appearance),
-                    onClick = { category = AppearanceCategory.APP },
-                    icon = Icons.Filled.BrightnessMedium,
-                )
-                NavRow(
-                    title = stringResource(R.string.appearance_editor_title),
-                    subtitle = stringResource(R.string.appearance_editor_subtitle),
-                    onClick = { category = AppearanceCategory.EDITOR },
-                    icon = Icons.Filled.TextFields,
-                )
-            }
-            Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
-        } else {
-            when (open) {
-                AppearanceCategory.FONTS -> {
-                    SettingsGroup(title = stringResource(R.string.fonts_title)) {
-                        if (fontImportError) {
-                            Text(
-                                text = stringResource(R.string.font_import_failed),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        for (role in FontRole.entries) {
-                            NavRow(
-                                title = fontRoleLabel(role),
-                                subtitle = fontChoiceLabel(fontChoices[role]),
-                                onClick = { fontTarget = role },
-                            )
-                        }
-                        NavRow(
-                            title = stringResource(R.string.font_manage_imported),
-                            subtitle = stringResource(R.string.font_manage_imported_desc),
-                            onClick = {
-                                managedFonts = GlobalFonts.listImported(context)
-                                showManageFonts = true
-                            },
+        // 每页首行：恢复本页默认（应用外观回跟随系统、全部字体回跟随、
+        // 桌面图标回风·青默认变体）。
+        GroupCard {
+            RestoreDefaultsRow(
+                onRestore = {
+                    onModeChange(AppAppearanceMode.FOLLOW_SYSTEM)
+                    FontRole.entries.forEach { role ->
+                        GlobalFonts.setChoice(context, role, FontChoice.Follow)
+                    }
+                    fontChoices = FontRole.entries.associateWith {
+                        GlobalFonts.getChoice(context, it)
+                    }
+                    onLauncherIconChange(LauncherIcon.DEFAULT_SLUG)
+                },
+            )
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
+        GroupCard {
+            SegmentedRow(
+                title = stringResource(R.string.appearance_category_title),
+                options = listOf(
+                    stringResource(R.string.fonts_title),
+                    stringResource(R.string.app_appearance),
+                    stringResource(R.string.appearance_editor_title),
+                ),
+                selectedIndex = category.ordinal,
+                onSelect = { category = AppearanceCategory.entries[it] },
+            )
+        }
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
+        when (category) {
+            AppearanceCategory.FONTS -> {
+                SettingsGroup(title = stringResource(R.string.fonts_title)) {
+                    if (fontImportError) {
+                        Text(
+                            text = stringResource(R.string.font_import_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
-                }
-                AppearanceCategory.EDITOR -> {
-                    AppearanceEditorScreen()
-                }
-                AppearanceCategory.APP -> {
-                    SettingsGroup(title = stringResource(R.string.app_appearance)) {
+                    for (role in FontRole.entries) {
                         NavRow(
-                            title = stringResource(R.string.app_appearance),
-                            subtitle = modeLabels[modeValues.indexOf(mode)],
-                            onClick = { showModeDialog = true },
+                            title = fontRoleLabel(role),
+                            subtitle = fontChoiceLabel(fontChoices[role]),
+                            onClick = { fontTarget = role },
                         )
-                        NavRow(
-                            title = stringResource(R.string.launcher_icon_title),
-                            subtitle = LauncherIcon.displayName(context, launcherIcon),
-                            onClick = { showIconDialog = true },
-                        )
-                        // C25 图标主题编辑／二维码导入（桌面图标映射＋工具栏图标）。
-                        if (onIconThemeClick != null) {
-                            NavRow(
-                                title = stringResource(R.string.icon_theme_title),
-                                onClick = onIconThemeClick,
-                            )
-                        }
                     }
-                    Text(
-                        text = stringResource(R.string.app_appearance_monet_note),
-                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
+                    NavRow(
+                        title = stringResource(R.string.font_manage_imported),
+                        subtitle = stringResource(R.string.font_manage_imported_desc),
+                        onClick = {
+                            managedFonts = GlobalFonts.listImported(context)
+                            showManageFonts = true
+                        },
                     )
-                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
                 }
+            }
+            AppearanceCategory.EDITOR -> {
+                AppearanceEditorScreen()
+            }
+            AppearanceCategory.APP -> {
+                SettingsGroup(title = stringResource(R.string.app_appearance)) {
+                    // 应用外观四档：2–5 短选项用分段（Vibe §十.1／§四.6），
+                    // 行内直接切换，不再弹单选对话框。
+                    SegmentedRow(
+                        title = stringResource(R.string.app_appearance),
+                        options = modeLabels,
+                        selectedIndex = modeValues.indexOf(mode),
+                        onSelect = { index -> onModeChange(modeValues[index]) },
+                    )
+                    NavRow(
+                        title = stringResource(R.string.launcher_icon_title),
+                        subtitle = LauncherIcon.displayName(context, launcherIcon),
+                        onClick = { showIconDialog = true },
+                    )
+                    // C25 图标主题编辑／二维码导入（桌面图标映射＋工具栏图标）。
+                    if (onIconThemeClick != null) {
+                        NavRow(
+                            title = stringResource(R.string.icon_theme_title),
+                            onClick = onIconThemeClick,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.app_appearance_monet_note),
+                    modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
+                )
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
             }
         }
-    }
-
-    if (showModeDialog) {
-        SingleChoiceDialog(
-            title = stringResource(R.string.app_appearance),
-            options = modeLabels,
-            selectedIndex = modeValues.indexOf(mode),
-            onSelect = { index ->
-                onModeChange(modeValues[index])
-                showModeDialog = false
-            },
-            onDismiss = { showModeDialog = false },
-        )
     }
 
     if (showIconDialog) {
