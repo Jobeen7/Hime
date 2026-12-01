@@ -823,6 +823,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.DictionaryActivity"
+            android:exported="false"
+            android:label="@string/dict_manage"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.BackupActivity"
             android:exported="false"
             android:label="@string/backup_restore"
