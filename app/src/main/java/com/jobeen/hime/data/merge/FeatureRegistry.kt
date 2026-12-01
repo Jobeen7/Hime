@@ -111,7 +111,12 @@ object FeatureRegistry {
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
         // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
-        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW)
+        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
+        // E01 上屏回退：退格右滑删最近一笔上屏，账本按实删量扣账；
+        // 记账点为 MessageHandler 的 Commit 通道（候选上屏／剪贴板／
+        // 常用语／符号同口径），密码框不记；单测通过，真机手感与
+        // 编辑器实删计量尚未验证，核验通过后翻 READY。
+        Entry("commit_rollback", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

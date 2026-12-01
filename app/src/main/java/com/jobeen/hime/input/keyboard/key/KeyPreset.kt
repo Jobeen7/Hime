@@ -136,9 +136,11 @@ fun backspaceKey(
         KeyDef.Behavior.Repeat(KeyboardAction.BackspaceAction),
         // 用户规格（2026-11-02）：上滑清空（组字中清组字码、不组字时
         // 清已上屏的字，见 engine.clear 分支）、下滑引擎撤销。
+        // E01 上屏回退：右滑删最近一笔上屏（账本栈顶一笔，按实删量扣账）。
         KeyDef.Behavior.Swipe(
             upAction = KeyboardAction.ClearAction,
             downAction = KeyboardAction.UndoAction,
+            rightAction = KeyboardAction.CommitRollbackAction,
         ),
     ),
 )

@@ -527,6 +527,8 @@ class ImeInputMethodService : InputMethodService() {
         TypedUndoLedger.clearAll()
         // 上滑清字账本同理：旧框清掉的文字不能拿到新框去写回。
         ClearedTextLedger.clearAll()
+        // 上屏回退账本同理：旧框的上屏记录不能拿到新框去删字。
+        CommitRollbackLedger.clear()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
