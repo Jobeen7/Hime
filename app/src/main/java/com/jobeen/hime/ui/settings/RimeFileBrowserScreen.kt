@@ -90,6 +90,9 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     var showExportDialog by remember { mutableStateOf(false) }
     var exportInProgress by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用此 val）。
+    // 导出包名固定为 EXPORT_ARCHIVE_NAME，组合期即可取好带文件名的文案。
+    val msgExported = stringResource(R.string.dict_manage_exported, EXPORT_ARCHIVE_NAME)
 
     fun refresh() {
         val dir = currentDir
@@ -103,12 +106,12 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         }
     }
 
-    fun deleteFile(file: File) {
+    fun deleteFile(file: File, msgDeleted: String) {
         scope.launch(Dispatchers.IO) {
             if (file.isDirectory) file.deleteRecursively() else file.delete()
             withContext(Dispatchers.Main) {
                 showDeleteDialog = null
-                Toast.makeText(context, context.getString(R.string.dict_manage_file_deleted, file.name), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, msgDeleted, Toast.LENGTH_SHORT).show()
                 refresh()
             }
         }
@@ -133,7 +136,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val outDir = File(context.cacheDir, "shared").apply { mkdirs() }
-                val outFile = File(outDir, "rime-config.zip")
+                val outFile = File(outDir, EXPORT_ARCHIVE_NAME)
                 ZipOutputStream(FileOutputStream(outFile)).use { zip ->
                     rootDir.walkTopDown().filter { it.isFile }.forEach { file ->
                         val rel = file.relativeTo(rootDir).path
@@ -148,7 +151,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 exportInProgress = false
                 showExportDialog = false
                 result.onSuccess { file ->
-                    Toast.makeText(context, context.getString(R.string.dict_manage_exported, file.name), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, msgExported, Toast.LENGTH_SHORT).show()
                     shareFile(file)
                 }.onFailure {
                     Toast.makeText(context, R.string.dict_manage_export_failed, Toast.LENGTH_SHORT).show()
@@ -258,6 +261,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
     showDeleteDialog?.let { file ->
         val isDir = file.isDirectory
+        // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用此 val）。
+        val msgDeleted = stringResource(R.string.dict_manage_file_deleted, file.name)
         AlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text(stringResource(if (isDir) R.string.dict_manage_delete_dir else R.string.dict_manage_delete_file)) },
@@ -268,7 +273,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { deleteFile(file) }) {
+                TextButton(onClick = { deleteFile(file, msgDeleted) }) {
                     Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -355,6 +360,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
 }
 
 private const val MAX_VIEW_BYTES: Int = 200 * 1024
+private const val EXPORT_ARCHIVE_NAME = "rime-config.zip"
 
 private val fileDateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 

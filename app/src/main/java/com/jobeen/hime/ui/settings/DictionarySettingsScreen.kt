@@ -134,6 +134,9 @@ fun DictionarySettingsScreen(
     }
 
     deleteTarget?.let { entry ->
+        // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用这些 val）。
+        val msgDeleted = stringResource(R.string.dict_manage_file_deleted, entry.name)
+        val msgDeleteFailed = stringResource(R.string.dict_manage_delete_failed)
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.dict_manage_delete_file)) },
@@ -147,8 +150,7 @@ fun DictionarySettingsScreen(
                         withContext(Dispatchers.Main) {
                             Toast.makeText(
                                 context,
-                                if (ok) context.getString(R.string.dict_manage_file_deleted, target.name)
-                                else context.getString(R.string.dict_manage_delete_failed),
+                                if (ok) msgDeleted else msgDeleteFailed,
                                 Toast.LENGTH_SHORT,
                             ).show()
                             reload()
