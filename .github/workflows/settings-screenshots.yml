@@ -54,8 +54,11 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew connectedFullDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.jobeen.hime.ui.SettingsScreenshotTest
+            mkdir -p screenshots
             ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb pull /sdcard/Android/data/com.jobeen.hime.debug/files/settings-screenshots screenshots || true
-            echo "--- screenshots ---"
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb logcat -d -s SettingsShots > screenshots/shots.log || true
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb shell ls -la /sdcard/Android/data/com.jobeen.hime.debug/files/ > screenshots/device-files.txt || true
+            ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools/adb shell ls /sdcard/Android/data/ > screenshots/device-data.txt || true
             ls -la screenshots || true
 
       - name: Upload settings renders
