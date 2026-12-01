@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 出厂空格键行为（C20）：点按打空格、长按语音、横滑移光标；
+ * 出厂空格键行为（C20，E10）：点按打空格、长按语音发 AI、横滑移光标；
  * 数字键盘小空格：点按打空格、横滑移光标。
  */
 class SpaceKeyBehaviorTest {
@@ -20,7 +20,7 @@ class SpaceKeyBehaviorTest {
         )
         assertTrue(
             behaviors.filterIsInstance<KeyDef.Behavior.LongPress>()
-                .any { it.action is KeyboardAction.VoiceInputAction },
+                .any { it.action is KeyboardAction.VoiceToAiAction },
         )
         assertTrue(behaviors.any { it is KeyDef.Behavior.SwipeMoveCursor })
     }

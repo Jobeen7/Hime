@@ -39,6 +39,12 @@ enum class WhitelistAction(
     REDO("redo", ValueRule.FORBIDDEN),
     VOICE_INPUT("voice_input", ValueRule.FORBIDDEN),
     /**
+     * 语音发 AI（E10）：与 voice_input 同一条按住录音链路，松手后
+     * 识别结果直交当前 AI 模式。出厂空格键长按即此动作；旧皮肤
+     * 只认 voice_input，不认本动作（旧主题录音照旧、不交 AI）。
+     */
+    VOICE_TO_AI("voice_to_ai", ValueRule.FORBIDDEN),
+    /**
      * 中英切换（纠正 2，2026-11-01 定）：转换目标 enzh 键用——
      * #中英切换 = RIME ascii_mode 翻转，Hime 侧以此白名单动作
      * 接菜单现成的 ascii 开关路径（只翻偏好，不切类型；类型切

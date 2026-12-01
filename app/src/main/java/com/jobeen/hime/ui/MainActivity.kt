@@ -253,6 +253,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)
                 )
             },
+            onOpenVoiceAi = {
+                startActivity(
+                    Intent(this@MainActivity, VoiceAiSettingsActivity::class.java)
+                )
+            },
             onOpenUserDict = {
                 startActivity(
                     Intent(this@MainActivity, UserDictActivity::class.java)

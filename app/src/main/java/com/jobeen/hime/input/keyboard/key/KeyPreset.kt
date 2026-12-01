@@ -199,7 +199,10 @@ fun spaceKey(percentWidth: Float = 0.23333f, id: String? = null): KeyDef = KeyDe
     ),
     behaviors = setOf(
         KeyDef.Behavior.Press(KeyboardAction.SpaceAction),
-        KeyDef.Behavior.LongPress(KeyboardAction.VoiceInputAction()),
+        // E10：出厂空格长按改为语音发 AI（与纯语音同一条按住录音链路，
+        // 松手后识别结果直交当前 AI 模式）；旧皮肤绑 voice_input 时
+        // 仍是 VoiceInputAction、只录音不交 AI。
+        KeyDef.Behavior.LongPress(KeyboardAction.VoiceToAiAction()),
         // C20 空格滑行移光标：横滑起步移光标，抬手不打空格。
         KeyDef.Behavior.SwipeMoveCursor,
     ),

@@ -36,6 +36,7 @@ object NotificationActionNames {
         is KeyboardAction.SelectSchema -> "SelectSchema"
         is KeyboardAction.ShowInputMethodPickerAction -> "ShowInputMethodPickerAction"
         is KeyboardAction.VoiceInputAction -> "VoiceInputAction"
+        is KeyboardAction.VoiceToAiAction -> "VoiceToAiAction"
         is KeyboardAction.StopVoiceInputAction -> "StopVoiceInputAction"
         is KeyboardAction.VoiceDragPosition -> "VoiceDragPosition"
         is KeyboardAction.VoiceDragUp -> "VoiceDragUp"

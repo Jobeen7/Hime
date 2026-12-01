@@ -76,5 +76,9 @@ class NotificationActionNamesTest {
             "MomentaryShiftAction",
             NotificationActionNames.nameOf(KeyboardAction.MomentaryShiftAction),
         )
+        assertEquals(
+            "VoiceToAiAction",
+            NotificationActionNames.nameOf(KeyboardAction.VoiceToAiAction()),
+        )
     }
 }

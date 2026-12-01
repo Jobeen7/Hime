@@ -111,6 +111,7 @@ object KeyActionMapping {
             WhitelistAction.UNDO -> KeyboardAction.UndoAction
             WhitelistAction.REDO -> KeyboardAction.RedoAction
             WhitelistAction.VOICE_INPUT -> KeyboardAction.VoiceInputAction()
+            WhitelistAction.VOICE_TO_AI -> KeyboardAction.VoiceToAiAction()
             // 审计 E 新增命令。
             WhitelistAction.SYMBOL ->
                 KeyboardAction.LiteralCommitAction(requireNotNull(action.value))

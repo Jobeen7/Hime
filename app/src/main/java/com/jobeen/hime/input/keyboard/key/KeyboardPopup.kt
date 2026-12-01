@@ -211,6 +211,7 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.SwitchSchemaByValue -> "SwitchSchemaByValue"
         is KeyboardAction.ShowInputMethodPickerAction -> "ShowInputMethodPickerAction"
         is KeyboardAction.VoiceInputAction -> "VoiceInputAction"
+        is KeyboardAction.VoiceToAiAction -> "VoiceToAiAction"
         is KeyboardAction.LiteralCommitAction -> action.text
         is KeyboardAction.DeleteForwardAction -> "DeleteForwardAction"
         is KeyboardAction.DeleteTextAction -> "DeleteTextAction"

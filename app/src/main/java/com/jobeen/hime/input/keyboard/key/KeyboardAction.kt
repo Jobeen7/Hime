@@ -104,6 +104,14 @@ sealed class KeyboardAction {
      * -1 表示未知（工具栏等无指针来源），松手判定回退为任意 UP 可结束 */
     data class VoiceInputAction(val pointerId: Int = -1) : KeyboardAction()
 
+    /**
+     * 长按触发语音发 AI（E10）：与 [VoiceInputAction] 同一条按住录音
+     * 链路（波纹与提示不变），松手后识别结果直交当前 AI 模式。
+     * 出厂空格键长按即此动作；旧皮肤绑 `voice_input` 时仍是纯语音
+     * 录音、不交 AI（见 SkinActions.VOICE_INPUT）。
+     */
+    data class VoiceToAiAction(val pointerId: Int = -1) : KeyboardAction()
+
     data object StopVoiceInputAction : KeyboardAction()
 
     data class VoiceDragPosition(val pointerId: Int, val rawX: Float, val rawY: Float) : KeyboardAction()
