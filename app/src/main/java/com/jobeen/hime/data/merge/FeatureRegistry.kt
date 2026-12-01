@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 40 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 43 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -30,12 +30,14 @@ package com.jobeen.hime.data.merge
  * 离线可用、真机逐项未验证）、
  * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
  * 未配置不联网；历史分组／搜索／置顶／编辑与 Room 真源）、
+ * F13c=clipboard_quick_sync (PREVIEW，磁贴本体 + 设置页接线已落地，
+ * 同步传输经 ClipSyncCoordinator 接通，未配置不联网）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 40 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 43 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -99,6 +101,10 @@ object FeatureRegistry {
         // （复制带追踪参数的链接进历史、规则文件更新）尚未验证，
         // 核验通过后翻 READY。
         Entry("clipboard_clear_urls", Category.CLIPBOARD, Status.PREVIEW),
+        // F13c 剪贴板同步快捷开关：磁贴本体 + 设置页“立即同步一次”
+        // 接线 + 单测已落地；同步传输经 ClipSyncCoordinator 接通，
+        // 未配置不联网。
+        Entry("clipboard_quick_sync", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
         // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
