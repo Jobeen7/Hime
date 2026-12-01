@@ -93,6 +93,12 @@ object FeatureRegistry {
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
         Entry("floating_keyboard", Category.FLOATING, Status.READY),
         Entry("clipboard_sync", Category.CLIPBOARD, Status.PREVIEW),
+        // F13b 剪贴板链接清洗：规则过滤器 + 随应用内置的 206 家提供商
+        // 规则资产，入库前清洗追踪参数（不改已入库内容）；开关 + 规则
+        // 更新 + 清洗前后预览已接通剪贴板设置页，单测通过；真机逐项
+        // （复制带追踪参数的链接进历史、规则文件更新）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("clipboard_clear_urls", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
         // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
