@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.GramModelDownloader
@@ -145,7 +146,17 @@ import okhttp3.Request
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SchemaSettingsScreen(onBack: () -> Unit) {
+fun SchemaSettingsScreen(
+    onBack: () -> Unit,
+    /**
+     * 截图测试专用（设计图第 4 步 06d）：测试 zip 在应用缓存目录的
+     * 绝对路径，由 [com.jobeen.hime.ui.SchemaSettingsActivity] 经
+     * intent extra 传入；非空时直接走与 SAF 导入共用的 [runImport]，
+     * 让真实等待页（importBusy）出现。仅 debug 构建生效；正常
+     * 入口（SAF 选包 / 下载完成）不受影响，不改导入功能本身。
+     */
+    testImportZipPath: String? = null,
+) {
     val context = LocalContext.current
     val prefs =
         remember { context.getSharedPreferences(SchemaManager.PREFS_NAME, Context.MODE_PRIVATE) }
@@ -974,6 +985,23 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) runImportPick(uri)
+    }
+
+    // 截图测试专用导入（见 testImportZipPath 参数注释）：debug-only，
+    // 测试 zip 已由测试代码备好，直接走 runImport（与 SAF 导入共用
+    // 事务：解压→规划→换位→部署），等待页随 importBusy 出现。
+    // 导入跑完（成功/失败/部署失败）即落主列表，与正常导入同口径。
+    LaunchedEffect(testImportZipPath) {
+        if (testImportZipPath.isNullOrBlank() || !BuildConfig.DEBUG) return@LaunchedEffect
+        val zip = File(testImportZipPath)
+        if (!zip.isFile) return@LaunchedEffect
+        if (importBusy || EngineDeployState.isRunning() || dirSwitching || updateBusy()) return@LaunchedEffect
+        importBusy = true
+        try {
+            runImport(zip, SchemePackageImport.sanitizePackageName(zip.nameWithoutExtension))
+        } finally {
+            importBusy = false
+        }
     }
 
     Scaffold(

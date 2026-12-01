@@ -10,7 +10,7 @@ import com.jobeen.hime.ui.theme.AppAppearance
 import com.jobeen.hime.ui.theme.ImeTheme
 
 /**
- * 截图测试专用宿主（仅 androidTest）：直接渲染 MainScreen。
+ * 截图测试专用宿主（仅 debug 构建）：直接渲染 MainScreen。
  *
  * 不用 MainActivity——新鲜模拟器上 MainActivity 会在 init 未完成或
  * 输入法未配置时跳转 InitActivity/SetupActivity，首页拍不到；

@@ -23,12 +23,15 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.jobeen.hime.R
+import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.stats.InputStats
 import com.jobeen.hime.ui.screen.InputStatsImage
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -43,6 +46,12 @@ import org.junit.runner.RunWith
  *   走 SemanticsNode 找目标文案/无障碍描述，sendPointerSync 点按；
  * - 首页（#1–#5＋搜索）不用 MainActivity：新鲜模拟器上它会跳
  *   Init/Setup，改用测试宿主 [ScreenshotHostActivity] 直接渲染 MainScreen。
+ *   宿主在 src/debug（属目标应用包，ActivityScenario 才能启动；
+ *   放 androidTest 时组件归属测试包，启动报跨进程错误）。
+ * - 语义树走 getRootSemanticsNode()（合并树）：Compose 1.11.4 的
+ *   SemanticsOwner 没有 getRoot()，旧反射恒失败致语义树恒为空。
+ * - 空白判定阈值不动；assertNotBlank 失败时存 <name>.blank.png
+ *   并记两档去重色数与非底色占比，供人工判断是否误杀。
  *
  * 产物：targetContext 外部文件目录 settings-screenshots 下的 PNG 文件，
  * CI 用 adb pull 取出后 upload-artifact。渲染不出的页不使测试失败，
@@ -92,16 +101,86 @@ class SettingsScreenshotTest {
         Log.i(TAG, "SHOT $name ${bitmap.width}x${bitmap.height} ${file.length()} bytes")
     }
 
-    private fun assertNotBlank(bitmap: Bitmap, name: String) {
+    private fun distinctColors(bitmap: Bitmap, step: Int): HashSet<Int> {
         val seen = HashSet<Int>()
-        val step = 20
         for (y in 0 until bitmap.height step step) {
             for (x in 0 until bitmap.width step step) {
                 seen.add(bitmap.getPixel(x, y))
-                if (seen.size > 64) return
             }
         }
-        throw AssertionError("$name 截图疑似空白（采样去重色仅 ${seen.size} 种）")
+        return seen
+    }
+
+    private fun assertNotBlank(bitmap: Bitmap, name: String) {
+        val seen20 = distinctColors(bitmap, 20)
+        if (seen20.size > 64) return
+        // 判定阈值不动（>64 色即通过）；只留证据供人工判断是否误杀：
+        // step 8 与 step 20 两档去重色数、非底色像素占比（底色取
+        // step 8 采样里出现最多的颜色），并把位图存为 <name>.blank.png。
+        val seen8 = distinctColors(bitmap, 8)
+        val counts = HashMap<Int, Int>()
+        for (y in 0 until bitmap.height step 8) {
+            for (x in 0 until bitmap.width step 8) {
+                val c = bitmap.getPixel(x, y)
+                counts[c] = (counts[c] ?: 0) + 1
+            }
+        }
+        var total = 0
+        var bgCount = 0
+        var bgColor = 0
+        for ((c, n) in counts) {
+            total += n
+            if (n > bgCount) {
+                bgCount = n
+                bgColor = c
+            }
+        }
+        val nonBgRatio = if (total > 0) (total - bgCount).toFloat() / total else 0f
+        Log.w(
+            TAG,
+            "BLANK? $name step20=${seen20.size} step8=${seen8.size} " +
+                "nonBgRatio=${"%.3f".format(nonBgRatio)} bg=#${Integer.toHexString(bgColor)}",
+        )
+        try {
+            val blankName = name.removeSuffix(".png") + ".blank.png"
+            FileOutputStream(File(outDir, blankName)).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            Log.w(TAG, "BLANK? $name 已存 $blankName 供人工核对（真纯色还是误杀）")
+        } catch (e: Exception) {
+            Log.w(TAG, "BLANK? $name 存 .blank.png 失败: ${e.message}")
+        }
+        throw AssertionError("$name 截图疑似空白（采样去重色仅 ${seen20.size} 种）")
+    }
+
+    /** settle 后轮询语义树是否出现文本节点（区分“渲染慢”还是“从不渲染”）。 */
+    private fun waitForContent(activity: Activity, timeoutMs: Long = 10_000): Long {
+        val start = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - start < timeoutMs) {
+            val texts = visibleTexts(activity)
+            if (texts.isNotEmpty()) {
+                val elapsed = SystemClock.uptimeMillis() - start
+                Log.i(TAG, "CONTENT after ${elapsed}ms: ${texts.size} 条文案")
+                return elapsed
+            }
+            Thread.sleep(500)
+        }
+        Log.w(TAG, "CONTENT 超时 ${timeoutMs}ms 仍无文本节点")
+        return -1
+    }
+
+    /** 轮询语义树是否出现指定文案（06d 等短暂出现的等待页用）。 */
+    private fun waitForText(activity: Activity, text: String, timeoutMs: Long = 30_000): Boolean {
+        val start = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - start < timeoutMs) {
+            if (visibleTexts(activity).any { it == text }) {
+                Log.i(TAG, "TEXT \"$text\" after ${SystemClock.uptimeMillis() - start}ms")
+                return true
+            }
+            Thread.sleep(200)
+        }
+        Log.w(TAG, "TEXT \"$text\" 超时 ${timeoutMs}ms 未出现")
+        return false
     }
 
     private fun hideKeyboard(activity: Activity) {
@@ -156,13 +235,25 @@ class SettingsScreenshotTest {
     }
 
     private fun semanticsRoot(activity: Activity): SemanticsNode? {
-        val composeView = findComposeView(activity.window.decorView) ?: return null
+        val composeView = findComposeView(activity.window.decorView)
+        if (composeView == null) {
+            Log.w(TAG, "semanticsRoot: 未找到 AndroidComposeView")
+            return null
+        }
         return try {
             val owner = composeView.javaClass.getMethod("getSemanticsOwner").invoke(composeView)
-                as? SemanticsOwner ?: return null
-            // SemanticsOwner.root 在本 Compose 版本是 internal，同样反射取。
-            owner.javaClass.getMethod("getRoot").invoke(owner) as? SemanticsNode
-        } catch (_: Exception) {
+                as? SemanticsOwner
+            if (owner == null) {
+                Log.w(TAG, "semanticsRoot: getSemanticsOwner 返回 null")
+                return null
+            }
+            // Compose 1.11.4 的 SemanticsOwner 没有 getRoot()：旧代码
+            // 反射恒抛 NoSuchMethodException 且被静默吞掉，语义树恒为
+            // 空、所有 tap 都报“可见文案=[]”。改调
+            // getRootSemanticsNode()（合并树，常规测试用的那棵）。
+            owner.javaClass.getMethod("getRootSemanticsNode").invoke(owner) as? SemanticsNode
+        } catch (e: Exception) {
+            Log.w(TAG, "semanticsRoot: 反射失败 ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
@@ -272,6 +363,9 @@ class SettingsScreenshotTest {
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, settleMs)
+                // 内容就绪轮询（最多 10 秒）：区分渲染慢与从不渲染；
+                // 超时只记日志，capture 照常跑（空白判定会再拦一道）。
+                waitForContent(activity)
                 after(activity)
                 capture(activity, name)
             }
@@ -289,6 +383,7 @@ class SettingsScreenshotTest {
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 1500)
+                waitForContent(activity)
                 capture(activity, "01-home.png")
             }
         } catch (t: Throwable) {
@@ -310,6 +405,7 @@ class SettingsScreenshotTest {
                 scenario.use {
                     val activity = currentActivity(it)
                     settle(activity, 1500)
+                    waitForContent(activity)
                     if (!tapText(activity, str(titleRes))) {
                         recordMiss(file, "组卡标题未找到: ${str(titleRes)}")
                     } else {
@@ -329,6 +425,7 @@ class SettingsScreenshotTest {
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 1500)
+                waitForContent(activity)
                 if (!tapText(activity, str(R.string.main_search_hint))) {
                     recordMiss("01b-home-search.png", "搜索入口未找到")
                 } else {
@@ -380,11 +477,42 @@ class SettingsScreenshotTest {
             recordMiss("06c-schema-dirs.png", t.javaClass.simpleName + ": " + (t.message ?: ""))
         }
         // 导入方案：菜单项只调 SAF 文件选择器（系统 UI），无页内导入页；
-        // 选文件后的导入等待页需真实文件，CI 空环境无法触发。
-        recordMiss(
-            "06d-schema-import.png",
-            "无页内导入页：导入入口只打开系统文件选择器，选文件后的等待页需真实 zip 文件，CI 空环境无法触发",
-        )
+        // 测试内直接驱动——测试 zip 由测试代码生成到应用缓存目录，
+        // 经 debug-only intent extra 直驱与 SAF 导入共用的 runImport，
+        // 让真实等待页（importBusy）出现；见 SchemaSettingsActivity
+        // EXTRA_TEST_IMPORT_ZIP（仅 debug 构建生效，不改导入功能）。
+        try {
+            val zipFile = File(targetCtx.cacheDir, "shot-import-test.zip")
+            ZipOutputStream(FileOutputStream(zipFile)).use { zip ->
+                zip.putNextEntry(ZipEntry("shot-import-test.schema.yaml"))
+                zip.write(SHOT_IMPORT_SCHEMA_YAML.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            Log.i(TAG, "06d 测试 zip 已备好 ${zipFile.absolutePath} ${zipFile.length()} bytes")
+            val targetIntent = Intent(targetCtx, SchemaSettingsActivity::class.java).apply {
+                putExtra(
+                    SchemaSettingsActivity.EXTRA_TEST_IMPORT_ZIP,
+                    zipFile.absolutePath,
+                )
+            }
+            val scenario = ActivityScenario.launch<SchemaSettingsActivity>(targetIntent)
+            scenario.use {
+                val activity = currentActivity(it)
+                settle(activity, 2000)
+                val installing = str(R.string.schema_import_installing)
+                if (waitForText(activity, installing, 30_000)) {
+                    capture(activity, "06d-schema-import.png")
+                } else {
+                    recordMiss(
+                        "06d-schema-import.png",
+                        "导入等待页未出现：30s 内语义树未见“$installing”" +
+                            "（导入可能过快失败，或 extra 未生效）",
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            recordMiss("06d-schema-import.png", t.javaClass.simpleName + ": " + (t.message ?: ""))
+        }
     }
 
     // ---------- 一级叶子页：直接起 Activity ----------
@@ -628,16 +756,21 @@ class SettingsScreenshotTest {
         }
         // 文件页签（即 #37 Rime 配置文件目录列表）
         try {
+            // 新鲜模拟器文件页为空态是已知限制：先在 Rime 用户数据
+            // 目录预置一个 dummy .txt（不进方案发现，不污染 06 页），
+            // 让文件行出现可点，再拍 #37 单文件详情。
+            val dummyName = seedDummyRimeFile()
             val scenario = ActivityScenario.launch(DictionaryActivity::class.java)
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 2000)
                 if (tapText(activity, str(R.string.dict_manage_tab_files))) {
                     capture(activity, "26c-dict-files.png")
-                    // #37 单文件详情：有文件行才点（新鲜模拟器可能无 Rime 文件）
-                    val fileNode = visibleTexts(activity).firstOrNull {
-                        it.endsWith(".yaml") || it.endsWith(".yml") || it.endsWith(".txt")
-                    }
+                    // #37 单文件详情：优先点预置的 dummy 行，备选任意可见文件行。
+                    val fileNode = dummyName
+                        ?: visibleTexts(activity).firstOrNull {
+                            it.endsWith(".yaml") || it.endsWith(".yml") || it.endsWith(".txt")
+                        }
                     if (fileNode != null && tapText(activity, fileNode)) {
                         capture(activity, "37b-rime-file-detail.png")
                     } else {
@@ -653,6 +786,27 @@ class SettingsScreenshotTest {
             }
         } catch (t: Throwable) {
             recordMiss("26c-dict-files.png", t.javaClass.simpleName + ": " + (t.message ?: ""))
+        }
+    }
+
+    /**
+     * 37b 预置：在 Rime 用户数据目录（[DataManager.userDataDir]）写一个
+     * dummy .txt（内容与名均标明测试用）。用 .txt 而不用 .schema.yaml：
+     * 方案发现只认 .schema.yaml，.txt 不会污染 06 方案列表。
+     * 返回文件名（点按用），失败返回 null（调用方走旧的空态口径）。
+     */
+    private fun seedDummyRimeFile(): String? {
+        return try {
+            val dir = DataManager.userDataDir
+            val file = File(dir, "shot-dummy-note.txt")
+            if (!file.exists()) {
+                file.writeText("dummy rime file for screenshot test\nschema: shot-dummy\n")
+            }
+            Log.i(TAG, "37b 已预置 ${file.absolutePath}")
+            file.name
+        } catch (e: Exception) {
+            Log.w(TAG, "37b 预置 dummy 文件失败: ${e.javaClass.simpleName}: ${e.message}")
+            null
         }
     }
 
@@ -730,5 +884,9 @@ class SettingsScreenshotTest {
 
     companion object {
         private const val TAG = "SettingsShots"
+
+        /** 06d 测试 zip 内的最小方案文件（仅过 planInstall 的方案发现）。 */
+        private const val SHOT_IMPORT_SCHEMA_YAML =
+            "schema:\n  schema_id: shot-import-test\n  name: 截图导入测试\n  version: \"1.0\"\n"
     }
 }

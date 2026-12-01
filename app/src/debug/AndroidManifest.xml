@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 截图测试专用宿主声明（仅 debug 构建，不进 release）。
+     宿主必须属于目标应用包，ActivityScenario 才能在应用进程内启动它：
+     放 androidTest 时组件归属测试包（.debug.test），启动报
+     "Intent resolved to different process"。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.jobeen.hime.ui.ScreenshotHostActivity"
+            android:exported="false" />
+    </application>
+</manifest>
