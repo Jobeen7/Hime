@@ -485,11 +485,21 @@ fun MergedScreen(onBack: () -> Unit) {
                         // 在主线程直调可被大词库卡住或触发 ANR。
                         dictScope.launch {
                             dictResult = withContext(Dispatchers.IO) {
-                                MergeWiring.importUserDictToDisk(context, dictText)
+                                MergeWiring.importUserDictToDiskAndLive(context, dictText)
                             }
                         }
                     },
                 ) { Text(stringResource(R.string.merged_dict_import)) }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(
+                            android.content.Intent(
+                                context,
+                                com.jobeen.hime.ui.DictionarySettingsActivity::class.java,
+                            ),
+                        )
+                    },
+                ) { Text(stringResource(R.string.merged_dict_open)) }
             }
             if (dictResult.isNotEmpty()) {
                 Text(dictResult, style = MaterialTheme.typography.bodyMedium)

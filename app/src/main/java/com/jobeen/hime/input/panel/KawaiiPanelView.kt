@@ -477,8 +477,12 @@ class KawaiiPanelView(context: Context) : View(context) {
             expandLongPressed = true
             onTap?.invoke(KawaiiPanel.TouchResult.LongPressClearPhrases)
         } else if (result is KawaiiPanel.TouchResult.SelectCandidate) {
-            // 候选菜单（审计 I 项）：皮肤 v3 死壳删除后菜单恒为空，
-            // 长按候选无动作（旧行为）。
+            // F01 候选字卡：横条长按候选弹字卡（旧行为：无动作）。
+            // menuLongPressed 置位使抬手不补点选，与展开长按同理。
+            menuLongPressed = true
+            onTap?.invoke(
+                KawaiiPanel.TouchResult.CandidateCard(result.candidate, lastTouchX, lastTouchY),
+            )
         }
     }
 
