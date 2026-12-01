@@ -685,6 +685,33 @@
     <string name="ai_history_prefix">AI 历史前缀</string>
     <string name="ai_history_limit">对话历史上限（条）</string>
 
+    <!-- F12 AI 助手面板 -->
+    <string name="assistant_panel_title">AI 助手</string>
+    <string name="assistant_panel_subtitle">只处理面板里的文字，不读剪贴板与周围正文；结果先预览，确认后才上屏。</string>
+    <string name="assistant_tab_help_write">帮写</string>
+    <string name="assistant_tab_ask_ai">问 AI</string>
+    <string name="assistant_tab_translate">翻译</string>
+    <string name="assistant_input_hint">输入要处理的文字</string>
+    <string name="assistant_input_translate_hint">输入要翻译的文字</string>
+    <string name="assistant_input_count">%1$d / %2$d 字</string>
+    <string name="assistant_run">运行</string>
+    <string name="assistant_cancel">取消</string>
+    <string name="assistant_working">正在处理…</string>
+    <string name="assistant_result_title">结果预览</string>
+    <string name="assistant_insert">上屏</string>
+    <string name="assistant_discard">放弃</string>
+    <string name="assistant_vendor_title">翻译服务</string>
+    <string name="assistant_source_lang_title">原文语言</string>
+    <string name="assistant_target_lang_title">目标语言</string>
+    <string name="assistant_panel_unavailable">当前无法打开助手面板</string>
+    <string name="assistant_error_no_endpoint">未配置助手端点，请在设置里配置 AI 服务商或助手端点</string>
+    <string name="assistant_error_local_missing">本机构建未含本地 LLM 推理库，本地模型暂不可用，请用云端服务商</string>
+    <string name="assistant_error_offline_pack">离线翻译包未安装，该语言方向需 F12b 的 Foxlet 翻译包，请改用在线翻译或 AI 翻译</string>
+    <string name="assistant_error_invalid_input">输入无效：请检查文字长度与语言选择</string>
+    <string name="assistant_error_unknown_vendor">请选择翻译服务</string>
+    <string name="assistant_error_network">网络请求失败，请检查网络后重试</string>
+    <string name="assistant_error_generic">处理失败，请重试</string>
+
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>
     <string name="menu_symbol">符号</string>
