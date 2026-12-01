@@ -128,6 +128,11 @@ private val ExpressiveShapesScheme = Shapes(
  * 未被 ImeTheme 包裹时默认浅色静态色（安全值，永不透明）。
  * 弹出卡片（SettingsDialog）不用此色，改用 surfaceContainerHigh，
  * 与框内分区卡（surface）分两层色阶。
+ *
+ * 定案①（2026-12-01，统一方案 §5.1）：莫奈卡面色保留——它是设置页卡片
+ * 分层的唯一动态取色机制，与新配色（卡面 #FFFFFF）无冲突；静态回落值
+ * 即新卡面值（浅 SurfaceContainerLight #FFFFFF / 深 SurfaceContainerDark
+ * #1F2624），见 Color.kt。
  */
 val LocalMonetCardColor = compositionLocalOf { SurfaceContainerLight }
 
