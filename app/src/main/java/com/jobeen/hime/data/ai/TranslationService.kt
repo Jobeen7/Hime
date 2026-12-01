@@ -20,16 +20,16 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * F12 翻译服务：在线翻译（多服务商免 key 端点）＋离线翻译（短语手册兜底，Foxlet 待 F12b）＋
- * AI 翻译（走助手引擎）。
+ * F12 翻译服务：在线翻译（多服务商免 key 端点）＋离线翻译（Foxlet 引擎，
+ * 短语手册为有限兜底）＋AI 翻译（走助手引擎）。
  *
  * 在线层机制取自 来源仓-A v3.8 的 `OnlineTranslationService`／`TranslationProtocol`
  *（服务商端点、语言映射、分块、回包解析口径），代码为 Hime 自有实现；
  * 服务商枚举与语言表与之一致（Microsoft／腾讯／火山／哔哩哔哩／Google）。
- * 离线层：Foxlet `.aar` 与翻译包管理属 F12b，不在本项重复做；本项离线翻译为
- * 同语直通＋内置常用短语手册＋缺包时诚实报错（`offline_pack_missing`），
- * 接口已按 Foxlet 路由形态预留（语言对路由见 [OfflineTranslationCatalog]），
- * F12b 接入 Foxlet 时只换 [OfflineTranslator] 的实现，不改面板与路由。
+ * 离线层（F12b）：Foxlet `.aar`（`app/libs/foxlet-v0.5.0.aar`）＋翻译包管理
+ *（[TranslationPackManager]，包落盘 `model/translation/`）；路由形态仍为
+ * [OfflineTranslationCatalog]（直达优先、否则经英文中转）。
+ * [OfflineTranslator] 只换引擎实现（短语手册 ↔ Foxlet），不改面板与路由。
  */
 enum class TranslationVendor(val id: String, val label: String) {
     MICROSOFT("microsoft", "微软"),
@@ -341,11 +341,22 @@ object OfflineTranslationCatalog {
 }
 
 /**
- * 离线翻译器（F12 止步形态）：同语直通＋内置常用短语手册；手册命中不了且无
- * Foxlet 语言包时返回 `offline_pack_missing`（F12b 接入 Foxlet 后由其实现替换）。
- * 全程不联网。
+ * 离线翻译引擎口（可换实现；全程不联网）。
+ * 默认实现是 [PhrasebookOfflineEngine]（F12 的短语手册）；
+ * 支持的设备上由 [OfflineTranslator.ensureFoxletEngine] 换成
+ * [FoxletOfflineEngine]（Foxlet 包翻译）。
  */
-object OfflineTranslator {
+interface OfflineTranslationEngine {
+    suspend fun translate(text: String, source: String, target: String): TranslationResult
+}
+
+/**
+ * 离线翻译器（F12 形态，短语手册引擎）：同语直通＋内置常用短语手册；
+ * 手册命中不了时返回 `offline_pack_missing`，不编造译文。
+ * F12b 保留它作 Foxlet 之前的有限兜底：包不齐时只答手册内的常用短语，
+ * 绝不用手册冒充包翻译（已安装列表与路由只认磁盘上的真实包）。
+ */
+object PhrasebookOfflineEngine : OfflineTranslationEngine {
     /** 中文 → 英文常用短语（精确匹配，去首尾空白后比对）。 */
     val PHRASE_ZH_EN: Map<String, String> = linkedMapOf(
         "你好" to "Hello",
@@ -384,7 +395,7 @@ object OfflineTranslator {
         "where is it?" to "在哪里",
     )
 
-    fun translate(text: String, source: String, target: String): TranslationResult {
+    override suspend fun translate(text: String, source: String, target: String): TranslationResult {
         if (text.isBlank()) return TranslationResult.Fail("invalid_input", "没有可翻译的文字")
         if (source == "auto") return TranslationResult.Fail("invalid_input", "离线翻译请指定原文语言")
         if (source == target) return TranslationResult.Ok(text)
@@ -400,8 +411,55 @@ object OfflineTranslator {
         if (hit != null) return TranslationResult.Ok(hit)
         return TranslationResult.Fail(
             "offline_pack_missing",
-            "离线翻译包未安装（该语言方向需 F12b 的 Foxlet 翻译包），请改用在线翻译或 AI 翻译",
+            "离线翻译包未安装（该语言方向需下载离线翻译包），请改用在线翻译或 AI 翻译",
         )
+    }
+}
+
+/**
+ * 离线翻译入口（F12b）：只换引擎实现，不改面板与路由。
+ * 默认引擎是短语手册；支持的设备上首次离线翻译前由调用方调
+ * [ensureFoxletEngine] 换成 Foxlet 引擎（幂等、惰性——构造时不碰
+ * 原生库，Foxlet 实例只在首次翻译／预热时创建；门控失败时保持手册）。
+ */
+object OfflineTranslator {
+    @Volatile
+    private var engine: OfflineTranslationEngine = PhrasebookOfflineEngine
+
+    /** 换引擎（单测与接线用；生产只经 [ensureFoxletEngine] 换 Foxlet）。 */
+    fun useEngine(next: OfflineTranslationEngine) {
+        engine = next
+    }
+
+    /** 回到短语手册引擎（单测清理用）。 */
+    fun resetEngine() {
+        engine = PhrasebookOfflineEngine
+    }
+
+    /** 当前引擎是否为 Foxlet 引擎（接线自查用）。 */
+    fun isFoxletEngine(): Boolean = engine is FoxletOfflineEngine
+
+    /**
+     * 支持的设备上把引擎换成 Foxlet（已换过则不做任何事）。
+     * 不支持的设备直接返回，不初始化 Foxlet。
+     */
+    fun ensureFoxletEngine(context: android.content.Context) {
+        if (engine is FoxletOfflineEngine) return
+        if (!FoxletGate.supported()) return
+        val backend = FoxletPackBackend(context)
+        engine = FoxletOfflineEngine(backend, RealFoxletClient(context))
+    }
+
+    suspend fun translate(text: String, source: String, target: String): TranslationResult =
+        engine.translate(text, source, target)
+
+    /**
+     * 预热当前方向的包（包页下载完成后调用；失败静默——翻译时按需加载，
+     * 预热只是让首次翻译更快）。不支持的设备上不做任何事。
+     */
+    suspend fun warmUpFoxletPacks(context: android.content.Context, source: String, target: String) {
+        ensureFoxletEngine(context)
+        (engine as? FoxletOfflineEngine)?.warmUp(source, target)
     }
 }
 

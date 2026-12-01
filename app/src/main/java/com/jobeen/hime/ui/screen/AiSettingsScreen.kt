@@ -188,6 +188,21 @@ fun AiSettingsScreen(
                 Text(text = stringResource(R.string.ai_provider_add))
             }
         }
+        // F12b 离线翻译语言包：入口行（不支持的设备上包页内如实说明）。
+        ScreenComponent.GroupCard {
+            ScreenComponent.NavRow(
+                title = stringResource(R.string.translation_packs_title),
+                subtitle = stringResource(R.string.row_sub_translation_packs),
+                onClick = {
+                    context.startActivity(
+                        android.content.Intent(
+                            context,
+                            com.jobeen.hime.ui.TranslationPacksActivity::class.java,
+                        ),
+                    )
+                },
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         editing?.let { provider ->
             ScreenComponent.GroupCard {

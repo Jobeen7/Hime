@@ -274,10 +274,14 @@ class AssistantPanelController(
                 RunOutcome.Engine(engine.complete(mode.systemPrompt, state.input))
             }
             AssistantTab.TRANSLATE -> when (TranslationRouter.resolve(state.vendorId)) {
-                TranslationRouter.Route.OFFLINE ->
+                TranslationRouter.Route.OFFLINE -> {
+                    // F12b：支持的设备上首次离线翻译前把引擎换成 Foxlet
+                    //（幂等；不支持的设备保持短语手册，不初始化 Foxlet）。
+                    OfflineTranslator.ensureFoxletEngine(service)
                     RunOutcome.Translation(
                         OfflineTranslator.translate(state.input, state.sourceLang, state.targetLang),
                     )
+                }
                 TranslationRouter.Route.AI -> {
                     val engine = selectEngine(preferLegacyFirst) ?: return RunOutcome.Engine(
                         EngineResult.Fail(unavailableCode(), ""),

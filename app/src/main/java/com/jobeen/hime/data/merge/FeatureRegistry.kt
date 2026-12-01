@@ -26,6 +26,8 @@ package com.jobeen.hime.data.merge
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
+ * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
+ * 离线可用、真机逐项未验证）、
  * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
@@ -91,6 +93,10 @@ object FeatureRegistry {
         Entry("floating_keyboard", Category.FLOATING, Status.READY),
         Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
+        // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
+        // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("foxlet_offline_translation", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),

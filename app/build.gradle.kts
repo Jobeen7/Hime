@@ -261,6 +261,12 @@ dependencies {
     // sherpa-onnx 1.13.5-qnn：唯一本地 AAR，来源 k2-fsa/sherpa-onnx releases；
     // sha256: 49fb0cb0e8ff126471080886f47cae6e71fc253ce0e348036da4c7ca7dd74f3a
     implementation(files("libs/sherpa-onnx-1.13.5-qnn.aar"))
+    // F12b Foxlet 离线翻译 0.5.0：上游原版 AAR 的 Kotlin 层用 Kotlin 2.2.10
+    // 重编版（已打 preload 补丁），jni 仅 arm64-v8a，与本工程 abiFilters 一致；
+    // 其 minSdk 28 高于本工程 24，见 AndroidManifest 的 tools:overrideLibrary，
+    // 运行时以 FoxletGate.supported() 门控，绝不在不支持的设备上初始化。
+    // sha256: 93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986
+    implementation(files("libs/foxlet-v0.5.0.aar"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.timber)
     implementation(libs.okhttp)
