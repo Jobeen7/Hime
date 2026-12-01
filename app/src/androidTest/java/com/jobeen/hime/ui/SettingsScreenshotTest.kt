@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,6 +16,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
@@ -50,8 +53,15 @@ import org.junit.runner.RunWith
  *   放 androidTest 时组件归属测试包，启动报跨进程错误）。
  * - 语义树走 getRootSemanticsNode()（合并树）：Compose 1.11.4 的
  *   SemanticsOwner 没有 getRoot()，旧反射恒失败致语义树恒为空。
- * - 空白判定阈值不动；assertNotBlank 失败时存 <name>.blank.png
- *   并记两档去重色数与非底色占比，供人工判断是否误杀。
+ * - 空白判定不抛错（第 4 步第 2 轮）：capture() 只凭语义树文案数
+ *   判是否渲染——≥1 条即视为已渲染，正常存 .png；step8/step20
+ *   去重色数与非底色占比只记进 shots.log 供核对；仅语义为空且
+ *   非底色比≈0 的极端情况才记 missed.txt 一行告警。第 1 轮 43 张
+ *   .blank.png 已目视证实全是真页面，旧阈值（step20 ≤64 色）是误杀。
+ * - 弹窗/对话框（DropdownMenu 的 Popup、SettingsDialog 的 Dialog）
+ *   不在 activity decorView 树内，语义点按够不着：改走
+ *   instrumentation.uiAutomation 的无障碍树（覆盖全部窗口），
+ *   优先节点 ACTION_CLICK，不行则按屏幕坐标点按。
  *
  * 产物：targetContext 外部文件目录 settings-screenshots 下的 PNG 文件，
  * CI 用 adb pull 取出后 upload-artifact。渲染不出的页不使测试失败，
@@ -111,12 +121,16 @@ class SettingsScreenshotTest {
         return seen
     }
 
-    private fun assertNotBlank(bitmap: Bitmap, name: String) {
+    /**
+     * 空白核对（第 4 步第 2 轮改不抛错）：只记录证据，不中断流程。
+     * 渲染判定以语义树为准——capture() 传入的 [texts] ≥1 条即视为已
+     * 渲染；色数统计只记日志供人工核对。仅极端情况（语义为空且非底
+     * 色比 < 0.005）才记 missed.txt 一行告警；图照常存 .png。
+     * 阈值说明：上轮最稀疏的真页面 25-userdict 非底色比 0.009，
+     * 真纯色页应为 0，故 0.005 是安全分界。
+     */
+    private fun checkBlank(bitmap: Bitmap, name: String, texts: List<String>) {
         val seen20 = distinctColors(bitmap, 20)
-        if (seen20.size > 64) return
-        // 判定阈值不动（>64 色即通过）；只留证据供人工判断是否误杀：
-        // step 8 与 step 20 两档去重色数、非底色像素占比（底色取
-        // step 8 采样里出现最多的颜色），并把位图存为 <name>.blank.png。
         val seen8 = distinctColors(bitmap, 8)
         val counts = HashMap<Int, Int>()
         for (y in 0 until bitmap.height step 8) {
@@ -136,21 +150,18 @@ class SettingsScreenshotTest {
             }
         }
         val nonBgRatio = if (total > 0) (total - bgCount).toFloat() / total else 0f
-        Log.w(
+        Log.i(
             TAG,
-            "BLANK? $name step20=${seen20.size} step8=${seen8.size} " +
+            "CHECK $name texts=${texts.size} step20=${seen20.size} step8=${seen8.size} " +
                 "nonBgRatio=${"%.3f".format(nonBgRatio)} bg=#${Integer.toHexString(bgColor)}",
         )
-        try {
-            val blankName = name.removeSuffix(".png") + ".blank.png"
-            FileOutputStream(File(outDir, blankName)).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            Log.w(TAG, "BLANK? $name 已存 $blankName 供人工核对（真纯色还是误杀）")
-        } catch (e: Exception) {
-            Log.w(TAG, "BLANK? $name 存 .blank.png 失败: ${e.message}")
+        if (texts.isEmpty() && nonBgRatio < 0.005f) {
+            recordMiss(
+                name,
+                "告警（图已出，非缺图）：语义树为空且非底色比≈0" +
+                    "（${"%.3f".format(nonBgRatio)}），疑似真空白，已存 $name 供人工核对",
+            )
         }
-        throw AssertionError("$name 截图疑似空白（采样去重色仅 ${seen20.size} 种）")
     }
 
     /** settle 后轮询语义树是否出现文本节点（区分“渲染慢”还是“从不渲染”）。 */
@@ -169,17 +180,18 @@ class SettingsScreenshotTest {
         return -1
     }
 
-    /** 轮询语义树是否出现指定文案（06d 等短暂出现的等待页用）。 */
-    private fun waitForText(activity: Activity, text: String, timeoutMs: Long = 30_000): Boolean {
+    /** 100ms 间隔轮询语义树是否出现指定文案（06d 等短暂出现的等待页用；
+     *  启动后立即轮询，不先 settle——等待页可能在 settle 内一闪而过）。 */
+    private fun waitForTextFast(activity: Activity, text: String, timeoutMs: Long = 30_000): Boolean {
         val start = SystemClock.uptimeMillis()
         while (SystemClock.uptimeMillis() - start < timeoutMs) {
             if (visibleTexts(activity).any { it == text }) {
-                Log.i(TAG, "TEXT \"$text\" after ${SystemClock.uptimeMillis() - start}ms")
+                Log.i(TAG, "TEXT \"$text\" after ${SystemClock.uptimeMillis() - start}ms (fast poll)")
                 return true
             }
-            Thread.sleep(200)
+            Thread.sleep(100)
         }
-        Log.w(TAG, "TEXT \"$text\" 超时 ${timeoutMs}ms 未出现")
+        Log.w(TAG, "TEXT \"$text\" 超时 ${timeoutMs}ms 未出现 (fast poll)")
         return false
     }
 
@@ -191,10 +203,14 @@ class SettingsScreenshotTest {
         inst.waitForIdleSync()
     }
 
-    private fun capture(activity: Activity, name: String) {
+    /**
+     * 截图存 .png；空白不再抛错（见 [checkBlank]）。[preSleepMs] 默认
+     * 500ms；06d 捕捉一闪而过的等待页时传 0，见即拍。
+     */
+    private fun capture(activity: Activity, name: String, preSleepMs: Long = 500) {
         hideKeyboard(activity)
         inst.waitForIdleSync()
-        Thread.sleep(500)
+        if (preSleepMs > 0) Thread.sleep(preSleepMs)
         val decor = activity.window.decorView
         val w = decor.width
         val h = decor.height
@@ -216,7 +232,7 @@ class SettingsScreenshotTest {
             activity.runOnUiThread { decor.draw(Canvas(bitmap)) }
             inst.waitForIdleSync()
         }
-        assertNotBlank(bitmap, name)
+        checkBlank(bitmap, name, visibleTexts(activity))
         save(bitmap, name)
     }
 
@@ -293,14 +309,17 @@ class SettingsScreenshotTest {
     private fun tapAt(activity: Activity, x: Float, y: Float) {
         val loc = IntArray(2)
         activity.window.decorView.getLocationOnScreen(loc)
-        val sx = x + loc[0]
-        val sy = y + loc[1]
+        tapAtScreen(x + loc[0], y + loc[1])
+    }
+
+    /** 按绝对屏幕坐标点按（无障碍树节点的 boundsInScreen 已是屏幕坐标）。 */
+    private fun tapAtScreen(x: Float, y: Float) {
         val downTime = SystemClock.uptimeMillis()
         inst.sendPointerSync(
-            MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, sx, sy, 0),
+            MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0),
         )
         inst.sendPointerSync(
-            MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, sx, sy, 0),
+            MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0),
         )
     }
 
@@ -344,6 +363,158 @@ class SettingsScreenshotTest {
         return false
     }
 
+    // ---------- 无障碍树点按（弹窗/对话框：Popup/Dialog 独立窗口） ----------
+
+    // DropdownMenu（Popup）与 SettingsDialog（Dialog）都不在 activity
+    // decorView 树内，语义点按够不着。改走 instrumentation.uiAutomation
+    // 的无障碍树：覆盖全部窗口，不新增依赖。每步都记日志，分清哪一步失败。
+    // 注意：这里取到的 AccessibilityNodeInfo 用后 recycle；未命中的
+    // 根节点由进程结束回收（测试进程短命，不做全量回收）。
+
+    /** 取全部窗口的无障碍根节点。 */
+    private fun a11yRoots(): List<AccessibilityNodeInfo> {
+        return try {
+            inst.uiAutomation.windows.mapNotNull { it.root }
+        } catch (e: Exception) {
+            Log.w(TAG, "A11Y windows 失败: ${e.javaClass.simpleName}: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /** 在全部窗口的无障碍树里找文案/无障碍描述等于 [text] 的节点（BFS）。 */
+    private fun findA11yNode(text: String): AccessibilityNodeInfo? {
+        for (root in a11yRoots()) {
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            while (stack.isNotEmpty()) {
+                val node = stack.removeFirst()
+                if (node.text?.toString() == text || node.contentDescription?.toString() == text) {
+                    return node
+                }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { stack.add(it) }
+                }
+            }
+        }
+        return null
+    }
+
+    /** 在全部窗口里找可编辑节点（文本输入框）；优先 contentDescription 含 [hint] 的那个。 */
+    private fun findEditableA11yNode(hint: String): AccessibilityNodeInfo? {
+        var fallback: AccessibilityNodeInfo? = null
+        for (root in a11yRoots()) {
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            while (stack.isNotEmpty()) {
+                val node = stack.removeFirst()
+                if (node.isEditable) {
+                    if (node.contentDescription?.toString()?.contains(hint) == true) return node
+                    if (fallback == null) fallback = node
+                }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { stack.add(it) }
+                }
+            }
+        }
+        return fallback
+    }
+
+    /** 全部窗口无障碍树里的可见文案（诊断用）。 */
+    private fun visibleA11yTexts(): List<String> {
+        val out = ArrayList<String>()
+        for (root in a11yRoots()) {
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            while (stack.isNotEmpty()) {
+                val node = stack.removeFirst()
+                node.text?.toString()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+                node.contentDescription?.toString()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { stack.add(it) }
+                }
+            }
+        }
+        return out.distinct()
+    }
+
+    /** 点按一个无障碍节点：优先 ACTION_CLICK，不行则按屏幕坐标点按。 */
+    private fun clickA11yNode(node: AccessibilityNodeInfo, label: String): Boolean {
+        if (node.isClickable) {
+            val ok = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Log.i(TAG, "A11Y 点击 \"$label\": ACTION_CLICK=$ok")
+            if (ok) return true
+        } else {
+            Log.i(TAG, "A11Y 点击 \"$label\": 节点不可点 (isClickable=false)，改坐标点按")
+        }
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        if (rect.width() > 0 && rect.height() > 0) {
+            Log.i(TAG, "A11Y 点击 \"$label\": 坐标点按 (${rect.centerX()},${rect.centerY()})")
+            tapAtScreen(rect.centerX().toFloat(), rect.centerY().toFloat())
+            return true
+        }
+        Log.w(TAG, "A11Y 点击 \"$label\": 无有效屏幕 bounds，点按失败")
+        return false
+    }
+
+    /** 在全部窗口的无障碍树里找 [text] 并点按（最多等 timeoutMs，每 200ms 轮询）。 */
+    private fun tapA11y(activity: Activity, text: String, timeoutMs: Long = 5000): Boolean {
+        val start = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - start < timeoutMs) {
+            val node = findA11yNode(text)
+            if (node != null) {
+                val clicked = clickA11yNode(node, text)
+                node.recycle()
+                if (clicked) {
+                    settle(activity, 800)
+                    return true
+                }
+                return false
+            }
+            Thread.sleep(200)
+        }
+        Log.w(TAG, "A11Y 点按目标未找到: $text；无障碍可见文案=${visibleA11yTexts().take(40)}")
+        return false
+    }
+
+    /**
+     * 给无障碍树里的输入框填值（31 新建对话框的名称栏）：先找可编辑节点，
+     * 优先 ACTION_SET_TEXT，失败则点按聚焦后 sendStringSync；填完重查核对。
+     */
+    private fun setA11yText(hint: String, value: String, timeoutMs: Long = 5000): Boolean {
+        val start = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - start < timeoutMs) {
+            val node = findEditableA11yNode(hint)
+            if (node == null) {
+                Thread.sleep(200)
+                continue
+            }
+            val args = Bundle().apply {
+                putCharSequence(
+                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    value,
+                )
+            }
+            val setOk = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            Log.i(TAG, "A11Y 填值 \"$hint\"=\"$value\": ACTION_SET_TEXT=$setOk")
+            if (!setOk) {
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                inst.waitForIdleSync()
+                inst.sendStringSync(value)
+                Log.i(TAG, "A11Y 填值 \"$hint\": 改走点按聚焦 + sendStringSync")
+            }
+            node.recycle()
+            Thread.sleep(300)
+            val checkNode = findEditableA11yNode(hint)
+            val got = checkNode?.text?.toString()
+            checkNode?.recycle()
+            Log.i(TAG, "A11Y 填值 \"$hint\": 重查 text=${got?.let { "\"$it\"" }}")
+            return got == value
+        }
+        Log.w(TAG, "A11Y 填值 \"$hint\": ${timeoutMs}ms 内未找到可编辑节点")
+        return false
+    }
+
     private fun <A : Activity> currentActivity(scenario: ActivityScenario<A>): A {
         var result: A? = null
         scenario.onActivity { result = it }
@@ -364,7 +535,7 @@ class SettingsScreenshotTest {
                 val activity = currentActivity(it)
                 settle(activity, settleMs)
                 // 内容就绪轮询（最多 10 秒）：区分渲染慢与从不渲染；
-                // 超时只记日志，capture 照常跑（空白判定会再拦一道）。
+                // 超时只记日志，capture 照常跑（空白不再抛错，见 checkBlank）。
                 waitForContent(activity)
                 after(activity)
                 capture(activity, name)
@@ -442,35 +613,41 @@ class SettingsScreenshotTest {
     @Test
     fun shot06Schema() {
         shot<SchemaSettingsActivity>("06-schema.png", settleMs = 2000)
-        // 下载方案：顶栏 ⋮ 菜单 → 下载方案
+        // 下载方案：顶栏 ⋮ 菜单 → 下载方案。
+        // ⋮ 在 activity 树内（语义点按）；菜单项在 Popup 独立窗口，
+        // 改走无障碍树点按（tapA11y）；每步记日志。
         try {
             val scenario = ActivityScenario.launch(SchemaSettingsActivity::class.java)
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 2000)
-                if (tapText(activity, str(R.string.schema_menu_more)) &&
-                    tapText(activity, str(R.string.schema_download))
-                ) {
+                val menuOk = tapText(activity, str(R.string.schema_menu_more))
+                Log.i(TAG, "06b ⋮ 菜单点按: $menuOk")
+                val itemOk = if (menuOk) tapA11y(activity, str(R.string.schema_download)) else false
+                Log.i(TAG, "06b 菜单项“下载方案”点按: $itemOk")
+                if (itemOk) {
                     capture(activity, "06b-schema-download.png")
                 } else {
-                    recordMiss("06b-schema-download.png", "下载方案菜单入口未找到")
+                    recordMiss("06b-schema-download.png", "下载方案菜单入口未找到（⋮=$menuOk，菜单项=$itemOk）")
                 }
             }
         } catch (t: Throwable) {
             recordMiss("06b-schema-download.png", t.javaClass.simpleName + ": " + (t.message ?: ""))
         }
-        // 方案目录切换：顶栏 ⋮ 菜单 → 方案目录切换
+        // 方案目录切换：顶栏 ⋮ 菜单 → 方案目录切换（同 06b 的两段点按）。
         try {
             val scenario = ActivityScenario.launch(SchemaSettingsActivity::class.java)
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 2000)
-                if (tapText(activity, str(R.string.schema_menu_more)) &&
-                    tapText(activity, str(R.string.schema_dir_switch))
-                ) {
+                val menuOk = tapText(activity, str(R.string.schema_menu_more))
+                Log.i(TAG, "06c ⋮ 菜单点按: $menuOk")
+                val itemOk = if (menuOk) tapA11y(activity, str(R.string.schema_dir_switch)) else false
+                Log.i(TAG, "06c 菜单项“方案目录切换”点按: $itemOk")
+                if (itemOk) {
                     capture(activity, "06c-schema-dirs.png")
                 } else {
-                    recordMiss("06c-schema-dirs.png", "方案目录切换菜单入口未找到")
+                    recordMiss("06c-schema-dirs.png", "方案目录切换菜单入口未找到（⋮=$menuOk，菜单项=$itemOk）")
                 }
             }
         } catch (t: Throwable) {
@@ -498,15 +675,27 @@ class SettingsScreenshotTest {
             val scenario = ActivityScenario.launch<SchemaSettingsActivity>(targetIntent)
             scenario.use {
                 val activity = currentActivity(it)
-                settle(activity, 2000)
+                // 启动后立即 100ms 轮询“正在安装…”：先 settle 2 秒会错过
+                // 一闪而过的等待页（新鲜模拟器引擎未初始化，部署立即失败）。
+                // extra 触发与否的证据在 shots.log 内 06d 日志行（见
+                // SchemaSettingsScreen 的 LaunchedEffect）。
                 val installing = str(R.string.schema_import_installing)
-                if (waitForText(activity, installing, 30_000)) {
-                    capture(activity, "06d-schema-import.png")
+                // 90s：LaunchedEffect 守卫最多等 60s 才起导入，轮询须盖住它。
+                if (waitForTextFast(activity, installing, 90_000)) {
+                    // 见即拍：capture 的 500ms 等待可能让导入跑完，等待页消失。
+                    capture(activity, "06d-schema-import.png", preSleepMs = 0)
                 } else {
+                    // 未见等待页：导入可能过快跑完（或 extra 未生效）——
+                    // 不改产品行为，拍导入紧随其后的真实状态作为 06d，
+                    // 并在 missed.txt 如实写明这张是什么态。
+                    val texts = visibleTexts(activity)
+                    Log.w(TAG, "06d 未见等待页，当前可见文案=${texts.take(40)}")
+                    capture(activity, "06d-schema-import.png")
                     recordMiss(
                         "06d-schema-import.png",
-                        "导入等待页未出现：30s 内语义树未见“$installing”" +
-                            "（导入可能过快失败，或 extra 未生效）",
+                        "注意（图已出，非缺图）：90s/100ms 轮询未见“$installing”，" +
+                            "本图为导入后状态（非等待页）；可见文案=${texts.take(20)}；" +
+                            "extra 触发情况见 shots.log 内 06d 日志行",
                     )
                 }
             }
@@ -535,7 +724,10 @@ class SettingsScreenshotTest {
     @Test
     fun shot14LayoutListAnd31Edit() {
         shot<LayoutEditorActivity>("14-layout-list.png", settleMs = 2500)
-        // #31 单布局编辑：新建布局 → 填名 → 确定 → 自动进编辑页
+        // #31 单布局编辑：新建布局 → 填名 → 确定 → 自动进编辑页。
+        // 新建对话框是 SettingsDialog（Dialog 独立窗口），名称栏与确定钮
+        // 都不在 activity 语义树内：改走无障碍树（填值 + 点按）。
+        // 确定钮 enabled = 名称非空，故必须先填名再点确定。
         try {
             val scenario = ActivityScenario.launch(LayoutEditorActivity::class.java)
             scenario.use {
@@ -545,11 +737,11 @@ class SettingsScreenshotTest {
                     recordMiss("31-layout-edit.png", "新建布局按钮未找到")
                 } else {
                     settle(activity, 800)
-                    if (tapText(activity, str(R.string.layout_editor_name_hint))) {
-                        inst.sendStringSync("shot-layout")
-                        settle(activity, 500)
-                    }
-                    if (tapText(activity, targetCtx.getString(android.R.string.ok))) {
+                    val filled = setA11yText(str(R.string.layout_editor_name_hint), "shot-layout")
+                    Log.i(TAG, "31 名称栏填值: $filled")
+                    if (!filled) {
+                        recordMiss("31-layout-edit.png", "新建对话框名称栏未找到/填值失败")
+                    } else if (tapA11y(activity, targetCtx.getString(android.R.string.ok))) {
                         settle(activity, 2500)
                         capture(activity, "31-layout-edit.png")
                     } else {
@@ -863,7 +1055,10 @@ class SettingsScreenshotTest {
             scenario.use {
                 val activity = currentActivity(it)
                 settle(activity, 3000)
-                tapText(activity, str(R.string.cloud_voice_cancel))
+                // 密钥框是 SettingsDialog（Dialog 独立窗口），“取消”不在
+                // activity 语义树内：改走无障碍树点按（tapA11y）。
+                val cancelOk = tapA11y(activity, str(R.string.cloud_voice_cancel))
+                Log.i(TAG, "33b 密钥框“取消”点按: $cancelOk")
                 settle(activity, 800)
                 capture(activity, "33b-cloud-plugin-detail.png")
             }

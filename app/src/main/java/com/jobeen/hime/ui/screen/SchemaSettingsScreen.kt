@@ -3,7 +3,9 @@ package com.jobeen.hime.ui.screen
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
@@ -134,6 +136,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -991,16 +994,35 @@ fun SchemaSettingsScreen(
     // 测试 zip 已由测试代码备好，直接走 runImport（与 SAF 导入共用
     // 事务：解压→规划→换位→部署），等待页随 importBusy 出现。
     // 导入跑完（成功/失败/部署失败）即落主列表，与正常导入同口径。
+    // 日志用 SettingsShots 标签：CI 的 shots.log 只抓该标签，06d 的
+    // 触发/阻塞/开始/结束证据全靠这几行（第 4 步第 2 轮）。
+    // 守卫等至多 60s 再放弃：首帧引擎部署中等原因会让单次检查直接
+    // return，而 LaunchedEffect 键不变就永不重试——上轮 06d 的疑点之一。
     LaunchedEffect(testImportZipPath) {
         if (testImportZipPath.isNullOrBlank() || !BuildConfig.DEBUG) return@LaunchedEffect
         val zip = File(testImportZipPath)
+        Log.i("SettingsShots", "06d extra 触发: path=$testImportZipPath isFile=${zip.isFile}")
         if (!zip.isFile) return@LaunchedEffect
-        if (importBusy || EngineDeployState.isRunning() || dirSwitching || updateBusy()) return@LaunchedEffect
+        val guardStart = SystemClock.uptimeMillis()
+        while (importBusy || EngineDeployState.isRunning() || dirSwitching || updateBusy()) {
+            if (SystemClock.uptimeMillis() - guardStart > 60_000) {
+                Log.w(
+                    "SettingsShots",
+                    "06d 守卫 60s 未清，放弃导入: importBusy=$importBusy " +
+                        "deployRunning=${EngineDeployState.isRunning()} " +
+                        "dirSwitching=$dirSwitching updateBusy=${updateBusy()}",
+                )
+                return@LaunchedEffect
+            }
+            delay(200)
+        }
         importBusy = true
+        Log.i("SettingsShots", "06d 导入开始: ${zip.name}")
         try {
             runImport(zip, SchemePackageImport.sanitizePackageName(zip.nameWithoutExtension))
         } finally {
             importBusy = false
+            Log.i("SettingsShots", "06d 导入结束")
         }
     }
 
