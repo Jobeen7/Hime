@@ -12,7 +12,7 @@ import com.jobeen.hime.data.merge.ClipboardSync
  * 在用户开启同步后接入；本模块不持连接、不常驻。
  */
 enum class ClipKind { TEXT, IMAGE, FILE, LINK }
-enum class ClipTab { LOCAL, OTHER_DEVICE, IMAGE_FILE, ALL }
+enum class ClipTab { LOCAL, OTHER_DEVICE, IMAGE_FILE, FAVORITE, ALL }
 
 data class ClipSyncItem(
     val id: String,
@@ -21,6 +21,10 @@ data class ClipSyncItem(
     val localUri: String = "",
     val sourceDevice: String = "",
     val version: Int = 0,
+    /** 收藏标记（面板「收藏」分类用）；远端条目恒为 false。 */
+    val isFavorite: Boolean = false,
+    /** 所属分组 id（同步分组过滤用）；远端条目恒为 0。 */
+    val groupId: Long = 0L,
 )
 
 object ClipSyncProtocol {
@@ -49,8 +53,13 @@ object ClipSyncProtocol {
         else -> ClipTab.LOCAL
     }
 
+    /**
+     * 分类可见性：收藏页签与类型／来源正交——收藏条目在「收藏」下可见，
+     * 同时仍按类型／来源归属其余页签（收藏图片在「图片文件」下也可见）。
+     */
     fun visibleIn(tab: ClipTab, item: ClipSyncItem, isLocal: Boolean): Boolean = when (tab) {
         ClipTab.ALL -> true
+        ClipTab.FAVORITE -> item.isFavorite
         else -> tabOf(item, isLocal) == tab
     }
 
