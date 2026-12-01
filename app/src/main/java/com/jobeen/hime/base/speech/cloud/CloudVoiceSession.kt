@@ -72,6 +72,27 @@ class ServiceTextSink(
 }
 
 /**
+ * 终稿提交拦截（E10b）：只拦 commit，预览与清预览原样透传。
+ * 钩子返回 true 即已接管，不再调原 sink；返回 false／未设置／
+ * 抛错时走原提交——钩子任何情况下都不吞终稿文本。
+ */
+private class FinalTextHookSink(
+    private val delegate: CloudTextSink,
+    private val onFinalText: ((String) -> Boolean)?,
+) : CloudTextSink {
+    override fun setPreview(text: String) = delegate.setPreview(text)
+
+    override fun commit(text: String) {
+        val handled = runCatching { onFinalText?.invoke(text) == true }
+            .onFailure { Timber.w(it, "cloudVoice final hook failed") }
+            .getOrDefault(false)
+        if (!handled) delegate.commit(text)
+    }
+
+    override fun clearPreview() = delegate.clearPreview()
+}
+
+/**
  * 云端会话世代门：窗口持有单例，每次启动新会话递增。
  * 旧会话在新会话开始后到达的任何结果（文本提交、完成／失败通知、
  * 幅度）一律丢弃，不串入新会话；宽限本身的结算语义不受影响——
@@ -129,6 +150,15 @@ class CloudVoiceSession(
      * 是空桩，默认调度器不可用）。签名与宽限调度器同款：返回取消句柄。
      */
     private val replayScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
+    /**
+     * 终稿文本钩子（E10b）：终稿提交点（final／无 final 时的 ended／
+     * stop 结算）落屏前先问钩子；返回 true 表示已接管（上屏与记账
+     * 由钩子负责），不再走原 sink.commit；返回 false／未设置时走原
+     * 路径一字不改。partial 预览不经过钩子；同一句迟到重发已被
+     * [CloudVoiceSettle] 去重，不会二次触发。钩子抛错时降级为原
+     * 提交，终稿文本不丢失。生产由窗口层接 VoiceToAi 桥。
+     */
+    private val onFinalText: ((String) -> Boolean)? = null,
 ) {
     companion object {
         /**
@@ -153,7 +183,7 @@ class CloudVoiceSession(
         fun onFailed(reason: CloudSessionFailure)
     }
 
-    private val settle = CloudVoiceSettle(sink, displayTransform)
+    private val settle = CloudVoiceSettle(FinalTextHookSink(sink, onFinalText), displayTransform)
 
     @Volatile
     private var stopped = false

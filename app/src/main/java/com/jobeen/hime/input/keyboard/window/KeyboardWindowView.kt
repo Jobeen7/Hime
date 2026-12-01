@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import java.io.File
 import com.jobeen.hime.input.keyboard.impl.IKeyboard
@@ -69,6 +70,9 @@ import com.jobeen.hime.input.speech.SpeechOverlayView
 import com.jobeen.hime.base.speech.SherpaSpeechClient
 import com.jobeen.hime.base.speech.SpeechUiBridge
 import com.jobeen.hime.base.speech.VoiceInputSwitchStore
+import com.jobeen.hime.base.speech.VoiceToAi
+import com.jobeen.hime.base.speech.VoiceToAiPrefs
+import com.jobeen.hime.data.ai.VoiceAiEngineChain
 import com.jobeen.hime.base.speech.cloud.BuiltinPlugins
 import com.jobeen.hime.base.speech.cloud.CloudSessionFailure
 import com.jobeen.hime.base.speech.cloud.CloudVoiceGate
@@ -2563,6 +2567,40 @@ class KeyboardWindowView(
         }
     }
 
+    /**
+     * E10b：云端终稿发 AI 分流（与 SherpaSpeechClient.tryVoiceAiSend
+     * 同口径）。决策为 Send 才接管（桥负责上屏与账本），返回 true；
+     * 其余（未进模式／太短／从不发／连接已换／服务作用域已失效）
+     * 返回 false，调用方走原 sink 上屏一字不改。只在终稿提交点
+     * 调用，partial 预览不经过这里。
+     */
+    private fun tryCloudVoiceAiSend(
+        service: ImeInputMethodService,
+        capturedIc: InputConnection?,
+        text: String,
+    ): Boolean {
+        val liveIc = service.activeInputConnection() ?: return false
+        if (liveIc !== capturedIc) return false
+        val scope = service.scope ?: return false
+        val settings = runCatching { VoiceToAiPrefs.load(service) }.getOrNull()
+            ?: return false
+        val modes = VoiceToAi.modeSourceOverride ?: VoiceAiEngineChain.modes()
+        val caller = VoiceToAi.callerOverride ?: VoiceAiEngineChain.caller(service)
+        val decision = runCatching { VoiceToAi.decide(text, settings, modes) }
+            .getOrNull() as? VoiceToAi.Decision.Send ?: return false
+        VoiceToAi.handleSend(
+            ic = liveIc,
+            source = text,
+            send = decision,
+            settings = settings,
+            caller = caller,
+            scope = scope,
+            isEditorCurrent = { service.activeInputConnection() === capturedIc },
+            showToast = { msg -> showImeToast(msg) },
+        )
+        return true
+    }
+
     private fun startCloudSession(
         store: PluginStore,
         installed: PluginStore.InstalledPlugin,
@@ -2571,11 +2609,22 @@ class KeyboardWindowView(
         voiceToAi: Boolean = false,
     ) {
         val service = context as ImeInputMethodService
+        // E10b：终稿钩子的连接纪元与 ServiceTextSink 同一快照——
+        // 换框后钩子拒绝接管，终稿按原 sink 口径丢弃，不写进新框。
+        val capturedIc = service.activeInputConnection()
         val session = CloudVoiceSession(
             plugin = installed,
             settings = store.getSettings(installed.meta.id),
             secrets = secrets,
-            sink = ServiceTextSink(service, service.activeInputConnection()),
+            sink = ServiceTextSink(service, capturedIc),
+            // E10b：云端终稿同样走 VoiceToAi 桥；旗标关时钩子为
+            // 空，会话行为与原来完全一致。失败回落本地的路径不
+            // 变（onFailed 里旗标原样带回 startLocalVoiceInput）。
+            onFinalText = if (!voiceToAi) {
+                null
+            } else {
+                { text -> tryCloudVoiceAiSend(service, capturedIc, text) }
+            },
             listener = object : CloudVoiceSession.Listener {
                 override fun onStarted() {
                     cloudVoiceStarted = true
@@ -2782,8 +2831,9 @@ class KeyboardWindowView(
         ) return
         if (!ensureRecordAudioPermission()) return
         // 云端已选且可用 → 走云端；云端已选但不可用 → 提示＋回落入口，
-        // 不进录音态；未选云端 → 离线路径原样。云端会话本身暂不接
-        // AI（旗标只在 D04 回落本地时带回，见 startCloudSession）。
+        // 不进录音态；未选云端 → 离线路径原样。云端终稿经 E10b 钩子
+        // 同样走 VoiceToAi 桥（见 startCloudSession）；云端失败回落
+        // 本地时旗标带回，仍进 AI。
         if (tryStartCloudVoice(voiceToAi)) {
             voicePointerId = pointerId
             return
