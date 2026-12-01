@@ -775,6 +775,8 @@
     <string name="cloud_voice_builtin_qwen">通义千问</string>
     <string name="cloud_voice_builtin_openai">OpenAI</string>
     <string name="cloud_voice_builtin_siliconflow">SiliconFlow</string>
+    <string name="asr_vendor_group_not_connected">未接入的供应商</string>
+    <string name="asr_vendor_not_connected">未接入</string>
     <string name="cloud_voice_preset_endpoint">端点：%1$s</string>
     <string name="cloud_voice_preset_key_hint">密钥：%1$s</string>
     <string name="cloud_voice_clear_preferred">清除首选插件</string>

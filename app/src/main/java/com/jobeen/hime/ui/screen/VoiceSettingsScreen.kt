@@ -41,6 +41,8 @@ import com.jobeen.hime.base.speech.AsrLanguage
 import com.jobeen.hime.base.speech.AsrModelArch
 import com.jobeen.hime.base.speech.AsrModelManager
 import com.jobeen.hime.base.speech.AsrModelStore
+import com.jobeen.hime.base.speech.AsrVendorKind
+import com.jobeen.hime.base.speech.AsrVendorRegistry
 import com.jobeen.hime.base.speech.CatalogModelFiles
 import com.jobeen.hime.base.speech.ModelDownloader
 import com.jobeen.hime.base.speech.OfflineAsrModelCatalog
@@ -683,6 +685,48 @@ fun VoiceSettingsScreen(
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                                 )
                                 localProviderRows.forEach { ProviderRow(it) }
+                            }
+                            // D03 供应商矩阵：未接通的供应商只展示、不冒充可用——
+                            // 静态行（无点按、无打勾），状态一律“未接入”；
+                            // 本地 7 项模型均未就绪（下载源未核对，见 AsrLocalModelCatalog），
+                            // 故 readyLocalModelIds 传空集。
+                            val unconnectedVendorRows = AsrVendorRegistry.unconnectedRows(
+                                installedPluginIds = plugins.map { it.id }.toSet(),
+                                secretsMissingPluginIds = secretsMissingIds,
+                                readyLocalModelIds = emptySet(),
+                            )
+                            if (unconnectedVendorRows.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.asr_vendor_group_not_connected),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                                )
+                                unconnectedVendorRows.forEach { vendorRow ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = vendorRow.label,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.asr_vendor_not_connected) +
+                                                " · " + tagStrings.getValue(
+                                                    if (vendorRow.kind == AsrVendorKind.LOCAL) {
+                                                        VoiceProviderTag.LOCAL
+                                                    } else {
+                                                        VoiceProviderTag.ONLINE
+                                                    },
+                                                ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     },
