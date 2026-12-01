@@ -28,6 +28,14 @@ class ToolbarPoolTest {
     }
 
     @Test
+    fun assistantPanelIsInPool() {
+        val item = ToolbarConfig.item("assistant_panel")
+        assertTrue(item != null)
+        assertEquals(PanelAction.AssistantPanel, item?.action)
+        assertEquals("AI 助手", item?.label)
+    }
+
+    @Test
     fun defaultColumnsAreFiveWithoutTraditionalChinese() {
         assertEquals(5, ToolbarConfig.DEFAULT_IDS.size)
         assertEquals("clipboard", ToolbarConfig.DEFAULT_IDS.last())

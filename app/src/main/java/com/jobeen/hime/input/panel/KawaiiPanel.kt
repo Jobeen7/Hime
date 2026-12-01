@@ -22,6 +22,8 @@ import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import com.jobeen.hime.input.ImeInputMethodService
+import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.input.AssistantPanelController
 import com.jobeen.hime.input.panel.component.CandidateGridView
 import com.jobeen.hime.input.panel.component.ClipboardView
 import com.jobeen.hime.input.panel.component.ClipboardTab
@@ -387,6 +389,7 @@ class KawaiiPanel(
             context.getDrawable(R.drawable.ic_keyboard_search),
             traditionalChinese = context.getDrawable(R.drawable.ic_keyboard_traditional_ch),
             commandPanel = context.getDrawable(R.drawable.ic_toolbar_command_panel),
+            assistantPanel = context.getDrawable(R.drawable.ic_toolbar_assistant_panel),
             voice = context.getDrawable(R.drawable.ic_keyboard_voice),
             voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
         ),
@@ -1348,6 +1351,7 @@ class KawaiiPanel(
                                 state = State.Clipboard
                             }
                             PanelAction.CommandPanel -> showCommandPanel()
+                            PanelAction.AssistantPanel -> showAssistantPanel()
                             is PanelAction.ClipTab -> {
                                 confirmOverlay.dismiss()
                                 // 切分页时编辑（不保存）与多选一并收口
@@ -1535,6 +1539,29 @@ class KawaiiPanel(
     /** AI 指令执行器与仓库（与设置页同一份数据、同一 Runner）。 */
     private val aiRepository: AiRepository by lazy { AiRepository.get(context) }
     private val aiRunner: AiInstructionRunner by lazy { AiInstructionRunner(aiRepository) }
+
+    /**
+     * F12 助手面板控制器（工具栏“AI 助手”入口）：选中文字预填进面板输入框，
+     * 不读剪贴板、不读周围正文；确认上屏走面板 listener 的字面提交通道。
+     */
+    private val assistantPanelController: AssistantPanelController? by lazy {
+        val service = context as? ImeInputMethodService ?: return@lazy null
+        AssistantPanelController(
+            service = service,
+            scope = appScope,
+            repository = aiRepository,
+            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(service) }.getOrDefault("") },
+            commitText = { text -> listener?.onCommandResultCommit(text) },
+        )
+    }
+
+    /** 打开助手面板（工具栏“AI 助手”）：面板打不开时只提示，不提交任何文字。 */
+    fun showAssistantPanel() {
+        val controller = assistantPanelController ?: return
+        if (!controller.showForSelection(selectedTextSnapshot())) {
+            showGroupToast(context.getString(R.string.assistant_panel_unavailable))
+        }
+    }
 
     /** 在途的指令运行（流式）；离态取消，不提交。 */
     private var commandRunJob: Job? = null
