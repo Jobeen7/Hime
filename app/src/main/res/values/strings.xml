@@ -825,8 +825,8 @@
     <string name="voice_ai_note_hold_desc">语音还是原来那条链路（内置识别或外部识别服务），这里只接管「识别完之后」</string>
     <string name="voice_ai_note_no_mode">没进任何模式</string>
     <string name="voice_ai_note_no_mode_desc">按上面「发送时机」：仅已进模式时什么都不做，和以前一样</string>
-    <string name="voice_ai_note_cloud">云端语音暂不接 AI</string>
-    <string name="voice_ai_note_cloud_desc">选了云端插件识别时，识别结果直接上屏，不发 AI；回落本地后按本页设置走</string>
+    <string name="voice_ai_note_cloud">云端语音同样接 AI</string>
+    <string name="voice_ai_note_cloud_desc">选了云端插件识别时，云端终稿同样按上面「发送时机」发 AI；回落本地后也按本页设置走</string>
     <string name="voice_ai_note_no_endpoint">没配 AI 端点时不发</string>
     <string name="voice_ai_note_no_endpoint_desc">AI 端点未配置时不联网，识别结果只上屏</string>
     <string name="voice_preferred_input">首选语音输入法</string>
