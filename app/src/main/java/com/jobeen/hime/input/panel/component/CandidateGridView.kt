@@ -306,6 +306,11 @@ class CandidateGridView(
     var onDragComplete: ((List<EngineMessage.Candidate>) -> Unit)? = null
     var onWordForget: ((EngineMessage.Candidate, Float, Float) -> Unit)? = null
     /**
+     * F01 候选字卡：网格长按的默认回调；未设置时回落到旧遗忘确认
+     * （[onWordForget]）。面板层接此回调弹字卡，遗忘改由卡片动作触发。
+     */
+    var onCandidateCard: ((EngineMessage.Candidate, Float, Float) -> Unit)? = null
+    /**
      * 候选菜单回调（审计 I 项）：皮肤定义菜单时网格长按抬手
      * 走此回调而非 onWordForget；未定义时 onWordForget 不变。
      */
@@ -1149,8 +1154,8 @@ class CandidateGridView(
                             relocateCandidateIndex(longPressCandidate, allCandidates)
                         if (!longPressMoved && resolvedLongPressIndex >= 0) {
                             val candidate = allCandidates[resolvedLongPressIndex]
-                            // 候选菜单（审计 I 项）：皮肤 v3 死壳删除后菜单恒为空，
-                            // 走旧遗忘确认。
+                            // F01 候选字卡：网格长按默认弹字卡；未接字卡回调时
+                            // 回落旧遗忘确认（皮肤 v3 死壳删除后菜单恒为空）。
                             run {
                                 val firstRow = (scrollOffsetY / rowH).toInt().coerceAtLeast(0)
                                 val yOff = -(scrollOffsetY - firstRow * rowH) + stretch
@@ -1160,11 +1165,16 @@ class CandidateGridView(
                                 val d = resources.displayMetrics.density
                                 val wordVisibleRow = pos.row - firstRow
                                 val above = wordVisibleRow >= visibleRows - 2
-                                this@CandidateGridView.onWordForget?.invoke(
-                                    candidate,
-                                    (rightEdge - 40f * d).coerceAtLeast(4f * d),
-                                    if (above) rowY - 96f * d else rowY + rowH + 4f * d
-                                )
+                                val cardX = (rightEdge - 40f * d).coerceAtLeast(4f * d)
+                                val cardY = if (above) rowY - 96f * d else rowY + rowH + 4f * d
+                                val onCard = this@CandidateGridView.onCandidateCard
+                                if (onCard != null) {
+                                    onCard(candidate, cardX, cardY)
+                                } else {
+                                    this@CandidateGridView.onWordForget?.invoke(
+                                        candidate, cardX, cardY,
+                                    )
+                                }
                             }
                         }
                         invalidate()
