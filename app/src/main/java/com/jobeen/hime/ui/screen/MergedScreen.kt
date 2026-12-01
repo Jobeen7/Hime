@@ -166,6 +166,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
                 MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
                 MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
+                MergeFeatureGate.Feature.IDS_LOOKUP to (stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)),
             )
             for ((feature, pair) in labels) {
                 ScreenComponent.SwitchRow(
