@@ -111,7 +111,12 @@ object FeatureRegistry {
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
         // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
-        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW)
+        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
+        // F01 候选字卡与词库导入：长按候选弹字卡（读音／部首／笔画／拆字／
+        // 笔顺／Unicode／五笔编码七项，离线表查值）＋ 词库导入页经磁盘
+        // 原子写盘后按读音派生编码进 Rime live；单测通过，真机长按弹出
+        // 与导入后打出新词尚未验证，核验通过后翻 READY。
+        Entry("candidate_cards", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
