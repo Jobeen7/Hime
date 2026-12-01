@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.data.merge
+
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * IDS 数据同步（下载 → 读回校验 → 推广 / 回滚）。
+ *
+ * 流程：取回字节 → [IdsDataManager.verifyBytes]（大小 + SHA-256 + 逐行 IDS
+ * 解析 + 条目数下限）→ 写临时文件 → [IdsDataManager.installTemp]
+ * （旧 live 先备份）。任一步失败：不动 live、不删备份，返回
+ * [Result.Failed] 并附诚实原因码（`download_failed` /
+ * `verify_failed:<原因>` / `install_failed` / `not_configured` /
+ * `source_not_allowed:<原因>`），调用方（设置页）如实展示，不静默用坏数据。
+ *
+ * 网络由调用方注入 `fetcher`，便于单测（不联网）与生产（[httpFetch]）
+ * 共用同一条校验/回滚链。
+ */
+object IdsSync {
+
+    /**
+     * 默认数据地址（2026-12-01 按源实现核对后填入，非编造）：
+     * 上游部件反查插件项目（librime-ids-reverse）仓库里的 IDS 文本源
+     * `data/ids_lv1.txt`（master 分支，实测 2,059,601 B；行格式
+     * `字<TAB>IDS式`，含 `林 ⿰木木` / `杏 ⿱木口`，解析口径见
+     * [IdsLookup.parseIdsLine]，全文件 101,952 条可解析、0 坏行）。
+     *
+     * 注意与源实现的差别：源实现下载的是同一项目数据编译成的二进制
+     * `ids_data.bin`（约 29MB，见 ids-data-v2 发布，SHA-256 已知），由
+     * 原生插件 mmap 读取；Hime 没有该原生插件，纯 Kotlin 实现无法消费
+     * 该二进制，故下载编译前的同一份上游文本源。白名单主机
+     * raw.githubusercontent.com（见 [ModelFetch.ALLOWED_HOSTS]），直下无需确认。
+     */
+    const val DEFAULT_IDS_URL: String =
+        "https://raw.githubusercontent.com/Carlson24/librime-ids-reverse/master/data/ids_lv1.txt"
+
+    const val CONNECT_TIMEOUT_MS = 15_000
+    const val READ_TIMEOUT_MS = 60_000
+
+    sealed class Result {
+        data class Success(val entries: Int) : Result()
+        data class Failed(val reason: String, val keptPrevious: Boolean) : Result()
+    }
+
+    /**
+     * 同步一次。`sourceConfirmed` 为用户已显式确认白名单外来源（见
+     * [ModelFetch.urlAllowedConfirmed]）；未确认的白名单外 https 一律拒绝。
+     * `minEntries` 为校验条目数下限（默认 100；单测用小样本时传小值）。
+     */
+    fun sync(
+        url: String,
+        dir: File,
+        expectedSha256: String? = null,
+        sourceConfirmed: Boolean = false,
+        minEntries: Int = IdsDataManager.MIN_ENTRIES_DEFAULT,
+        fetcher: (String) -> ByteArray?,
+    ): Result {
+        val live = IdsDataManager.liveFile(dir)
+        val keptPrevious = live.exists() && live.length() > 0
+        if (url.isBlank()) return Result.Failed("not_configured", keptPrevious)
+        val blocked = ModelFetch.blockedReason(url)
+        if (blocked != null) {
+            val allowed = sourceConfirmed && ModelFetch.urlAllowedConfirmed(url, true)
+            if (!allowed) return Result.Failed("source_not_allowed:$blocked", keptPrevious)
+        }
+        val bytes = try {
+            fetcher(url)
+        } catch (_: Exception) {
+            null
+        } ?: return Result.Failed("download_failed", keptPrevious)
+        val verified = IdsDataManager.verifyBytes(bytes, expectedSha256, minEntries)
+        if (verified is IdsDataManager.VerifyResult.Failed) {
+            return Result.Failed("verify_failed:${verified.reason}", keptPrevious)
+        }
+        val entries = (verified as IdsDataManager.VerifyResult.Ok).entries
+        return try {
+            val temp = IdsDataManager.tempFile(dir)
+            temp.writeBytes(bytes)
+            if (!IdsDataManager.installTemp(temp, dir)) {
+                val rolledBack = IdsDataManager.rollback(dir)
+                Result.Failed("install_failed:rolled_back=$rolledBack", keptPrevious)
+            } else {
+                Result.Success(entries)
+            }
+        } catch (e: Exception) {
+            val rolledBack = IdsDataManager.rollback(dir)
+            Result.Failed(
+                "install_failed:${e.javaClass.simpleName}:rolled_back=$rolledBack",
+                keptPrevious,
+            )
+        }
+    }
+
+    /**
+     * 生产取回器：HTTPS GET，连接 15s / 读取 60s 超时；边读边限流，
+     * 超过 [IdsDataManager.MAX_IDS_BYTES] 立即中止并返回 null；
+     * 非 200、超时、异常一律返回 null（由 [sync] 判为下载失败）。
+     */
+    fun httpFetch(url: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("Accept", "text/plain")
+            conn.connect()
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(32 * 1024)
+            conn.inputStream.use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
+                }
+            }
+            out.toByteArray()
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+}

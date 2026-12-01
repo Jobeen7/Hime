@@ -43,6 +43,9 @@ import com.jobeen.hime.data.manager.SchemeDirs
 // 引擎层此前不引用 data.merge，本引用是唯一例外——模糊音启用组
 // 只存在 merge 偏好里（MergeWiring.fuzzyGroups），而 T9 左栏的
 // 本地读音展开发生在引擎侧快照里，不得不读。
+import com.jobeen.hime.data.merge.IdsIndex
+import com.jobeen.hime.data.merge.IdsLookup
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
@@ -1286,6 +1289,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
+        if (candidate.type == Candidate.TYPE_IDS_LOOKUP) {
+            // 部件反查候选点选（E08）：合成候选不在 Rime 菜单里，不进
+            // Rime 选词；只把反查字上屏（IDS 式在 comment，仅展示），
+            // 不记偏好、不学搭配；断链（与计算器同口径），下一打字词
+            // 不跨反查配对
+            emitMessage(EngineMessage.Commit(candidate.text))
+            invalidateBeforeCursorCache()
+            lastLearnSegment = null
+            requestPrediction(candidate.text, learnable = false)
+            return
+        }
+
         // Only Rime selection produces the empty candidate response that must be hidden.
         // Prediction candidates bypass Rime and must not arm this flag.
         state.suppressNextEmptyCandidates = true
@@ -1454,10 +1469,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             )
             // 输入码候选是按组字码临时拼到帧首的合成项，不进 Rime 菜单：
             // 不随拖拽保存进排序表，否则它的文本哈希会套到以后的
-            // 真实候选上（与长按删除的墓碑排除同口径）。
+            // 真实候选上（与长按删除的墓碑排除同口径）。计算器与部件反查
+            // 候选同为合成项，同口径排除。
             val snapshot = candidates.filterNot {
                 it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
-                    it.type == Candidate.TYPE_CALCULATOR
+                    it.type == Candidate.TYPE_CALCULATOR ||
+                    it.type == Candidate.TYPE_IDS_LOOKUP
             }.toList()
             if (snapshot.isEmpty()) return@sendJob
             // 写库与选词偏好同走 preferDbScope 串行 IO 通道（与 28
@@ -2681,6 +2698,24 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
+                // E08 部件反查 IDS 候选：组字码以 `I` 开头时按部件/拼音混打反查
+                // （如 `I木木`→林、`Imumu`→林），拼到候选帧首（计算器之后、
+                // Rime 候选之前）。门控关 / 无数据 / 非反查输入 / 无命中时不注入，
+                // 普通组字零影响；索引走 IdsIndex 进程缓存，热路径不读盘解析。
+                // 迟到批次与输入码候选同口径，不注入。
+                val idsPrefix: List<Candidate> = runCatching {
+                    if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.IDS_LOOKUP)) {
+                        emptyList()
+                    } else {
+                        idsLookupPrefixCandidates(
+                            msg.composition.preedit.ifBlank { msg.composition.firstRawInput },
+                            IdsIndex.getOrLoad(ctx.filesDir),
+                        )
+                    }
+                }.getOrDefault(emptyList())
+
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
                  * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，总数未知（-1）时保持，未知以外加条数。 */
@@ -2711,6 +2746,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         msg.highlighted + calculatorPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + calculatorPrefix.size,
+                        append = msg.append,
+                        revision = msg.revision,
+                        isLastPage = msg.isLastPage,
+                    )
+                }
+
+                /** 部件反查候选拼到帧首（计算器之后、Rime 之前）：纯展示注入，
+                 * 不做 text 去重——反查字与 Rime 候选同文时仍保留反查条
+                 * （点选语义不同：只上屏该字，不进 Rime 选词）；高亮后移、总数同口径。 */
+                fun withIdsPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
+                    if (idsPrefix.isEmpty()) return msg
+                    return EngineMessage.Candidates(
+                        idsPrefix + msg.list,
+                        msg.highlighted + idsPrefix.size,
+                        msg.page,
+                        total = if (msg.total < 0) msg.total else msg.total + idsPrefix.size,
                         append = msg.append,
                         revision = msg.revision,
                         isLastPage = msg.isLastPage,
@@ -2800,6 +2851,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     actions.send(
                         Action.CandidatesReady(
                             requestId,
+                            withIdsPrefix(
                             withCalculatorPrefix(
                                 withPhrasePrefix(
                                 supplementedCandidates(
@@ -2813,12 +2865,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                     )
                                 )
                             )
+                            )
                         )
                     )
                 } else {
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withCalculatorPrefix(
+                            requestId, withIdsPrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     supplementedCandidates(
@@ -2839,6 +2892,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                         )
                                 }
                                 )
+                            )
                             )
                         )
                     )
@@ -3963,6 +4017,36 @@ internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List
             type = Candidate.TYPE_CALCULATOR,
         )
     )
+}
+
+/**
+ * 部件反查 IDS 候选（E08，纯函数）：组字码以 `I` 开头且能切出部件时反查
+ * （汉字部件/拼音混打，如 `I木木`→林、`I木口`→杏、`Imumu`→林）；
+ * 无数据（loaded 为 null）/ 非反查输入 / 无命中返回空表。
+ * text=字、comment=该字的 IDS 拆分式（无式时回退查询尾）；序号自
+ * [Candidate.IDS_LOOKUP_INDEX_BASE] 起排，与 Rime 序号永不相撞。
+ * 门控（[MergeFeatureGate.Feature.IDS_LOOKUP]）由调用方 [RimeEngine]
+ * 在 restoreCandidates 里判定，本函数只做查询本身。
+ */
+internal fun idsLookupPrefixCandidates(
+    code: String,
+    loaded: IdsIndex.Loaded?,
+    maxResults: Int = 20,
+): List<Candidate> {
+    if (loaded == null) return emptyList()
+    val query = code.trim()
+    if (!IdsLookup.isIdsQuery(query)) return emptyList()
+    val chars = IdsLookup.lookup(query, loaded.index)
+    if (chars.isEmpty()) return emptyList()
+    val tail = query.substring(1)
+    return chars.take(maxResults).mapIndexed { position, char ->
+        Candidate(
+            index = Candidate.IDS_LOOKUP_INDEX_BASE + position,
+            text = char,
+            comment = loaded.formulas[char] ?: tail,
+            type = Candidate.TYPE_IDS_LOOKUP,
+        )
+    }
 }
 
 /**

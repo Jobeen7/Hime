@@ -243,6 +243,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, PredictionSettingsActivity::class.java)
                 )
             },
+            onOpenIdsLookup = {
+                startActivity(
+                    Intent(this@MainActivity, IdsReverseActivity::class.java)
+                )
+            },
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)
