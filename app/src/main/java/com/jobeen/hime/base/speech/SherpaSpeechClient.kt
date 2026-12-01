@@ -882,6 +882,14 @@ object SherpaSpeechClient {
      * 输入视图结束/切换输入框：作废上一框的
      * 显示快照与「已松手待就绪」的保留音频（见下）。
      */
+    /**
+     * D06：识别文本真正落屏后通知 AI 编辑面板（注册表未登记宿主时
+     * 桥回调为 null，此调用是空操作；面板回调异常隔离，绝不拖垮结算尾）。
+     */
+    private fun notifyRecognizedText(text: String) {
+        runCatching { SpeechUiBridge.onRecognizedText?.invoke(text) }
+    }
+
     fun onInputViewFinished() {
         // 输入框纪元推进（F4）：本函数是换框/视图结束的统一作废
         // 点，在此推进后，一切捕获了旧纪元的在途语音结算尾（本
@@ -1587,6 +1595,7 @@ object SherpaSpeechClient {
             if (landed) {
                 prevDisplay?.takeIf { it.isNotEmpty() }?.let {
                     VoiceUndoLedger.recordCommittedSegment(it)
+                    notifyRecognizedText(it)
                 }
             }
             // 不触发 onDone：新会话正在进行，UI 收尾归
@@ -1723,6 +1732,7 @@ object SherpaSpeechClient {
             if (landed) {
                 committedDisplay?.takeIf { it.isNotEmpty() }?.let {
                     VoiceUndoLedger.recordCommittedSegment(it)
+                    notifyRecognizedText(it)
                 }
             }
             // 本代已被新会话取代：UI 收尾归新会话管

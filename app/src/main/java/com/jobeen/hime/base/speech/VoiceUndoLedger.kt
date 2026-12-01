@@ -62,6 +62,17 @@ object VoiceUndoLedger {
         while (entries.size > MAX_ENTRIES) entries.removeFirst()
     }
 
+    /**
+     * 取最近一段刚落屏的语音文字（D06：语音指令编辑默认取上次语音
+     * 作目标，来源仓-F 的 aiEditDefaultToLastAsr 同义）。过期段先清，
+     * 无有效段返回 null；只读，不弹栈、不影响撤销。
+     */
+    @Synchronized
+    fun lastCommittedSegment(): String? {
+        pruneExpired()
+        return entries.lastOrNull()?.text
+    }
+
     /** 输入框切换时整表作废：旧框的账不能拿到新框去删 */
     @Synchronized
     fun clearAll() {

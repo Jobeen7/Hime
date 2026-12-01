@@ -732,6 +732,27 @@
     <string name="assistant_error_network">网络请求失败，请检查网络后重试</string>
     <string name="assistant_error_generic">处理失败，请重试</string>
 
+    <!-- AI 编辑面板（D06） -->
+    <string name="ai_edit_panel_title">AI 编辑</string>
+    <string name="ai_edit_original">识别文本</string>
+    <string name="ai_edit_polished">润色结果</string>
+    <string name="ai_edit_prompt">润色提示词</string>
+    <string name="ai_edit_polish">润色</string>
+    <string name="ai_edit_polishing">润色中…</string>
+    <string name="ai_edit_apply">应用回填</string>
+    <string name="ai_edit_dismiss">关闭</string>
+    <string name="ai_edit_skip_polish">跳过润色</string>
+    <string name="ai_edit_preset_proofread">校对润色</string>
+    <string name="ai_edit_preset_concise">精简</string>
+    <string name="ai_edit_preset_formal">正式</string>
+    <string name="ai_edit_preset_casual">口语</string>
+    <string name="ai_edit_failed">润色失败：%1$s</string>
+    <string name="ai_edit_no_provider">未配置 AI 服务商，无法润色</string>
+    <string name="ai_edit_no_model">服务商未配置模型，无法润色</string>
+    <string name="ai_edit_empty_result">润色结果为空，已保留原文</string>
+    <string name="ai_edit_listening">正在听指令…</string>
+    <string name="ai_edit_applied">已回填</string>
+
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>
     <string name="menu_symbol">符号</string>
