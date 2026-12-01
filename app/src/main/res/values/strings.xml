@@ -473,6 +473,16 @@
     <string name="clipboard_reorder">排序</string>
     <string name="clipboard_reorder_hint">拖动条目调整顺序</string>
     <string name="clipboard_reorder_done">完成</string>
+
+    <!-- F13c 剪贴板同步快捷开关（与 F13 的 clipboard_sync_* 同名者已改名，避免重复定义） -->
+    <string name="quick_sync_tile_label">快捷同步</string>
+    <string name="clipboard_quick_sync_title">剪贴板同步</string>
+    <string name="clipboard_quick_sync_hint">在下拉快捷设置中添加「快捷同步」，点一下立即同步一次。</string>
+    <string name="clipboard_quick_sync_now">立即同步一次</string>
+    <string name="clipboard_sync_action">同步</string>
+    <string name="clipboard_quick_sync_not_configured">未配置同步服务，请先配置剪贴板同步服务器</string>
+    <string name="clipboard_sync_succeeded">同步完成：拉取 %1$d 条，推送 %2$d 条，过滤 %3$d 条</string>
+    <string name="clipboard_sync_running">正在同步，请稍候</string>
     <string name="phrase_item_actions">对这条常用语</string>
 
     <!-- Clipboard groups -->
