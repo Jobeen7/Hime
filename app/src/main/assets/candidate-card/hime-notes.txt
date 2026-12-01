@@ -1,0 +1,16 @@
+Hime 候选字卡数据表说明（F01）
+
+本目录除以下两张生成表外，全部照搬上游文件（见 README.txt 与
+phrase-pinyin-LICENSE.txt）：
+- characters.tsv / phrase-pinyin.tsv：与上游候选字卡实现同一组
+  数据文件，未改动；来源与许可见 README.txt。
+- char-pinyin.tsv：由本目录 phrase-pinyin.tsv 派生——按词组内位置
+  抽取单字带调读音，多音按首次出现顺序以 " / " 连接。生成脚本：
+  ~/workspace/research/f01-gen/gen_candidate_card_tables.py
+  （5,197 行；读音数据仍属 mozillazg/phrase-pinyin-data，MIT）。
+- wubi.tsv：由 rime/rime-wubi 的 wubi86.dict.yaml（五笔 86，极点
+  六版码表，GPL-3.0，与 Hime 同许可）抽取单字行、同字多码取权重
+  最高者。生成脚本同上（70,780 行）。
+- 读音、部首、笔画、拆字、笔顺、Unicode、五笔编码七项中，Unicode
+  由程序按码点算出，不查表；其余六项查表，无数据时字卡如实显示
+  “—”（如“一”无拆字）。

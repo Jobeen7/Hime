@@ -414,6 +414,14 @@ object MergeWiring {
         }
     }
 
+    /**
+     * F01 词库导入进 Rime live：磁盘写盘（既有 [importUserDictToDisk]，
+     * 原子写盘不动）＋ 编码派生 ＋ 引擎线程串行导入（见 [DictLiveImport]）。
+     * live 失败不回滚磁盘写盘，结果里如实报数。
+     */
+    suspend fun importUserDictToDiskAndLive(context: Context, text: String, name: String = "wanxiang"): String =
+        DictLiveImport.importDiskAndLive(context, text, name)
+
     fun schemePreset(id: String): SchemePresets.Preset? = SchemePresets.byId(id)
 
     fun schemePresets(): List<SchemePresets.Preset> = SchemePresets.all

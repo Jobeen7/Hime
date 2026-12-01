@@ -253,6 +253,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, UserDictActivity::class.java)
                 )
             },
+            onOpenDictManage = {
+                startActivity(
+                    Intent(this@MainActivity, DictionaryActivity::class.java)
+                )
+            },
             onOpenBackup = {
                 startActivity(
                     Intent(this@MainActivity, BackupActivity::class.java)

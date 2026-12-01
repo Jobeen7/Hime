@@ -159,18 +159,19 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_twentyKeysInOrder() {
-        // 21 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
+    fun catalogPages_twentyThreeKeysInOrder() {
+        // 23 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
         // F06 加布局编辑器页（layout_editor，键盘组内 keyboardMenu 之后）；
         // C18 加九宫格快捷符号页（t9_quick_symbols，键盘组内 symbol_bar 之后）；
+        // C11 加词库管理页（dict_manage，数据备份组内 userdict 之后、backup 之前）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "appearance", "clipboard", "phrase", "ai", "merged", "voice", "stats", "userdict",
+                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "appearance", "clipboard", "phrase", "ai", "merged", "voice", "stats", "userdict", "dict_manage",
                 "backup", "files", "about",
             ),
             keys,

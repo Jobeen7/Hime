@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 23 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 32 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -32,7 +32,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 23 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 32 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -116,7 +116,17 @@ object FeatureRegistry {
         // 记账点为 MessageHandler 的 Commit 通道（候选上屏／剪贴板／
         // 常用语／符号同口径），密码框不记；单测通过，真机手感与
         // 编辑器实删计量尚未验证，核验通过后翻 READY。
-        Entry("commit_rollback", Category.INPUT_STYLE, Status.PREVIEW)
+        Entry("commit_rollback", Category.INPUT_STYLE, Status.PREVIEW),
+        // F01 候选字卡与词库导入：长按候选弹字卡（读音／部首／笔画／拆字／
+        // 笔顺／Unicode／五笔编码七项，离线表查值）＋ 词库导入页经磁盘
+        // 原子写盘后按读音派生编码进 Rime live；单测通过，真机长按弹出
+        // 与导入后打出新词尚未验证，核验通过后翻 READY。
+        Entry("candidate_cards", Category.INPUT_STYLE, Status.PREVIEW),
+        // C11 词库管理/查询：词库列表（内置/导入/用户词典）+ 查词 +
+        // Rime 文件浏览已接通，单测通过；启用开关目前只是登记层开关，
+        // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
+        // 大库性能尚未验证，核验通过后翻 READY。
+        Entry("dict_manage", Category.SCHEME, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
