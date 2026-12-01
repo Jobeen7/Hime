@@ -1437,4 +1437,28 @@ class BuiltinPluginsTest {
             script.contains("model_name: 'bigmodel'"),
         )
     }
+
+    @Test
+    fun f11CloudPlugins_qwenOpenAiSiliconFlow_endpointsAreReal() {
+        // F11 云端复核（#116 合入后）：千问/OpenAI/SiliconFlow 三家内置
+        // 插件以 shipped assets 原文为准，端点须为真实厂商端点。
+        assertTrue(BuiltinPlugins.SPECS.any { it.id == "builtin.qwen" })
+        assertTrue(BuiltinPlugins.SPECS.any { it.id == "builtin.openai" })
+        assertTrue(BuiltinPlugins.SPECS.any { it.id == "builtin.siliconflow" })
+        val qwen = assetBytes("builtin.qwen").toString(Charsets.UTF_8)
+        assertTrue(
+            "qwen plugin must target DashScope inference endpoint",
+            qwen.contains("wss://dashscope.aliyuncs.com/api-ws/v1/inference"),
+        )
+        val openai = assetBytes("builtin.openai").toString(Charsets.UTF_8)
+        assertTrue(
+            "openai plugin must target Realtime endpoint",
+            openai.contains("wss://api.openai.com/v1/realtime"),
+        )
+        val siliconflow = assetBytes("builtin.siliconflow").toString(Charsets.UTF_8)
+        assertTrue(
+            "siliconflow plugin must target transcriptions endpoint",
+            siliconflow.contains("https://api.siliconflow.cn/v1/audio/transcriptions"),
+        )
+    }
 }

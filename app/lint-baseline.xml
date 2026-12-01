@@ -150,7 +150,7 @@
     </issue>
 
     <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current" errorLine1="                        context.getString(R.string.voice_input_switch_save_failed)," errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location file="src/main/java/com/jobeen/hime/ui/screen/VoiceSettingsScreen.kt" line="254" column="25" />
+        <location file="src/main/java/com/jobeen/hime/ui/screen/VoiceSettingsScreen.kt" line="281" column="25" />
     </issue>
 
     </issues>
