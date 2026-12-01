@@ -94,6 +94,12 @@ fun ClipboardScreen(
         mutableStateOf<ClearUrlsFilter.CleanResult?>(null)
     }
     var rulesMessage by remember { mutableStateOf<String?>(null) }
+    // 回调里不能调 context.getString（Lint LocalContextGetResourceValueCall）：
+    // 组合时先取好文案/格式串，回调里只用 String.format 填数（与
+    // BuiltinThemeScreen 的 legacyImportedFormat 同模式）。
+    val clearUrlsUpdateOkFormat = stringResource(R.string.clipboard_clear_urls_update_ok)
+    val clearUrlsUpdateBadText = stringResource(R.string.clipboard_clear_urls_update_bad)
+    val clearUrlsResetDoneText = stringResource(R.string.clipboard_clear_urls_reset_done)
     LaunchedEffect(Unit) {
         clearUrlsRuleInfo = withContext(Dispatchers.IO) {
             ClearUrlsFilter.ruleInfo(context)
@@ -120,12 +126,9 @@ fun ClipboardScreen(
             val info = ClearUrlsFilter.ruleInfo(context)
             withContext(Dispatchers.Main) {
                 rulesMessage = if (ok) {
-                    context.getString(
-                        R.string.clipboard_clear_urls_update_ok,
-                        info.providerCount,
-                    )
+                    String.format(clearUrlsUpdateOkFormat, info.providerCount)
                 } else {
-                    context.getString(R.string.clipboard_clear_urls_update_bad)
+                    clearUrlsUpdateBadText
                 }
                 clearUrlsRuleInfo = info
             }
@@ -364,9 +367,7 @@ fun ClipboardScreen(
                     trailing = {
                         TextButton(onClick = {
                             if (ClearUrlsFilter.resetRules(context)) {
-                                rulesMessage = context.getString(
-                                    R.string.clipboard_clear_urls_reset_done,
-                                )
+                                rulesMessage = clearUrlsResetDoneText
                                 scope.launch(Dispatchers.IO) {
                                     val refreshed = ClearUrlsFilter.ruleInfo(context)
                                     withContext(Dispatchers.Main) {
