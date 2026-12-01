@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 30 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 33 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -32,7 +32,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 30 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 33 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -51,6 +51,10 @@ package com.jobeen.hime.data.merge
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
  * 渲染尚未验证，核验通过后翻 READY。
+ * ids_lookup（E08 部件反查 IDS）：PREVIEW——`I` 前缀反查（汉字部件/拼音
+ * 混打，`I木木`→林、`I木口`→杏）+ IDS 文本数据另下载（读回校验 + 失败
+ * 回滚）+ 候选栏前缀注入已接线，单测通过；真机键盘同步尚未验证，
+ * 核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -112,6 +116,20 @@ object FeatureRegistry {
         // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
         Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
+        // F01 候选字卡与词库导入：长按候选弹字卡（读音／部首／笔画／拆字／
+        // 笔顺／Unicode／五笔编码七项，离线表查值）＋ 词库导入页经磁盘
+        // 原子写盘后按读音派生编码进 Rime live；单测通过，真机长按弹出
+        // 与导入后打出新词尚未验证，核验通过后翻 READY。
+        Entry("candidate_cards", Category.INPUT_STYLE, Status.PREVIEW),
+        // C11 词库管理/查询：词库列表（内置/导入/用户词典）+ 查词 +
+        // Rime 文件浏览已接通，单测通过；启用开关目前只是登记层开关，
+        // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
+        // 大库性能尚未验证，核验通过后翻 READY。
+        Entry("dict_manage", Category.SCHEME, Status.PREVIEW),
+        // E08 部件反查 IDS：`I` 前缀反查（汉字部件/拼音混打）+ IDS 文本数据
+        // 另下载（读回校验 + 失败回滚）+ 候选栏前缀注入已接线，单测通过；
+        // 真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("ids_lookup", Category.INPUT_STYLE, Status.PREVIEW),
         // E09 符号补全：成对符号全/半角两套 + 3 个独立开关（总／半角／
         // 全角），右半边跳过、密码框禁用已接通生产分发路径
         // （KeyActionListener.commitOrPair），单测通过；真机逐项

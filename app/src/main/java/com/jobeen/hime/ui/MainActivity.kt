@@ -243,6 +243,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, PredictionSettingsActivity::class.java)
                 )
             },
+            onOpenIdsLookup = {
+                startActivity(
+                    Intent(this@MainActivity, IdsReverseActivity::class.java)
+                )
+            },
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)
@@ -251,6 +256,11 @@ class MainActivity : ImeActivity() {
             onOpenUserDict = {
                 startActivity(
                     Intent(this@MainActivity, UserDictActivity::class.java)
+                )
+            },
+            onOpenDictManage = {
+                startActivity(
+                    Intent(this@MainActivity, DictionaryActivity::class.java)
                 )
             },
             onOpenBackup = {

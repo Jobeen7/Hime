@@ -166,6 +166,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
                 MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
                 MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
+                MergeFeatureGate.Feature.IDS_LOOKUP to (stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)),
             )
             for ((feature, pair) in labels) {
                 ScreenComponent.SwitchRow(
@@ -484,11 +485,21 @@ fun MergedScreen(onBack: () -> Unit) {
                         // 在主线程直调可被大词库卡住或触发 ANR。
                         dictScope.launch {
                             dictResult = withContext(Dispatchers.IO) {
-                                MergeWiring.importUserDictToDisk(context, dictText)
+                                MergeWiring.importUserDictToDiskAndLive(context, dictText)
                             }
                         }
                     },
                 ) { Text(stringResource(R.string.merged_dict_import)) }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(
+                            android.content.Intent(
+                                context,
+                                com.jobeen.hime.ui.DictionarySettingsActivity::class.java,
+                            ),
+                        )
+                    },
+                ) { Text(stringResource(R.string.merged_dict_open)) }
             }
             if (dictResult.isNotEmpty()) {
                 Text(dictResult, style = MaterialTheme.typography.bodyMedium)

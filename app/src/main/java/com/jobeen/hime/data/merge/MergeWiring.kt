@@ -51,7 +51,7 @@ object MergeWiring {
     private var lastSyncMs: Long = 0L
 
     /**
-     * 从偏好同步全部 8 个重功能门控；进程启动与设置页打开时调用。
+     * 从偏好同步全部 9 个重功能门控；进程启动与设置页打开时调用。
      * 冷启兜底：任一偏好异型（如旧版把布尔键存为字符串）抛异常时，
      * 记日志并回全关默认，绝不因偏好脏数据拖垮输入进程（A 审计修-1）。
      * 设置与键盘同进程，[setFeature] 已即时落门；长居过期由
@@ -91,6 +91,10 @@ object MergeWiring {
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.LAYOUT_CONVERT,
                 p.getBoolean(MergePrefs.KEY_LAYOUT, false),
+            )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.IDS_LOOKUP,
+                p.getBoolean(MergePrefs.KEY_IDS_LOOKUP, IdsPrefs.DEFAULT_ENABLED),
             )
             lastSyncMs = System.currentTimeMillis()
         } catch (ex: Exception) {
@@ -133,6 +137,7 @@ object MergeWiring {
         MergeFeatureGate.Feature.SCRIPT_EXT -> MergePrefs.KEY_SCRIPT_ALLOW
         MergeFeatureGate.Feature.BACKUP -> MergePrefs.KEY_BACKUP_ON
         MergeFeatureGate.Feature.LAYOUT_CONVERT -> MergePrefs.KEY_LAYOUT
+        MergeFeatureGate.Feature.IDS_LOOKUP -> MergePrefs.KEY_IDS_LOOKUP
     }
 
     /** 设置页初始快照：先同步再读门控。 */
@@ -413,6 +418,14 @@ object MergeWiring {
             "导入失败：${e.message}（磁盘词库未改动）"
         }
     }
+
+    /**
+     * F01 词库导入进 Rime live：磁盘写盘（既有 [importUserDictToDisk]，
+     * 原子写盘不动）＋ 编码派生 ＋ 引擎线程串行导入（见 [DictLiveImport]）。
+     * live 失败不回滚磁盘写盘，结果里如实报数。
+     */
+    suspend fun importUserDictToDiskAndLive(context: Context, text: String, name: String = "wanxiang"): String =
+        DictLiveImport.importDiskAndLive(context, text, name)
 
     fun schemePreset(id: String): SchemePresets.Preset? = SchemePresets.byId(id)
 

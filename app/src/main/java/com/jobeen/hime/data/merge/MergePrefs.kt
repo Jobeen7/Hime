@@ -37,6 +37,8 @@ object MergePrefs {
     const val KEY_NEIGHBOR_LEARNED = "merge_neighbor_learned"
     /** 最近一次应用的皮肤包布局 id（空 = 未应用）。 */
     const val KEY_BDS_SKIN = "merge_bds_skin"
+    /** 部件反查 IDS 开关（E08；默认关，与源实现一致）。 */
+    const val KEY_IDS_LOOKUP = "merge_ids_lookup"
 
     fun defaultFor(key: String): String = when (key) {
         KEY_NEIGHBOR_CORRECT -> "true"
