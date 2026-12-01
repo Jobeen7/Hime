@@ -8,7 +8,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNames
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
-import java.util.Base64
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -260,8 +261,14 @@ object ClipSyncWire {
             return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
         }
 
-        /** 加密：随机 16 字节 nonce；返回 nonce/ciphertext/tag（各 Base64，tag 为 GCM 末 16 字节）。 */
-        fun encrypt(key: SecretKeySpec, plaintext: String): ClipCascadeEncryptedPayload {
+        /** 加密：随机 16 字节 nonce；返回 nonce/ciphertext/tag（各 Base64，tag 为 GCM 末 16 字节）。
+         * Base64 经 [Base64Codec] 注入（生产 Android 实现；JVM 单测注入 JDK 实现，
+         * android.util.Base64 在 JVM 单测里只是桩，见 base/speech/cloud/Base64Codec.kt）。 */
+        fun encrypt(
+            key: SecretKeySpec,
+            plaintext: String,
+            codec: Base64Codec = AndroidBase64Codec,
+        ): ClipCascadeEncryptedPayload {
             val nonce = ByteArray(GCM_NONCE_SIZE_BYTES).also {
                 java.security.SecureRandom().nextBytes(it)
             }
@@ -271,17 +278,21 @@ object ClipSyncWire {
             val tag = out.takeLast(GCM_TAG_SIZE_BYTES).toByteArray()
             val ciphertext = out.dropLast(GCM_TAG_SIZE_BYTES).toByteArray()
             return ClipCascadeEncryptedPayload(
-                nonce = Base64.getEncoder().encodeToString(nonce),
-                ciphertext = Base64.getEncoder().encodeToString(ciphertext),
-                tag = Base64.getEncoder().encodeToString(tag),
+                nonce = codec.encodeToString(nonce),
+                ciphertext = codec.encodeToString(ciphertext),
+                tag = codec.encodeToString(tag),
             )
         }
 
         /** 解密：密文＋tag 拼回后一次 doFinal，失败抛异常（调用方按同步失败计）。 */
-        fun decrypt(key: SecretKeySpec, payload: ClipCascadeEncryptedPayload): String {
-            val nonce = Base64.getDecoder().decode(payload.nonce)
-            val ciphertext = Base64.getDecoder().decode(payload.ciphertext)
-            val tag = Base64.getDecoder().decode(payload.tag)
+        fun decrypt(
+            key: SecretKeySpec,
+            payload: ClipCascadeEncryptedPayload,
+            codec: Base64Codec = AndroidBase64Codec,
+        ): String {
+            val nonce = codec.decode(payload.nonce)
+            val ciphertext = codec.decode(payload.ciphertext)
+            val tag = codec.decode(payload.tag)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_SIZE_BYTES * 8, nonce))
             val plain = cipher.doFinal(ciphertext + tag)

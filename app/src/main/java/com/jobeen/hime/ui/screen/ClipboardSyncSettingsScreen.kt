@@ -57,8 +57,24 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
     var config by remember { mutableStateOf(ClipSyncPrefs.loadConfig(context)) }
     var rules by remember { mutableStateOf(ClipSyncPrefs.loadFilterRules(context)) }
     var quickSync by remember { mutableStateOf(ClipSyncPrefs.isQuickSyncEnabled(context)) }
-    var testResult by remember { mutableStateOf<String?>(null) }
-    var syncResult by remember { mutableStateOf<String?>(null) }
+    // 结果只存原始值，文案在组合期取（回调里调 context.getString 会被 lint 拦，
+    // 见 BuiltinThemeScreen :183-187 的做法）。
+    var testPassed by remember { mutableStateOf<Boolean?>(null) }
+    var lastSync by remember { mutableStateOf<ClipSyncCoordinator.SyncResult?>(null) }
+    val testResultText = testPassed?.let {
+        stringResource(
+            if (it) R.string.clipboard_sync_test_ok else R.string.clipboard_sync_test_fail,
+        )
+    }
+    val syncResultText = when (val r = lastSync) {
+        null -> null
+        ClipSyncCoordinator.SyncResult.NotConfigured ->
+            stringResource(R.string.clipboard_sync_not_configured)
+        is ClipSyncCoordinator.SyncResult.Succeeded ->
+            stringResource(R.string.clipboard_sync_done, r.pulled, r.pushed, r.rejected)
+        is ClipSyncCoordinator.SyncResult.Failed ->
+            stringResource(R.string.clipboard_sync_failed, r.reason)
+    }
     // 分组表只读一次（IO 线程）：不同步的分组按开关写回过滤规则。
     var groups by remember { mutableStateOf<List<ClipboardGroup>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -147,18 +163,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             ActionRow(
                 title = stringResource(R.string.clipboard_sync_test),
-                subtitle = testResult,
+                subtitle = testResultText,
                 trailing = {
                     Button(
                         enabled = config.isConfigured,
                         onClick = {
-                            testResult = null
+                            testPassed = null
                             scope.launch {
-                                val ok = ClipSyncCoordinator.testConnection(context)
-                                testResult = context.getString(
-                                    if (ok) R.string.clipboard_sync_test_ok
-                                    else R.string.clipboard_sync_test_fail,
-                                )
+                                testPassed = ClipSyncCoordinator.testConnection(context)
                             }
                         },
                     ) { Text(stringResource(R.string.clipboard_sync_test_button)) }
@@ -166,24 +178,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             )
             ActionRow(
                 title = stringResource(R.string.clipboard_sync_now),
-                subtitle = syncResult,
+                subtitle = syncResultText,
                 trailing = {
                     Button(
                         enabled = config.isConfigured,
                         onClick = {
-                            syncResult = null
+                            lastSync = null
                             scope.launch {
-                                syncResult = when (val r = ClipSyncCoordinator.syncNow(context)) {
-                                    ClipSyncCoordinator.SyncResult.NotConfigured ->
-                                        context.getString(R.string.clipboard_sync_not_configured)
-                                    is ClipSyncCoordinator.SyncResult.Succeeded ->
-                                        context.getString(
-                                            R.string.clipboard_sync_done,
-                                            r.pulled, r.pushed, r.rejected,
-                                        )
-                                    is ClipSyncCoordinator.SyncResult.Failed ->
-                                        context.getString(R.string.clipboard_sync_failed, r.reason)
-                                }
+                                lastSync = ClipSyncCoordinator.syncNow(context)
                             }
                         },
                     ) { Text(stringResource(R.string.clipboard_sync_now_button)) }

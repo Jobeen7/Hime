@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.speech.cloud.JdkBase64Codec
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -63,12 +64,14 @@ class ClipSyncWireTest {
     @Test
     fun cryptoRoundTrip() {
         val key = ClipSyncWire.ClipCascadeCrypto.deriveKey("pw123", "salt-1", 100_000)
-        val encrypted = ClipSyncWire.ClipCascadeCrypto.encrypt(key, """{"payload":"hi","type":"text"}""")
-        val plain = ClipSyncWire.ClipCascadeCrypto.decrypt(key, encrypted)
+        val encrypted = ClipSyncWire.ClipCascadeCrypto.encrypt(
+            key, """{"payload":"hi","type":"text"}""", JdkBase64Codec,
+        )
+        val plain = ClipSyncWire.ClipCascadeCrypto.decrypt(key, encrypted, JdkBase64Codec)
         assertEquals("""{"payload":"hi","type":"text"}""", plain)
         // 换密钥解不开。
         val other = ClipSyncWire.ClipCascadeCrypto.deriveKey("other", "salt-1", 100_000)
-        runCatching { ClipSyncWire.ClipCascadeCrypto.decrypt(other, encrypted) }
+        runCatching { ClipSyncWire.ClipCascadeCrypto.decrypt(other, encrypted, JdkBase64Codec) }
             .onSuccess { throw AssertionError("decrypt with wrong key must fail") }
     }
 

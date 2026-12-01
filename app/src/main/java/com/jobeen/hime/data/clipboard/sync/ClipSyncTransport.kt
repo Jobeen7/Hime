@@ -114,7 +114,7 @@ object ClipSyncTransport {
                 if (!response.isSuccessful) throw IOException("SyncClipboard fetch failed: ${response.code}")
                 val etag = response.header("ETag")
                 var body = response.bodyStringAtMost()
-                if (body.startsWith("﻿")) body = body.substring(1)
+                if (body.startsWith("\uFEFF")) body = body.substring(1)
                 val item = ClipSyncWire.json.decodeFromString<SyncClipboardItem>(body)
                 FetchResult(item, etag?.let { REVISION_ETAG_PREFIX + it } ?: buildRevision(item))
             }
