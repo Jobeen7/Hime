@@ -16,7 +16,6 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.jobeen.hime.R
-import com.jobeen.hime.data.App
 import com.jobeen.hime.base.util.appContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -495,11 +494,14 @@ class SpeechRecognitionService : Service() {
      * 识别器在本进程内只建一次：在线更新替换了模型文件后，靠客户
      * 端下载成功后的解绑重连（:speech 进程随之重建）让新模型生效，
      * 本服务不再做指纹比对与热重载。
+     *
+     * F11：模型目录按全局选择解析（[AsrModelManager.activeModelDir]）——
+     * 选了编目模型且已就绪可运行时用其目录，否则沿用既有单模型目录。
      */
     private fun initEngine(silent: Boolean = false): Boolean {
         if (recognizerRef.get() != null) return true
         synchronized(audioLock) {
-            val dir = App.speechModelDir
+            val dir = AsrModelManager.forApp(this).activeModelDir()
             if (recognizerRef.get() != null) return true
             val files = findSpeechModelFiles(dir)
             if (files == null) {
