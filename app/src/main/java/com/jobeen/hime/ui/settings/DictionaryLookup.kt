@@ -9,7 +9,7 @@ import java.io.File
 data class DictionaryHit(val source: String, val word: String, val codes: List<String>)
 
 /**
- * 查词引擎（C11）：CyIME `settings/DictionaryLookup.kt` 的 Hime 移植，纯函数，便于单测。
+ * 查词引擎（C11）：参考实现查词模块的 Hime 移植，纯函数，便于单测。
  *
  * - 不查 librime live：流式逐行扫 `.dict.yaml`（主表经 `import_tables` 递归）+
  *   已导入的 PLAIN 词库；返回按来源分组、去重后的命中。

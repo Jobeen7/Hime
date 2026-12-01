@@ -68,7 +68,7 @@ data class RimeFileEntry(
 )
 
 /**
- * Rime 文件浏览（C11，CyIME `RimeFileBrowserScreen` 的 Hime 移植）：
+ * Rime 文件浏览（C11，参考实现同名文件的 Hime 移植）：
  * 目录导航（根目录/上级/刷新）、文件列表（名/大小/时间）、删文件/删目录（确认框）、
  * 分享单文件、整目录 zip 导出。
  *
@@ -299,7 +299,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     }
 }
 
-/** 只读文本浏览（替代 CyIME 的 sora 编辑器）：超大文件截断，只读，不可编辑。 */
+/** 只读文本浏览（替代参考实现的 sora 编辑器）：超大文件截断，只读，不可编辑。 */
 @Composable
 internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
     var text by remember(file) { mutableStateOf<String?>(null) }

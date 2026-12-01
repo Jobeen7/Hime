@@ -4,7 +4,7 @@ package com.jobeen.hime.ui.settings
 import androidx.compose.runtime.Composable
 
 /**
- * 释义词典状态行（C11，CyIME `GlossDictionaryStatus` 的适配版）：
+ * 释义词典状态行（C11，参考实现同名文件的适配版）：
  * Hime 无释义词典模块（`gloss`/`Glossary` 零命中，无候选释义数据与下载器），
  * 故本行只留空状态——不渲染任何内容，且不在词库页挂载。
  *

@@ -50,7 +50,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 词库管理/查询页（C11，CyIME `DictionarySettingsScreen` 四页签 → Hime 三页签）。
+ * 词库管理/查询页（C11，参考实现四页签 → Hime 三页签）。
  *
  * - 页签「词库」：[DictRegistry] 列表（名、来源、条数、修改时间、启用开关）；
  *   点行进只读文本浏览看文件；导入词库可删（仅 IMPORTED）。
