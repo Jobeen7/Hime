@@ -113,6 +113,7 @@ class CloudVoiceSessionTest {
     // 注意：onBudgetDisabled 须保持末参——旧用例用尾随 lambda 传它，
     // 在它之后加参会把尾随 lambda 错绑到新参上（本次已踩过一次）。
     // 新增的 gate/generation 是非函数类型参，放在它之前，不影响尾随绑定。
+    // retainedAudio 与 replayScheduler 同样放在它之前（D04）。
     private fun session(
         script: String,
         sink: RecordingSink,
@@ -121,6 +122,8 @@ class CloudVoiceSessionTest {
         grace: ManualScheduler? = null,
         gate: CloudVoiceGeneration? = null,
         generation: Long = 0L,
+        retainedAudio: List<ByteArray> = emptyList(),
+        replayScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
         onBudgetDisabled: () -> Unit = {},
     ): CloudVoiceSession = CloudVoiceSession(
         plugin = fixture(script),
@@ -128,6 +131,8 @@ class CloudVoiceSessionTest {
         secrets = MapSecretStore(),
         sink = sink,
         listener = listener,
+        retainedAudio = retainedAudio,
+        replayScheduler = replayScheduler,
         markBudgetDisabled = onBudgetDisabled,
         recorderFactory = { onChunk, onAmplitude, onInitFailed, onCaptureFailed, onFocusLost ->
             recorder.onChunk = onChunk
@@ -476,6 +481,75 @@ class CloudVoiceSessionTest {
         assertTrue(listener.done.await(10, TimeUnit.SECONDS))
         assertEquals(listOf("preview:半句", "commit:半句"), sink.calls)
         assertFalse(s.hasLiveHost)
+    }
+
+    /**
+     * D04 重放泵：线程调度器（生产走主线程 Handler；JVM 单测 Looper
+     * 是空桩，默认调度器不可用，故注入）。
+     */
+    private val threadReplayScheduler: (Long, () -> Unit) -> (() -> Unit) = { delay, task ->
+        val thread = Thread { Thread.sleep(delay); task() }
+        thread.isDaemon = true
+        thread.start()
+        val cancel: () -> Unit = {}
+        cancel
+    }
+
+    @Test
+    fun session_retainedAudio_replayedBeforeLiveAudio_inOrder() {
+        // D04 验收（切换后无音频丢失）：主引擎失败切备用时，已录音频
+        // 随新会话重放——不喂任何新录块，保留的两块须按序到达宿主；
+        // 之后新录块排在其后，不插队、不丢块。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val script = baseScript("function audio(ctx) { cb.partial(ctx.pcmBase64); }")
+        val retained = listOf(byteArrayOf(0, 0, 0), byteArrayOf(1, 2, 3))
+        val s = session(
+            script, sink, listener, recorder,
+            retainedAudio = retained,
+            replayScheduler = threadReplayScheduler,
+        )
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline &&
+            !(sink.calls.contains("preview:AAAA") && sink.calls.contains("preview:AQID"))
+        ) {
+            Thread.sleep(100)
+        }
+        assertEquals(listOf("preview:AAAA", "preview:AQID"), sink.calls)
+        // 新录块随后到达：排在保留音频之后。
+        recorder.onChunk!!.invoke(byteArrayOf(4, 5, 6))
+        val deadline2 = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline2 && !sink.calls.contains("preview:BAUG")) {
+            Thread.sleep(100)
+        }
+        assertEquals(listOf("preview:AAAA", "preview:AQID", "preview:BAUG"), sink.calls)
+        s.stop(discard = true)
+    }
+
+    @Test
+    fun session_retainedAudio_empty_noReplayPump() {
+        // 无保留音频的首选会话：泵不启动，热路径与旧行为一致。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val script = baseScript("function audio(ctx) { cb.partial(ctx.pcmBase64); }")
+        val s = session(
+            script, sink, listener, recorder,
+            retainedAudio = emptyList(),
+            replayScheduler = threadReplayScheduler,
+        )
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0, 0, 0))
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline && !sink.calls.contains("preview:AAAA")) {
+            Thread.sleep(100)
+        }
+        assertEquals(listOf("preview:AAAA"), sink.calls)
+        s.stop(discard = true)
     }
 
     @Test
