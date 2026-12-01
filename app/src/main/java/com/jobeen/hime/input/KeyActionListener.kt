@@ -9,6 +9,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.data.ai.AiRepository
 import com.jobeen.hime.data.merge.MergeKeyBridge
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.AiRealClient
@@ -916,14 +917,53 @@ class KeyActionListener(
     }
 
     /**
-     * 助手异步执行（D S3）：appScope（主线程）发起，网络在 IO 线程。
-     * 守卫：单任务（新触发取消旧任务）、处理中不重复触发、回填前复检
-     * InputKeyGate 纪元（切框/切会话丢弃，不写入新框）。
+     * 助手异步执行（F12）：触发词命中后先弹助手面板（预览＋确认上屏），
+     * 面板打不开（无窗口 token，如键盘未展开）时回退旧直填路径
+     * [runAssistantDirect]，行为与合入前一致。未配端点时面板显示
+     * 未配置态、绝不联网；取消／失败时提交原文，不吞输入。
+     */
+    private fun runAssistantAsync(
+        decision: InputPathRouter.RouteDecision,
+        originalText: String,
+    ) {
+        val ims = service as? ImeInputMethodService
+        val panelShown = if (ims != null) {
+            runCatching {
+                assistantPanelController?.showForTrigger(
+                    intent = decision.intent,
+                    contextText = decision.contextText,
+                    originalText = originalText,
+                    epochCapture = { inputKeyGate.capture() },
+                    epochIsCurrent = { token -> inputKeyGate.isCurrent(token) },
+                ) ?: false
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        if (!panelShown) runAssistantDirect(decision, originalText)
+    }
+
+    /** F12 助手面板控制器（触发词路径；与 KawaiiPanel 的工具栏入口各建实例，互不抢弹窗）。 */
+    private val assistantPanelController: AssistantPanelController? by lazy {
+        val ims = service as? ImeInputMethodService ?: return@lazy null
+        AssistantPanelController(
+            service = ims,
+            scope = appScope,
+            repository = AiRepository.get(ims),
+            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(ims) }.getOrDefault("") },
+            commitText = { text -> commitOrPair(text) },
+        )
+    }
+
+    /**
+     * 助手直填回退（D S3 原路径，面板打不开时用）：appScope（主线程）发起，
+     * 网络在 IO 线程。守卫：单任务（新触发取消旧任务）、处理中不重复触发、
+     * 回填前复检 InputKeyGate 纪元（切框/切会话丢弃，不写入新框）。
      * 回填走 commitOrPair，与其余分支统一符号成对口径；
      * engine 为空时回退原样提交并记日志，杜绝命中即丢字（A 修-3）。
      * 未配置端点（request 为 null）直接原样提交，绝不联网。
      */
-    private fun runAssistantAsync(
+    private fun runAssistantDirect(
         decision: InputPathRouter.RouteDecision,
         originalText: String,
     ) {

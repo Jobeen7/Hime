@@ -112,7 +112,7 @@ data class HimeIconTheme(
         val HIME_TOOLBAR_ICON_IDS: List<String> = listOf(
             "emoji", "symbol", "select_all", "copy", "paste", "clipboard",
             "phrases", "voice", "cursor", "undo", "redo", "palette",
-            "traditional_chinese", "command_panel", "voice_plugin",
+            "traditional_chinese", "command_panel", "assistant_panel", "voice_plugin",
         )
 
         /**
@@ -123,7 +123,7 @@ data class HimeIconTheme(
         val TOOLBAR_ASSET_IDS: Set<String> = setOf(
             "emoji", "select_all", "copy", "paste", "clipboard", "symbol",
             "phrases", "voice", "cursor", "undo", "redo", "palette",
-            "traditional_chinese", "command_panel", "voice_plugin",
+            "traditional_chinese", "command_panel", "assistant_panel", "voice_plugin",
             "menu", "arrow", "expand", "clear", "search",
         )
 

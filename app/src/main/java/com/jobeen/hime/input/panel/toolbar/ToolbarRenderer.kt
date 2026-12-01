@@ -552,6 +552,7 @@ class ToolbarRenderer(
         "palette" -> resources.palette
         "traditional_chinese" -> resources.traditionalChinese
         "command_panel" -> resources.commandPanel
+        "assistant_panel" -> resources.assistantPanel
         "voice_plugin" -> resources.voicePlugin
         "menu" -> resources.menu
         "arrow" -> resources.arrow

@@ -29,5 +29,6 @@ data class ToolbarRendererResources(
     val palette: Drawable? = null,
     val traditionalChinese: Drawable? = null,
     val commandPanel: Drawable? = null,
+    val assistantPanel: Drawable? = null,
     val voicePlugin: Drawable? = null,
 )

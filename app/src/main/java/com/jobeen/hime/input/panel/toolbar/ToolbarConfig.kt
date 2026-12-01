@@ -42,6 +42,7 @@ object ToolbarConfig {
         Item("palette", PanelAction.Palette, "主题"),
         Item("traditional_chinese", PanelAction.ToggleTraditionalChinese, "简繁"),
         Item("command_panel", PanelAction.CommandPanel, "命令面板"),
+        Item("assistant_panel", PanelAction.AssistantPanel, "AI 助手"),
         Item("voice_plugin", PanelAction.VoicePlugin, "语音插件"),
     )
 

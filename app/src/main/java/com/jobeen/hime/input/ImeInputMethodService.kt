@@ -744,6 +744,13 @@ class ImeInputMethodService : InputMethodService() {
     private var showingDialogOnDismiss: (() -> Unit)? = null
 
     /**
+     * F12：键盘窗口 token 是否可用。弹窗类调用方（助手面板）在调用
+     * [showDialog] 前先查——token 缺失时 showDialog 会静默放弃，
+     * 调用方据此走直填回退，不让触发词输入无声消失。
+     */
+    fun canShowDialog(): Boolean = keyboardWindow?.view?.windowToken != null
+
+    /**
      * 显示挂在本窗口 token 上的弹窗。关闭监听由服务侧独占：先清自身
      * 状态，再转调调用方经 [onDismiss] 注册的回调——调用方不得再对
      * 弹窗直接 setOnDismissListener，那会把这里的监听整份覆盖掉，
