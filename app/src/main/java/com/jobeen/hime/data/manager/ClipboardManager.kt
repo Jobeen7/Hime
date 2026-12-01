@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.jobeen.hime.base.util.WeakProperty
 import com.jobeen.hime.base.util.appScope
+import com.jobeen.hime.data.clipboard.ClearUrlsFilter
 import timber.log.Timber
 
 object ClipboardManager {
@@ -450,7 +451,9 @@ object ClipboardManager {
     suspend fun addEntry(context: Context, text: String, notify: Boolean = true): Boolean {
         if (text.isBlank()) return true
         // 限长：见 MAX_TEXT_LENGTH，超限文本截断后再走全部后续逻辑
-        val clipped = text.take(MAX_TEXT_LENGTH)
+        // F13b：入库前清洗链接追踪参数（开关关/非链接时原样返回，
+        // 幂等——监听入口已洗过一次，这里是入库漏斗兜底）。
+        val clipped = ClearUrlsFilter.cleanForStorage(context, text.take(MAX_TEXT_LENGTH))
         // 防复活抑制不在这里动：抑制条目只许按条摘除（见 noteRemovedTexts），
         // 入库新内容不构成清除其余条目抑制的理由
         val now = System.currentTimeMillis()
@@ -795,7 +798,13 @@ object ClipboardManager {
         // 采集侧先按与入库侧同一上限截断，再参与后续全部比对与哈希：
         // 超限文本全文与 addEntry 截断后入库的文本永远对不上（最新行比对、
         // 抑制哈希判定双双失效），且哈希入参自此不超过 MAX_TEXT_LENGTH
-        val text = (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH)
+        // F13b：入库前先清洗——去重/防复活抑制/最新行比对都按入库形态
+        // （清洗后文本）做，否则同一条带追踪参数的链接每次重抄都会被
+        // 当成新条目顶到最前。
+        val text = ClearUrlsFilter.cleanForStorage(
+            context,
+            (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH),
+        )
 
         val ts = clipTimestamp(clip)
         if (ts > 0) lastClipTimestamp = ts

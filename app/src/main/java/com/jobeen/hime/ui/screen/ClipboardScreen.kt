@@ -1,5 +1,7 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,13 +9,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,12 +26,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.data.clipboard.ClearUrlsFilter
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +78,58 @@ fun ClipboardScreen(
     }
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
+    }
+
+    // F13b 链接清洗：规则摘要与预览都在 IO 线程算（首取要解析 106KB
+    // 规则资产，不占主线程）；开关本身只是 prefs 读写，主线程可读。
+    val scope = rememberCoroutineScope()
+    var clearUrlsEnabled by remember {
+        mutableStateOf(ClearUrlsFilter.isEnabled(context))
+    }
+    var clearUrlsRuleInfo by remember {
+        mutableStateOf<ClearUrlsFilter.RuleInfo?>(null)
+    }
+    var previewInput by remember { mutableStateOf("") }
+    var previewResult by remember {
+        mutableStateOf<ClearUrlsFilter.CleanResult?>(null)
+    }
+    var rulesMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        clearUrlsRuleInfo = withContext(Dispatchers.IO) {
+            ClearUrlsFilter.ruleInfo(context)
+        }
+    }
+    LaunchedEffect(previewInput, clearUrlsEnabled) {
+        val input = previewInput.trim()
+        previewResult = if (input.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { ClearUrlsFilter.preview(context, input) }
+        }
+    }
+    val rulesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader().use { it?.readText() }
+            }.getOrNull()
+            val ok = text != null && ClearUrlsFilter.updateRules(context, text)
+            val info = ClearUrlsFilter.ruleInfo(context)
+            withContext(Dispatchers.Main) {
+                rulesMessage = if (ok) {
+                    context.getString(
+                        R.string.clipboard_clear_urls_update_ok,
+                        info.providerCount,
+                    )
+                } else {
+                    context.getString(R.string.clipboard_clear_urls_update_bad)
+                }
+                clearUrlsRuleInfo = info
+            }
+        }
     }
 
     SettingsPageScaffold(
@@ -189,6 +254,140 @@ fun ClipboardScreen(
                 )
             }
 
+            // F13b 链接清洗：开关＋规则来源＋清洗前后预览＋规则更新/恢复。
+            // 入库后原文不保留：清洗前后对照看这里的预览（粘贴链接即见
+            // 原文与清洗后），不另加表字段（与 F13 的表结构改动错开）。
+            SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    title = stringResource(R.string.clipboard_clear_urls),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_desc),
+                    checked = clearUrlsEnabled,
+                    onCheckedChange = {
+                        clearUrlsEnabled = it
+                        ClearUrlsFilter.setEnabled(context, it)
+                    },
+                    showDivider = true,
+                )
+                val info = clearUrlsRuleInfo
+                if (info != null) {
+                    Text(
+                        text = when (info.source) {
+                            ClearUrlsFilter.RuleSource.UPDATED_FILE ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_updated,
+                                    info.providerCount,
+                                    formatClearUrlsTime(info.updatedAtMillis),
+                                )
+                            ClearUrlsFilter.RuleSource.BUNDLED_ASSET ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_bundled,
+                                    info.providerCount,
+                                )
+                            ClearUrlsFilter.RuleSource.BUILTIN ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_builtin,
+                                    info.providerCount,
+                                )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!clearUrlsEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.clipboard_clear_urls_disabled_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = previewInput,
+                        onValueChange = { previewInput = it },
+                        label = {
+                            Text(stringResource(R.string.clipboard_clear_urls_preview_hint))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    val result = previewResult
+                    if (result != null) {
+                        Spacer(Modifier.height(8.dp))
+                        if (result.changed) {
+                            Text(
+                                text = stringResource(R.string.clipboard_clear_urls_original),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = result.original,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.clipboard_clear_urls_cleaned),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = result.cleaned,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(
+                                    R.string.clipboard_clear_urls_no_change,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                ActionRow(
+                    title = stringResource(R.string.clipboard_clear_urls_update),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_update_subtitle),
+                    trailing = {
+                        TextButton(onClick = {
+                            rulesPicker.launch(arrayOf("application/json"))
+                        }) {
+                            Text(stringResource(R.string.clipboard_clear_urls_choose_file))
+                        }
+                    },
+                    showDivider = true,
+                )
+                ActionRow(
+                    title = stringResource(R.string.clipboard_clear_urls_reset),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_reset_subtitle),
+                    trailing = {
+                        TextButton(onClick = {
+                            if (ClearUrlsFilter.resetRules(context)) {
+                                rulesMessage = context.getString(
+                                    R.string.clipboard_clear_urls_reset_done,
+                                )
+                                scope.launch(Dispatchers.IO) {
+                                    val refreshed = ClearUrlsFilter.ruleInfo(context)
+                                    withContext(Dispatchers.Main) {
+                                        clearUrlsRuleInfo = refreshed
+                                    }
+                                }
+                            }
+                        }) {
+                            Text(stringResource(R.string.clipboard_clear_urls_reset))
+                        }
+                    },
+                )
+                if (rulesMessage != null) {
+                    Text(
+                        text = rulesMessage!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             // clipboard?id= 落点：只带 id 进页时出现。列表顺序与键盘
             // 面板同一来源（getEntriesOrNull）；目标行高亮＋滚到该条；
             // 读完仍无该 id 时给明确提示、不崩溃；读库失败（null）
@@ -234,3 +433,11 @@ fun ClipboardScreen(
             }
     }
 }
+
+/** F13b：规则文件更新时刻（设置页展示用），无时刻时为空串。 */
+private fun formatClearUrlsTime(millis: Long?): String =
+    if (millis == null) {
+        ""
+    } else {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+    }
