@@ -116,7 +116,12 @@ object FeatureRegistry {
         // 笔顺／Unicode／五笔编码七项，离线表查值）＋ 词库导入页经磁盘
         // 原子写盘后按读音派生编码进 Rime live；单测通过，真机长按弹出
         // 与导入后打出新词尚未验证，核验通过后翻 READY。
-        Entry("candidate_cards", Category.INPUT_STYLE, Status.PREVIEW)
+        Entry("candidate_cards", Category.INPUT_STYLE, Status.PREVIEW),
+        // C11 词库管理/查询：词库列表（内置/导入/用户词典）+ 查词 +
+        // Rime 文件浏览已接通，单测通过；启用开关目前只是登记层开关，
+        // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
+        // 大库性能尚未验证，核验通过后翻 READY。
+        Entry("dict_manage", Category.SCHEME, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
