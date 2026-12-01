@@ -698,6 +698,17 @@ class KeyboardWindowView(
                 null
             }
 
+            is KeyboardAction.VoiceToAiAction -> {
+                if (isVoiceRecording) {
+                    stopVoiceInput()
+                } else {
+                    // E10：与纯语音同一条按住录音链路（波纹与提示不变），
+                    // 只多带 voiceToAi 旗标——松手后识别结果直交 AI。
+                    startVoiceInput(action.pointerId, voiceToAi = true)
+                }
+                null
+            }
+
             else -> action
         }
         return transformed
@@ -2487,7 +2498,7 @@ class KeyboardWindowView(
      * 不可用（缺失／密钥未填／超时停用／无网络）＝选择已破损，
      * 弹提示＋回落入口，不进录音态（绝不静默录离线）。
      */
-    private fun tryStartCloudVoice(): Boolean {
+    private fun tryStartCloudVoice(voiceToAi: Boolean = false): Boolean {
         val prefs = SharedPrefsStore(context, PluginStore.PREFS_NAME)
         val store = PluginStore(context.filesDir, prefs)
         val secrets = KeystoreSecretStore(prefs)
@@ -2527,7 +2538,7 @@ class KeyboardWindowView(
             ),
         )
         failover.begin(failover.chain.primary)
-        startCloudSession(store, plugin, secrets, failover)
+        startCloudSession(store, plugin, secrets, failover, voiceToAi = voiceToAi)
         return true
     }
 
@@ -2557,6 +2568,7 @@ class KeyboardWindowView(
         installed: PluginStore.InstalledPlugin,
         secrets: KeystoreSecretStore,
         failover: AsrFailoverSession,
+        voiceToAi: Boolean = false,
     ) {
         val service = context as ImeInputMethodService
         val session = CloudVoiceSession(
@@ -2622,6 +2634,7 @@ class KeyboardWindowView(
                                 pointerId,
                                 locked = wasLocked,
                                 retainedAudio = failover.replayAudio(),
+                                voiceToAi = voiceToAi,
                             )
                         }
                         else -> {
@@ -2633,10 +2646,11 @@ class KeyboardWindowView(
                                     pointerId,
                                     locked = wasLocked,
                                     retainedAudio = failover.replayAudio(),
+                                    voiceToAi = voiceToAi,
                                 )
                             } else {
                                 showImeToast(context.getString(R.string.cloud_voice_failed_backup))
-                                startCloudSession(store, backupPlugin, secrets, failover)
+                                startCloudSession(store, backupPlugin, secrets, failover, voiceToAi = voiceToAi)
                             }
                         }
                     }
@@ -2757,7 +2771,7 @@ class KeyboardWindowView(
         SpeechUiBridge.onModelMissing = speechModelMissingCallback
     }
 
-    private fun startVoiceInput(pointerId: Int = -1) {
+    private fun startVoiceInput(pointerId: Int = -1, voiceToAi: Boolean = false) {
         if (isVoiceRecording) return
         // 密码框禁用语音输入
         if (passwordField) return
@@ -2768,12 +2782,13 @@ class KeyboardWindowView(
         ) return
         if (!ensureRecordAudioPermission()) return
         // 云端已选且可用 → 走云端；云端已选但不可用 → 提示＋回落入口，
-        // 不进录音态；未选云端 → 离线路径原样。
-        if (tryStartCloudVoice()) {
+        // 不进录音态；未选云端 → 离线路径原样。云端会话本身暂不接
+        // AI（旗标只在 D04 回落本地时带回，见 startCloudSession）。
+        if (tryStartCloudVoice(voiceToAi)) {
             voicePointerId = pointerId
             return
         }
-        startLocalVoiceInput(pointerId)
+        startLocalVoiceInput(pointerId, voiceToAi = voiceToAi)
     }
 
     /**
@@ -2787,6 +2802,7 @@ class KeyboardWindowView(
         pointerId: Int,
         locked: Boolean = false,
         retainedAudio: List<ByteArray> = emptyList(),
+        voiceToAi: Boolean = false,
     ) {
         // 模型缺失时直接弹下载提示，不进入录音态：
         // 避免工具栏闪一下变暗、语音动画又永远不出现。
@@ -2826,7 +2842,11 @@ class KeyboardWindowView(
         (context as ImeInputMethodService).engine?.resetComposition()
         // D04：云端切本地时带上切换前已录音频（种子进保留队列回灌）；
         // 正常启动时为空，原样。
-        SherpaSpeechClient.startHoldSession(context as ImeInputMethodService, retainedAudio)
+        SherpaSpeechClient.startHoldSession(
+            context as ImeInputMethodService,
+            retainedAudio,
+            voiceToAi = voiceToAi,
+        )
         // 启动即显示浮层：录音已在本地开始，引擎冷启动期间浮层先
         // 在（动画本体不变、不加任何文字），就绪后由回调带到最前
         voiceOverlay.show()

@@ -100,6 +100,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("merged", R.string.merged_title, R.string.row_sub_merged, MainSettingGroup.CONVENIENCE),
     CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.CONVENIENCE),
+    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.CONVENIENCE),
     CatalogPage("userdict", R.string.user_dict, R.string.row_sub_userdict, MainSettingGroup.DATA_BACKUP),
     CatalogPage("dict_manage", R.string.dict_manage, R.string.row_sub_dict_manage, MainSettingGroup.DATA_BACKUP),
@@ -185,6 +186,16 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_ai_endpoint, "merged"),
     CatalogRow(R.string.merged_external_endpoint, "merged"),
     CatalogRow(R.string.cloud_voice_plugins, "voice", R.string.cloud_voice_plugins),
+    // 语音发 AI（E10）：8 项偏好行都进索引，搜得到、定得到位。
+    CatalogRow(R.string.voice_ai_send_mode, "voice_ai", R.string.voice_ai_group_send),
+    CatalogRow(R.string.voice_ai_commit_source, "voice_ai", R.string.voice_ai_group_send),
+    CatalogRow(R.string.voice_ai_stack_fix, "voice_ai", R.string.voice_ai_group_prompt),
+    CatalogRow(R.string.voice_ai_fix_prompt, "voice_ai", R.string.voice_ai_group_prompt),
+    CatalogRow(R.string.voice_ai_commit_on_fail, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_timeout, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_min_chars, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_max_chars, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_show_status, "voice_ai", R.string.voice_ai_group_notes),
     // 词典：造词／手动备份／定期同步／高级。
     CatalogRow(R.string.word_creation_title, "userdict", R.string.word_creation_title),
     CatalogRow(R.string.user_dict_export, "userdict", R.string.user_dict_manual_backup),
@@ -216,7 +227,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "ids_lookup",
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
-    "toolbar", "userdict", "voice", "word_creation",
+    "toolbar", "userdict", "voice", "voice_ai", "word_creation",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */

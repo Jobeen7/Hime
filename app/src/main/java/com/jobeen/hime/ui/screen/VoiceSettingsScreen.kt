@@ -92,6 +92,8 @@ fun VoiceSettingsScreen(
     autoDownload: Boolean = false,
     /** 点在线服务商进插件页时带插件 id；普通打开插件页时传 null。 */
     onOpenCloudVoicePlugins: (String?) -> Unit = {},
+    /** 点「语音发 AI」进语音发 AI 设置页。 */
+    onOpenVoiceAi: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var modelReady by remember { mutableStateOf(SherpaSpeechClient.isModelReady(context)) }
@@ -379,6 +381,12 @@ fun VoiceSettingsScreen(
                 title = stringResource(R.string.voice_preferred_input),
                 subtitle = providerDisplay,
                 onClick = { providerDialog = true },
+            )
+            // E10：语音发 AI 设置页入口（发送时机／纠错提示词／超时与字数限制）。
+            NavRow(
+                title = stringResource(R.string.voice_ai_title),
+                subtitle = stringResource(R.string.row_sub_voice_ai),
+                onClick = onOpenVoiceAi,
             )
         val providerHint = voiceProviderHint(
             preferredId = preferredId,

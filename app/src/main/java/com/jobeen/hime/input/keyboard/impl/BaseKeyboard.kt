@@ -636,12 +636,21 @@ abstract class BaseKeyboard(
                                         pointerId = (it as? CustomGestureView)?.longPressPointerId ?: -1
                                     )
                                 )
+                            } else if (action is KeyboardAction.VoiceToAiAction) {
+                                // 语音发 AI 长按穿线：与纯语音同一套指针认领
+                                onAction(
+                                    KeyboardAction.VoiceToAiAction(
+                                        pointerId = (it as? CustomGestureView)?.longPressPointerId ?: -1
+                                    )
+                                )
                             } else {
                                 onAction(action)
                             }
                             true
                         }
-                        if (behavior.action is KeyboardAction.VoiceInputAction) {
+                        if (behavior.action is KeyboardAction.VoiceInputAction ||
+                            behavior.action is KeyboardAction.VoiceToAiAction
+                        ) {
                             // 语音拖拽需要 swipeEnabled=true，否则 MOVE 在 longPressTriggered
                             // 时会提前 return，打乱手势状态（v1.0.972 删除 SwipeMoveCursor
                             // 后引入的问题）。这里只开 flag，不加光标移动逻辑。
