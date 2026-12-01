@@ -14,6 +14,10 @@ import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.database.ClipboardGroup
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
+import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
+import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
+import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
 import com.jobeen.hime.data.manager.CandidateManager
@@ -498,9 +502,23 @@ class KawaiiPanel(
         clipboardView.onItemLongClick = { entry, x, y ->
             Timber.d("clipboard longClick: cardX=$x cardY=$y")
             val summary = if (entry.text.length > 5) entry.text.take(5) + "..." else entry.text
-            confirmOverlay.actions(
-                message = context.getString(R.string.clipboard_item_actions),
-                items = listOf(
+            val actions = mutableListOf<ConfirmOverlay.ActionItem>()
+            // F13 长文本分块粘贴：超 2000 字时先出分块选择，按块上屏。
+            if (entry.text.length > ClipboardChunker.DEFAULT_LIMIT) {
+                actions += ConfirmOverlay.ActionItem(
+                    context.getString(R.string.clipboard_chunk_paste),
+                ) { showChunkPicker(entry) }
+            }
+            // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
+            val extractMatches = ClipExtractEngine.extractAll(
+                entry.text, ClipExtractPrefs.loadRules(context),
+            )
+            if (extractMatches.isNotEmpty()) {
+                actions += ConfirmOverlay.ActionItem(
+                    context.getString(R.string.clipboard_extract_action),
+                ) { showExtractPicker(extractMatches) }
+            }
+            actions += listOf(
                     ConfirmOverlay.ActionItem(
                         context.getString(
                             if (entry.pinned) R.string.clipboard_unpin else R.string.clipboard_pin
@@ -535,7 +553,10 @@ class KawaiiPanel(
                             )
                         }
                     },
-                ),
+                )
+            confirmOverlay.actions(
+                message = context.getString(R.string.clipboard_item_actions),
+                items = actions,
                 cardX = Float.NaN,
                 cardY = 0f,
             )
@@ -772,6 +793,52 @@ class KawaiiPanel(
      * ImeInputMethodService）时静默放弃——键盘窗口无 token 时
      * showDialog 本就会放弃显示。
      */
+    /**
+     * F13 提取引擎：把命中项（地址／链接／邮箱／自定义正则）列出，
+     * 点一项即把该项上屏到宿主并回键盘（与分块粘贴同路径，不改历史）。
+     */
+    private fun showExtractPicker(matches: List<ClipExtractMatch>) {
+        val service = context as? ImeInputMethodService ?: return
+        if (matches.isEmpty()) return
+        val labels = matches.map { match ->
+            "${match.kind}：${match.text.take(40).replace('\n', ' ')}"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(service)
+            .setTitle(R.string.clipboard_extract_title)
+            .setItems(labels) { _, which ->
+                val hit = matches.getOrNull(which) ?: return@setItems
+                listener?.onCopyTextCommit(hit.text)
+                returnToKeyboard()
+            }
+            .setNegativeButton(R.string.clipboard_cancel, null)
+            .show()
+    }
+
+    /**
+     * F13 长文本分块粘贴：把超长条目按 2000 字切块列出，点一块即把该块
+     * 上屏到宿主并回键盘（与性能面板发送同路径，不改历史、不改原文）。
+     */
+    private fun showChunkPicker(entry: ClipboardManager.Entry) {
+        val service = context as? ImeInputMethodService ?: return
+        val chunks = ClipboardChunker.chunk(entry.text, ClipboardChunker.DEFAULT_LIMIT)
+        if (chunks.isEmpty()) return
+        val labels = chunks.mapIndexed { index, chunk ->
+            val preview = chunk.take(40).replace('\n', ' ')
+            context.getString(
+                R.string.clipboard_chunk_item, index + 1, chunks.size, chunk.length, preview,
+            )
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(service)
+            .setTitle(R.string.clipboard_chunk_title)
+            .setItems(labels) { _, which ->
+                val chunk = chunks.getOrNull(which) ?: return@setItems
+                listener?.onCopyTextCommit(chunk)
+                returnToKeyboard()
+            }
+            .setNegativeButton(R.string.clipboard_cancel, null)
+            .show()
+    }
+
     private fun showCreateGroupDialog(assignText: String? = null) {
         val service = context as? ImeInputMethodService ?: return
         val input = groupNameInput("")

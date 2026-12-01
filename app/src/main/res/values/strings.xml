@@ -492,6 +492,50 @@
     <string name="clipboard_group_name_invalid">分组名称不能为空</string>
     <string name="clipboard_group_limit">分组已达上限（%1$d 个）</string>
     <string name="clipboard_group_failed">操作失败，请重试</string>
+    <!-- F13 剪贴板分类条（类型分页） -->
+    <string name="clipboard_category_all">全部</string>
+    <string name="clipboard_category_local">本机</string>
+    <string name="clipboard_category_remote">其他设备</string>
+    <string name="clipboard_category_media">图片文件</string>
+    <string name="clipboard_category_favorite">收藏</string>
+    <!-- F13 长文本分块粘贴 -->
+    <string name="clipboard_chunk_paste">分块粘贴</string>
+    <string name="clipboard_chunk_title">选择要粘贴的一块</string>
+    <string name="clipboard_chunk_item">第 %1$d/%2$d 块（%3$d 字）%4$s</string>
+    <!-- F13 跨设备同步设置页 -->
+    <string name="clipboard_sync_title">跨设备同步</string>
+    <string name="clipboard_sync_sub">服务端档案、过滤规则与不同步的分组</string>
+    <string name="clipboard_sync_server">服务端</string>
+    <string name="clipboard_sync_backend_syncclipboard">SyncClipboard</string>
+    <string name="clipboard_sync_backend_oneclip">OneClip</string>
+    <string name="clipboard_sync_backend_clipcascade">ClipCascade</string>
+    <string name="clipboard_sync_address">服务器地址</string>
+    <string name="clipboard_sync_address_hint">例如 sync.example.com</string>
+    <string name="clipboard_sync_username">用户名</string>
+    <string name="clipboard_sync_password">密码</string>
+    <string name="clipboard_sync_not_configured">未配置服务端，不会联网。</string>
+    <string name="clipboard_sync_test">连通性测试</string>
+    <string name="clipboard_sync_test_ok">连接成功</string>
+    <string name="clipboard_sync_test_fail">连接失败，请检查地址与账号</string>
+    <string name="clipboard_sync_test_button">测试</string>
+    <string name="clipboard_sync_now">立即同步</string>
+    <string name="clipboard_sync_done">同步完成：拉取 %1$d 条，推送 %2$d 条，拒绝 %3$d 条</string>
+    <string name="clipboard_sync_failed">同步失败：%1$s</string>
+    <string name="clipboard_sync_now_button">同步</string>
+    <string name="clipboard_sync_quick">快捷同步</string>
+    <string name="clipboard_sync_quick_hint">开启后，新复制的内容会自动同步一次。</string>
+    <string name="clipboard_sync_filter">过滤规则</string>
+    <string name="clipboard_sync_blocked_ext">禁用后缀</string>
+    <string name="clipboard_sync_blocked_ext_hint">例如 exe, apk，用逗号分隔</string>
+    <string name="clipboard_sync_max_file_mb">文件最大体积（MB，0 为不限）</string>
+    <string name="clipboard_sync_min_text">文本最短字数（0 为不限）</string>
+    <string name="clipboard_sync_max_text">文本最长字数（0 为不限）</string>
+    <string name="clipboard_sync_excluded_groups">不同步的分组</string>
+    <string name="clipboard_sync_excluded_groups_hint">关闭的分组不同步到其他设备；本地历史不受影响。</string>
+    <string name="clipboard_sync_excluded_groups_none">暂无分组</string>
+    <!-- F13 提取引擎（地址解析＋自定义正则） -->
+    <string name="clipboard_extract_action">提取内容</string>
+    <string name="clipboard_extract_title">提取到的内容</string>
 
     <!-- Clipboard / Phrase capsule -->
     <string name="clipboard_tab">剪切板</string>
