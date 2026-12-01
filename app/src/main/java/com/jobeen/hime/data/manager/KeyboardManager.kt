@@ -593,27 +593,6 @@ object KeyboardManager {
         }
 
         /**
-         * 符号自动成对（2026-10-28 截图 6 项；2026-10-28 改默认开）：
-         * 默认开。用户可在设置页“符号自动成对”开关随时关闭；
-         * 已手动开关过的用户以存储值为准，不受默认值影响。
-         * 密码框下强制禁用（门在提交侧，不依赖本开关值）。
-         */
-        object SymbolPairing {
-            const val KEY = "keyboard.symbol_pairing_enabled"
-
-            fun isEnabled(context: Context): Boolean {
-                return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean(KEY, true)
-            }
-
-            fun setEnabled(context: Context, enabled: Boolean) {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean(KEY, enabled)
-                }
-            }
-        }
-
-        /**
          * 助记提示（2026-10-29 item-1 拟态）：默认开。关 = 皮肤
          * 附加小字（底部 subLabel、顶部 subLabelTop）不渲染；出厂
          * 副显（如九宫格字母）不受影响（那是键内容，不是提示）。
