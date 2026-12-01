@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -193,7 +192,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 val model = draft!!.model
                 if (noticeText != null) {
                     ScreenComponent.WarningCard { Text(noticeText) }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 }
                 if (loadIssues.isNotEmpty()) {
                     ScreenComponent.WarningCard {
@@ -202,7 +201,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             loadIssues.take(5).forEach { Text("· $it") }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 }
                 if (issues.isNotEmpty()) {
                     ScreenComponent.WarningCard {
@@ -211,32 +210,32 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             issues.take(8).forEach { Text("· ${it.message}") }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 }
                 // 实时预览：与键盘同一组占比。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preview)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusMedium))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(8.dp),
+                            .padding(SettingsMetrics.Spacing.touchSpacing),
                     ) {
                         model.rows.forEach { row ->
-                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapExtraSmall)) {
                                 row.forEach { key ->
                                     Box(
                                         modifier = Modifier
                                             .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
-                                            .height(44.dp)
-                                            .padding(1.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .height(SettingsMetrics.Spacing.compactRowHeight)
+                                            .padding(SettingsMetrics.Spacing.hairline)
+                                            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusCompact))
                                             .background(MaterialTheme.colorScheme.surface),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = key.label.ifEmpty { "·" },
-                                            fontSize = 13.sp,
+                                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                             maxLines = 1,
                                             textAlign = TextAlign.Center,
                                         )
@@ -255,7 +254,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     OutlinedTextField(
                         value = heightText,
                         onValueChange = { heightText = it },
@@ -263,7 +262,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                     Text(stringResource(R.string.layout_editor_height_desc))
                 }
                 // 行卡片。
@@ -273,7 +272,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         title = stringResource(R.string.layout_editor_row_title, rowIdx + 1) +
                             " · " + stringResource(R.string.layout_editor_row_sum, trimNumber(sum)),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             OutlinedButton(
                                 enabled = rowIdx > 0,
                                 onClick = { draft = draft!!.moveRow(rowIdx, -1) ?: draft },
@@ -287,12 +286,12 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                                 onClick = { draft = draft!!.removeRow(rowIdx) ?: draft },
                             ) { Text(stringResource(R.string.layout_editor_delete_row)) }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapMedium),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             row.forEachIndexed { colIdx, key ->
@@ -309,7 +308,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             }) { Text(stringResource(R.string.layout_editor_add_key)) }
                         }
                         if (sum > 1.0 + 1e-6) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(SettingsMetrics.Spacing.gapMedium))
                             Text(
                                 text = stringResource(R.string.layout_editor_row_over),
                                 color = MaterialTheme.colorScheme.error,
@@ -323,7 +322,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 ) {
                     Text(stringResource(R.string.layout_editor_add_row))
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 Button(
                     enabled = !saving,
                     onClick = { save(true) },
@@ -331,7 +330,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 ) {
                     Text(stringResource(R.string.layout_editor_save_activate))
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(stringResource(R.string.layout_editor_save_hint))
             }
         }
@@ -435,13 +434,12 @@ private fun KeyEditorDialog(
     val longPressNote = (key.longPress?.size ?: 0) > 1
     var picking by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    // 长表单对话框：走 SettingsDialog（容器已定，见叶子页规范 §五）。
+    SettingsDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (key.label.isEmpty()) "编辑按键" else "编辑“${key.label}”") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            ) {
+        title = if (key.label.isEmpty()) "编辑按键" else "编辑“${key.label}”",
+        body = {
+            Column {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
@@ -449,7 +447,7 @@ private fun KeyEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 OutlinedTextField(
                     value = widthText,
                     onValueChange = { widthText = it; widthError = null },
@@ -459,9 +457,9 @@ private fun KeyEditorDialog(
                     isError = widthError != null,
                     supportingText = widthError?.let { { Text(it) } },
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 Text(stringResource(R.string.layout_editor_width_desc))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 ActionField(stringResource(R.string.layout_editor_tap), tap) { picking = "tap" }
                 ActionField(stringResource(R.string.layout_editor_swipe_up), swipeUp) { picking = "swipeUp" }
                 ActionField(stringResource(R.string.layout_editor_swipe_down), swipeDown) { picking = "swipeDown" }
@@ -469,8 +467,8 @@ private fun KeyEditorDialog(
                 if (longPressNote) {
                     Text(stringResource(R.string.layout_editor_long_press_truncated))
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+                Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                     OutlinedButton(onClick = { onMove(-1) }) {
                         Text(stringResource(R.string.layout_editor_move_left))
                     }
@@ -483,34 +481,38 @@ private fun KeyEditorDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                val width = widthText.trim().toDoubleOrNull()
-                if (width == null || width <= 0.0 || width > 1.0) {
-                    widthError = "宽度须在 (0, 1] 内"
-                    return@TextButton
-                }
-                // 点按未设时默认输入标签文字（对话框里可见的规则）；
-                // 标签与动作都空时留给保存校验报 missing_tap。
-                val tapAction = when (val t = tap) {
-                    ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
-                    else -> t.toAction()
-                }
-                onConfirm(
-                    key.copy(
-                        label = label,
-                        widthWeight = width,
-                        tap = tapAction,
-                        swipeUp = swipeUp.toAction(),
-                        swipeDown = swipeDown.toAction(),
-                        longPress = longPress.toAction()?.let { listOf(it) },
-                    ),
-                )
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            ),
+            SettingsDialogAction(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val width = widthText.trim().toDoubleOrNull()
+                    if (width == null || width <= 0.0 || width > 1.0) {
+                        widthError = "宽度须在 (0, 1] 内"
+                    } else {
+                        // 点按未设时默认输入标签文字（对话框里可见的规则）；
+                        // 标签与动作都空时留给保存校验报 missing_tap。
+                        val tapAction = when (val t = tap) {
+                            ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
+                            else -> t.toAction()
+                        }
+                        onConfirm(
+                            key.copy(
+                                label = label,
+                                widthWeight = width,
+                                tap = tapAction,
+                                swipeUp = swipeUp.toAction(),
+                                swipeDown = swipeDown.toAction(),
+                                longPress = longPress.toAction()?.let { listOf(it) },
+                            ),
+                        )
+                    }
+                },
+            ),
+        ),
     )
 
     when (picking) {
@@ -552,11 +554,11 @@ private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
         Text(
             describeAction(edit),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -627,28 +629,23 @@ private fun ActionPickerDialog(
     val needsValue = command != null &&
         command.valueRule == WhitelistAction.ValueRule.REQUIRED
 
-    AlertDialog(
+    SettingsDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        title = title,
+        body = {
+            Column {
                 if (initial is ActionEdit.Unsupported) {
                     Text("当前动作是组合／按键序列，编辑器不支持修改，保存时原样保留；选其它类型会替换它。")
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 }
                 kinds.forEachIndexed { index, kindLabel ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { kind = index }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(if (kind == index) "● " else "○ ")
-                        Text(kindLabel)
-                    }
+                    ScreenComponent.RadioListRow(
+                        title = kindLabel,
+                        selected = kind == index,
+                        onClick = { kind = index },
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 when (kind) {
                     1 -> OutlinedTextField(
                         value = textValue,
@@ -664,7 +661,7 @@ private fun ActionPickerDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { commandIndex = index }
-                                        .padding(vertical = 4.dp),
+                                        .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(if (commandIndex == index) "● " else "○ ")
@@ -672,7 +669,7 @@ private fun ActionPickerDialog(
                                 }
                             }
                             if (needsValue) {
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                                 OutlinedTextField(
                                     value = commandValue,
                                     onValueChange = { commandValue = it },
@@ -690,14 +687,14 @@ private fun ActionPickerDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 if (command == WhitelistAction.SWITCH_LAYOUT && customLayouts.isNotEmpty()) {
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                                     Text("已有自创布局：")
                                     customLayouts.forEach { (id, name) ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { commandValue = "custom:$id" }
-                                                .padding(vertical = 4.dp),
+                                                .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                                         ) {
                                             Text("custom:$id（$name）")
                                         }
@@ -730,33 +727,37 @@ private fun ActionPickerDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                val result: ActionEdit = when (kind) {
-                    0 -> ActionEdit.None
-                    1 -> ActionEdit.Text(textValue)
-                    2 -> {
-                        val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
-                            ?: WhitelistAction.DELETE
-                        ActionEdit.Command(
-                            action,
-                            if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
-                                commandValue.trim().ifEmpty { null }
-                            } else {
-                                null
-                            },
-                        )
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            ),
+            SettingsDialogAction(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val result: ActionEdit = when (kind) {
+                        0 -> ActionEdit.None
+                        1 -> ActionEdit.Text(textValue)
+                        2 -> {
+                            val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
+                                ?: WhitelistAction.DELETE
+                            ActionEdit.Command(
+                                action,
+                                if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
+                                    commandValue.trim().ifEmpty { null }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        3 -> ActionEdit.RimeOption(optionName.trim())
+                        4 -> ActionEdit.Snippet(snippet)
+                        5 -> ActionEdit.KeyboardType(keyboardType.trim())
+                        else -> initial
                     }
-                    3 -> ActionEdit.RimeOption(optionName.trim())
-                    4 -> ActionEdit.Snippet(snippet)
-                    5 -> ActionEdit.KeyboardType(keyboardType.trim())
-                    else -> initial
-                }
-                onConfirm(result)
-            }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
+                    onConfirm(result)
+                },
+            ),
+        ),
     )
 }

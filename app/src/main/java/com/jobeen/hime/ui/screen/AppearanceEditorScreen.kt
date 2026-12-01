@@ -172,7 +172,7 @@ fun AppearanceEditorScreen() {
                     onClick = { applyPreset(preset.id) },
                 )
                 PresetSwatch(style = preset.style)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             }
             NavRow(
                 title = stringResource(R.string.appearance_reset_default),
@@ -229,7 +229,7 @@ fun AppearanceEditorScreen() {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         }
 }
 
@@ -254,26 +254,26 @@ private fun PresetSwatch(style: SkinStyle) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(20.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .height(SettingsMetrics.Spacing.rowIconSize)
+            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusExtraSmall))
             .background(roleColor(colors, "panel")),
     ) {
         Box(
             modifier = Modifier
                 .weight(3f)
-                .height(20.dp)
+                .height(SettingsMetrics.Spacing.rowIconSize)
                 .background(roleColor(colors, "key")),
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(20.dp)
+                .height(SettingsMetrics.Spacing.rowIconSize)
                 .background(roleColor(colors, "control")),
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(20.dp)
+                .height(SettingsMetrics.Spacing.rowIconSize)
                 .background(roleColor(colors, "accent")),
         )
     }
@@ -291,10 +291,10 @@ private fun AppearancePreview(style: SkinStyle) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             MiniKeyboard(style = style, dark = false)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.appearance_preview_dark),
@@ -303,7 +303,7 @@ private fun AppearancePreview(style: SkinStyle) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             MiniKeyboard(style = style, dark = true)
         }
     }
@@ -315,18 +315,18 @@ private fun MiniKeyboard(style: SkinStyle, dark: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusSmall))
             .background(roleColor(colors, "panel"))
-            .padding(6.dp),
+            .padding(SettingsMetrics.Spacing.gapMedium),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .height(SettingsMetrics.Spacing.gapLarge)
+                .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusTiny))
                 .background(roleColor(colors, "selected")),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
         Row(modifier = Modifier.fillMaxWidth()) {
             KeyCap(
                 modifier = Modifier.weight(1f),
@@ -334,14 +334,14 @@ private fun MiniKeyboard(style: SkinStyle, dark: Boolean) {
                 label = "A",
                 labelColor = roleColor(colors, "text"),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.gapTiny))
             KeyCap(
                 modifier = Modifier.weight(1f),
                 fill = roleColor(colors, "key"),
                 label = null,
                 labelColor = roleColor(colors, "text"),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.gapTiny))
             KeyCap(
                 modifier = Modifier.weight(1f),
                 fill = roleColor(colors, "control"),
@@ -349,7 +349,7 @@ private fun MiniKeyboard(style: SkinStyle, dark: Boolean) {
                 labelColor = roleColor(colors, "text"),
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
         Row(modifier = Modifier.fillMaxWidth()) {
             KeyCap(
                 modifier = Modifier.weight(1f),
@@ -357,14 +357,14 @@ private fun MiniKeyboard(style: SkinStyle, dark: Boolean) {
                 label = null,
                 labelColor = roleColor(colors, "text"),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.gapTiny))
             KeyCap(
                 modifier = Modifier.weight(1f),
                 fill = roleColor(colors, "accent"),
                 label = null,
                 labelColor = roleColor(colors, "accentText"),
             )
-            Spacer(Modifier.width(3.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.gapTiny))
             KeyCap(
                 modifier = Modifier.weight(1f),
                 fill = roleColor(colors, "key"),
@@ -384,15 +384,15 @@ private fun KeyCap(
 ) {
     Box(
         modifier = modifier
-            .height(18.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .height(SettingsMetrics.Spacing.compactHeight)
+            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusTiny))
             .background(fill),
         contentAlignment = Alignment.Center,
     ) {
         if (label != null) {
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = SettingsMetrics.Type.groupTitleSize,
                 color = labelColor,
             )
         }

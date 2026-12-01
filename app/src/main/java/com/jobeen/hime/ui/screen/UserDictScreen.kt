@@ -10,14 +10,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -30,8 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -128,7 +124,7 @@ fun UserDictScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             }
 
             when {
@@ -137,7 +133,7 @@ fun UserDictScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.pageMargin),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -145,7 +141,7 @@ fun UserDictScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                         androidx.compose.material3.Button(onClick = onRetryDictList) {
                             Text(stringResource(R.string.user_dict_retry))
                         }
@@ -154,7 +150,7 @@ fun UserDictScreen(
                 dicts == null -> {
                     CircularProgressIndicator(
                         modifier = Modifier
-                            .padding(32.dp)
+                            .padding(SettingsMetrics.Spacing.sectionPadding)
                             .align(Alignment.CenterHorizontally),
                     )
                 }
@@ -163,7 +159,7 @@ fun UserDictScreen(
                         text = stringResource(R.string.user_dict_no_dict),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                     )
                 }
                 else -> {
@@ -200,60 +196,40 @@ fun UserDictScreen(
 
                     SettingsGroup(title = stringResource(R.string.user_dict_webdav_sync)) {
                         // WebDAV 表单：字段与保存逻辑不动，只收进分组卡片。
-                        Column(Modifier.padding(vertical = 12.dp)) {
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                        Column(Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
+                            ScreenComponent.TextInputRow(
+                                title = stringResource(R.string.user_dict_server),
                                 value = serverText,
                                 onValueChange = { serverText = it },
-                                label = { Text(stringResource(R.string.user_dict_server)) },
-                                placeholder = { Text(stringResource(R.string.user_dict_server_hint)) },
-                                singleLine = true,
+                                keyboardType = KeyboardType.Uri,
+                                placeholder = stringResource(R.string.user_dict_server_hint),
                                 enabled = !state.busy,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            ScreenComponent.TextInputRow(
+                                title = stringResource(R.string.user_dict_username),
                                 value = usernameText,
                                 onValueChange = { usernameText = it },
-                                label = { Text(stringResource(R.string.user_dict_username)) },
-                                singleLine = true,
                                 enabled = !state.busy,
-                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            ScreenComponent.TextInputRow(
+                                title = stringResource(R.string.user_dict_password),
                                 value = passwordText,
                                 onValueChange = { passwordText = it },
-                                label = { Text(stringResource(R.string.user_dict_password)) },
-                                singleLine = true,
+                                password = true,
                                 enabled = !state.busy,
-                                visualTransformation = if (passwordText.isEmpty()) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            ScreenComponent.TextInputRow(
+                                title = stringResource(R.string.user_dict_sync_path),
                                 value = syncPathText,
                                 onValueChange = { syncPathText = it },
-                                label = { Text(stringResource(R.string.user_dict_sync_path)) },
-                                placeholder = { Text(stringResource(R.string.user_dict_sync_path_hint)) },
-                                singleLine = true,
+                                keyboardType = KeyboardType.Uri,
+                                placeholder = stringResource(R.string.user_dict_sync_path_hint),
                                 enabled = !state.busy,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing, Alignment.End),
                             ) {
                                 OutlinedButton(
                                     onClick = onTestConnection,
@@ -304,7 +280,7 @@ fun UserDictScreen(
                                 R.string.user_dict_periodic_last_sync,
                                 lastSyncText,
                             ),
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapLarge),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -312,7 +288,7 @@ fun UserDictScreen(
 
 
                     SettingsGroup(title = stringResource(R.string.user_dict_advanced)) {
-                        Column(Modifier.padding(vertical = 8.dp)) {
+                        Column(Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding)) {
                             SwitchRow(
                                 title = stringResource(R.string.user_dict_allow_http),
                                 checked = state.webdavAllowHttp,
@@ -405,7 +381,7 @@ fun UserDictScreen(
                 if (deletedWords.isEmpty()) {
                     Text(stringResource(R.string.user_dict_deleted_words_empty))
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    LazyColumn(Modifier.heightIn(max = SettingsMetrics.Spacing.dialogMaxHeight)) {
                         items(deletedWords) { word ->
                             Row(
                                 Modifier.fillMaxWidth(),

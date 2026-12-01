@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,7 +148,7 @@ fun ThemeEditorScreen(
                 title = {
                     Text(
                         text = "主题样式 · ${state.draft.themeName}",
-                        fontSize = 16.sp,
+                        fontSize = SettingsMetrics.Type.rowTitleSize,
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -225,7 +224,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
-                    .background(Color(0xFF22262B)),
+                    .background(SettingsMetrics.Legacy.editorPreviewCanvas),
             ) {
                 val scheme = state.previewScheme(baseScheme)
                 ThemeEditorPreview(
@@ -240,18 +239,18 @@ fun ThemeEditorScreen(
                 val summary = remember(tick) { previewSummary(state, scheme) }
                 Text(
                     text = summary,
-                    fontSize = 11.sp,
-                    color = Color(0xFFB9BEC7),
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
+                    color = SettingsMetrics.Legacy.editorPreviewSummary,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
+                        .padding(SettingsMetrics.Spacing.touchSpacing),
                 )
             }
             // ---- 拖动条（96–420dp；点按复位） ----
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(18.dp)
+                    .height(SettingsMetrics.Spacing.compactHeight)
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { delta ->
@@ -265,8 +264,8 @@ fun ThemeEditorScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp, 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .size(SettingsMetrics.Spacing.touchTarget, SettingsMetrics.Spacing.gapSmall)
+                        .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusMinimal))
                         .background(MaterialTheme.colorScheme.outlineVariant),
                 )
             }
@@ -275,8 +274,8 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapSmall),
+                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
             ) {
                 Box {
                     ChipButton(
@@ -358,7 +357,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.touchSpacing),
             ) {
                 val titles = listOf("配色", "键盘", "字号", "候选栏", "阴影", "按键")
                 titles.forEachIndexed { index, title ->
@@ -368,7 +367,7 @@ fun ThemeEditorScreen(
                     ) {
                         Text(
                             text = title,
-                            fontSize = 13.sp,
+                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             color = if (on) {
                                 MaterialTheme.colorScheme.primary
@@ -384,7 +383,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.gapSmall),
             ) {
                 when (state.tab) {
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
@@ -404,7 +403,7 @@ fun ThemeEditorScreen(
                         pickerTarget = target
                     }) { tick++ }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.dragHandleSize))
             }
         }
     }
@@ -432,31 +431,24 @@ fun ThemeEditorScreen(
         )
     }
     // ---- 恢复出厂确认 ----
+    // 高影响操作：Dialog 二次确认，确认按钮写动词“恢复”（Vibe §十.4）。
     if (showResetFactoryDialog) {
-        AlertDialog(
+        SettingsConfirmDialog(
             onDismissRequest = { showResetFactoryDialog = false },
-            title = { Text(text = "恢复主题出厂样式") },
-            text = {
-                Text(
-                    text = "会删掉这个主题的所有自定义（${state.draft.themeName}），恢复成主题自带的样子。",
-                )
+            title = "恢复主题出厂样式",
+            text = "会删掉这个主题的所有自定义（${state.draft.themeName}），恢复成主题自带的样子。",
+            confirmText = "恢复",
+            onConfirm = {
+                showResetFactoryDialog = false
+                if (state.resetFactory(context)) {
+                    toast("已恢复出厂样式")
+                    tick++
+                } else {
+                    toast("恢复失败")
+                }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showResetFactoryDialog = false
-                        if (state.resetFactory(context)) {
-                            toast("已恢复出厂样式")
-                            tick++
-                        } else {
-                            toast("恢复失败")
-                        }
-                    },
-                ) { Text(text = "恢复") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetFactoryDialog = false }) { Text(text = "取消") }
-            },
+            dismissText = "取消",
+            confirmColor = MaterialTheme.colorScheme.error,
         )
     }
 }
@@ -513,7 +505,7 @@ private fun previewSummary(state: ThemeEditorState, scheme: KeyboardColors.Color
 private fun ChipButton(text: String, onClick: () -> Unit, selected: Boolean = false) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(SettingsMetrics.Spacing.cardRadius))
             .background(
                 if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -522,9 +514,9 @@ private fun ChipButton(text: String, onClick: () -> Unit, selected: Boolean = fa
                 },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapMedium),
     ) {
-        Text(text = text, fontSize = 12.sp)
+        Text(text = text, fontSize = SettingsMetrics.Type.groupTitleSize)
     }
 }
 
@@ -540,36 +532,36 @@ private fun ColorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(SettingsMetrics.Spacing.compactRowHeight)
             .clickable(onClick = onPick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 13.sp)
+            Text(text = title, fontSize = SettingsMetrics.Type.navRowSubtitleSize)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
-                    fontSize = 10.sp,
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Text(
             text = argb?.let { SkinColorRoles.hexOf(it) } ?: "未设置",
-            fontSize = 11.sp,
+            fontSize = SettingsMetrics.Type.groupTitleSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(SettingsMetrics.Spacing.gapLarge))
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(argb?.let { Color(it) } ?: Color(0x33FFFFFF))
-                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(7.dp)),
+                .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusSmall))
+                .background(argb?.let { Color(it) } ?: SettingsMetrics.Legacy.editorColorUnsetFill)
+                .border(SettingsMetrics.Spacing.hairline, SettingsMetrics.Legacy.editorColorUnsetBorder, RoundedCornerShape(SettingsMetrics.Spacing.radiusSmall)),
         )
         if (onReset != null) {
-            TextButton(onClick = onReset) { Text(text = "↺", fontSize = 15.sp) }
+            TextButton(onClick = onReset) { Text(text = "↺", fontSize = SettingsMetrics.Type.rowTitleSize) }
         }
     }
 }
@@ -587,19 +579,25 @@ private fun SliderRow(
     onDragEnd: () -> Unit,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    // 编辑器例外（叶子页规范 §四.2）：行内滑杆只留在此处——主题编辑器
+    // 实时预览场景，拖动起止回调用于预览防抖；标题／值字号已按规范
+    // 对齐 16／14sp，轨道与拇指走 SliderDefaults。设置页一律用弹窗 SliderRow。
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(
+                horizontal = SettingsMetrics.Spacing.pageMargin,
+                vertical = SettingsMetrics.Spacing.gapSmall,
+            ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, fontSize = 13.sp)
+            Text(text = title, fontSize = SettingsMetrics.Type.rowTitleSize)
             Text(
                 text = format(value),
-                fontSize = 12.sp,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -634,12 +632,12 @@ private fun MultiChipsRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.gapSmall),
     ) {
-        Text(text = title, fontSize = 13.sp)
+        Text(text = title, fontSize = SettingsMetrics.Type.navRowSubtitleSize)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
+            modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapMedium),
         ) {
             options.forEachIndexed { index, option ->
                 ChipButton(
@@ -656,10 +654,10 @@ private fun MultiChipsRow(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        fontSize = 12.sp,
+        fontSize = SettingsMetrics.Type.groupTitleSize,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = SettingsMetrics.Spacing.pageMargin, top = SettingsMetrics.Spacing.rowGap, bottom = SettingsMetrics.Spacing.gapSmall),
     )
 }
 
@@ -951,9 +949,9 @@ private fun KeyTab(
     if (path == null) {
         Text(
             text = "点一下预览里的键，这里显示它的全部配置项。",
-            fontSize = 13.sp,
+            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
         )
         return
     }
@@ -964,8 +962,8 @@ private fun KeyTab(
     if (def == null) {
         Text(
             text = "该键不在当前键盘里。",
-            fontSize = 13.sp,
-            modifier = Modifier.padding(16.dp),
+            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
+            modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
         )
         return
     }
@@ -1001,6 +999,6 @@ private fun KeyTab(
             state.clearKey(path)
             onChanged()
         },
-        modifier = Modifier.padding(start = 8.dp),
+        modifier = Modifier.padding(start = SettingsMetrics.Spacing.touchSpacing),
     ) { Text(text = "清除本键全部改动") }
 }

@@ -353,11 +353,11 @@ fun CloudVoicePluginsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
             ) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 Text(
                     text = stringResource(R.string.cloud_voice_hosts) + "：" +
                         detail.hosts.joinToString("、") +
@@ -378,7 +378,7 @@ fun CloudVoicePluginsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 GroupCard {
                     for (decl in detail.settings) {
                         when (decl.type) {
@@ -508,7 +508,7 @@ fun CloudVoicePluginsScreen(
                             } else {
                                 MaterialTheme.colorScheme.error
                             },
-                            modifier = Modifier.padding(vertical = 4.dp),
+                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapSmall),
                         )
                     }
                     if (!isPreferred) {
@@ -556,18 +556,18 @@ fun CloudVoicePluginsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
             }
         } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
         ) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             SettingsGroup(
                 title = stringResource(R.string.cloud_voice_plugins),
             ) {
@@ -584,7 +584,7 @@ fun CloudVoicePluginsScreen(
                     text = stringResource(R.string.cloud_voice_opt_in_desc),
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapMedium),
                 )
                 NavRow(
                     title = stringResource(R.string.cloud_voice_import),
@@ -619,7 +619,7 @@ fun CloudVoicePluginsScreen(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
                 if (plugins.isEmpty()) {
@@ -627,7 +627,7 @@ fun CloudVoicePluginsScreen(
                         text = stringResource(R.string.cloud_voice_no_plugins),
                         fontSize = rowSubFontSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 6.dp),
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapMedium),
                     )
                 }
                 for (plugin in plugins) {
@@ -639,7 +639,7 @@ fun CloudVoicePluginsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { openDetail(plugin) }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapMedium),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val displayNameRes = builtinDisplayName(plugin.id)
@@ -658,7 +658,7 @@ fun CloudVoicePluginsScreen(
                                     text = stringResource(R.string.cloud_voice_builtin),
                                     fontSize = rowSubFontSize,
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
                                 )
                             }
                             if (isPreferred) {
@@ -691,7 +691,7 @@ fun CloudVoicePluginsScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
         }
         }
     }
@@ -720,9 +720,9 @@ fun CloudVoicePluginsScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
                     Text(meta.id + " · " + meta.version)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(stringResource(R.string.cloud_voice_confirm_desc))
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         stringResource(R.string.cloud_voice_hosts) + "：",
                         fontWeight = FontWeight.SemiBold,
@@ -742,7 +742,7 @@ fun CloudVoicePluginsScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         stringResource(R.string.cloud_voice_capabilities) + "：",
                         fontWeight = FontWeight.SemiBold,
@@ -763,7 +763,7 @@ fun CloudVoicePluginsScreen(
                         }
                     }
                     if (meta.settings.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         Text(
                             stringResource(R.string.cloud_voice_settings_list) + "：",
                             fontWeight = FontWeight.SemiBold,
@@ -771,7 +771,7 @@ fun CloudVoicePluginsScreen(
                         for (decl in meta.settings) Text("· ${decl.label}（${decl.key}）")
                     }
                     if (meta.authHeaders.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         Text(
                             stringResource(R.string.cloud_voice_auth_list) + "：",
                             fontWeight = FontWeight.SemiBold,
@@ -851,7 +851,7 @@ fun CloudVoicePluginsScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
                     Text(stringResource(R.string.cloud_voice_keys_desc))
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     for (decl in keysPlugin.settings.filter { it.type == SettingType.SECRET }) {
                         SecretFieldRow(
                             pluginId = keysPlugin.id,
@@ -944,7 +944,7 @@ fun CloudVoicePluginsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { applySelect(selectDeclNow, option) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         ) {
                             Text(
                                 text = option,
@@ -986,7 +986,7 @@ private fun SecretFieldRow(
 ) {
     var text by remember { mutableStateOf("") }
     var filled by remember { mutableStateOf(secrets.has(pluginId, decl.key)) }
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+    Column(modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = decl.label,
@@ -1018,7 +1018,7 @@ private fun SecretFieldRow(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
             TextButton(
                 onClick = {
                     if (text.isNotEmpty()) {

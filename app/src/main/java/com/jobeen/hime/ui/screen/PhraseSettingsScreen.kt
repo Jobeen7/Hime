@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +104,7 @@ fun PhraseSettingsScreen(
             placeholder = { Text(stringResource(R.string.phrase_search_hint)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         ScreenComponent.GroupCard {
             ScreenComponent.SwitchRow(
                 title = stringResource(R.string.phrase_shortcut_title),
@@ -125,14 +124,14 @@ fun PhraseSettingsScreen(
                 },
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = { creating = true }) {
                 Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(SettingsMetrics.Spacing.gapSmall))
                 Text(stringResource(R.string.phrase_add))
             }
         }
@@ -143,7 +142,7 @@ fun PhraseSettingsScreen(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing),
             )
         } else {
             ScreenComponent.GroupCard {
@@ -151,7 +150,7 @@ fun PhraseSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -283,7 +282,7 @@ private fun PhraseEditPage(
             minLines = 2,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = label,
@@ -292,7 +291,7 @@ private fun PhraseEditPage(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = shortcut,
@@ -308,7 +307,7 @@ private fun PhraseEditPage(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = category,
@@ -317,7 +316,7 @@ private fun PhraseEditPage(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = tags,
@@ -327,7 +326,7 @@ private fun PhraseEditPage(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
         Text(
             text = stringResource(R.string.phrase_variables_label),
             style = MaterialTheme.typography.titleMedium,
@@ -337,20 +336,20 @@ private fun PhraseEditPage(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         variables.forEachIndexed { index, draft ->
             VariableRow(
                 draft = draft,
                 onRemove = { variables.removeAt(index) },
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         }
         TextButton(onClick = { variables.add(VariableDraft("", "", false)) }) {
             Icon(Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.gapSmall))
             Text(stringResource(R.string.phrase_add))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
         Row(modifier = Modifier.fillMaxWidth()) {
             TextButton(
                 onClick = { save() },
@@ -358,7 +357,7 @@ private fun PhraseEditPage(
             ) {
                 Text(stringResource(R.string.phrase_save))
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
             if (phrase != null) {
                 TextButton(
                     onClick = { showDeleteConfirm = true },
@@ -418,7 +417,7 @@ private fun VariableRow(
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = draft.value,
@@ -428,7 +427,11 @@ private fun VariableRow(
             modifier = Modifier.weight(1f),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Switch(checked = draft.isSecure, onCheckedChange = { draft.isSecure = it })
+            ScreenComponent.InlineSwitch(
+                checked = draft.isSecure,
+                onCheckedChange = { draft.isSecure = it },
+                contentDescription = stringResource(R.string.sensitive_label),
+            )
             Text(
                 text = stringResource(R.string.sensitive_label),
                 style = MaterialTheme.typography.bodySmall,

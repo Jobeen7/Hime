@@ -10,13 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,50 +58,22 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             text = stringResource(R.string.keyboard_menu_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         Column {
             ids.forEachIndexed { index, id ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(KeyboardMenuEntries.labelRes(id)),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
-                    )
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
-                        enabled = index > 0,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.toolbar_move_up),
-                        )
-                    }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
-                        enabled = index < ids.lastIndex,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.toolbar_move_down),
-                        )
-                    }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.remove(ids, id)) },
-                    ) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.symbol_bar_delete),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+                // 本页无拖拽，只有上下移动按钮（ReorderRow 的按钮备选形态，
+                // showHandle = false，不画拖动手柄）。
+                ScreenComponent.ReorderRow(
+                    title = stringResource(KeyboardMenuEntries.labelRes(id)),
+                    index = index,
+                    count = ids.size,
+                    onMoveUp = { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
+                    onMoveDown = { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
+                    onDelete = { persist(KeyboardMenuConfigOps.remove(ids, id)) },
+                    showHandle = false,
+                )
                 if (index < ids.lastIndex) {
                     HorizontalDivider()
                 }
@@ -119,13 +85,13 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                 text = stringResource(R.string.keyboard_menu_addable),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 16.dp),
+                modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.pageMargin),
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, top = 8.dp),
+                    .padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing),
             ) {
                 addable.forEach { id ->
                     TextButton(
@@ -140,15 +106,15 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             text = stringResource(R.string.keyboard_menu_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 16.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.pageMargin),
         )
         // C-L-40：恢复默认入口（删光后菜单为空，点此回 16 项默认菜单）。
         TextButton(
             onClick = { persist(KeyboardMenuConfigOps.defaultIds()) },
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing),
         ) {
             Text(stringResource(R.string.reset_default))
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
     }
 }

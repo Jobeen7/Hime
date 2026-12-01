@@ -23,13 +23,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -205,7 +203,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 if (themes.isEmpty()) {
                     Text(
                         text = stringResource(R.string.icon_theme_no_themes),
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                     )
                 }
                 themes.forEach { theme ->
@@ -217,9 +215,9 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
             GroupCard {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(SettingsMetrics.Spacing.pageMargin)) {
                     OutlinedTextField(
                         value = pasteCode,
                         onValueChange = { pasteCode = it },
@@ -228,15 +226,15 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Button(onClick = { importPastedCode() }) {
                         Text(stringResource(R.string.icon_theme_qr_import))
                     }
                 }
             }
             errorText?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
+                Text(text = it, modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding))
             }
             return@SettingsPageScaffold
         }
@@ -249,7 +247,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         var showLauncherDialog by remember { mutableStateOf(false) }
 
         GroupCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(SettingsMetrics.Spacing.pageMargin)) {
                 OutlinedTextField(
                     value = draft.name,
                     onValueChange = { editing = draft.copy(name = it) },
@@ -258,7 +256,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 NavRow(
                     title = stringResource(R.string.icon_theme_launcher_icon),
                     subtitle = launcherOptions[launcherIndex.coerceIn(0, launcherOptions.lastIndex)],
@@ -266,11 +264,11 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         GroupCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(SettingsMetrics.Spacing.pageMargin)) {
                 Text(text = stringResource(R.string.icon_theme_toolbar_icons))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 HimeIconTheme.HIME_TOOLBAR_ICON_IDS.forEach { id ->
                     val label = ToolbarConfig.item(id)?.label ?: id
                     OutlinedTextField(
@@ -286,15 +284,15 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 }
             }
         }
         errorText?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(text = it, modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+            Text(text = it, modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = {
                 val name = draft.name.trim()
@@ -327,7 +325,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     }
                 }
             }) { Text(stringResource(R.string.icon_theme_save)) }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
             Button(onClick = {
                 val name = draft.name.trim()
                 if (name.isEmpty()) {
@@ -353,7 +351,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                     }
                 }
             }) { Text(stringResource(R.string.icon_theme_apply)) }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
             IconButton(onClick = { showQrDialog = true }) {
                 Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.icon_theme_qr_share))
             }
@@ -379,28 +377,24 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
 
         if (showDeleteConfirm) {
-            AlertDialog(
-                onDismissRequest = { showDeleteConfirm = false },
-                title = { Text(stringResource(R.string.icon_theme_delete)) },
-                text = { Text(stringResource(R.string.icon_theme_delete_confirm, draft.name)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDeleteConfirm = false
-                        val target = originalName ?: draft.name
-                        scope.launch {
-                            withContext(Dispatchers.IO) { IconThemeStore.delete(context, target) }
-                            editing = null
-                            originalName = null
-                            refresh()
-                            toast(msgDeleted)
-                        }
-                    }) { Text(stringResource(R.string.icon_theme_delete)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteConfirm = false }) {
-                        Text(stringResource(android.R.string.cancel))
+            // 单项删除：Popconfirm（Vibe §十.4），确认按钮写动词“删除”。
+            ScreenComponent.PopconfirmDialog(
+                title = stringResource(R.string.icon_theme_delete),
+                text = stringResource(R.string.icon_theme_delete_confirm, draft.name),
+                confirmText = stringResource(R.string.icon_theme_delete),
+                onConfirm = {
+                    showDeleteConfirm = false
+                    val target = originalName ?: draft.name
+                    scope.launch {
+                        withContext(Dispatchers.IO) { IconThemeStore.delete(context, target) }
+                        editing = null
+                        originalName = null
+                        refresh()
+                        toast(msgDeleted)
                     }
                 },
+                onDismissRequest = { showDeleteConfirm = false },
+                dismissText = stringResource(android.R.string.cancel),
             )
         }
 
@@ -409,10 +403,10 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             val bitmap = remember(code) {
                 runCatching { code?.let { ThemeCode.toBitmap(it) } }.getOrNull()
             }
-            AlertDialog(
+            SettingsDialog(
                 onDismissRequest = { showQrDialog = false },
-                title = { Text(stringResource(R.string.icon_theme_qr_share)) },
-                text = {
+                title = stringResource(R.string.icon_theme_qr_share),
+                body = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (bitmap != null) {
                             Image(
@@ -425,19 +419,21 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
-                            as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("icon-theme", code.orEmpty()))
-                        toast(msgCodeCopied)
-                    }) { Text(stringResource(R.string.icon_theme_copy_code)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showQrDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                },
+                actions = listOf(
+                    SettingsDialogAction(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = { showQrDialog = false },
+                    ),
+                    SettingsDialogAction(
+                        text = stringResource(R.string.icon_theme_copy_code),
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                                as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("icon-theme", code.orEmpty()))
+                            toast(msgCodeCopied)
+                        },
+                    ),
+                ),
             )
         }
     }

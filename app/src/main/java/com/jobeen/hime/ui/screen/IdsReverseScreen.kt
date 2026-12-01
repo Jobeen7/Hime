@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,39 +87,25 @@ fun IdsReverseScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(SettingsMetrics.Spacing.pageMargin),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ids_lookup_enable),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.ids_lookup_enable_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = {
-                        enabled = it
-                        IdsPrefs.setEnabled(context, it)
-                    },
-                )
-            }
+            ScreenComponent.SwitchRow(
+                title = stringResource(R.string.ids_lookup_enable),
+                subtitle = stringResource(R.string.ids_lookup_enable_desc),
+                checked = enabled,
+                onCheckedChange = {
+                    enabled = it
+                    IdsPrefs.setEnabled(context, it)
+                },
+            )
 
             Text(
                 text = stringResource(R.string.ids_data_status, statusText),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     enabled = !busy,
                     onClick = {
@@ -179,7 +164,7 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 text = stringResource(R.string.ids_test_query),
                 style = MaterialTheme.typography.titleSmall,

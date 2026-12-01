@@ -10,7 +10,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,30 +50,20 @@ fun WordCreationScreen(
         onBack = onBack,
     ) {
             GroupCard {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                ScreenComponent.TextInputRow(
+                    title = stringResource(R.string.word_creation_word),
                     value = state.word,
                     onValueChange = { state.word = it },
-                    label = { Text(stringResource(R.string.word_creation_word)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
                 )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                ScreenComponent.TextInputRow(
+                    title = stringResource(R.string.word_creation_code),
                     value = state.code,
                     onValueChange = { state.code = it },
-                    label = { Text(stringResource(R.string.word_creation_code)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
                 )
                 when (val dicts = state.dicts) {
                     null -> CircularProgressIndicator(
                         modifier = Modifier
-                            .padding(vertical = 16.dp)
+                            .padding(vertical = SettingsMetrics.Spacing.pageMargin)
                             .align(Alignment.CenterHorizontally),
                     )
                     else -> if (dicts.isEmpty()) {
@@ -82,7 +71,7 @@ fun WordCreationScreen(
                             text = stringResource(R.string.word_creation_no_dict),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapLarge),
                         )
                     } else if (dicts.size > 1) {
                         NavRow(
@@ -95,7 +84,7 @@ fun WordCreationScreen(
                             text = state.selectedDict.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 10.dp),
+                            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapLarge),
                         )
                     }
                 }
@@ -107,27 +96,27 @@ fun WordCreationScreen(
                         state.selectedDict != null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(stringResource(R.string.word_creation_import))
                 }
             }
             state.error?.let { error ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(
                     text = error,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
                 )
             }
             state.result?.let { result ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(
                     text = result,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
                 )
             }
     }

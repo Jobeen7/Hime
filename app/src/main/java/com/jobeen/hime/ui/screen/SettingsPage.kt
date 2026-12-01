@@ -137,7 +137,7 @@ fun SettingsPageScaffold(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding)
                     .onGloballyPositioned { coords: LayoutCoordinates ->
                         registry.columnY = coords.positionInRoot().y
                     },
@@ -199,7 +199,7 @@ fun SettingsPageLazyScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
             content = { content() },
         )
     }
@@ -236,7 +236,7 @@ fun SettingsDialog(
     body: (@Composable () -> Unit)? = null,
     actions: List<SettingsDialogAction>,
     scrollable: Boolean = true,
-    bodyPadding: PaddingValues = PaddingValues(horizontal = 24.dp),
+    bodyPadding: PaddingValues = PaddingValues(horizontal = SettingsMetrics.Spacing.dialogPadding),
     containerColor: Color? = null,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
@@ -253,28 +253,28 @@ fun SettingsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(scroll) else Modifier)
-                    .padding(vertical = 20.dp),
+                    .padding(vertical = SettingsMetrics.Spacing.groupSpacing),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.dialogPadding),
                 )
                 if (description != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.dialogPadding),
                     )
                 }
                 if (sections.isNotEmpty() || body != null) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 }
                 sections.forEach { (sectionTitle, sectionContent) ->
                     Card(
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.dialogPadding),
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface,
@@ -283,18 +283,18 @@ fun SettingsDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         ) {
                             Text(
                                 text = sectionTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                             sectionContent()
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 }
                 if (body != null) {
                     Column(
@@ -304,12 +304,12 @@ fun SettingsDialog(
                     ) {
                         body()
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = SettingsMetrics.Spacing.rowGap),
                     horizontalArrangement =
                         if (actions.size >= 3) Arrangement.SpaceBetween
                         else Arrangement.End,

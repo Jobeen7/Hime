@@ -73,7 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1118,7 +1118,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -1126,7 +1126,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             return@Scaffold
@@ -1142,10 +1142,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
             ) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -1154,17 +1154,17 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
                         InCardTextField(
                             label = stringResource(R.string.schema_download_name),
                             value = downloadFormName,
                             onValueChange = { downloadFormName = it },
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         InCardTextField(
                             label = stringResource(R.string.schema_download_url),
                             value = downloadFormUrl,
@@ -1173,7 +1173,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -1182,12 +1182,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.schema_download_header),
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
+                                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.weight(1f))
@@ -1199,12 +1199,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         }
                         downloadFormHeaders.forEachIndexed { index, header ->
                             if (index > 0) {
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant
                                         .copy(alpha = 0.5f),
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -1218,7 +1218,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         },
                                     )
                                 }
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                                 Column(Modifier.weight(1f)) {
                                     InCardTextField(
                                         label = stringResource(
@@ -1234,14 +1234,14 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 IconButton(
                                     onClick = { downloadFormHeaders.removeAt(index) },
                                     enabled = downloadFormHeaders.size > 1,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(SettingsMetrics.Spacing.segmentHeight),
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
                                         contentDescription = stringResource(
                                             R.string.schema_download_header_remove,
                                         ),
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -1250,15 +1250,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (downloadFormError != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         downloadFormErrorText(downloadFormError!!),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                        lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 Button(
                     onClick = { submitDownloadForm() },
                     enabled = !downloadSavingHeaders,
@@ -1280,7 +1280,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 ) {
                     Text(stringResource(R.string.schema_download_cancel))
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
             }
             return@Scaffold
         }
@@ -1289,7 +1289,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -1299,13 +1299,13 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(
                     stringResource(R.string.schema_download_downloading),
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 if (downloadProgressTotal > 0) {
                     LinearProgressIndicator(
                         progress = {
@@ -1314,7 +1314,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         formatSize(downloadProgressBytes) + " / " +
                             formatSize(downloadProgressTotal),
@@ -1323,14 +1323,14 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     )
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         formatSize(downloadProgressBytes),
                         fontSize = rowSubFontSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 Button(onClick = { cancelDownload() }) {
                     Text(stringResource(R.string.schema_download_cancel_download))
                 }
@@ -1343,15 +1343,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
             ) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 Text(
                     downloadErrorText(downloadError!!),
                     fontSize = rowFontSize,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 Button(onClick = { downloadError = null }) {
                     Text(stringResource(R.string.schema_banner_close))
                 }
@@ -1364,10 +1364,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
             ) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 if (downloadEntries.isEmpty()) {
                     Text(
                         stringResource(R.string.schema_download_empty),
@@ -1392,32 +1392,32 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { openDownloadForm(entry) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             entry.name,
-                                            fontSize = 16.sp,
-                                            lineHeight = 21.sp,
+                                            fontSize = SettingsMetrics.Type.rowTitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                                         Text(
                                             entry.url,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.MiddleEllipsis,
                                         )
                                     }
-                                    Spacer(Modifier.width(12.dp))
+                                    Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
+                                            .size(SettingsMetrics.Spacing.segmentHeight)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.primary)
                                             .clickable { openDownloadForm(entry) },
@@ -1428,7 +1428,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             contentDescription = stringResource(
                                                 R.string.schema_download_row_download,
                                             ),
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                                             tint = MaterialTheme.colorScheme.onPrimary,
                                         )
                                     }
@@ -1449,15 +1449,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (downloadHeaderNotice != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(
                         downloadHeaderNotice!!,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                        lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
             }
             return@Scaffold
         }
@@ -1473,7 +1473,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
             )
             return@Scaffold
         }
@@ -1482,10 +1482,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
         ) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             // 迁移失败卡（W1 接口）：非 null 时显示原因 + 重试（重跑
             // ensureMigrated 后刷新显示；成功时偏好里的原因已被清除，
             // 卡片随之消失）。最小 UI，不另起页面。
@@ -1498,18 +1498,18 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                     ),
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding)) {
                         Text(
                             stringResource(R.string.schema_dir_migration_failed),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Text(
                             DeepErrorMapper.userMessageForMessage(context, migrationError),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         TextButton(onClick = {
@@ -1531,8 +1531,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             if (schemasEmpty) {
                 Text(
                     stringResource(R.string.schema_dir_empty_schemes),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1661,25 +1661,25 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             stateDescription = schemaCurrentText
                                         }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         schema.name.ifBlank { schema.id },
-                                        fontSize = 16.sp,
-                                        lineHeight = 21.sp,
+                                        fontSize = SettingsMetrics.Type.rowTitleSize,
+                                        lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     if (schema.name.isNotBlank()) {
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                                         Text(
                                             schema.id,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1693,11 +1693,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(
                     stringResource(R.string.schema_enabled_only_footnote),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
+                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1718,7 +1718,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         fontSize = rowSubFontSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
@@ -1747,19 +1747,19 @@ private fun InCardTextField(
     Column {
         Text(
             text = label,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            fontSize = SettingsMetrics.Type.groupTitleSize,
+            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapExtraSmall))
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             textStyle = TextStyle(
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
+                fontSize = SettingsMetrics.Type.rowTitleSize,
+                lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                 color = MaterialTheme.colorScheme.onSurface,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1790,17 +1790,17 @@ private fun SchemaManageContent(
     val draftIds = draftEnabled.map { it.id }.toSet()
     val draftAvailable = allItems.filter { it.id !in draftIds }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = SettingsMetrics.Spacing.gapSmall),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.schema_manage_selected),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1809,12 +1809,12 @@ private fun SchemaManageContent(
                 onClick = { onSave(draftEnabled.toList()) },
                 enabled = draftEnabled.isNotEmpty(),
                 shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = SettingsMetrics.Spacing.groupSpacing, vertical = SettingsMetrics.Spacing.gapMedium),
             ) {
-                Text(stringResource(R.string.schema_manage_save), fontSize = 14.sp)
+                Text(stringResource(R.string.schema_manage_save), fontSize = SettingsMetrics.Type.rowSubtitleSize)
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
@@ -1828,16 +1828,16 @@ private fun SchemaManageContent(
                 onUncheck = { item -> draftEnabled.removeAll { it.id == item.id } },
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Text(
             text = stringResource(R.string.schema_manage_all),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
@@ -1852,35 +1852,35 @@ private fun SchemaManageContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { draftEnabled.add(item) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(SettingsMetrics.Spacing.dragHandleSize)
                                 .clip(CircleShape)
                                 .border(
-                                    1.5.dp,
+                                    SettingsMetrics.Spacing.hairlineThick,
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                     CircleShape,
                                 ),
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 item.name.ifBlank { item.id },
-                                fontSize = 16.sp,
-                                lineHeight = 21.sp,
+                                fontSize = SettingsMetrics.Type.rowTitleSize,
+                                lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (item.name.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                                 Text(
                                     item.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1894,11 +1894,11 @@ private fun SchemaManageContent(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         Text(
             text = stringResource(R.string.schema_manage_footnote),
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
+            fontSize = SettingsMetrics.Type.groupTitleSize,
+            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1919,11 +1919,13 @@ private fun ManageEnabledList(
     Column {
         items.forEachIndexed { index, schema ->
             val isDragging = dragState.dragIndex == index
+            // 拖起态冻结值（与 ReorderRow 同口径）：放大 1.02＋阴影 2dp，
+            // 落位回弹 250ms 无 overshoot；旧 1.03 回弹弹簧＋8f 阴影已收敛。
             val dragScale by animateFloatAsState(
-                targetValue = if (isDragging) 1.03f else 1f,
+                targetValue = if (isDragging) 1.02f else 1f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
                 ),
                 label = "dragScale",
             )
@@ -1933,9 +1935,10 @@ private fun ManageEnabledList(
                     .zIndex(if (isDragging) 1f else 0f)
                     .offset { IntOffset(0, if (isDragging) dragState.dragOffset.roundToInt() else 0) }
                     .scale(dragScale)
-                    .graphicsLayer {
-                        this.shadowElevation = if (isDragging) 8f else 0f
-                    }
+                    .shadow(
+                        if (isDragging) SettingsMetrics.Spacing.gapExtraSmall else 0.dp,
+                        MaterialTheme.shapes.medium,
+                    )
                     .onGloballyPositioned {
                         if (dragState.itemHeight == 0f) {
                             dragState.itemHeight = it.size.height.toFloat()
@@ -1965,12 +1968,12 @@ private fun ManageEnabledList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(SettingsMetrics.Spacing.dragHandleSize)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
                                 .clickable { onUncheck(schema) },
@@ -1979,36 +1982,36 @@ private fun ManageEnabledList(
                             Icon(
                                 Icons.Filled.Check,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(SettingsMetrics.Spacing.smallIconSize),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 schema.name.ifBlank { schema.id },
-                                fontSize = 16.sp,
-                                lineHeight = 21.sp,
+                                fontSize = SettingsMetrics.Type.rowTitleSize,
+                                lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (schema.name.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                                 Text(
                                     schema.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(SettingsMetrics.Spacing.dragHandleBoxSize)
                                 .clip(MaterialTheme.shapes.small)
                                 .background(
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
@@ -2018,7 +2021,7 @@ private fun ManageEnabledList(
                             Icon(
                                 Icons.Default.DragHandle,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -2137,9 +2140,9 @@ private fun SchemeDirBrowserContent(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
         ) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             if (detailDir == null) {
                 if (dirs.isEmpty()) {
                     Text(
@@ -2164,46 +2167,46 @@ private fun SchemeDirBrowserContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onOpenDetail(name) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
                                         Icons.Filled.Folder,
                                         contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Spacer(Modifier.width(12.dp))
+                                    Spacer(Modifier.width(SettingsMetrics.Spacing.rowGap))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             dirDisplayName(name),
-                                            fontSize = 16.sp,
-                                            lineHeight = 21.sp,
+                                            fontSize = SettingsMetrics.Type.rowTitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                                         Text(
                                             stringResource(R.string.schema_dir_schemes, count),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     if (name == currentDir) {
                                         Text(
                                             stringResource(R.string.schema_dir_current_badge),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
                                     }
                                     Icon(
                                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                         contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             .copy(alpha = 0.3f),
                                     )
@@ -2219,12 +2222,12 @@ private fun SchemeDirBrowserContent(
                 val schemes = SchemeDirs.schemesInDir(File(root, detailDir))
                 Text(
                     stringResource(R.string.schema_dir_breadcrumb, dirDisplayName(detailDir)),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 if (schemes.isEmpty()) {
                     Text(
                         stringResource(R.string.schema_dir_empty_schemes),
@@ -2244,14 +2247,14 @@ private fun SchemeDirBrowserContent(
                             schemes.forEachIndexed { index, id ->
                                 Text(
                                     id,
-                                    fontSize = 16.sp,
-                                    lineHeight = 21.sp,
+                                    fontSize = SettingsMetrics.Type.rowTitleSize,
+                                    lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                 )
                                 if (index < schemes.lastIndex) {
                                     GroupDivider()
@@ -2267,24 +2270,24 @@ private fun SchemeDirBrowserContent(
         if (switching) {
             Text(
                 stringResource(R.string.schema_dir_switching),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 stringResource(R.string.schema_dir_current, dirDisplayName(currentDir)),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                 modifier = Modifier.weight(1f),
             )
             Button(

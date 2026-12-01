@@ -175,12 +175,12 @@ fun RimeScreen(
                     onClick = { if (!resetting) resetStep = 1 },
                 )
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowIconSize))
             GroupCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.gapMedium),
                 ) {
                     SwitchRow(
                         title = stringResource(R.string.rime_notice),
@@ -194,17 +194,17 @@ fun RimeScreen(
                         text = stringResource(R.string.rime_notice_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall, bottom = SettingsMetrics.Spacing.gapMedium),
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowIconSize))
             GroupCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { uuidEdit = syncFolderUuid }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.rime_sync_folder),
@@ -222,7 +222,7 @@ fun RimeScreen(
                         .clickable(enabled = webdavConfigured) {
                             pathEdit = syncRemotePath
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.rime_sync_folder_path),
@@ -236,7 +236,7 @@ fun RimeScreen(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
                 Row(
@@ -265,7 +265,7 @@ fun RimeScreen(
                                 }
                             }
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.rime_sync_cleanup_orphans),

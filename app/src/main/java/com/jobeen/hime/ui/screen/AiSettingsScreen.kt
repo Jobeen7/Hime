@@ -138,7 +138,7 @@ fun AiSettingsScreen(
             Text(
                 text = stringResource(R.string.ai_providers),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
             )
             for (provider in providers) {
                 Row(
@@ -188,13 +188,13 @@ fun AiSettingsScreen(
                 Text(text = stringResource(R.string.ai_provider_add))
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
         editing?.let { provider ->
             ScreenComponent.GroupCard {
                 Text(
                     text = stringResource(R.string.ai_provider_edit),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
                 )
                 var name by rememberSaveable(provider.id) { mutableStateOf(provider.name) }
                 var baseUrl by rememberSaveable(provider.id) { mutableStateOf(provider.baseURL) }
@@ -316,13 +316,13 @@ fun AiSettingsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
         }
         ScreenComponent.GroupCard {
             Text(
                 text = stringResource(R.string.ai_instructions),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
             )
             for (instruction in instructions) {
                 Row(
@@ -363,7 +363,7 @@ fun AiSettingsScreen(
                 Text(
                     text = runName,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.touchSpacing),
                 )
                 // 错误文案在组合作用域派生（collect 体内调不了 stringResource）。
                 val runErrorText = runErrorEvent?.let { ev ->
@@ -399,15 +399,15 @@ fun AiSettingsScreen(
                 Text(stringResource(R.string.ai_reset_instructions))
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
         ScreenComponent.GroupCard {
             Text(
                 text = stringResource(R.string.ai_system_prompts),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
             )
             for (prompt in systemPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
                     Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
                     if (prompt.purpose.isNotEmpty()) {
                         Text(
@@ -421,10 +421,10 @@ fun AiSettingsScreen(
             Text(
                 text = stringResource(R.string.ai_user_prompts),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
             )
             for (prompt in userPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapSmall)) {
                     Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
                     if (prompt.purpose.isNotEmpty()) {
                         Text(
@@ -436,35 +436,31 @@ fun AiSettingsScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.rowGap))
         ScreenComponent.GroupCard {
             Text(
                 text = stringResource(R.string.ai_prefix_title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
             )
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
+            ScreenComponent.TextInputRow(
+                title = stringResource(R.string.ai_prefix),
                 value = aiPrefix,
                 onValueChange = {
                     aiPrefix = it
                     AiPrefs.setCommandViewAiPrefix(context, it)
                 },
-                label = { Text(stringResource(R.string.ai_prefix)) },
-                modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
+            ScreenComponent.TextInputRow(
+                title = stringResource(R.string.ai_history_prefix),
                 value = aiHistoryPrefix,
                 onValueChange = {
                     aiHistoryPrefix = it
                     AiPrefs.setCommandViewAiHistoryPrefix(context, it)
                 },
-                label = { Text(stringResource(R.string.ai_history_prefix)) },
-                modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.medium,
+            ScreenComponent.TextInputRow(
+                title = stringResource(R.string.ai_history_limit),
                 value = historyLimit,
                 onValueChange = {
                     historyLimit = it.filter { c -> c.isDigit() }
@@ -472,9 +468,7 @@ fun AiSettingsScreen(
                         AiPrefs.setConversationHistoryLimit(context, n)
                     }
                 },
-                label = { Text(stringResource(R.string.ai_history_limit)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                keyboardType = KeyboardType.Number,
             )
         }
     }

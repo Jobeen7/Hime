@@ -248,7 +248,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
         ) {
 
             item {
@@ -266,13 +266,13 @@ fun InputStatsScreen(onBack: () -> Unit) {
                             ),
                             MaterialTheme.shapes.large,
                         )
-                        .padding(16.dp),
+                        .padding(SettingsMetrics.Spacing.pageMargin),
                 ) {
                     val onHero = MaterialTheme.colorScheme.onPrimaryContainer
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -280,18 +280,18 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                         onHero.copy(alpha = 0.2f),
                                         MaterialTheme.shapes.medium,
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = SettingsMetrics.Spacing.gapLarge, vertical = SettingsMetrics.Spacing.gapSmall),
                             ) {
                                 Text(
                                     rank.name,
-                                    fontSize = 14.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
                             }
                             Text(
                                 "Lv.${rank.level + 1}",
-                                fontSize = 18.sp,
+                                fontSize = SettingsMetrics.Type.topBarTitleSize,
                                 fontWeight = FontWeight.Bold,
                                 color = onHero,
                             )
@@ -304,12 +304,12 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         )
                         Text(
                             stageExpText(rank),
-                            fontSize = 13.sp,
+                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                             color = onHero,
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -317,7 +317,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
-                                Text(stringResource(R.string.stats_total_input), fontSize = 12.sp, color = onHero)
+                                Text(stringResource(R.string.stats_total_input), fontSize = SettingsMetrics.Type.groupTitleSize, color = onHero)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -327,7 +327,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     formatSpeed(fastest),
-                                    fontSize = 12.sp,
+                                    fontSize = SettingsMetrics.Type.groupTitleSize,
                                     color = onHero,
                                 )
                             }
@@ -339,14 +339,14 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     formatAccuracy(yearStats.accuracy),
-                                    fontSize = 12.sp,
+                                    fontSize = SettingsMetrics.Type.groupTitleSize,
                                     color = onHero,
                                 )
                             }
                         }
                         Text(
                             stringResource(R.string.stats_accuracy_note),
-                            fontSize = 12.sp,
+                            fontSize = SettingsMetrics.Type.groupTitleSize,
                             color = onHero.copy(alpha = 0.8f),
                         )
                     }
@@ -359,7 +359,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showSchemeDialog = true }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -375,13 +375,13 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 ""
                             },
                         ),
-                        fontSize = 14.sp,
+                        fontSize = SettingsMetrics.Type.rowSubtitleSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                     for (p in InputStats.Period.entries) {
                         val label = segmentLabel(p)
                         if (p == period) {
@@ -406,11 +406,11 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(segmentLabel(period), fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             StatMetric(
                                 stringResource(R.string.stats_commits),
                                 if (t.commits == 0L) "—" else "${t.commits}",
@@ -422,7 +422,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 Modifier.weight(1f),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             StatMetric(
                                 stringResource(R.string.stats_keypresses),
                                 if (t.keypresses == 0L) "—" else "${t.keypresses}",
@@ -448,11 +448,11 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(stringResource(R.string.stats_input_speed), fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             StatMetric(
                                 stringResource(R.string.stats_fastest),
                                 formatSpeed(fastest),
@@ -483,8 +483,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(stringResource(R.string.stats_word_len_dist), fontWeight = FontWeight.Bold)
                         for ((label, count) in listOf(
@@ -496,9 +496,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 if (wlTotal > 0L) count.toFloat() / wlTotal else 0f
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                             ) {
-                                Text(label, fontSize = 13.sp, modifier = Modifier.width(76.dp))
+                                Text(label, fontSize = SettingsMetrics.Type.navRowSubtitleSize, modifier = Modifier.width(SettingsMetrics.Spacing.statLabelWidth))
                                 DistributionBar(fraction, Modifier.weight(1f))
                                 Text(
                                     if (wlTotal > 0L) {
@@ -506,8 +506,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     } else {
                                         "0%"
                                     },
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.width(40.dp),
+                                    fontSize = SettingsMetrics.Type.navRowSubtitleSize,
+                                    modifier = Modifier.width(SettingsMetrics.Spacing.segmentHeight),
                                     textAlign = TextAlign.End,
                                 )
                             }
@@ -515,7 +515,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         if (wlTotal <= 0L) {
                             Text(
                                 stringResource(R.string.stats_no_data),
-                                fontSize = 13.sp,
+                                fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -532,13 +532,13 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(stringResource(R.string.stats_code_len_dist), fontWeight = FontWeight.Bold)
                         Text(
                             stringResource(R.string.stats_no_data),
-                            fontSize = 13.sp,
+                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -557,14 +557,14 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(stringResource(R.string.stats_keyboard_heat), fontWeight = FontWeight.Bold)
                         for (rowKeys in InputStats.HEAT_GRID) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapExtraSmall),
                             ) {
                                 for (key in rowKeys) {
                                     val n = heat[key] ?: 0L
@@ -577,10 +577,10 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        Text(key, fontSize = 13.sp)
+                                        Text(key, fontSize = SettingsMetrics.Type.navRowSubtitleSize)
                                         Text(
                                             pct,
-                                            fontSize = 11.sp,
+                                            fontSize = SettingsMetrics.Type.groupTitleSize,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -590,7 +590,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         if (heatTotal <= 0L) {
                             Text(
                                 stringResource(R.string.stats_no_data),
-                                fontSize = 13.sp,
+                                fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -600,7 +600,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
             item {
                 Text(
                     stringResource(R.string.stats_privacy_note),
-                    fontSize = 12.sp,
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -785,7 +785,7 @@ private fun SchemeRow(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(vertical = 12.dp),
+            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
     ) {
         Text(
             text = label,
@@ -809,7 +809,7 @@ private fun ShareOptionRow(label: String, selected: Boolean, onClick: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(vertical = 12.dp),
+            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
     ) {
         Text(
             text = label,
@@ -830,12 +830,12 @@ private fun ShareOptionRow(label: String, selected: Boolean, onClick: () -> Unit
 private fun StatMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapExtraSmall),
     ) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(value, fontWeight = FontWeight.Bold, fontSize = SettingsMetrics.Type.rowTitleSize)
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = SettingsMetrics.Type.groupTitleSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -845,7 +845,7 @@ private fun StatMetric(label: String, value: String, modifier: Modifier = Modifi
 private fun DistributionBar(fraction: Float, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .height(8.dp)
+            .height(SettingsMetrics.Spacing.touchSpacing)
             .background(
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
                 MaterialTheme.shapes.extraSmall,
@@ -855,7 +855,7 @@ private fun DistributionBar(fraction: Float, modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .height(8.dp)
+                    .height(SettingsMetrics.Spacing.touchSpacing)
                     .background(
                         MaterialTheme.colorScheme.primary,
                         MaterialTheme.shapes.extraSmall,

@@ -165,7 +165,7 @@ fun AppearanceScreen(
                     icon = Icons.Filled.TextFields,
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         } else {
             when (open) {
                 AppearanceCategory.FONTS -> {
@@ -219,9 +219,9 @@ fun AppearanceScreen(
                     }
                     Text(
                         text = stringResource(R.string.app_appearance_monet_note),
-                        modifier = Modifier.padding(start = 4.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
                 }
             }
         }

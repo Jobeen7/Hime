@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
@@ -79,15 +78,11 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
-import com.jobeen.hime.skin.library.SkinMiniPreview
 import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.toKeyboardTheme
-import com.jobeen.hime.skin.library.genericPreviewRows
-import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.ui.ThemeEditorActivity
-import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -454,7 +449,7 @@ fun BuiltinThemeScreen(
         // revert/ busy/ multiSelect/ skinActive 四个守卫一并去掉。
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
         ) {
             val defaultTheme = KeyboardTheme.byId(
                 when (colorMode) {
@@ -467,7 +462,7 @@ fun BuiltinThemeScreen(
                     }
                 },
             )
-            BuiltinThemeCard(
+            ScreenComponent.SkinCard(
                 theme = defaultTheme,
                 label = stringResource(R.string.builtin_theme_default),
                 isActive = activePackFamily == null && effectiveThemeId in setOf(
@@ -495,7 +490,7 @@ fun BuiltinThemeScreen(
                 modifier = Modifier.weight(1f),
             )
             val monetTheme = KeyboardTheme.byId(MonetPalette.ID)
-            BuiltinThemeCard(
+            ScreenComponent.SkinCard(
                 theme = monetTheme,
                 isActive = activePackFamily == null && effectiveThemeId == MonetPalette.ID,
                 enabled = true,
@@ -521,7 +516,7 @@ fun BuiltinThemeScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp),
+                .padding(top = SettingsMetrics.Spacing.rowGap),
         ) {
             Text(text = "编辑当前主题")
         }
@@ -534,7 +529,7 @@ fun BuiltinThemeScreen(
                 text = stringResource(R.string.theme_pack_section),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = SettingsMetrics.Spacing.pageMargin),
             )
             Text(
                 text = stringResource(R.string.theme_pack_section_note),
@@ -555,11 +550,11 @@ fun BuiltinThemeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(top = SettingsMetrics.Spacing.gapLarge),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapLarge),
                 ) {
                     for (family in row) {
-                        BuiltinThemeCard(
+                        ScreenComponent.SkinCard(
                             theme = family.packFor(effectiveDark).toKeyboardTheme(),
                             label = family.displayName,
                             isActive = activePackFamily == family.familyId,
@@ -581,7 +576,7 @@ fun BuiltinThemeScreen(
                 text = stringResource(R.string.icon_theme_section),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = SettingsMetrics.Spacing.pageMargin),
             )
             if (iconFailures.isNotEmpty()) {
                 Text(
@@ -593,7 +588,7 @@ fun BuiltinThemeScreen(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall)) {
                 for (iconTheme in iconThemes) {
                     Row(
                         modifier = Modifier
@@ -604,24 +599,24 @@ fun BuiltinThemeScreen(
                                 )
                                 activeIconTheme = iconTheme.iconThemeId
                             }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = iconTheme.name,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                             Text(
                                 text = String.format(
                                     stringResource(R.string.icon_theme_count),
                                     iconTheme.iconCount,
                                 ),
-                                fontSize = 13.sp,
+                                fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (activeIconTheme == iconTheme.iconThemeId) {
@@ -629,7 +624,7 @@ fun BuiltinThemeScreen(
                                     Icons.Filled.Check,
                                     contentDescription = stringResource(R.string.skin_lib_active),
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(SettingsMetrics.Spacing.compactHeight),
                                 )
                             }
                         }
@@ -648,7 +643,7 @@ fun BuiltinThemeScreen(
             Image(
                 painter = painterResource(R.drawable.skin_switch_check),
                 contentDescription = name,
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(SettingsMetrics.Spacing.checkImageSize),
             )
         }
     }
@@ -672,7 +667,7 @@ fun BuiltinThemeScreen(
             onDismissRequest = { showScanSourceDialog = false },
             title = stringResource(R.string.keyboard_theme_scan_source),
             body = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall)) {
                     TextButton(
                         onClick = {
                             showScanSourceDialog = false
@@ -714,10 +709,10 @@ fun BuiltinThemeScreen(
             onDismissRequest = { showQrDialog = false },
             title = stringResource(R.string.keyboard_theme_share_title),
             body = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap)) {
                     Text(
                         text = stringResource(R.string.keyboard_theme_share_subtitle),
-                        fontSize = 13.sp,
+                        fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
@@ -806,7 +801,7 @@ fun BuiltinThemeScreen(
                 if (existing.isEmpty()) {
                     Text(stringResource(R.string.skin_lib_no_theme_to_overwrite))
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall)) {
                         Text(stringResource(R.string.skin_lib_choose_theme_to_overwrite))
                         for ((index, theme) in existing.withIndex()) {
                             TextButton(
@@ -843,69 +838,6 @@ fun BuiltinThemeScreen(
     }
 }
 
-/**
- * 内置主题卡（原库页 1739-1801，逐字取回）：与皮肤卡同形（主题跟随卡＋
- * 迷你预览＋名称，选中态绿框＋对勾——用户 21:18 纠正，不用蓝框），无 ⋮
- * 菜单、无副标题；点按即切。预览用通用示意行只呈现配色（内置主题不
- * 绑定布局）；与同名皮肤卡的区别仅在于有无 ⋮ 菜单。
- */
-@Composable
-private fun BuiltinThemeCard(
-    theme: KeyboardTheme,
-    isActive: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    label: String? = null,
-) {
-    val borderColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    Box(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(LocalMonetCardColor.current)
-            .border(
-                width = if (isActive) 2.dp else 1.dp,
-                color = borderColor,
-                shape = MaterialTheme.shapes.large,
-            )
-            .clickable(enabled = enabled, onClick = onClick),
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Box {
-                SkinMiniPreview(
-                    palette = miniPreviewPalette(theme.colors),
-                    layoutRows = genericPreviewRows(),
-                )
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp)
-                            .size(20.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = stringResource(R.string.skin_lib_active),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-            Text(
-                label ?: theme.name,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-    }
-}
 
 // 从图库图片解码二维码文本（简意 decodeQrFromImage 原样）。
 private fun decodeQrFromImage(context: Context, uri: Uri): String? {

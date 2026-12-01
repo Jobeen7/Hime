@@ -296,7 +296,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(SettingsMetrics.Spacing.cardRadius),
                 colors = CardDefaults.cardColors(
                     containerColor = LocalMonetCardColor.current,
                 ),
@@ -304,34 +304,34 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                        .padding(horizontal = SettingsMetrics.Spacing.dialogPadding, vertical = SettingsMetrics.Spacing.heroCardVerticalPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(100.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .size(SettingsMetrics.Spacing.aboutLogoSize)
+                            .clip(RoundedCornerShape(SettingsMetrics.Spacing.radiusMinimal))
                             .clickable(onClick = onOpenLogs),
                         contentAlignment = Alignment.Center,
                     ) {
                         androidx.compose.foundation.Image(
                             painter = painterResource(R.drawable.ic_about_logo),
                             contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(100.dp),
+                            modifier = Modifier.size(SettingsMetrics.Spacing.aboutLogoSize),
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.gapExtraLarge))
                     Text(
                         text = stringResource(R.string.hero_app_name),
                         style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
+                        fontSize = SettingsMetrics.Type.stepperValueSize,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.gapLarge))
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .padding(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapSmall)
                             .clickable(
                                 enabled = !checkingUpdate && !BuildConfig.DEBUG,
                             ) { checkUpdate() },
@@ -343,23 +343,23 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 versionName,
                                 versionCode,
                             ),
-                            fontSize = 14.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     // 顶部：简介行；版本号点按检查更新（2026-11-16 定，检查更新按钮已删）。
                     // logo 保持现有透明底（ic_about_logo 本身无底卡，不加实色底）。
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                     Text(
                         text = stringResource(R.string.about_description_text),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                        lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     if (BuildConfig.DEBUG) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                         Text(
                             text = msgDebugUnsupported,
                             fontSize = rowSubFontSize,
@@ -389,10 +389,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 )
                                 downloadedFile != null -> Button(
                                     onClick = { tryInstall() },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(SettingsMetrics.Spacing.radiusSmall),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
+                                        horizontal = SettingsMetrics.Spacing.gapLarge,
+                                        vertical = SettingsMetrics.Spacing.gapExtraSmall,
                                     ),
                                 ) {
                                     Text(
@@ -402,10 +402,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 }
                                 else -> Button(
                                     onClick = { startDownload() },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(SettingsMetrics.Spacing.radiusSmall),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
+                                        horizontal = SettingsMetrics.Spacing.gapLarge,
+                                        vertical = SettingsMetrics.Spacing.gapExtraSmall,
                                     ),
                                 ) {
                                     Text(
@@ -441,7 +441,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
 
             // 平铺列表（不分组）：一张卡内依次为导出诊断日志、
             // 重置应用设置、开源许可。重置行无副文、页底无脚注；
@@ -467,7 +467,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                     text = stringResource(R.string.about_reset_busy),
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.gapSmall),
                 )
             }
 

@@ -71,24 +71,24 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
             text = stringResource(R.string.t9_quick_symbols_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Text(
             text = stringResource(R.string.t9_quick_symbols_current),
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(start = 4.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
         )
-        Row(modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
+        Row(modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall)) {
             snapshot.characters.forEach { ch ->
                 Text(
                     text = ch.toString(),
                     style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(end = 12.dp),
+                    modifier = Modifier.padding(end = SettingsMetrics.Spacing.rowGap),
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         OutlinedTextField(
             shape = MaterialTheme.shapes.medium,
             value = draft,
@@ -120,8 +120,8 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
             text = stringResource(R.string.t9_quick_symbols_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing),
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
     }
 }

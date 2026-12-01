@@ -58,7 +58,7 @@ fun BackupScreen(
     onRollbackInterruptedRestore: () -> Unit = {},
     onDismissInterruptedRestore: () -> Unit = {},
 ) {
-    val barFontSize = 18.sp
+    val barFontSize = SettingsMetrics.Type.topBarTitleSize
     val locale = LocalConfiguration.current.locales[0]
     SettingsPageScaffold(
         title = stringResource(R.string.backup_title),
@@ -74,8 +74,8 @@ fun BackupScreen(
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
+                        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.backup_restore_interrupted_title),
@@ -111,7 +111,7 @@ fun BackupScreen(
                             )
                         }
                         androidx.compose.foundation.layout.Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                         ) {
                             Button(
                                 onClick = onPickRestoreFile,
@@ -135,7 +135,7 @@ fun BackupScreen(
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
             }
 
             Card(
@@ -148,11 +148,11 @@ fun BackupScreen(
                 Text(
                     text = stringResource(R.string.backup_intro),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(SettingsMetrics.Spacing.pageMargin),
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
 
             Button(
                 onClick = { state.showCreatePasswordDialog = true },
@@ -162,7 +162,7 @@ fun BackupScreen(
                 Text(stringResource(R.string.backup_create))
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
 
             OutlinedButton(
                 onClick = onPickRestoreFile,
@@ -172,7 +172,7 @@ fun BackupScreen(
                 Text(stringResource(R.string.backup_restore_from_file))
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
 
             Text(
                 text = stringResource(R.string.backup_restore_warning),
@@ -181,7 +181,7 @@ fun BackupScreen(
             )
 
             state.busyText?.let {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
                 Text(text = it, style = MaterialTheme.typography.bodyMedium)
             }
     }
@@ -196,7 +196,7 @@ fun BackupScreen(
             onDismissRequest = { state.showCreatePasswordDialog = false },
             title = stringResource(R.string.backup_create),
             body = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.medium,
                         value = pw,

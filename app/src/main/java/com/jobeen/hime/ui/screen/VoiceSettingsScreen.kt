@@ -356,7 +356,7 @@ fun VoiceSettingsScreen(
                 voiceEnabled = voiceSwitchStore.enabled
             },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         GroupCard {
             // 麦克风权限行（2026-10-29 23:37 推导）：无副标题，状态进标题
             // 文字；未授权点行进权限页，已授权不点按；回来刷新不变
@@ -388,7 +388,7 @@ fun VoiceSettingsScreen(
             preferredInstalled = preferredId == null || preferredMeta != null,
         )
         if (providerHint != VoiceProviderHint.NONE) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 text = stringResource(
                     when (providerHint) {
@@ -446,7 +446,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (downloadState is DownloadUiState.Failed) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.voice_model_download_failed),
                 fontSize = rowSubFontSize,
@@ -454,7 +454,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (updateCheckState is UpdateCheckState.CheckFailed) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.update_check_failed),
                 fontSize = rowSubFontSize,
@@ -462,7 +462,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (updateCheckState is UpdateCheckState.Unverified) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.voice_model_update_unverified),
                 fontSize = rowSubFontSize,
@@ -507,7 +507,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (punctDownloadState is DownloadUiState.Failed) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.voice_model_download_failed),
                 fontSize = rowSubFontSize,
@@ -515,7 +515,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (punctUpdateCheckState is UpdateCheckState.CheckFailed) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.update_check_failed),
                 fontSize = rowSubFontSize,
@@ -523,7 +523,7 @@ fun VoiceSettingsScreen(
             )
         }
         if (punctUpdateCheckState is UpdateCheckState.Unverified) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.voice_model_update_unverified),
                 fontSize = rowSubFontSize,
@@ -536,7 +536,7 @@ fun VoiceSettingsScreen(
             onClick = { onOpenCloudVoicePlugins(null) },
         )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         // F11 离线模型清单：8 编目模型逐行显示真实状态（已选／点按切换／
         // 已下载引擎待接／点按下载／布局未核对）；切换写全局＋中文选择，
         // 下次语音绑定生效；卸载只列已下载且未被选中的模型。
@@ -546,10 +546,10 @@ fun VoiceSettingsScreen(
         val uninstalledText = stringResource(R.string.voice_model_uninstalled)
         Text(
             text = stringResource(R.string.voice_offline_catalog),
-            fontSize = 14.sp,
+            fontSize = SettingsMetrics.Type.rowSubtitleSize,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+            modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall, bottom = SettingsMetrics.Spacing.gapExtraSmall),
         )
         GroupCard {
             OfflineAsrModelCatalog.MODELS.forEach { entry ->
@@ -646,14 +646,14 @@ fun VoiceSettingsScreen(
             }
         }
         if (catalogDownloadFailedId != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Text(
                 stringResource(R.string.voice_model_download_failed),
                 fontSize = rowSubFontSize,
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         // F11 语音纠错：开关默认关；开后出词表（每行一条：错词 空格 正词）。
         GroupCard {
             SwitchRow(
@@ -669,7 +669,7 @@ fun VoiceSettingsScreen(
                     text = stringResource(R.string.voice_correction_desc),
                     fontSize = rowSubFontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall),
                 )
                 OutlinedTextField(
                     value = correctionRulesText,
@@ -690,7 +690,7 @@ fun VoiceSettingsScreen(
                     },
                     minLines = 3,
                     maxLines = 10,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = SettingsMetrics.Spacing.touchSpacing, bottom = SettingsMetrics.Spacing.rowGap),
                 )
             }
         }
@@ -750,7 +750,7 @@ fun VoiceSettingsScreen(
                                                 onOpenCloudVoicePlugins(row.pluginId)
                                             }
                                         }
-                                        .padding(vertical = 12.dp),
+                                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
@@ -798,20 +798,20 @@ fun VoiceSettingsScreen(
                             if (onlineProviderRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.voice_tag_online),
-                                    fontSize = 14.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall, bottom = SettingsMetrics.Spacing.gapExtraSmall),
                                 )
                                 onlineProviderRows.forEach { ProviderRow(it) }
                             }
                             if (localProviderRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.voice_dialog_group_local),
-                                    fontSize = 14.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.rowGap, bottom = SettingsMetrics.Spacing.gapExtraSmall),
                                 )
                                 localProviderRows.forEach { ProviderRow(it) }
                             }
@@ -827,16 +827,16 @@ fun VoiceSettingsScreen(
                             if (unconnectedVendorRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.asr_vendor_group_not_connected),
-                                    fontSize = 14.sp,
+                                    fontSize = SettingsMetrics.Type.rowSubtitleSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+                                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.rowGap, bottom = SettingsMetrics.Spacing.gapExtraSmall),
                                 )
                                 unconnectedVendorRows.forEach { vendorRow ->
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 12.dp),
+                                            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                                     ) {
                                         Text(
                                             text = vendorRow.label,
@@ -904,22 +904,22 @@ private fun VoiceStaticRow(
             // U-M3：静态行同样登记定位锚点——模型未就绪时模型行是静态行，
             // 不登记则搜索“本地语音模型”在该状态下定位失败。
             .rowAnchor(title)
-            .padding(vertical = 12.dp),
+            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
     ) {
         Text(
             text = title,
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
+            fontSize = SettingsMetrics.Type.rowTitleSize,
+            lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
         if (subtitle != null) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapExtraSmall))
             Text(
                 text = subtitle,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

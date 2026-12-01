@@ -68,7 +68,7 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
         focusTitle = if (targetIndex >= 0) "clipboard_entry_$initialClipboardId" else null,
     ) {
         SettingsGroup(title = stringResource(R.string.clipboard_listening)) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_listening),
                     checked = listeningEnabled,
@@ -98,7 +98,7 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 SliderRow(
                     title = stringResource(R.string.clipboard_max_entries),
                     value = maxEntries,
@@ -128,7 +128,7 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_rules)) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_dedup),
                     checked = dedupEnabled,
@@ -181,7 +181,7 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
                 val entries = deepLinkEntries
                 if (entries != null) {
                     SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                         if (targetIndex < 0) {
                             Text(
                                 text = stringResource(R.string.clipboard_entry_not_found),
@@ -204,11 +204,11 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
                                                 MaterialTheme.colorScheme.primaryContainer,
                                                 MaterialTheme.shapes.medium,
                                             )
-                                            .padding(12.dp)
+                                            .padding(SettingsMetrics.Spacing.rowGap)
                                     } else {
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                                            .padding(horizontal = SettingsMetrics.Spacing.gapSmall, vertical = SettingsMetrics.Spacing.gapMedium)
                                     },
                                 )
                             }

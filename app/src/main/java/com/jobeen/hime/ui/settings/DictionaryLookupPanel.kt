@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.settings
 
+import com.jobeen.hime.ui.screen.SettingsMetrics
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,10 +69,10 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.cardVerticalPadding),
     ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(bottom = SettingsMetrics.Spacing.gapSmall), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = word,
                     onValueChange = { word = it },
@@ -83,7 +85,7 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                 TextButton(
                     onClick = ::search,
                     enabled = word.isNotBlank() && !searching,
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = SettingsMetrics.Spacing.touchSpacing),
                 ) { Text(stringResource(R.string.dict_manage_lookup_action)) }
             }
         }
@@ -92,11 +94,11 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                 text = stringResource(R.string.dict_manage_lookup_scope),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = SettingsMetrics.Spacing.touchSpacing),
             )
         }
         if (searching) {
-            item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 16.dp)) }
+            item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.pageMargin)) }
         }
         result?.let { (target, hits) ->
             if (hits.isEmpty()) {
@@ -105,12 +107,12 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                         text = stringResource(R.string.dict_manage_lookup_empty, target),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        modifier = Modifier.fillMaxWidth().padding(SettingsMetrics.Spacing.sectionPadding),
                     )
                 }
             } else {
                 itemsIndexed(hits) { _, hit ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.cardVerticalPadding)) {
                         Text(
                             text = hit.source,
                             style = MaterialTheme.typography.titleSmall,

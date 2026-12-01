@@ -227,7 +227,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
         } else {
             SettingsGroup(title = categoryTitle(open)) {
                 when (open) {
@@ -276,11 +276,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                         onClick = { soundPicker.launch(arrayOf("audio/*")) },
                                         enabled = keySoundEnabled && customSoundEnabled,
                                         shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapSmall),
                                     ) {
                                         Text(
                                             stringResource(R.string.key_custom_sound_pick),
-                                            fontSize = 13.sp,
+                                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                             maxLines = 1,
                                         )
                                     }
@@ -297,11 +297,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                                 KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, "")
                                             },
                                             shape = MaterialTheme.shapes.large,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            contentPadding = PaddingValues(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapSmall),
                                         ) {
                                             Text(
                                                 stringResource(R.string.key_custom_sound_clear),
-                                                fontSize = 13.sp,
+                                                fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                                 maxLines = 1,
                                             )
                                         }
@@ -315,11 +315,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                         onClick = { InputFeedbacks.previewSoundEffect(context) },
                                         enabled = keySoundEnabled,
                                         shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = SettingsMetrics.Spacing.rowGap, vertical = SettingsMetrics.Spacing.gapSmall),
                                     ) {
                                         Text(
                                             stringResource(R.string.key_sound_preview),
-                                            fontSize = 13.sp,
+                                            fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                                             maxLines = 1,
                                         )
                                     }

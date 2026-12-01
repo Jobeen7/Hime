@@ -165,6 +165,42 @@ object SettingsMetrics {
         val rowMinHeight: Dp = 48.dp // 行最小高
         val touchTarget: Dp = 48.dp // 最小触摸目标（指南 No.22，Android 48dp）
         val touchSpacing: Dp = 8.dp // 触摸目标最小间距（指南 No.23）
+        // 间隙 token（第二段收编新增）：字面量 dp 只许出现在这里。
+        // 语义缺口补齐——行内小间隙按 4dp 网格分档，值与原字面量逐一对齐，
+        // 不改任何一处实际间距，只换引用来源。
+        val gapExtraSmall: Dp = 2.dp // 行内 2dp 间隙（标题／副标题行距等）
+        val gapTiny: Dp = 3.dp // 拖动手柄圆点间距
+        val gapSmall: Dp = 4.dp // 行内 4dp 间隙
+        val gapMedium: Dp = 6.dp // 行内 6dp 间隙
+        val gapLarge: Dp = 10.dp // 行内 10dp 间隙
+        val gapExtraLarge: Dp = 14.dp // 行内 14dp 间隙
+        val rowGap: Dp = 12.dp // 行内 12dp 间隙（标题与尾部控件间距等）
+        val dialogPadding: Dp = 24.dp // 对话框横向内边距
+        val rowIndent: Dp = 72.dp // 嵌套行缩进（图标列宽＋间隙）
+        val hairline: Dp = 1.dp // 细边框线宽（卡片未激活边框、色板描边）
+        val hairlineThick: Dp = 1.5.dp // 加粗细边框（方案列表勾选圆圈描边）
+        // 圆角小档（第二段收编新增，值照搬原字面量）：2/3/6dp 均低于
+        // 4dp 网格下限，仅用于既有小圆角（徽章／键帽／预览条），新代码
+        // 优先用 radiusExtraSmall(4dp) 及以上，待 Impeccable 评审再收。
+        val radiusMinimal: Dp = 2.dp
+        val radiusTiny: Dp = 3.dp
+        val radiusCompact: Dp = 6.dp
+        // 紧凑尺寸（第二段收编新增，值照搬原字面量）。
+        val compactHeight: Dp = 18.dp // 紧凑条高（编辑器拖动条／迷你键盘键高）
+        val compactRowHeight: Dp = 44.dp // 紧凑行高（布局键预览行／编辑器行）
+        val smallIconSize: Dp = 16.dp // 小图标（方案列表勾选图标）
+        val mediumIconSize: Dp = 22.dp // 中图标（方案更新状态图标）
+        val dragHandleBoxSize: Dp = 28.dp // 方案列表拖动手柄框
+        val heroCardVerticalPadding: Dp = 28.dp // 关于页 Hero 卡纵向内边距
+        val aboutLogoSize: Dp = 100.dp // 关于页 Logo 尺寸
+        val checkImageSize: Dp = 72.dp // 皮肤切换确认图尺寸
+        val sectionPadding: Dp = 32.dp // 空状态／内容区纵向留白
+        val groupRowMinHeight: Dp = 68.dp // 首页组行最小高（两行行高＋留白）
+        val statLabelWidth: Dp = 76.dp // 统计页标签列宽
+        val fabBaseSize: Dp = 60.dp // 首页 FAB 基础尺寸（缩放基准）
+        val fabActionSize: Dp = 52.dp // 首页 FAB 扇出动作钮尺寸
+        val fabProgressSize: Dp = 26.dp // 首页 FAB 运行态进度弧尺寸
+        val fabGlyphSize: Dp = 32.dp // 首页 FAB 字形尺寸
         val cardRadius: Dp = 20.dp // 卡片圆角 large（Style No.76 容器半径 16–28 内）
         val searchRadius: Dp = 28.dp // 搜索框圆角（容器半径上限）
         val pillRadius: Dp = 999.dp // 按钮 / chips 圆角 pill
@@ -186,6 +222,8 @@ object SettingsMetrics {
         val swatchWidth: Dp = 52.dp // 活色板宽（松烟做法）
         val swatchHeight: Dp = 34.dp // 活色板高
         val segmentHeight: Dp = 40.dp // 分段单段高
+        val rowIconSize: Dp = 20.dp // 导航行／行尾图标尺寸
+        val fabSize: Dp = 56.dp // 首页 FAB 星芒钮尺寸
         val dragHandleSize: Dp = 24.dp // 拖动手柄（触摸区 48dp）
         val skinCardRadius: Dp = 20.dp // 皮肤卡片圆角（large）
         val skinCheckBadgeSize: Dp = 20.dp // 皮肤激活徽章（勾 14dp）
@@ -229,5 +267,23 @@ object SettingsMetrics {
         val sliderThumbDiameter: Dp = 16.dp
         val sliderThumbBackground: Color = Color(0xFFFFFFFF)
         const val sliderValueOutside: Boolean = true
+    }
+
+    /**
+     * 遗留定色（第二段收编新增）：值照搬原字面量，不改视觉，只收进 token。
+     * 均为用户指定或编辑器画布定色，不属于 No.36 配色体系，待 Impeccable
+     * 评审再定去留；新代码不许再引此类定色。
+     */
+    object Legacy {
+        // 首页 FAB 星芒钮底色与字形色（MainScreen，用户指定配色）。
+        val fabBackground: Color = Color(0xFF54A0B8)
+        val fabGlyph: Color = Color(0xFFDBD9C5)
+        // 主题编辑器预览画布底色与自证行文字色（ThemeEditorScreen，
+        // 预览区是有意深色画布，不跟随系统深浅）。
+        val editorPreviewCanvas: Color = Color(0xFF22262B)
+        val editorPreviewSummary: Color = Color(0xFFB9BEC7)
+        // 主题编辑器颜色行：未设色时的占位填充与描边（白 20%／27% 透明）。
+        val editorColorUnsetFill: Color = Color(0x33FFFFFF)
+        val editorColorUnsetBorder: Color = Color(0x44FFFFFF)
     }
 }

@@ -30,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -617,9 +616,9 @@ private fun ToolbarMainPage(
         text = stringResource(R.string.toolbar_main_note),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
     )
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
 }
 
 @Composable
@@ -637,11 +636,11 @@ private fun ToolbarEditPage(
     // 编辑页标题（与分组标题同式：14sp 半粗体正文色，左 4dp、上 8dp、下 6dp）。
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing, bottom = SettingsMetrics.Spacing.gapMedium),
     ) {
         Text(
             text = title,
-            fontSize = 14.sp,
+            fontSize = SettingsMetrics.Type.rowSubtitleSize,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -651,11 +650,11 @@ private fun ToolbarEditPage(
             text = stringResource(R.string.toolbar_empty_note),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 12.dp),
+            modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
         )
     }
     // 每钮一张卡：名·id 在上、图标行在中、控件行（开关＋上移＋下移＋删除）在下右对齐。
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap)) {
         list.forEachIndexed { index, entry ->
             val customDef = if (ToolbarUserStore.isCustomRef(entry.ref)) {
                 defOf(entry.ref)
@@ -707,7 +706,7 @@ private fun ToolbarEditPage(
                             if (customDef != null) onEditCustom(entry.ref)
                             else onIconPick(entry.ref)
                         }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.toolbar_icon),
@@ -727,7 +726,7 @@ private fun ToolbarEditPage(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Switch(
+                    ScreenComponent.InlineSwitch(
                         checked = entry.enabled,
                         onCheckedChange = { checked ->
                             val next = list.toMutableList()
@@ -775,7 +774,7 @@ private fun ToolbarEditPage(
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
     val full = list.size >= ToolbarUserStore.MAX_BUTTONS
     // 添加钮：居中药丸（与参考底部悬浮药丸同形；页内居中，不做真悬浮）。
     Row(
@@ -788,7 +787,7 @@ private fun ToolbarEditPage(
             shape = RoundedCornerShape(50),
         ) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
             Text(text = stringResource(R.string.toolbar_add_button))
         }
     }
@@ -797,10 +796,10 @@ private fun ToolbarEditPage(
             text = stringResource(R.string.toolbar_full_note, ToolbarUserStore.MAX_BUTTONS),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
         )
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
     val doomed = deleteIndex?.let { list.getOrNull(it) }
     if (doomed != null) {
         SettingsDialog(
@@ -898,7 +897,7 @@ private fun ToolbarIconPickerDialog(
                     text = ToolbarConfig.item(ref)?.label ?: ref,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, bottom = SettingsMetrics.Spacing.gapSmall),
                 )
                 if (current != null) {
                     ToolbarIconPickRow(
@@ -923,7 +922,7 @@ private fun ToolbarIconPickerDialog(
                         onClick = { onSelect(name) },
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Button(
                     onClick = { imagePicker.launch(arrayOf("image/*")) },
                     modifier = Modifier.fillMaxWidth(),
@@ -935,7 +934,7 @@ private fun ToolbarIconPickerDialog(
                         text = stringResource(R.string.toolbar_image_error),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
             }
@@ -953,10 +952,10 @@ private fun ToolbarIconPickerDialog(
 private fun ToolbarIconSectionHeader(text: String) {
     Text(
         text = text,
-        fontSize = 14.sp,
+        fontSize = SettingsMetrics.Type.rowSubtitleSize,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.touchSpacing, bottom = SettingsMetrics.Spacing.gapMedium),
     )
 }
 
@@ -975,7 +974,7 @@ private fun ToolbarIconPickRow(
                 if (selected) Modifier.alpha(0.5f)
                 else Modifier.clickable { onClick() },
             )
-            .padding(vertical = 12.dp),
+            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
     ) {
         Text(
             text = text,
@@ -1217,7 +1216,7 @@ private fun ToolbarColorDialog(
                                 onSelect(argb)
                                 onDismiss()
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(
                             text = stringResource(nameRes),
@@ -1263,14 +1262,14 @@ private fun ToolbarToolbarsPage(
     ) {
         Text(text = stringResource(R.string.toolbar_select_toolbar))
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
     SettingsGroup(title = stringResource(R.string.toolbar_custom_toolbars)) {
         if (data.customToolbars.isEmpty()) {
             Text(
                 text = stringResource(R.string.toolbar_no_toolbars),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 12.dp),
+                modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
             )
         }
         data.customToolbars.values.forEach { config ->
@@ -1283,7 +1282,7 @@ private fun ToolbarToolbarsPage(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onOpenForm(config.id) }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = config.name,
@@ -1312,7 +1311,7 @@ private fun ToolbarToolbarsPage(
                         text = stringResource(R.string.toolbar_in_use),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 8.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.touchSpacing),
                     )
                 }
             }
@@ -1323,10 +1322,10 @@ private fun ToolbarToolbarsPage(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
         Text(text = stringResource(R.string.toolbar_new_toolbar))
     }
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(SettingsMetrics.Spacing.rowIconSize))
 }
 
 /** 选择自定义工具栏对话框：切换唯一入口——列出自定义栏（点行
@@ -1351,7 +1350,7 @@ private fun ToolbarSelectDialog(
                         text = stringResource(R.string.toolbar_no_toolbars),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp),
+                        modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                     )
                 }
                 data.customToolbars.values.forEach { config ->
@@ -1364,7 +1363,7 @@ private fun ToolbarSelectDialog(
                                 if (isActive) Modifier
                                 else Modifier.clickable { onUse(config.id) },
                             )
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1394,7 +1393,7 @@ private fun ToolbarSelectDialog(
                                 text = stringResource(R.string.toolbar_in_use),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 8.dp),
+                                modifier = Modifier.padding(start = SettingsMetrics.Spacing.touchSpacing),
                             )
                         }
                     }
@@ -1442,7 +1441,7 @@ private fun ToolbarAddDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onNewCustom() }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         ) {
                             // 新建行：单行（与池行名·id 同行一致；说明行已并入标题省略号）。
                             Text(
@@ -1461,7 +1460,7 @@ private fun ToolbarAddDialog(
                                     if (row.added) Modifier.alpha(0.5f)
                                     else Modifier.clickable { onAddPool(row.id) },
                                 )
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         ) {
                             // 添加行：名·id 同行（池 id 即 Hime 原生 id）。
                             Text(
@@ -1484,7 +1483,7 @@ private fun ToolbarAddDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onAddCustom(row.id) }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                         ) {
                             // 添加行：名·id 同行（自定义钮 id 即内部标识）。
                             Text(
@@ -1541,7 +1540,7 @@ private fun ToolbarCustomSlotRow(
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = SettingsMetrics.Spacing.gapSmall),
         )
     }
 }
@@ -1619,7 +1618,7 @@ private fun ToolbarCustomFormDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                 ) {
                     CustomDisplayKind.entries.forEach { entry ->
                         val selected = kind == entry
@@ -1632,7 +1631,7 @@ private fun ToolbarCustomFormDialog(
                                 Text(text = customKindLabel(entry))
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
                     }
                 }
                 if (kind != CustomDisplayKind.IMAGE) {
@@ -1652,14 +1651,14 @@ private fun ToolbarCustomFormDialog(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                     )
                 } else {
                     Button(
                         onClick = { imagePicker.launch(arrayOf("image/*")) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                     ) {
                         Text(
                             text = if (imageFile != null) {
@@ -1674,7 +1673,7 @@ private fun ToolbarCustomFormDialog(
                             text = stringResource(R.string.toolbar_image_error),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = 4.dp),
+                            modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
                         )
                     }
                 }
@@ -1706,7 +1705,7 @@ private fun ToolbarCustomFormDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { moreExpanded = !moreExpanded }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Text(
                         text = stringResource(R.string.toolbar_more_gestures_size),
@@ -1753,11 +1752,11 @@ private fun ToolbarCustomFormDialog(
                         text = errorText!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
                 if (existing != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     OutlinedButton(
                         onClick = { confirmDelete = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -1907,7 +1906,7 @@ private fun ToolbarCustomFormDialog(
                                 bindings = bindings - slot
                                 actionSlot = null
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(
                             text = stringResource(R.string.toolbar_unspecified),
@@ -1936,7 +1935,7 @@ private fun ToolbarCustomFormDialog(
                                         actionSlot = null
                                     },
                                 )
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -2052,7 +2051,7 @@ private fun ToolbarToolbarFormDialog(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.gapSmall),
                 )
                 NavRow(
                     title = stringResource(R.string.toolbar_toolbar_background),
@@ -2080,7 +2079,7 @@ private fun ToolbarToolbarFormDialog(
                         text = stringResource(R.string.toolbar_image_error),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
                 if (errorText != null) {
@@ -2088,11 +2087,11 @@ private fun ToolbarToolbarFormDialog(
                         text = errorText!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
                     )
                 }
                 if (existing != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     OutlinedButton(
                         onClick = { confirmDelete = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -2148,7 +2147,7 @@ private fun ToolbarToolbarFormDialog(
                                 backgroundDialog = false
                                 colorDialog = true
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(
                             text = stringResource(R.string.toolbar_bg_color),
@@ -2170,7 +2169,7 @@ private fun ToolbarToolbarFormDialog(
                                 background = ToolbarBackground.Transparent
                                 backgroundDialog = false
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(
                             text = stringResource(R.string.toolbar_bg_transparent),
@@ -2192,7 +2191,7 @@ private fun ToolbarToolbarFormDialog(
                                 backgroundDialog = false
                                 imagePicker.launch(arrayOf("image/*"))
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.gapLarge),
                     ) {
                         Text(
                             text = stringResource(R.string.toolbar_bg_image),

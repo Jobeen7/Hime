@@ -73,7 +73,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { selected = name }
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = SettingsMetrics.Spacing.navRowVerticalPadding),
                     ) {
                         Text(
                             text = if (name == INDEX_FILE) {
@@ -97,13 +97,13 @@ fun LicenseScreen(onBack: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = SettingsMetrics.Spacing.pageMargin),
             ) {
                 Text(
                     text = detailText,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
+                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

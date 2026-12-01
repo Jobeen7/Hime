@@ -278,17 +278,17 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.schema_model_grammar),
-                            fontSize = 16.sp,
-                            lineHeight = 21.sp,
+                            fontSize = SettingsMetrics.Type.rowTitleSize,
+                            lineHeight = SettingsMetrics.Type.rowTitleLineHeight,
                             fontWeight = FontWeight.Medium,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                         Text(
                             when {
                                 grammarLanguage == null ->
@@ -299,8 +299,8 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                                     stringResource(R.string.schema_grammar_model_failed)
                                 else -> stringResource(R.string.schema_grammar_model_desc)
                             },
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -309,7 +309,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(SettingsMetrics.Spacing.mediumIconSize),
                         )
                         grammarDownloading -> ProgressButton(grammarProgress)
                         grammarLanguage != null -> Button(
@@ -390,7 +390,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp),
+                    .padding(top = SettingsMetrics.Spacing.touchSpacing, bottom = SettingsMetrics.Spacing.gapSmall),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -436,13 +436,13 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                 when {
                     updateDone -> Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(SettingsMetrics.Spacing.mediumIconSize),
                         )
                         Button(
                             onClick = { checkWanxiangUpdate() },
@@ -507,20 +507,20 @@ private fun UpdateInfoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = SettingsMetrics.Spacing.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            fontSize = SettingsMetrics.Type.rowSubtitleSize,
+            lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
             color = valueColor,
             maxLines = 1,
         )

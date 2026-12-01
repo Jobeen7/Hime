@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -210,7 +210,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             ScreenComponent.WarningCard {
                 Text(noticeText)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         }
         val myEntries = entries.filter { !it.isPreset }
         val presetEntries = entries.filter { it.isPreset }
@@ -270,16 +270,16 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Text(stringResource(R.string.layout_editor_extra_hint))
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
         Button(
             onClick = { showCreate = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(R.string.layout_editor_new))
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
         Text(stringResource(R.string.layout_editor_active_hint))
     }
 
@@ -342,47 +342,44 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.layout_editor_delete)) },
-            text = { Text(stringResource(R.string.layout_editor_delete_confirm, target.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteTarget = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            CustomLayoutStore.delete(context, target.id)
-                            if (KeyboardManager.Keyboard.getActiveCustomLayoutId(context) == target.id) {
-                                KeyboardManager.Keyboard.setActiveCustomLayoutId(context, null)
-                            }
+        // 单项删除：Popconfirm（Vibe §十.4），确认按钮写动词“删除”。
+        ScreenComponent.PopconfirmDialog(
+            title = stringResource(R.string.layout_editor_delete),
+            text = stringResource(R.string.layout_editor_delete_confirm, target.name),
+            confirmText = stringResource(R.string.layout_editor_delete),
+            onConfirm = {
+                deleteTarget = null
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        CustomLayoutStore.delete(context, target.id)
+                        if (KeyboardManager.Keyboard.getActiveCustomLayoutId(context) == target.id) {
+                            KeyboardManager.Keyboard.setActiveCustomLayoutId(context, null)
                         }
-                        reload()
                     }
-                }) { Text(stringResource(R.string.layout_editor_delete)) }
+                    reload()
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(android.R.string.cancel)) }
-            },
+            onDismissRequest = { deleteTarget = null },
+            dismissText = stringResource(android.R.string.cancel),
         )
     }
 
     entryMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        // 条目菜单：多动作菜单走 SettingsDialog，动作放正文列（操作字行只留取消，
+        // 5 个动作挤一行放不下）；删除仍走自己的 Popconfirm 二次确认。
+        SettingsDialog(
             onDismissRequest = { entryMenu = null },
-            title = { Text(target.name) },
-            text = {
+            title = target.name,
+            body = {
                 Column {
                     if (target.issues.isNotEmpty()) {
                         Text(stringResource(R.string.layout_editor_file_issues_title))
                         target.issues.take(5).forEach { Text("· $it") }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     }
                     Text(stringResource(R.string.layout_editor_meta, target.rows, target.keys))
-                }
-            },
-            confirmButton = {
-                Column {
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     // 预置包只读：只留设为当前／取消，不给编辑／导出／重命名／删除。
                     if (!target.isPreset) {
                         TextButton(onClick = { entryMenu = null; onEdit(target.id) }) {
@@ -415,51 +412,57 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             Text(stringResource(R.string.layout_editor_rename))
                         }
                         TextButton(onClick = { deleteTarget = target; entryMenu = null }) {
-                            Text(stringResource(R.string.layout_editor_delete))
+                            Text(
+                                stringResource(R.string.layout_editor_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { entryMenu = null }) { Text(stringResource(android.R.string.cancel)) }
-            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { entryMenu = null },
+                ),
+            ),
         )
     }
     // C21 附加布局预设菜单：只有设为当前／取消使用。预设不可编辑、
     // 重命名、删除或导出，故不复用 entryMenu 的对话框。
     extraMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        SettingsDialog(
             onDismissRequest = { extraMenu = null },
-            title = { Text(target.name) },
-            text = {
+            title = target.name,
+            body = {
                 Column {
                     Text(stringResource(R.string.layout_editor_meta, target.rows, target.keys))
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                     Text(stringResource(R.string.layout_editor_extra_hint))
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    extraMenu = null
-                    KeyboardManager.Keyboard.setActiveCustomLayoutId(
-                        context,
-                        if (isActive) null else target.id,
-                    )
-                    activeId = if (isActive) "" else target.id
-                    notice = if (isActive) EditorNotice.Deactivated
-                    else EditorNotice.Activated(target.name)
-                    noticeSeq++
-                }) {
-                    Text(
-                        if (isActive) stringResource(R.string.layout_editor_deactivate)
-                        else stringResource(R.string.layout_editor_activate),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { extraMenu = null }) { Text(stringResource(android.R.string.cancel)) }
-            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { extraMenu = null },
+                ),
+                SettingsDialogAction(
+                    text = if (isActive) stringResource(R.string.layout_editor_deactivate)
+                    else stringResource(R.string.layout_editor_activate),
+                    onClick = {
+                        extraMenu = null
+                        KeyboardManager.Keyboard.setActiveCustomLayoutId(
+                            context,
+                            if (isActive) null else target.id,
+                        )
+                        activeId = if (isActive) "" else target.id
+                        notice = if (isActive) EditorNotice.Deactivated
+                        else EditorNotice.Activated(target.name)
+                        noticeSeq++
+                    },
+                ),
+            ),
         )
     }
 }
@@ -534,10 +537,10 @@ private fun importLayoutFile(context: android.content.Context, uri: Uri): Import
 private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var seed26 by remember { mutableStateOf(true) }
-    AlertDialog(
+    SettingsDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.layout_editor_new)) },
-        text = {
+        title = stringResource(R.string.layout_editor_new),
+        body = {
             Column {
                 OutlinedTextField(
                     value = name,
@@ -546,9 +549,9 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing),
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
                     OutlinedButton(onClick = { seed26 = true }) {
@@ -564,29 +567,31 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(stringResource(R.string.layout_editor_seed_hint))
             }
         },
-        confirmButton = {
-            TextButton(
-                enabled = name.trim().isNotEmpty(),
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            ),
+            SettingsDialogAction(
+                text = stringResource(android.R.string.ok),
                 onClick = { onCreate(name.trim(), seed26) },
-            ) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
+                enabled = name.trim().isNotEmpty(),
+            ),
+        ),
     )
 }
 
 @Composable
 private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(oldName) }
-    AlertDialog(
+    SettingsDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.layout_editor_rename)) },
-        text = {
+        title = stringResource(R.string.layout_editor_rename),
+        body = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -595,14 +600,16 @@ private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        confirmButton = {
-            TextButton(
-                enabled = name.trim().isNotEmpty(),
+        actions = listOf(
+            SettingsDialogAction(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            ),
+            SettingsDialogAction(
+                text = stringResource(android.R.string.ok),
                 onClick = { onConfirm(name.trim()) },
-            ) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
+                enabled = name.trim().isNotEmpty(),
+            ),
+        ),
     )
 }

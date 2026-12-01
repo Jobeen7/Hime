@@ -190,7 +190,7 @@ fun LogScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(8.dp)
+                .padding(SettingsMetrics.Spacing.touchSpacing)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             // 最近崩溃的发生时间：记录只读不删，没有时间用户无从判断
@@ -204,17 +204,17 @@ fun LogScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.last_crash_time, crashTimeText),
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 11.sp,
+                    fontSize = SettingsMetrics.Type.groupTitleSize,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = SettingsMetrics.Spacing.touchSpacing, vertical = SettingsMetrics.Spacing.gapSmall),
                 )
             }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsMetrics.Spacing.touchSpacing),
+                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapTiny),
             ) {
                 itemsIndexed(entries, key = { _, entry -> entry.seq }) { _, entry ->
                     LogLine(entry)
@@ -247,8 +247,8 @@ private fun LogLine(entry: AppLogEntry) {
         text = "${entry.time} ${entry.tag}: ${entry.message}",
         color = color,
         fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
+        fontSize = SettingsMetrics.Type.groupTitleSize,
+        lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
         modifier = Modifier.fillMaxWidth(),
     )
 }

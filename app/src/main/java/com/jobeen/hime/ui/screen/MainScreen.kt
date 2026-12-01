@@ -212,9 +212,9 @@ fun MainScreen(
     val density = LocalDensity.current
     // 悬浮缩放接线：默认比值 1（保持 60.dp）；用户在合并功能页改缩放后按比例跟随。
     val fabScale = remember { MergeWiring.floatingScale(context.applicationContext) }
-    val fabDp = 60.dp * (fabScale / FloatingKeyboard.SCALE_MEDIUM)
-    val fabSizePx = with(density) { (if (fabDp < 24.dp) 24.dp else fabDp).toPx() }
-    val fabMarginPx = with(density) { 16.dp.toPx() }
+    val fabDp = SettingsMetrics.Spacing.fabBaseSize * (fabScale / FloatingKeyboard.SCALE_MEDIUM)
+    val fabSizePx = with(density) { (if (fabDp < SettingsMetrics.Spacing.dialogPadding) SettingsMetrics.Spacing.dialogPadding else fabDp).toPx() }
+    val fabMarginPx = with(density) { SettingsMetrics.Spacing.pageMargin.toPx() }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var fabFrac by remember {
         mutableStateOf(
@@ -487,7 +487,7 @@ fun MainScreen(
                         else if (openGroup == null) homeScroll
                         else subScroll,
                     )
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding)
                     .then(
                         if (fabExpanded && openGroup == null && !searchOpen) {
                             Modifier.clickable(
@@ -498,9 +498,9 @@ fun MainScreen(
                             Modifier
                         },
                     ),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.gapSmall),
             ) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
 
             // 切换输入法红条：仅当 Hime 不是当前输入法时出现；已是当前时
             // 整条不存在（不是隐藏占位）。点按调出系统输入法选择器。
@@ -508,7 +508,7 @@ fun MainScreen(
             if (!isImeConfigured && !searchOpen) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(SettingsMetrics.Spacing.cardRadius),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                     ),
@@ -518,10 +518,10 @@ fun MainScreen(
                         text = stringResource(R.string.ime_not_current_switch),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.navRowVerticalPadding),
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
             }
 
             // 搜索页：输入框＋跨目录结果（标题＋面包屑路径），点结果
@@ -553,15 +553,15 @@ fun MainScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(SettingsMetrics.Spacing.cardRadius),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.rowGap))
                 if (searchQuery.isNotBlank()) {
                     if (searchResults.isEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = SettingsMetrics.Spacing.sectionPadding),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
@@ -569,7 +569,7 @@ fun MainScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                             Text(
                                 text = stringResource(R.string.main_search_empty_hint),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -602,7 +602,7 @@ fun MainScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
             } else if (openGroup == null) {
                 // 搜索胶囊：圆角胶囊＋放大镜＋提示文，点按进独立搜索页
                 // （进页时收起测试面板，与进子页一致）；搜索逻辑本身
@@ -610,25 +610,25 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(SettingsMetrics.Spacing.searchRadius))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         .clickable {
                             testInputState.onNavigateAway()
                             searchOpen = true
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.Search,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(SettingsMetrics.Spacing.rowIconSize),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(SettingsMetrics.Spacing.touchSpacing))
                         Text(
                             text = stringResource(R.string.main_search_hint),
-                            fontSize = 14.sp,
+                            fontSize = SettingsMetrics.Type.rowSubtitleSize,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -650,14 +650,14 @@ fun MainScreen(
                 // 无分隔线）；组行点按走单页组直达通用规则（见组行 onClick）。
                 Text(
                     text = stringResource(R.string.main_settings_header),
-                    fontSize = 13.sp,
+                    fontSize = SettingsMetrics.Type.navRowSubtitleSize,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.rowGap, bottom = SettingsMetrics.Spacing.touchSpacing),
                 )
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(SettingsMetrics.Spacing.cardRadius),
                     colors = CardDefaults.cardColors(
                         containerColor = LocalMonetCardColor.current,
                     ),
@@ -688,7 +688,7 @@ fun MainScreen(
                                 },
                             )
                             if (index < visibleGroups.lastIndex) {
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
                             }
                         }
                     }
@@ -696,7 +696,7 @@ fun MainScreen(
 
                 // 底部留白 96dp：悬浮 FAB 区（60dp 钮＋16dp 边距）上方
                 // 不遮挡末行，滚动到底时末行仍可完整点按。
-                Spacer(Modifier.height(96.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.numberInputWidth))
             } else {
                 val group = openGroup
                 if (group != null) {
@@ -713,7 +713,7 @@ fun MainScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
                 }
             }
             }
@@ -721,11 +721,11 @@ fun MainScreen(
             // 悬浮钮覆盖层（内容之上）：扇出在钮的上方或下方，
             // 钮本身可拖动；收起层在内容之下，不影响钮的点按。
             if (openGroup == null && !searchOpen && containerSize != IntSize.Zero) {
-                val fanoutX = displayX + (fabSizePx - with(density) { 52.dp.toPx() }) / 2
+                val fanoutX = displayX + (fabSizePx - with(density) { SettingsMetrics.Spacing.fabActionSize.toPx() }) / 2
                 val fanoutY = if (expandDown) {
-                    displayY + fabSizePx + with(density) { 12.dp.toPx() }
+                    displayY + fabSizePx + with(density) { SettingsMetrics.Spacing.rowGap.toPx() }
                 } else {
-                    displayY - fanoutHeightPx - with(density) { 12.dp.toPx() }
+                    displayY - fanoutHeightPx - with(density) { SettingsMetrics.Spacing.rowGap.toPx() }
                 }
                 AnimatedVisibility(
                     visible = fabExpanded,
@@ -745,7 +745,7 @@ fun MainScreen(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.rowGap),
                             ) {
                                 FabAction(
                                     label = stringResource(R.string.fab_deploy),
@@ -775,7 +775,7 @@ fun MainScreen(
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(displayX.roundToInt(), displayY.roundToInt()) }
-                        .size(60.dp)
+                        .size(SettingsMetrics.Spacing.fabBaseSize)
                         .alpha(fabAlpha)
                         .pointerInput(containerSize) {
                             detectDragGestures(
@@ -814,8 +814,8 @@ fun MainScreen(
                     )
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
-                            .background(Color(0xFF54A0B8), CircleShape)
+                            .size(SettingsMetrics.Spacing.fabSize)
+                            .background(SettingsMetrics.Legacy.fabBackground, CircleShape)
                             // 去涟漪：默认涟漪按 56dp 方形裁剪，点按会在圆圈外露一圈
                             // 方形阴影；点按反馈只留星芒转一圈。
                             .clickable(
@@ -832,18 +832,18 @@ fun MainScreen(
                         if (fabAnyRunning) {
                             // 运行态只留旋转弧：默认底圈会在钮上画成实心白块，置透明去掉。
                             CircularProgressIndicator(
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(SettingsMetrics.Spacing.fabProgressSize),
                                 color = Color.White,
-                                strokeWidth = 2.dp,
+                                strokeWidth = SettingsMetrics.Spacing.gapExtraSmall,
                                 trackColor = Color.Transparent,
                             )
                         } else {
                             Canvas(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(SettingsMetrics.Spacing.fabGlyphSize)
                                     .rotate(asteriskRotation),
                             ) {
-                                val cream = Color(0xFFDBD9C5)
+                                val cream = SettingsMetrics.Legacy.fabGlyph
                                 val c = androidx.compose.ui.geometry.Offset(
                                     size.width / 2f,
                                     size.height / 2f,
@@ -918,7 +918,7 @@ private fun TestInputPanelSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.rowVerticalPadding),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -939,8 +939,8 @@ private fun TestInputPanelSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 for (entry in TestInputMode.entries) {
                     FilterChip(
                         selected = mode == entry,
@@ -959,7 +959,7 @@ private fun TestInputPanelSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -968,7 +968,7 @@ private fun TestInputPanelSheet(
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.test_input_hint)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(SettingsMetrics.Spacing.cardRadius),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = when (mode) {
                         TestInputMode.TEXT -> KeyboardType.Text
@@ -983,7 +983,7 @@ private fun TestInputPanelSheet(
                 },
             )
             if (!isImeConfigured) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
                 Text(
                     text = stringResource(R.string.test_input_not_current),
                     style = MaterialTheme.typography.bodyMedium,
@@ -993,7 +993,7 @@ private fun TestInputPanelSheet(
                     Text(stringResource(R.string.test_input_switch_ime))
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.pageMargin))
         }
     }
 }
@@ -1063,35 +1063,35 @@ private fun FabAction(
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
-                .background(Color(0xFF54A0B8), CircleShape),
+                .size(SettingsMetrics.Spacing.swatchWidth)
+                .background(SettingsMetrics.Legacy.fabBackground, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (running) {
                 // 运行态只留旋转弧：默认底圈会在钮上画成实心白块，置透明去掉。
                 CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(SettingsMetrics.Spacing.fabProgressSize),
                     color = Color.White,
-                    strokeWidth = 2.dp,
+                    strokeWidth = SettingsMetrics.Spacing.gapExtraSmall,
                     trackColor = Color.Transparent,
                 )
             } else {
-                val glyphColor = Color(0xFFDBD9C5)
+                val glyphColor = SettingsMetrics.Legacy.fabGlyph
                 Image(
                     painter = painterResource(
                         if (glyph == FabGlyph.DEPLOY) R.drawable.ic_fab_deploy
                         else R.drawable.ic_fab_sync,
                     ),
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(SettingsMetrics.Spacing.fabGlyphSize),
                     colorFilter = ColorFilter.tint(glyphColor, BlendMode.SrcIn),
                 )
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(SettingsMetrics.Spacing.gapExtraSmall))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = SettingsMetrics.Type.groupTitleSize,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1110,32 +1110,32 @@ private fun CategoryRow(
             .fillMaxWidth()
             // 最小行高 68dp＝两行行高（标题行高 20sp＋2dp＋副标题行高 18sp＋上下留白 28dp）：
             // 无副标题行（关于）内容只剩 24dp 图标，自然行高只 52dp，以此下限与五带副标题行等高。
-            .heightIn(min = 68.dp)
+            .heightIn(min = SettingsMetrics.Spacing.groupRowMinHeight)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.navRowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(SettingsMetrics.Spacing.dragHandleSize),
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(SettingsMetrics.Spacing.gapExtraLarge))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
+                fontSize = SettingsMetrics.Type.rowTitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(SettingsMetrics.Spacing.gapExtraSmall))
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    fontSize = SettingsMetrics.Type.navRowSubtitleSize,
+                    lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

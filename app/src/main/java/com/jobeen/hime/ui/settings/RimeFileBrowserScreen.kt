@@ -23,14 +23,12 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.ui.screen.ScreenComponent
+import com.jobeen.hime.ui.screen.SettingsMetrics
+import com.jobeen.hime.ui.screen.SettingsDialog
+import com.jobeen.hime.ui.screen.SettingsDialogAction
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -189,7 +191,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             val rel = if (currentDir == rootDir) "" else
                 currentDir.absolutePath.removePrefix(rootDir.absolutePath)
             if (rel.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.cardVerticalPadding), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { currentDir = currentDir.parentFile ?: rootDir }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.dict_manage_parent_dir))
                     }
@@ -252,7 +254,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                                 }
                             },
                         )
-                        HorizontalDivider(modifier = Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(modifier = Modifier.padding(start = SettingsMetrics.Spacing.rowIndent), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -263,43 +265,37 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         val isDir = file.isDirectory
         // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用此 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, file.name)
-        AlertDialog(
+        // 单项删除：Popconfirm（Vibe §十.4），确认按钮写动词“删除”。
+        ScreenComponent.PopconfirmDialog(
+            title = stringResource(if (isDir) R.string.dict_manage_delete_dir else R.string.dict_manage_delete_file),
+            text = stringResource(R.string.dict_manage_delete_confirm, file.name) +
+                if (isDir) "\n" + stringResource(R.string.dict_manage_delete_dir_note) else "",
+            confirmText = stringResource(R.string.dict_manage_delete),
+            onConfirm = { deleteFile(file, msgDeleted) },
             onDismissRequest = { showDeleteDialog = null },
-            title = { Text(stringResource(if (isDir) R.string.dict_manage_delete_dir else R.string.dict_manage_delete_file)) },
-            text = {
-                Text(
-                    stringResource(R.string.dict_manage_delete_confirm, file.name) +
-                        if (isDir) "\n" + stringResource(R.string.dict_manage_delete_dir_note) else "",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { deleteFile(file, msgDeleted) }) {
-                    Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            dismissText = stringResource(android.R.string.cancel),
         )
     }
 
     if (showExportDialog) {
-        AlertDialog(
+        SettingsDialog(
             onDismissRequest = { showExportDialog = false },
-            title = { Text(stringResource(R.string.dict_manage_export_title)) },
-            text = { Text(stringResource(R.string.dict_manage_export_desc)) },
-            confirmButton = {
-                TextButton(onClick = { exportArchive() }, enabled = !exportInProgress) {
-                    Text(stringResource(if (exportInProgress) R.string.dict_manage_exporting else R.string.dict_manage_export_start))
-                }
+            title = stringResource(R.string.dict_manage_export_title),
+            body = {
+                Text(stringResource(R.string.dict_manage_export_desc))
             },
-            dismissButton = {
-                TextButton(onClick = { showExportDialog = false }, enabled = !exportInProgress) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { showExportDialog = false },
+                    enabled = !exportInProgress,
+                ),
+                SettingsDialogAction(
+                    text = stringResource(if (exportInProgress) R.string.dict_manage_exporting else R.string.dict_manage_export_start),
+                    onClick = { exportArchive() },
+                    enabled = !exportInProgress,
+                ),
+            ),
         )
     }
 }
@@ -330,7 +326,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
         Column(
             Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.cardVerticalPadding),
         ) {
             Text(
                 text = formatFileSize(file.length()) + " · " + fileDateFormat.format(Date(file.lastModified())),
@@ -342,7 +338,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
                     text = stringResource(R.string.dict_manage_view_truncated),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = SettingsMetrics.Spacing.gapSmall),
                 )
             }
             Text(
@@ -353,7 +349,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
                 text = stringResource(R.string.dict_manage_view_readonly),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = SettingsMetrics.Spacing.rowGap),
             )
         }
     }

@@ -3,7 +3,6 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -200,7 +198,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 label = { Text(stringResource(R.string.merged_ai_endpoint)) },
                 placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             OutlinedTextField(
                 value = externalEndpointInput,
                 onValueChange = { externalEndpointInput = it; endpointNotice = null },
@@ -208,7 +206,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 label = { Text(stringResource(R.string.merged_external_endpoint)) },
                 placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
             Button(
                 onClick = {
                     val ai = aiEndpointInput.trim()
@@ -231,7 +229,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 },
             ) { Text(stringResource(R.string.merged_endpoint_save)) }
             if (endpointNotice != null) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.gapSmall))
                 Text(
                     text = endpointNotice!!,
                     style = MaterialTheme.typography.bodyMedium,
@@ -264,9 +262,9 @@ fun MergedScreen(onBack: () -> Unit) {
                 )
             }
             for (preset in MergeWiring.schemePresets()) {
-                MergedSchemeRow(
-                    name = preset.name,
-                    info = preset.id + " · " + preset.packageName,
+                ScreenComponent.RadioListRow(
+                    title = preset.name,
+                    subtitle = preset.id + " · " + preset.packageName,
                     selected = preset.id == schemeId,
                     selectedLabel = stringResource(R.string.merged_scheme_selected),
                     onClick = {
@@ -285,7 +283,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 Assistant.Intent.REWRITE to stringResource(R.string.merged_intent_rewrite),
                 Assistant.Intent.UNKNOWN to stringResource(R.string.merged_intent_unknown),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 for ((intent, label) in intents) {
                     if (intent == assistantIntent) {
                         Button(onClick = { assistantIntent = intent }) { Text(label) }
@@ -294,7 +292,7 @@ fun MergedScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             OutlinedTextField(
                 value = assistantContext,
                 onValueChange = { assistantContext = it },
@@ -383,7 +381,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutYaml(layoutText)
@@ -408,7 +406,7 @@ fun MergedScreen(onBack: () -> Unit) {
             if (layoutResult.isNotEmpty()) {
                 Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(SettingsMetrics.Spacing.touchSpacing))
             OutlinedTextField(
                 value = layoutId,
                 onValueChange = { layoutId = it },
@@ -420,7 +418,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
@@ -436,7 +434,7 @@ fun MergedScreen(onBack: () -> Unit) {
                     },
                 ) { Text(stringResource(R.string.merged_apply_ini)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 OutlinedButton(
                     onClick = { bdsPicker.launch(arrayOf("*/*")) },
                 ) { Text(stringResource(R.string.merged_apply_bds)) }
@@ -450,7 +448,7 @@ fun MergedScreen(onBack: () -> Unit) {
             if (skinResult.isNotEmpty()) {
                 Text(skinResult, style = MaterialTheme.typography.bodySmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 OutlinedButton(
                     onClick = {
                         dictScope.launch {
@@ -478,7 +476,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         // 词库导入含磁盘 IO，须在 IO 线程执行，结果回主线程写状态；
@@ -548,7 +546,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         dictScope.launch {
@@ -589,7 +587,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.merged_script_arg)) },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         dictScope.launch {
@@ -615,7 +613,7 @@ fun MergedScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = {
                         dictScope.launch {
@@ -646,38 +644,6 @@ fun MergedScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun MergedSchemeRow(
-    name: String,
-    info: String,
-    selected: Boolean,
-    selectedLabel: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = info,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (selected) {
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
 
 /** 模块自检：经 MergeWiring 逐项调用全部 18 个模块（样本输入），结果只影响设置页展示；单个模块异常不影响其余行。 */
 private fun runSelfCheck(context: Context): String {

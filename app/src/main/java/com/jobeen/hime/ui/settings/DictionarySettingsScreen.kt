@@ -15,15 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.DictRegistry
+import com.jobeen.hime.ui.screen.ScreenComponent
+import com.jobeen.hime.ui.screen.SettingsMetrics
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,7 +103,7 @@ fun DictionarySettingsScreen(
                     stringResource(R.string.dict_manage_tab_files),
                 ).forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }) {
-                        Box(Modifier.height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.height(SettingsMetrics.Spacing.touchTarget).padding(horizontal = SettingsMetrics.Spacing.gapSmall), contentAlignment = Alignment.Center) {
                             Text(title, maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleSmall)
                         }
                     }
@@ -137,34 +136,28 @@ fun DictionarySettingsScreen(
         // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用这些 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, entry.name)
         val msgDeleteFailed = stringResource(R.string.dict_manage_delete_failed)
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.dict_manage_delete_file)) },
-            text = { Text(stringResource(R.string.dict_manage_delete_confirm, entry.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = entry
-                    deleteTarget = null
-                    scope.launch(Dispatchers.IO) {
-                        val ok = DictRegistry.remove(context, target.id)
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(
-                                context,
-                                if (ok) msgDeleted else msgDeleteFailed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            reload()
-                        }
+        // 单项删除：Popconfirm（Vibe §十.4），确认按钮写动词“删除”。
+        ScreenComponent.PopconfirmDialog(
+            title = stringResource(R.string.dict_manage_delete_file),
+            text = stringResource(R.string.dict_manage_delete_confirm, entry.name),
+            confirmText = stringResource(R.string.dict_manage_delete),
+            onConfirm = {
+                val target = entry
+                deleteTarget = null
+                scope.launch(Dispatchers.IO) {
+                    val ok = DictRegistry.remove(context, target.id)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            context,
+                            if (ok) msgDeleted else msgDeleteFailed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        reload()
                     }
-                }) {
-                    Text(stringResource(R.string.dict_manage_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            onDismissRequest = { deleteTarget = null },
+            dismissText = stringResource(android.R.string.cancel),
         )
     }
 }
@@ -178,12 +171,12 @@ private fun DictListTab(
     onToggle: (DictRegistry.DictEntry, Boolean) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        WordListStatus(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        WordListStatus(modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.cardVerticalPadding))
         Text(
             text = stringResource(R.string.dict_manage_enabled_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.gapSmall),
         )
         when {
             entries == null -> {
@@ -205,7 +198,7 @@ private fun DictListTab(
                                 .clickable(enabled = entry.path != null) {
                                     entry.path?.let { onViewFile(File(it)) }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = SettingsMetrics.Spacing.cardHorizontalPadding, vertical = SettingsMetrics.Spacing.gapLarge),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -235,9 +228,10 @@ private fun DictListTab(
                                     )
                                 }
                             }
-                            Switch(
+                            ScreenComponent.InlineSwitch(
                                 checked = entry.enabled,
                                 onCheckedChange = { onToggle(entry, it) },
+                                contentDescription = entry.name,
                             )
                         }
                     }

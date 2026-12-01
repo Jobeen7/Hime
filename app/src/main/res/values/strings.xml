@@ -348,6 +348,10 @@
     <string name="about_diag_empty">暂无日志可导出</string>
     <string name="about_reset">重置应用设置</string>
     <string name="about_reset_footnote">重置后回到默认安装状态：仅内置 Lite 方案可用，全部方案目录、WebDAV 绑定与学习词全部清除。</string>
+    <!-- 每页首行“恢复本页默认”（叶子页规范 §五）：只重置本页，不碰其他页 -->
+    <string name="settings_restore_page">恢复本页默认</string>
+    <string name="settings_restore_page_desc">只重置本页，其他页不动</string>
+    <string name="settings_restore_page_confirm">恢复默认</string>
     <string name="rime_title">RIME</string>
     <string name="ime_not_current_switch">不是当前输入法，点按切换输入法</string>
     <string name="rime_deploy">部署</string>

@@ -114,8 +114,8 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 OutlinedButton(
                     onClick = { filePicker.launch(arrayOf("text/*")) },
                     enabled = !busy,
@@ -125,7 +125,7 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = fileName,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall),
                 )
             }
         }
@@ -137,8 +137,8 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
             )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(SettingsMetrics.Spacing.touchSpacing))
+            Row(horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.Spacing.touchSpacing)) {
                 Button(
                     onClick = { runImport(pasteText) },
                     enabled = !busy && pasteText.isNotBlank(),
@@ -150,7 +150,7 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
             Text(
                 text = result,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                modifier = Modifier.padding(start = SettingsMetrics.Spacing.gapSmall, top = SettingsMetrics.Spacing.gapSmall),
             )
         }
 
@@ -162,7 +162,7 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 placeholder = { Text(stringResource(R.string.dict_import_search)) },
                 singleLine = true,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
             val filtered = remember(query, entries) {
                 if (query.isBlank()) entries
                 else entries.filter { it.word.contains(query) }
@@ -176,13 +176,13 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.dict_import_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = SettingsMetrics.Spacing.touchSpacing),
                 )
             } else {
-                Column(modifier = Modifier.padding(top = 4.dp)) {
+                Column(modifier = Modifier.padding(top = SettingsMetrics.Spacing.gapSmall)) {
                     for (entry in filtered.take(MAX_SHOWN_ENTRIES)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = SettingsMetrics.Spacing.gapExtraSmall),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(text = entry.word, style = MaterialTheme.typography.bodyMedium)
