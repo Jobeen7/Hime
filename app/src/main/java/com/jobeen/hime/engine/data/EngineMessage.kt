@@ -125,6 +125,18 @@ sealed class EngineMessage {
              */
             const val TYPE_CALCULATOR = "calculator"
             /**
+             * 部件反查 IDS 候选（E08）：组字码以 `I` 开头时按部件/拼音
+             * 混打反查，text 为字、comment 为该字的 IDS 拆分式；点选只把
+             * 字上屏，不进 Rime 选词、不记偏好、不学搭配（与计算器同口径）。
+             */
+            const val TYPE_IDS_LOOKUP = "idsLookup"
+            /**
+             * 部件反查候选序号基数（3_000_000）：位于计算器基数
+             * （2_000_000）之后，Rime 序号占 0..n-1，三段永不相撞；
+             * 点选先按 type 分流，不进排序表与学习链。
+             */
+            const val IDS_LOOKUP_INDEX_BASE = 3_000_000
+            /**
              * 计算器候选序号基数（2_000_000）：位于输入码候选基数
              * （1_000_000）之后，Rime 序号占 0..n-1，三段永不相撞；
              * 点选先按 type 分流，不进排序表与学习链。

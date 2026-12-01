@@ -51,6 +51,10 @@ package com.jobeen.hime.data.merge
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
  * 渲染尚未验证，核验通过后翻 READY。
+ * ids_lookup（E08 部件反查 IDS）：PREVIEW——`I` 前缀反查（汉字部件/拼音
+ * 混打，`I木木`→林、`I木口`→杏）+ IDS 文本数据另下载（读回校验 + 失败
+ * 回滚）+ 候选栏前缀注入已接线，单测通过；真机键盘同步尚未验证，
+ * 核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -121,7 +125,11 @@ object FeatureRegistry {
         // Rime 文件浏览已接通，单测通过；启用开关目前只是登记层开关，
         // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
         // 大库性能尚未验证，核验通过后翻 READY。
-        Entry("dict_manage", Category.SCHEME, Status.PREVIEW)
+        Entry("dict_manage", Category.SCHEME, Status.PREVIEW),
+        // E08 部件反查 IDS：`I` 前缀反查（汉字部件/拼音混打）+ IDS 文本数据
+        // 另下载（读回校验 + 失败回滚）+ 候选栏前缀注入已接线，单测通过；
+        // 真机键盘同步尚未验证，核验通过后翻 READY。
+        Entry("ids_lookup", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

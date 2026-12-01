@@ -86,6 +86,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("scheme_update", R.string.schema_update_title, R.string.row_sub_scheme_update, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("rime", R.string.rime_title, R.string.row_sub_rime, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("candidates", R.string.prediction_candidates, R.string.row_sub_candidates, MainSettingGroup.INPUT_CANDIDATE),
+    CatalogPage("ids_lookup", R.string.ids_reverse_title, R.string.row_sub_ids_reverse, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD),
@@ -153,6 +154,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.candidate_line_limit, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_max_lines, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_auto_shrink, "candidates", R.string.candidate_window),
+    // 部件反查 IDS（E08）：开关行与数据行都进反查页。
+    CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
+    CatalogRow(R.string.ids_data_download, "ids_lookup"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
     // 剪切板：监听／历史／规则。
@@ -209,6 +213,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
  */
 val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
+    "ids_lookup",
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
     "toolbar", "userdict", "voice", "word_creation",
