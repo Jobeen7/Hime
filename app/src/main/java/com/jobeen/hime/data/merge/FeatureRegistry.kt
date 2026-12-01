@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 39 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 40 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -34,7 +34,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 39 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 40 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -97,6 +97,13 @@ object FeatureRegistry {
         // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
         // 核验通过后翻 READY。
         Entry("foxlet_offline_translation", Category.AI_PLUGIN, Status.PREVIEW),
+        // D06 AI 编辑面板与 LLM 润色：润色提示词选择＋LLM 润色＋语音
+        // 指令编辑＋历史缓存音频重跑（AiEditPolisher／AiEditUseCase／
+        // AiEditRerunCoordinator，单测通过）；面板挂在 F12 助手 UI 下，
+        // 本批只提供独立组件＋挂载契约（AiAssistantPanelHost），F12
+        // 未合入前无宿主可挂、识别后不弹面板，真机逐项验收待 F12 合入
+        // 后走，核验通过后翻 READY。
+        Entry("ai_edit_panel", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
