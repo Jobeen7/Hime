@@ -62,6 +62,16 @@ import org.junit.runner.RunWith
  *   不在 activity decorView 树内，语义点按够不着：改走
  *   instrumentation.uiAutomation 的无障碍树（覆盖全部窗口），
  *   优先节点 ACTION_CLICK，不行则按屏幕坐标点按。
+ * - 第 4 步第 3 轮：无障碍树恒为空——shots.log 里 4 次尝试每次
+ *   visibleA11yTexts() 都是 []，且全程零异常、无“A11Y windows 失败”，
+ *   即 getWindows() 没抛错、只是没返回可用根节点。两路修法：
+ *   (1) 改用 uiAutomation.rootInActiveWindow（UiAutomator 主用 API，
+ *   可强制建立 UiAutomation 连接）为主根来源，诊断记全窗口数、各窗口
+ *   type/id、root 是否 null，分清“没连上”还是“连上但 root 为空”；
+ *   (2) 若 rootInActiveWindow 也为空，改走进程内 WindowManagerGlobal
+ *   反射枚举全部 decorView（Dialog/Popup 与 activity 同进程），对每个
+ *   decorView 复用语义树点按；31 名称栏点按聚焦后 sendStringSync 输名，
+ *   确认钮 enabled=名称非空，输名后再点 OK。不新增依赖。
  *
  * 产物：targetContext 外部文件目录 settings-screenshots 下的 PNG 文件，
  * CI 用 adb pull 取出后 upload-artifact。渲染不出的页不使测试失败，
@@ -250,10 +260,14 @@ class SettingsScreenshotTest {
         return null
     }
 
-    private fun semanticsRoot(activity: Activity): SemanticsNode? {
-        val composeView = findComposeView(activity.window.decorView)
+    private fun semanticsRoot(activity: Activity): SemanticsNode? =
+        semanticsRootOf(activity.window.decorView)
+
+    /** 任一 decorView（含 Dialog/Popup 的独立窗口）内的语义树根。 */
+    private fun semanticsRootOf(rootView: View): SemanticsNode? {
+        val composeView = findComposeView(rootView)
         if (composeView == null) {
-            Log.w(TAG, "semanticsRoot: 未找到 AndroidComposeView")
+            Log.w(TAG, "semanticsRoot: 未找到 AndroidComposeView（${rootView.javaClass.simpleName}）")
             return null
         }
         return try {
@@ -281,8 +295,12 @@ class SettingsScreenshotTest {
         return texts + descs
     }
 
-    private fun findTextNode(activity: Activity, text: String): SemanticsNode? {
-        val root = semanticsRoot(activity) ?: return null
+    private fun findTextNode(activity: Activity, text: String): SemanticsNode? =
+        findTextNodeIn(activity.window.decorView, text)
+
+    /** 任一 decorView 的语义树里找文案等于 [text] 的节点（BFS）。 */
+    private fun findTextNodeIn(rootView: View, text: String): SemanticsNode? {
+        val root = semanticsRootOf(rootView) ?: return null
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
         while (stack.isNotEmpty()) {
@@ -293,8 +311,12 @@ class SettingsScreenshotTest {
         return null
     }
 
-    private fun visibleTexts(activity: Activity): List<String> {
-        val root = semanticsRoot(activity) ?: return emptyList()
+    private fun visibleTexts(activity: Activity): List<String> =
+        visibleTextsIn(activity.window.decorView)
+
+    /** 任一 decorView 的语义树里的全部可见文案（诊断用）。 */
+    private fun visibleTextsIn(rootView: View): List<String> {
+        val root = semanticsRootOf(rootView) ?: return emptyList()
         val out = ArrayList<String>()
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
@@ -306,9 +328,23 @@ class SettingsScreenshotTest {
         return out.distinct()
     }
 
+    /** 全部 decorView 的语义树里的可见文案（诊断用）。 */
+    private fun visibleTextsInAllDecorViews(): List<String> {
+        val out = ArrayList<String>()
+        for (view in allDecorViews(quiet = true)) out.addAll(visibleTextsIn(view))
+        return out.distinct()
+    }
+
     private fun tapAt(activity: Activity, x: Float, y: Float) {
         val loc = IntArray(2)
         activity.window.decorView.getLocationOnScreen(loc)
+        tapAtScreen(x + loc[0], y + loc[1])
+    }
+
+    /** 按某 decorView 内坐标点按（boundsInWindow 是该窗口内坐标）。 */
+    private fun tapAtView(rootView: View, x: Float, y: Float) {
+        val loc = IntArray(2)
+        rootView.getLocationOnScreen(loc)
         tapAtScreen(x + loc[0], y + loc[1])
     }
 
@@ -363,27 +399,57 @@ class SettingsScreenshotTest {
         return false
     }
 
-    // ---------- 无障碍树点按（弹窗/对话框：Popup/Dialog 独立窗口） ----------
+    // ---------- 弹窗/对话框点按（Popup/Dialog 独立窗口） ----------
 
     // DropdownMenu（Popup）与 SettingsDialog（Dialog）都不在 activity
-    // decorView 树内，语义点按够不着。改走 instrumentation.uiAutomation
-    // 的无障碍树：覆盖全部窗口，不新增依赖。每步都记日志，分清哪一步失败。
-    // 注意：这里取到的 AccessibilityNodeInfo 用后 recycle；未命中的
+    // decorView 树内，语义点按够不着。两路（第 4 步第 3 轮）：
+    // 路 1——instrumentation.uiAutomation 的无障碍树（覆盖全部窗口），
+    //   根来源改用 rootInActiveWindow（UiAutomator 主用 API，可强制建立
+    //   UiAutomation 连接），windows 各根作补充；诊断记全窗口数、各窗口
+    //   type/id、root 是否 null，分清“没连上”还是“连上但 root 为空”。
+    //   优先节点 ACTION_CLICK，不行则按屏幕坐标点按。
+    // 路 2——进程内 WindowManagerGlobal 反射枚举全部 decorView
+    //   （Dialog/Popup 与 activity 同进程，比无障碍树更直接），对每个
+    //   decorView 复用已验证的语义树点按。路 1 为空时才走路 2。
+    // 注意：取到的 AccessibilityNodeInfo 用后 recycle；未命中的
     // 根节点由进程结束回收（测试进程短命，不做全量回收）。
 
-    /** 取全部窗口的无障碍根节点。 */
-    private fun a11yRoots(): List<AccessibilityNodeInfo> {
-        return try {
-            inst.uiAutomation.windows.mapNotNull { it.root }
+    /**
+     * 取全部窗口的无障碍根节点（路 1）。
+     * [quiet] 为 true 时不记诊断行（轮询循环里只记第一次，避免刷屏）。
+     */
+    private fun a11yRoots(quiet: Boolean = false): List<AccessibilityNodeInfo> {
+        val ua = inst.uiAutomation
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        val diag = StringBuilder()
+        try {
+            val windows = ua.windows
+            val parts = ArrayList<String>()
+            for (w in windows) {
+                val r = w.root
+                parts.add("type=${w.type} id=${w.id} rootNull=${r == null}")
+                if (r != null) roots.add(r)
+            }
+            diag.append("windows=${windows.size}[${parts.joinToString(", ")}]")
         } catch (e: Exception) {
             Log.w(TAG, "A11Y windows 失败: ${e.javaClass.simpleName}: ${e.message}")
-            emptyList()
+            diag.append("windows=失败")
         }
+        try {
+            val active = ua.rootInActiveWindow
+            diag.append("; rootInActiveWindow=${if (active == null) "null" else "非空"}")
+            if (active != null) roots.add(0, active)
+        } catch (e: Exception) {
+            Log.w(TAG, "A11Y rootInActiveWindow 失败: ${e.javaClass.simpleName}: ${e.message}")
+            diag.append("; rootInActiveWindow=失败")
+        }
+        if (!quiet) Log.i(TAG, "A11Y 诊断: $diag; roots=${roots.size}")
+        return roots
     }
 
     /** 在全部窗口的无障碍树里找文案/无障碍描述等于 [text] 的节点（BFS）。 */
-    private fun findA11yNode(text: String): AccessibilityNodeInfo? {
-        for (root in a11yRoots()) {
+    private fun findA11yNode(text: String, quiet: Boolean = false): AccessibilityNodeInfo? {
+        for (root in a11yRoots(quiet)) {
             val stack = ArrayDeque<AccessibilityNodeInfo>()
             stack.add(root)
             while (stack.isNotEmpty()) {
@@ -400,9 +466,9 @@ class SettingsScreenshotTest {
     }
 
     /** 在全部窗口里找可编辑节点（文本输入框）；优先 contentDescription 含 [hint] 的那个。 */
-    private fun findEditableA11yNode(hint: String): AccessibilityNodeInfo? {
+    private fun findEditableA11yNode(hint: String, quiet: Boolean = false): AccessibilityNodeInfo? {
         var fallback: AccessibilityNodeInfo? = null
-        for (root in a11yRoots()) {
+        for (root in a11yRoots(quiet)) {
             val stack = ArrayDeque<AccessibilityNodeInfo>()
             stack.add(root)
             while (stack.isNotEmpty()) {
@@ -420,9 +486,9 @@ class SettingsScreenshotTest {
     }
 
     /** 全部窗口无障碍树里的可见文案（诊断用）。 */
-    private fun visibleA11yTexts(): List<String> {
+    private fun visibleA11yTexts(quiet: Boolean = false): List<String> {
         val out = ArrayList<String>()
-        for (root in a11yRoots()) {
+        for (root in a11yRoots(quiet)) {
             val stack = ArrayDeque<AccessibilityNodeInfo>()
             stack.add(root)
             while (stack.isNotEmpty()) {
@@ -457,11 +523,100 @@ class SettingsScreenshotTest {
         return false
     }
 
-    /** 在全部窗口的无障碍树里找 [text] 并点按（最多等 timeoutMs，每 200ms 轮询）。 */
-    private fun tapA11y(activity: Activity, text: String, timeoutMs: Long = 5000): Boolean {
+    // ---------- 路 2：进程内 decorView 枚举（WindowManagerGlobal 反射） ----------
+
+    /**
+     * 进程内全部 decorView（activity + Dialog + Popup 的窗口都在内，
+     * 测试与目标应用同进程）。先 getViews() 方法，失败再试 mViews 字段。
+     */
+    private fun allDecorViews(quiet: Boolean = false): List<View> {
+        try {
+            val wmClass = Class.forName("android.view.WindowManagerGlobal")
+            val instance = wmClass.getMethod("getInstance").invoke(null)
+            val getViews = try {
+                wmClass.getMethod("getViews")
+            } catch (_: NoSuchMethodException) {
+                wmClass.getDeclaredMethod("getViews").apply { isAccessible = true }
+            }
+            @Suppress("UNCHECKED_CAST")
+            val views = getViews.invoke(instance) as? List<View>
+            if (views != null) {
+                if (!quiet) {
+                    Log.i(
+                        TAG,
+                        "decorView 枚举: getViews()=${views.size} " +
+                            "[${views.joinToString { it.javaClass.simpleName }}]",
+                    )
+                }
+                return views
+            }
+            if (!quiet) Log.w(TAG, "decorView 枚举: getViews() 返回 null")
+        } catch (e: Exception) {
+            if (!quiet) {
+                Log.w(TAG, "decorView 枚举 getViews() 失败: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        try {
+            val wmClass = Class.forName("android.view.WindowManagerGlobal")
+            val instance = wmClass.getMethod("getInstance").invoke(null)
+            val field = wmClass.getDeclaredField("mViews")
+            field.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val views = field.get(instance) as? List<View>
+            if (views != null) {
+                if (!quiet) {
+                    Log.i(
+                        TAG,
+                        "decorView 枚举: mViews=${views.size} " +
+                            "[${views.joinToString { it.javaClass.simpleName }}]",
+                    )
+                }
+                return views
+            }
+        } catch (e: Exception) {
+            if (!quiet) {
+                Log.w(TAG, "decorView 枚举 mViews 失败: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        return emptyList()
+    }
+
+    /** 在单个 decorView 的语义树里找文案并点按（不滑、不重试）。 */
+    private fun tapTextIn(rootView: View, text: String): Boolean {
+        val node = findTextNodeIn(rootView, text) ?: return false
+        val r = node.boundsInWindow
+        val center = r.center
+        if (r.width <= 0 || r.height <= 0 || center.x < 0 || center.y < 0 ||
+            center.x >= rootView.width || center.y >= rootView.height
+        ) {
+            Log.w(
+                TAG,
+                "语义点按越界: \"$text\" bounds=$r decor=${rootView.width}x${rootView.height}",
+            )
+            return false
+        }
+        tapAtView(rootView, center.x, center.y)
+        return true
+    }
+
+    /** 全部 decorView 里找文案并点按；后加的窗口在后（Dialog/Popup 在
+     *  activity 之后加），倒序优先命中弹窗。 */
+    private fun tapTextInAnyDecorView(text: String, quiet: Boolean = false): Boolean {
+        for (view in allDecorViews(quiet).asReversed()) {
+            if (tapTextIn(view, text)) {
+                Log.i(TAG, "decorView 语义点按命中 \"$text\"（${view.javaClass.simpleName}）")
+                return true
+            }
+        }
+        return false
+    }
+
+    /** 在弹窗/对话框里点按 [text]：先无障碍树（路 1），再 decorView 语义树（路 2）。 */
+    private fun tapPopupText(activity: Activity, text: String, timeoutMs: Long = 5000): Boolean {
         val start = SystemClock.uptimeMillis()
+        var first = true
         while (SystemClock.uptimeMillis() - start < timeoutMs) {
-            val node = findA11yNode(text)
+            val node = findA11yNode(text, quiet = !first)
             if (node != null) {
                 val clicked = clickA11yNode(node, text)
                 node.recycle()
@@ -471,47 +626,110 @@ class SettingsScreenshotTest {
                 }
                 return false
             }
+            if (tapTextInAnyDecorView(text, quiet = !first)) {
+                Log.i(TAG, "弹窗点按 \"$text\": decorView 语义树命中")
+                settle(activity, 800)
+                return true
+            }
+            first = false
             Thread.sleep(200)
         }
-        Log.w(TAG, "A11Y 点按目标未找到: $text；无障碍可见文案=${visibleA11yTexts().take(40)}")
+        Log.w(
+            TAG,
+            "弹窗点按目标未找到: $text；无障碍可见文案=${visibleA11yTexts(quiet = true).take(40)}；" +
+                "decorView 可见文案=${visibleTextsInAllDecorViews().take(40)}",
+        )
+        return false
+    }
+
+    /** 某 decorView 的语义树里找可编辑节点（文本输入框）；优先文案含 [hint] 的那个。 */
+    private fun findEditableSemanticsNode(rootView: View, hint: String): SemanticsNode? {
+        val root = semanticsRootOf(rootView) ?: return null
+        var fallback: SemanticsNode? = null
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            if (node.config.getOrNull(SemanticsProperties.EditableText) != null) {
+                if (nodeTexts(node).any { it.contains(hint) }) return node
+                if (fallback == null) fallback = node
+            }
+            stack.addAll(node.children)
+        }
+        return fallback
+    }
+
+    /** 路 1 单次尝试：给无障碍树里的输入框填值（优先 ACTION_SET_TEXT，
+     *  失败则点按聚焦后 sendStringSync；填完重查核对）。 */
+    private fun trySetA11yText(hint: String, value: String, quiet: Boolean = false): Boolean {
+        val node = findEditableA11yNode(hint, quiet) ?: return false
+        val args = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                value,
+            )
+        }
+        val setOk = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        Log.i(TAG, "A11Y 填值 \"$hint\"=\"$value\": ACTION_SET_TEXT=$setOk")
+        if (!setOk) {
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            inst.waitForIdleSync()
+            inst.sendStringSync(value)
+            Log.i(TAG, "A11Y 填值 \"$hint\": 改走点按聚焦 + sendStringSync")
+        }
+        node.recycle()
+        Thread.sleep(300)
+        val checkNode = findEditableA11yNode(hint, quiet)
+        val got = checkNode?.text?.toString()
+        checkNode?.recycle()
+        Log.i(TAG, "A11Y 填值 \"$hint\": 重查 text=${got?.let { "\"$it\"" }}")
+        return got == value
+    }
+
+    /** 路 2 单次尝试：给 decorView 语义树里的输入框填值（点按聚焦后
+     *  sendStringSync；填完重查 EditableText 核对）。 */
+    private fun trySetDecorViewText(hint: String, value: String, quiet: Boolean = false): Boolean {
+        for (view in allDecorViews(quiet).asReversed()) {
+            val node = findEditableSemanticsNode(view, hint) ?: continue
+            val r = node.boundsInWindow
+            val center = r.center
+            if (r.width <= 0 || r.height <= 0 || center.x < 0 || center.y < 0 ||
+                center.x >= view.width || center.y >= view.height
+            ) {
+                Log.w(TAG, "decorView 填值越界: \"$hint\" bounds=$r decor=${view.width}x${view.height}")
+                continue
+            }
+            tapAtView(view, center.x, center.y)
+            inst.waitForIdleSync()
+            inst.sendStringSync(value)
+            Thread.sleep(300)
+            val check = findEditableSemanticsNode(view, hint)
+            val got = check?.config?.getOrNull(SemanticsProperties.EditableText)?.text
+            Log.i(TAG, "decorView 填值 \"$hint\": 重查 text=${got?.let { "\"$it\"" }}")
+            return got == value
+        }
         return false
     }
 
     /**
-     * 给无障碍树里的输入框填值（31 新建对话框的名称栏）：先找可编辑节点，
-     * 优先 ACTION_SET_TEXT，失败则点按聚焦后 sendStringSync；填完重查核对。
+     * 给弹窗/对话框里的输入框填值（31 新建对话框的名称栏）：先无障碍树
+     * （路 1），再 decorView 语义树（路 2）；每路填完都重查核对。
      */
-    private fun setA11yText(hint: String, value: String, timeoutMs: Long = 5000): Boolean {
+    private fun setPopupText(hint: String, value: String, timeoutMs: Long = 5000): Boolean {
         val start = SystemClock.uptimeMillis()
+        var first = true
         while (SystemClock.uptimeMillis() - start < timeoutMs) {
-            val node = findEditableA11yNode(hint)
-            if (node == null) {
-                Thread.sleep(200)
-                continue
-            }
-            val args = Bundle().apply {
-                putCharSequence(
-                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    value,
-                )
-            }
-            val setOk = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            Log.i(TAG, "A11Y 填值 \"$hint\"=\"$value\": ACTION_SET_TEXT=$setOk")
-            if (!setOk) {
-                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                inst.waitForIdleSync()
-                inst.sendStringSync(value)
-                Log.i(TAG, "A11Y 填值 \"$hint\": 改走点按聚焦 + sendStringSync")
-            }
-            node.recycle()
-            Thread.sleep(300)
-            val checkNode = findEditableA11yNode(hint)
-            val got = checkNode?.text?.toString()
-            checkNode?.recycle()
-            Log.i(TAG, "A11Y 填值 \"$hint\": 重查 text=${got?.let { "\"$it\"" }}")
-            return got == value
+            if (trySetA11yText(hint, value, quiet = !first)) return true
+            if (trySetDecorViewText(hint, value, quiet = !first)) return true
+            first = false
+            Thread.sleep(200)
         }
-        Log.w(TAG, "A11Y 填值 \"$hint\": ${timeoutMs}ms 内未找到可编辑节点")
+        Log.w(
+            TAG,
+            "弹窗填值 \"$hint\": ${timeoutMs}ms 内未找到可编辑节点；" +
+                "无障碍可见文案=${visibleA11yTexts(quiet = true).take(40)}；" +
+                "decorView 可见文案=${visibleTextsInAllDecorViews().take(40)}",
+        )
         return false
     }
 
@@ -615,7 +833,7 @@ class SettingsScreenshotTest {
         shot<SchemaSettingsActivity>("06-schema.png", settleMs = 2000)
         // 下载方案：顶栏 ⋮ 菜单 → 下载方案。
         // ⋮ 在 activity 树内（语义点按）；菜单项在 Popup 独立窗口，
-        // 改走无障碍树点按（tapA11y）；每步记日志。
+        // 走弹窗点按（tapPopupText：无障碍树 → decorView 语义树）；每步记日志。
         try {
             val scenario = ActivityScenario.launch(SchemaSettingsActivity::class.java)
             scenario.use {
@@ -623,7 +841,7 @@ class SettingsScreenshotTest {
                 settle(activity, 2000)
                 val menuOk = tapText(activity, str(R.string.schema_menu_more))
                 Log.i(TAG, "06b ⋮ 菜单点按: $menuOk")
-                val itemOk = if (menuOk) tapA11y(activity, str(R.string.schema_download)) else false
+                val itemOk = if (menuOk) tapPopupText(activity, str(R.string.schema_download)) else false
                 Log.i(TAG, "06b 菜单项“下载方案”点按: $itemOk")
                 if (itemOk) {
                     capture(activity, "06b-schema-download.png")
@@ -642,7 +860,7 @@ class SettingsScreenshotTest {
                 settle(activity, 2000)
                 val menuOk = tapText(activity, str(R.string.schema_menu_more))
                 Log.i(TAG, "06c ⋮ 菜单点按: $menuOk")
-                val itemOk = if (menuOk) tapA11y(activity, str(R.string.schema_dir_switch)) else false
+                val itemOk = if (menuOk) tapPopupText(activity, str(R.string.schema_dir_switch)) else false
                 Log.i(TAG, "06c 菜单项“方案目录切换”点按: $itemOk")
                 if (itemOk) {
                     capture(activity, "06c-schema-dirs.png")
@@ -726,7 +944,8 @@ class SettingsScreenshotTest {
         shot<LayoutEditorActivity>("14-layout-list.png", settleMs = 2500)
         // #31 单布局编辑：新建布局 → 填名 → 确定 → 自动进编辑页。
         // 新建对话框是 SettingsDialog（Dialog 独立窗口），名称栏与确定钮
-        // 都不在 activity 语义树内：改走无障碍树（填值 + 点按）。
+        // 都不在 activity 语义树内：走弹窗点按/填值（tapPopupText /
+        // setPopupText：无障碍树 → decorView 语义树）。
         // 确定钮 enabled = 名称非空，故必须先填名再点确定。
         try {
             val scenario = ActivityScenario.launch(LayoutEditorActivity::class.java)
@@ -737,11 +956,11 @@ class SettingsScreenshotTest {
                     recordMiss("31-layout-edit.png", "新建布局按钮未找到")
                 } else {
                     settle(activity, 800)
-                    val filled = setA11yText(str(R.string.layout_editor_name_hint), "shot-layout")
+                    val filled = setPopupText(str(R.string.layout_editor_name_hint), "shot-layout")
                     Log.i(TAG, "31 名称栏填值: $filled")
                     if (!filled) {
                         recordMiss("31-layout-edit.png", "新建对话框名称栏未找到/填值失败")
-                    } else if (tapA11y(activity, targetCtx.getString(android.R.string.ok))) {
+                    } else if (tapPopupText(activity, targetCtx.getString(android.R.string.ok))) {
                         settle(activity, 2500)
                         capture(activity, "31-layout-edit.png")
                     } else {
@@ -1056,8 +1275,8 @@ class SettingsScreenshotTest {
                 val activity = currentActivity(it)
                 settle(activity, 3000)
                 // 密钥框是 SettingsDialog（Dialog 独立窗口），“取消”不在
-                // activity 语义树内：改走无障碍树点按（tapA11y）。
-                val cancelOk = tapA11y(activity, str(R.string.cloud_voice_cancel))
+                // activity 语义树内：走弹窗点按（tapPopupText）。
+                val cancelOk = tapPopupText(activity, str(R.string.cloud_voice_cancel))
                 Log.i(TAG, "33b 密钥框“取消”点按: $cancelOk")
                 settle(activity, 800)
                 capture(activity, "33b-cloud-plugin-detail.png")
