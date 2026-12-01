@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
-import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.IEngine
 import com.jobeen.hime.engine.event.KeyEvent
@@ -1082,15 +1081,20 @@ class KeyActionListener(
         return true
     }
 
+    /**
+     * 符号成对提交（E09）：三开关（总／半角／全角）+ 右半边跳过。
+     * 决策是纯函数（PairingPolicy.decide），本函数只负责读光标
+     * 上下文与执行动作。密码框（含数字密码）一律原样提交。光标
+     * 上下文只在成对可能生效时才读（密码框内不读光标前文本）。
+     */
     private fun commitOrPair(text: String) {
         val e = engine ?: return
-        val enabled = KeyboardManager.Keyboard.SymbolPairing.isEnabled(service)
+        val settings = SymbolPairingPrefs.load(service)
         val composing = KeyboardStateManager.isComposingNow
-        val password = isPasswordField()
+        val password = isPasswordField() || isNumberPasswordField()
+        val active = settings.enabled && !composing && !password
         val beforeCursor: String? =
-            if (text.length == 1 && PairingPolicy.isQuote(text[0]) &&
-                enabled && !composing && !password
-            ) {
+            if (active && text.length == 1 && PairingPolicy.isQuote(text[0])) {
                 try {
                     service.currentInputConnection?.getTextBeforeCursor(1, 0)?.toString()
                 } catch (ex: Exception) {
@@ -1099,24 +1103,61 @@ class KeyActionListener(
             } else {
                 null
             }
-        if (!PairingPolicy.shouldPair(text, enabled, composing, password, beforeCursor)) {
-            e.commit(text)
-            return
+        val afterCursor: String? =
+            if (active && text.length == 1 && PairingPolicy.isRightHalf(text[0])) {
+                try {
+                    service.currentInputConnection?.getTextAfterCursor(1, 0)?.toString()
+                } catch (ex: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        when (val action = PairingPolicy.decide(text, settings, composing, password, beforeCursor, afterCursor)) {
+            PairingPolicy.Action.Pass -> e.commit(text)
+            PairingPolicy.Action.SkipRight -> skipCursorRight()
+            is PairingPolicy.Action.Insert -> {
+                try {
+                    e.commitPair(action.text, text)
+                } catch (ex: Exception) {
+                    DiagLog.e(
+                        "SkinDiag", "pair_commit_failed",
+                        mapOf("stage" to "commit_pair", "error" to ex.javaClass.simpleName),
+                        ex,
+                    )
+                    e.commit(text)
+                }
+            }
         }
-        val pair = PairingPolicy.pairText(text[0]) ?: run {
-            e.commit(text)
-            return
-        }
-        try {
-            e.commitPair(pair, text)
-        } catch (ex: Exception) {
-            DiagLog.e(
-                "SkinDiag", "pair_commit_failed",
-                mapOf("stage" to "commit_pair", "error" to ex.javaClass.simpleName),
-                ex,
+    }
+
+    /** 右半边跳过：不提交，只把光标右移一格（与 RimeEngine.moveCursor 同口径）。 */
+    private fun skipCursorRight() {
+        val ic = service.currentInputConnection ?: return
+        runCatching {
+            ic.finishComposingText()
+            ic.sendKeyEvent(
+                android.view.KeyEvent(
+                    android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                ),
             )
-            e.commit(text)
+            ic.sendKeyEvent(
+                android.view.KeyEvent(
+                    android.view.KeyEvent.ACTION_UP,
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                ),
+            )
         }
+    }
+
+    /** 数字密码框判定（TYPE_NUMBER_VARIATION_PASSWORD 亦为密码框）。 */
+    private fun isNumberPasswordField(): Boolean {
+        val info = service.currentInputEditorInfo ?: return false
+        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        return inputClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
     }
 
     /** 密码框判定（与 KeyboardStateManager.startInput 同口径）：文本类 + 三种密码 variation。 */

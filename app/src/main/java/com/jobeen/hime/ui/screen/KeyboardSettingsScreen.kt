@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -65,8 +66,15 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     var swipeThreshold by remember {
         mutableFloatStateOf(KeyboardManager.Keyboard.SwipeThreshold.getDp(context))
     }
+    val symbolPairingSettings = remember { SymbolPairingPrefs.load(context) }
     var symbolPairingEnabled by remember {
-        mutableStateOf(KeyboardManager.Keyboard.SymbolPairing.isEnabled(context))
+        mutableStateOf(symbolPairingSettings.enabled)
+    }
+    var symbolPairingHalfWidth by remember {
+        mutableStateOf(symbolPairingSettings.halfWidth)
+    }
+    var symbolPairingFullWidth by remember {
+        mutableStateOf(symbolPairingSettings.fullWidth)
     }
     var mnemonicEnabled by remember {
         mutableStateOf(KeyboardManager.Keyboard.Mnemonic.isEnabled(context))
@@ -624,11 +632,32 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         KeyboardCategory.BEHAVIOR -> {
                             SwitchRow(
                                 title = stringResource(R.string.symbol_pairing),
+                                subtitle = stringResource(R.string.symbol_pairing_desc),
                                 checked = symbolPairingEnabled,
                                 onCheckedChange = {
                                     symbolPairingEnabled = it
-                                    KeyboardManager.Keyboard.SymbolPairing.setEnabled(context, it)
+                                    SymbolPairingPrefs.setEnabled(context, it)
                                 },
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.symbol_pairing_half_width),
+                                subtitle = stringResource(R.string.symbol_pairing_half_width_desc),
+                                checked = symbolPairingHalfWidth,
+                                onCheckedChange = {
+                                    symbolPairingHalfWidth = it
+                                    SymbolPairingPrefs.setHalfWidth(context, it)
+                                },
+                                enabled = symbolPairingEnabled,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.symbol_pairing_full_width),
+                                subtitle = stringResource(R.string.symbol_pairing_full_width_desc),
+                                checked = symbolPairingFullWidth,
+                                onCheckedChange = {
+                                    symbolPairingFullWidth = it
+                                    SymbolPairingPrefs.setFullWidth(context, it)
+                                },
+                                enabled = symbolPairingEnabled,
                             )
                         }
                     }

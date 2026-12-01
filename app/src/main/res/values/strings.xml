@@ -11,6 +11,11 @@
     <string name="key_vibration_amplitude">振动强度</string>
     <string name="swipe_trigger_distance">滑动触发距离</string>
     <string name="symbol_pairing">符号自动成对</string>
+    <string name="symbol_pairing_desc">打左括号自动补右括号，光标停在中间</string>
+    <string name="symbol_pairing_half_width">半角符号成对</string>
+    <string name="symbol_pairing_half_width_desc">圆括号、方括号、花括号与英文引号</string>
+    <string name="symbol_pairing_full_width">全角符号成对</string>
+    <string name="symbol_pairing_full_width_desc">全角括号、书名号与中文引号</string>
     <string name="mnemonic_hints">助记提示</string>
     <string name="decoration_effects">装饰效果</string>
     <string name="key_x_gap">X轴间隔</string>

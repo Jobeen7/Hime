@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 23 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 30 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -32,7 +32,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 23 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 30 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -111,7 +111,12 @@ object FeatureRegistry {
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
         // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
-        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW)
+        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
+        // E09 符号补全：成对符号全/半角两套 + 3 个独立开关（总／半角／
+        // 全角），右半边跳过、密码框禁用已接通生产分发路径
+        // （KeyActionListener.commitOrPair），单测通过；真机逐项
+        // 尚未验证，核验通过后翻 READY。
+        Entry("symbol_pairing", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
