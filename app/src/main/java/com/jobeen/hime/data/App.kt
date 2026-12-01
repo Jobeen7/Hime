@@ -17,4 +17,6 @@ object App {
     val modelDir = extDir(UserFiles.MODEL_DIR_NAME)
     val speechModelDir = File(modelDir, UserFiles.SPEECH_MODEL_DIR_NAME).also { it.mkdirs() }
     val punctModelDir = File(modelDir, UserFiles.PUNCT_MODEL_DIR_NAME).also { it.mkdirs() }
+    // F12b 离线翻译语言包根（model/translation/；Foxlet 包落盘处）。
+    val translationPackDir = File(modelDir, UserFiles.TRANSLATION_PACK_DIR_NAME).also { it.mkdirs() }
 }
