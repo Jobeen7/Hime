@@ -98,6 +98,16 @@ class KawaiiPanel(
             val items: List<com.jobeen.hime.skin.model.CandidateMenuItem>,
         ) : TouchResult()
         /**
+         * F01 候选字卡：长按候选（横条／网格）发此结果，面板弹出字卡
+         * 而非遗忘确认；遗忘仍可从卡片动作里走原确认流程。
+         * x/y 为长按点（面板坐标），供卡片锚定。
+         */
+        data class CandidateCard(
+            val candidate: EngineMessage.Candidate,
+            val x: Float = Float.NaN,
+            val y: Float = Float.NaN,
+        ) : TouchResult()
+        /**
          * 联想关闭（K-predict）：预测态边缘钮点按。样式（关闭底色／
          * 圆角）此前已接线，点按动作此前仍是展开／收起；现按审计
          * 改为关闭联想（复用长按清空路径）。
@@ -299,6 +309,11 @@ class KawaiiPanel(
         // 而非遗忘确认；同一 onTap 通道分发，与横条长按一致。
         onCandidateMenu = { candidate, items ->
             view.onTap?.invoke(TouchResult.CandidateMenu(candidate, items))
+        }
+        // F01 候选字卡：网格长按默认弹字卡（无字卡时面板内回落处理）；
+        // 遗忘仍可从卡片动作里走原确认流程。
+        onCandidateCard = { candidate, x, y ->
+            view.onTap?.invoke(TouchResult.CandidateCard(candidate, x, y))
         }
         onDragComplete = { candidates ->
             // 拖拽只换顺序不换项：高亮跟项走（按对象找新下标），
@@ -1162,6 +1177,84 @@ class KawaiiPanel(
         listener?.onCandidateForget(candidate)
     }
 
+    /** F01 候选字卡数据源（assets 四张表，首次长按时懒加载）。 */
+    private val cardDataSource by lazy {
+        com.jobeen.hime.data.merge.CandidateCardLoader.AssetDataSource(context)
+    }
+
+    /**
+     * F01 候选字卡弹出：长按候选 → 按模型组装字卡 → 复用确认浮层
+     * 的字卡模式展示（标题＋读音行＋逐字七项行＋动作行）。
+     * 非汉字候选无字卡时短 Toast 说明，不静默无动作。
+     * 动作复用既有通道：上屏 → onCandidateSelected；复制 → 系统
+     * 剪贴板；遗忘 → 遗忘确认（经 post 延迟弹出，避开按钮点后
+     * dismiss 抢跑，见面板他处同款用法）；关闭 → 仅关卡。
+     */
+    private fun showCandidateCard(candidate: EngineMessage.Candidate, x: Float, y: Float) {
+        val card = runCatching {
+            com.jobeen.hime.data.merge.CandidateCardLoader.load(cardDataSource, candidate.text)
+        }.getOrNull()
+        if (card == null) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.candidate_card_unavailable),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        val labelOf: (com.jobeen.hime.data.merge.CandidateCardLoader.Field) -> String = { field ->
+            context.getString(
+                when (field) {
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.READING ->
+                        R.string.candidate_card_reading
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.RADICAL ->
+                        R.string.candidate_card_radical
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.STROKES ->
+                        R.string.candidate_card_strokes
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.PARTS ->
+                        R.string.candidate_card_parts
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.STROKE_ORDER ->
+                        R.string.candidate_card_stroke_order
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.UNICODE ->
+                        R.string.candidate_card_unicode
+                    com.jobeen.hime.data.merge.CandidateCardLoader.Field.WUBI ->
+                        R.string.candidate_card_wubi
+                },
+            )
+        }
+        confirmOverlay.showCharacterCard(
+            card = card,
+            labelOf = labelOf,
+            items = listOf(
+                ConfirmOverlay.ActionItem(context.getString(R.string.candidate_card_commit)) {
+                    listener?.onCandidateSelected(candidate)
+                },
+                ConfirmOverlay.ActionItem(context.getString(R.string.candidate_card_copy)) {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                        as? SystemClipboardManager
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText("candidate", candidate.text),
+                    )
+                },
+                ConfirmOverlay.ActionItem(
+                    context.getString(R.string.candidate_card_forget),
+                    destructive = true,
+                ) {
+                    confirmOverlay.post {
+                        confirmOverlay.confirm(
+                            message = candidateForgetMessage(candidate),
+                            onConfirm = { handleCandidateForget(candidate) },
+                        )
+                    }
+                },
+                ConfirmOverlay.ActionItem(context.getString(R.string.candidate_card_close)) {
+                },
+            ),
+            cardX = x,
+            cardY = y,
+        )
+    }
+
     /** 遗忘确认文案（长按遗忘与菜单遗忘共用：超 5 字截断加省略号）。 */
     private fun candidateForgetMessage(candidate: EngineMessage.Candidate): String =
         context.getString(
@@ -1353,6 +1446,7 @@ class KawaiiPanel(
                 TouchResult.LongPressClearPhrases -> showClearPhrasesConfirm()
 
                 is TouchResult.CandidateMenu -> showCandidateMenu(result.candidate, result.items)
+                is TouchResult.CandidateCard -> showCandidateCard(result.candidate, result.x, result.y)
 
                 // K-predict：复用长按清空路径（空表 → State.Idle）；
                 // 混批（非全联想）时回落展开，与长按口径一致。
