@@ -660,6 +660,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.IdsReverseActivity"
+            android:exported="false"
+            android:label="@string/ids_reverse_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.DictionarySettingsActivity"
             android:exported="false"
             android:label="@string/dict_import_title"
