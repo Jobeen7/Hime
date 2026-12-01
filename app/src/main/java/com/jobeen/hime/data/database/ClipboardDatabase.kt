@@ -16,7 +16,7 @@ import androidx.room.TypeConverters
  */
 @Database(
     entities = [ClipboardRecord::class, ClipboardGroup::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -105,6 +105,29 @@ abstract class ClipboardDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v7：F13 跨设备同步字段：kind（文本/图片/文件/链接，默认 TEXT）、
+         * localUri（图片/文件本地路径）、remoteSource（远端来源标记）、
+         * sourceDevice（来源设备名）。纯 ADD COLUMN，旧行默认即本机文本，
+         * 与既有 text 唯一索引无冲突（图片/文件正文存显示名，仍唯一）。
+         */
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE clipboard_records ADD COLUMN kind TEXT NOT NULL DEFAULT 'TEXT'"
+                )
+                db.execSQL(
+                    "ALTER TABLE clipboard_records ADD COLUMN localUri TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE clipboard_records ADD COLUMN remoteSource INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE clipboard_records ADD COLUMN sourceDevice TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): ClipboardDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: build(context.applicationContext, "clipboard_database")
@@ -122,7 +145,7 @@ abstract class ClipboardDatabase : RoomDatabase() {
 
         private fun build(context: Context, name: String): ClipboardDatabase =
             Room.databaseBuilder(context, ClipboardDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

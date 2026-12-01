@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.data.clipboard.sync
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNames
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * F13 同步线缆格式（纯函数＋线缆模型）：三后端各自的 JSON 结构、地址规范化、
+ * STOMP 帧编解码、ClipCascade 的 PBKDF2＋AES-256-GCM 加解密。
+ *
+ * 协议口径（与参考实现对照过的公开服务端行为）：
+ * - SyncClipboard：`{base}SyncClipboard.json`（GET 取、PUT 推，Basic 认证，
+ *   ETag/If-None-Match 做增量）；历史 `POST {base}api/history/query`
+ *  （表单 page/modifiedAfter）；
+ * - OneClip：`GET /api/current`、`POST /api/upload` `{text}`、
+ *   `POST /api/upload-image` `{image: base64}`、`GET /api/events`（SSE，
+ *   `data:` 行载 JSON `{update, id}`）；
+ * - ClipCascade：`POST /login`（表单）→ Cookie 会话，`GET /api/user-info`
+ *   取 `{salt, hash_rounds}`，WebSocket `{base}/clipsocket` 上 STOMP，
+ *   `SEND /app/cliptext`，订阅 `/user/queue/cliptext`，负载为
+ *   `{nonce, ciphertext, tag}`（Base64，AES-256-GCM，密钥由口令＋salt
+ *   经 PBKDF2-HmacSHA256 派生）。
+ *
+ * 本文件不含任何网络调用（见 [ClipSyncTransport]），全部函数均为纯函数，
+ * 可在 JVM 单测中直接验证。
+ */
+object ClipSyncWire {
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+        coerceInputValues = true
+    }
+
+    /** 传输总上限：任一方向单次经过内存的内容不得超过 32 MiB（防恶意服务端 OOM）。 */
+    const val MAX_TRANSFER_BYTES: Long = 32L * 1024 * 1024
+
+    /** HTTP 小文档（登录/会话校验/用户信息）正文上限 1 MiB。 */
+    const val MAX_HTTP_BODY_BYTES: Long = 1L * 1024 * 1024
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    data class SyncClipboardItem(
+        @JsonNames("id")
+        val id: String = "",
+        @SerialName("Type")
+        @JsonNames("type")
+        val type: String = "Text",
+        @SerialName("Text")
+        @JsonNames("text", "Clipboard", "value")
+        val text: String = "",
+        @SerialName("Hash")
+        @JsonNames("hash")
+        val hash: String = "",
+        @SerialName("HasData")
+        @JsonNames("hasData")
+        val hasData: Boolean = false,
+        @SerialName("DataName")
+        @JsonNames("dataName", "File")
+        val dataName: String = "",
+        @SerialName("Size")
+        @JsonNames("size")
+        val size: Long = 0,
+    )
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    data class SyncClipboardHistoryRecord(
+        @JsonNames("hash", "Hash")
+        val hash: String = "",
+        @JsonNames("text", "Text")
+        val text: String = "",
+        @JsonNames("type", "Type")
+        val type: String = "Text",
+        @JsonNames("createTime", "CreateTime")
+        val createTime: String = "",
+        @JsonNames("lastModified", "LastModified")
+        val lastModified: String = "",
+        @JsonNames("version", "Version")
+        val version: Int = 0,
+        @JsonNames("isDeleted", "IsDeleted")
+        val isDeleted: Boolean = false,
+    )
+
+    @Serializable
+    data class OneClipUploadTextRequest(val text: String)
+
+    @Serializable
+    data class OneClipUploadImageRequest(val image: String)
+
+    @Serializable
+    data class OneClipUploadResponse(
+        val status: String = "",
+        val message: String = "",
+    )
+
+    @Serializable
+    data class OneClipEventData(
+        val update: Boolean = false,
+        val id: String = "",
+    )
+
+    @Serializable
+    data class ClipCascadePayload(
+        val payload: String = "",
+        val type: String = "text",
+        val filename: String? = null,
+    )
+
+    @Serializable
+    data class ClipCascadeEncryptedPayload(
+        val nonce: String = "",
+        val ciphertext: String = "",
+        val tag: String = "",
+    )
+
+    @Serializable
+    data class ClipCascadeUserInfoResponse(
+        val salt: String = "",
+        @SerialName("hash_rounds")
+        val hashRounds: Int = DEFAULT_HASH_ROUNDS,
+    ) {
+        companion object {
+            const val DEFAULT_HASH_ROUNDS = 664937
+        }
+    }
+
+    @Serializable
+    data class ClipCascadeSessionValidationResponse(val valid: Boolean = false)
+
+    // ── 地址规范化 ──
+
+    /** 与参考实现同口径：裸 host 默认 https；ws(s):// 先折成 http(s):// 再拼路径。 */
+    fun normalizeServerAddress(value: String, defaultScheme: String = "https"): String {
+        val raw = value.trim()
+        if (raw.isEmpty()) throw IOException("Server address is empty")
+        val withScheme = when {
+            raw.startsWith("wss://", ignoreCase = true) -> "https://" + raw.substring(6)
+            raw.startsWith("ws://", ignoreCase = true) -> "http://" + raw.substring(5)
+            raw.contains("://") -> raw
+            else -> "$defaultScheme://$raw"
+        }
+        val url = withScheme.toHttpUrlOrNull()
+            ?: throw IOException("Invalid HTTP(S) server address")
+        return url.newBuilder().fragment(null).build().toString().trimEnd('/')
+    }
+
+    /** SyncClipboard 的 JSON 文档地址：已含文件名时原样用，否则补 `SyncClipboard.json`。 */
+    fun syncClipboardJsonUrl(serverUrl: String): String {
+        val url = normalizeServerAddress(serverUrl)
+        if (url.endsWith("SyncClipboard.json", ignoreCase = true)) return url
+        return "$url/SyncClipboard.json"
+    }
+
+    fun syncClipboardBaseUrl(serverUrl: String): String {
+        val jsonUrl = syncClipboardJsonUrl(serverUrl)
+        return jsonUrl.substringBeforeLast("SyncClipboard.json")
+    }
+
+    fun oneClipUrl(serverUrl: String, path: String): String {
+        val base = normalizeServerAddress(serverUrl)
+        val normalizedPath = if (path.startsWith("/")) path else "/$path"
+        return base + normalizedPath
+    }
+
+    fun clipCascadeWsUrl(serverUrl: String): String {
+        val http = normalizeServerAddress(serverUrl)
+        return (if (http.startsWith("https://")) "wss://" + http.substring(8)
+        else "ws://" + http.substring(7)) + "/clipsocket"
+    }
+
+    /** FNV-1a 32 位十六进制（与本地差分 id 回退口径一致）。 */
+    fun fnv1aHex(bytes: ByteArray): String {
+        var h = 2166136261u
+        for (b in bytes) {
+            h = h xor (b.toInt() and 0xFF).toUInt()
+            h *= 16777619u
+        }
+        return "%08x".format(h.toInt())
+    }
+
+    // ── STOMP 帧（ClipCascade WebSocket） ──
+
+    data class StompFrame(
+        val command: String,
+        val headers: Map<String, String> = emptyMap(),
+        val body: String = "",
+    )
+
+    /** 编码：`COMMAND\nheader:value\n\nbody\0`；body 含 NUL 时调用方须先处理（本实现只发文本负载）。 */
+    fun encodeStompFrame(command: String, headers: Map<String, String> = emptyMap(), body: String = ""): String {
+        val sb = StringBuilder()
+        sb.append(command).append('\n')
+        for ((k, v) in headers) sb.append(k).append(':').append(v).append('\n')
+        sb.append('\n')
+        sb.append(body)
+        sb.append('\u0000')
+        return sb.toString()
+    }
+
+    /**
+     * 解码：超大帧直接拒绝（防服务端撑爆内存）；头超 64 行、头超 8 KiB、
+     * content-length 与实际体长不一致均拒绝。
+     */
+    fun parseStompFrame(raw: String, maxBodyBytes: Long = MAX_TRANSFER_BYTES): StompFrame? {
+        if (raw.toByteArray(Charsets.UTF_8).size > maxBodyBytes + 8192) return null
+        val stripped = raw.trimEnd('\u0000')
+        val headEnd = stripped.indexOf("\n\n")
+        if (headEnd < 0) return null
+        val headLines = stripped.substring(0, headEnd).split('\n')
+        if (headLines.isEmpty() || headLines.size > 65) return null
+        if (headLines.joinToString("\n").toByteArray(Charsets.UTF_8).size > 8192) return null
+        val command = headLines[0].trim()
+        if (command.isEmpty()) return null
+        val headers = LinkedHashMap<String, String>()
+        for (line in headLines.drop(1)) {
+            val idx = line.indexOf(':')
+            if (idx <= 0) return null
+            headers[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+        }
+        val body = stripped.substring(headEnd + 2)
+        val declared = headers["content-length"]?.toLongOrNull()
+        if (declared != null) {
+            if (declared < 0 || declared > maxBodyBytes) return null
+            if (declared != body.toByteArray(Charsets.UTF_8).size.toLong()) return null
+        }
+        return StompFrame(command, headers, body)
+    }
+
+    // ── ClipCascade 加密（PBKDF2-HmacSHA256 → AES-256-GCM） ──
+
+    object ClipCascadeCrypto {
+        const val AES_KEY_SIZE_BITS = 256
+        const val GCM_NONCE_SIZE_BYTES = 16
+        const val GCM_TAG_SIZE_BYTES = 16
+        const val MIN_HASH_ROUNDS = 100_000
+        const val MAX_HASH_ROUNDS = 2_000_000
+
+        fun deriveKey(password: String, salt: String, rounds: Int): SecretKeySpec {
+            val safeRounds = rounds.coerceIn(1, MAX_HASH_ROUNDS)
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val spec = PBEKeySpec(
+                password.toCharArray(),
+                salt.toByteArray(Charsets.UTF_8),
+                safeRounds,
+                AES_KEY_SIZE_BITS,
+            )
+            return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+        }
+
+        /** 加密：随机 16 字节 nonce；返回 nonce/ciphertext/tag（各 Base64，tag 为 GCM 末 16 字节）。
+         * Base64 经 [Base64Codec] 注入（生产 Android 实现；JVM 单测注入 JDK 实现，
+         * android.util.Base64 在 JVM 单测里只是桩，见 base/speech/cloud/Base64Codec.kt）。 */
+        fun encrypt(
+            key: SecretKeySpec,
+            plaintext: String,
+            codec: Base64Codec = AndroidBase64Codec,
+        ): ClipCascadeEncryptedPayload {
+            val nonce = ByteArray(GCM_NONCE_SIZE_BYTES).also {
+                java.security.SecureRandom().nextBytes(it)
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_SIZE_BYTES * 8, nonce))
+            val out = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            val tag = out.takeLast(GCM_TAG_SIZE_BYTES).toByteArray()
+            val ciphertext = out.dropLast(GCM_TAG_SIZE_BYTES).toByteArray()
+            return ClipCascadeEncryptedPayload(
+                nonce = codec.encodeToString(nonce),
+                ciphertext = codec.encodeToString(ciphertext),
+                tag = codec.encodeToString(tag),
+            )
+        }
+
+        /** 解密：密文＋tag 拼回后一次 doFinal，失败抛异常（调用方按同步失败计）。 */
+        fun decrypt(
+            key: SecretKeySpec,
+            payload: ClipCascadeEncryptedPayload,
+            codec: Base64Codec = AndroidBase64Codec,
+        ): String {
+            val nonce = codec.decode(payload.nonce)
+            val ciphertext = codec.decode(payload.ciphertext)
+            val tag = codec.decode(payload.tag)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_SIZE_BYTES * 8, nonce))
+            val plain = cipher.doFinal(ciphertext + tag)
+            return String(plain, Charsets.UTF_8)
+        }
+    }
+}

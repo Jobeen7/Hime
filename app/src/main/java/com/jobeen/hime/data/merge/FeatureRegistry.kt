@@ -28,7 +28,8 @@ package com.jobeen.hime.data.merge
  * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
  * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
  * 离线可用、真机逐项未验证）、
- * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
+ * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
+ * 未配置不联网；历史分组／搜索／置顶／编辑与 Room 真源）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
@@ -91,7 +92,7 @@ object FeatureRegistry {
         Entry("syllable_strip", Category.INPUT_STYLE, Status.READY),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
         Entry("floating_keyboard", Category.FLOATING, Status.READY),
-        Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
+        Entry("clipboard_sync", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
         // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，

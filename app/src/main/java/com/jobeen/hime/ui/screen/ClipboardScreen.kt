@@ -23,13 +23,19 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
+fun ClipboardScreen(
+    onBack: () -> Unit,
+    initialClipboardId: Long = -1L,
+    /** 点「跨设备同步」进同步设置页（与语音页 onOpenVoiceAi 同构）。 */
+    onOpenClipboardSync: () -> Unit = {},
+) {
     val context = LocalContext.current
 
     // clipboard?id= 落点（WO52 4.2 遗留项，镜像 phrase?id=）：
@@ -171,6 +177,16 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            // F13：跨设备同步设置页入口（服务端档案＋过滤规则＋不同步的分组）。
+            SettingsGroup(title = stringResource(R.string.clipboard_sync_title)) {
+                Spacer(Modifier.height(4.dp))
+                NavRow(
+                    title = stringResource(R.string.clipboard_sync_title),
+                    subtitle = stringResource(R.string.clipboard_sync_sub),
+                    onClick = onOpenClipboardSync,
+                )
             }
 
             // clipboard?id= 落点：只带 id 进页时出现。列表顺序与键盘

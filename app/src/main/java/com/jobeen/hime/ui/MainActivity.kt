@@ -223,6 +223,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ClipboardActivity::class.java)
                 )
             },
+            onOpenClipboardSync = {
+                startActivity(
+                    Intent(this@MainActivity, ClipboardSyncSettingsActivity::class.java)
+                )
+            },
             onOpenPhrase = {
                 startActivity(
                     Intent(this@MainActivity, PhraseActivity::class.java)
