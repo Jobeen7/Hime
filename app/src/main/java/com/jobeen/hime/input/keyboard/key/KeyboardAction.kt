@@ -52,6 +52,15 @@ sealed class KeyboardAction {
     data object BackspaceAction : KeyboardAction()
 
     /**
+     * 上屏回退（E01）：删掉最近一笔上屏内容（账本栈顶一笔），
+     * 按编辑器实际删掉的码点数扣账。生产方为退格键右滑（出厂
+     * 退格键与自定义布局的退格键默认右滑动作），见 KeyPreset
+     * 与 LayoutKeyDefBuilder；与下滑撤销（UndoAction）不同，
+     * 本动作只删最近一笔上屏、不碰编辑器撤销栈。
+     */
+    data object CommitRollbackAction : KeyboardAction()
+
+    /**
      * 回车键动作。force 只是“是否长按”这一决策输入（精简决策后
      * 不再跳过变换）；hasDedicatedNewlineKey 由按键所在键盘在
      * 分发时填入（九宫格 true，其他键盘 false），不以键宽或图标判定。
