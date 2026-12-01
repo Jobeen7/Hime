@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.data.clipboard.sync
+
+import com.jobeen.hime.base.speech.cloud.JdkBase64Codec
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** F13 同步线缆格式：地址规范化、STOMP 帧、加解密、JSON 模型（纯函数）。 */
+class ClipSyncWireTest {
+
+    @Test
+    fun normalizeServerAddress() {
+        assertEquals("https://example.com", ClipSyncWire.normalizeServerAddress("example.com"))
+        assertEquals("https://example.com:8443/x", ClipSyncWire.normalizeServerAddress("https://example.com:8443/x/"))
+        assertEquals("http://example.com", ClipSyncWire.normalizeServerAddress("ws://example.com"))
+        assertEquals("https://example.com", ClipSyncWire.normalizeServerAddress("wss://example.com"))
+    }
+
+    @Test
+    fun syncClipboardUrls() {
+        assertEquals(
+            "https://example.com/SyncClipboard.json",
+            ClipSyncWire.syncClipboardJsonUrl("example.com"),
+        )
+        assertEquals(
+            "https://example.com/sub/SyncClipboard.json",
+            ClipSyncWire.syncClipboardJsonUrl("https://example.com/sub/SyncClipboard.json"),
+        )
+        assertEquals("https://example.com/sub/", ClipSyncWire.syncClipboardBaseUrl("example.com/sub"))
+        assertEquals("https://example.com/api/current", ClipSyncWire.oneClipUrl("example.com", "/api/current"))
+        assertEquals("wss://example.com/clipsocket", ClipSyncWire.clipCascadeWsUrl("example.com"))
+        assertEquals("ws://example.com/clipsocket", ClipSyncWire.clipCascadeWsUrl("http://example.com"))
+    }
+
+    @Test
+    fun stompRoundTrip() {
+        val frame = ClipSyncWire.encodeStompFrame(
+            "SEND",
+            mapOf("destination" to "/app/cliptext", "content-length" to "5"),
+            "hello",
+        )
+        val parsed = ClipSyncWire.parseStompFrame(frame)
+        assertEquals("SEND", parsed!!.command)
+        assertEquals("/app/cliptext", parsed.headers["destination"])
+        assertEquals("hello", parsed.body)
+    }
+
+    @Test
+    fun stompRejectsBadFrames() {
+        assertNull(ClipSyncWire.parseStompFrame("garbage without blank line"))
+        assertNull(ClipSyncWire.parseStompFrame("SEND\nbadheader\n\nbody\u0000"))
+        val mismatch = ClipSyncWire.encodeStompFrame(
+            "MESSAGE", mapOf("content-length" to "99"), "short",
+        )
+        assertNull(ClipSyncWire.parseStompFrame(mismatch))
+    }
+
+    @Test
+    fun cryptoRoundTrip() {
+        val key = ClipSyncWire.ClipCascadeCrypto.deriveKey("pw123", "salt-1", 100_000)
+        val encrypted = ClipSyncWire.ClipCascadeCrypto.encrypt(
+            key, """{"payload":"hi","type":"text"}""", JdkBase64Codec,
+        )
+        val plain = ClipSyncWire.ClipCascadeCrypto.decrypt(key, encrypted, JdkBase64Codec)
+        assertEquals("""{"payload":"hi","type":"text"}""", plain)
+        // 换密钥解不开。
+        val other = ClipSyncWire.ClipCascadeCrypto.deriveKey("other", "salt-1", 100_000)
+        runCatching { ClipSyncWire.ClipCascadeCrypto.decrypt(other, encrypted, JdkBase64Codec) }
+            .onSuccess { throw AssertionError("decrypt with wrong key must fail") }
+    }
+
+    @Test
+    fun deriveKey_deterministicAndSized() {
+        val a = ClipSyncWire.ClipCascadeCrypto.deriveKey("pw", "s", 100_000)
+        val b = ClipSyncWire.ClipCascadeCrypto.deriveKey("pw", "s", 100_000)
+        assertEquals(a, b)
+        assertEquals(32, (a as SecretKeySpec).encoded.size)
+    }
+
+    @Test
+    fun fnv1aHex_stable() {
+        val h1 = ClipSyncWire.fnv1aHex("hello".toByteArray(Charsets.UTF_8))
+        assertEquals(h1, ClipSyncWire.fnv1aHex("hello".toByteArray(Charsets.UTF_8)))
+        assertNotEquals(h1, ClipSyncWire.fnv1aHex("world".toByteArray(Charsets.UTF_8)))
+        assertTrue(h1.matches(Regex("[0-9a-f]{8}")))
+    }
+
+    @Test
+    fun syncClipboardItemJson_roundTrip() {
+        val item = ClipSyncWire.SyncClipboardItem(
+            id = "1", type = "Text", text = "hi", hash = "abc",
+            hasData = false, dataName = "", size = 2,
+        )
+        val json = ClipSyncWire.json.encodeToString(item)
+        val back = ClipSyncWire.json.decodeFromString<ClipSyncWire.SyncClipboardItem>(json)
+        assertEquals(item, back)
+        // 服务端大小写字段名宽容解析。
+        val alt = ClipSyncWire.json.decodeFromString<ClipSyncWire.SyncClipboardItem>(
+            """{"id":"2","Type":"Image","Text":"pic","Hash":"h","HasData":true,"DataName":"a.png","Size":9}""",
+        )
+        assertEquals("Image", alt.type)
+        assertTrue(alt.hasData)
+    }
+}

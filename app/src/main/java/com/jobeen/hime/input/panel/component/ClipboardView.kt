@@ -2,10 +2,13 @@ package com.jobeen.hime.input.panel.component
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.RectF
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -13,6 +16,11 @@ import android.view.ViewConfiguration
 import android.widget.OverScroller
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
+import com.jobeen.hime.data.clipboard.sync.ClipKind
+import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
+import com.jobeen.hime.data.clipboard.sync.ClipSyncProtocol
+import com.jobeen.hime.data.clipboard.sync.ClipTab as SyncClipTab
+import com.jobeen.hime.data.clipboard.sync.ClipTokenizer
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.merge.MergeWiring
@@ -49,6 +57,18 @@ class ClipboardView(
     var onCreateGroupClick: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
+
+    // ── F13 分类条：本机 / 其他设备 / 图片文件 / 全部 ──
+    // 与分组条同为顶栏药丸行（分类在上、分组在下），只在剪贴板标签占位；
+    // 过滤只影响显示，不动 clipboardEntries 本体；与搜索、分组过滤可叠加。
+    var categoryFilter: SyncClipTab = SyncClipTab.ALL
+        private set
+    private val categoryStripH = 40f * density
+    private var categoryChips = listOf<GroupChip>()
+    private var categoryStripScrollX = 0f
+    private var categoryStripMaxScroll = 0f
+    /** F13 缩略图缓存：只存本地文件解出的 ≤96px 小图，最多 8 张，不碰 content URI。 */
+    private val thumbCache = LruCache<String, Bitmap>(8)
 
     private var viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -136,9 +156,37 @@ class ClipboardView(
         }
     }
 
-    /** 分组条占位：只在剪贴板标签且已有分组时占位，其余态为 0、行区顶满。 */
+    /**
+     * 顶栏占位：剪贴板标签恒占分类条一行；分组条只在已有分组时再占一行，
+     * 其余态为 0、行区顶满。分类条与分组条共用 headerH，行区与触摸
+     * 分发都以 headerH 为界。
+     */
     private fun updateHeaderH() {
-        headerH = if (clipTab == ClipboardTab.CLIPBOARD && groups.isNotEmpty()) groupStripH else 0f
+        headerH = if (clipTab == ClipboardTab.CLIPBOARD) {
+            categoryStripH + if (groups.isNotEmpty()) groupStripH else 0f
+        } else {
+            0f
+        }
+    }
+
+    /** 点分类药丸切换过滤（F13）：全部/本机/其他设备/图片文件。 */
+    fun setCategoryFilter(filter: SyncClipTab) {
+        if (categoryFilter == filter) return
+        categoryFilter = filter
+        applyGroupFilter()
+    }
+
+    /** F13：条目是否属于当前分类（类型＋远端来源＋收藏判定，见 ClipSyncProtocol）。 */
+    private fun categoryVisible(entry: ClipboardManager.Entry): Boolean {
+        if (categoryFilter == SyncClipTab.ALL) return true
+        val kind = ClipKind.entries
+            .firstOrNull { it.name == entry.kind } ?: ClipKind.TEXT
+        val item = ClipSyncItem(
+            id = entry.text, kind = kind, text = entry.text,
+            localUri = entry.localUri, sourceDevice = entry.sourceDevice,
+            isFavorite = entry.isFavorite, groupId = entry.groupId,
+        )
+        return ClipSyncProtocol.visibleIn(categoryFilter, item, isLocal = !entry.remoteSource)
     }
 
     /** 面板传入最新分组表：被删分组正被过滤时回落到全部并重算显示。 */
@@ -167,10 +215,110 @@ class ClipboardView(
     private fun applyGroupFilter() {
         displayedEntries = ClipboardManager.filterByGroup(
             filterEntries(clipboardEntries, searchQuery), groupFilter
-        )
+        ).filter { categoryVisible(it) }
         computeRowLayouts()
         resetScroll()
         invalidate()
+    }
+
+    /** F13：按当前宽排分类药丸（横排，超出可横拖滚动）；非剪贴板标签时清空。 */
+    private fun layoutCategoryChips() {
+        categoryChips = emptyList()
+        categoryStripMaxScroll = 0f
+        if (clipTab != ClipboardTab.CLIPBOARD || width <= 0) return
+        val top = (categoryStripH - chipH) / 2f
+        var x = hMargin
+        val chips = mutableListOf<GroupChip>()
+        val items = listOf(
+            SyncClipTab.ALL to context.getString(R.string.clipboard_category_all),
+            SyncClipTab.LOCAL to context.getString(R.string.clipboard_category_local),
+            SyncClipTab.OTHER_DEVICE to context.getString(R.string.clipboard_category_remote),
+            SyncClipTab.IMAGE_FILE to context.getString(R.string.clipboard_category_media),
+            SyncClipTab.FAVORITE to context.getString(R.string.clipboard_category_favorite),
+        )
+        for ((tab, label) in items) {
+            val w = chipTextPaint.measureText(label) + 24f * density
+            // filter 字段借存分类序号（GroupChip 本是分组药丸，分类药丸只用
+            // label＋rect＋filter＝序号，分组语义不走这里）。
+            chips += GroupChip(filter = tab.ordinal.toLong(), label = label, group = null,
+                rect = RectF(x, top, x + w, top + chipH))
+            x += w + chipGap
+        }
+        categoryChips = chips
+        categoryStripMaxScroll = maxOf(0f, x - chipGap - (width - hMargin))
+        categoryStripScrollX = categoryStripScrollX.coerceIn(0f, categoryStripMaxScroll)
+    }
+
+    private fun drawCategoryStrip(canvas: Canvas) {
+        canvas.save()
+        canvas.clipRect(0f, 0f, width.toFloat(), categoryStripH)
+        canvas.translate(-categoryStripScrollX, 0f)
+        val radius = chipH / 2f
+        val fm = chipTextPaint.fontMetrics
+        val baseline = categoryStripH / 2f - (fm.ascent + fm.descent) / 2f
+        for (chip in categoryChips) {
+            val selected = chip.filter?.toInt()
+                ?.let { SyncClipTab.entries.getOrNull(it) } == categoryFilter
+            canvas.drawRoundRect(
+                chip.rect, radius, radius,
+                if (selected) pinBarPaint else bgPaint,
+            )
+            chipTextPaint.color = if (selected) accentTextColor else textPaint.color
+            val tx = chip.rect.centerX() - chipTextPaint.measureText(chip.label) / 2f
+            canvas.drawText(chip.label, tx, baseline, chipTextPaint)
+        }
+        canvas.restore()
+    }
+
+    /** F13：分类条手势（点按选过滤、横拖滚药丸行），与分组条同构、无长按菜单。 */
+    private fun onCategoryStripTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                stripDragging = false
+                stripDownX = event.x
+                stripScrollStartX = categoryStripScrollX
+                stripTouchChip = categoryChips.firstOrNull {
+                    event.x + categoryStripScrollX in it.rect.left..it.rect.right &&
+                        event.y in it.rect.top..it.rect.bottom
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - stripDownX
+                if (!stripDragging && abs(dx) > touchSlop) stripDragging = true
+                if (stripDragging) {
+                    categoryStripScrollX =
+                        (stripScrollStartX - dx).coerceIn(0f, categoryStripMaxScroll)
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val chip = stripTouchChip
+                stripTouchChip = null
+                if (!stripDragging && chip != null) {
+                    chip.filter?.toInt()?.let { SyncClipTab.entries.getOrNull(it) }
+                        ?.let { setCategoryFilter(it) }
+                }
+                stripDragging = false
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                stripTouchChip = null
+                stripDragging = false
+                return true
+            }
+        }
+        return true
+    }
+
+    /** F13：顶栏两行手势分发——上半为分类条，下半为分组条。 */
+    private fun onHeaderStripTouchEvent(event: MotionEvent): Boolean {
+        return if (clipTab == ClipboardTab.CLIPBOARD && event.y < categoryStripH) {
+            onCategoryStripTouchEvent(event)
+        } else {
+            onGroupStripTouchEvent(event)
+        }
     }
 
     /** 按当前宽排分组药丸（横排，超出可横拖滚动）；无分组条时清空。 */
@@ -178,7 +326,8 @@ class ClipboardView(
         groupChips = emptyList()
         groupStripMaxScroll = 0f
         if (headerH <= 0f || width <= 0) return
-        val top = (groupStripH - chipH) / 2f
+        // F13：分组条在分类条之下，药丸纵坐标整体下移 categoryStripH。
+        val top = categoryStripH + (groupStripH - chipH) / 2f
         var x = hMargin
         val chips = mutableListOf<GroupChip>()
         val items = mutableListOf<Triple<Long?, String, ClipboardGroup?>>()
@@ -208,7 +357,7 @@ class ClipboardView(
         canvas.translate(-groupStripScrollX, 0f)
         val radius = chipH / 2f
         val fm = chipTextPaint.fontMetrics
-        val baseline = groupStripH / 2f - (fm.ascent + fm.descent) / 2f
+        val baseline = categoryStripH + groupStripH / 2f - (fm.ascent + fm.descent) / 2f
         for (chip in groupChips) {
             val selected = !chip.isCreate && chip.filter == groupFilter
             canvas.drawRoundRect(
@@ -324,6 +473,8 @@ class ClipboardView(
         if (active && clipTab == ClipboardTab.CLIPBOARD && searchQuery.isNotBlank()) return
         // 分组过滤中（显示的是子集）同样禁止进入：与搜索过滤同口径
         if (active && clipTab == ClipboardTab.CLIPBOARD && groupFilter != null) return
+        // F13：分类过滤中同样是子集，禁止进入排序模式
+        if (active && clipTab == ClipboardTab.CLIPBOARD && categoryFilter != SyncClipTab.ALL) return
         if (!active) finishReorderDrag(persist = true)
         reorderActive = active
         pressedIndex = -1
@@ -934,6 +1085,8 @@ class ClipboardView(
         val cloud: Boolean,
         val pinned: Boolean = false,
         val selected: Boolean = false,
+        /** F13 缩略图（图片/文件行，≤96px 解码，空＝无图或非本地文件）。 */
+        val thumb: Bitmap? = null,
     )
 
     private var rowLayouts = listOf<RowLayout>()
@@ -1091,13 +1244,17 @@ class ClipboardView(
         }
     }
 
+    /**
+     * F13 分词搜索：查询按 [ClipTokenizer] 分词后逐词匹配（多词按与算）；
+     * 单词查询与旧整串包含同一结果。
+     */
     private fun filterEntries(
         entries: List<ClipboardManager.Entry>,
         query: String,
     ): List<ClipboardManager.Entry> {
         val q = query.trim()
         if (q.isEmpty()) return entries
-        return entries.filter { it.text.contains(q, ignoreCase = true) }
+        return entries.filter { ClipTokenizer.matchesAll(it.text, q) }
     }
 
     /** 更新搜索查询并即时按新查询重排当前列表（主线程调用）。 */
@@ -1105,12 +1262,8 @@ class ClipboardView(
         if (searchQuery == query) return
         searchQuery = query
         if (clipTab != ClipboardTab.CLIPBOARD) return
-        displayedEntries = ClipboardManager.filterByGroup(
-            filterEntries(clipboardEntries, query), groupFilter
-        )
-        computeRowLayouts()
-        resetScroll()
-        invalidate()
+        // 与 applyGroupFilter 同口径：搜索、分组、分类三重过滤叠加。
+        applyGroupFilter()
     }
 
     private fun resetScroll() {
@@ -1142,6 +1295,28 @@ class ClipboardView(
         cloudDrawable?.setTint(panel.candidateIndex)
     }
 
+    /**
+     * F13：本地图片文件解一幅 ≤96px 缩略图。只解真实文件路径（content URI
+     * 不解，避免跨进程 IO 阻塞主线程）；超 8 MiB 不解；失败返回 null、
+     * 行只留文字。缓存最多 8 张。
+     */
+    private fun decodeThumb(localUri: String): Bitmap? {
+        if (localUri.isBlank() || localUri.startsWith("content:")) return null
+        thumbCache.get(localUri)?.let { return it }
+        return runCatching {
+            val file = java.io.File(localUri)
+            if (!file.isFile || file.length() > 8L * 1024 * 1024) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(localUri, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            if (maxDim <= 0) return null
+            var sample = 1
+            while (maxDim / sample > 96) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(localUri, opts)?.also { thumbCache.put(localUri, it) }
+        }.getOrNull()
+    }
+
     private fun computeRowLayouts() {
         // 编辑显示模式下尺寸变化只需重排编辑行，列表行等退出编辑时再建
         if (editDisplayActive) {
@@ -1149,6 +1324,7 @@ class ClipboardView(
             return
         }
         val w = width
+        layoutCategoryChips()
         layoutGroupChips()
         if (w <= 0) {
             rowLayouts = emptyList()
@@ -1186,16 +1362,27 @@ class ClipboardView(
             // 排序模式行尾让出拖动手柄的位置
             val handleReserve = if (reorderActive) 26f * density else 0f
             val maxTextW = w - hMargin * 2 - pillPad * 2 - ip.measureText("9. ") - cloudIconSize - 2f * density - checkReserve - handleReserve
+            // F13 缩略图预算：一次布局最多解 12 张，超了只留文字行，不阻塞主线程。
+            var thumbBudget = 12
             entriesToLayout.map { entry ->
-                val lines = breakText(tp, entry.text, maxTextW, 4)
+                val thumb = if ((entry.kind == "IMAGE" || entry.kind == "FILE") && thumbBudget > 0) {
+                    decodeThumb(entry.localUri)?.also { thumbBudget-- }
+                } else {
+                    null
+                }
+                val thumbReserve = if (thumb != null) 56f * density + 8f * density else 0f
+                val lines = breakText(tp, entry.text, maxTextW - thumbReserve, 4)
+                val textH = lh * lines.size + pillPad * 2
+                val thumbH = if (thumb != null) 56f * density + pillPad * 2 else 0f
                 RowLayout(
-                    height = lh * lines.size + pillPad * 2,
+                    height = maxOf(textH, thumbH),
                     indexLabel = "",
                     primaryLines = lines,
                     secondaryLines = emptyList(),
                     cloud = entry.cloud,
                     pinned = entry.pinned,
                     selected = multiSelectActive && entry.text in selectedTexts,
+                    thumb = thumb,
                 )
             }
         } else {
@@ -1278,7 +1465,10 @@ class ClipboardView(
         }
 
         // 分组条固定在顶（不随列表滚动），空列表时也画——过滤入口不因无条目消失
-        if (headerH > 0f) drawGroupStrip(canvas)
+        if (headerH > 0f) {
+            drawCategoryStrip(canvas)
+            drawGroupStrip(canvas)
+        }
 
         if (rowLayouts.isEmpty()) {
             // 空态 Paint 此前每帧新建并现解析主题色；提为字段，颜色随主题刷新
@@ -1398,8 +1588,20 @@ class ClipboardView(
                 )
             }
 
-            val textStartX = left + pillPad +
+            val textStartX0 = left + pillPad +
                 (if (multiSelectActive) 26f * density else 0f)
+            // F13 缩略图：行首 56dp 方块，文本整体右移；无图时 textStartX 不变。
+            var textStartX = textStartX0
+            if (row.thumb != null) {
+                val thumbSize = 56f * density
+                val thumbTop = y + (h - thumbSize) / 2f
+                canvas.drawBitmap(
+                    row.thumb!!, null,
+                    RectF(textStartX, thumbTop, textStartX + thumbSize, thumbTop + thumbSize),
+                    null,
+                )
+                textStartX += thumbSize + 8f * density
+            }
 
             val fm = textPaint.fontMetrics
             val lh = fm.descent - fm.ascent
@@ -1519,7 +1721,7 @@ class ClipboardView(
         if (multiSelectActive && clipTab == ClipboardTab.CLIPBOARD) return onMultiTouchEvent(event)
         if (reorderActive) return onReorderTouchEvent(event)
         // 分组条在列表区之上：落在其内的手势归药丸（点选／横拖／长按），不进列表
-        if (headerH > 0f && event.y < headerH) return onGroupStripTouchEvent(event)
+        if (headerH > 0f && event.y < headerH) return onHeaderStripTouchEvent(event)
         velocityTracker?.addMovement(event)
 
         when (event.actionMasked) {

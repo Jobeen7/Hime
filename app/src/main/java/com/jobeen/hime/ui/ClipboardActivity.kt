@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import com.jobeen.hime.ui.screen.ClipboardScreen
 
@@ -18,6 +19,11 @@ class ClipboardActivity : ImeActivity() {
         ClipboardScreen(
             onBack = { finish() },
             initialClipboardId = clipboardId,
+            onOpenClipboardSync = {
+                startActivity(
+                    Intent(this, ClipboardSyncSettingsActivity::class.java)
+                )
+            },
         )
     }
 

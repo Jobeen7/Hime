@@ -8,6 +8,9 @@ import android.os.Build
 import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
+import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
+import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
 import com.jobeen.hime.data.database.AppDatabase
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardDao
@@ -192,6 +195,14 @@ object ClipboardManager {
         val isFavorite: Boolean = false,
         /** 行 id（clipboard_records.id）：deep link 定位用，默认 0＝未知 */
         val id: Long = 0L,
+        /** F13 条目类型（TEXT/IMAGE/FILE/LINK），与 ClipboardRecord.kind 同名 */
+        val kind: String = "TEXT",
+        /** F13 本地 URI：图片/文件条目的本地路径，文本/链接为空 */
+        val localUri: String = "",
+        /** F13 远端来源标记：跨设备同步拉取的条目为 true */
+        val remoteSource: Boolean = false,
+        /** F13 来源设备：远端条目为服务端/后端名，本机条目为空 */
+        val sourceDevice: String = "",
     )
 
     /**
@@ -208,7 +219,12 @@ object ClipboardManager {
         return db(context) { db ->
             val cutoff = System.currentTimeMillis() - getRetentionDays(context) * 86400000L
             db.clipboardDao().getAllActiveSince(cutoff)
-                .map { Entry(it.text, it.timestamp, it.cloud, it.pinned, it.groupId, it.isFavorite, it.id) }
+                .map {
+                    Entry(
+                        it.text, it.timestamp, it.cloud, it.pinned, it.groupId, it.isFavorite, it.id,
+                        it.kind, it.localUri, it.remoteSource, it.sourceDevice,
+                    )
+                }
         }
     }
 
@@ -446,9 +462,16 @@ object ClipboardManager {
                 val dao = db.clipboardDao()
                 val existed = dao.existsByText(clipped)
                 // 同文本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
-                val wasPinned = dao.pinnedByText(clipped) ?: false
-                val wasFavorite = dao.favoriteByText(clipped) ?: false
-                val wasGroupId = dao.getGroupByText(clipped) ?: 0L
+                val existing = dao.getByText(clipped)
+                val wasPinned = existing?.pinned ?: false
+                val wasFavorite = existing?.isFavorite ?: false
+                val wasGroupId = existing?.groupId ?: 0L
+                // F13：同文本重入保留类型/URI/远端标记（远端条目被本机重抄
+                // 不丢来源）；全新条目按正文推断类型（纯 URL 记 LINK）。
+                val kind = existing?.kind ?: ClipSyncPrefs.kindOf(clipped).name
+                val localUri = existing?.localUri ?: ""
+                val remoteSource = existing?.remoteSource ?: false
+                val sourceDevice = existing?.sourceDevice ?: ""
                 dao.deleteByText(clipped)
                 dao.insert(
                     ClipboardRecord(
@@ -456,6 +479,8 @@ object ClipboardManager {
                         groupId = wasGroupId, isFavorite = wasFavorite,
                         // 新条目排到最前：取当前最小排序序号再减一
                         sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
+                        kind = kind, localUri = localUri,
+                        remoteSource = remoteSource, sourceDevice = sourceDevice,
                     )
                 )
                 trimExcess(dao, getMaxEntries(context))
@@ -465,7 +490,45 @@ object ClipboardManager {
             }
         } ?: return false
         if (notify && isNew) onNewEntry?.invoke(Entry(clipped, now))
+        // F13c 快捷同步：新内容入库后按开关触发一次跨设备同步（内部节流 5 秒）。
+        if (isNew) ClipSyncCoordinator.maybeAutoSync(context)
         return true
+    }
+
+    /**
+     * F13 同步入库：远端条目写入历史（remoteSource＝1）。
+     * 同文本已存在时保留置顶/收藏/分组，只刷新类型/URI/来源与时间；
+     * 图片/文件正文为空时用 URI 文件名作显示名（text 唯一索引要求非空唯一）。
+     * 入库不触发 onNewEntry（不弹提示条），不触发快捷同步（避免自循环）。
+     */
+    suspend fun addRemoteEntry(context: Context, item: ClipSyncItem): Boolean {
+        val displayText = item.text.ifBlank {
+            item.localUri.substringAfterLast('/').substringAfterLast('\\')
+        }.take(MAX_TEXT_LENGTH)
+        if (displayText.isBlank()) return false
+        val now = System.currentTimeMillis()
+        return db(context) { db ->
+            db.withTransaction {
+                val dao = db.clipboardDao()
+                val existing = dao.getByText(displayText)
+                dao.deleteByText(displayText)
+                dao.insert(
+                    ClipboardRecord(
+                        text = displayText, timestamp = now, cloud = false,
+                        pinned = existing?.pinned ?: false,
+                        groupId = existing?.groupId ?: 0L,
+                        isFavorite = existing?.isFavorite ?: false,
+                        sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
+                        kind = item.kind.name,
+                        localUri = item.localUri,
+                        remoteSource = true,
+                        sourceDevice = item.sourceDevice,
+                    )
+                )
+                trimExcess(dao, getMaxEntries(context))
+                true
+            }
+        } ?: false
     }
 
     private suspend fun trimExcess(dao: ClipboardDao, limit: Int) {

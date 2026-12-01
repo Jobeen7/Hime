@@ -32,6 +32,18 @@ data class ClipboardRecord(
     val groupId: Long = 0,
     /** 手动排序序号（拖动排序写入，越小越靠前）；未手动排过时由 -timestamp 保持时间倒序 */
     val sortOrder: Long = 0,
+    /**
+     * F13 条目类型（TEXT/IMAGE/FILE/LINK）：文本为正文；图片/文件正文存
+     * 显示名（本地 URI 见 [localUri]），链接正文即 URL。类型以字符串存，
+     * 与 [com.jobeen.hime.data.clipboard.sync.ClipKind] 同名。
+     */
+    val kind: String = "TEXT",
+    /** F13 本地 URI：图片/文件条目的本地文件路径或 content URI，文本/链接为空。 */
+    val localUri: String = "",
+    /** F13 远端来源标记：1＝跨设备同步拉取的条目，0＝本机复制。 */
+    val remoteSource: Boolean = false,
+    /** F13 来源设备：远端条目为服务端档案名/后端名，本机条目为空。 */
+    val sourceDevice: String = "",
 )
 
 /**

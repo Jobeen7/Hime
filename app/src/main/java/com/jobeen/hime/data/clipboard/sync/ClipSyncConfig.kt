@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.data.clipboard.sync
+
+import android.content.Context
+import androidx.core.content.edit
+import com.jobeen.hime.data.clipboard.sync.ClipKind
+
+/**
+ * F13 跨设备同步：服务端档案与过滤规则（偏好层）。
+ *
+ * 三个后端与参考实现同协议口径（各自原生实现，见 [ClipSyncTransport]）：
+ * - SYNC_CLIPBOARD：SyncClipboard 服务，`{base}SyncClipboard.json`（Basic 认证＋ETag）
+ *   与 `POST {base}api/history/query` 分页历史；
+ * - ONE_CLIP：OneClip 服务，`GET /api/current`、`POST /api/upload`、
+ *   `POST /api/upload-image`、`GET /api/events`（SSE）；
+ * - CLIP_CASCADE：ClipCascade 服务，`POST /login`＋`/api/user-info`（PBKDF2 参数），
+ *   WebSocket `{base}/clipsocket` 上跑 STOMP（`/app/cliptext` 发送、
+ *   `/user/queue/cliptext` 订阅），负载 AES-256-GCM。
+ *
+ * 默认不配置、不联网：未填服务器地址时同步恒不可用，[ClipSyncCoordinator.syncNow]
+ * 直接返回未配置，不发起任何网络调用。密码只存本机 SharedPreferences，
+ * 不进备份、不写日志。
+ */
+enum class ClipSyncBackend {
+    SYNC_CLIPBOARD,
+    ONE_CLIP,
+    CLIP_CASCADE;
+
+    companion object {
+        fun fromProfileType(profileType: String?): ClipSyncBackend = when {
+            profileType.equals("oneclip", ignoreCase = true) -> ONE_CLIP
+            profileType.equals("clipcascade", ignoreCase = true) -> CLIP_CASCADE
+            else -> SYNC_CLIPBOARD
+        }
+    }
+}
+
+/** 服务端档案（纯数据）：地址＋Basic 认证凭据。 */
+data class ClipSyncServerConfig(
+    val backend: ClipSyncBackend = ClipSyncBackend.SYNC_CLIPBOARD,
+    val serverAddress: String = "",
+    val username: String = "",
+    val password: String = "",
+) {
+    val isConfigured: Boolean get() = serverAddress.isNotBlank()
+}
+
+/**
+ * 同步过滤规则（纯数据）：最大体积、禁用后缀、文本长度上下限、不同步的分组。
+ * 口径与参考实现一致：后缀按文件扩展名比对（不含点号、小写）；
+ * 文本长度按字符计；体积按字节计；任一规则为空＝该规则不起作用。
+ * 分组排除：[excludedGroupIds] 内的分组条目不上传（拉取不受影响，
+ * 远端条目无分组归属）；空集＝全部分组都参与同步。
+ */
+data class ClipSyncFilterRules(
+    val blockedExtensions: Set<String> = DEFAULT_BLOCKED_EXTENSIONS,
+    val maxFileSizeBytes: Long? = DEFAULT_MAX_FILE_SIZE_BYTES,
+    val minTextChars: Int? = null,
+    val maxTextChars: Int? = DEFAULT_MAX_TEXT_CHARS,
+    val excludedGroupIds: Set<Long> = emptySet(),
+) {
+    val hasActiveRule: Boolean
+        get() = blockedExtensions.isNotEmpty() || maxFileSizeBytes != null ||
+            minTextChars != null || maxTextChars != null || excludedGroupIds.isNotEmpty()
+
+    companion object {
+        /** 默认拒收可执行类后缀：与 ClipSyncProtocol 的内置拒收表同口径。 */
+        val DEFAULT_BLOCKED_EXTENSIONS: Set<String> = setOf("exe", "apk", "bat", "sh", "so", "dex")
+        const val DEFAULT_MAX_FILE_SIZE_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_TEXT_CHARS: Int = 100_000
+    }
+}
+
+object ClipSyncPrefs {
+    private const val PREFS_NAME = "clipboard_sync"
+    private const val KEY_BACKEND = "server_profile_type"
+    private const val KEY_ADDRESS = "server_address"
+    private const val KEY_USERNAME = "username"
+    private const val KEY_PASSWORD = "password"
+    private const val KEY_QUICK_SYNC = "quick_sync"
+    private const val KEY_LAST_SYNC_AT = "last_sync_at"
+    private const val KEY_LAST_REVISION = "last_revision"
+
+    private const val KEY_BLOCKED_EXT = "filter_blocked_extensions"
+    private const val KEY_MAX_FILE_SIZE = "filter_max_file_size"
+    private const val KEY_MIN_TEXT = "filter_min_text_chars"
+    private const val KEY_MAX_TEXT = "filter_max_text_chars"
+    private const val KEY_EXCLUDED_GROUPS = "filter_excluded_groups"
+
+    fun loadConfig(context: Context): ClipSyncServerConfig {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return ClipSyncServerConfig(
+            backend = ClipSyncBackend.fromProfileType(
+                prefs.getString(KEY_BACKEND, ClipSyncBackend.SYNC_CLIPBOARD.name),
+            ),
+            serverAddress = prefs.getString(KEY_ADDRESS, "").orEmpty().trim(),
+            username = prefs.getString(KEY_USERNAME, "").orEmpty(),
+            password = prefs.getString(KEY_PASSWORD, "").orEmpty(),
+        )
+    }
+
+    fun saveConfig(context: Context, config: ClipSyncServerConfig) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_BACKEND, config.backend.name.lowercase())
+            putString(KEY_ADDRESS, config.serverAddress.trim())
+            putString(KEY_USERNAME, config.username)
+            putString(KEY_PASSWORD, config.password)
+        }
+    }
+
+    fun loadFilterRules(context: Context): ClipSyncFilterRules {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val blocked = prefs.getString(KEY_BLOCKED_EXT, null)
+            ?.split(',', ' ', ';')
+            ?.map { it.trim().removePrefix(".").lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: ClipSyncFilterRules.DEFAULT_BLOCKED_EXTENSIONS
+        return ClipSyncFilterRules(
+            blockedExtensions = blocked,
+            maxFileSizeBytes = if (prefs.contains(KEY_MAX_FILE_SIZE)) {
+                prefs.getLong(KEY_MAX_FILE_SIZE, ClipSyncFilterRules.DEFAULT_MAX_FILE_SIZE_BYTES)
+                    .takeIf { it > 0 }
+            } else {
+                ClipSyncFilterRules.DEFAULT_MAX_FILE_SIZE_BYTES
+            },
+            minTextChars = if (prefs.contains(KEY_MIN_TEXT)) {
+                prefs.getInt(KEY_MIN_TEXT, 0).takeIf { it > 0 }
+            } else {
+                null
+            },
+            maxTextChars = if (prefs.contains(KEY_MAX_TEXT)) {
+                prefs.getInt(KEY_MAX_TEXT, ClipSyncFilterRules.DEFAULT_MAX_TEXT_CHARS)
+                    .takeIf { it > 0 }
+            } else {
+                ClipSyncFilterRules.DEFAULT_MAX_TEXT_CHARS
+            },
+            excludedGroupIds = prefs.getString(KEY_EXCLUDED_GROUPS, null)
+                ?.split(',')
+                ?.mapNotNull { it.trim().toLongOrNull() }
+                ?.filter { it > 0 }
+                ?.toSet()
+                .orEmpty(),
+        )
+    }
+
+    fun saveFilterRules(context: Context, rules: ClipSyncFilterRules) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_BLOCKED_EXT, rules.blockedExtensions.joinToString(","))
+            if (rules.maxFileSizeBytes != null) putLong(KEY_MAX_FILE_SIZE, rules.maxFileSizeBytes)
+            else remove(KEY_MAX_FILE_SIZE)
+            if (rules.minTextChars != null) putInt(KEY_MIN_TEXT, rules.minTextChars)
+            else remove(KEY_MIN_TEXT)
+            if (rules.maxTextChars != null) putInt(KEY_MAX_TEXT, rules.maxTextChars)
+            else remove(KEY_MAX_TEXT)
+            if (rules.excludedGroupIds.isNotEmpty()) {
+                putString(KEY_EXCLUDED_GROUPS, rules.excludedGroupIds.joinToString(","))
+            } else {
+                remove(KEY_EXCLUDED_GROUPS)
+            }
+        }
+    }
+
+    /** 快捷同步开关（QSTile 与设置页共用同一键）：开＝新复制内容自动触发一次同步。 */
+    fun isQuickSyncEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_QUICK_SYNC, false)
+
+    fun setQuickSyncEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_QUICK_SYNC, enabled)
+        }
+    }
+
+    fun lastSyncAt(context: Context): Long =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_SYNC_AT, 0L)
+
+    fun recordSync(context: Context, atMs: Long, revision: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putLong(KEY_LAST_SYNC_AT, atMs)
+            if (revision != null) putString(KEY_LAST_REVISION, revision)
+        }
+    }
+
+    fun lastRevision(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_REVISION, null)
+
+    /** 条目类型推断（同步入库用）：链接正文识别为 LINK，其余按调用方给定类型。 */
+    fun kindOf(text: String, hint: ClipKind = ClipKind.TEXT): ClipKind {
+        if (hint != ClipKind.TEXT) return hint
+        val t = text.trim()
+        return if ((t.startsWith("http://") || t.startsWith("https://")) &&
+            '\n' !in t && ' ' !in t
+        ) {
+            ClipKind.LINK
+        } else {
+            ClipKind.TEXT
+        }
+    }
+}
