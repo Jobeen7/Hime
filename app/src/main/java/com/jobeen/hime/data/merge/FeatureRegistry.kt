@@ -111,7 +111,12 @@ object FeatureRegistry {
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
         // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
-        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW)
+        Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
+        // C11 词库管理/查询：词库列表（内置/导入/用户词典）+ 查词 +
+        // Rime 文件浏览已接通，单测通过；启用开关目前只是登记层开关，
+        // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
+        // 大库性能尚未验证，核验通过后翻 READY。
+        Entry("dict_manage", Category.SCHEME, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
