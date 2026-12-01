@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 35 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 37 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -32,7 +32,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 35 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 37 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -143,7 +143,16 @@ object FeatureRegistry {
         // F11 语音清单扩充：离线模型编目（8 模型）+ 模型管理（下载／切换／
         // 卸载）+ 内存压力释放 + 语音纠错（词表＋二次校正把关）已接通，
         // 单测通过；真机逐项尚未验证，核验通过后翻 READY。
-        Entry("voice_list", Category.ENGINE, Status.PREVIEW)
+        Entry("voice_list", Category.ENGINE, Status.PREVIEW),
+        // D03 ASR 供应商矩阵：21 项登记（云端 14 + 本地 7），6 个内置
+        // 插件对应 5 项已接（豆包／阿里云／腾讯／通义千问／OpenAI／
+        // SiliconFlow 走既有插件链路），其余 16 项设置页显示“未接入”、
+        // 不可点选；单测通过；逐供应商真机识别尚未验证，核验通过后翻 READY。
+        Entry("asr_vendors", Category.ENGINE, Status.PREVIEW),
+        // D03 本地模型目录：7 项登记，下载源均未核对（Q34，GigaAm
+        // 仅代码有载），无一可下载，不冒充可用；下载源逐项核对后
+        // 逐项翻 PREVIEW。
+        Entry("asr_local_models", Category.ENGINE, Status.OFFLINE)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
