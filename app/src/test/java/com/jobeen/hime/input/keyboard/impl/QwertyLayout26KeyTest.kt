@@ -147,7 +147,7 @@ class QwertyLayout26KeyTest {
         assertEquals(Variant.Alternative, spaceText.variant)
         assertEquals(KeyView.button_space, spaceText.viewId)
         assertEquals(KeyboardAction.SpaceAction, pressOf(space))
-        assertEquals(KeyboardAction.VoiceInputAction(), longPressOf(space))
+        assertEquals(KeyboardAction.VoiceToAiAction(), longPressOf(space))
         // 方案切换（灰）：语言图、0.13。
         val schema = row[3]
         assertEquals(KeyIds.Qwerty.KEY_SCHEMA, schema.id)
