@@ -47,6 +47,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun DictionarySettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    // 组合期预取：文件不可读／超限文案在 withContext 回调里不能再调
+    // context.getString（LocalContextGetResourceValueCall），先取好再用。
+    val fileUnreadable = stringResource(R.string.dict_import_file_unreadable)
+    val fileTooBig = stringResource(R.string.dict_import_file_too_big, MAX_IMPORT_TEXT_CHARS)
     val scope = rememberCoroutineScope()
     var pasteText by remember { mutableStateOf("") }
     var fileName by remember { mutableStateOf("") }
@@ -88,12 +92,9 @@ fun DictionarySettingsScreen(onBack: () -> Unit) {
         scope.launch {
             val message = withContext(Dispatchers.IO) {
                 val text = readCappedText(context, uri)
-                    ?: return@withContext context.getString(R.string.dict_import_file_unreadable)
+                    ?: return@withContext fileUnreadable
                 if (text.length > MAX_IMPORT_TEXT_CHARS) {
-                    return@withContext context.getString(
-                        R.string.dict_import_file_too_big,
-                        MAX_IMPORT_TEXT_CHARS,
-                    )
+                    return@withContext fileTooBig
                 }
                 MergeWiring.importUserDictToDiskAndLive(context, text)
             }
