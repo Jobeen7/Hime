@@ -74,6 +74,12 @@ fun IdsReverseScreen(onBack: () -> Unit) {
         is IdsDataManager.DataStatus.Corrupt ->
             stringResource(R.string.ids_data_corrupt, status.reason)
     }
+    // Lint LocalContextGetResourceValueCall：回调里禁 context.getString，
+    // 格式串与文案一律在组合顶层用 stringResource 预取，回调里只做 format/取用。
+    val downloadOkFormat = stringResource(R.string.ids_download_ok)
+    val downloadFailedFormat = stringResource(R.string.ids_download_failed)
+    val rollbackOkText = stringResource(R.string.ids_rollback_ok)
+    val rollbackNoneText = stringResource(R.string.ids_rollback_none)
 
     SettingsPageScaffold(
         title = stringResource(R.string.ids_reverse_title),
@@ -137,15 +143,11 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                                         )
                                         IdsPrefs.setLastResult(context, "ok")
                                         IdsIndex.invalidate()
-                                        message = context.getString(
-                                            R.string.ids_download_ok, result.entries
-                                        )
+                                        message = downloadOkFormat.format(result.entries)
                                     }
                                     is IdsSync.Result.Failed -> {
                                         IdsPrefs.setLastResult(context, result.reason)
-                                        message = context.getString(
-                                            R.string.ids_download_failed, result.reason
-                                        )
+                                        message = downloadFailedFormat.format(result.reason)
                                     }
                                 }
                                 busy = false
@@ -161,11 +163,7 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                     onClick = {
                         val ok = IdsDataManager.rollback(dir)
                         if (ok) IdsIndex.invalidate()
-                        message = if (ok) {
-                            context.getString(R.string.ids_rollback_ok)
-                        } else {
-                            context.getString(R.string.ids_rollback_none)
-                        }
+                        message = if (ok) rollbackOkText else rollbackNoneText
                         refresh++
                     },
                 ) {
