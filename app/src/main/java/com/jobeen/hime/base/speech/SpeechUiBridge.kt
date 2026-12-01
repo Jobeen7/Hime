@@ -11,6 +11,14 @@ object SpeechUiBridge {
 
     var onDone: (() -> Unit)? by WeakProperty()
 
+    /**
+     * 语音识别结算落屏时回调（D06）：参数为最终落入编辑器的展示文本。
+     * 仅供 AI 编辑面板注册表（AiEditPanelRegistry）使用——未登记宿主
+     * 时为 null，识别链零行为变化；登记后触发弹面板。调用点在
+     * SherpaSpeechClient 的结算尾（文本真正落屏＋账本登记之后）。
+     */
+    var onRecognizedText: ((String) -> Unit)? by WeakProperty()
+
     // 模型缺失时回调（下载询问入口）。为 null 时由 SherpaSpeechClient 自行 Toast 提示。
     var onModelMissing: (() -> Unit)? by WeakProperty()
 
@@ -21,6 +29,7 @@ object SpeechUiBridge {
         onRecordingStarted = null
         onAmplitude = null
         onDone = null
+        onRecognizedText = null
         onModelMissing = null
         onFailed = null
     }
