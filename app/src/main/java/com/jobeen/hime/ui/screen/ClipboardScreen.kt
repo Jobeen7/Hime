@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +29,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.clipboard.ClearUrlsFilter
+import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
+import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
+import com.jobeen.hime.data.clipboard.sync.QuickSyncTriggers
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
@@ -79,10 +84,10 @@ fun ClipboardScreen(
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
     }
+    val scope = rememberCoroutineScope()
 
     // F13b 链接清洗：规则摘要与预览都在 IO 线程算（首取要解析 106KB
     // 规则资产，不占主线程）；开关本身只是 prefs 读写，主线程可读。
-    val scope = rememberCoroutineScope()
     var clearUrlsEnabled by remember {
         mutableStateOf(ClearUrlsFilter.isEnabled(context))
     }
@@ -387,6 +392,38 @@ fun ClipboardScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            // F13c 快捷同步：与 QSTile 磁贴同一触发口径（一次同步 + Toast
+            // 提示结果），经 ClipSyncCoordinator 跑真实同步；未配置不联网。
+            SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
+                Spacer(Modifier.height(4.dp))
+                ActionRow(
+                    title = stringResource(R.string.clipboard_quick_sync_now),
+                    subtitle = stringResource(R.string.clipboard_quick_sync_hint),
+                    trailing = {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatching {
+                                        QuickSyncTriggers.default.syncNow(context)
+                                    }.getOrElse {
+                                        QuickSyncResult.Failed(
+                                            it.message ?: it.javaClass.simpleName,
+                                        )
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        QuickSyncTileLogic.resolveMessage(context, result),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.clipboard_sync_action))
+                        }
+                    },
+                )
             }
 
             // clipboard?id= 落点：只带 id 进页时出现。列表顺序与键盘
