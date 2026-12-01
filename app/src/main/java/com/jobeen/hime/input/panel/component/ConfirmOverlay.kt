@@ -194,6 +194,7 @@ class ConfirmOverlay(
         centerHorizontal: Boolean = false,
         centerVertical: Boolean = false,
     ) {
+        clearCardContent()
         this.onConfirm = onConfirm
         this.onCancel = onCancel
         messageView.text = message
@@ -254,6 +255,7 @@ class ConfirmOverlay(
         centerHorizontal: Boolean = false,
         centerVertical: Boolean = false,
     ) {
+        clearCardContent()
         // 动作菜单不显示标题（见上方注释）：隐藏标题行省出高度，
         // confirm 模式会把标题行恢复显示
         messageView.visibility = View.GONE
@@ -297,6 +299,124 @@ class ConfirmOverlay(
 
     // 主题刷新时动作按钮也要跟着换色，集中登记
     private val actionButtons = mutableListOf<TextView>()
+
+    /**
+     * F01 字卡模式：卡片内除按钮外还有标题／读音行／逐字七项行，
+     * 定位时不按动作菜单的“拉满均分”算钮高（行高不参与均分，
+     * 见 [showCard] 的 cardMode 分支），只做超高钳制 + 卡内滚动。
+     */
+    private var cardMode = false
+    private val cardTextViews = mutableListOf<TextView>()
+
+    private fun clearCardContent() {
+        cardMode = false
+        cardTextViews.clear()
+    }
+
+    /**
+     * F01 字卡模式：标题（候选文本）＋读音行＋逐字七项行（读音／部首／
+     * 笔画／拆字／笔顺／Unicode／五笔编码，缺失项为“—”）＋横向动作行。
+     * 内容与确认／动作菜单共用同一张卡片与定位逻辑；超高时卡内滚动、
+     * 动作行不被挤出（见 [showCard] 的 cardMode 分支）。
+     * [labelOf] 由调用方按资源取字段标签；[items] 至少含关闭项。
+     */
+    fun showCharacterCard(
+        card: com.jobeen.hime.data.merge.CandidateCardLoader.CandidateCard,
+        labelOf: (com.jobeen.hime.data.merge.CandidateCardLoader.Field) -> String,
+        items: List<ActionItem>,
+        cardX: Float = Float.NaN,
+        cardY: Float = Float.NaN,
+        centerHorizontal: Boolean = false,
+        centerVertical: Boolean = false,
+    ) {
+        clearCardContent()
+        cardMode = true
+        messageView.visibility = View.GONE
+        btnContainer.visibility = View.GONE
+        actionsScroll.visibility = View.VISIBLE
+        actionsScroll.scrollTo(0, 0)
+        actionsContainer.removeAllViews()
+        actionButtons.clear()
+
+        fun addTextView(text: String, sizeSp: Float, topMarginDp: Int = 0): TextView {
+            val view = TextView(context).apply {
+                this.text = text
+                setTextColor(colors.panel.toolbarText)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sizeSp)
+                gravity = Gravity.CENTER
+            }
+            actionsContainer.addView(
+                view,
+                LinearLayout.LayoutParams(matchParent, wrapContent).apply {
+                    if (topMarginDp > 0) topMargin = dp(topMarginDp.toFloat()).toInt()
+                },
+            )
+            cardTextViews += view
+            return view
+        }
+        addTextView(card.text, 28f)
+        card.phraseReading?.let { addTextView(it, 15f, 2) }
+        card.wubiCode?.let {
+            addTextView(
+                labelOf(com.jobeen.hime.data.merge.CandidateCardLoader.Field.WUBI) + "  " + it,
+                TEXT_SIZE_SP,
+                2,
+            )
+        }
+        for (detail in card.characters) {
+            if (card.characters.size > 1) addTextView(detail.character, 18f, 8)
+            for (row in detail.rows()) {
+                // 五笔行已在卡头单列时不再逐字重复。
+                if (card.wubiCode != null &&
+                    row.field == com.jobeen.hime.data.merge.CandidateCardLoader.Field.WUBI
+                ) {
+                    continue
+                }
+                addTextView("${labelOf(row.field)}  ${row.value}", TEXT_SIZE_SP, 1)
+            }
+        }
+
+        val buttonRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        items.forEachIndexed { index, item ->
+            val btn = TextView(context).apply {
+                text = item.label
+                setTextColor(
+                    if (item.destructive) 0xFFD32F2F.toInt()
+                    else colors.panel.toolbarText
+                )
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, this@ConfirmOverlay.textSize)
+                gravity = Gravity.CENTER
+                background = PillBg(colors.keyBackground, colors.keyBorderStroke, pillR)
+                setPadding(
+                    dp(ACTION_ITEM_PADDING_H_DP).toInt(),
+                    dp(ACTION_ITEM_PADDING_V_DP).toInt(),
+                    dp(ACTION_ITEM_PADDING_H_DP).toInt(),
+                    dp(ACTION_ITEM_PADDING_V_DP).toInt(),
+                )
+                setOnClickListener {
+                    item.action()
+                    dismiss()
+                }
+            }
+            buttonRow.addView(
+                btn,
+                LinearLayout.LayoutParams(0, wrapContent, 1f).apply {
+                    if (index > 0) marginStart = dp(ACTION_ITEM_GAP_DP).toInt()
+                },
+            )
+            actionButtons += btn
+        }
+        actionsContainer.addView(
+            buttonRow,
+            LinearLayout.LayoutParams(matchParent, wrapContent).apply {
+                topMargin = dp(8).toInt()
+            },
+        )
+        showCard(cardX, cardY, centerHorizontal, centerVertical)
+    }
 
     // 本次弹出的定位触发源（布局监听 + post 兜底，见 showCard）：
     // 存字段供 dismiss/下次弹出时先行清理，避免残留者用旧坐标抢定位
@@ -370,7 +490,8 @@ class ConfirmOverlay(
                 val targetScrollH = (availH - restH).coerceAtLeast(0)
                 val fillBtnHpx =
                     if (n > 0) (targetScrollH - (n - 1) * gapPx) / n else 0
-                if (n > 0 && fillBtnHpx >= naturalBtnHpx) {
+                // 字卡模式不拉满均分（行高不参与均分）：只做超高钳制。
+                if (n > 0 && !cardMode && fillBtnHpx >= naturalBtnHpx) {
                     // 拉满：滚动区定高到可用高，各项均分铺满一页、不滚动。
                     if (lp.height != targetScrollH) {
                         lp.height = targetScrollH
@@ -444,6 +565,7 @@ class ConfirmOverlay(
 
     fun dismiss() {
         clearPositionTriggers()
+        clearCardContent()
         if (visibility != VISIBLE) return
         card.animate().cancel()
         animate().cancel()
@@ -471,6 +593,7 @@ class ConfirmOverlay(
             btn.background =
                 PillBg(newColors.keyBackground, newColors.keyBorderStroke, pillR)
         }
+        cardTextViews.forEach { it.setTextColor(newColors.panel.toolbarText) }
         card.background =
             PillBg(newColors.panel.background, newColors.keyBorderStroke, pillR)
     }
