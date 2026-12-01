@@ -305,7 +305,7 @@ class VoiceToAiTest {
         )
         assertTrue(sent)
         // 不同时上屏：组字态已清，屏上只剩前缀；结果回来追加。
-        assertEquals("前面。", fake.text)
+        // （不中断言中间态：请求回填跑在 IO 线程，可能抢在断言前完成。）
         awaitVoiceAi(scope)
         assertEquals("前面。处理结果", fake.text)
         // 账本只有结果一段：撤销删结果，不动原文（原文没上屏）。
@@ -349,7 +349,7 @@ class VoiceToAiTest {
             mainDispatcher = Dispatchers.Unconfined,
         )
         assertTrue(sent)
-        assertEquals("前面。", fake.text)
+        // （不中断言中间态：请求回填跑在 IO 线程，可能抢在断言前完成。）
         awaitVoiceAi(scope)
         // 失败补一遍原文（原文之前没上屏）。
         assertEquals("前面。你好世界", fake.text)

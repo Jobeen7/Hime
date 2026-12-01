@@ -22,7 +22,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.CandidateManager
-import com.jobeen.hime.data.merge.VoiceAiNarrowChain
+import com.jobeen.hime.data.ai.VoiceAiEngineChain
 import com.jobeen.hime.input.ImeInputMethodService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1564,12 +1564,12 @@ object SherpaSpeechClient {
                 null
             }
             val voiceAiModes = if (prevVoiceToAi) {
-                VoiceToAi.modeSourceOverride ?: VoiceAiNarrowChain.modes(service)
+                VoiceToAi.modeSourceOverride ?: VoiceAiEngineChain.modes()
             } else {
                 null
             }
             val voiceAiCaller = if (prevVoiceToAi) {
-                VoiceToAi.callerOverride ?: VoiceAiNarrowChain.caller(service)
+                VoiceToAi.callerOverride ?: VoiceAiEngineChain.caller(service)
             } else {
                 null
             }
@@ -1754,12 +1754,12 @@ object SherpaSpeechClient {
                 null
             }
             val voiceAiModes = if (sessionVoiceToAi) {
-                VoiceToAi.modeSourceOverride ?: VoiceAiNarrowChain.modes(service)
+                VoiceToAi.modeSourceOverride ?: VoiceAiEngineChain.modes()
             } else {
                 null
             }
             val voiceAiCaller = if (sessionVoiceToAi) {
-                VoiceToAi.callerOverride ?: VoiceAiNarrowChain.caller(service)
+                VoiceToAi.callerOverride ?: VoiceAiEngineChain.caller(service)
             } else {
                 null
             }

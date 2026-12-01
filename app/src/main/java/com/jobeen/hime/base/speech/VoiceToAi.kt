@@ -39,12 +39,13 @@ import timber.log.Timber
 object VoiceToAi {
 
     /**
-     * F12 接线点：F12 合入后把 11 模式注册表的 [VoiceAiModeSource]
-     * 实现赋给这里；未设置时用窄链默认。见 [VoiceAiMode] 类注。
+     * 模式源覆盖点：未来驻留模式落地后把 [VoiceAiModeSource]
+     * 实现赋给这里；未设置时用 F12 接线（[VoiceAiEngineChain]）。
+     * 见 [VoiceAiMode] 类注。
      */
     var modeSourceOverride: VoiceAiModeSource? = null
 
-    /** F12 接线点：如需改走助手 UI 的调用链，把实现赋给这里；未设置时用窄链。 */
+    /** 调用器覆盖点：如需改走别的调用链，把实现赋给这里；未设置时用 F12 接线。 */
     var callerOverride: VoiceAiCaller? = null
 
     sealed interface Decision {

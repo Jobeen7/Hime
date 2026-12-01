@@ -5,20 +5,19 @@ package com.jobeen.hime.base.speech
 /**
  * 语音发 AI 的模式解析接口（E10 最小接口）。
  *
- * 主线尚无 AI 模式体系（F12 并行施工中，11 模式＋助手 UI 未合
- * 入），本接口是 E10 与 F12 之间的接线面：E10 只认这个形状，
- * 不猜 F12 的实现。
+ * F12 已合入 #141：模式取 11 模式注册表 [com.jobeen.hime.data.ai.AssistantModes]，
+ * 调用走 F12 引擎选择器（见 [com.jobeen.hime.data.ai.VoiceAiEngineChain]）。
+ * 本接口仍是 E10 与模式体系之间的接线面：E10 只认这个形状，
+ * 不直接依赖 F12 的面板状态。
  *
- * 接线方式（合入时由总控做）：
- * - F12 合入后，提供一个 [VoiceAiModeSource] 的实现，把 11 模式
- *   注册表接进来：[currentMode] 返回当前已进入的模式（未进任何
- *   模式返回 null），[defaultMode] 返回默认模式（`ai;` 对应的
- *   那一个）。
- * - 把实现赋给 [VoiceToAi.modeSourceOverride]（启动时一次即可，
- *   如在服务创建处）；未设置时 E10 用窄链默认
- *   （[com.jobeen.hime.data.merge.VoiceAiNarrowChain.modes]：
- *   当前模式恒为 null、默认模式为通用处理模式）。
- * - 不发请求的模式（如文曲星那类只查不发的模式）一律返回 null，
+ * 接线现状（主线 e66ce1e）：
+ * - [currentMode] 恒为 null：F12 没有「已进模式」的全局状态，
+ *   模式只在助手面板内按次选，没有打码驻留的 armed 态可读；
+ *   因此默认档（仅已进模式）恒只上屏。
+ * - [defaultMode] 为 F12 默认模式（`ai;` 默认问答）。
+ * - 未来若某单子补了驻留模式，提供 [VoiceAiModeSource] 实现并
+ *   赋给 [VoiceToAi.modeSourceOverride]（启动时一次即可）；
+ *   不发请求的模式（如文曲星那类只查不发的模式）一律返回 null，
  *   不要以一个模式对象占位——否则语音会真的发请求。
  */
 data class VoiceAiMode(
@@ -46,10 +45,10 @@ interface VoiceAiModeSource {
  * 两者分开发送，不混在一起。[timeoutMs] 是单次请求的超时
  * （连接＋读取），由「超时秒数」设置换算。
  *
- * 主线实现是窄链
- * （[com.jobeen.hime.data.merge.VoiceAiNarrowChain.caller]）：
- * 与触发词助手同一条 AiHttp 路径（未配端点时不联网，返回失败）。
- * F12 合入后如需改走助手 UI 的调用链，把实现赋给
+ * 主线实现是 F12 引擎选择器
+ * （[com.jobeen.hime.data.ai.VoiceAiEngineChain.caller]）：与助手
+ * 面板同一套引擎（BYOK 云端优先、窄链旧端点兜底）；无可用引擎
+ * 时不联网，返回失败。如需改走别的调用链，把实现赋给
  * [VoiceToAi.callerOverride] 即可，E10 不用改。
  */
 fun interface VoiceAiCaller {
