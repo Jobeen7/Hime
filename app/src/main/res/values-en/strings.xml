@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 1946 键中，除
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 2043 键中，除
   translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
   C01 九键词组自训 13 键（t9_self_train_*）已译并按字母序并入；
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
@@ -9,6 +9,7 @@
   语言名用自称（简体中文 / English），不翻译。
   E07 神经长句重排 43 键（neural_rerank_* / row_sub_neural_rerank）已按字母序并入。
   E03 文曲星 4 键（poetry_* / row_sub_poetry）已按字母序并入。
+  E02 键盘内截图 29 键（kb_screenshot_* / row_sub_kb_screenshot，拼组时补译）与 E03 文曲星其余 21 键（poetry_*，拼组时补译）已按字母序并入。
 -->
 <resources>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
@@ -857,6 +858,34 @@
     <string name="kb_cat_layout_desc">Height, margins, and system insets</string>
     <string name="kb_cat_sound">Sound</string>
     <string name="kb_cat_sound_desc">Key sound switch</string>
+    <string name="kb_screenshot_accessibility_desc">For in-keyboard screenshots: captures the current screen; save or copy it. It does not read screen content or record input.</string>
+    <string name="kb_screenshot_auth_authorized">On</string>
+    <string name="kb_screenshot_auth_not_authorized">Off; screenshots unavailable</string>
+    <string name="kb_screenshot_auth_status">Accessibility service: %1$s</string>
+    <string name="kb_screenshot_auth_unsupported">Not supported on this Android version (requires Android 11 or later)</string>
+    <string name="kb_screenshot_capture_now">Capture now</string>
+    <string name="kb_screenshot_capturing">Capturing…</string>
+    <string name="kb_screenshot_copied">Copied to clipboard</string>
+    <string name="kb_screenshot_copy">Copy to clipboard</string>
+    <string name="kb_screenshot_copy_failed">Copy failed</string>
+    <string name="kb_screenshot_crop_hint">Drag to select the area to keep; saving or copying uses only the selection</string>
+    <string name="kb_screenshot_disabled">In-keyboard screenshot is off</string>
+    <string name="kb_screenshot_enable">Enable in-keyboard screenshot</string>
+    <string name="kb_screenshot_enable_desc">Adds a screenshot button to the toolbar. Screenshots use the accessibility service, which must be turned on first.</string>
+    <string name="kb_screenshot_failed">Screenshot failed (%1$s)</string>
+    <string name="kb_screenshot_float_ball_note">Floating ball not connected yet: the floating window only exists inside the keyboard window for now; there is no system floating-window host, so the ball is pending.</string>
+    <string name="kb_screenshot_no_image">No screenshot yet. Tap “Capture now” first.</string>
+    <string name="kb_screenshot_not_authorized">Accessibility service is off; cannot capture</string>
+    <string name="kb_screenshot_ocr_note">Text recognition not implemented: there is no on-device OCR engine, so screenshots are not recognized.</string>
+    <string name="kb_screenshot_open_accessibility">Turn on accessibility</string>
+    <string name="kb_screenshot_save">Save to gallery</string>
+    <string name="kb_screenshot_save_failed">Save failed</string>
+    <string name="kb_screenshot_saved">Saved to gallery</string>
+    <string name="kb_screenshot_secure_window">This screen is protected and cannot be captured</string>
+    <string name="kb_screenshot_service_unavailable">Accessibility service is not connected. Try again later.</string>
+    <string name="kb_screenshot_timeout">Screenshot timed out. Try again.</string>
+    <string name="kb_screenshot_title">In-keyboard screenshot</string>
+    <string name="kb_screenshot_unsupported">Accessibility screenshots are not supported on this system (requires Android 11 or later)</string>
     <string name="key_border_show">Draw key borders</string>
     <string name="key_corner_radius">Key corner radius</string>
     <string name="key_custom_sound">Custom sound</string>
@@ -1322,7 +1351,28 @@
     <string name="phrase_variables_hint">Keys and values; sensitive values are masked in the list when checked</string>
     <string name="phrase_variables_label">Variables</string>
     <string name="poetry_enable">Enable poetry prompts</string>
+    <string name="poetry_enable_desc">When you type a poem title or a line, the whole poem appears as a candidate; tap to commit it</string>
     <string name="poetry_import">Import pack</string>
+    <string name="poetry_import_desc">Choose a .bwx pack file to import</string>
+    <string name="poetry_import_failed">Import failed</string>
+    <string name="poetry_import_invalid">Not a valid pack file</string>
+    <string name="poetry_import_ok">Imported: %1$s</string>
+    <string name="poetry_max_display">Max results</string>
+    <string name="poetry_max_display_value">%1$d</string>
+    <string name="poetry_min_seg_len">Line length</string>
+    <string name="poetry_min_seg_len_value">%1$d chars</string>
+    <string name="poetry_min_title_len">Title length</string>
+    <string name="poetry_min_title_len_value">%1$d chars</string>
+    <string name="poetry_pack_choose">Choose packs to use</string>
+    <string name="poetry_packs">Packs</string>
+    <string name="poetry_packs_none">No packs loaded</string>
+    <string name="poetry_packs_summary">%1$d packs, %2$d enabled</string>
+    <string name="poetry_status">Pack status: %1$s</string>
+    <string name="poetry_status_empty">No packs loaded</string>
+    <string name="poetry_status_ready">%1$d packs loaded</string>
+    <string name="poetry_test_hint">Type a title or a line, e.g. 静夜思</string>
+    <string name="poetry_test_no_result">No matching poem</string>
+    <string name="poetry_test_query">Try it</string>
     <string name="poetry_title">Poetry prompts</string>
     <string name="prediction_candidates">Candidates</string>
     <string name="quick_sync_tile_label">Quick Sync</string>
@@ -1362,6 +1412,7 @@
     <string name="row_sub_files">App file directory</string>
     <string name="row_sub_hardware_keyboard">External keyboard shortcuts and candidate follow</string>
     <string name="row_sub_ids_reverse">Look up characters by component or pinyin (starts with I)</string>
+    <string name="row_sub_kb_screenshot">Capture the screen without leaving the keyboard; save or copy it</string>
     <string name="row_sub_keyboard">Key sounds, vibration, height, and gestures</string>
     <string name="row_sub_keyboard_menu">Customize keyboard menu options</string>
     <string name="row_sub_language_learning">Show English glosses above candidates</string>
