@@ -9,6 +9,10 @@ import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
+import com.jobeen.hime.input.hardware.HardwareKeyboardCandidateFollow
+import com.jobeen.hime.input.hardware.HardwareKeyboardOptions
+import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
+import com.jobeen.hime.input.hardware.HardwareKeyboardStatus
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.input.panel.CandidateGestureExecutor
@@ -720,6 +724,55 @@ object MergeWiring {
                 .apply()
         }
     }
+
+    /**
+     * C05 硬件键盘按键判定（纯函数，无门控）：输入法服务 `onKeyDown`
+     * 与设置页自检共用同一判定；无门控——判定本身不初始化任何
+     * 重依赖，开关由 [HardwareKeyboardOptions] 逐项管。
+     */
+    fun hardwareKeyboardAction(
+        keyCode: Int,
+        metaState: Int,
+        action: Int,
+        repeatCount: Int,
+        options: HardwareKeyboardOptions,
+        isComposing: Boolean,
+        isAsciiMode: Boolean,
+        isPasswordField: Boolean,
+    ): HardwareKeyboardShortcuts.HardwareKeyboardAction =
+        HardwareKeyboardShortcuts.resolve(
+            keyCode, metaState, action, repeatCount,
+            options, isComposing, isAsciiMode, isPasswordField,
+        )
+
+    /**
+     * C05 光标跟随候选条放置（纯函数，无门控）：只算位置，不碰视图；
+     * 真浮动候选视图待悬浮宿主合入后挂接，此处只供设置页自检与
+     * 悬浮宿主调用，不得宣称已上屏。
+     */
+    fun hardwareCandidatePlacement(
+        anchor: HardwareKeyboardCandidateFollow.CursorAnchor?,
+        cardW: Int,
+        cardH: Int,
+        viewportW: Int,
+        viewportH: Int,
+        editor: HardwareKeyboardCandidateFollow.CursorAnchor?,
+        options: HardwareKeyboardOptions,
+    ): HardwareKeyboardCandidateFollow.Placement =
+        HardwareKeyboardCandidateFollow.place(
+            anchor, cardW, cardH, viewportW, viewportH, editor, options,
+        )
+
+    /** C05 外接键盘状态条文本（纯函数，无门控）：只显状态，不显输入内容。 */
+    fun hardwareKeyboardStatusText(
+        connected: Boolean,
+        schemeLabel: String?,
+        asciiMode: Boolean,
+        punctFullWidth: Boolean,
+        voiceActive: Boolean,
+    ): String = HardwareKeyboardStatus(
+        connected, schemeLabel, asciiMode, punctFullWidth, voiceActive,
+    ).statusText()
 
     fun clipboardSyncDiff(
         local: List<ClipboardSync.Entry>, remote: List<ClipboardSync.Entry>,
