@@ -11,7 +11,7 @@ import com.jobeen.hime.data.manager.MAX_IMPORT_ZIP_BYTES
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.manager.SchemeDownload
 import com.jobeen.hime.data.manager.SchemeEnabled
-import com.jobeen.hime.data.manager.SchemeManager
+import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.SchemePackageImport
 import com.jobeen.hime.data.merge.MultilangInstall
 import com.jobeen.hime.data.merge.MultilangSchemes
