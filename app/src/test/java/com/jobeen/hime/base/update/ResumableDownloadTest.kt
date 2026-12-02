@@ -27,7 +27,7 @@ class ResumableDownloadTest {
     private val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         .joinToString("") { "%02x".format(it) }
 
-    private suspend fun runWithTempDir(block: suspend (File) -> Unit) {
+    private inline fun runWithTempDir(block: (File) -> Unit) {
         val root = Files.createTempDirectory("resume-test-").toFile()
         try {
             block(root)
