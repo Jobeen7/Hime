@@ -27,10 +27,14 @@ object FloatingCandidatePolicy {
         return Frame(box.x, box.y, box.width, box.height)
     }
 
-    /** 候选区手势意图判定：纯靠位移与时长。 */
+    /**
+     * 候选区手势意图判定：纯靠位移与时长。长按必须无明显位移
+     * （|dx|、|dy| 均 ≤ 10px，见 docs/f08-candidate-gesture-spec.md）：
+     * 位移大的长时滑动按滑动手势判，不得误判为长按。
+     */
     fun gestureOf(dx: Int, dy: Int, durationMs: Long, isLongPress: Boolean, candidateCount: Int): Gesture {
         if (candidateCount <= 0) return Gesture.NONE
-        if (isLongPress || durationMs >= 500) {
+        if ((isLongPress || durationMs >= 500) && abs(dx) <= 10 && abs(dy) <= 10) {
             return if (candidateCount > 1 && durationMs >= 800) Gesture.PRESS_LAST else Gesture.PRESS_FIRST
         }
         if (dy <= -48 && abs(dy) > abs(dx)) return Gesture.SELECT
