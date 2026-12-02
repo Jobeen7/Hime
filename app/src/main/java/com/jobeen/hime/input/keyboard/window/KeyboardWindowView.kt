@@ -242,6 +242,8 @@ class KeyboardWindowView(
 
     /** 当前是否悬浮形态；由设置开关在挂载/每次输入开始时重读。 */
     private var floatingOn: Boolean = false
+    /** F07 单手/横屏放置：键盘卡在根内的左缘 x（onMeasure 算、onLayout 用；默认 0）。 */
+    private var kbPlacementX: Int = 0
 
     /** 当前悬浮帧（null = 普通全宽形态）；拖动只改平移，缩放按帧合并提交。 */
     private var floatingFrame: FloatingKeyboard.Frame? = null
@@ -1250,9 +1252,21 @@ class KeyboardWindowView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (!floatingOn) {
             val rootW = android.view.View.MeasureSpec.getSize(widthMeasureSpec)
-            val neededH = measureKb(rootW)
+            // F07 单手/横屏放置：单手 > 横屏封顶居中 > 全宽；两者都关时
+            // (0, rootW)，与旧口径一致。异常回全宽，绝不拖垮输入进程。
+            val placement = runCatching {
+                KeyboardPlacement.resolve(
+                    MergeWiring.oneHandMode(context),
+                    MergeWiring.isLandscapeCentered(context),
+                    rootW,
+                    fullScreenHeight(),
+                    resources.displayMetrics.density,
+                )
+            }.getOrDefault(KeyboardPlacement.Placement(0, rootW))
+            kbPlacementX = placement.x
+            val neededH = measureKb(placement.width)
             kbHost.measure(
-                android.view.View.MeasureSpec.makeMeasureSpec(rootW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(placement.width, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(neededH, android.view.View.MeasureSpec.EXACTLY),
             )
             moveHandle.visibility = View.GONE
@@ -1395,7 +1409,8 @@ class KeyboardWindowView(
             val kbW = kbHost.measuredWidth
             val kbH = kbHost.measuredHeight
             layoutKb(0, 0, kbW, kbH)
-            kbHost.layout(0, 0, kbW, kbH)
+            // F07 单手/横屏放置：键盘卡按 onMeasure 算出的左缘偏移（默认 0，全宽旧口径）
+            kbHost.layout(kbPlacementX, 0, kbPlacementX + kbW, kbH)
             kbHost.translationX = 0f
             kbHost.translationY = 0f
             moveHandle.visibility = View.GONE
