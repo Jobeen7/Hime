@@ -1524,10 +1524,26 @@ class KeyboardWindowView(
                 requestLayout()
                 return
             }
+            // F07 最小宽度比：悬浮键盘宽不得低于短边 40% 与 160dp 取大者
+            frame = frame?.let { f ->
+                val density = resources.displayMetrics.density
+                val minW = FloatingSurface.effectiveMinWidthPx(minOf(rootW, rootH), density)
+                if (f.width < minW) {
+                    FloatingKeyboard.clamp(f.x, f.y, minW, f.height, rootW, rootH)
+                } else {
+                    f
+                }
+            }
         }
         val changed = on != floatingOn || frame != floatingFrame
         floatingOn = on
         floatingFrame = frame
+        // F07 三层 Z：悬浮态键盘卡 elevation 8dp（键盘层），普通态归零
+        kbHost.elevation = if (on) {
+            FloatingSurface.KEYBOARD_ELEVATION_DP * resources.displayMetrics.density
+        } else {
+            0f
+        }
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         kbHost.setBackgroundColor(cachedColors.background)
         if (!floatTouchApplied || changed) {
@@ -1660,7 +1676,13 @@ class KeyboardWindowView(
                 val dx = (ev.rawX - floatResizeAnchorRawX).toInt()
                 val dy = (ev.rawY - floatResizeAnchorRawY).toInt()
                 if (horizontal) {
-                    floatResizePendingW = FloatingGeometry.resizeWidth(anchor, dx, rootW)
+                    // F07 最小宽度比：横向缩放不得低于短边 40% 与 160dp 取大者
+                    val minW = FloatingSurface.effectiveMinWidthPx(
+                        minOf(rootW, rootH), resources.displayMetrics.density,
+                    )
+                    floatResizePendingW = maxOf(
+                        FloatingGeometry.resizeWidth(anchor, dx, rootW), minW,
+                    )
                 } else {
                     val reserved = dpToPx(24) + dpToPx(28) + dpToPx(8)
                     floatResizePendingH = FloatingGeometry.resizeHeight(anchor, dy, rootH, reserved)
