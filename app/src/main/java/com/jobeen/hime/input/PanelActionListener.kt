@@ -24,13 +24,21 @@ import com.jobeen.hime.base.speech.cloud.PluginMeta
 import com.jobeen.hime.base.speech.cloud.PluginStore
 import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.base.util.appScope
+import com.jobeen.hime.data.merge.JsPluginMeta
+import com.jobeen.hime.data.merge.JsPluginStore
+import com.jobeen.hime.data.merge.JsPluginValues
+import com.jobeen.hime.data.merge.JsToolbarRuntime
+import com.jobeen.hime.data.merge.JsToolbarSecretStore
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.PreferredProviderDisplay
 import com.jobeen.hime.ui.screen.VoiceRotateResult
 import com.jobeen.hime.ui.screen.nextVoiceProvider
 import com.jobeen.hime.ui.screen.pluginSecretsMissingIds
 import com.jobeen.hime.ui.screen.preferredProviderDisplay
 import com.jobeen.hime.ui.screen.voiceProviderRows
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PanelActionListener(
     private val service: ImeInputMethodService,
@@ -155,6 +163,72 @@ class PanelActionListener(
     override fun onCopyTextCommit(text: String) {
         service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(text))
     }
+
+    /**
+     * JS 工具栏插件按钮（F16）：点按运行该插件的工具栏入口。
+     *
+     * 输入取当前选区文本（无选区为空串，上限 64 KiB）；运行在工作线程，
+     * 提交回主线程走输入连接（有选区时 commitText 替换选区，无选区时
+     * 在光标处插入）。结果变化才提交；白名单外域名与插件崩溃只 toast
+     * 诚实原因，绝不影响键盘。
+     */
+    private fun runJsPluginApp(action: PanelAction.JsPluginApp) {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return
+        appScope.launch {
+            val context = service
+            val prefs = SharedPrefsStore(context, JsPluginStore.DIR_NAME)
+            val secrets = JsToolbarSecretStore(prefs)
+            val store = JsPluginStore(context.filesDir)
+            val pluginId = action.pluginId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
+            val record = store.get(pluginId) ?: run {
+                withContext(Dispatchers.Main) {
+                    service.keyboardWindow?.showToast("插件不存在或已卸载")
+                }
+                return@launch
+            }
+            if (record.meta.apps.none { it.id == action.appId }) {
+                withContext(Dispatchers.Main) {
+                    service.keyboardWindow?.showToast("插件没有这个工具栏入口")
+                }
+                return@launch
+            }
+            val script = store.readScript(pluginId) ?: run {
+                withContext(Dispatchers.Main) {
+                    service.keyboardWindow?.showToast("插件脚本丢失，请重新导入")
+                }
+                return@launch
+            }
+            val ic = service.activeInputConnection()
+            val input = runCatching { ic?.getSelectedText(0)?.toString() }.getOrNull()
+                .orEmpty().take(JsToolbarRuntime.MAX_INPUT_CHARS)
+            val values = JsPluginValues.values(prefs, action.pluginId)
+            val runtime = JsToolbarRuntime(secretLookup = { pid, field -> secrets.get(pid, field) })
+            val outcome = runCatching {
+                runtime.run(record.meta, script, input, values) { output ->
+                    // commit 回调在工作线程：只记结果，真正提交回主线程做。
+                    pendingCommit = output
+                }
+            }.getOrElse { JsToolbarRuntime.RunOutcome.Failed(it.javaClass.simpleName, -1) }
+            withContext(Dispatchers.Main) {
+                when (outcome) {
+                    is JsToolbarRuntime.RunOutcome.Success -> {
+                        pendingCommit?.let { output ->
+                            pendingCommit = null
+                            service.activeInputConnection()?.commitText(output, 1)
+                        }
+                    }
+                    is JsToolbarRuntime.RunOutcome.Denied ->
+                        service.keyboardWindow?.showToast("插件请求被拒：${outcome.reason}")
+                    is JsToolbarRuntime.RunOutcome.Failed ->
+                        service.keyboardWindow?.showToast("插件执行失败（${outcome.kind}）")
+                }
+            }
+        }
+    }
+
+    /** 工作线程算出的待提交替换文本（只在一次运行内流转，主线程消费后清掉）。 */
+    @Volatile
+    private var pendingCommit: String? = null
 
     /**
      * 工具栏“语音插件”：轮换首选语音服务商（本地／已装云插件），与设置页

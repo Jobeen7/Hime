@@ -36,6 +36,9 @@ sealed class PanelAction {
 
     /** 语音插件：工具栏池子入口，点按轮换首选语音服务商（本地／已装云插件）。 */
     data object VoicePlugin : PanelAction()
+
+    /** JS 工具栏插件应用（F16）：点按运行该插件的工具栏入口。 */
+    data class JsPluginApp(val pluginId: String, val appId: String) : PanelAction()
     data object CloseKeyboard : PanelAction()
     data object ClearClipboard : PanelAction()
     data object ClearPhrases : PanelAction()
