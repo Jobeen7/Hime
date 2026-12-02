@@ -3,6 +3,7 @@ package com.jobeen.hime.addon
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.IBinder
 
 /**
@@ -30,7 +31,14 @@ public data class AddonHostInfo(
             return AddonHostInfo(
                 hostPackage = context.packageName,
                 hostVersionName = packageInfo?.versionName ?: "",
-                hostVersionCode = packageInfo?.longVersionCode ?: 0L,
+                // longVersionCode 只要 API 28；28 以下用旧 versionCode。
+                hostVersionCode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        packageInfo?.longVersionCode ?: 0L
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageInfo?.versionCode?.toLong() ?: 0L
+                    },
                 sdkInt = android.os.Build.VERSION.SDK_INT,
                 capabilities = AddonCapability.entries.toSet(),
             )

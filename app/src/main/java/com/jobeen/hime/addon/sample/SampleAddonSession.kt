@@ -3,10 +3,12 @@ package com.jobeen.hime.addon.sample
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Display
+import androidx.annotation.RequiresApi
 import com.jobeen.hime.addon.AddonFailure
 import com.jobeen.hime.addon.AddonFailureCode
 import com.jobeen.hime.addon.AddonHost
@@ -113,9 +115,21 @@ public class SampleAddonSession(
     ) {
         this.panelContext = context
         this.panelHost = panelHost
-        postNow { showPanel(requestId, context, panelHost) }
+        postNow {
+            // SurfaceControlViewHost 只要 API 30；30 以下本来也建不出面板，
+            // 这里诚实失败，不静默吞掉。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                showPanel(requestId, context, panelHost)
+            } else {
+                host.onToolFailed(
+                    requestId,
+                    AddonFailure(AddonFailureCode.NOT_SUPPORTED, "addon panel requires API 30"),
+                )
+            }
+        }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun showPanel(
         requestId: String,
         panelContext: AddonPanelContext,
@@ -152,6 +166,7 @@ public class SampleAddonSession(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     override fun updatePanelContext(context: AddonPanelContext) {
         panelContext = context
         val width = context.widthPx.coerceAtLeast(1)
@@ -161,7 +176,11 @@ public class SampleAddonSession(
 
     override fun closePanel() {
         postNow {
-            panel?.release()
+            // 面板只在 API 30+ 建得出；30 以下 panel 恒为 null，
+            // 这里仍判 SDK，免得直接碰 API 30 的 release。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                panel?.release()
+            }
             panel = null
         }
     }
@@ -170,7 +189,9 @@ public class SampleAddonSession(
         closed.set(true)
         worker.shutdownNow()
         postNow {
-            panel?.release()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                panel?.release()
+            }
             panel = null
         }
         panelHost = null
@@ -198,6 +219,7 @@ public class SampleAddonSession(
 }
 
 /** 把 surface 宿主与面板视图放一起，关闭时一起释放。 */
+@RequiresApi(Build.VERSION_CODES.R)
 internal class SamplePanel(
     val surfaceHost: android.view.SurfaceControlViewHost,
     val view: SamplePanelView,
