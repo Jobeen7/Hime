@@ -802,12 +802,21 @@ class KeyActionListener(
                             com.jobeen.hime.base.util.ToastUtil.showToast(
                                 service, service.getString(R.string.update_available),
                             )
+                            // D07：有 APK 直链时进关于页走应用内下载，不再跳浏览器；
+                            // 发行版无 APK 资产时才退回打开 Release 页。
                             runCatching {
                                 service.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(result.pageUrl),
-                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    if (result.apkUrl.isNotBlank()) {
+                                        android.content.Intent(
+                                            service,
+                                            com.jobeen.hime.ui.AboutActivity::class.java,
+                                        )
+                                    } else {
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(result.pageUrl),
+                                        )
+                                    }.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }
                         }
