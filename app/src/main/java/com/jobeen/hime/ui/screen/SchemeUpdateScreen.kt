@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +40,9 @@ import com.jobeen.hime.ImeApplication
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.DownloadResult
 import com.jobeen.hime.base.ngram.GramModelDownloader
+import com.jobeen.hime.base.update.MirrorRule
+import com.jobeen.hime.base.update.UpdateHosts
+import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.data.manager.EngineDeployState
@@ -45,8 +51,14 @@ import com.jobeen.hime.engine.rime.core.Rime
 import com.jobeen.hime.engine.rime.core.RimeConfig
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ProgressButton
+import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -387,6 +399,9 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                 }
             }
 
+            // C14 更新镜像与 Hosts：切换后下一次检查/下载即走新镜像与新 DNS。
+            UpdateMirrorHostsSection(updatePrefs)
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -525,4 +540,267 @@ private fun UpdateInfoRow(
             maxLines = 1,
         )
     }
+}
+
+/**
+ * C14 更新镜像与 Hosts 区（方案更新页内）：
+ * 镜像切换后下一次检查/下载即走新镜像；Hosts 映射下载失败时
+ * 状态行原样展示失败原因，不谎报成功。镜像规则只改方案/数据
+ * 更新地址，不碰应用自身版本更新（D07）。
+ */
+@Composable
+private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferences) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mirrorRules by remember { mutableStateOf<List<MirrorRule>>(emptyList()) }
+    var selectedMirrorId by remember { mutableStateOf<String?>(null) }
+    var showMirrorPicker by remember { mutableStateOf(false) }
+    var showAddMirror by remember { mutableStateOf(false) }
+    var hostsEnabled by remember { mutableStateOf(false) }
+    var hostsSource by remember { mutableStateOf("") }
+    var hostsStatus by remember { mutableStateOf("") }
+    var hostsUpdating by remember { mutableStateOf(false) }
+
+    fun refreshHostsStatus() {
+        val config = UpdateHosts.loadConfig(updatePrefs)
+        hostsEnabled = config.enabled
+        hostsSource = config.sourceUrl
+        hostsStatus = if (config.updatedAt > 0L) {
+            context.getString(
+                R.string.update_hosts_updated,
+                config.mapping.size,
+            ) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                .format(Date(config.updatedAt))
+        } else {
+            context.getString(R.string.update_hosts_never)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        mirrorRules = UpdateMirror.loadRules(updatePrefs)
+        selectedMirrorId = UpdateMirror.loadSelectedId(updatePrefs)
+        refreshHostsStatus()
+    }
+
+    val selectedRule = mirrorRules.firstOrNull { it.id == selectedMirrorId }
+    val directLabel = stringResource(R.string.update_mirror_direct)
+
+    SettingsGroup(title = stringResource(R.string.update_mirror_hosts_title)) {
+        ActionRow(
+            title = stringResource(R.string.update_mirror_title),
+            subtitle = selectedRule?.name ?: directLabel,
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedRule != null) {
+                        TextButton(onClick = {
+                            val rest = mirrorRules.filter { it.id != selectedRule.id }
+                            UpdateMirror.saveRules(updatePrefs, rest)
+                            UpdateMirror.saveSelectedId(updatePrefs, null)
+                            mirrorRules = rest
+                            selectedMirrorId = null
+                        }) {
+                            Text(stringResource(R.string.delete), fontSize = rowSubFontSize)
+                        }
+                    }
+                    Button(
+                        onClick = { showMirrorPicker = true },
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Text(stringResource(R.string.update_mirror_title), fontSize = rowSubFontSize)
+                    }
+                }
+            },
+        )
+        ActionRow(
+            title = stringResource(R.string.update_mirror_add),
+            trailing = {
+                Button(
+                    onClick = { showAddMirror = true },
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(stringResource(R.string.update_mirror_add), fontSize = rowSubFontSize)
+                }
+            },
+        )
+
+        SwitchRow(
+            title = stringResource(R.string.update_hosts_enable),
+            subtitle = stringResource(R.string.update_hosts_enable_desc),
+            checked = hostsEnabled,
+            onCheckedChange = {
+                UpdateHosts.saveHostsSettings(updatePrefs, it, hostsSource)
+                hostsEnabled = it
+            },
+        )
+        OutlinedTextField(
+            value = hostsSource,
+            onValueChange = { hostsSource = it },
+            label = { Text(stringResource(R.string.update_hosts_source)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = hostsStatus,
+                fontSize = rowSubFontSize,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    if (hostsUpdating) return@Button
+                    val source = hostsSource.trim()
+                    if (source.isEmpty()) {
+                        hostsStatus = context.getString(R.string.update_hosts_source_required)
+                        return@Button
+                    }
+                    if (!source.startsWith("https://") || !UpdateMirror.isValidHttpUrl(source)) {
+                        hostsStatus = context.getString(R.string.update_hosts_source_invalid)
+                        return@Button
+                    }
+                    if (!hostsEnabled) {
+                        hostsStatus = context.getString(R.string.update_hosts_enable_required)
+                        return@Button
+                    }
+                    UpdateHosts.saveHostsSettings(updatePrefs, true, source)
+                    hostsUpdating = true
+                    scope.launch {
+                        try {
+                            UpdateHosts.updateHostsMapping(updatePrefs)
+                            refreshHostsStatus()
+                        } catch (t: Throwable) {
+                            timber.log.Timber.w(t, "Failed to update hosts mappings")
+                            hostsStatus = context.getString(
+                                R.string.update_hosts_failed,
+                                t.message ?: t.javaClass.simpleName,
+                            )
+                        } finally {
+                            hostsUpdating = false
+                        }
+                    }
+                },
+                enabled = !hostsUpdating,
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text(stringResource(R.string.update_hosts_update), fontSize = rowSubFontSize)
+            }
+        }
+    }
+
+    if (showMirrorPicker) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.update_mirror_title),
+            options = listOf(directLabel) + mirrorRules.map { it.name },
+            selectedIndex = selectedRule?.let { mirrorRules.indexOf(it) + 1 } ?: 0,
+            onSelect = { index ->
+                val id = if (index == 0) null else mirrorRules[index - 1].id
+                UpdateMirror.saveSelectedId(updatePrefs, id)
+                selectedMirrorId = id
+                showMirrorPicker = false
+            },
+            onDismiss = { showMirrorPicker = false },
+        )
+    }
+
+    if (showAddMirror) {
+        AddMirrorDialog(
+            onDismiss = { showAddMirror = false },
+            onSave = { rule ->
+                UpdateMirror.saveRules(updatePrefs, mirrorRules + rule)
+                UpdateMirror.saveSelectedId(updatePrefs, rule.id)
+                mirrorRules = mirrorRules + rule
+                selectedMirrorId = rule.id
+                showAddMirror = false
+            },
+        )
+    }
+}
+
+/** 新增镜像规则对话框：保存前校验，非法规则当场拦住、不落盘。 */
+@Composable
+private fun AddMirrorDialog(
+    onDismiss: () -> Unit,
+    onSave: (MirrorRule) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var pattern by remember { mutableStateOf(UpdateMirror.SAMPLE_MIRROR_PATTERN) }
+    var replacement by remember { mutableStateOf(UpdateMirror.SAMPLE_MIRROR_REPLACEMENT) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val patternInvalid = stringResource(R.string.update_mirror_pattern_invalid)
+    val replacementInvalid = stringResource(R.string.update_mirror_replacement_invalid)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.update_mirror_add)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.update_mirror_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pattern,
+                    onValueChange = { pattern = it },
+                    label = { Text(stringResource(R.string.update_mirror_pattern)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = replacement,
+                    onValueChange = { replacement = it },
+                    label = { Text(stringResource(R.string.update_mirror_replacement)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = it,
+                        fontSize = rowSubFontSize,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when (UpdateMirror.validateMirrorRule(pattern, replacement)) {
+                    UpdateMirror.MirrorRuleValidation.PATTERN_INVALID -> {
+                        error = patternInvalid
+                    }
+                    UpdateMirror.MirrorRuleValidation.REPLACEMENT_INVALID -> {
+                        error = replacementInvalid
+                    }
+                    UpdateMirror.MirrorRuleValidation.VALID -> {
+                        onSave(
+                            UpdateMirror.newRule(
+                                name.ifBlank { UpdateMirror.SAMPLE_MIRROR_NAME },
+                                pattern,
+                                replacement,
+                            ),
+                        )
+                    }
+                }
+            }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
