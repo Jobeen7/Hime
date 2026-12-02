@@ -527,13 +527,13 @@ function textRequest(provider, settings, model, purpose, input, t) {
     body.messages = [{role: "system", content: system}, {role: "user", content: prompt}];
   }
   const transport = protocolTransport(protocol, provider, settings);
-  return {
+  return Object.assign({
     url: endpointUrl(settings[provider.value + "Url"] || provider.url, protocol),
-    method: "POST",
-    ...transport,
-    headers: {...transport.headers, "Content-Type": "application/json"},
+    method: "POST"
+  }, transport, {
+    headers: Object.assign({}, transport.headers, {"Content-Type": "application/json"}),
     body: JSON.stringify(body)
-  };
+  });
 }
 
 function hostOf(url) {
@@ -655,47 +655,61 @@ function requestBudget() {
   return {startedAt: Date.now(), attempts: 0, stopped: false};
 }
 
-async function postWithRetry(options, t, protocol, budget = requestBudget()) {
+// Hime 宿主引擎为 Rhino ES6：不用 async/await，改走 Promise 链；重试语义与原版一致。
+function postWithRetry(options, t, protocol, budget) {
+  if (budget === undefined) budget = requestBudget();
   const startedAt = budget.startedAt;
-  let attempts = budget.attempts;
   let lastError = null;
-  while (budget.attempts < RETRY_ATTEMPTS && !budget.stopped) {
-    attempts = ++budget.attempts;
+  function onTransportError(transportError, attempts) {
+    lastError = transportError instanceof Error ? transportError : new Error(String(transportError));
+    lastError.attempts = attempts;
+    return lastError;
+  }
+  function attempt() {
+    if (budget.attempts >= RETRY_ATTEMPTS || budget.stopped) {
+      return Promise.reject(lastError || new Error(t.requestFailed));
+    }
+    const attempts = ++budget.attempts;
     const attemptStartedAt = Date.now();
     const remaining = RETRY_TOTAL_BUDGET_MS - (attemptStartedAt - startedAt);
-    if (remaining <= 0) throw lastError || new Error(t.incompleteResult);
+    if (remaining <= 0) return Promise.reject(lastError || new Error(t.incompleteResult));
     const retryDelay = RETRY_STEP_MS * attempts;
-    const exhausted = () => {
+    const exhausted = function () {
       if (Date.now() - attemptStartedAt > 20000) budget.stopped = true;
       return attempts >= RETRY_ATTEMPTS || budget.stopped ||
         Date.now() - startedAt + retryDelay >= RETRY_TOTAL_BUDGET_MS;
     };
-    let response = null;
-    try {
-      response = JSON.parse(await foxy.http.request({...options, timeoutMs: remaining}));
-    } catch (transportError) {
-      lastError = transportError instanceof Error ? transportError : new Error(String(transportError));
+    function retryOrThrow() {
+      if (FATAL_PATTERN.test(lastError.message) || exhausted()) throw lastError;
+      return sleep(retryDelay).then(attempt);
+    }
+    return foxy.http.request(Object.assign({}, options, {timeoutMs: remaining})).then(function (raw) {
+      let response;
+      try {
+        response = JSON.parse(raw);
+      } catch (parseError) {
+        onTransportError(parseError, attempts);
+        return retryOrThrow();
+      }
+      const body = String(response.body || "");
+      const data = safeParse(body);
+      if (response.ok) {
+        const result = extractProtocolContent(data, protocol, t);
+        if (result) return {result: result, attempts: attempts};
+        lastError = new Error(extractError(data, t.emptyResult).slice(0, 160));
+      } else {
+        lastError = new Error("HTTP " + response.status + " " + extractError(data, body).slice(0, 160));
+      }
       lastError.attempts = attempts;
-      const done = exhausted();
-      if (FATAL_PATTERN.test(lastError.message) || done) throw lastError;
-      await sleep(retryDelay);
-      continue;
-    }
-    const body = String(response.body || "");
-    const data = safeParse(body);
-    if (response.ok) {
-      const result = extractProtocolContent(data, protocol, t);
-      if (result) return {result, attempts};
-      lastError = new Error(extractError(data, t.emptyResult).slice(0, 160));
-    } else {
-      lastError = new Error("HTTP " + response.status + " " + extractError(data, body).slice(0, 160));
-    }
-    lastError.attempts = attempts;
-    if (exhausted()) throw lastError;
-    if (!isRetryable(response.status, body)) throw lastError;
-    await sleep(retryDelay);
+      if (exhausted()) throw lastError;
+      if (!isRetryable(response.status, body)) throw lastError;
+      return sleep(retryDelay).then(attempt);
+    }, function (transportError) {
+      onTransportError(transportError, attempts);
+      return retryOrThrow();
+    });
   }
-  throw lastError || new Error(t.requestFailed);
+  return attempt();
 }
 
 // 各家中转站对模型名大小写/空格的规矩不一样，这里做统一清洗。
@@ -712,41 +726,46 @@ function modelsUrl(url) {
     (parts.length > 1 ? "?" + parts.slice(1).join("?") : "");
 }
 
-async function listModels(url, provider, settings, protocol, budget, t) {
+// Hime 宿主引擎为 Rhino ES6：不用 async/await，改走 Promise 链；遍历语义与原版一致。
+function listModels(url, provider, settings, protocol, budget, t) {
   const base = modelsUrl(url);
   const candidates = [base];
   const alt = base.replace(/\/models(?=\?|$)/, "/v1/models");
   if (alt !== base) candidates.push(alt);
-  for (const target of candidates) {
+  let index = 0;
+  function next() {
+    if (index >= candidates.length) return Promise.resolve([]);
+    const target = candidates[index++];
     const host = hostOf(target);
-    if (!host) continue;
+    if (!host) return next();
     const remaining = RETRY_TOTAL_BUDGET_MS - (Date.now() - budget.startedAt);
-    if (budget.stopped || budget.attempts >= RETRY_ATTEMPTS || remaining <= 0) break;
+    if (budget.stopped || budget.attempts >= RETRY_ATTEMPTS || remaining <= 0) return Promise.resolve([]);
     budget.attempts += 1;
     const attemptStartedAt = Date.now();
-    try {
-      const raw = await foxy.http.request({
-        url: target,
-        method: "GET",
-        timeoutMs: remaining,
-        ...protocolTransport(protocol, provider, settings)
-      });
+    function slowMark() {
+      // Discovery shares the generation budget; a slow failure must not restart it.
+      if (Date.now() - attemptStartedAt > 20000) budget.stopped = true;
+      return next();
+    }
+    return foxy.http.request(Object.assign({
+      url: target,
+      method: "GET",
+      timeoutMs: remaining
+    }, protocolTransport(protocol, provider, settings))).then(function (raw) {
       const response = JSON.parse(raw);
       if (!response.ok) {
         if (Date.now() - attemptStartedAt > 20000) budget.stopped = true;
-        continue;
+        return next();
       }
       const data = safeParse(String(response.body || ""));
       const list = data && Array.isArray(data.data) ? data.data : null;
-      if (!list) continue;
-      const names = list.map(item => cleanModelName(item && (item.id || item.name))).filter(Boolean);
+      if (!list) return next();
+      const names = list.map(function (item) { return cleanModelName(item && (item.id || item.name)); }).filter(Boolean);
       if (names.length) return names;
-    } catch (error) {
-      // Discovery shares the generation budget; a slow failure must not restart it.
-      if (Date.now() - attemptStartedAt > 20000) budget.stopped = true;
-    }
+      return next();
+    }, slowMark);
   }
-  return [];
+  return next();
 }
 
 // 只在「纯大小写不同」时才自动更正，避免把用户搞混。
@@ -819,10 +838,10 @@ function dialogSpec(t, title, purposeId, input, messageTone = "") {
         {type: "header", gap: 8, children: [
           {type: "text", text: t.assistantTitle, size: 20, bold: true, icon: "assistant", weight: 1},
           {type: "button", id: "close", label: t.close, style: "text", icon: "close", iconOnly: true}
-        ]},
-        ...(title !== t.assistantTitle ? [{
-          type: "text", text: title, size: 12, muted: true, tone: messageTone, maxLines: 3
-        }] : []),
+        ]}
+      ].concat(title !== t.assistantTitle ? [{
+        type: "text", text: title, size: 12, muted: true, tone: messageTone, maxLines: 3
+      }] : []).concat([
         {
           type: "row",
           gap: 12,
@@ -866,22 +885,19 @@ function dialogSpec(t, title, purposeId, input, messageTone = "") {
           value: input,
           placeholder: t.inputPlaceholder,
           height: lastResult ? 56 : 88
-        },
-        ...(lastResult ? [{
-          type: "input", id: "result", label: t.outputLabel, labelPlacement: "top",
-          multiline: true, readOnly: true, value: lastResult, height: 96
-        }] : []),
-        {
-          type: "actions",
-          children: [
-            {type: "button", id: "clear", label: t.clear, style: "text"},
-            ...(lastResult ? [
-              {type: "button", id: "send", label: t.regenerate, style: "tonal"},
-              {type: "button", id: "confirm", label: t.confirm, style: "filled", icon: "check"}
-            ] : [{type: "button", id: "send", label: t.send, style: "filled", icon: "send"}])
-          ]
         }
-      ]
+      ]).concat(lastResult ? [{
+        type: "input", id: "result", label: t.outputLabel, labelPlacement: "top",
+        multiline: true, readOnly: true, value: lastResult, height: 96
+      }] : []).concat([{
+        type: "actions",
+        children: [
+          {type: "button", id: "clear", label: t.clear, style: "text"}
+        ].concat(lastResult ? [
+          {type: "button", id: "send", label: t.regenerate, style: "tonal"},
+          {type: "button", id: "confirm", label: t.confirm, style: "filled", icon: "check"}
+        ] : [{type: "button", id: "send", label: t.send, style: "filled", icon: "send"}])
+      }])
     }
   };
 }
@@ -940,11 +956,12 @@ foxy.app.register({
     "network.request",
     "credentials.list"
   ],
-  async onOpen(context) {
+  onOpen(context) {
     // 任何意外异常都必须显示出来，绝不静默失败。
-    try {
-      return await handleOpen(context);
-    } catch (error) {
+    // Hime 宿主引擎为 Rhino ES6：不用 async/await，改走 Promise 链。
+    return Promise.resolve().then(function () {
+      return handleOpen(context);
+    }).then(null, function (error) {
       lastResult = "";
       lastResultRequest = "";
       const t = stringsFor(foxy.locale);
@@ -957,7 +974,7 @@ foxy.app.register({
         findPurpose(values.purpose, t).id,
         values.input || ""
       ));
-    }
+    });
   }
 });
 
@@ -965,18 +982,18 @@ function resultRequestKey(input, provider, purpose, settings) {
   return JSON.stringify([input, provider.value, purpose.id, settings]);
 }
 
-async function clearResult() {
+function clearResult() {
   lastResult = "";
   lastResultRequest = "";
-  await foxy.editor.clearComposition();
+  return foxy.editor.clearComposition();
 }
 
-async function handleOpen(context) {
+function handleOpen(context) {
     const t = stringsFor(foxy.locale);
     if (context.event === "dismiss") {
       lastResult = "";
       lastResultRequest = "";
-      return {close: true};
+      return Promise.resolve({close: true});
     }
     const settings = context.settings || {};
     const configuredSecrets = context.configuredSecrets || [];
@@ -989,8 +1006,9 @@ async function handleOpen(context) {
       if (!lastPurposeId) lastPurposeId = findPurpose(settings.defaultPurpose, t).id;
       currentProvider = pickProvider(settings, configuredSecrets).value;
       lastProvider = currentProvider;
-      const selected = await foxy.editor.getSelection();
-      return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, lastPurposeId, selected));
+      return foxy.editor.getSelection().then(function (selected) {
+        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, lastPurposeId, selected));
+      });
     }
 
     const values = context.values || {};
@@ -998,123 +1016,139 @@ async function handleOpen(context) {
     const input = String(values.input || "");
     const provider = findProvider(values.provider, settings, context.event === "send" || context.event === "confirm");
     if (!provider) {
-      await clearResult();
-      currentProvider = pickProvider(settings, configuredSecrets).value;
-      return foxy.ui.dialog.show(dialogSpec(t, t.chooseProviderAgain, purpose.id, input, "error"));
+      return clearResult().then(function () {
+        currentProvider = pickProvider(settings, configuredSecrets).value;
+        return foxy.ui.dialog.show(dialogSpec(t, t.chooseProviderAgain, purpose.id, input, "error"));
+      });
     }
     const requestKey = resultRequestKey(input, provider, purpose, settings);
-    if (lastResult && lastResultRequest !== requestKey) await clearResult();
-    currentProvider = provider.value;
-    lastPurposeId = purpose.id;
-    lastProvider = provider.value;
+    const maybeClear = (lastResult && lastResultRequest !== requestKey) ? clearResult() : Promise.resolve();
+    return maybeClear.then(function () {
+      currentProvider = provider.value;
+      lastPurposeId = purpose.id;
+      lastProvider = provider.value;
 
-    // 宿主把下拉的 id 当作事件名回传；切换用途/服务商时重画对话框，
-    // 让下面那行 “POST 地址 · 模型 · 密钥” 实时跟着变。
-    if (context.event === "purpose" || context.event === "provider") {
-      return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, values.input || ""));
-    }
-    const providerName = providerLabel(provider, t, settings);
-
-    if (context.event === "clear") {
-      await clearResult();
-      return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, ""));
-    }
-    if (context.event === "close" || context.event === "cancel") {
-      await clearResult();
-      return {close: true};
-    }
-    if (context.event === "confirm" && lastResult) {
-      await foxy.editor.commit(lastResult);
-      lastResult = "";
-      lastResultRequest = "";
-      return {close: true};
-    }
-    if (context.event !== "send" && context.event !== "confirm") {
-      return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, input));
-    }
-
-    // A legacy confirm without a current result means generate, never dismiss.
-    // Invalidate earlier previews before every generation, including validation failures.
-    await clearResult();
-    if (!input.trim()) {
-      return foxy.ui.dialog.show(dialogSpec(t, t.emptyInput, purpose.id, input, "error"));
-    }
-    if (configuredSecrets.indexOf(provider.credential) === -1) {
-      return foxy.ui.dialog.show(dialogSpec(
-        t,
-        format(t.missingKey, providerName, provider.credential),
-        purpose.id,
-        values.input || "", "error"
-      ));
-    }
-    const {url, model, protocol} = providerEndpoint(provider, settings);
-    if (!url || !model) {
-      return foxy.ui.dialog.show(dialogSpec(
-        t,
-        format(t.missingConfig, providerName),
-        purpose.id,
-        values.input || "", "error"
-      ));
-    }
-    const host = hostOf(url);
-    if (!host || !/^https:\/\//i.test(url)) {
-      return foxy.ui.dialog.show(dialogSpec(
-        t,
-        t.invalidEndpoint,
-        purpose.id,
-        values.input || "", "error"
-      ));
-    }
-
-    const requestOptions = usedModel => textRequest(provider, settings, usedModel, purpose, values.input || "", t);
-
-    let usedModel = model;
-    let fixedNote = "";
-    const budget = requestBudget();
-    try {
-      let outcome;
-      try {
-        outcome = await postWithRetry(requestOptions(usedModel), t, protocol, budget);
-      } catch (error) {
-        // 模型名不被接受时，去问一下这个地址到底有哪些模型；
-        // 如果只是大小写不同，就直接用正确写法重发一次，用户无感。
-        const message = String(error && error.message ? error.message : error);
-        if (!MODEL_ERROR_PATTERN.test(message)) throw error;
-        const list = await listModels(url, provider, settings, protocol, budget, t);
-        const corrected = matchModelCase(list, usedModel);
-        if (corrected && corrected !== usedModel) {
-          usedModel = corrected;
-          fixedNote = format(t.modelFixed, corrected);
-          outcome = await postWithRetry(requestOptions(usedModel), t, protocol, budget);
-        } else if (list.length) {
-          error.message = message + " · " + format(t.availableModels, list.slice(0, 8).join(", "));
-          throw error;
-        } else {
-          throw error;
-        }
+      // 宿主把下拉的 id 当作事件名回传；切换用途/服务商时重画对话框，
+      // 让下面那行 “POST 地址 · 模型 · 密钥” 实时跟着变。
+      if (context.event === "purpose" || context.event === "provider") {
+        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, values.input || ""));
       }
-      const reply = plainTextEnabled(settings) ? plainTextResult(outcome.result) : outcome.result;
-      if (!reply.trim()) throw new Error(t.emptyResult);
-      await foxy.editor.setComposition(reply);
-      lastResult = reply;
-      lastResultRequest = requestKey;
-      const note = (outcome.attempts > 1 ? format(t.retriedNote, outcome.attempts - 1) : "") + fixedNote;
-      return foxy.ui.dialog.show(dialogSpec(
-        t,
-        format(t.resultTitle, purpose.label) + note,
-        purpose.id,
-        values.input || ""
-      ));
-    } catch (error) {
-      lastResult = "";
-      lastResultRequest = "";
-      const note = (error && error.attempts > 1 ? format(t.retriedNote, error.attempts - 1) : "") + fixedNote;
-      const trace = format(t.sentAs, "POST " + url + " · model=" + JSON.stringify(usedModel));
-      return foxy.ui.dialog.show(dialogSpec(
-        t,
-        format(t.requestFailed, String(error.message || error)) + note + trace,
-        purpose.id,
-        values.input || "", "error"
-      ));
-    }
+      const providerName = providerLabel(provider, t, settings);
+
+      if (context.event === "clear") {
+        return clearResult().then(function () {
+          return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, ""));
+        });
+      }
+      if (context.event === "close" || context.event === "cancel") {
+        return clearResult().then(function () { return {close: true}; });
+      }
+      if (context.event === "confirm" && lastResult) {
+        return foxy.editor.commit(lastResult).then(function () {
+          lastResult = "";
+          lastResultRequest = "";
+          return {close: true};
+        });
+      }
+      if (context.event !== "send" && context.event !== "confirm") {
+        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, input));
+      }
+
+      // A legacy confirm without a current result means generate, never dismiss.
+      // Invalidate earlier previews before every generation, including validation failures.
+      return clearResult().then(function () {
+        return generate();
+      });
+
+      function generate() {
+        if (!input.trim()) {
+          return foxy.ui.dialog.show(dialogSpec(t, t.emptyInput, purpose.id, input, "error"));
+        }
+        if (configuredSecrets.indexOf(provider.credential) === -1) {
+          return foxy.ui.dialog.show(dialogSpec(
+            t,
+            format(t.missingKey, providerName, provider.credential),
+            purpose.id,
+            values.input || "", "error"
+          ));
+        }
+        const endpoint = providerEndpoint(provider, settings);
+        const url = endpoint.url;
+        const model = endpoint.model;
+        const protocol = endpoint.protocol;
+        if (!url || !model) {
+          return foxy.ui.dialog.show(dialogSpec(
+            t,
+            format(t.missingConfig, providerName),
+            purpose.id,
+            values.input || "", "error"
+          ));
+        }
+        const host = hostOf(url);
+        if (!host || !/^https:\/\//i.test(url)) {
+          return foxy.ui.dialog.show(dialogSpec(
+            t,
+            t.invalidEndpoint,
+            purpose.id,
+            values.input || "", "error"
+          ));
+        }
+
+        const requestOptions = function (usedModel) {
+          return textRequest(provider, settings, usedModel, purpose, values.input || "", t);
+        };
+
+        let usedModel = model;
+        let fixedNote = "";
+        const budget = requestBudget();
+        function failGeneration(error) {
+          lastResult = "";
+          lastResultRequest = "";
+          const note = (error && error.attempts > 1 ? format(t.retriedNote, error.attempts - 1) : "") + fixedNote;
+          const trace = format(t.sentAs, "POST " + url + " · model=" + JSON.stringify(usedModel));
+          return foxy.ui.dialog.show(dialogSpec(
+            t,
+            format(t.requestFailed, String(error.message || error)) + note + trace,
+            purpose.id,
+            values.input || "", "error"
+          ));
+        }
+        function generateOnce() {
+          return postWithRetry(requestOptions(usedModel), t, protocol, budget).then(function (outcome) {
+            const reply = plainTextEnabled(settings) ? plainTextResult(outcome.result) : outcome.result;
+            if (!reply.trim()) throw new Error(t.emptyResult);
+            return foxy.editor.setComposition(reply).then(function () {
+              lastResult = reply;
+              lastResultRequest = requestKey;
+              const note = (outcome.attempts > 1 ? format(t.retriedNote, outcome.attempts - 1) : "") + fixedNote;
+              return foxy.ui.dialog.show(dialogSpec(
+                t,
+                format(t.resultTitle, purpose.label) + note,
+                purpose.id,
+                values.input || ""
+              ));
+            });
+          }, function (error) {
+            // 模型名不被接受时，去问一下这个地址到底有哪些模型；
+            // 如果只是大小写不同，就直接用正确写法重发一次，用户无感。
+            const message = String(error && error.message ? error.message : error);
+            if (!MODEL_ERROR_PATTERN.test(message)) throw error;
+            return listModels(url, provider, settings, protocol, budget, t).then(function (list) {
+              const corrected = matchModelCase(list, usedModel);
+              if (corrected && corrected !== usedModel) {
+                usedModel = corrected;
+                fixedNote = format(t.modelFixed, corrected);
+                return generateOnce();
+              } else if (list.length) {
+                error.message = message + " · " + format(t.availableModels, list.slice(0, 8).join(", "));
+                throw error;
+              } else {
+                throw error;
+              }
+            });
+          });
+        }
+        return generateOnce().then(null, failGeneration);
+      }
+    });
 }
