@@ -124,6 +124,11 @@ object FeatureRegistry {
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
+        // F16 JS 工具栏插件：导入（真引擎识别）→ 目录登记 → 工具栏按钮 →
+        // 点击执行（预览 + 撤销）；密钥按插件掩码存；白名单外域名拒并诚实提示；
+        // 插件崩溃只产 Failed、不影响键盘；单测通过，真机逐项尚未验证，
+        // 核验通过后翻 READY。
+        Entry("js_toolbar_plugins", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("backup_unified", Category.BACKUP, Status.READY),
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
         Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
