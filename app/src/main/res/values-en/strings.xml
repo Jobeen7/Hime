@@ -7,6 +7,7 @@
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
   E04 外语学习 16 键（language_learning_* / row_sub_language_learning）已按字母序并入。
   语言名用自称（简体中文 / English），不翻译。
+  E07 神经长句重排 43 键（neural_rerank_* / row_sub_neural_rerank）已按字母序并入。
 -->
 <resources>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
@@ -1164,6 +1165,48 @@
     <string name="move_cursor_to_end">Move to end of line</string>
     <string name="move_cursor_to_start">Move to start of line</string>
     <string name="move_cursor_up">Move cursor up</string>
+    <string name="neural_rerank_chars_unit">%1$d chars</string>
+    <string name="neural_rerank_context_chars">%1$d chars</string>
+    <string name="neural_rerank_context_none">No context</string>
+    <string name="neural_rerank_context_title">Context length</string>
+    <string name="neural_rerank_count_unit">%1$d</string>
+    <string name="neural_rerank_delete_confirm_desc">Neural rerank will also be turned off.</string>
+    <string name="neural_rerank_delete_confirm_title">Delete installed models?</string>
+    <string name="neural_rerank_delete_done">Models deleted and neural rerank turned off</string>
+    <string name="neural_rerank_delete_none">No installed model to delete</string>
+    <string name="neural_rerank_delete_title">Delete installed models</string>
+    <string name="neural_rerank_enable">Enable neural rerank</string>
+    <string name="neural_rerank_enable_desc">On: rerank whole-sentence candidates with the language model (uses more battery). Off: never involved, model not loaded.</string>
+    <string name="neural_rerank_energy_desc">When on, every keystroke runs one model inference, which noticeably increases battery use. Turn it off when you do not need long-sentence correction.</string>
+    <string name="neural_rerank_energy_title">Battery note</string>
+    <string name="neural_rerank_group_model">Model</string>
+    <string name="neural_rerank_group_params">Rerank parameters</string>
+    <string name="neural_rerank_import_desc">Supports self-trained and external long-sentence model files, detected by file header</string>
+    <string name="neural_rerank_import_fail">Import failed: not a recognized model file</string>
+    <string name="neural_rerank_import_ok">Imported: %1$s</string>
+    <string name="neural_rerank_import_title">Import from file</string>
+    <string name="neural_rerank_last_run_none">No record yet (type a few characters on the keyboard and check back)</string>
+    <string name="neural_rerank_last_run_title">Last run</string>
+    <string name="neural_rerank_margin">Swap threshold</string>
+    <string name="neural_rerank_margin_desc">The model must lead the first candidate by this much to swap. 0 means swap whenever better; 20 means almost never.</string>
+    <string name="neural_rerank_max_sentences">Sample count N</string>
+    <string name="neural_rerank_max_sentences_desc">Only pick among the first N candidates. Larger N is slower but gives reranking more chances.</string>
+    <string name="neural_rerank_min_chars">Minimum length K</string>
+    <string name="neural_rerank_min_chars_desc">Do not rerank when the first candidate has fewer than K Chinese characters</string>
+    <string name="neural_rerank_model_external_size">External %1$d MB</string>
+    <string name="neural_rerank_model_installed">Imported · %1$s</string>
+    <string name="neural_rerank_model_kind_auto">Auto (prefer self-trained)</string>
+    <string name="neural_rerank_model_kind_external">External model only</string>
+    <string name="neural_rerank_model_kind_title">Model choice</string>
+    <string name="neural_rerank_model_kind_wtnn">Self-trained model only</string>
+    <string name="neural_rerank_model_none">No model imported</string>
+    <string name="neural_rerank_model_title">Current model</string>
+    <string name="neural_rerank_model_wtnn_size">Self-trained %1$d MB</string>
+    <string name="neural_rerank_nats_unit">%1$d nats</string>
+    <string name="neural_rerank_status_no_model">No model imported. Import a model file first.</string>
+    <string name="neural_rerank_status_title">Rerank status</string>
+    <string name="neural_rerank_status_waiting">Model imported. Takes effect once the scoring module is available.</string>
+    <string name="neural_rerank_title">Neural rerank</string>
     <string name="newline">Newline</string>
     <string name="not_default">Not set as the default input method</string>
     <string name="not_enabled">Not enabled</string>
@@ -1320,6 +1363,7 @@
     <string name="row_sub_language_learning">Show English glosses above candidates</string>
     <string name="row_sub_layout_editor">Create, edit, import, and export custom keyboard layouts</string>
     <string name="row_sub_merged">Merged feature switches and status</string>
+    <string name="row_sub_neural_rerank">Rerank sentence candidates with a language model</string>
     <string name="row_sub_performance">Choose a profile for this device; power-hungry switches in one place</string>
     <string name="row_sub_phrase">Phrases, variables, tags, and category management</string>
     <string name="row_sub_rime">Deploy, sync, and scheme directory</string>

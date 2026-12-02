@@ -213,6 +213,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, HardwareKeyboardSettingsActivity::class.java)
                 )
             },
+            onOpenNeuralRerank = {
+                startActivity(
+                    Intent(this@MainActivity, NeuralRerankSettingsActivity::class.java)
+                )
+            },
             onOpenInputStats = {
                 startActivity(
                     Intent(this@MainActivity, InputStatsActivity::class.java)
