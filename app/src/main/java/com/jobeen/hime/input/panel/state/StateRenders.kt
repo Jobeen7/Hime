@@ -31,7 +31,7 @@ private fun StateRenderContext.idleHorizontalPaddingDp(): Float =
 private fun StateRenderContext.jsToolbarActions(): List<PanelAction> {
     if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return emptyList()
     val specs = runCatching {
-        JsPluginCatalog.ensureLoaded(JsPluginStore(context.filesDir))
+        JsPluginCatalog.ensureLoaded(JsPluginStore(context.filesDir), context)
     }.getOrNull() ?: return emptyList()
     val room = (ToolbarConfig.MAX_ITEMS - ToolbarConfig.DEFAULT_IDS.size).coerceAtLeast(0)
     return ToolbarConfig.pluginActions(specs, room)
