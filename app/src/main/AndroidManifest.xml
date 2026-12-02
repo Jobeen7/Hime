@@ -906,6 +906,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.SmartPredictionSettingsActivity"
+            android:exported="false"
+            android:label="@string/smart_prediction_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.VoiceSettingsActivity"
             android:exported="false"
             android:label="@string/voice_settings"
