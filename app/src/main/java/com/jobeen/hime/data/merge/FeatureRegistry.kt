@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 56 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 57 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 56 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 57 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -76,6 +76,13 @@ package com.jobeen.hime.data.merge
  * auto_punct（E06 自动标点）：PREVIEW——句末上屏触发、标点模型整段
  * 重写（模型未装／开关未开时静默不触发），单测通过；真机键盘同步
  * 尚未验证，核验通过后翻 READY。
+ * update_mirror_hosts（C14 更新镜像与 Hosts 下载）：PREVIEW——
+ * 用户自配镜像规则（保存前校验）改写方案更新出站地址、Hosts
+ * 映射下载 + 自定义 DNS 已接通方案更新路径（检查 API／方案包／
+ * 语法模型／Range 取指纹），大文件下载走断点续传（强 ETag +
+ * 检查点 + SHA 强校验），设置页可切换镜像、管理 Hosts；单测
+ * 通过，真机逐项（切镜像后走新镜像、断点续传、Hosts 失败诚实
+ * 提示）尚未验证，核验通过后翻 READY。
  * hardware_keyboard（C05 硬件键盘设置）：PREVIEW——设置页 +
  * 选项持久化 + 输入法服务硬件按键接线（Ctrl+空格切语言、单独
  * Shift 轻按切中英、候选翻页三组键、工具快捷键、游戏直通）
@@ -261,6 +268,11 @@ object FeatureRegistry {
         // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
         // 尚未验证，核验通过后翻 READY。
         Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW),
+        // C14 更新镜像与 Hosts 下载：用户自配镜像规则（保存前校验）
+        // 改写方案更新出站地址、Hosts 映射下载 + 自定义 DNS 已接通
+        // 方案更新路径，大文件下载走断点续传，设置页可切换镜像、
+        // 管理 Hosts；单测通过，真机逐项尚未验证，核验通过后翻 READY。
+        Entry("update_mirror_hosts", Category.SCHEME, Status.PREVIEW),
         // C09 扩展 AIDL API：第三方 App 提供文本工具/语音/专属面板的
         // AIDL 接口（协议 v1，四接口冻结顺序）+ 宿主发现/绑定/协商 +
         // 面板防泄漏门（密码框与无编辑器时关门、读/写有上限，候选词/
@@ -268,7 +280,7 @@ object FeatureRegistry {
         // （发现/开关/连接测试/试运行）；单测通过。真机逐项（跨 App
         // 绑定示例扩展、工具试运行、面板读写）尚未验证，核验通过后翻 READY。
         // 键盘内的调用入口（工具栏按钮、面板宿主接输入法服务）是后续项。
-        Entry("addon_api", Category.AI_PLUGIN, Status.PREVIEW)
+        Entry("addon_api", Category.AI_PLUGIN, Status.PREVIEW),
         // F07 分体键盘：逐行拆点（行中点默认，rowBreaks 可指定）+ 中央缺口
         // 行链内不可见占位格（缺口宽按间隙模型算），左右两半键均走同一条
         // 行链、可独立点按；默认 AUTOMATIC（>600dp 才分），手机竖屏不变；
