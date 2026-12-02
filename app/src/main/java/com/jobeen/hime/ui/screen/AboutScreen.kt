@@ -21,6 +21,7 @@ import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import com.jobeen.hime.base.log.AppLogBuffer
 import com.jobeen.hime.base.net.UpdateCheckResult
 import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.update.AppUpdateManager
+import com.jobeen.hime.base.update.ApkDownloadService
+import com.jobeen.hime.base.update.ApkDownloadState
 import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
@@ -84,15 +87,21 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     // 自更新内联状态（查到新版后在「版本更新」组内展开，不弹对话框）
     var updateInfo by remember { mutableStateOf<UpdateCheckResult.Available?>(null) }
-    var downloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var downloading by remember { mutableStateOf(false) }
-    var downloadPercent by remember { mutableStateOf(0) }
+    // 下载跑在 ApkDownloadService 前台服务里（D07）：离开本页不取消，
+    // 本页订阅进程内共享状态同步行内进度/完成/失败。
+    val downloadState by ApkDownloadService.state.collectAsState()
+    // 本页启动的那一路下载的版本号：只认领这一路的完成/失败事件，
+    // 旧一路的状态不误标新一路的卡片。
+    var downloadVersion by remember { mutableStateOf<String?>(null) }
     var downloadedFile by remember { mutableStateOf<java.io.File?>(null) }
+    val downloading = downloadState is ApkDownloadState.Running
+    val downloadPercent = (downloadState as? ApkDownloadState.Running)?.percent ?: 0
     // 协程内不可用 stringResource，提前在组合阶段解析
     val msgCheckFailed = stringResource(R.string.update_check_failed)
     val msgAvailable = stringResource(R.string.update_available)
     val msgLatest = stringResource(R.string.update_latest)
     val msgDownloadFailed = stringResource(R.string.update_download_failed)
+    val msgDownloadStarted = stringResource(R.string.apk_download_started)
     val msgNeedPermission = stringResource(R.string.update_need_permission)
     val msgDebugUnsupported = stringResource(R.string.debug_update_unsupported)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
@@ -101,6 +110,21 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
+
+    // 只认本页启动的那一路：完成 → 行内出“立即安装”按钮（不再自动弹
+    // 安装器，避免用户已离开本页时后台起安装意图；通知点按同样可装）；
+    // 失败 → 诚实 Toast；取消是用户主动操作，不再提示。
+    androidx.compose.runtime.LaunchedEffect(downloadState) {
+        val expected = downloadVersion ?: return@LaunchedEffect
+        when (val s = downloadState) {
+            is ApkDownloadState.Completed -> if (s.version == expected) downloadedFile = s.file
+            is ApkDownloadState.Failed -> if (s.version == expected) {
+                downloadVersion = null
+                toast(msgDownloadFailed)
+            }
+            else -> Unit
+        }
+    }
 
     if (showLicenses) {
         LicenseScreen(onBack = { showLicenses = false })
@@ -217,34 +241,17 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     fun startDownload() {
         val info = updateInfo ?: return
         if (downloading) return
-        downloading = true
-        downloadPercent = 0
-        downloadJob = scope.launch {
-            val file = AppUpdateManager.downloadApk(
-                context, info.apkUrl, info.apkName, info.apkSize, info.apkSha256,
-            ) { downloaded, total ->
-                downloadPercent = if (total > 0) {
-                    (downloaded * 100 / total).toInt().coerceIn(0, 100)
-                } else {
-                    0
-                }
-            }
-            downloading = false
-            downloadJob = null
-            if (file == null) {
-                toast(msgDownloadFailed)
-            } else {
-                downloadedFile = file
-                tryInstall()
-            }
-        }
+        downloadVersion = info.version
+        downloadedFile = null
+        ApkDownloadService.startDownload(
+            context, info.apkUrl, info.apkName, info.apkSize, info.apkSha256, info.version,
+        )
+        toast(msgDownloadStarted)
     }
 
     fun cancelDownload() {
-        downloadJob?.cancel()
-        AppUpdateManager.cancelDownload()
-        downloadJob = null
-        downloading = false
+        downloadVersion = null
+        ApkDownloadService.cancelDownload(context)
     }
 
     /** 检查更新（版本号文字点按触发；行内逻辑与旧版一致）。 */
