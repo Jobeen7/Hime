@@ -98,7 +98,7 @@ class AppLanguageTest {
             .findAll(xml).associate { it.groupValues[1] to it.groupValues[2] }
 
     private fun formatSpecs(text: String): List<String> =
-        Regex("""%(\d+\$)?[sdf]""").findAll(text).map { it.value }
+        Regex("""%(\d+\$)?[sdf]""").findAll(text).map { it.value }.toList()
 
     private fun resolveProjectRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
