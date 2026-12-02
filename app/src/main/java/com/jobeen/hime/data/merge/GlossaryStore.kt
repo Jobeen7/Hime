@@ -134,7 +134,6 @@ object GlossaryStore {
                 return "无法写入 $BUNDLED_EN"
             }
             marker.writeText("1")
-            Log.i(TAG, "installed bundled pack: $BUNDLED_EN")
             null
         }.getOrElse {
             it.message ?: it.javaClass.simpleName
