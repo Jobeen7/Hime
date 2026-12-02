@@ -686,6 +686,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.LanguageLearningActivity"
+            android:exported="false"
+            android:label="@string/language_learning_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.DictionarySettingsActivity"
             android:exported="false"
             android:label="@string/dict_import_title"

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：1918 键；默认 values/strings.xml 共 1930 键，其中 C01 的 13 个
+  覆盖范围：1934 键；默认 values/strings.xml 共 1946 键，其中 C01 的 13 个
   新键（t9_self_train_*）暂无英文（待补）、empty_attribution_tag 为
   translatable="false" 不译；其余全部有英文翻译，无回落。
-  C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入。
+  C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
+  E04 外语学习 16 键（language_learning_* / row_sub_language_learning）已按字母序并入。
   语言名用自称（简体中文 / English），不翻译。
 -->
 <resources>
@@ -896,6 +897,21 @@
     <string name="kind_image">Image</string>
     <string name="kind_text">Text</string>
     <string name="language_follow_system">Follow system</string>
+    <string name="language_learning_corrupt">Dictionary damaged (%1$s)</string>
+    <string name="language_learning_enable">Enable language learning</string>
+    <string name="language_learning_enable_desc">Show English glosses above candidates while typing; tap a gloss row to commit that word</string>
+    <string name="language_learning_hits_only">Only show candidates with glosses</string>
+    <string name="language_learning_hits_only_desc">Candidates without an English gloss show no learning row</string>
+    <string name="language_learning_loading">Loading dictionary…</string>
+    <string name="language_learning_not_installed">Built-in dictionary not installed</string>
+    <string name="language_learning_only_english">English (CC-CEDICT) glosses only for now; the Japanese dictionary source is still unverified and not offered.</string>
+    <string name="language_learning_ready">Ready (%1$d entries)</string>
+    <string name="language_learning_status">Dictionary status: %1$s</string>
+    <string name="language_learning_test_hint">Type a Chinese word, e.g. 学习</string>
+    <string name="language_learning_test_no_result">No entry in the dictionary</string>
+    <string name="language_learning_test_not_ready">Dictionary not ready</string>
+    <string name="language_learning_test_query">Try a lookup</string>
+    <string name="language_learning_title">Language learning</string>
     <string name="last_crash_time">Latest crash: %1$s</string>
     <string name="launcher_icon_subtitle">Switch the launcher icon (42 variants)</string>
     <string name="launcher_icon_title">Launcher icon</string>
@@ -1301,6 +1317,7 @@
     <string name="row_sub_ids_reverse">Look up characters by component or pinyin (starts with I)</string>
     <string name="row_sub_keyboard">Key sounds, vibration, height, and gestures</string>
     <string name="row_sub_keyboard_menu">Customize keyboard menu options</string>
+    <string name="row_sub_language_learning">Show English glosses above candidates</string>
     <string name="row_sub_layout_editor">Create, edit, import, and export custom keyboard layouts</string>
     <string name="row_sub_merged">Merged feature switches and status</string>
     <string name="row_sub_performance">Choose a profile for this device; power-hungry switches in one place</string>
