@@ -54,6 +54,9 @@ sealed class PanelAction {
     data object Copy : PanelAction()
     data object Paste : PanelAction()
 
+    /** 键盘内截图（E02）：工具栏池子入口，点按走无障碍接口截当前屏。 */
+    data object KbScreenshot : PanelAction()
+
     /** 键盘内执行部署／同步（执行见 KeyboardDeployController；非菜单入口）。 */
     data object DeploySync : PanelAction()
 }

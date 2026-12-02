@@ -31,4 +31,5 @@ data class ToolbarRendererResources(
     val commandPanel: Drawable? = null,
     val assistantPanel: Drawable? = null,
     val voicePlugin: Drawable? = null,
+    val kbScreenshot: Drawable? = null,
 )

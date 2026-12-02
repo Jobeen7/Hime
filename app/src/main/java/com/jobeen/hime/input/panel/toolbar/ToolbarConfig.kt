@@ -45,6 +45,7 @@ object ToolbarConfig {
         Item("command_panel", PanelAction.CommandPanel, "命令面板"),
         Item("assistant_panel", PanelAction.AssistantPanel, "AI 助手"),
         Item("voice_plugin", PanelAction.VoicePlugin, "语音插件"),
+        Item("kb_screenshot", PanelAction.KbScreenshot, "截屏"),
     )
 
     private val BY_ID: Map<String, Item> = POOL.associateBy { it.id }

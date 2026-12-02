@@ -314,6 +314,7 @@ class KawaiiPanelView(context: Context) : View(context) {
                 traditionalChinese = context.getDrawable(R.drawable.ic_keyboard_traditional_ch),
                 voice = context.getDrawable(R.drawable.ic_keyboard_voice),
                 voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
+                kbScreenshot = context.getDrawable(R.drawable.ic_toolbar_screenshot),
             ),
             hPad,
             centerActions = ToolbarConfig.DEFAULT_ACTIONS,
