@@ -88,7 +88,7 @@ class UpdateMirrorTest {
     @Test
     fun applyMirrorLeavesNonMatchingUrlAlone() {
         val rule = MirrorRule("id", "name", "github\\.com", "mirror.example")
-        val url = "https://api.github.com/repos/owner/repo/releases/latest"
+        val url = "https://example.com/owner/repo/releases/latest"
         assertEquals(url, UpdateMirror.applyMirror(url, rule))
     }
 
