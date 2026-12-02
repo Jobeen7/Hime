@@ -74,6 +74,7 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 | 组件 | 用途 | 说明 |
 |---|---|---|
 | 万象拼音方案与词库（amzxyz/rime-wanxiang） | 内置输入方案与词库、方案更新 | CC BY 4.0（见下） |
+| CC-CEDICT（MDBG） | 外语学习英文释义词库（`.bge` 二进制包，随包内置） | CC BY-SA 4.0（见下） |
 | RIME-LMDG 语法模型（amzxyz） | 语法模型下载源 | 见其仓库说明 |
 | predict.marisa 预测模型 | 内置候选预测模型数据（marisa-trie 格式） | 内置万象方案包随包分发物（resource.zip 内 `model/predict.marisa`），不在官方 lite zip 内，历次换方案包时原样保留；大小 37,366,176 字节与 sha256 登记见 tools/wanxiang-builtin/README.md，build-resource.sh 打包时校验一致后才进新包 |
 | 九键词组自训模型的用户层文件格式（C01，来源仓-C 的 CylmNative 用户层语义） | 自训三元计数行 `a<TAB>b<TAB>w<TAB>count` | 仅格式与语义参考，未复制代码；实现为 Hime 原生 Kotlin，模型文件只存本机 |
@@ -83,6 +84,7 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 ## 智能预测
 
 智能预测设置与模型管理的交互形态参照 来源仓-C 的 `SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel`（GPL-3.0，见 `licenses/GPL-3.0.txt`）：功能开关、模型管理（状态／重新训练／清除）与用户学习数据管理（统计／导出／导入／保存／刷新）三组操作的划分与流程。Hime 侧实现为原生重写（`SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel` / `PredictionManager` 重建接口与 `UserCollocationStore` 管理接口），未复制参照实现的原文代码；预测行为层（ngram 预测与语法模型）沿用 Hime 已有实现。参照实现的联想行为（空格上屏联想／连续联想）与无痕组在 Hime 无对应行为层，本次未移植。
+CC-CEDICT 由 MDBG 发布（https://cc-cedict.org/），以 Creative Commons Attribution-ShareAlike 4.0 International（CC BY-SA 4.0）许可发布，许可证全文见 https://creativecommons.org/licenses/by-sa/4.0/legalcode 。Hime 内置的 `app/src/main/assets/glossary/glossary-en-cedict-1.0.bge`（114,891 词 / 187,420 义项，sha256 `18f06995c92ae0b52cc43535935d6a4526d5758825831fbecf65aab541d00e4e`）是 CC-CEDICT 的改编版本（字段重排、去除交叉引用、按 `.bge` 二进制格式打包），依 CC BY-SA 4.0 同样以 CC BY-SA 4.0 提供；署名见随包 `app/src/main/assets/glossary/LICENSE-CC-CEDICT.txt`。本 App 的 GPL-3.0 代码许可不覆盖本数据文件。日语词库未随包分发：其数据为 LLM 批量生成，上游词典来源与许可证均未注明（Q35），核对出可合规分发的许可证之前不引入。
 
 ## 字体
 
@@ -113,7 +115,7 @@ Xiaolai Mono：Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font)，Co
 | `licenses/BSL-1.0.txt` | Boost Software License 1.0 |
 | `licenses/OFL-1.1.txt` | SIL Open Font License 1.1 |
 
-CC BY 4.0 全文不在上述文件内，随万象方案一并分发，见 https://creativecommons.org/licenses/by/4.0/ 。
+CC BY 4.0 全文不在上述文件内，随万象方案一并分发，见 https://creativecommons.org/licenses/by/4.0/ 。CC BY-SA 4.0 全文亦不在上述文件内，随 CC-CEDICT 词库一并分发，见 https://creativecommons.org/licenses/by-sa/4.0/legalcode 。
 
 ## 本项目
 
