@@ -36,6 +36,15 @@ class ResumableDownloadTest {
         }
     }
 
+    /** HttpServer 不是 Closeable：测试内用 try-finally 停服务。 */
+    private fun <R> HttpServer.useServer(block: (HttpServer) -> R): R {
+        try {
+            return block(this)
+        } finally {
+            stop(0)
+        }
+    }
+
     /** 支持 Range/ETag/If-Range 的测试服务端；[ignoreRange] 时一律回 200 整包。 */
     private fun startServer(ignoreRange: Boolean = false): HttpServer {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -70,7 +79,7 @@ class ResumableDownloadTest {
     @Test
     fun freshDownloadVerifiesWholeFile() = runBlocking {
         runWithTempDir { root ->
-            startServer().use { server ->
+            startServer().useServer { server ->
                 val url = "http://127.0.0.1:${server.address.port}/asset"
                 val files = ResumableDownload.ResumableFiles(root, "a.resume")
                 ResumableDownload.run(OkHttpClient(), url, asset(url), files) {}
@@ -83,7 +92,7 @@ class ResumableDownloadTest {
     @Test
     fun resumesFromStrongValidatorAndVerifies() = runBlocking {
         runWithTempDir { root ->
-            startServer().use { server ->
+            startServer().useServer { server ->
                 val url = "http://127.0.0.1:${server.address.port}/asset"
                 val files = ResumableDownload.ResumableFiles(root, "a.resume")
                 files.prepare()
@@ -100,7 +109,7 @@ class ResumableDownloadTest {
     @Test
     fun serverIgnoringRangeReplacesPartial() = runBlocking {
         runWithTempDir { root ->
-            startServer(ignoreRange = true).use { server ->
+            startServer(ignoreRange = true).useServer { server ->
                 val url = "http://127.0.0.1:${server.address.port}/asset"
                 val files = ResumableDownload.ResumableFiles(root, "a.resume")
                 files.prepare()
@@ -116,7 +125,7 @@ class ResumableDownloadTest {
     @Test
     fun checksumMismatchIsRejected() = runBlocking {
         runWithTempDir { root ->
-            startServer().use { server ->
+            startServer().useServer { server ->
                 val url = "http://127.0.0.1:${server.address.port}/asset"
                 val files = ResumableDownload.ResumableFiles(root, "a.resume")
                 try {
@@ -136,7 +145,7 @@ class ResumableDownloadTest {
         runWithTempDir { root ->
             // 服务端内容只有 11 字节；检查点谎称已下 11 字节且 ETag 有效，
             // 再发 bytes=11- 会回 416，续传件必须删半成品、下次从头下。
-            startServer().use { server ->
+            startServer().useServer { server ->
                 val url = "http://127.0.0.1:${server.address.port}/asset"
                 val files = ResumableDownload.ResumableFiles(root, "a.resume")
                 files.prepare()

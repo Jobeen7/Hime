@@ -68,6 +68,15 @@ class UpdateHostsTest {
         }
     }
 
+    /** HttpServer 不是 Closeable：测试内用 try-finally 停服务。 */
+    private fun <R> HttpServer.useServer(block: (HttpServer) -> R): R {
+        try {
+            return block(this)
+        } finally {
+            stop(0)
+        }
+    }
+
     @Test
     fun parseHostsMapping_skipsCommentsBlanksAndMalformedLines() {
         val content = """
@@ -116,7 +125,7 @@ class UpdateHostsTest {
     fun updateHostsMapping_fetchesAndPersistsMapping() = runBlocking {
         val prefs = FakePrefs()
         val body = "1.2.3.4 github.com\n5.6.7.8 api.github.com\n"
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).use { server ->
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).useServer { server ->
             server.createContext("/hosts") { exchange ->
                 val bytes = body.toByteArray()
                 exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -140,7 +149,7 @@ class UpdateHostsTest {
     @Test
     fun updateHostsMapping_httpErrorIsHonestFailure() = runBlocking {
         val prefs = FakePrefs()
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).use { server ->
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).useServer { server ->
             server.createContext("/hosts") { exchange ->
                 exchange.sendResponseHeaders(404, -1)
                 exchange.responseBody.close()
