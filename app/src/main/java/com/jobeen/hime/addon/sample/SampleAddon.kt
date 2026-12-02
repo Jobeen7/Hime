@@ -27,6 +27,8 @@ public class SampleAddon(
     private val bookTitleTitle: String = "加书名号",
     private val voicePartial: String = "示例语音",
     private val voiceFinal: String = "示例语音识别结果",
+    private val postDelayed: (delayMillis: Long, block: () -> Unit) -> Unit = SampleAddonSession::mainPostDelayed,
+    private val postNow: (() -> Unit) -> Unit = SampleAddonSession::mainPost,
     /** 面板才需要（创建 SurfaceControlViewHost）；工具/语音不需要，可空。 */
     private val context: android.content.Context? = null,
 ) : HimeAddon {
@@ -61,6 +63,10 @@ public class SampleAddon(
             context = context,
             host = host,
             tools = tools,
+            voicePartial = voicePartial,
+            voiceFinal = voiceFinal,
+            postDelayed = postDelayed,
+            postNow = postNow,
         )
 
     override fun onDisconnect(): Unit = Unit
