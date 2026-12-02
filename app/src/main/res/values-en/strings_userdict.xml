@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="user_dict_backup_info">Last pre-merge backup: %1$s, %2$d entries, from: %3$s</string>
+    <string name="user_dict_backup_none">No pre-merge backup yet</string>
+    <string name="user_dict_backup_title">Restore pre-merge backup</string>
+    <string name="user_dict_merge_invalid_title">This batch is invalid; not imported</string>
+    <string name="user_dict_restore_confirm_msg">Words added by this merge will be deleted, and raised weights will be restored to their pre-merge values. Words that existed before the merge are not lost.</string>
+    <string name="user_dict_restore_confirm_ok">Restore</string>
+    <string name="user_dict_restore_confirm_title">Restore to the pre-merge backup?</string>
+    <string name="user_dict_restore_done">Restored: deleted %1$d new words, restored weights for %2$d words</string>
+    <string name="user_dict_restore_failed">Restore failed</string>
+    <string name="user_dict_restore_noop">The current dictionary already matches the pre-merge backup; no restore needed</string>
+    <string name="user_dict_restoring_backup">Restoring pre-merge backup…</string>
+</resources>
