@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.clipboard.ClearUrlsFilter
+import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTriggers
@@ -74,6 +75,10 @@ fun ClipboardScreen(
     }
     var promptEnabled by remember {
         mutableStateOf(ClipboardManager.isPromptEnabled(context))
+    }
+    // F13d：提示条显示时长（秒），默认 3 秒；0 = 关闭（不显示建议）。
+    var suggestionTimeoutSeconds by remember {
+        mutableFloatStateOf(ClipboardManager.getSuggestionTimeoutSeconds(context).toFloat())
     }
     var autoExtractCode by remember {
         mutableStateOf(ClipboardManager.isAutoExtractCodeEnabled(context))
@@ -164,6 +169,31 @@ fun ClipboardScreen(
                         ClipboardManager.setPromptEnabled(context, it)
                     },
                     enabled = listeningEnabled,
+                    showDivider = true,
+                )
+                SliderRow(
+                    title = stringResource(R.string.clipboard_suggestion_timeout),
+                    value = suggestionTimeoutSeconds,
+                    defaultValue = ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS.toFloat(),
+                    valueLabel = if (suggestionTimeoutSeconds.toInt() == 0) {
+                        stringResource(R.string.clipboard_suggestion_timeout_off)
+                    } else {
+                        stringResource(
+                            R.string.clipboard_suggestion_timeout_value,
+                            suggestionTimeoutSeconds.toInt(),
+                        )
+                    },
+                    range = ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS.toFloat()..
+                        ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS.toFloat(),
+                    // 拖动只更新本地显示，点「确定」才落盘（与记录数量上限同模式）。
+                    onValueChange = { suggestionTimeoutSeconds = it },
+                    onValueChangeFinished = {
+                        ClipboardManager.setSuggestionTimeoutSeconds(
+                            context,
+                            suggestionTimeoutSeconds.toInt(),
+                        )
+                    },
+                    enabled = listeningEnabled && promptEnabled,
                     showDivider = true,
                 )
                 if (!listeningEnabled) {

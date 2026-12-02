@@ -13,6 +13,7 @@ import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.database.ClipboardGroup
+import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
@@ -229,6 +230,26 @@ class KawaiiPanel(
     var suppressCopyBanner: Boolean = false
     private var lastShownCopyTimestamp: Long = 0L
     private var lastShownCopyText: String? = null
+
+    /**
+     * F13d：提示条超时自动收起。按复制时刻 + 设定秒数算剩余时长排
+     * 定时器；到时仅当仍在显示同一条（时间戳一致）才回 Idle，
+     * 用户已点按/候选已到而离场时迟到的回调是空操作。
+     */
+    private var copyTimeoutToken: Long = 0L
+    private val copyTimeoutRunnable = Runnable {
+        if (state is State.Copy && lastShownCopyTimestamp == copyTimeoutToken) {
+            state = State.Idle
+        }
+    }
+
+    private fun scheduleCopyTimeout(copiedAt: Long, now: Long, timeoutSeconds: Int) {
+        view.removeCallbacks(copyTimeoutRunnable)
+        val remaining = ClipboardSuggestionTimeout.remainingMillis(copiedAt, now, timeoutSeconds)
+        if (remaining <= 0L || remaining == Long.MAX_VALUE) return
+        copyTimeoutToken = copiedAt
+        view.postDelayed(copyTimeoutRunnable, remaining)
+    }
 
     // 全局静态回调：持有 KawaiiPanel 及 view 树，onFinishInputView 时必须清理，
     // 否则 service 销毁后旧 panel 泄漏；onStartInputView 时重新注册
@@ -1386,7 +1407,13 @@ class KawaiiPanel(
         // 去重键仍用原文（提示态与原文是同一条的不同显示）。
         copyText = ClipboardManager.promptState.displayTextFor(text)
         val recentTime = ClipboardManager.lastCopyTimestamp
-        if (recentTime <= lastShownCopyTimestamp || System.currentTimeMillis() - recentTime >= 5 * 60 * 1000L) return
+        // F13d：固定 5 分钟窗口改为可设定的建议超时（默认 3 秒，
+        // 0 = 不显示）；超时后不弹提示条。
+        val timeoutSeconds = ClipboardManager.getSuggestionTimeoutSeconds(context)
+        val now = System.currentTimeMillis()
+        if (recentTime <= lastShownCopyTimestamp ||
+            !ClipboardSuggestionTimeout.isSuggestionFresh(recentTime, now, timeoutSeconds)
+        ) return
         if (text == lastShownCopyText) return
         lastShownCopyTimestamp = recentTime
         lastShownCopyText = text
@@ -1401,6 +1428,7 @@ class KawaiiPanel(
             State.Menu -> clipboardView.refresh()
             else -> {}
         }
+        if (state is State.Copy) scheduleCopyTimeout(recentTime, now, timeoutSeconds)
     }
 
     override val view: KawaiiPanelView = KawaiiPanelView(context).also { v ->
@@ -1776,6 +1804,8 @@ class KawaiiPanel(
         confirmOverlay.dismiss()
         // 取消工具栏未触发的延迟点击（Palette/CloseKeyboard），避免输入结束后迟到执行
         view.cancelDelayedTaps()
+        // F13d：取消提示条超时收起的待执行回调，避免旧 panel 的回调迟到
+        view.removeCallbacks(copyTimeoutRunnable)
         // 清理全局静态回调（仅当还是我们注册的才清，避免误清新 panel 的）
         if (ClipboardManager.onNewEntry === clipNewEntryCallback) ClipboardManager.onNewEntry = null
         if (ClipboardManager.onContentChanged === clipContentChangedCallback) ClipboardManager.onContentChanged = null
@@ -1815,12 +1845,18 @@ class KawaiiPanel(
         val text = ClipboardManager.lastCopyText ?: return
         if (text == lastShownCopyText) return
         val time = ClipboardManager.lastCopyTimestamp
-        if (time > lastShownCopyTimestamp && System.currentTimeMillis() - time < 5 * 60 * 1000L) {
+        // F13d：与 showCopyIfRecent 同口径，固定 5 分钟改为可设定超时。
+        val timeoutSeconds = ClipboardManager.getSuggestionTimeoutSeconds(context)
+        val now = System.currentTimeMillis()
+        if (time > lastShownCopyTimestamp &&
+            ClipboardSuggestionTimeout.isSuggestionFresh(time, now, timeoutSeconds)
+        ) {
             // 接线轮 R4：同 showCopyIfRecent，显示取提示态，记录仍用原文。
             copyText = ClipboardManager.promptState.displayTextFor(text)
             lastShownCopyTimestamp = time
             lastShownCopyText = text
             state = State.Copy
+            scheduleCopyTimeout(time, now, timeoutSeconds)
         }
     }
 

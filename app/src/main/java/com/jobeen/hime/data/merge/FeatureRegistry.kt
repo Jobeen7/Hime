@@ -105,6 +105,10 @@ object FeatureRegistry {
         // 接线 + 单测已落地；同步传输经 ClipSyncCoordinator 接通，
         // 未配置不联网。
         Entry("clipboard_quick_sync", Category.CLIPBOARD, Status.PREVIEW),
+        // F13d 剪贴板建议超时：复制后提示条按设定秒数（默认 3 秒）
+        // 显示，超时自动收起；设置页滑块可改（0 = 关闭，上限 300 秒）；
+        // 单测通过，真机逐项尚未验证，核验通过后翻 READY。
+        Entry("clipboard_suggestion_timeout", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
         // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
         // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
