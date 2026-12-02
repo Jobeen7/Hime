@@ -29,6 +29,22 @@ object DataManager {
     }
 
     /**
+     * F21：皮肤库根与方案根同进退——内置模式为 extFiles/skin_library；
+     * 外部根可用时为 外部根/skin_library（[ExternalRimeDir.skinLibraryRootFor]），
+     * 切换后皮肤与词库/方案同从新目录读取；外部根不可用时两处一起回落内置。
+     * 皮肤库是方案根的孩子，方案根枚举须把它排除（见 [SchemeDirs]）。
+     */
+    val skinLibraryRoot: File
+        get() {
+            val extFiles = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+            val builtinSkin = File(extFiles, UserFiles.SKIN_LIBRARY_DIR_NAME)
+            return ExternalRimeDir.skinLibraryRootFor(
+                builtinSkin,
+                ExternalRimeDirStore.configuredRootFile(appContext),
+            ).also { it.mkdirs() }
+        }
+
+    /**
      * 引擎 user 目录 = 根 / 当前目录名。迁移初始化只跑一次（once-guard）：
      * 首次调用跑 [SchemeDirs.ensureMigrated]，成功置位后后续调用只做
      * 标志位检查；迁移未成功（未置位）时下次调用重试，不把失败永久缓存。
