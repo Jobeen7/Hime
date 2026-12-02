@@ -222,13 +222,15 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_appearanceRows_focusToCategoryRow() {
-        // 外观页只剩应用外观一行：视频背景行、全局样式 14 行、
-        // 皮肤行均已删；应用外观行本身就在主页层，
-        // 对焦默认行标题即分类行标题，不设显式对焦。
+        // 外观页两行：应用外观行 + 应用语言行（C10 加）；
+        // 应用外观行本身就在主页层，对焦默认行标题即分类行标题，不设显式对焦；
+        // 应用语言行对焦到自身标题。
         val rows = catalogRows().filter { it.pageKey == "appearance" }
-        assertEquals(1, rows.size)
+        assertEquals(2, rows.size)
         val app = rows.single { it.titleRes == R.string.app_appearance }
         assertEquals(null, app.focusTitleRes)
+        val lang = rows.single { it.titleRes == R.string.app_language }
+        assertEquals(R.string.app_language, lang.focusTitleRes)
     }
 
     // ── U-M3：语音行定位标题须是页内真实渲染的行 ──
