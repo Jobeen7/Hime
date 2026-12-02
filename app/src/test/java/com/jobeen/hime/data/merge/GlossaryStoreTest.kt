@@ -4,11 +4,11 @@ package com.jobeen.hime.data.merge
 
 import java.io.ByteArrayInputStream
 import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 
 /** GlossaryStore（内置包安装 + 状态探查）单测：纯文件逻辑，不碰 Android。 */
 class GlossaryStoreTest {
