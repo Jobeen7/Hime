@@ -289,6 +289,12 @@ class MainActivity : ImeActivity() {
                     ),
                 )
             },
+            // F21：外部目录页。
+            onOpenExternalDir = {
+                startActivity(
+                    Intent(this@MainActivity, ExternalRimeDirActivity::class.java)
+                )
+            },
             onOpenAbout = {
                 startActivity(
                     Intent(this@MainActivity, AboutActivity::class.java)

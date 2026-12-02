@@ -158,6 +158,7 @@ fun MainScreen(
     onOpenUserDict: () -> Unit,
     onOpenDictManage: () -> Unit = {},
     onOpenFiles: () -> Unit,
+    onOpenExternalDir: () -> Unit = {},
     onOpenBackup: () -> Unit,
     onOpenAbout: () -> Unit,
     onDeploy: () -> Unit,
@@ -343,6 +344,7 @@ fun MainScreen(
         "dict_manage" to onOpenDictManage,
         "backup" to onOpenBackup,
         "files" to onOpenFiles,
+        "external_dir" to onOpenExternalDir,
         "about" to onOpenAbout,
     )
     // deep link 导航（WO52 4.2）：页键到即走 rowClicks 的同一回调，
