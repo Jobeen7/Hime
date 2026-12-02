@@ -86,6 +86,8 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("scheme_update", R.string.schema_update_title, R.string.row_sub_scheme_update, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("rime", R.string.rime_title, R.string.row_sub_rime, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("candidates", R.string.prediction_candidates, R.string.row_sub_candidates, MainSettingGroup.INPUT_CANDIDATE),
+    // C02：智能预测页（预测开关＋模型管理＋学习数据，候选组内 candidates 之后）。
+    CatalogPage("smart_prediction", R.string.smart_prediction_title, R.string.row_sub_smart_prediction, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("ids_lookup", R.string.ids_reverse_title, R.string.row_sub_ids_reverse, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD),
@@ -161,6 +163,12 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.candidate_line_limit, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_max_lines, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_auto_shrink, "candidates", R.string.candidate_window),
+    // 智能预测（C02）：开关／重训／导出／导入／清除行都进索引，搜得到、定得到位。
+    CatalogRow(R.string.smart_prediction_enable, "smart_prediction", R.string.smart_prediction_group_switch),
+    CatalogRow(R.string.smart_prediction_retrain, "smart_prediction", R.string.smart_prediction_group_model),
+    CatalogRow(R.string.smart_prediction_export, "smart_prediction", R.string.smart_prediction_group_learning),
+    CatalogRow(R.string.smart_prediction_import, "smart_prediction", R.string.smart_prediction_group_learning),
+    CatalogRow(R.string.smart_prediction_clear, "smart_prediction", R.string.smart_prediction_group_learning),
     // 部件反查 IDS（E08）：开关行与数据行都进反查页。
     CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
     CatalogRow(R.string.ids_data_download, "ids_lookup"),
@@ -244,7 +252,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
+    "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
     "t9_quick_symbols",
     "hardware_keyboard",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",

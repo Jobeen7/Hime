@@ -258,6 +258,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, PredictionSettingsActivity::class.java)
                 )
             },
+            onOpenSmartPrediction = {
+                startActivity(
+                    Intent(this@MainActivity, SmartPredictionSettingsActivity::class.java)
+                )
+            },
             onOpenIdsLookup = {
                 startActivity(
                     Intent(this@MainActivity, IdsReverseActivity::class.java)
