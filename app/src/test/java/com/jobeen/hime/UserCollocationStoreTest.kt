@@ -141,4 +141,138 @@ class UserCollocationStoreTest {
         Thread.sleep(300)
         assertEquals("干净时重复 flush 不得多写", 1, store.flushCount)
     }
+
+    // ── C02 智能预测模型管理 ──
+
+    @Test
+    fun statsCountsPairsAndObservations() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val store = UserCollocationStore(File(dir, "store.tsv"))
+        repeat(3) { store.learn("我想", "吃饭") }
+        repeat(2) { store.learn("我想", "喝水") }
+        store.learn("然后", "回家")
+        val stats = store.stats()
+        assertEquals(3, stats.pairs)
+        assertEquals(6L, stats.observations)
+    }
+
+    @Test
+    fun flushSyncWritesDirtyDataImmediately() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val file = File(dir, "store.tsv")
+        val store = UserCollocationStore(file)
+        repeat(3) { store.learn("我想", "吃饭") }
+        assertTrue(store.flushSync())
+        assertEquals(1, store.flushCount)
+        assertTrue(file.readText(Charsets.UTF_8).contains("吃饭"))
+        // 无脏数据时再次同步落盘直接返回 true，不多写
+        assertTrue(store.flushSync())
+        assertEquals(1, store.flushCount)
+    }
+
+    @Test
+    fun clearRemovesMemoryAndFile() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val file = File(dir, "store.tsv")
+        val store = UserCollocationStore(file)
+        repeat(3) { store.learn("我想", "吃饭") }
+        assertTrue(store.flushSync())
+        assertTrue(file.isFile)
+        assertTrue(store.clear())
+        assertFalse(file.exists())
+        assertEquals(UserCollocationStore.Stats(0, 0L), store.stats())
+        assertTrue(store.continuations("我想").isEmpty())
+        // 清除后从空表重新学
+        store.learn("我想", "睡觉")
+        assertEquals(listOf("睡觉" to 1), store.continuations("我想"))
+    }
+
+    @Test
+    fun clearRefusesWhenPathIsNotRegularFile() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val sub = File(dir, "sub").apply { mkdir() }
+        val store = UserCollocationStore(sub)
+        store.learn("我想", "吃饭")
+        assertFalse("路径不是普通文件时不得清内存表", store.clear())
+        assertEquals(listOf("吃饭" to 1), store.continuations("我想"))
+    }
+
+    @Test
+    fun reloadReadsFileAgainAndDropsUnflushedLearns() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val file = File(dir, "store.tsv")
+        val store = UserCollocationStore(file)
+        store.learn("我想", "吃饭")
+        assertTrue(store.flushSync())
+        store.learn("我想", "喝水") // 未落盘
+        store.reload()
+        assertEquals(listOf("吃饭" to 1), store.continuations("我想"))
+    }
+
+    @Test
+    fun importEntriesMergeAccumulates() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val store = UserCollocationStore(File(dir, "store.tsv"))
+        store.learn("我想", "吃饭")
+        val imported = store.importEntries(
+            listOf(Triple("我想", "吃饭", 5), Triple("我想", "喝水", 2)),
+            merge = true,
+        )
+        assertEquals(1, imported) // 只有“喝水”是新组
+        assertEquals(listOf("吃饭" to 6, "喝水" to 2), store.continuations("我想"))
+    }
+
+    @Test
+    fun importEntriesReplaceClearsOldTable() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val store = UserCollocationStore(File(dir, "store.tsv"))
+        store.learn("我想", "吃饭")
+        val imported = store.importEntries(
+            listOf(Triple("然后", "回家", 3), Triple("123", "吃饭", 1)),
+            merge = false,
+        )
+        assertEquals(1, imported) // “123”不可学，跳过
+        assertTrue(store.continuations("我想").isEmpty())
+        assertEquals(listOf("回家" to 3), store.continuations("然后"))
+    }
+
+    @Test
+    fun importEntriesClampsCounts() {
+        val dir = java.nio.file.Files.createTempDirectory("collocation-test").toFile()
+        val store = UserCollocationStore(File(dir, "store.tsv"))
+        store.importEntries(listOf(Triple("我想", "吃饭", 999_999)), merge = true)
+        assertEquals(listOf("吃饭" to 10_000), store.continuations("我想"))
+    }
+
+    @Test
+    fun entriesFromTsvRoundtripSkipsBadLines() {
+        val table = HashMap<String, HashMap<String, UserCollocationStore.Entry>>()
+        table["我想"] = hashMapOf("吃饭" to UserCollocationStore.Entry(5, 100L))
+        val text = UserCollocationStore.serialize(table) + "坏行\n我想\t喝水\t非数字\t99\n"
+        val entries = UserCollocationStore.entriesFromTsv(text)
+        assertEquals(listOf(Triple("我想", "吃饭", 5)), entries)
+    }
+
+    @Test
+    fun pairsFromTextLearnsAdjacentPairs() {
+        val pairs = UserCollocationStore.pairsFromText("今天天气很好。我们去吃饭，然后回家。")
+        assertEquals(
+            listOf("今天天气很好" to "我们去吃饭", "我们去吃饭" to "然后回家"),
+            pairs,
+        )
+    }
+
+    @Test
+    fun pairsFromTextDropsUnlearnableAndShort() {
+        assertTrue(UserCollocationStore.pairsFromText("").isEmpty())
+        assertTrue(UserCollocationStore.pairsFromText("今天天气很好").isEmpty())
+        assertTrue(UserCollocationStore.pairsFromText("hello world").isEmpty())
+        // 无标点大段按词段口径丢弃，不拆字成对
+        assertTrue(UserCollocationStore.pairsFromText("这是一个非常非常长的段落文本").isEmpty())
+        // 重复相邻对去重
+        assertEquals(
+            listOf("我们去吃饭" to "我们去吃饭"),
+            UserCollocationStore.pairsFromText("我们去吃饭，我们去吃饭。"),
+        )
+    }
 }

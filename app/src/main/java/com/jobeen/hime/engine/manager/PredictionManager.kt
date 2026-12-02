@@ -8,6 +8,7 @@ import com.jobeen.hime.base.priority.CandidateFeature
 import com.jobeen.hime.base.priority.PriorityCalculator
 import com.jobeen.hime.base.priority.WeightConfig
 import com.jobeen.hime.base.util.TextUtil
+import com.jobeen.hime.data.UserFiles
 import com.jobeen.hime.data.manager.CandidatePreferCache
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import kotlinx.coroutines.sync.Mutex
@@ -51,36 +52,85 @@ class PredictionManager(private val context: Context) {
     @Volatile
     private var destroyed = false
 
+    /**
+     * 上次成功加载模型的参数（C02“重新训练”复用）：部署时由 loadModels
+     * 记下；引擎未部署过模型时为 null，重建直接返回 false、不凭空编参数。
+     * 只在 PredictionManager 的 Mutex 内读写。
+     */
+    private data class LoadArgs(val modelDir: File, val sharedDataDir: File, val language: String?)
+
+    private var lastLoadArgs: LoadArgs? = null
+
+    /** 学习统计（设置页展示）：已学搭配组数、累计学习次数与学习文件大小。 */
+    data class LearningStats(val pairs: Int, val observations: Long, val fileBytes: Long)
+
+    fun learningStats(): LearningStats {
+        val s = collocationStore.stats()
+        val bytes = File(context.filesDir, UserFiles.USER_COLLOCATIONS_FILE_NAME)
+            .takeIf { it.isFile }?.length() ?: 0L
+        return LearningStats(s.pairs, s.observations, bytes)
+    }
+
+    /** 清除用户搭配学习（设置页）：内存表＋磁盘文件一起清，返回是否成功。 */
+    fun clearUserLearning(): Boolean = collocationStore.clear()
+
+    /** 保存用户搭配学习（设置页）：无脏数据时零开销。 */
+    fun saveUserLearning() {
+        collocationStore.flush()
+    }
+
+    /**
+     * 重建预测模型（设置页“重新训练”）：同步落盘未写学习 → 销毁内存中
+     * 模型 → 从磁盘重读用户搭配表与模型文件。内存态与磁盘完全一致后才
+     * 重建，不丢未落盘的学习；部署的 loadModels 共用同一把 Mutex 串行，
+     * 部署期间调用会排队等部署完成，不会撕裂模型状态。引擎已销毁或从未
+     * 加载过模型时返回 false。
+     */
+    suspend fun rebuildModels(): Boolean = mutex.withLock {
+        if (destroyed) return@withLock false
+        val args = lastLoadArgs ?: return@withLock false
+        if (!collocationStore.flushSync()) return@withLock false
+        destroyLocked()
+        collocationStore.reload()
+        loadModelsLocked(args.modelDir, args.sharedDataDir, args.language)
+        true
+    }
+
     suspend fun loadModels(modelDir: File, sharedDataDir: File, language: String?) =
         mutex.withLock {
-            if (destroyed) return@withLock
-            destroyLocked()
-
-            //预测模型
-            val predictGram = File(modelDir, "predict.marisa")
-            if (predictGram.isFile) {
-                prediction = Prediction(predictGram).apply { load() }
-            }
-            if (!language.isNullOrEmpty()) {
-                val gram = File(sharedDataDir, "$language.gram")
-                if (gram.isFile) {
-                    // B-S3 跨包补漏：GramDb 构造时校验损坏模型会抛
-                    // IllegalArgumentException；此处接住并降级为无语法模型
-                    // （gramDb 保持 null，预测继续），不让一次坏模型打断部署。
-                    gramDb = runCatching { GramDb(gram.absolutePath) }
-                        .onFailure {
-                            Timber.w(it, "corrupted gram model, continuing without it")
-                        }
-                        .getOrNull()
-                }
-            }
-            // 收尾复检（E-L5）：destroy() 可能在本轮加载期间置位（tryLock
-            // 未拿到锁）；已销毁时本轮新赋值的模型须随即销毁，不滞留在
-            // 已销毁的引擎里。destroyLocked 也清 gramDb 字段——GramDb
-            // 本身是内存映射文件、无显式释放接口，由 GC 回收映射，
-            // 故“只置空”即全部可做的释放，无泄漏口可补。
-            if (destroyed) destroyLocked()
+            loadModelsLocked(modelDir, sharedDataDir, language)
         }
+
+    private fun loadModelsLocked(modelDir: File, sharedDataDir: File, language: String?) {
+        if (destroyed) return
+        destroyLocked()
+        lastLoadArgs = LoadArgs(modelDir, sharedDataDir, language)
+
+        //预测模型
+        val predictGram = File(modelDir, "predict.marisa")
+        if (predictGram.isFile) {
+            prediction = Prediction(predictGram).apply { load() }
+        }
+        if (!language.isNullOrEmpty()) {
+            val gram = File(sharedDataDir, "$language.gram")
+            if (gram.isFile) {
+                // B-S3 跨包补漏：GramDb 构造时校验损坏模型会抛
+                // IllegalArgumentException；此处接住并降级为无语法模型
+                // （gramDb 保持 null，预测继续），不让一次坏模型打断部署。
+                gramDb = runCatching { GramDb(gram.absolutePath) }
+                    .onFailure {
+                        Timber.w(it, "corrupted gram model, continuing without it")
+                    }
+                    .getOrNull()
+            }
+        }
+        // 收尾复检（E-L5）：destroy() 可能在本轮加载期间置位（tryLock
+        // 未拿到锁）；已销毁时本轮新赋值的模型须随即销毁，不滞留在
+        // 已销毁的引擎里。destroyLocked 也清 gramDb 字段——GramDb
+        // 本身是内存映射文件、无显式释放接口，由 GC 回收映射，
+        // 故“只置空”即全部可做的释放，无泄漏口可补。
+        if (destroyed) destroyLocked()
+    }
 
     fun destroy() {
         // 先置销毁标志、再抢锁（E-L5）：拿不到锁说明正有 loadModels 在跑，
