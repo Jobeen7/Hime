@@ -245,6 +245,17 @@ object FeatureRegistry {
         // 与 F12 原生助手（ai_assistant）不重复；单测通过。真正执行等
         // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
         // 尚未验证，核验通过后翻 READY。
+        Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW),
+        // F07 分体键盘：逐行拆点（行中点默认，rowBreaks 可指定）+ 中央缺口
+        // 行链内不可见占位格（缺口宽按间隙模型算），左右两半键均走同一条
+        // 行链、可独立点按；默认 AUTOMATIC（>600dp 才分），手机竖屏不变；
+        // 空格键渲染侧暂不剖半（整体落在左半，模型层已剖半），单测通过；
+        // 真机逐项（宽屏分体、两半点按、空格可达）尚未验证，核验通过后翻 READY。
+        Entry("split_keyboard", Category.FLOATING, Status.PREVIEW),
+        // F07 单手模式：0/1/2 关/左/右循环，宽度 40%–100% 钳制、贴边留
+        // 8dp；键盘窗非悬浮分支按 placement 收窄 + 偏移，默认关；单测通过；
+        // 真机逐项（切左/切右、贴边、收窄后按键）尚未验证，核验通过后翻 READY。
+        Entry("one_hand_mode", Category.FLOATING, Status.PREVIEW),
         // F07 横屏策略：超宽屏封顶 960dp 居中（默认关，偏好键控制），
         // 横屏键宽权重与横屏高度已有布局级口径；单测通过；真机逐项
         // （横屏封顶、居中、键宽）尚未验证，核验通过后翻 READY。
