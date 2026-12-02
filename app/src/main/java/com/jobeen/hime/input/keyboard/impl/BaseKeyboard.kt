@@ -11,6 +11,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.input.EnterDecision
 import com.jobeen.hime.input.EnterFieldBoundary
@@ -84,6 +86,14 @@ abstract class BaseKeyboard(
     /** 空格键的皮肤文案（建键时记下的布局 label；空串 = 皮肤未定义）。 */
     private var spaceKeySkinText: String? = null
     private var returnKeyView: ImageKeyView? = null
+
+    /**
+     * F07 分体配置（默认读偏好）：激活态默认 automatic（仅宽面
+     * >600dp 分），手机竖屏不激活；子类可覆写以接布局级分体配置。
+     * 读偏好异常回 null（不分），绝不拖垮键盘构建。
+     */
+    protected open val splitConfiguration: SplitConfiguration?
+        get() = runCatching { MergeWiring.splitConfiguration(context) }.getOrNull()
 
     companion object {
         /**
@@ -281,11 +291,26 @@ abstract class BaseKeyboard(
                 }
                 .sortedBy { it.second }
         }
+        // F07 分体缺口（行链内不可见占位格）：每行（拆点列号，缺口占比），
+        // 未激活时全 null，行装配与旧口径一致。宽面（默认 >600dp）才
+        // 激活；手机竖屏恒 null，逐像素不变。读偏好异常也全 null。
+        val splitGaps: List<Pair<Int, Float>?> = runCatching {
+            val cfg = splitConfiguration
+            val dm = resources.displayMetrics
+            val widthDp = (dm.widthPixels / dm.density).toDouble()
+            layout.indices.map { rowIndex ->
+                val inRowCount = layout[rowIndex].count { it.appearance.rowSpan <= 1 }
+                cfg?.gapSpacer(rowIndex, inRowCount, widthDp)
+            }
+        }.getOrDefault(List(layout.size) { null })
         val rowSpanScales = layout.indices.map { rowIndex ->
             val parts = layout[rowIndex].filterNot { it.appearance.rowSpan > 1 }
             val inRowSum = parts.sumOf { it.appearance.percentWidth.toDouble() }.toFloat()
+            // F07 分体缺口宽计入占位总和：行内键等比缩放让出缺口，
+            // 行总和恒为 1.0；未激活时缺口宽为 0，旧口径不变。
             val spanSum = rowSpans[rowIndex]
-                .sumOf { it.first.def.appearance.percentWidth.toDouble() }.toFloat()
+                .sumOf { it.first.def.appearance.percentWidth.toDouble() }.toFloat() +
+                (splitGaps[rowIndex]?.second ?: 0f)
             if (inRowSum > 0f) ((1f - spanSum) / inRowSum).coerceAtLeast(0f) else 1f
         }
 
@@ -295,10 +320,19 @@ abstract class BaseKeyboard(
             val keyViews = parts.map { def -> createKeyView(def).also { registry[def] = it } }
             val covering = rowSpans[rowIndex]
             val spanScale = rowSpanScales[rowIndex]
+            // F07 分体缺口：把缺口（列号，占比）并进占位格列/宽，
+            // 与跨行键 spacer 同机制进同一条行链；未激活时合并
+            // 结果与旧口径一致（mergeGap 原样返回）。
+            val (mergedCols, mergedWidths) = SplitConfiguration.mergeGap(
+                covering.map { it.second },
+                covering.map { it.first.def.appearance.percentWidth },
+                splitGaps[rowIndex],
+            )
             // 透明占位格（L1）：INVISIBLE（占位不交互；GONE 会塌掉
             // 链宽），每覆盖 span 一个，宽 = span 自身 percentWidth
-            // （不缩放，与 span 视图恒对齐）。
-            val spacerViews = covering.map {
+            // （不缩放，与 span 视图恒对齐）；分体缺口同样是
+            // INVISIBLE 占位格，不交互、不画键。
+            val spacerViews = mergedCols.map {
                 View(context).apply {
                     visibility = View.INVISIBLE
                     id = generateViewId()
@@ -309,8 +343,8 @@ abstract class BaseKeyboard(
             // 顺序与宽度的纯函数见 assembleRowElements（可单测）。
             val rowElements = assembleRowElements(
                 parts.map { it.appearance.percentWidth },
-                covering.map { it.second },
-                covering.map { it.first.def.appearance.percentWidth },
+                mergedCols,
+                mergedWidths,
                 spanScale,
             )
             var keyCursor = 0
