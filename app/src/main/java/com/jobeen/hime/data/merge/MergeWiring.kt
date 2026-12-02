@@ -4,6 +4,7 @@ package com.jobeen.hime.data.merge
 
 import android.content.Context
 import com.jobeen.hime.data.App
+import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
@@ -703,6 +704,96 @@ object MergeWiring {
         ) {
             BackupCodec.unpackVerified(store)
         }
+
+    /**
+     * F14：统一备份的加密清单打包——先经 [BackupCodec] 组装清单
+     * （含每条 fnv1a 校验和），再把清单明文整体用口令加密
+     * （[BackupGcm] PBKDF2-HMAC-SHA256＋头部作 GCM AAD，已真实
+     * 存在，只接线、不重写），以单个 `backup.enc` 落盘。篡改、
+     * 口令错误、迭代数越界时加密返回 null，本函数返回 false，
+     * 磁盘不留半包。iterations 只供单测加速，生产用默认值。
+     */
+    fun backupPackEncrypted(
+        entries: List<UnifiedBackup.Entry>,
+        store: BackupIo.Store,
+        password: CharArray,
+        iterations: Int = BackupGcm.DEFAULT_ITERATIONS,
+    ): Boolean = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.BACKUP, false,
+    ) {
+        val tmp = BackupIo.MemoryStore()
+        if (!BackupCodec.packEntries(entries, tmp)) return@runIfEnabled false
+        val manifestBytes = tmp.read("manifest.txt") ?: return@runIfEnabled false
+        val blob = BackupGcm.encryptWithPassword(password, manifestBytes, iterations)
+            ?: return@runIfEnabled false
+        store.write("backup.enc", blob)
+    }
+
+    /**
+     * F14：[backupPackEncrypted] 的逆向——口令解密（GCM tag 校验
+     * 失败即 null，篡改与口令错误诚实返回 null，不写脏数据），再
+     * 经 [BackupCodec] 二次校验清单摘要与结构。解密后先在内存
+     * Store 里补写 manifest.digest，复用同一条校验链，不另发明格式。
+     */
+    fun backupUnpackEncrypted(store: BackupIo.Store, password: CharArray): UnifiedBackup.Manifest? =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.BACKUP, null,
+        ) {
+            val blob = store.read("backup.enc") ?: return@runIfEnabled null
+            val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
+            unpackDecryptedManifest(plain)
+        }
+
+    /** F14：加密清单的还原专用版——解密校验后去掉设备本地条目，调用方只写返回清单的条目。 */
+    fun backupUnpackEncryptedForRestore(store: BackupIo.Store, password: CharArray): UnifiedBackup.Manifest? =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.BACKUP, null,
+        ) {
+            val blob = store.read("backup.enc") ?: return@runIfEnabled null
+            val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
+            val tmp = BackupIo.MemoryStore()
+            if (!tmp.write("manifest.txt", plain)) return@runIfEnabled null
+            if (!tmp.write("manifest.digest", BackupIo.fnv1a(plain).toByteArray(Charsets.UTF_8))) {
+                return@runIfEnabled null
+            }
+            BackupCodec.unpackForRestore(tmp)
+        }
+
+    private fun unpackDecryptedManifest(plain: ByteArray): UnifiedBackup.Manifest? {
+        val tmp = BackupIo.MemoryStore()
+        if (!tmp.write("manifest.txt", plain)) return null
+        if (!tmp.write("manifest.digest", BackupIo.fnv1a(plain).toByteArray(Charsets.UTF_8))) return null
+        return BackupCodec.unpackVerified(tmp)
+    }
+
+    /**
+     * F14：统一备份的生产全量出包——门控开启时经 [BackupManager]
+     * 采集全部设置／剪贴板／词库／皮肤并口令加密，返回完整备份
+     * 文件字节（头部＋GCM 密文）。此前 backup_unified 只有清单演示，
+     * 无生产调用；此函数把真系统接进登记路径。失败返回 null。
+     */
+    suspend fun backupFullCreate(password: CharArray): ByteArray? {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
+        return try {
+            BackupManager.createBackup(password).bytes
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * F14：统一备份的生产全量还原——门控开启时经 [BackupManager]
+     * 解密、逐项核对清单、合并写回。返回还原时跳过的孤儿 AI 消息
+     * 条数；口令错误／文件篡改／清单不符时返回 null（不写脏数据）。
+     */
+    suspend fun backupFullRestore(bytes: ByteArray, password: CharArray): Int? {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
+        return try {
+            BackupManager.restoreBackup(bytes, password)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun parseLayoutYaml(text: String): List<LayoutImport.KeyDef> =
         MergeFeatureGate.runIfEnabled(
