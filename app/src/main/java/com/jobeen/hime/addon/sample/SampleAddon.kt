@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.addon.sample
 
-import android.content.Context
-import com.jobeen.hime.R
 import com.jobeen.hime.addon.AddonCapability
 import com.jobeen.hime.addon.AddonHandshake
 import com.jobeen.hime.addon.AddonHost
@@ -16,23 +14,32 @@ import com.jobeen.hime.addon.HimeAddonSession
  * 真实扩展把这三处换成自己的功能；值得抄的是整体形态（接口 + 会话，
  * 没有 Binder 代码、没有调用方校验），不是这两个玩具工具。
  *
+ * 名称与工具标题由调用方传入（服务侧传资源串，单测传字面量），
+ * 本类自己不碰 Context、不碰资源。
+ *
  * 注意：本类是随包的参考实现，只在 debug 构建里声明对应的服务组件
  * （见 app/src/debug/AndroidManifest.xml）；release 包里没有可绑的
  * 服务组件，它只是第三方扩展照抄的模板。
  */
 public class SampleAddon(
-    private val context: Context,
+    private val addonName: String,
+    private val uppercaseTitle: String = "转大写",
+    private val bookTitleTitle: String = "加书名号",
+    private val voicePartial: String = "示例语音",
+    private val voiceFinal: String = "示例语音识别结果",
+    /** 面板才需要（创建 SurfaceControlViewHost）；工具/语音不需要，可空。 */
+    private val context: android.content.Context? = null,
 ) : HimeAddon {
     override val addonId: String = "com.jobeen.hime.addon.sample"
 
-    override val addonName: String = context.getString(R.string.addon_sample_name)
+    override val addonName: String = addonName
 
     override val supportedProtocolVersions: IntRange = AddonProtocol.MIN_VERSION..AddonProtocol.MAX_VERSION
 
     private val tools: List<AddonToolDescriptor> =
         listOf(
-            AddonToolDescriptor(TOOL_UPPERCASE, context.getString(R.string.addon_tool_uppercase)),
-            AddonToolDescriptor(TOOL_BOOK_TITLE, context.getString(R.string.addon_tool_book_title)),
+            AddonToolDescriptor(TOOL_UPPERCASE, uppercaseTitle),
+            AddonToolDescriptor(TOOL_BOOK_TITLE, bookTitleTitle),
         )
 
     override fun handshake(host: AddonHost): AddonHandshake =
@@ -49,7 +56,12 @@ public class SampleAddon(
             settingsComponent = null,
         )
 
-    override fun openSession(host: AddonHost): HimeAddonSession = SampleAddonSession(context, host, tools)
+    override fun openSession(host: AddonHost): HimeAddonSession =
+        SampleAddonSession(
+            context = context,
+            host = host,
+            tools = tools,
+        )
 
     override fun onDisconnect(): Unit = Unit
 
