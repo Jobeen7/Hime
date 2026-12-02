@@ -45,6 +45,12 @@ object MergePrefs {
     const val KEY_ONE_HAND_MODE = "merge_one_hand_mode"
     /** 横屏封顶居中（F07；默认关，开后横屏超宽屏封顶 960dp 居中）。 */
     const val KEY_LANDSCAPE_CENTER = "merge_landscape_center"
+    /** 常用句学习总开关（F08；默认关，见 SentenceLearner）。 */
+    const val KEY_SENTENCE_LEARNING = "merge_sentence_learning"
+    /** 已学整句编码（F08，SentenceLearnStore；空 = 未学过）。 */
+    const val KEY_SENTENCE_LEARNED = "merge_sentence_learned"
+    /** 候选降权计数编码（F08，CandidateWeightStore；空 = 未降权过）。 */
+    const val KEY_CANDIDATE_DEMOTED = "merge_candidate_demoted"
 
     fun defaultFor(key: String): String = when (key) {
         KEY_NEIGHBOR_CORRECT -> "true"
@@ -74,6 +80,9 @@ object MergePrefs {
         KEY_SPLIT_ACTIVATION -> "automatic"
         KEY_ONE_HAND_MODE -> "0"
         KEY_LANDSCAPE_CENTER -> "false"
+        KEY_SENTENCE_LEARNING -> "false"
+        KEY_SENTENCE_LEARNED -> ""
+        KEY_CANDIDATE_DEMOTED -> ""
         else -> ""
     }
 }

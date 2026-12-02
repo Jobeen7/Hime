@@ -11,8 +11,10 @@ import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.input.panel.CandidateGestureExecutor
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
+import com.jobeen.hime.input.panel.FloatingCandidateWindow
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CompatKey
 import com.jobeen.hime.skin.compat.CompatStyleSnapshot
@@ -597,6 +599,126 @@ object MergeWiring {
         FloatingCandidatePolicy.Gesture.NONE,
     ) {
         FloatingCandidatePolicy.gestureOf(dx, dy, durationMs, isLongPress, candidateCount)
+    }
+
+    /** F08 手势执行结果（纯数据）：commitIndex = -1 为无上屏，demoteText 为待降权候选。 */
+    data class GestureAction(val commitIndex: Int, val demoteText: String?)
+
+    /**
+     * F08 候选手势执行（门控默认关）：把判定结果变成候选管线可执行的
+     * 动作；关时恒无动作。降权只返回待降权文本，落盘由
+     * [demoteCandidatePersisted] 负责；上屏由调用方按 commitIndex 执行。
+     */
+    fun floatingCandidateGestureAction(
+        gesture: FloatingCandidatePolicy.Gesture,
+        candidates: List<String>,
+        focusedIndex: Int = -1,
+    ): GestureAction = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.FLOATING,
+        GestureAction(-1, null),
+    ) {
+        when (val out = CandidateGestureExecutor.execute(gesture, candidates, focusedIndex)) {
+            is CandidateGestureExecutor.Outcome.Commit -> GestureAction(out.index, null)
+            is CandidateGestureExecutor.Outcome.Demote -> GestureAction(-1, out.text)
+            CandidateGestureExecutor.Outcome.None -> GestureAction(-1, null)
+        }
+    }
+
+    /**
+     * F08 浮动候选窗拖动（门控默认关）：当前帧 + 手指位移 → 钳制进屏的新帧；
+     * 关时返回 null。起拖阈值（8px）在 [FloatingCandidateWindow] 内，
+     * 小位移返回原帧（本次点击仍可成立）。
+     */
+    fun floatingCandidateDrag(
+        frame: FloatingCandidatePolicy.Frame,
+        dx: Int, dy: Int, screenW: Int, screenH: Int,
+    ): FloatingCandidatePolicy.Frame? = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.FLOATING,
+        null,
+    ) {
+        val window = FloatingCandidateWindow()
+        window.apply(FloatingCandidateWindow.Action.Show(frame))
+        window.dragBy(dx, dy, screenW, screenH)
+    }
+
+    /**
+     * F08 降权后候选排序（门控默认关）：关时返回原序。降权计数由调用方
+     * 以 [CandidateWeightStore] 编码传入，不在本函数内读写偏好。
+     */
+    fun floatingCandidateReordered(
+        candidates: List<String>,
+        demotedEncoded: String,
+    ): List<String> = MergeFeatureGate.runIfEnabled(
+        MergeFeatureGate.Feature.FLOATING,
+        candidates,
+    ) {
+        CandidateGestureExecutor.applyDemotions(candidates, CandidateWeightStore.decode(demotedEncoded))
+    }
+
+    /** F08 常用句学习开关（偏好，默认关）。 */
+    fun isSentenceLearningEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(MergePrefs.KEY_SENTENCE_LEARNING, false)
+
+    /**
+     * F08 记录一次整句上屏（纯函数）：编码 + 句子 + 时刻 → 新编码；
+     * 未开启／密码框／空句返回原编码。7 天 3 次口径见 [SentenceLearner]。
+     */
+    fun recordLearnedSentence(
+        encoded: String,
+        sentence: String,
+        nowMs: Long,
+        isPasswordField: Boolean,
+        learningEnabled: Boolean,
+    ): String {
+        val learner = SentenceLearner()
+        learner.restore(SentenceLearnStore.decode(encoded))
+        if (!learner.record(sentence, nowMs, isPasswordField, learningEnabled)) return encoded
+        return SentenceLearnStore.encode(learner.snapshot())
+    }
+
+    /** F08 已学整句建议（纯函数）：窗口内满 3 次的整句，按次数降序。 */
+    fun learnedSentenceSuggestions(
+        encoded: String,
+        nowMs: Long,
+        learningEnabled: Boolean,
+    ): List<String> {
+        if (!learningEnabled) return emptyList()
+        val learner = SentenceLearner()
+        learner.restore(SentenceLearnStore.decode(encoded))
+        return learner.suggestions(nowMs)
+    }
+
+    /**
+     * F08 记录一次整句上屏并落盘（偏好）：未开启／密码框时不写盘。
+     * 只记已上屏整句与时间戳，不记输入过程与凭证。
+     */
+    fun recordLearnedSentencePersisted(
+        context: Context,
+        sentence: String,
+        nowMs: Long,
+        isPasswordField: Boolean,
+    ) {
+        if (!isSentenceLearningEnabled(context) || isPasswordField) return
+        runCatching {
+            val raw = prefs(context).getString(MergePrefs.KEY_SENTENCE_LEARNED, "").orEmpty()
+            val next = recordLearnedSentence(raw, sentence, nowMs, isPasswordField, true)
+            if (next != raw) {
+                prefs(context).edit().putString(MergePrefs.KEY_SENTENCE_LEARNED, next).apply()
+            }
+        }
+    }
+
+    /** F08 候选降权一次并落盘（偏好）：计数 +1，上限 99 次。 */
+    fun demoteCandidatePersisted(context: Context, text: String) {
+        if (text.isEmpty()) return
+        runCatching {
+            val raw = prefs(context).getString(MergePrefs.KEY_CANDIDATE_DEMOTED, "").orEmpty()
+            val counts = CandidateWeightStore.decode(raw).toMutableMap()
+            counts[text] = ((counts[text] ?: 0) + 1).coerceAtMost(CandidateWeightStore.MAX_COUNT)
+            prefs(context).edit()
+                .putString(MergePrefs.KEY_CANDIDATE_DEMOTED, CandidateWeightStore.encode(counts))
+                .apply()
+        }
     }
 
     fun clipboardSyncDiff(
