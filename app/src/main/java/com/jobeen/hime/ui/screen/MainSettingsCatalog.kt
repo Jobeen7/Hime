@@ -104,6 +104,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
     CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
+    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.CONVENIENCE),
     CatalogPage("addon_api", R.string.addon_title, R.string.row_sub_addon, MainSettingGroup.CONVENIENCE),
     CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.CONVENIENCE),
     CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.CONVENIENCE),
@@ -196,6 +197,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.clipboard_dedup, "clipboard", R.string.clipboard_rules),
     CatalogRow(R.string.clipboard_return_after_paste, "clipboard", R.string.clipboard_rules),
     CatalogRow(R.string.clipboard_sync_address, "clipboard_sync", R.string.clipboard_sync_server),
+    // 键盘内截图（E02）：开关行进截图页；“去开启无障碍”是按钮文案，
+    // 不是行标题，不进索引（U-M4：定位标题须是页内真实渲染的行）。
+    CatalogRow(R.string.kb_screenshot_enable, "kb_screenshot"),
     CatalogRow(R.string.clipboard_sync_quick, "clipboard_sync", R.string.clipboard_sync_server),
     CatalogRow(R.string.clipboard_sync_blocked_ext, "clipboard_sync", R.string.clipboard_sync_filter),
     CatalogRow(R.string.clipboard_sync_excluded_groups, "clipboard_sync", R.string.clipboard_sync_filter),
@@ -265,7 +269,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "clipboard_sync",
     "ids_lookup",
     "keyboard", "keyboardMenu", "language_learning", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
-    "poetry",
+    "poetry", "kb_screenshot",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",

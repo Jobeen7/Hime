@@ -2105,4 +2105,34 @@
     <string name="poetry_status">词包状态：%1$s</string>
     <string name="poetry_status_ready">已载入 %1$d 个包</string>
     <string name="poetry_status_empty">未载入词包</string>
+
+    <string name="kb_screenshot_title">键盘内截图</string>
+    <string name="row_sub_kb_screenshot">不出键盘截屏，可保存或复制</string>
+    <string name="kb_screenshot_enable">启用键盘内截图</string>
+    <string name="kb_screenshot_enable_desc">工具栏出现截屏按钮；截屏走无障碍接口，须先开启无障碍服务</string>
+    <string name="kb_screenshot_auth_status">无障碍服务：%1$s</string>
+    <string name="kb_screenshot_auth_authorized">已开启</string>
+    <string name="kb_screenshot_auth_not_authorized">未开启，截屏不可用</string>
+    <string name="kb_screenshot_auth_unsupported">当前系统版本不支持（须 Android 11 及以上）</string>
+    <string name="kb_screenshot_open_accessibility">去开启无障碍</string>
+    <string name="kb_screenshot_capture_now">立即截屏</string>
+    <string name="kb_screenshot_capturing">正在截屏…</string>
+    <string name="kb_screenshot_disabled">键盘内截图未启用</string>
+    <string name="kb_screenshot_not_authorized">未开启无障碍服务，无法截屏</string>
+    <string name="kb_screenshot_unsupported">当前系统不支持无障碍截屏（须 Android 11 及以上）</string>
+    <string name="kb_screenshot_service_unavailable">无障碍服务未连接，请稍后再试</string>
+    <string name="kb_screenshot_failed">截屏失败（%1$s）</string>
+    <string name="kb_screenshot_secure_window">当前画面受保护，无法截屏</string>
+    <string name="kb_screenshot_timeout">截屏超时，请重试</string>
+    <string name="kb_screenshot_saved">已保存到相册</string>
+    <string name="kb_screenshot_save_failed">保存失败</string>
+    <string name="kb_screenshot_copied">已复制到剪贴板</string>
+    <string name="kb_screenshot_copy_failed">复制失败</string>
+    <string name="kb_screenshot_crop_hint">拖动框选要保留的区域，保存或复制只取框内</string>
+    <string name="kb_screenshot_no_image">还没有截图，先点“立即截屏”</string>
+    <string name="kb_screenshot_save">保存到相册</string>
+    <string name="kb_screenshot_copy">复制到剪贴板</string>
+    <string name="kb_screenshot_float_ball_note">常驻浮球未接：悬浮窗目前只有键盘窗内形态，没有系统悬浮窗宿主，浮球待后续接线。</string>
+    <string name="kb_screenshot_ocr_note">识字未做：本机没有文字识别引擎，截图后不识别文字。</string>
+    <string name="kb_screenshot_accessibility_desc">用于键盘内截屏：截取当前屏幕，可保存或复制。不读取屏幕内容、不记录输入。</string>
 </resources>

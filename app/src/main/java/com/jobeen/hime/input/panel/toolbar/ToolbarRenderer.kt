@@ -557,6 +557,7 @@ class ToolbarRenderer(
         "command_panel" -> resources.commandPanel
         "assistant_panel" -> resources.assistantPanel
         "voice_plugin" -> resources.voicePlugin
+        "kb_screenshot" -> resources.kbScreenshot
         "menu" -> resources.menu
         "arrow" -> resources.arrow
         "expand" -> resources.expand
