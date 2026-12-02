@@ -72,4 +72,74 @@ class MergeWireTest {
     fun multilangRoute_neverBlank() {
         assertTrue(MultilangEngine.route("hello").isNotBlank())
     }
+
+    @Test
+    fun floatingCandidateDrag_gateOff_returnsNull() {
+        MergeFeatureGate.clearAll()
+        val frame = com.jobeen.hime.input.panel.FloatingCandidatePolicy.Frame(100, 200, 400, 80)
+        assertNull(MergeWiring.floatingCandidateDrag(frame, 50, 30, 1080, 2400))
+    }
+
+    @Test
+    fun floatingCandidateDrag_gateOn_movesAndClamps() {
+        MergeFeatureGate.clearAll()
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.FLOATING, true)
+        val frame = com.jobeen.hime.input.panel.FloatingCandidatePolicy.Frame(100, 200, 400, 80)
+        val moved = MergeWiring.floatingCandidateDrag(frame, 50, 30, 1080, 2400)
+            ?: error("frame must exist when gate is on")
+        assertEquals(150, moved.x)
+        assertEquals(230, moved.y)
+        val clamped = MergeWiring.floatingCandidateDrag(frame, 5000, 5000, 1080, 2400)
+            ?: error("frame must exist when gate is on")
+        assertTrue(clamped.x + clamped.w <= 1080 && clamped.y + clamped.h <= 2400)
+        MergeFeatureGate.clearAll()
+    }
+
+    @Test
+    fun floatingCandidateGestureAction_gateOff_isNone() {
+        MergeFeatureGate.clearAll()
+        val action = MergeWiring.floatingCandidateGestureAction(
+            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.SELECT,
+            listOf("你", "好"),
+        )
+        assertEquals(-1, action.commitIndex)
+        assertNull(action.demoteText)
+    }
+
+    @Test
+    fun floatingCandidateGestureAction_gateOn_mapsGestures() {
+        MergeFeatureGate.clearAll()
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.FLOATING, true)
+        val candidates = listOf("你", "好", "吗")
+        val select = MergeWiring.floatingCandidateGestureAction(
+            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.SELECT, candidates, 1,
+        )
+        assertEquals(1, select.commitIndex)
+        val demote = MergeWiring.floatingCandidateGestureAction(
+            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.LOWER_WEIGHT, candidates, 0,
+        )
+        assertEquals("你", demote.demoteText)
+        val reordered = MergeWiring.floatingCandidateReordered(
+            candidates, CandidateWeightStore.encode(mapOf("你" to 1)),
+        )
+        assertEquals(listOf("好", "吗", "你"), reordered)
+        MergeFeatureGate.clearAll()
+    }
+
+    @Test
+    fun learnedSentence_threeTimesInSevenDays_suggests() {
+        val dayMs = 24L * 60 * 60 * 1000
+        val t0 = 1_700_000_000_000L
+        var encoded = ""
+        repeat(2) { i ->
+            encoded = MergeWiring.recordLearnedSentence(encoded, "你好世界", t0 + i * dayMs, false, true)
+        }
+        assertTrue(MergeWiring.learnedSentenceSuggestions(encoded, t0 + dayMs, true).isEmpty())
+        encoded = MergeWiring.recordLearnedSentence(encoded, "你好世界", t0 + 2 * dayMs, false, true)
+        assertEquals(listOf("你好世界"), MergeWiring.learnedSentenceSuggestions(encoded, t0 + 2 * dayMs, true))
+        // 关开关或密码框：不记也不建议。
+        assertEquals(encoded, MergeWiring.recordLearnedSentence(encoded, "另一句", t0, false, false))
+        assertEquals(encoded, MergeWiring.recordLearnedSentence(encoded, "另一句", t0, true, true))
+        assertTrue(MergeWiring.learnedSentenceSuggestions(encoded, t0 + 2 * dayMs, false).isEmpty())
+    }
 }
