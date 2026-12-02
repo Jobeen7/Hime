@@ -26,7 +26,7 @@ import timber.log.Timber
  * start 的下一转投递（保证 startSession 的返回值先于任何回调
  * 到达调用方）。
  *
- * 导出面：exported=true、无自定义权限（与 BiBi 对外接口同款）——
+ * 导出面：exported=true、无自定义权限（与参照实现同款）——
  * 第三方应用显式 ComponentName 或 action
  * `com.jobeen.hime.action.EXTERNAL_SPEECH` 绑定；门控是 Hime
  * 设置页的外部语音开关（默认关）+ RECORD_AUDIO 授权。
