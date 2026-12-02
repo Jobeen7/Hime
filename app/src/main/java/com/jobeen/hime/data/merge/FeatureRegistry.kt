@@ -8,9 +8,10 @@ package com.jobeen.hime.data.merge
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
  * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选帧/手势意图已可经
- * MergeWiring 取到，但真浮动候选视图未接，保持 PREVIEW；external_rime_ipc PREVIEW 以编解码回显为主，握手/鉴权真
- * IPC 链已就绪且偏好链已接（MergeWiring.externalTarget），但生产热路径
- * 未传入 Target 不建连；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
+ * MergeWiring 取到，但真浮动候选视图未接，保持 PREVIEW；external_rime_ipc PREVIEW：已配置端点时
+ * 生产热路径经 KeyActionListener 真建连（#112，握手/鉴权 Socket + 回环单测），未配置端点时
+ * 只走编解码回显（回显不是真 IPC，只保留为未配置时的回退与测试桩）；真机对真实外部引擎
+ * 尚未验证，核验通过后翻 READY；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
  * A4 登记收口：READY 为 13 项真生产可达（scheme_presets、neighbor_correct、
  * clipboard_chunk、backup_unified、floating_keyboard、layout_yaml_import、
