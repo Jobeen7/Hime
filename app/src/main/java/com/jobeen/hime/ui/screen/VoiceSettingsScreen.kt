@@ -351,6 +351,8 @@ fun VoiceSettingsScreen(
         // Hime 统一装饰系统不画）；提示小字与用法说明保留在行间／页底。
 
         // 裸行（2026-10-29 23:00 Lee 裁图）：标题＋开关，无卡片、无行内说明。
+        // 落盘失败 toast 文案在组合期取好（回调里调 context.getString 会被 lint 拦）。
+        val voiceSwitchSaveFailedText = stringResource(R.string.voice_input_switch_save_failed)
         SwitchRow(
             title = stringResource(R.string.voice_input_enable),
             checked = voiceEnabled,
@@ -361,7 +363,7 @@ fun VoiceSettingsScreen(
                 if (voiceSwitchSaveFailed(voiceSwitchStore.setEnabled(it))) {
                     ToastUtil.showToast(
                         context,
-                        context.getString(R.string.voice_input_switch_save_failed),
+                        voiceSwitchSaveFailedText,
                     )
                 }
                 // V-低1：UI 永远显示 store 真值——写盘失败时 setEnabled
@@ -380,7 +382,7 @@ fun VoiceSettingsScreen(
                 if (voiceSwitchSaveFailed(externalVoiceSwitchStore.setEnabled(it))) {
                     ToastUtil.showToast(
                         context,
-                        context.getString(R.string.voice_input_switch_save_failed),
+                        voiceSwitchSaveFailedText,
                     )
                 }
                 externalVoiceEnabled = externalVoiceSwitchStore.enabled

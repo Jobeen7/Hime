@@ -550,7 +550,6 @@ private fun UpdateInfoRow(
  */
 @Composable
 private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferences) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mirrorRules by remember { mutableStateOf<List<MirrorRule>>(emptyList()) }
     var selectedMirrorId by remember { mutableStateOf<String?>(null) }
@@ -561,18 +560,25 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
     var hostsStatus by remember { mutableStateOf("") }
     var hostsUpdating by remember { mutableStateOf(false) }
 
+    // Hosts 状态文案在组合期取全（回调里调 context.getString 会被 lint 拦，
+    // 见 BuiltinThemeScreen.kt:183 的口径）：带格式参数的先取模板，
+    // 回调里 .format(参数)。
+    val hostsUpdatedFormat = stringResource(R.string.update_hosts_updated)
+    val hostsNeverText = stringResource(R.string.update_hosts_never)
+    val hostsSourceRequiredText = stringResource(R.string.update_hosts_source_required)
+    val hostsSourceInvalidText = stringResource(R.string.update_hosts_source_invalid)
+    val hostsEnableRequiredText = stringResource(R.string.update_hosts_enable_required)
+    val hostsFailedFormat = stringResource(R.string.update_hosts_failed)
+
     fun refreshHostsStatus() {
         val config = UpdateHosts.loadConfig(updatePrefs)
         hostsEnabled = config.enabled
         hostsSource = config.sourceUrl
         hostsStatus = if (config.updatedAt > 0L) {
-            context.getString(
-                R.string.update_hosts_updated,
-                config.mapping.size,
-            ) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            hostsUpdatedFormat.format(config.mapping.size) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
                 .format(Date(config.updatedAt))
         } else {
-            context.getString(R.string.update_hosts_never)
+            hostsNeverText
         }
     }
 
@@ -658,15 +664,15 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
                     if (hostsUpdating) return@Button
                     val source = hostsSource.trim()
                     if (source.isEmpty()) {
-                        hostsStatus = context.getString(R.string.update_hosts_source_required)
+                        hostsStatus = hostsSourceRequiredText
                         return@Button
                     }
                     if (!source.startsWith("https://") || !UpdateMirror.isValidHttpUrl(source)) {
-                        hostsStatus = context.getString(R.string.update_hosts_source_invalid)
+                        hostsStatus = hostsSourceInvalidText
                         return@Button
                     }
                     if (!hostsEnabled) {
-                        hostsStatus = context.getString(R.string.update_hosts_enable_required)
+                        hostsStatus = hostsEnableRequiredText
                         return@Button
                     }
                     UpdateHosts.saveHostsSettings(updatePrefs, true, source)
@@ -677,10 +683,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
                             refreshHostsStatus()
                         } catch (t: Throwable) {
                             timber.log.Timber.w(t, "Failed to update hosts mappings")
-                            hostsStatus = context.getString(
-                                R.string.update_hosts_failed,
-                                t.message ?: t.javaClass.simpleName,
-                            )
+                            hostsStatus = hostsFailedFormat.format(t.message ?: t.javaClass.simpleName)
                         } finally {
                             hostsUpdating = false
                         }
