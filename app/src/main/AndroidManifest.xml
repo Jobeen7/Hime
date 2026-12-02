@@ -956,6 +956,16 @@
             android:exported="false"
             android:process=":speech" />
 
+        <!-- D05 外部语音输入接口：第三方应用调 Hime 语音识别；门控是
+             设置页外部语音开关（默认关）+ RECORD_AUDIO 授权。 -->
+        <service
+            android:name=".base.speech.external.ExternalSpeechService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.jobeen.hime.action.EXTERNAL_SPEECH" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".engine.rime.service.RimeMaintenanceService"
             android:exported="false"
