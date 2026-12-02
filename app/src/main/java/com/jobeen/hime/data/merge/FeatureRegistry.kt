@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 52 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 53 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 52 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 53 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -245,21 +245,17 @@ object FeatureRegistry {
         // 与 F12 原生助手（ai_assistant）不重复；单测通过。真正执行等
         // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
         // 尚未验证，核验通过后翻 READY。
-        Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW),
-        // F07 分体键盘：逐行拆点（行中点默认，rowBreaks 可指定）+ 中央缺口
-        // 行链内不可见占位格（缺口宽按间隙模型算），左右两半键均走同一条
-        // 行链、可独立点按；默认 AUTOMATIC（>600dp 才分），手机竖屏不变；
-        // 空格键渲染侧暂不剖半（整体落在左半，模型层已剖半），单测通过；
-        // 真机逐项（宽屏分体、两半点按、空格可达）尚未验证，核验通过后翻 READY。
-        Entry("split_keyboard", Category.FLOATING, Status.PREVIEW),
-        // F07 单手模式：0/1/2 关/左/右循环，宽度 40%–100% 钳制、贴边留
-        // 8dp；键盘窗非悬浮分支按 placement 收窄 + 偏移，默认关；单测通过；
-        // 真机逐项（切左/切右、贴边、收窄后按键）尚未验证，核验通过后翻 READY。
-        Entry("one_hand_mode", Category.FLOATING, Status.PREVIEW),
         // F07 横屏策略：超宽屏封顶 960dp 居中（默认关，偏好键控制），
         // 横屏键宽权重与横屏高度已有布局级口径；单测通过；真机逐项
         // （横屏封顶、居中、键宽）尚未验证，核验通过后翻 READY。
-        Entry("landscape_keyboard", Category.FLOATING, Status.PREVIEW)
+        Entry("landscape_keyboard", Category.FLOATING, Status.PREVIEW),
+        // C10 应用语言切换：简体中文（默认）+ 英文 values-en（设置面
+        // 237 键已译）+ 跟随系统；入口在外观页应用外观组，33+ 框架
+        // locale 自动重建生效、33 以下包裹 + 重建；输入法服务与全部
+        // Activity 均包裹 locale；其余约 1500 键暂无翻译、回落中文，
+        // 单测覆盖归一化与英文覆盖率；真机逐项（切英文设置页变英文、
+        // 切回中文恢复）尚未验证，核验通过后翻 READY。
+        Entry("app_language", Category.APPEARANCE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
