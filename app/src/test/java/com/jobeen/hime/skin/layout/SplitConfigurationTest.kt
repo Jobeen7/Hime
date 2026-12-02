@@ -26,7 +26,7 @@ class SplitConfigurationTest {
             longPress = null,
         )
 
-    private val qwertyTop = ('Q'..'P').map { key(it.toString()) }
+    private val qwertyTop = "QWERTYUIOP".map { key(it.toString()) }
     private val spaceRow = listOf(key("sym"), key(" ", space = true), key("ret"))
 
     @Test fun breakIndexDefaultsToMidpoint() {
