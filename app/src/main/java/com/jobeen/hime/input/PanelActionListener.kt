@@ -203,17 +203,15 @@ class PanelActionListener(
                 .orEmpty().take(JsToolbarRuntime.MAX_INPUT_CHARS)
             val values = JsPluginValues.values(prefs, action.pluginId)
             val runtime = JsToolbarRuntime(secretLookup = { pid, field -> secrets.get(pid, field) })
+            var toCommit: String? = null
             val outcome = runCatching {
-                runtime.run(record.meta, script, input, values) { output ->
-                    // commit 回调在工作线程：只记结果，真正提交回主线程做。
-                    pendingCommit = output
-                }
+                runtime.run(record.meta, script, input, values) { output -> toCommit = output }
             }.getOrElse { JsToolbarRuntime.RunOutcome.Failed(it.javaClass.simpleName, -1) }
             withContext(Dispatchers.Main) {
                 when (outcome) {
                     is JsToolbarRuntime.RunOutcome.Success -> {
-                        pendingCommit?.let { output ->
-                            pendingCommit = null
+                        toCommit?.let { output ->
+                            toCommit = null
                             service.activeInputConnection()?.commitText(output, 1)
                         }
                     }
@@ -225,10 +223,6 @@ class PanelActionListener(
             }
         }
     }
-
-    /** 工作线程算出的待提交替换文本（只在一次运行内流转，主线程消费后清掉）。 */
-    @Volatile
-    private var pendingCommit: String? = null
 
     /**
      * 工具栏“语音插件”：轮换首选语音服务商（本地／已装云插件），与设置页
