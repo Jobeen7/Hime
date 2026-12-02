@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
@@ -63,10 +64,21 @@ fun AppearanceScreen(
     onBack: () -> Unit,
     /** C25：进图标主题编辑页；null = 不提供入口（旧调用方兼容）。 */
     onIconThemeClick: (() -> Unit)? = null,
+    /** C10：当前应用语言 tag（AppLanguage.supportedTags 之一）；null = 不提供入口。 */
+    language: String = AppLanguage.FOLLOW_SYSTEM,
+    onLanguageChange: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showModeDialog by remember { mutableStateOf(false) }
     var showIconDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    // C10：语言选项与 supportedTags 按下标配对（跟随系统／简体中文／English）；
+    // 语言名用自称，不翻译，增项须同序增标签。
+    val languageLabels = listOf(
+        stringResource(R.string.language_follow_system),
+        "简体中文",
+        "English",
+    )
     // 2026-11-01 默认跟随系统：选项为跟随系统／莫奈色／亮色／暗色
     // （与枚举顺序一致；标签与 modeValues 按下标配对，增项须同序增标签）。
     val modeLabels = listOf(
@@ -209,6 +221,18 @@ fun AppearanceScreen(
                             subtitle = LauncherIcon.displayName(context, launcherIcon),
                             onClick = { showIconDialog = true },
                         )
+                        // C10 应用语言：与应用外观同组；切后 Activity 重建即生效。
+                        if (onLanguageChange != null) {
+                            NavRow(
+                                title = stringResource(R.string.app_language),
+                                subtitle = languageLabels[
+                                    AppLanguage.supportedTags.indexOf(
+                                        AppLanguage.normalizeTag(language),
+                                    ).coerceAtLeast(0)
+                                ],
+                                onClick = { showLanguageDialog = true },
+                            )
+                        }
                         // C25 图标主题编辑／二维码导入（桌面图标映射＋工具栏图标）。
                         if (onIconThemeClick != null) {
                             NavRow(
@@ -237,6 +261,21 @@ fun AppearanceScreen(
                 showModeDialog = false
             },
             onDismiss = { showModeDialog = false },
+        )
+    }
+
+    if (showLanguageDialog && onLanguageChange != null) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.app_language),
+            options = languageLabels,
+            selectedIndex = AppLanguage.supportedTags.indexOf(
+                AppLanguage.normalizeTag(language),
+            ).coerceAtLeast(0),
+            onSelect = { index ->
+                onLanguageChange(AppLanguage.supportedTags[index])
+                showLanguageDialog = false
+            },
+            onDismiss = { showLanguageDialog = false },
         )
     }
 
