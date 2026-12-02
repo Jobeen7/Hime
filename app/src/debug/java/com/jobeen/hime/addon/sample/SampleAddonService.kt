@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.addon.sample
 
+import com.jobeen.hime.R
 import com.jobeen.hime.addon.AddonCallerPolicy
 import com.jobeen.hime.addon.HimeAddon
 import com.jobeen.hime.addon.HimeAddonService
@@ -22,5 +23,13 @@ public class SampleAddonService : HimeAddonService() {
             allowDebugCallers = true,
         )
 
-    override fun createAddon(): HimeAddon = SampleAddon(this)
+    override fun createAddon(): HimeAddon =
+        SampleAddon(
+            addonName = getString(R.string.addon_sample_name),
+            uppercaseTitle = getString(R.string.addon_tool_uppercase),
+            bookTitleTitle = getString(R.string.addon_tool_book_title),
+            voicePartial = getString(R.string.addon_voice_partial),
+            voiceFinal = getString(R.string.addon_voice_final),
+            context = this,
+        )
 }
