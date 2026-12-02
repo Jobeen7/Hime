@@ -3,11 +3,13 @@
 package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
-import com.sun.net.httpserver.HttpServer
 import java.io.IOException
-import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -15,7 +17,8 @@ import org.junit.Test
 
 /**
  * C14 Hosts 下载：映射解析 + 源文件下载 + 失败诚实报错。
- * 下载用 JDK 内置 HttpServer（不新增 MockWebServer 依赖）。
+ * 源站用 OkHttp 拦截器伪造（本沙箱禁直连 TCP，127.0.0.1 的
+ * HttpServer 会被出口代理拦截，不可用真 socket）。
  */
 class UpdateHostsTest {
 
@@ -68,14 +71,15 @@ class UpdateHostsTest {
         }
     }
 
-    /** HttpServer 不是 Closeable：测试内用 try-finally 停服务。 */
-    private suspend fun <R> HttpServer.useServer(block: suspend (HttpServer) -> R): R {
-        try {
-            return block(this)
-        } finally {
-            stop(0)
-        }
-    }
+    /** 伪造源站：指定状态码与响应体，不走真 socket。 */
+    private fun fakeClient(status: Int, body: String): OkHttpClient =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(status).message(if (status == 200) "OK" else "Not Found")
+                .body(body.toByteArray().toResponseBody("text/plain".toMediaType()))
+                .build()
+        }.build()
 
     @Test
     fun parseHostsMapping_skipsCommentsBlanksAndMalformedLines() {
@@ -125,50 +129,35 @@ class UpdateHostsTest {
     fun updateHostsMapping_fetchesAndPersistsMapping() = runBlocking {
         val prefs = FakePrefs()
         val body = "1.2.3.4 github.com\n5.6.7.8 api.github.com\n"
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).useServer { server ->
-            server.createContext("/hosts") { exchange ->
-                val bytes = body.toByteArray()
-                exchange.sendResponseHeaders(200, bytes.size.toLong())
-                exchange.responseBody.use { it.write(bytes) }
-            }
-            server.start()
-            val url = "http://127.0.0.1:${server.address.port}/hosts"
-            val count = UpdateHosts.updateHostsMappingFromUrl(
-                OkHttpClient(),
-                prefs,
-                url,
-                HostsConfig(sourceUrl = url),
-            )
-            assertEquals(2, count)
-            val saved = UpdateHosts.loadConfig(prefs)
-            assertEquals(listOf("1.2.3.4"), saved.mapping["github.com"])
-            assertTrue(saved.updatedAt > 0L)
-        }
+        val url = "http://127.0.0.1/hosts"
+        val count = UpdateHosts.updateHostsMappingFromUrl(
+            fakeClient(200, body),
+            prefs,
+            url,
+            HostsConfig(sourceUrl = url),
+        )
+        assertEquals(2, count)
+        val saved = UpdateHosts.loadConfig(prefs)
+        assertEquals(listOf("1.2.3.4"), saved.mapping["github.com"])
+        assertTrue(saved.updatedAt > 0L)
     }
 
     @Test
     fun updateHostsMapping_httpErrorIsHonestFailure() = runBlocking {
         val prefs = FakePrefs()
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).useServer { server ->
-            server.createContext("/hosts") { exchange ->
-                exchange.sendResponseHeaders(404, -1)
-                exchange.responseBody.close()
-            }
-            server.start()
-            val url = "http://127.0.0.1:${server.address.port}/hosts"
-            try {
-                UpdateHosts.updateHostsMappingFromUrl(
-                    OkHttpClient(),
-                    prefs,
-                    url,
-                    HostsConfig(sourceUrl = url),
-                )
-                fail("HTTP 404 必须抛错、不许静默当成功")
-            } catch (e: IOException) {
-                assertTrue(e.message!!.contains("404"))
-            }
-            assertTrue(UpdateHosts.loadConfig(prefs).mapping.isEmpty())
+        val url = "http://127.0.0.1/hosts"
+        try {
+            UpdateHosts.updateHostsMappingFromUrl(
+                fakeClient(404, ""),
+                prefs,
+                url,
+                HostsConfig(sourceUrl = url),
+            )
+            fail("HTTP 404 必须抛错、不许静默当成功")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("404"))
         }
+        assertTrue(UpdateHosts.loadConfig(prefs).mapping.isEmpty())
     }
 
     @Test
