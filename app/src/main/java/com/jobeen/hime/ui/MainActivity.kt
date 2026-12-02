@@ -283,6 +283,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, PoetryActivity::class.java)
                 )
             },
+            onOpenKbScreenshot = {
+                startActivity(
+                    Intent(this@MainActivity, KbScreenshotActivity::class.java)
+                )
+            },
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)

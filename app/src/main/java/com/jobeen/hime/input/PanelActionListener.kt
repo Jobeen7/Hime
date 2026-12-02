@@ -29,7 +29,12 @@ import com.jobeen.hime.data.merge.JsPluginStore
 import com.jobeen.hime.data.merge.JsPluginValues
 import com.jobeen.hime.data.merge.JsToolbarRuntime
 import com.jobeen.hime.data.merge.JsToolbarSecretStore
+import com.jobeen.hime.data.merge.KbScreenshot
+import com.jobeen.hime.data.merge.KbScreenshotPrefs
 import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.input.accessibility.ScreenshotCoordinator
+import com.jobeen.hime.input.accessibility.ScreenshotHolder
+import com.jobeen.hime.ui.KbScreenshotActivity
 import com.jobeen.hime.ui.screen.PreferredProviderDisplay
 import com.jobeen.hime.ui.screen.VoiceRotateResult
 import com.jobeen.hime.ui.screen.nextVoiceProvider
@@ -92,6 +97,8 @@ class PanelActionListener(
             PanelAction.ToggleVoice -> service.keyboardWindow?.toggleVoiceLocked()
 
             PanelAction.VoicePlugin -> rotateVoiceProvider()
+
+            PanelAction.KbScreenshot -> captureFromKeyboard()
 
             // 简繁（工具栏路径）：与菜单同款切换逻辑；工具栏按钮无
             // 开关态着色（着色逻辑只在菜单网格），故不刷新任何开关显示，
@@ -162,6 +169,78 @@ class PanelActionListener(
 
     override fun onCopyTextCommit(text: String) {
         service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(text))
+    }
+
+    /**
+     * 键盘内截图（E02）：工具栏按钮触发。
+     *
+     * 两道门：功能开关未开 → 诚实提示；无障碍未授权／版本不支持 →
+     * 诚实提示并打开截图设置页（页内有“去开启无障碍”入口），不静默失败。
+     * 截屏成功 → 位图经 ScreenshotHolder 交给截图设置页预览／框选／保存／复制；
+     * 失败 → 按原因诚实提示（受保护画面／超时／服务未连）。
+     */
+    private fun captureFromKeyboard() {
+        val toast = { text: String -> service.keyboardWindow?.showToast(text) }
+        if (!KbScreenshotPrefs.isEnabled(service)) {
+            toast(service.getString(R.string.kb_screenshot_disabled))
+            return
+        }
+        when (ScreenshotCoordinator.authStatus(service)) {
+            KbScreenshot.AuthStatus.UNSUPPORTED_API -> {
+                toast(service.getString(R.string.kb_screenshot_unsupported))
+                return
+            }
+            KbScreenshot.AuthStatus.NOT_AUTHORIZED -> {
+                toast(service.getString(R.string.kb_screenshot_not_authorized))
+                openScreenshotSettings()
+                return
+            }
+            KbScreenshot.AuthStatus.AUTHORIZED -> Unit
+        }
+        ScreenshotCoordinator.requestScreenshot(service) { outcome ->
+            when (outcome) {
+                is ScreenshotCoordinator.Outcome.Captured -> {
+                    ScreenshotHolder.put(outcome.bitmap)
+                    openScreenshotSettings()
+                }
+                ScreenshotCoordinator.Outcome.NotAuthorized -> {
+                    toast(service.getString(R.string.kb_screenshot_not_authorized))
+                    openScreenshotSettings()
+                }
+                ScreenshotCoordinator.Outcome.UnsupportedApi -> {
+                    toast(service.getString(R.string.kb_screenshot_unsupported))
+                }
+                ScreenshotCoordinator.Outcome.ServiceUnavailable -> {
+                    toast(service.getString(R.string.kb_screenshot_service_unavailable))
+                }
+                is ScreenshotCoordinator.Outcome.Failed -> {
+                    toast(
+                        when (outcome.reason) {
+                            "secure_window" ->
+                                service.getString(R.string.kb_screenshot_secure_window)
+                            "timeout" ->
+                                service.getString(R.string.kb_screenshot_timeout)
+                            else ->
+                                service.getString(
+                                    R.string.kb_screenshot_failed, outcome.reason
+                                )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun openScreenshotSettings() {
+        service.startActivity(
+            Intent(service, KbScreenshotActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            },
+        )
     }
 
     /**

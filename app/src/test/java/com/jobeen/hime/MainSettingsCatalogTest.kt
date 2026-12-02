@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtyFourKeysInOrder() {
+    fun catalogPages_thirtyFiveKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -177,16 +177,34 @@ class MainSettingsCatalogTest {
         // C15 加性能设置页（performance，键盘组内 t9_quick_symbols 之后、hardware_keyboard 之前）；
         // C02 加智能预测页（smart_prediction，候选组内 candidates 之后）；
         // C09 加扩展页（addon_api，便利组内 clipboard_sync 之后）；
+        // E02 加键盘内截图页（kb_screenshot，便利组内 clipboard_sync 之后、addon_api 之前）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
+                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "kb_screenshot", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
             keys,
         )
+    }
+
+    @Test
+    fun catalogPages_kbScreenshotPage_isConvenienceAfterClipboardSync() {
+        // E02：截图页在便利组、clipboard_sync 之后；开关行进索引且可定位。
+        // 拼组合并后 addon_api（C09）也在 clipboard_sync 之后、phrase 之前，
+        // 故便利组前四键为 clipboard、clipboard_sync、kb_screenshot、addon_api。
+        val page = catalogPages().single { it.key == "kb_screenshot" }
+        assertEquals(MainSettingGroup.CONVENIENCE, page.group)
+        assertEquals(
+            listOf("clipboard", "clipboard_sync", "kb_screenshot", "addon_api"),
+            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key }
+                .subList(0, 4),
+        )
+        val row = catalogRows().single { it.titleRes == R.string.kb_screenshot_enable }
+        assertEquals("kb_screenshot", row.pageKey)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("kb_screenshot"))
     }
 
     @Test

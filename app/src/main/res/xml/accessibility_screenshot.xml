@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 键盘内截图（E02）无障碍服务配置：只为截屏存在，不读屏幕内容、不监听输入。
+     canTakeScreenshot 为 API 30+ 属性（见 AccessibilityServiceInfo）。 -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/kb_screenshot_accessibility_desc"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:notificationTimeout="100"
+    android:canRetrieveWindowContent="false"
+    android:canTakeScreenshot="true" />
