@@ -99,6 +99,14 @@ class ExternalSpeechSessionManager(
         session?.cancel()
     }
 
+    /** 取消全部会话（服务 onDestroy 时用，不留幽灵录音）。 */
+    fun cancelAllSessions() {
+        val all = synchronized(lock) {
+            sessions.values.toList().also { sessions.clear() }
+        }
+        all.forEach { it.cancel() }
+    }
+
     /** 调用方 binder 死亡：会话自动取消，不留幽灵录音。 */
     fun onCallbackDied(sessionId: Int) {
         cancelSession(sessionId)
