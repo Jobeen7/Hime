@@ -126,8 +126,8 @@ object AppLanguage {
         prefs(context).edit { putString(KEY_TAG, normalized) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.getSystemService(LocaleManager::class.java)?.setApplicationLocales(
-                if (normalized.isEmpty()) LocaleList.getEmpty()
-                else LocaleList.forLanguageTags(normalized),
+                // 空串即空表（forLanguageTags("") 返回空 LocaleList = 跟随系统）。
+                LocaleList.forLanguageTags(normalized),
             )
         }
         context.sendBroadcast(

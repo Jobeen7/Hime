@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.screen.AppearanceScreen
-import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.theme.AppAppearance
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.ImeTheme
