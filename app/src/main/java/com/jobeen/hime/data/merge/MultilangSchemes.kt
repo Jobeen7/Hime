@@ -16,14 +16,18 @@ object MultilangSchemes {
         Scheme("fr", "法语", "fr", "fr.zip", "european"),
         Scheme("de", "德语", "de", "de.zip", "european"),
         Scheme("ru", "俄语", "ru", "ru.zip", "european"),
-        Scheme("vi", "越南语", "vi", "vi.zip", "european")
+        Scheme("vi", "越南语", "vi", "vi.zip", "european"),
+        // F04a 粤语拼音：唯一留存的 F04 引擎（其余 6 引擎已剔除）。
+        // 方案本体为 Hime 自带 Rime 方案包（assets/schemes/jyutping.zip），
+        // 经事务化安装后落盘，scheme_id 即 "jyutping"。
+        Scheme("jyutping", "粤语拼音", "jyutping", "jyutping.zip", "european")
     )
     fun find(id: String): Scheme? = CATALOG.find { it.id == id } ?: CATALOG.find { it.schemaId == id }
     fun layoutHint(schemeId: String): String? = find(schemeId)?.hint
     /**
      * 引擎 ID → 方案（输入路由键序预览用）：把 MultilangEngine.route 的
-     * 引擎 ID（kana/hangul/latin/zhuyin）映射到本目录对应方案；默认引擎
-     * pinyin 不需要额外方案、未收录的 jyutping 等返回 null。
+     * 引擎 ID（kana/hangul/latin/zhuyin/jyutping）映射到本目录对应方案；默认引擎
+     * pinyin 不需要额外方案、未收录的返回 null。
      * 只做布局提示查表，不触发下载/安装/引擎切换。
      */
     fun schemeForEngine(engineId: String): Scheme? = when (engineId.trim().lowercase()) {
@@ -31,6 +35,8 @@ object MultilangSchemes {
         "hangul" -> find("ko-hangul")
         "latin" -> find("western")
         "zhuyin" -> find("zhuyin")
+        // F04a：粤语拼音已收录，路由到本目录方案（安装/切方案仍走事务化安装与引擎选择）。
+        "jyutping" -> find("jyutping")
         else -> null
     }
     data class InstallPlan(val scheme: Scheme, val staging: String)
