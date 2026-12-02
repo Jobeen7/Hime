@@ -94,6 +94,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.KEYBOARD),
     CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.KEYBOARD),
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
+    CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
     CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
@@ -163,6 +164,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.ids_data_download, "ids_lookup"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
+    // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
+    CatalogRow(R.string.performance_title, "performance"),
+    CatalogRow(R.string.performance_speech_idle, "performance", R.string.performance_group_detail),
     // 剪切板：监听／历史／规则。
     CatalogRow(R.string.clipboard_listening, "clipboard", R.string.clipboard_listening),
     CatalogRow(R.string.clipboard_max_entries, "clipboard", R.string.clipboard_history),
@@ -241,6 +245,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
+    "performance",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */
