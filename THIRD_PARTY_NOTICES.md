@@ -86,6 +86,14 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 智能预测设置与模型管理的交互形态参照 CyIME 的 `SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel`（GPL-3.0，见 `licenses/GPL-3.0.txt`）：功能开关、模型管理（状态／重新训练／清除）与用户学习数据管理（统计／导出／导入／保存／刷新）三组操作的划分与流程。Hime 侧实现为原生重写（`SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel` / `PredictionManager` 重建接口与 `UserCollocationStore` 管理接口），未复制参照实现的原文代码；预测行为层（ngram 预测与语法模型）沿用 Hime 已有实现。参照实现的联想行为（空格上屏联想／连续联想）与无痕组在 Hime 无对应行为层，本次未移植。
 CC-CEDICT 由 MDBG 发布（https://cc-cedict.org/），以 Creative Commons Attribution-ShareAlike 4.0 International（CC BY-SA 4.0）许可发布，许可证全文见 https://creativecommons.org/licenses/by-sa/4.0/legalcode 。Hime 内置的 `app/src/main/assets/glossary/glossary-en-cedict-1.0.bge`（114,891 词 / 187,420 义项，sha256 `18f06995c92ae0b52cc43535935d6a4526d5758825831fbecf65aab541d00e4e`）是 CC-CEDICT 的改编版本（字段重排、去除交叉引用、按 `.bge` 二进制格式打包），依 CC BY-SA 4.0 同样以 CC BY-SA 4.0 提供；署名见随包 `app/src/main/assets/glossary/LICENSE-CC-CEDICT.txt`。本 App 的 GPL-3.0 代码许可不覆盖本数据文件。日语词库未随包分发：其数据为 LLM 批量生成，上游词典来源与许可证均未注明（Q35），核对出可合规分发的许可证之前不引入。
 
+## 长句重排
+
+| 组件 | 用途 | 说明 |
+|---|---|---|
+| 长句重排机制（BambooIME，renwei0416-maker/BambooIME，v3.9.7） | 神经长句重排的机制参照：模型包导入/分辨/偏好、上下文桥、重排决策规则 | GPL-3.0-or-later（与 Hime 同许可） |
+
+机制参照对象：`core/NnlmContext.kt`、`infer/NnlmModelPack.kt`、`assets/lua/bamboo_nnlm.lua`、`jni/librime-plugins/bamboo-nnlm/`。Hime 的 Kotlin 实现（`input/neural/`：模型包、重排决策纯逻辑、上下文桥）为参照机制新写，未逐行复制对方源码；原生打分模块（GPT-2 前向 + lua 桥）本分支未移植，打分运行环境尚未接入。模型文件本身不在参照范围内：自训模型与外部长句模型文件（`nlrgpt2_nnlm.bin`，专有文件）均须由用户自备、从文件导入，Hime 不随包分发、不提供下载、不进仓库。
+
 ## 字体
 
 | 组件 | 用途 | 许可证 |

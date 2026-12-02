@@ -159,12 +159,13 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtyTwoKeysInOrder() {
+    fun catalogPages_thirtyThreeKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
         // F06 加布局编辑器页（layout_editor，键盘组内 keyboardMenu 之后）；
         // C18 加九宫格快捷符号页（t9_quick_symbols，键盘组内 symbol_bar 之后）；
+        // E07 加长句重排页（neural_rerank，键盘组内 hardware_keyboard 之后）；
         // C11 加词库管理页（dict_manage，数据备份组内 userdict 之后、backup 之前）；
         // E08 加部件反查页（ids_lookup，候选组内 candidates 之后）；
         // E04 加外语学习页（language_learning，候选组内 ids_lookup 之后）；
@@ -180,7 +181,7 @@ class MainSettingsCatalogTest {
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "appearance", "clipboard", "clipboard_sync", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
+                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
             keys,
