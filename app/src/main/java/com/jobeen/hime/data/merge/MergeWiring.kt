@@ -640,6 +640,37 @@ object MergeWiring {
     ): InputPathRouter.RouteDecision =
         InputPathRouter.decideSequence(sequence, multilangEnabled)
 
+    /**
+     * 输入路径路由：键序决策（带当前方案）。粤语方案激活且已安装时键序
+     * 标记粤语引擎，不再恒透传；其余沿用字符类别路由预览。
+     */
+    fun inputSequenceDecision(
+        sequence: String,
+        multilangEnabled: Boolean,
+        activeSchemeId: String?,
+        activeSchemeInstalled: Boolean,
+    ): InputPathRouter.RouteDecision =
+        InputPathRouter.decideSequence(sequence, multilangEnabled, activeSchemeId, activeSchemeInstalled)
+
+    /**
+     * 粤语方案是否激活：当前方案偏好为粤语、且启用表里有粤语。
+     * 仅两次 SharedPreferences 内存读（热路径可用）；严格的磁盘已装池
+     * 校验在切换时（MultilangInstall.switchTarget）与输入启动时
+     * （SchemeIdMap.startupTarget）做，这里只给键序决策提供激活信号。
+     */
+    fun isJyutpingActive(context: Context): Boolean {
+        val current = currentScheme(context).trim().lowercase()
+        if (current != MultilangSchemes.JYUTPING_ID) return false
+        val enabled = runCatching {
+            context.applicationContext.getSharedPreferences(
+                SchemaManager.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
+                .split(",").map { it.trim().lowercase() }
+        }.getOrDefault(emptyList())
+        return MultilangSchemes.JYUTPING_ID in enabled
+    }
+
     fun multilangRoute(text: String): String = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.MULTILANG_ENGINE, MultilangEngine.DEFAULT_ENGINE,
     ) {

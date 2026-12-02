@@ -128,15 +128,18 @@ class KeyActionListener(
                 } else {
                     // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
                     val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                    // 多语言路由（门控）：仅作标记查询，当前无第二引擎实例可切换，
-                    // 标记命中与否都透传原键序（默认中文路径不变），异常不影响分发。
-                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录，不改分发。
+                    // 多语言路由（门控）：粤语方案激活且已安装时键序标记粤语
+                    // 引擎（不再恒透传），其余键序只作字符类别路由预览；
+                    // 分发仍把原键序交给引擎，由已部署方案解释，异常不影响分发。
+                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录。
                     val langDecision = runCatching {
                         MergeWiring.inputSequenceDecision(
                             normalized,
                             MergeFeatureGate.isEnabled(
                                 MergeFeatureGate.Feature.MULTILANG_ENGINE,
                             ),
+                            MergeWiring.currentScheme(service),
+                            MergeWiring.isJyutpingActive(service),
                         )
                     }.getOrNull()
                     langDecision?.let { d ->
