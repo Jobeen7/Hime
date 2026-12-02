@@ -87,6 +87,14 @@ object ClipSyncPrefs {
     private const val KEY_MAX_TEXT = "filter_max_text_chars"
     private const val KEY_EXCLUDED_GROUPS = "filter_excluded_groups"
 
+    /**
+     * 备份采集时剔除的键（F14）：口令只存本机 SharedPreferences，
+     * 永不进备份文件——备份本身虽有口令加密，但口令跨设备还原
+     * 即失控，与 AI 服务商 token 的处理同口径（见 AiBackupCodec）。
+     * 采集与解析两端都按此表剔除，旧备份里已有的口令键还原时同样丢弃。
+     */
+    val backupExcludedKeys: Set<String> get() = setOf(KEY_PASSWORD)
+
     fun loadConfig(context: Context): ClipSyncServerConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return ClipSyncServerConfig(
