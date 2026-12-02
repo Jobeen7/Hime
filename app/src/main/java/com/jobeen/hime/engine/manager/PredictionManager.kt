@@ -55,11 +55,23 @@ class PredictionManager(private val context: Context) {
     /**
      * 上次成功加载模型的参数（C02“重新训练”复用）：部署时由 loadModels
      * 记下；引擎未部署过模型时为 null，重建直接返回 false、不凭空编参数。
-     * 只在 PredictionManager 的 Mutex 内读写。
+     * 只在 PredictionManager 的 Mutex 内读写（重建可用态的读在锁外，
+     * 仅作按钮可用态、可短暂滞后，以 @Volatile 保证可见性）。
      */
     private data class LoadArgs(val modelDir: File, val sharedDataDir: File, val language: String?)
 
+    @Volatile
     private var lastLoadArgs: LoadArgs? = null
+
+    /** 是否曾加载过预测模型（设置页“重新训练”可用态；未部署过时 false）。 */
+    fun hasLoadedModels(): Boolean = lastLoadArgs != null
+
+    /** 批量导入搭配学习（设置页）：返回实际导入的组数。 */
+    fun importLearning(entries: List<Triple<String, String, Int>>, merge: Boolean): Int =
+        collocationStore.importEntries(entries, merge)
+
+    /** 同步保存用户搭配学习（设置页导出前调用）：立即写盘，返回是否成功。 */
+    fun saveUserLearningSync(): Boolean = collocationStore.flushSync()
 
     /** 学习统计（设置页展示）：已学搭配组数、累计学习次数与学习文件大小。 */
     data class LearningStats(val pairs: Int, val observations: Long, val fileBytes: Long)

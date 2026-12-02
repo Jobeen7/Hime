@@ -672,6 +672,17 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         predictionManager?.saveUserLearning()
     }
 
+    /** C02：引擎是否已加载过预测模型（设置页“重新训练”可用态）。 */
+    fun hasLoadedPredictionModels(): Boolean = predictionManager?.hasLoadedModels() ?: false
+
+    /** C02：批量导入搭配学习（设置页），返回实际导入的组数。 */
+    fun importPredictionLearning(entries: List<Triple<String, String, Int>>, merge: Boolean): Int =
+        predictionManager?.importLearning(entries, merge) ?: 0
+
+    /** C02：同步保存用户搭配学习（设置页导出前调用），返回是否成功。 */
+    fun savePredictionLearningSync(): Boolean =
+        predictionManager?.saveUserLearningSync() ?: false
+
     /** C02：重建预测模型（设置页“重新训练”；引擎未加载过模型时返回 false）。 */
     suspend fun rebuildPredictionModels(): Boolean =
         predictionManager?.rebuildModels() ?: false
