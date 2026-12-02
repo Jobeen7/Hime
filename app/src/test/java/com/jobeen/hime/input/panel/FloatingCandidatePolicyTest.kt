@@ -30,6 +30,12 @@ class FloatingCandidatePolicyTest {
         assertEquals(FloatingCandidatePolicy.Gesture.PRESS_LAST, FloatingCandidatePolicy.gestureOf(0, 0, 900, true, 5))
     }
 
+    @Test fun longSwipeIsNotLongPress() {
+        // 位移大的长时滑动按滑动判（F08 规格 §2）：上滑选字、下滑降权，不得误判为长按。
+        assertEquals(FloatingCandidatePolicy.Gesture.SELECT, FloatingCandidatePolicy.gestureOf(0, -60, 600, false, 5))
+        assertEquals(FloatingCandidatePolicy.Gesture.LOWER_WEIGHT, FloatingCandidatePolicy.gestureOf(0, 60, 900, false, 5))
+    }
+
     @Test fun staleGuard() {
         assertTrue(FloatingCandidatePolicy.isStaleRevision(10, 9, 999))
         assertTrue(FloatingCandidatePolicy.isStaleRevision(10, 10, 50))
