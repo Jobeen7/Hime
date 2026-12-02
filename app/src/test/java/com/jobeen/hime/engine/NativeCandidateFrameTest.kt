@@ -4,6 +4,8 @@ package com.jobeen.hime.engine
 
 import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.IdsLookup
+import com.jobeen.hime.data.merge.PoetryPack
+import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +95,51 @@ class NativeCandidateFrameTest {
         assertTrue(idsLookupPrefixCandidates("I", loaded).isEmpty())
         assertTrue(idsLookupPrefixCandidates("I木木", null).isEmpty())
         assertTrue(idsLookupPrefixCandidates("I日日", loaded).isEmpty())
+    }
+
+    // ---- E03 诗词提示前缀候选 ----
+
+    private fun poetryLookup(): (String) -> List<PoetryStore.Hit> = { key ->
+        when (key) {
+            "静夜思" -> listOf(
+                PoetryStore.Hit(
+                    "tangshi1000", "唐诗1000首", PoetryPack.TYPE_TITLE,
+                    "静夜思｜李白\n床前明月光，疑是地上霜。\n举头望明月，低头思故乡。",
+                ),
+            )
+            "床前明月光" -> listOf(
+                PoetryStore.Hit(
+                    "mingju", "名句全集8767", PoetryPack.TYPE_LINE,
+                    "床前明月光，疑是地上霜。——李白《静夜思》",
+                ),
+            )
+            else -> emptyList()
+        }
+    }
+
+    @Test
+    fun poetryPrefix_title_returnsFullPoem() {
+        val out = poetryPrefixCandidates(listOf("静夜思", "静夜"), poetryLookup())
+        assertEquals(1, out.size)
+        assertEquals(Candidate.TYPE_POETRY, out[0].type)
+        assertEquals(Candidate.POETRY_INDEX_BASE, out[0].index)
+        assertEquals("唐诗1000首", out[0].comment)
+        assertTrue(out[0].text.contains("低头思故乡"))
+    }
+
+    @Test
+    fun poetryPrefix_line_returnsFullPoem() {
+        val out = poetryPrefixCandidates(listOf("床前明月光"), poetryLookup())
+        assertEquals(1, out.size)
+        assertEquals("名句全集8767", out[0].comment)
+        assertTrue(out[0].text.contains("疑是地上霜"))
+    }
+
+    @Test
+    fun poetryPrefix_noHitOrEmpty_returnsEmpty() {
+        assertTrue(poetryPrefixCandidates(listOf("不存在的诗"), poetryLookup()).isEmpty())
+        assertTrue(poetryPrefixCandidates(emptyList(), poetryLookup()).isEmpty())
+        assertTrue(poetryPrefixCandidates(listOf("静夜思"), poetryLookup(), maxResults = 0).isEmpty())
     }
 
     @Test

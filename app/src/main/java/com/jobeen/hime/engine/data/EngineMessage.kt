@@ -131,6 +131,18 @@ sealed class EngineMessage {
              */
             const val TYPE_IDS_LOOKUP = "idsLookup"
             /**
+             * 诗词提示候选（E03）：Rime 候选文本为诗名或一句时查词包，
+             * text 为整首正文、comment 为包标题；点选只把整首上屏，不进
+             * Rime 选词、不记偏好、不学搭配（与部件反查同口径）。
+             */
+            const val TYPE_POETRY = "poetry"
+            /**
+             * 诗词提示候选序号基数（4_000_000）：位于部件反查基数
+             * （3_000_000）之后，Rime 序号占 0..n-1，四段永不相撞；
+             * 点选先按 type 分流，不进排序表与学习链。
+             */
+            const val POETRY_INDEX_BASE = 4_000_000
+            /**
              * 部件反查候选序号基数（3_000_000）：位于计算器基数
              * （2_000_000）之后，Rime 序号占 0..n-1，三段永不相撞；
              * 点选先按 type 分流，不进排序表与学习链。
