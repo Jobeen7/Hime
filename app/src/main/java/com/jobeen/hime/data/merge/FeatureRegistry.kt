@@ -202,7 +202,14 @@ object FeatureRegistry {
         // 模型与语音共用同一份下载通道与模型根
         // （ModelDownloader.downloadPunctModel，model/punct/）；单测通过，
         // 真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW)
+        Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW),
+        // F16b JS 应用预设：哔哩哔哩翻译／LLM 助手／有道翻译 3 个预设按
+        // js+meta 形态随包发行（BundledJsApps 清单制 + manifest 校验 +
+        // 脚本语法校验 + 注册声明核对）；llm-assistant 只在此处计一次，
+        // 与 F12 原生助手（ai_assistant）不重复；单测通过。真正执行等
+        // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
+        // 尚未验证，核验通过后翻 READY。
+        Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }

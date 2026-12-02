@@ -171,6 +171,14 @@ class BundledJsAppsTest {
     }
 
     @Test
+    fun `feature registry lists js_app_presets as preview`() {
+        val entry = FeatureRegistry.entries.firstOrNull { it.id == "js_app_presets" }
+        assertNotEquals(null, entry)
+        assertEquals(FeatureRegistry.Status.PREVIEW, entry!!.status)
+        assertEquals(FeatureRegistry.Category.AI_PLUGIN, entry.category)
+    }
+
+    @Test
     fun `sha256Hex matches the known vector`() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
