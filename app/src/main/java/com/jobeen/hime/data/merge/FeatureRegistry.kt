@@ -247,6 +247,12 @@ object FeatureRegistry {
         // 主→备→本地串行切换已接通；单测通过，真机逐项尚未验证，
         // 核验通过后翻 READY。
         Entry("asr_failover", Category.ENGINE, Status.PREVIEW),
+        // D05 外部语音输入接口：第三方应用经 AIDL 调 Hime 语音识别
+        // （录音会话 + PCM 推流 + mock 联通测试），结果只回调用方
+        // binder、不广播不落盘；开关默认关（设置页语音页可开）；
+        // 单测通过，真机逐项（第三方应用调通一次识别）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("external_voice_aidl", Category.ENGINE, Status.PREVIEW),
         // E06 自动标点：句末触发补标点（AutoPunctParser 纯判定 + 标点模型
         // 推理 + 整段替换，改写前回读校验、回退账本 consume/record 整句）；
         // 模型与语音共用同一份下载通道与模型根
