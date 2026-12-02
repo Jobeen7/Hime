@@ -278,6 +278,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, LanguageLearningActivity::class.java)
                 )
             },
+            onOpenPoetry = {
+                startActivity(
+                    Intent(this@MainActivity, PoetryActivity::class.java)
+                )
+            },
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)
