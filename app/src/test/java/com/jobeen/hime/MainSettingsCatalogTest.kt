@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_twentyFiveKeysInOrder() {
+    fun catalogPages_twentySixKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -169,13 +169,14 @@ class MainSettingsCatalogTest {
         // E08 加部件反查页（ids_lookup，候选组内 candidates 之后）；
         // E10 加语音发 AI 页（voice_ai，便利组内 voice 之后）；
         // F13 加跨设备同步页（clipboard_sync，便利组内 clipboard 之后）；
+        // F21 加外部目录页（external_dir，数据备份组内 files 之后、about 之前）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "ids_lookup", "skin", "keyboard",
                 "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "appearance", "clipboard", "clipboard_sync", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
-                "backup", "files", "about",
+                "backup", "files", "external_dir", "about",
             ),
             keys,
         )
