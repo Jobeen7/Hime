@@ -224,13 +224,19 @@ object FeatureRegistry {
         // 模型与语音共用同一份下载通道与模型根
         // （ModelDownloader.downloadPunctModel，model/punct/）；单测通过，
         // 真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW),
         // F04a 粤语拼音：随包 Rime 方案（Hime 自研精简 schema + 上游
         // 韵书三表原样）经事务化安装落盘、卸载整包删除；查词模型
         // （JyutpingLookup）以真实词典验证 gwongdungwaa→廣東話等候选；
         // 安装/卸载与切方案（SchemeIdMap 已装命中）单测通过；真机
         // 部署后打出候选尚未验证，核验通过后翻 READY。
-        Entry("jyutping_scheme", Category.SCHEME, Status.PREVIEW)
+        Entry("jyutping_scheme", Category.SCHEME, Status.PREVIEW),
+        // F16b JS 应用预设：哔哩哔哩翻译／LLM 助手／有道翻译 3 个预设按
+        // js+meta 形态随包发行（BundledJsApps 清单制 + manifest 校验 +
+        // 脚本语法校验 + 注册声明核对）；llm-assistant 只在此处计一次，
+        // 与 F12 原生助手（ai_assistant）不重复；单测通过。真正执行等
+        // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
+        // 尚未验证，核验通过后翻 READY。
+        Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
