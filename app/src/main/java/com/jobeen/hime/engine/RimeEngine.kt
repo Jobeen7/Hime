@@ -11,6 +11,7 @@ import android.view.inputmethod.InputConnection
 import androidx.core.content.edit
 import com.jobeen.hime.ImeApplication
 import com.jobeen.hime.R
+import com.jobeen.hime.base.ngram.T9SelfTrainModel
 import com.jobeen.hime.base.ngram.UpdateImportGate
 import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.base.util.EmailSuffixes
@@ -562,6 +563,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     @Volatile
     private var cachedRerankEnabled = true
 
+    /**
+     * C01 九键词组自训开关的内存缓存（与上面各候选开关同口径：
+     * prefsListener 只标 dirty，下批候选 job 批量重读）。
+     */
+    @Volatile
+    private var cachedT9SelfTrainEnabled = true
+
     @Volatile
     private var cachedRareCharactersEnabled = true
 
@@ -576,6 +584,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     private fun refreshCachedCandidateFlags(context: Context) {
         cachedRerankEnabled = CandidateManager.isRerankEnabled(context)
+        cachedT9SelfTrainEnabled = CandidateManager.isT9SelfTrainEnabled(context)
         cachedRareCharactersEnabled = CandidateManager.isRareCharactersEnabled(context)
         cachedEmailSuffixEnabled = CandidateManager.isEmailSuffixEnabled(context)
         cachedPredictionEnabled = CandidateManager.isPredictionEnabled(context)
@@ -600,6 +609,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     /** 热路径开关的偏好键（监听刷新口径，见 cached*Enabled）。 */
     private val candidateFlagKeys = setOf(
         CandidateManager.KEY_RERANK_ENABLED,
+        CandidateManager.KEY_T9_SELF_TRAIN_ENABLED,
         CandidateManager.KEY_RARE_CHARACTERS_ENABLED,
         CandidateManager.KEY_EMAIL_SUFFIX_ENABLED,
         CandidateManager.KEY_PREDICTION_ENABLED,
@@ -630,6 +640,25 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     private val rerankManager by lazy { context?.let { CandidateRerankManager(it) } }
     private val predictionManager by lazy { context?.let { PredictionManager(it) } }
+
+    /**
+     * C01 九键词组自训模型（懒加载；存储异常在模型层内部吞掉，
+     * 不影响候选主流程）。flush 只在实例已建时触发（见
+     * onFinishInputView），不因收起键盘触发懒加载。
+     */
+    private val t9SelfTrainModelDelegate = lazy {
+        context?.let { T9SelfTrainModel(it.filesDir) }
+    }
+    private val t9SelfTrainModel: T9SelfTrainModel? by t9SelfTrainModelDelegate
+
+    /**
+     * 最近一批候选的组字码（restoreCandidates 同步记下，随候选
+     * 消息的 composition 快照下发，与组字产生同步，不经异步回写
+     * 的 compositionCached 取——后者读到上一轮组字的注释见
+     * Rime.kt）。只在打字上屏（native Commit 尾部）消费一次后
+     * 清空，联想点选不复用旧码；切框时清空。
+     */
+    private var lastComposingCode: String = ""
     private val state = EngineState()
 
     /**
@@ -2320,7 +2349,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 装（发起点同步读会把一次 IPC 往返压在落屏之前；拼装则
         // 会把宿主过滤器/自动纠正改过的落屏结果排除在外）
         predictionText?.let { text ->
-            requestPrediction(text, learnable = true)
+            // C01：消费本轮组字码（只消费一次，联想点选不再复用）：
+            // 码随候选帧先到、上屏随后，尾部取到的是本轮码；空码
+            // （直送上屏等）不学。requestPrediction 内部按隐私
+            // 与开关再把关。
+            val code = lastComposingCode
+            lastComposingCode = ""
+            requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
         }
         // 前端提交的预测发起点（见 pendingFrontendPredictions）：
         // 直送 Commit 已在上方 emitMessage 落屏，此刻认领并发起
@@ -2630,7 +2665,31 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         sendJob { highlightCandidate(index, onCurrentPage) }
     }
 
+    /**
+     * C01 九键词组自训提升：组字码全为 2–9 时，把本串数字学过
+     * 的词组提到候选首位（各候选的 Rime 下标不动，选词定位不受
+     * 影响）。开关关着、模型未建、码不是九键数字串时原样返回；
+     * 模型层内部吞掉存储异常，失败只丢本次提升。
+     */
+    private fun applyT9SelfTrain(
+        candidates: List<Candidate>,
+        preedit: String,
+        inputContext: String,
+    ): List<Candidate> {
+        if (!cachedT9SelfTrainEnabled) return candidates
+        if (!T9SelfTrainModel.isValidDigits(preedit)) return candidates
+        val model = runCatching { t9SelfTrainModel }.getOrNull() ?: return candidates
+        return runCatching { model.promote(candidates, preedit, inputContext) }
+            .getOrDefault(candidates)
+    }
+
     private fun restoreCandidates(msg: EngineMessage.Candidates) {
+        // C01：同步记下本批组字码（非空才记）：候选还原 job 是异步
+        // 的，记在 job 里会晚于随后的上屏消费；空组字（收起帧）
+        // 不清——上屏前必有非空组字的候选帧先到。
+        if (msg.composition.preedit.isNotEmpty()) {
+            lastComposingCode = msg.composition.preedit
+        }
         // 分页在飞标记已按批次代次化（loadMoreBatch）：新批次到来时
         // 下方推进的 latestCandidateRequestId 与标记天然不等，
         // loadMoreCandidates 直接接管放行——旧 job 在停机窗口被吞掉
@@ -2848,6 +2907,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     val baseList = sortedList ?: filteredMsg.list
                     val ordered = if (savedOrder.isNullOrEmpty()) baseList
                         else applySavedCandidateOrder(baseList, savedOrder)
+                    // C01：用户拖过顺序（savedOrder 非空）时不提升——显式
+                    // 拖拽优先于学到的偏好；否则把本串数字学过的词组提到首位。
+                    val t9Ordered = if (savedOrder.isNullOrEmpty()) {
+                        applyT9SelfTrain(ordered, msg.composition.preedit, inputContext)
+                    } else {
+                        ordered
+                    }
                     actions.send(
                         Action.CandidatesReady(
                             requestId,
@@ -2855,11 +2921,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             withCalculatorPrefix(
                                 withPhrasePrefix(
                                 supplementedCandidates(
-                                    ordered, 0, filteredMsg.total, rareSpellings, rareFirstRawInput,
+                                    t9Ordered, 0, filteredMsg.total, rareSpellings, rareFirstRawInput,
                                     filteredMsg.page, filteredMsg.isLastPage,
                                 )
                                     ?: EngineMessage.Candidates(
-                                        ordered, 0, filteredMsg.page,
+                                        t9Ordered, 0, filteredMsg.page,
                                         total = filteredMsg.total,
                                         isLastPage = filteredMsg.isLastPage,
                                     )
@@ -2874,11 +2940,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             requestId, withIdsPrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
+                                    // C01：重排关着时自训提升仍生效（与重排开关
+                                    // 解耦）；前文不取，只按数字线偏好提升。
+                                    // 提升后首位即高亮（下标 0），未提升时保持原高亮。
+                                    val t9List = applyT9SelfTrain(
+                                        filteredMsg.list, msg.composition.preedit, "",
+                                    )
+                                    val highlighted = if (t9List === filteredMsg.list) {
+                                        filteredMsg.highlighted
+                                    } else {
+                                        0
+                                    }
                                     supplementedCandidates(
-                                        filteredMsg.list, filteredMsg.highlighted, filteredMsg.total,
+                                        t9List, highlighted, filteredMsg.total,
                                         rareSpellings, rareFirstRawInput,
                                         filteredMsg.page, filteredMsg.isLastPage,
-                                    ) ?: filteredMsg
+                                    ) ?: filteredMsg.copy(list = t9List, highlighted = highlighted)
                                 } else {
                                     val ordered = applySavedCandidateOrder(filteredMsg.list, savedOrder)
                                     supplementedCandidates(
@@ -2956,6 +3033,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         inputConnection = null
         editorInfo = null
         lastLearnSegment = null
+        lastComposingCode = ""
         // 联想可见标志是上一个输入框的状态：切框必须复位，否则新框
         // 非空（不触发 InputCleared 顺带清）时，第一次退格会只清掉
         // 这个残留标志而不删字。invalidatePendingPrediction 只取消
@@ -2968,6 +3046,10 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 键盘收起：把本轮打字学到的搭配落盘（无脏数据时零开销）；
         // 进程被杀前的最后一道写盘机会，不走节流延时
         predictionManager?.flushCollocations()
+        // C01：同口径落盘自训词组；实例未建时不触发懒加载
+        if (t9SelfTrainModelDelegate.isInitialized()) {
+            t9SelfTrainModel?.flush()
+        }
     }
 
     override fun onSelectionChanged() {
@@ -3056,6 +3138,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         commit: String,
         learnable: Boolean = false,
         fieldGenOverride: Long? = null,
+        /**
+         * C01：本次上屏对应的组字码（仅 native 打字上屏尾部传入，
+         * 联想点选不传）。九键数字串时学进词组自训模型；其余码
+         * （全拼等）不学——本模型只覆盖九键词组。
+         */
+        t9Code: String? = null,
     ) {
         // 隐私：密码框 / 声明 IME_FLAG_NO_PERSONALIZED_LEARNING 的输入框不读前文、不跑预测、不学搭配
         if (isNoPersonalizedLearning(editorInfo)) {
@@ -3071,6 +3159,14 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             if (com.jobeen.hime.base.ngram.UserCollocationStore.isLearnableSegment(segment)) {
                 lastLearnSegment?.let { prev ->
                     predictionManager?.learnCollocation(prev, segment)
+                }
+                // C01 九键词组自训：同段顺带学进词组模型（数字串
+                // 码 + 上一段作三元前文）；开关关着或码不是九键
+                // 数字串时不学。模型层内部吞掉存储异常。
+                if (t9Code != null && cachedT9SelfTrainEnabled) {
+                    runCatching {
+                        t9SelfTrainModel?.learn(segment, t9Code, lastLearnSegment)
+                    }
                 }
                 lastLearnSegment = segment
             } else {
