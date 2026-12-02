@@ -128,6 +128,13 @@ object FeatureRegistry {
         Entry("ai_edit_panel", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
+        // F21 外部目录：用户自选外部 Rime 工作目录（SAF 树选择 + 写入探针 +
+        // 事务切换 + 部署锁 + 设置页入口），切换后方案根与皮肤库根同进退
+        // （DataManager.schemeDirsRoot + skinLibraryRoot）；离线 flavor
+        // （app/src/offline，移除 INTERNET）与外部 IPC 真建连（#112 已接）
+        // 已在主线；单测通过，真机逐项（切换后词库/皮肤从新目录读取、
+        // 离线包无联网能力）尚未验证，核验通过后翻 READY。
+        Entry("external_rime_dir", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("backup_unified", Category.BACKUP, Status.READY),
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
