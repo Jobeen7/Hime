@@ -37,7 +37,7 @@ class ResumableDownloadTest {
     }
 
     /** HttpServer 不是 Closeable：测试内用 try-finally 停服务。 */
-    private fun <R> HttpServer.useServer(block: (HttpServer) -> R): R {
+    private suspend fun <R> HttpServer.useServer(block: suspend (HttpServer) -> R): R {
         try {
             return block(this)
         } finally {
