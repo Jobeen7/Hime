@@ -99,6 +99,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
     CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
+    CatalogPage("addon_api", R.string.addon_title, R.string.row_sub_addon, MainSettingGroup.CONVENIENCE),
     CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.CONVENIENCE),
     CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("merged", R.string.merged_title, R.string.row_sub_merged, MainSettingGroup.CONVENIENCE),
