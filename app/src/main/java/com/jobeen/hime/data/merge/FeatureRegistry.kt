@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 62 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 63 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -279,6 +279,12 @@ object FeatureRegistry {
         // （接外接键盘后各设置生效、光标跟随候选条）尚未验证，核验
         // 通过后翻 READY。
         Entry("hardware_keyboard", Category.INPUT_STYLE, Status.PREVIEW),
+        // E04 外语学习：候选上方学习条（中文 + 英文释义，点行单独上屏），
+        // 英语 CC-CEDICT（CC BY-SA 4.0，114,891 词）随包内置 .bge、
+        // 首次从 assets 拷进私有目录；日语包下载源与许可证未核对（Q35），
+        // 不加载、不提供下载入口、不出现；单测通过，真机逐项（释义显示、
+        // 点行上屏、开关即时生效）尚未验证，核验通过后翻 READY。
+        Entry("language_learning", Category.INPUT_STYLE, Status.PREVIEW),
         // F04a 粤语拼音：随包 Rime 方案（Hime 自研精简 schema + 上游
         // 韵书三表原样）经事务化安装落盘、卸载整包删除；查词模型
         // （JyutpingLookup）以真实词典验证 gwongdungwaa→廣東話等候选；
