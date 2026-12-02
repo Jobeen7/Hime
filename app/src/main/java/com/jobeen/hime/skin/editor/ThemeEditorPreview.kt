@@ -168,13 +168,15 @@ private fun DrawScope.drawPreviewContent(
     )
     onGeometry(PreviewGeometry(geometry.rects, scale, tx, ty, candH))
 
+    // 键盘底色：只填预览自身的 bounds。不要用 native.drawColor——它填的
+    // 是整个 clip（Scaffold 内容区），会盖住自证行、还会把预览下方的
+    // 页面底色也染成方案底色（R1 第二轮根因：自证行有空间无文字）。
+    drawRect(color = scheme.background, size = size)
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
         native.translate(tx, ty)
         native.scale(scale, scale)
-        // 键盘底色
-        native.drawColor(scheme.background)
         // 候选栏（示意词固定，样式全取方案）
         drawCandidateBar(native, w, candH, scheme, density)
         native.translate(0f, candH)
