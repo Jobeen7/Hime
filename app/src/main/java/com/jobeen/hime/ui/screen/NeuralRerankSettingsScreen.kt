@@ -55,6 +55,21 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     var showContextPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    // 组合期取全长句重排文案：回调（含 IO 协程）与本地格式化函数里只用
+    // 取好的字符串，不调 context.getString（LocalContextGetResourceValueCall）。
+    // 带参的先取模板，回调里 .format(参数)。
+    val modelNoneText = stringResource(R.string.neural_rerank_model_none)
+    val modelWtnnSizeTemplate = stringResource(R.string.neural_rerank_model_wtnn_size)
+    val modelExternalSizeTemplate =
+        stringResource(R.string.neural_rerank_model_external_size)
+    val modelInstalledTemplate = stringResource(R.string.neural_rerank_model_installed)
+    val modelKindWtnnText = stringResource(R.string.neural_rerank_model_kind_wtnn)
+    val modelKindExternalText = stringResource(R.string.neural_rerank_model_kind_external)
+    val modelKindAutoText = stringResource(R.string.neural_rerank_model_kind_auto)
+    val contextNoneText = stringResource(R.string.neural_rerank_context_none)
+    val contextCharsTemplate = stringResource(R.string.neural_rerank_context_chars)
+    val importOkTemplate = stringResource(R.string.neural_rerank_import_ok)
+
     fun refresh() {
         settings = NeuralRerankModelPack.loadSettings(context)
         installed = NeuralRerankModelPack.installedModels(NeuralRerankModelPack.modelDir(context))
@@ -62,27 +77,27 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
     }
 
     fun formatInstalled(): String {
-        if (installed.isEmpty()) return context.getString(R.string.neural_rerank_model_none)
+        if (installed.isEmpty()) return modelNoneText
         val parts = installed.joinToString(" · ") { model ->
             val mb = (model.sizeBytes / (1024 * 1024)).toInt()
             when (model.kind) {
-                ModelKind.WTNN -> context.getString(R.string.neural_rerank_model_wtnn_size, mb)
+                ModelKind.WTNN -> modelWtnnSizeTemplate.format(mb)
                 ModelKind.EXTERNAL ->
-                    context.getString(R.string.neural_rerank_model_external_size, mb)
+                    modelExternalSizeTemplate.format(mb)
             }
         }
-        return context.getString(R.string.neural_rerank_model_installed, parts)
+        return modelInstalledTemplate.format(parts)
     }
 
     fun kindLabel(kind: String): String = when (kind) {
-        "wtnn" -> context.getString(R.string.neural_rerank_model_kind_wtnn)
-        "external" -> context.getString(R.string.neural_rerank_model_kind_external)
-        else -> context.getString(R.string.neural_rerank_model_kind_auto)
+        "wtnn" -> modelKindWtnnText
+        "external" -> modelKindExternalText
+        else -> modelKindAutoText
     }
 
     fun contextLabel(chars: Int): String =
-        if (chars <= 0) context.getString(R.string.neural_rerank_context_none)
-        else context.getString(R.string.neural_rerank_context_chars, chars)
+        if (chars <= 0) contextNoneText
+        else contextCharsTemplate.format(chars)
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -102,10 +117,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                     .onSuccess {
                         refresh()
                         context.toast(
-                            context.getString(
-                                R.string.neural_rerank_import_ok,
-                                formatInstalled(),
-                            ),
+                            importOkTemplate.format(formatInstalled()),
                         )
                     }
                     .onFailure { context.toast(R.string.neural_rerank_import_fail) }
