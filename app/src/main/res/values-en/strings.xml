@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：1934 键；默认 values/strings.xml 共 1946 键，其中 C01 的 13 个
-  新键（t9_self_train_*）暂无英文（待补）、empty_attribution_tag 为
-  translatable="false" 不译；其余全部有英文翻译，无回落。
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 1946 键中，除
+  translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
+  C01 九键词组自训 13 键（t9_self_train_*）已译并按字母序并入；
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
   E04 外语学习 16 键（language_learning_* / row_sub_language_learning）已按字母序并入。
   语言名用自称（简体中文 / English），不翻译。
@@ -1599,6 +1599,19 @@
     <string name="t9_quick_symbols_reset">Restore defaults</string>
     <string name="t9_quick_symbols_save">Save</string>
     <string name="t9_quick_symbols_title">T9 quick symbols</string>
+    <string name="t9_self_train_clear">Clear learned phrases</string>
+    <string name="t9_self_train_cleared">Learned phrases cleared</string>
+    <string name="t9_self_train_enable">Enable T9 phrase self-training</string>
+    <string name="t9_self_train_enable_desc">Learns phrases as you type; next time you type the same digits, learned phrases rank first. Learning stays on this device and is never uploaded.</string>
+    <string name="t9_self_train_export">Export model file</string>
+    <string name="t9_self_train_export_failed">Export failed</string>
+    <string name="t9_self_train_exported">Model file exported</string>
+    <string name="t9_self_train_import">Import model file</string>
+    <string name="t9_self_train_import_failed">Import failed: invalid file format</string>
+    <string name="t9_self_train_imported">Model imported: %1$d phrases · %2$d collocations</string>
+    <string name="t9_self_train_learned">Learned phrases</string>
+    <string name="t9_self_train_stats">%1$d phrases · %2$d collocations</string>
+    <string name="t9_self_train_title">T9 phrase self-training</string>
     <string name="tag_layout_full">Full keyboard</string>
     <string name="tag_layout_t15">15 keys</string>
     <string name="tag_layout_t9">T9</string>
