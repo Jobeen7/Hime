@@ -1,5 +1,7 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -8,14 +10,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
+import com.jobeen.hime.base.ngram.T9SelfTrainModel
+import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +87,63 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     }
     var manualPagingButtonEnabled by remember {
         mutableStateOf(CandidateManager.isManualPagingButtonEnabled(context))
+    }
+
+    // C01 九键词组自训：开关 + 已学统计 + 模型导出/导入/清除。
+    // 导出/导入/清除直接读写模型文件（静态方法，不建实例）；
+    // 引擎侧实例按文件指纹复核，改盘后下次调用即重载。
+    var t9SelfTrainEnabled by remember {
+        mutableStateOf(CandidateManager.isT9SelfTrainEnabled(context))
+    }
+    var t9Stats by remember {
+        mutableStateOf(T9SelfTrainModel.readStats(context.filesDir))
+    }
+    val t9Scope = rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        t9Scope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    T9SelfTrainModel.exportFilesTo(context.filesDir, out)
+                } ?: throw IllegalStateException("open failed")
+            }.isSuccess
+            ToastUtil.showToast(
+                context,
+                context.getString(
+                    if (ok) R.string.t9_self_train_exported
+                    else R.string.t9_self_train_export_failed,
+                ),
+            )
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        t9Scope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    T9SelfTrainModel.importFilesFrom(context.filesDir, input)
+                }
+            }.getOrNull()
+            withContext(Dispatchers.Main) {
+                when (val r = result) {
+                    is T9SelfTrainModel.ImportResult.Success -> {
+                        t9Stats = T9SelfTrainModel.Stats(r.words, r.trigrams)
+                        ToastUtil.showToast(
+                            context,
+                            context.getString(R.string.t9_self_train_imported, r.words, r.trigrams),
+                        )
+                    }
+                    else -> ToastUtil.showToast(
+                        context,
+                        context.getString(R.string.t9_self_train_import_failed),
+                    )
+                }
+            }
+        }
     }
 
     SettingsPageScaffold(
@@ -256,6 +326,56 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     text = stringResource(R.string.candidate_inline_suggestion_note),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // C01 九键词组自训：开关 + 已学统计 + 模型文件导出/导入/清除。
+            SettingsGroup(title = stringResource(R.string.t9_self_train_title)) {
+                SwitchRow(
+                    title = stringResource(R.string.t9_self_train_enable),
+                    subtitle = stringResource(R.string.t9_self_train_enable_desc),
+                    checked = t9SelfTrainEnabled,
+                    onCheckedChange = {
+                        t9SelfTrainEnabled = it
+                        CandidateManager.setT9SelfTrainEnabled(context, it)
+                    },
+                    showDivider = true,
+                )
+                ActionRow(
+                    title = stringResource(R.string.t9_self_train_learned),
+                    subtitle = stringResource(
+                        R.string.t9_self_train_stats,
+                        t9Stats.words,
+                        t9Stats.trigrams,
+                    ),
+                    trailing = {},
+                    showDivider = true,
+                )
+                NavRow(
+                    title = stringResource(R.string.t9_self_train_export),
+                    onClick = {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                        exportLauncher.launch("hime-t9-self-train-$stamp.txt")
+                    },
+                )
+                NavRow(
+                    title = stringResource(R.string.t9_self_train_import),
+                    onClick = { importLauncher.launch(arrayOf("text/plain", "*/*")) },
+                )
+                NavRow(
+                    title = stringResource(R.string.t9_self_train_clear),
+                    onClick = {
+                        t9Scope.launch(Dispatchers.IO) {
+                            T9SelfTrainModel.clearFiles(context.filesDir)
+                            withContext(Dispatchers.Main) {
+                                t9Stats = T9SelfTrainModel.Stats(0, 0)
+                                ToastUtil.showToast(
+                                    context,
+                                    context.getString(R.string.t9_self_train_cleared),
+                                )
+                            }
+                        }
+                    },
                 )
             }
     }
