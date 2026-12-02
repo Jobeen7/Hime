@@ -116,6 +116,15 @@ public class SampleAddonSession(
         this.panelContext = context
         this.panelHost = panelHost
         postNow {
+            // 入参校验先于 SDK 门：无 host token 本来就是 INVALID_REQUEST，
+            // 与 API 级别无关（单测里 SDK_INT 为 0，也须先报入参错）。
+            if (context.hostWindowToken == null) {
+                host.onToolFailed(
+                    requestId,
+                    AddonFailure(AddonFailureCode.INVALID_REQUEST, "no host window token"),
+                )
+                return@postNow
+            }
             // SurfaceControlViewHost 只要 API 30；30 以下本来也建不出面板，
             // 这里诚实失败，不静默吞掉。
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
