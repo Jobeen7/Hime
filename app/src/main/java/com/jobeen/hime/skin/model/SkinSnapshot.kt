@@ -54,7 +54,9 @@ internal fun skinReadIssue(code: String, detail: String, path: String = ""): Ski
         "action_unsupported", "unknown_action", "unknown_page_target",
         "action_missing_value", "ascii_value_ignored", "merged_codes_skipped",
         "candidate_bar_missing", "image_background_unresolved",
-        "style_stored_pending_layout" -> SkinIssue.Kind.RETAINED_INACTIVE
+        "style_stored_pending_layout",
+        "auxiliary_area_retained", "height_percent_not_in_wire",
+        "patch_of_not_in_wire", "action_no_wire_equivalent" -> SkinIssue.Kind.RETAINED_INACTIVE
         "bad_image_name" -> SkinIssue.Kind.RESOURCE_FALLBACK
         "bad_panel_size" -> SkinIssue.Kind.FIELD_FALLBACK
         else -> SkinIssue.Kind.INFO
