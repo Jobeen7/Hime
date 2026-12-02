@@ -647,11 +647,10 @@ object MergeWiring {
     }
 
     /**
-     * 外部编解码（门控默认关）：编码/解码纯函数；生产输入热路径
-     * （KeyActionListener）仍仅走 codecEcho 回显，不同步联网。握手/鉴权
-     * 真 IPC 链已就绪（EngineLink 握手形态 + ExternalSession 校验，
-     * 经 InputPathRouter.externalIpc 可达）且偏好链已接
-     * （externalTarget），但生产调用方未传入 Target 时不建连。
+     * 外部编解码（门控默认关）：编码/解码纯函数。已配置端点时生产输入
+     * 热路径（KeyActionListener）经 runExternalAsync 异步真建连（握手/鉴权，
+     * 见 InputPathRouter.externalIpc），未配置端点时只走 codecEcho 回显、
+     * 不同步联网；回显本身不是真 IPC，只保留为未配置时的回退与测试桩。
      */
     fun externalEncode(text: String): ByteArray = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.EXTERNAL_ENGINE, ByteArray(0),
