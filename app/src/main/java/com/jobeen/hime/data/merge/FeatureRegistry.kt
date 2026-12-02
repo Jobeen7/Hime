@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 53 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 54 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 53 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 54 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -266,7 +266,14 @@ object FeatureRegistry {
         // Activity 均包裹 locale；其余约 1500 键暂无翻译、回落中文，
         // 单测覆盖归一化与英文覆盖率；真机逐项（切英文设置页变英文、
         // 切回中文恢复）尚未验证，核验通过后翻 READY。
-        Entry("app_language", Category.APPEARANCE, Status.PREVIEW)
+        Entry("app_language", Category.APPEARANCE, Status.PREVIEW),
+        // C15 性能设置页：档位（自动／高／中／低／自定义）+ CPU 实测 +
+        // 语音模型空闲释放 + 8 项开销开关（装饰／涟漪／音效／振动／联想／
+        // 重排／统计／语音常驻）+ 估算开销说明，全部读写已有偏好键
+        // （与各自设置页同一个值，改完立即生效）；开销数字全是估算，
+        // 页上标明“未经本机实测，仅供参考”，高配实测分档线待真机复核；
+        // 单测通过，真机逐项尚未验证，核验通过后翻 READY。
+        Entry("perf_settings", Category.APPEARANCE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
