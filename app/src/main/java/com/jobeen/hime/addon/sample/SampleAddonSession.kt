@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Display
-import com.jobeen.hime.R
 import com.jobeen.hime.addon.AddonFailure
 import com.jobeen.hime.addon.AddonFailureCode
 import com.jobeen.hime.addon.AddonHost
@@ -24,13 +23,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 一个键盘会话。调用到 Binder 线程上，面板工作 post 到扩展主线程；
  * 文本工具在原地跑（够快），延迟工具走自己的 worker，永不堵 Binder 线程。
+ *
+ * [context] 只在面板需要（创建 SurfaceControlViewHost）；工具/语音
+ * 不需要，可空。主线程调度经 [postDelayed]/[postNow] 注入：生产走
+ * 主线程 Handler，单测传立即执行——JVM 单测里没有 Looper。
  */
 public class SampleAddonSession(
-    private val context: Context,
+    private val context: Context?,
     private val host: AddonHost,
     private val tools: List<AddonToolDescriptor>,
+    private val voicePartial: String = "示例语音",
+    private val voiceFinal: String = "示例语音识别结果",
+    private val postDelayed: (delayMillis: Long, block: () -> Unit) -> Unit =
+        { delayMillis, block -> mainHandler.postDelayed(block, delayMillis) },
+    private val postNow: (() -> Unit) -> Unit =
+        { block -> mainHandler.post(block) },
 ) : HimeAddonSession {
-    private val mainHandler: Handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val closed = AtomicBoolean(false)
     private val cancelled = ConcurrentHashMap.newKeySet<String>()
@@ -77,30 +85,24 @@ public class SampleAddonSession(
      */
     override fun startVoice(requestId: String) {
         host.onVoiceState(AddonVoiceState.LISTENING)
-        mainHandler.postDelayed(
-            {
-                if (!closed.get()) {
-                    host.onVoiceText(context.getString(R.string.addon_voice_partial), false)
-                    host.onVoiceState(AddonVoiceState.PROCESSING)
-                }
-            },
-            120,
-        )
-        mainHandler.postDelayed(
-            {
-                if (!closed.get()) {
-                    host.onVoiceText(context.getString(R.string.addon_voice_final), true)
-                    host.onVoiceState(AddonVoiceState.FINISHED)
-                }
-            },
-            350,
-        )
+        postDelayed(120) {
+            if (!closed.get()) {
+                host.onVoiceText(voicePartial, false)
+                host.onVoiceState(AddonVoiceState.PROCESSING)
+            }
+        }
+        postDelayed(350) {
+            if (!closed.get()) {
+                host.onVoiceText(voiceFinal, true)
+                host.onVoiceState(AddonVoiceState.FINISHED)
+            }
+        }
     }
 
     override fun stopVoice() {
-        mainHandler.post {
+        postNow {
             if (!closed.get()) {
-                host.onVoiceText(context.getString(R.string.addon_voice_final), true)
+                host.onVoiceText(voiceFinal, true)
                 host.onVoiceState(AddonVoiceState.FINISHED)
             }
         }
@@ -113,7 +115,7 @@ public class SampleAddonSession(
     ) {
         this.panelContext = context
         this.panelHost = panelHost
-        mainHandler.post { showPanel(requestId, context, panelHost) }
+        postNow { showPanel(requestId, context, panelHost) }
     }
 
     private fun showPanel(
@@ -126,7 +128,12 @@ public class SampleAddonSession(
             host.onToolFailed(requestId, AddonFailure(AddonFailureCode.INVALID_REQUEST, "no host window token"))
             return
         }
-        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val appContext = context
+        if (appContext == null) {
+            host.onToolFailed(requestId, AddonFailure(AddonFailureCode.INVALID_REQUEST, "no context for panel"))
+            return
+        }
+        val displayManager = appContext.getSystemService(DisplayManager::class.java)
         val display =
             displayManager.getDisplay(panelContext.displayId) ?: displayManager.getDisplay(Display.DEFAULT_DISPLAY)
         if (display == null) {
@@ -136,8 +143,8 @@ public class SampleAddonSession(
         val width = panelContext.widthPx.coerceAtLeast(1)
         val height = panelContext.heightPx.coerceAtLeast(1)
         runCatching {
-            val surfaceHost = android.view.SurfaceControlViewHost(context, display, token)
-            val view = SamplePanelView(context, panelHost, panelContext)
+            val surfaceHost = android.view.SurfaceControlViewHost(appContext, display, token)
+            val view = SamplePanelView(appContext, panelHost, panelContext)
             surfaceHost.setView(view, width, height)
             panel = SamplePanel(surfaceHost, view)
             panelHost.onSurfaceReady(surfaceHost.surfacePackage ?: error("no surface package"), width, height)
@@ -155,7 +162,7 @@ public class SampleAddonSession(
     }
 
     override fun closePanel() {
-        mainHandler.post {
+        postNow {
             panel?.release()
             panel = null
         }
@@ -164,7 +171,7 @@ public class SampleAddonSession(
     override fun close() {
         closed.set(true)
         worker.shutdownNow()
-        mainHandler.post {
+        postNow {
             panel?.release()
             panel = null
         }
@@ -173,6 +180,9 @@ public class SampleAddonSession(
 
     private companion object {
         const val TAG = "SampleAddon"
+
+        /** 生产侧的主线程 Handler；只在默认调度里用，单测不碰它。 */
+        val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     }
 }
 
