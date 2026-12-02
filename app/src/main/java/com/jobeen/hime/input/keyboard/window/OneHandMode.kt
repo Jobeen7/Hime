@@ -41,7 +41,7 @@ enum class OneHandMode {
          * 下一模式：双侧切换（默认）关→左→右→关；单侧切换
          * 只在关与该侧之间翻转。
          */
-        fun next(current: OneHandMode, side: OneHandMode = LEFT): OneHandMode {
+        fun next(current: OneHandMode, side: OneHandMode = OFF): OneHandMode {
             return when (side) {
                 LEFT -> if (current == LEFT) OFF else LEFT
                 RIGHT -> if (current == RIGHT) OFF else RIGHT
