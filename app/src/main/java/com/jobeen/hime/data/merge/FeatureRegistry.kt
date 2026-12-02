@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 54 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 55 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 54 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 55 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -76,6 +76,13 @@ package com.jobeen.hime.data.merge
  * auto_punct（E06 自动标点）：PREVIEW——句末上屏触发、标点模型整段
  * 重写（模型未装／开关未开时静默不触发），单测通过；真机键盘同步
  * 尚未验证，核验通过后翻 READY。
+ * hardware_keyboard（C05 硬件键盘设置）：PREVIEW——设置页 +
+ * 选项持久化 + 输入法服务硬件按键接线（Ctrl+空格切语言、单独
+ * Shift 轻按切中英、候选翻页三组键、工具快捷键、游戏直通）
+ * 已接通生产路径，单测通过；光标跟随候选条放置与状态条模型
+ * 为纯函数（经 MergeWiring 暴露），真浮动候选视图与真浮动状态条
+ * 待悬浮宿主合入后挂接；真机逐项（接外接键盘后各设置生效、光标
+ * 跟随候选条）尚未验证，核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -233,6 +240,14 @@ object FeatureRegistry {
         // （ModelDownloader.downloadPunctModel，model/punct/）；单测通过，
         // 真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW),
+        // C05 硬件键盘设置：设置页 + 选项持久化 + 输入法服务硬件
+        // 按键接线（Ctrl+空格切语言、单独 Shift 轻按切中英、候选翻页
+        // 三组键、工具快捷键、游戏直通）已接通生产路径，单测通过；
+        // 光标跟随候选条放置与状态条模型为纯函数（MergeWiring 暴露），
+        // 真浮动候选视图与真浮动状态条待悬浮宿主合入后挂接；真机逐项
+        // （接外接键盘后各设置生效、光标跟随候选条）尚未验证，核验
+        // 通过后翻 READY。
+        Entry("hardware_keyboard", Category.INPUT_STYLE, Status.PREVIEW),
         // F04a 粤语拼音：随包 Rime 方案（Hime 自研精简 schema + 上游
         // 韵书三表原样）经事务化安装落盘、卸载整包删除；查词模型
         // （JyutpingLookup）以真实词典验证 gwongdungwaa→廣東話等候选；
