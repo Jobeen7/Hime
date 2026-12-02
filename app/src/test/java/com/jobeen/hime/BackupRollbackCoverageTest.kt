@@ -11,17 +11,19 @@ import org.junit.Test
 /**
  * 磁盘回滚覆盖判定（D-S2）：快照里缺段、且 journal 显示该段已被
  * 失败还原写过的，列入 uncovered。纯函数，可主机单测。
- * Room 两库与 prefs 在快照里恒有，永不缺段——判定只看输入统计条件段
- * （皮肤库段已随皮肤 v3 死壳删除）。
+ * Room 两库与 prefs 在快照里恒有，永不缺段——判定只看输入统计与
+ * 皮肤（F14 恢复）两个条件段。
  */
 class BackupRollbackCoverageTest {
 
     private fun uncovered(
         completed: Set<String>,
         inputStats: Boolean = true,
+        themes: Boolean = true,
     ): List<String> = BackupManager.uncoveredSectionsForRollback(
         completedSections = completed,
         snapshotHasInputStats = inputStats,
+        snapshotHasThemes = themes,
     )
 
     @Test
@@ -74,6 +76,44 @@ class BackupRollbackCoverageTest {
         assertEquals(
             listOf(
                 RestoreJournal.SECTION_INPUT_STATS,
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun completedThemesButSnapshotLacksIt_uncovered() {
+        // F14：旧快照无皮肤段、失败还原写过皮肤段 → 回滚不回来，列入。
+        val result = uncovered(
+            setOf(RestoreJournal.SECTION_THEMES),
+            themes = false,
+        )
+        assertEquals(listOf(RestoreJournal.SECTION_THEMES), result)
+    }
+
+    @Test
+    fun completedThemesAndSnapshotHasIt_covered() {
+        val result = uncovered(
+            setOf(RestoreJournal.SECTION_THEMES),
+            themes = true,
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun bothConditionalSectionsMissing_bothListed() {
+        val result = uncovered(
+            setOf(
+                RestoreJournal.SECTION_INPUT_STATS,
+                RestoreJournal.SECTION_THEMES,
+            ),
+            inputStats = false,
+            themes = false,
+        )
+        assertEquals(
+            listOf(
+                RestoreJournal.SECTION_INPUT_STATS,
+                RestoreJournal.SECTION_THEMES,
             ),
             result,
         )
