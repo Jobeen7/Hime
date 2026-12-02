@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 1803 键全部有英文翻译，无回落。
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 1866 键全部有英文翻译，无回落（清单引用空 tag empty_attribution_tag 声明不翻译除外）。
   语言名用自称（简体中文 / English），不翻译。
 -->
 <resources>
