@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import com.jobeen.hime.skin.editor.ThemeEditorState
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.ui.screen.ThemeEditorScreen
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.theme.AppAppearance
 import com.jobeen.hime.ui.theme.ImeTheme
 
@@ -22,6 +24,11 @@ import com.jobeen.hime.ui.theme.ImeTheme
  * （有覆盖层时读覆盖层后的快照，否则读内置主题快照）。
  */
 class ThemeEditorActivity : ComponentActivity() {
+    override fun attachBaseContext(base: Context) {
+        // C10：应用语言包裹（本页未走 ImeActivity 基类，单独包）。
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

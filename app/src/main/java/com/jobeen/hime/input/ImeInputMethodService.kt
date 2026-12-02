@@ -1,5 +1,6 @@
 package com.jobeen.hime.input
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
@@ -15,6 +16,7 @@ import kotlin.math.roundToInt
 import com.jobeen.hime.ImeApplication
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.base.speech.VoiceUndoLedger
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.base.util.InputConnectionUtil
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.R
@@ -135,6 +137,11 @@ class ImeInputMethodService : InputMethodService() {
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         keyboardWindow?.onConfigChanged(key.orEmpty())
+    }
+
+    override fun attachBaseContext(base: Context) {
+        // C10：应用语言包裹（键盘界面文案跟随应用语言）。
+        super.attachBaseContext(AppLanguage.wrap(base))
     }
 
     override fun onCreate() {
