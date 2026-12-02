@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.input.panel
 
-import com.jobeen.hime.data.merge.FloatingCandidatePolicy
 import com.jobeen.hime.data.merge.FloatingKeyboard
 
 /**
