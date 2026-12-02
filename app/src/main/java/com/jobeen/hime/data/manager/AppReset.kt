@@ -6,6 +6,7 @@ import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.App
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.engine.rime.data.ExternalRimeDirStore
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,7 @@ object AppReset {
         KeyboardManager.PREFS_NAME, // keyboard_settings
         SchemaManager.PREFS_NAME, // schema_settings
         SchemeDirs.PREFS_NAME, // scheme_dirs
+        ExternalRimeDirStore.PREFS_NAME, // external_rime_dir：F21 外部根偏好随重置回默认
         SchemeDownload.PREFS_NAME, // scheme_download
         SchemePackageImport.PREFS_NAME, // scheme_import
         CandidateManager.PREFS_NAME, // candidate_settings
@@ -74,6 +76,15 @@ object AppReset {
     suspend fun resetToInitialState(context: Context): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
+                // F21：外部根已配置时先断开外部根、回落内置根再清目录——
+                // 重置绝不删用户外部目录里的内容（外部根只断开，不清空）；
+                // 断不开（部署正占锁）即中止重置，不动任何状态。
+                if (ExternalRimeDirStore.configuredRootPath(context) != null) {
+                    val restored = ExternalRimeDirStore.restoreBuiltin(context)
+                    if (restored != ExternalRimeDirStore.SwitchResult.Success) {
+                        throw IOException("无法断开外部目录，重置已中止")
+                    }
+                }
                 val root = DataManager.schemeDirsRoot
                 val failures = mutableListOf<String>()
                 // 方案目录恒 mkdirs，故 listFiles() 为 null 只可能是 IO 错误：

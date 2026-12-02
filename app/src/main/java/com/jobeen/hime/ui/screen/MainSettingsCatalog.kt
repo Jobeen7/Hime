@@ -107,6 +107,8 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("dict_manage", R.string.dict_manage, R.string.row_sub_dict_manage, MainSettingGroup.DATA_BACKUP),
     CatalogPage("backup", R.string.backup_restore, R.string.row_sub_backup, MainSettingGroup.DATA_BACKUP),
     CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.DATA_BACKUP),
+    // F21：外部目录页（自选外部 Rime 工作目录）。
+    CatalogPage("external_dir", R.string.external_rime_dir_title, R.string.row_sub_external_rime_dir, MainSettingGroup.DATA_BACKUP),
     CatalogPage("about", R.string.about_us, R.string.row_sub_about, MainSettingGroup.ADVANCED_ABOUT),
 )
 
@@ -213,6 +215,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.user_dict_upload_schemes, "userdict", R.string.user_dict_advanced),
     CatalogRow(R.string.user_dict_download_schemes, "userdict", R.string.user_dict_advanced),
     CatalogRow(R.string.user_dict_deleted_words, "userdict", R.string.user_dict_advanced),
+    // F21：外部目录页（页级结果，无行级定位）。
+    CatalogRow(R.string.external_rime_dir_title, "external_dir"),
     // 关于：无分段。
     CatalogRow(R.string.about_diag_export, "about"),
     CatalogRow(R.string.about_reset, "about"),
@@ -235,7 +239,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "ids_lookup",
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
-    "toolbar", "userdict", "voice", "voice_ai", "word_creation",
+    "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */
