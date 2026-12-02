@@ -48,6 +48,9 @@ import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.data.merge.PoetryLookup
+import com.jobeen.hime.data.merge.PoetryPrefs
+import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.engine.rime.host.BehaviorHost
@@ -1360,6 +1363,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
+        if (candidate.type == Candidate.TYPE_POETRY) {
+            // 诗词提示候选点选（E03）：合成候选不在 Rime 菜单里，不进
+            // Rime 选词；只把整首上屏（包标题在 comment，仅展示），
+            // 不记偏好、不学搭配；断链（与部件反查同口径），下一打字词
+            // 不跨诗词配对
+            emitMessage(EngineMessage.Commit(candidate.text))
+            invalidateBeforeCursorCache()
+            lastLearnSegment = null
+            requestPrediction(candidate.text, learnable = false)
+            return
+        }
+
         // Only Rime selection produces the empty candidate response that must be hidden.
         // Prediction candidates bypass Rime and must not arm this flag.
         state.suppressNextEmptyCandidates = true
@@ -1533,7 +1548,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val snapshot = candidates.filterNot {
                 it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
                     it.type == Candidate.TYPE_CALCULATOR ||
-                    it.type == Candidate.TYPE_IDS_LOOKUP
+                    it.type == Candidate.TYPE_IDS_LOOKUP ||
+                    it.type == Candidate.TYPE_POETRY
             }.toList()
             if (snapshot.isEmpty()) return@sendJob
             // 写库与选词偏好同走 preferDbScope 串行 IO 通道（与 28
@@ -2805,6 +2821,31 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
+                // E03 诗词提示候选：取本批 Rime 候选前 10 条中文文本作查询键
+                // （诗名或一句，如“静夜思”“床前明月光”），命中整首后拼到
+                // 候选帧首（部件反查之后、计算器之前）。门控关 / 未加载 /
+                // 无命中时不注入，普通组字零影响；词包走 PoetryStore 进程
+                // 缓存（内存映射），热路径只做哈希探测、不读盘解析。
+                // 迟到批次与输入码候选同口径，不注入。
+                val poetryPrefix: List<Candidate> = runCatching {
+                    if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.POETRY_PROMPTS)) {
+                        emptyList()
+                    } else {
+                        PoetryStore.ensureLoaded(ctx)
+                        poetryPrefixCandidates(
+                            candidateTexts = filteredMsg.list.take(10).map { it.text },
+                            lookup = { key ->
+                                PoetryStore.query(key) { id -> PoetryPrefs.isPackEnabled(ctx, id) }
+                            },
+                            maxResults = PoetryPrefs.getMaxDisplay(ctx),
+                            minTitleLen = PoetryPrefs.getMinTitleLen(ctx),
+                            minSegLen = PoetryPrefs.getMinSegLen(ctx),
+                        )
+                    }
+                }.getOrDefault(emptyList())
+
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
                  * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，总数未知（-1）时保持，未知以外加条数。 */
@@ -2851,6 +2892,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         msg.highlighted + idsPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + idsPrefix.size,
+                        append = msg.append,
+                        revision = msg.revision,
+                        isLastPage = msg.isLastPage,
+                    )
+                }
+
+                /** 诗词提示候选拼到帧首（部件反查之后、计算器之前）：纯展示注入，
+                 * 不做 text 去重——整首与 Rime 候选同文时仍保留诗词条
+                 * （点选语义不同：只上屏整首，不进 Rime 选词）；高亮后移、总数同口径。 */
+                fun withPoetryPrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
+                    if (poetryPrefix.isEmpty()) return msg
+                    return EngineMessage.Candidates(
+                        poetryPrefix + msg.list,
+                        msg.highlighted + poetryPrefix.size,
+                        msg.page,
+                        total = if (msg.total < 0) msg.total else msg.total + poetryPrefix.size,
                         append = msg.append,
                         revision = msg.revision,
                         isLastPage = msg.isLastPage,
@@ -2951,6 +3008,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         Action.CandidatesReady(
                             requestId,
                             withIdsPrefix(
+                            withPoetryPrefix(
                             withCalculatorPrefix(
                                 withPhrasePrefix(
                                 supplementedCandidates(
@@ -2965,6 +3023,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                 )
                             )
                             )
+                            )
                         )
                     )
                 } else {
@@ -2976,7 +3035,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     val neuralHighlighted = if (neural.moved) 0 else filteredMsg.highlighted
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withIdsPrefix(withCalculatorPrefix(
+                            requestId, withIdsPrefix(withPoetryPrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
@@ -4185,6 +4244,34 @@ internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List
             type = Candidate.TYPE_CALCULATOR,
         )
     )
+}
+
+/**
+ * 诗词提示候选（E03，纯函数）：对一批 Rime 候选文本查词包（诗名或一句
+ * 调出整首），返回整首候选。text=整首正文、comment=包标题（展示用，
+ * 如“唐诗1000首”）、type=[Candidate.TYPE_POETRY]；序号自
+ * [Candidate.POETRY_INDEX_BASE] 起排，与 Rime 序号永不相撞。
+ * 门控（[MergeFeatureGate.Feature.POETRY_PROMPTS]）与词包加载由调用方
+ * [RimeEngine] 在 restoreCandidates 里判定，本函数只做查询本身。
+ * 无命中／空输入返回空表。
+ */
+internal fun poetryPrefixCandidates(
+    candidateTexts: List<String>,
+    lookup: (String) -> List<PoetryStore.Hit>,
+    maxResults: Int = 3,
+    minTitleLen: Int = 2,
+    minSegLen: Int = 4,
+): List<Candidate> {
+    if (candidateTexts.isEmpty()) return emptyList()
+    val hits = PoetryLookup.query(candidateTexts, lookup, maxResults, minTitleLen, minSegLen)
+    return hits.mapIndexed { position, hit ->
+        Candidate(
+            index = Candidate.POETRY_INDEX_BASE + position,
+            text = hit.text,
+            comment = hit.packTitle,
+            type = Candidate.TYPE_POETRY,
+        )
+    }
 }
 
 /**
