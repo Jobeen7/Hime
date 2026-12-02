@@ -32,7 +32,11 @@ package com.jobeen.hime.data.merge
  * 未配置不联网；历史分组／搜索／置顶／编辑与 Room 真源）、
  * F13c=clipboard_quick_sync (PREVIEW，磁贴本体 + 设置页接线已落地，
  * 同步传输经 ClipSyncCoordinator 接通，未配置不联网）、
- * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
+ * F14=backup_unified (READY，BackupManager 真源 + BackupGcm 加密接通：
+ * 清单四项新配置按载荷实际内容实采（剪贴板同步配置去口令、语音预设、
+ * 统计配置、布局主题目录皮肤段），加密清单经 backupPackEncrypted／
+ * backupUnpackEncrypted 走口令加密，全量出包／还原经 backupFullCreate／
+ * backupFullRestore 接 BackupManager）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
