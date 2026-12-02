@@ -64,6 +64,11 @@ class SchemeIdMapTest {
         assertEquals(null, SchemeIdMap.mappedId("xiaohe", without))
         // bihu 期望 stroke
         assertEquals("stroke", SchemeIdMap.mappedId("bihu", listOf("stroke")))
+        // F04a：粤语拼音预设期望外置 id "jyutping"，已装命中、未装不假命中
+        assertEquals("jyutping", SchemeIdMap.mappedId("jyutping", listOf("wanxiang_lite", "jyutping")))
+        assertEquals("jyutping", SchemeIdMap.startupTarget("jyutping", listOf("wanxiang_lite", "jyutping"), "wanxiang_lite"))
+        assertEquals(null, SchemeIdMap.mappedId("jyutping", without))
+        assertEquals("wanxiang_lite", SchemeIdMap.startupTarget("jyutping", without, "wanxiang_lite"))
     }
 
     @Test
