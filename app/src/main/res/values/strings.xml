@@ -1091,7 +1091,7 @@
     <string name="open_url_confirm_message">是否打开以下链接？\n%1$s</string>
     <string name="open_url_confirm_open">打开</string>
     <string name="open_url_confirm_cancel">取消</string>
-    <string name="empty_attribution_tag"/>
+    <string name="empty_attribution_tag" translatable="false"/>
     <string name="attribution_label">键盘震动反馈</string>
     <string name="user_dict">用户词典</string>
     <string name="dict_manage">词库管理</string>
