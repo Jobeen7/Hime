@@ -111,6 +111,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
 
+    fun toast(msg: String) {
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     // 只认本页启动的那一路：完成 → 行内出“立即安装”按钮（不再自动弹
     // 安装器，避免用户已离开本页时后台起安装意图；通知点按同样可装）；
     // 失败 → 诚实 Toast；取消是用户主动操作，不再提示。
@@ -129,10 +133,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     if (showLicenses) {
         LicenseScreen(onBack = { showLicenses = false })
         return
-    }
-
-    fun toast(msg: String) {
-        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     /** 重置执行：成功后以新任务重进设置 home（旧栈清掉，偏好重读默认值）。 */
