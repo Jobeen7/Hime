@@ -99,6 +99,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD),
     CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.KEYBOARD),
+    CatalogPage("neural_rerank", R.string.neural_rerank_title, R.string.row_sub_neural_rerank, MainSettingGroup.KEYBOARD),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
     CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
@@ -176,6 +177,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 外语学习（E04）：开关行与只显示命中项行都进学习页。
     CatalogRow(R.string.language_learning_enable, "language_learning"),
     CatalogRow(R.string.language_learning_hits_only, "language_learning"),
+    // 长句重排（E07）：开关行与模型行都进索引，搜得到、定得到位。
+    CatalogRow(R.string.neural_rerank_enable, "neural_rerank"),
+    CatalogRow(R.string.neural_rerank_model_title, "neural_rerank"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
     // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
@@ -258,7 +262,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "ids_lookup",
     "keyboard", "keyboardMenu", "language_learning", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
     "t9_quick_symbols",
-    "hardware_keyboard",
+    "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
     "performance",
 )
