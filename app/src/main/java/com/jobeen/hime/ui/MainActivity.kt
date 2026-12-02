@@ -233,6 +233,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ClipboardSyncSettingsActivity::class.java)
                 )
             },
+            onOpenAddon = {
+                startActivity(
+                    Intent(this@MainActivity, AddonSettingsActivity::class.java)
+                )
+            },
             onOpenPhrase = {
                 startActivity(
                     Intent(this@MainActivity, PhraseActivity::class.java)
