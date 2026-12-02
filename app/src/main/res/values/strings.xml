@@ -1882,4 +1882,24 @@
     <string name="ids_test_hint">输入如 I木木</string>
     <string name="ids_test_need_trigger">以大写 I 开头，如 I木木</string>
     <string name="ids_test_no_result">没有匹配的字</string>
+
+    <!-- 扩展 AIDL API（C09）：示例扩展文案 -->
+    <string name="addon_sample_name">示例扩展</string>
+    <string name="addon_tool_uppercase">转大写</string>
+    <string name="addon_tool_book_title">加书名号</string>
+    <string name="addon_voice_partial">示例语音</string>
+    <string name="addon_voice_final">示例语音识别结果</string>
+    <string name="addon_panel_title">示例面板</string>
+    <string name="addon_panel_commit">插入“面板你好”</string>
+    <string name="addon_panel_plain_text">面板你好</string>
+    <string name="addon_panel_refused">编辑器拒绝了这次编辑</string>
+    <string name="addon_panel_delete">删一个字</string>
+    <string name="addon_panel_read">读选区</string>
+    <string name="addon_panel_resize">要更多高度</string>
+    <string name="addon_panel_close">关闭面板</string>
+    <string name="addon_panel_context">编辑器类型 %1$d · %2$d × %3$d 像素</string>
+    <string name="addon_panel_no_text">没有选区</string>
+    <string name="addon_panel_committed">已插入：%1$s</string>
+    <string name="addon_panel_deleted">已删一个字</string>
+    <string name="addon_panel_read_result">读到：%1$s</string>
 </resources>
