@@ -113,7 +113,7 @@ class PredictionManager(private val context: Context) {
             loadModelsLocked(modelDir, sharedDataDir, language)
         }
 
-    private fun loadModelsLocked(modelDir: File, sharedDataDir: File, language: String?) {
+    private suspend fun loadModelsLocked(modelDir: File, sharedDataDir: File, language: String?) {
         if (destroyed) return
         destroyLocked()
         lastLoadArgs = LoadArgs(modelDir, sharedDataDir, language)
