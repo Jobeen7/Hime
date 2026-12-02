@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 63 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 64 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 60 项为准。C01 加 t9_self_train 后为 60 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 64 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -356,7 +356,15 @@ object FeatureRegistry {
         // （与各自设置页同一个值，改完立即生效）；开销数字全是估算，
         // 页上标明“未经本机实测，仅供参考”，高配实测分档线待真机复核；
         // 单测通过，真机逐项尚未验证，核验通过后翻 READY。
-        Entry("perf_settings", Category.APPEARANCE, Status.PREVIEW)
+        Entry("perf_settings", Category.APPEARANCE, Status.PREVIEW),
+        // E07 神经长句重排：用户自带模型导入（自训/外部两种格式按
+        // 文件头分辨，模型不随包分发）+ 重排决策纯逻辑（汉字尺子/
+        // 领先幅度/quality 加权）+ 候选管线第二遍接线，单测通过；
+        // 打分运行环境尚未接入（SCORER_AVAILABLE 为 false），已导入
+        // 的模型只保管、不参与打分，设置页如实显示“等待打分模块
+        // 接入”；真机逐项（导入模型、重排生效）待打分模块落地后
+        // 走，核验通过后翻 READY。
+        Entry("neural_rerank", Category.ENGINE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
