@@ -89,6 +89,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     // C02：智能预测页（预测开关＋模型管理＋学习数据，候选组内 candidates 之后）。
     CatalogPage("smart_prediction", R.string.smart_prediction_title, R.string.row_sub_smart_prediction, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("ids_lookup", R.string.ids_reverse_title, R.string.row_sub_ids_reverse, MainSettingGroup.INPUT_CANDIDATE),
+    CatalogPage("language_learning", R.string.language_learning_title, R.string.row_sub_language_learning, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD),
@@ -172,6 +173,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 部件反查 IDS（E08）：开关行与数据行都进反查页。
     CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
     CatalogRow(R.string.ids_data_download, "ids_lookup"),
+    // 外语学习（E04）：开关行与只显示命中项行都进学习页。
+    CatalogRow(R.string.language_learning_enable, "language_learning"),
+    CatalogRow(R.string.language_learning_hits_only, "language_learning"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
     // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
@@ -252,7 +256,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
+    "keyboard", "keyboardMenu", "language_learning", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
     "t9_quick_symbols",
     "hardware_keyboard",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
