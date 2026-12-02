@@ -8,9 +8,10 @@ package com.jobeen.hime.data.merge
  * - 客户端 HELLO：`HELLO version=1 auth=<token|空>`
  * - 服务端应答：`OK version=<int> capabilities=<csv>`（成功）或 `ERR <原因>`（失败/非法）。
  * 鉴权令牌仅随 HELLO 发出，不落日志；缺省（空）表示内网无鉴权端点。
- * 接线口径（2026-11-30 收尾）：握手链已就绪（EngineLink 握手形态 +
- * parseServerHello 门控，READY 仅校验通过可达），但生产输入热路径
- * 未传入 Target，不建连；external_rime_ipc 保持 PREVIEW 不升级。
+ * 接线口径（#112 已接通生产路径）：已配置端点时 KeyActionListener 经
+ * runExternalAsync 异步传入 Target 真建连（握手 + 鉴权，失败回退原文）；
+ * 未配置端点时只走编解码回显，不建连；external_rime_ipc 保持 PREVIEW，
+ * 待真机对真实外部引擎验证后视情况升级。
  */
 object ExternalSession {
     enum class Phase { IDLE, HANDSHAKE, READY, FAILED }
