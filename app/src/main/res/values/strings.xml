@@ -1672,6 +1672,7 @@
     <string name="backup_rollback_failed">回滚失败：%1$s</string>
     <string name="backup_rollback_partial">回滚未完全成功：%1$s未能恢复（还原前快照中没有），请重新导入备份文件</string>
     <string name="backup_section_input_stats">输入统计</string>
+    <string name="backup_section_themes">布局主题</string>
     <string name="backup_file_bad_format">备份文件格式不正确</string>
     <string name="backup_not_hime_file">不是 Hime 备份文件</string>
     <string name="backup_version_unsupported">备份版本不受支持</string>
@@ -1684,6 +1685,7 @@
     <string name="backup_input_stats_not_json">输入统计内容不是合法 JSON</string>
     <string name="backup_prefs_write_failed">设置写入失败（%1$s），还原中止</string>
     <string name="backup_input_stats_write_failed">输入统计写入失败，还原中止</string>
+    <string name="backup_themes_write_failed">布局主题写入失败，还原中止</string>
     <string name="backup_read_db_failed">备份读取数据库失败：%1$s</string>
     <string name="backup_db_open_failed">无法打开数据库</string>
     <string name="backup_db_attach_failed">无法关联剪贴板库</string>
