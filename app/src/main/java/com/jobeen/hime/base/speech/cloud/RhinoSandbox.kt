@@ -99,6 +99,19 @@ class RhinoSession private constructor(
         }
     }
 
+    /**
+     * 求值一个表达式并以字符串取回结果（宿主侧读元数据／字段声明用）。
+     * 以函数返回值取表达式结果：eval 本身不返回值，包一层函数。
+     */
+    fun evalToString(source: String, budgetMs: Long): String {
+        checkThread()
+        check(!closed) { "session closed" }
+        eval("function __probe() { return ($source); }", "probe", budgetMs)
+        val fn = getFunction("__probe") ?: error("probe missing")
+        val result = callFunction(fn, emptyArray(), budgetMs)
+        return org.mozilla.javascript.Context.toString(result)
+    }
+
     /** 顶层作用域挂一个桥接对象（BaseFunction 形态，见类注释）。 */
     fun putBridge(name: String, obj: Scriptable) {
         checkThread()
