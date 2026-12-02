@@ -3,10 +3,10 @@
 package com.jobeen.hime.data.merge
 
 import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 
 /**
  * GlossaryPack（.bge 读取器）单测：用测试内小 Builder 现场拼一个最小合法包，

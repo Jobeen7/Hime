@@ -2,9 +2,9 @@
 
 package com.jobeen.hime.data.merge
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 
 /** GlossaryFormatter 单测：词性／标签／量词注／多义项分隔／截断。 */
 class GlossaryFormatterTest {
