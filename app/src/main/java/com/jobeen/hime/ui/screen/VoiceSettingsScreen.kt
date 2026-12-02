@@ -54,6 +54,7 @@ import com.jobeen.hime.base.speech.cloud.BuiltinPlugins
 import com.jobeen.hime.base.speech.cloud.KeystoreSecretStore
 import com.jobeen.hime.base.speech.cloud.PluginStore
 import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
+import com.jobeen.hime.base.speech.external.ExternalVoiceSwitchStore
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -118,6 +119,15 @@ fun VoiceSettingsScreen(
     }
     var voiceEnabled by remember { mutableStateOf(voiceSwitchStore.enabled) }
 
+    // D05 外部语音开关：默认关；开启后第三方应用才能经 AIDL
+    // 调用 Hime 语音识别（门控见 ExternalSpeechSessionManager）。
+    val externalVoiceSwitchStore = remember {
+        ExternalVoiceSwitchStore.shared(
+            File(context.filesDir, ExternalVoiceSwitchStore.FILE_NAME),
+        )
+    }
+    var externalVoiceEnabled by remember { mutableStateOf(externalVoiceSwitchStore.enabled) }
+
     // 识别服务商：与云端插件管理页同一份偏好（cloud_voice）＋同一插件库；
     // 本页只做选择＋状态，不重复造管理页（导入／密钥／设置仍进管理页）。
     val pluginPrefs = remember { SharedPrefsStore(context, PluginStore.PREFS_NAME) }
@@ -142,6 +152,7 @@ fun VoiceSettingsScreen(
         // V-低1：总开关也重读 store 真值——写盘失败回滚／外部改动后
         // ON_RESUME 自愈，不只刷新插件／首选／麦克风权限。
         voiceEnabled = voiceSwitchStore.enabled
+        externalVoiceEnabled = externalVoiceSwitchStore.enabled
         plugins = pluginStore.list()
         preferred = pluginStore.getPreferred()
         optIn = pluginStore.isOptIn()
@@ -356,6 +367,23 @@ fun VoiceSettingsScreen(
                 // V-低1：UI 永远显示 store 真值——写盘失败时 setEnabled
                 // 不翻内存，重读回滚本地态，不无条件跟随拨动值。
                 voiceEnabled = voiceSwitchStore.enabled
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        // D05 外部语音开关（裸行同款）：默认关；开启后第三方应用
+        // 才能经 AIDL 调用 Hime 语音识别，识别结果只发给调用方。
+        SwitchRow(
+            title = stringResource(R.string.external_voice_enable),
+            subtitle = stringResource(R.string.external_voice_enable_desc),
+            checked = externalVoiceEnabled,
+            onCheckedChange = {
+                if (voiceSwitchSaveFailed(externalVoiceSwitchStore.setEnabled(it))) {
+                    ToastUtil.showToast(
+                        context,
+                        context.getString(R.string.voice_input_switch_save_failed),
+                    )
+                }
+                externalVoiceEnabled = externalVoiceSwitchStore.enabled
             },
         )
         Spacer(Modifier.height(12.dp))
