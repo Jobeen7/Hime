@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -171,7 +172,7 @@ private fun DrawScope.drawPreviewContent(
     // 键盘底色：只填预览自身的 bounds。不要用 native.drawColor——它填的
     // 是整个 clip（Scaffold 内容区），会盖住自证行、还会把预览下方的
     // 页面底色也染成方案底色（R1 第二轮根因：自证行有空间无文字）。
-    drawRect(color = scheme.background, size = size)
+    drawRect(color = Color(scheme.background), size = size)
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
