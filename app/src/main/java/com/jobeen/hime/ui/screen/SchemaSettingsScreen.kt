@@ -2396,6 +2396,24 @@ private fun SchemeDirBrowserContent(
                 Text(stringResource(R.string.schema_dir_use))
             }
         }
+        // R3／叶子页规范 §十 10.1：禁用控件要写原因，不只置灰。
+        // 按钮禁用时在下方给一行红色小字原因（切换中已有进度文案，不重复）。
+        val useDisabledReason = when {
+            switching -> null
+            detailDir == null -> stringResource(R.string.schema_dir_use_disabled_none)
+            detailDir == currentDir -> stringResource(R.string.schema_dir_use_disabled_current)
+            else -> null
+        }
+        useDisabledReason?.let { reason ->
+            Spacer(Modifier.height(SettingsMetrics.Spacing.gapSmall))
+            Text(
+                text = reason,
+                fontSize = SettingsMetrics.Type.rowSubtitleSize,
+                lineHeight = SettingsMetrics.Type.rowSubtitleLineHeight,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

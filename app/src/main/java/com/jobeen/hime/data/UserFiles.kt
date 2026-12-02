@@ -80,6 +80,11 @@ object UserFiles {
      * 各下一份、也不各建一套下载器。 */
     const val PUNCT_MODEL_DIR_NAME = "punct"
 
+    /** 离线翻译语言包子目录（App.translationPackDir；model/translation/）。
+     * F12b：Foxlet 语言包（Mozilla CDN 下载，下载后按注册表 sha256 校验）
+     * 的落盘根；每方向一个子目录，目录名即 Foxlet 的 direction 名。 */
+    const val TRANSLATION_PACK_DIR_NAME = "translation"
+
     /** 皮肤库子目录（SkinLibraryLayout；根为 [SKIN_LIBRARY_DIR_NAME]）。 */
     val SKIN_LIBRARY_CHILD_DIRS: Set<String> =
         setOf("skins", "layouts", "assets", "staging", "drafts")

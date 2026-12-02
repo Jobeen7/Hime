@@ -224,37 +224,37 @@ class TranslationServiceTest {
     // ── 离线翻译 ────────────────────────────────────────────────
 
     @Test
-    fun `offline same language passthrough`() {
+    fun `offline same language passthrough`() = runBlocking {
         assertEquals(TranslationResult.Ok("你好"), OfflineTranslator.translate("你好", "zh-Hans", "zh-Hans"))
     }
 
     @Test
-    fun `offline phrasebook zh to en`() {
+    fun `offline phrasebook zh to en`() = runBlocking {
         assertEquals(TranslationResult.Ok("Hello"), OfflineTranslator.translate("你好", "zh-Hans", "en"))
         assertEquals(TranslationResult.Ok("Thank you"), OfflineTranslator.translate("谢谢", "zh-Hans", "en"))
         assertEquals(TranslationResult.Ok("What's your name?"), OfflineTranslator.translate("你叫什么名字", "zh-Hans", "en"))
     }
 
     @Test
-    fun `offline phrasebook en to zh case insensitive`() {
+    fun `offline phrasebook en to zh case insensitive`() = runBlocking {
         assertEquals(TranslationResult.Ok("你好"), OfflineTranslator.translate("Hello", "en", "zh-Hans"))
         assertEquals(TranslationResult.Ok("谢谢"), OfflineTranslator.translate("THANK YOU", "en", "zh-Hans"))
     }
 
     @Test
-    fun `offline auto source rejected`() {
+    fun `offline auto source rejected`() = runBlocking {
         val result = OfflineTranslator.translate("你好", "auto", "en")
         assertEquals(TranslationResult.Fail("invalid_input", "离线翻译请指定原文语言"), result)
     }
 
     @Test
-    fun `offline unknown phrase is honest missing pack`() {
+    fun `offline unknown phrase is honest missing pack`() = runBlocking {
         val result = OfflineTranslator.translate("这是一句手册里没有的长句子", "zh-Hans", "en")
         assertEquals("offline_pack_missing", (result as TranslationResult.Fail).code)
     }
 
     @Test
-    fun `offline unsupported direction is honest missing pack`() {
+    fun `offline unsupported direction is honest missing pack`() = runBlocking {
         val result = OfflineTranslator.translate("Bonjour", "fr", "de")
         assertEquals("offline_pack_missing", (result as TranslationResult.Fail).code)
     }

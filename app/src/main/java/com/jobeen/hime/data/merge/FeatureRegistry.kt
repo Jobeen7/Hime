@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 39 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 43 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -26,13 +26,18 @@ package com.jobeen.hime.data.merge
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 仅路由预览提示)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
- * F13=clipboard_sync (OFFLINE，diff 演示 + Room 本地真源）、
+ * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
+ * 离线可用、真机逐项未验证）、
+ * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
+ * 未配置不联网；历史分组／搜索／置顶／编辑与 Room 真源）、
+ * F13c=clipboard_quick_sync (PREVIEW，磁贴本体 + 设置页接线已落地，
+ * 同步传输经 ClipSyncCoordinator 接通，未配置不联网）、
  * F14=backup_unified (READY，清单演示 + BackupManager 真源）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 39 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 43 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -89,8 +94,33 @@ object FeatureRegistry {
         Entry("syllable_strip", Category.INPUT_STYLE, Status.READY),
         Entry("clipboard_chunk", Category.CLIPBOARD, Status.READY),
         Entry("floating_keyboard", Category.FLOATING, Status.READY),
-        Entry("clipboard_sync", Category.CLIPBOARD, Status.OFFLINE),
+        Entry("clipboard_sync", Category.CLIPBOARD, Status.PREVIEW),
+        // F13b 剪贴板链接清洗：规则过滤器 + 随应用内置的 206 家提供商
+        // 规则资产，入库前清洗追踪参数（不改已入库内容）；开关 + 规则
+        // 更新 + 清洗前后预览已接通剪贴板设置页，单测通过；真机逐项
+        // （复制带追踪参数的链接进历史、规则文件更新）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("clipboard_clear_urls", Category.CLIPBOARD, Status.PREVIEW),
+        // F13c 剪贴板同步快捷开关：磁贴本体 + 设置页“立即同步一次”
+        // 接线 + 单测已落地；同步传输经 ClipSyncCoordinator 接通，
+        // 未配置不联网。
+        Entry("clipboard_quick_sync", Category.CLIPBOARD, Status.PREVIEW),
+        // F13d 剪贴板建议超时：复制后提示条按设定秒数（默认 3 秒）
+        // 显示，超时自动收起；设置页滑块可改（0 = 关闭，上限 300 秒）；
+        // 单测通过，真机逐项尚未验证，核验通过后翻 READY。
+        Entry("clipboard_suggestion_timeout", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
+        // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
+        // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("foxlet_offline_translation", Category.AI_PLUGIN, Status.PREVIEW),
+        // D06 AI 编辑面板与 LLM 润色：润色提示词选择＋LLM 润色＋语音
+        // 指令编辑＋历史缓存音频重跑（AiEditPolisher／AiEditUseCase／
+        // AiEditRerunCoordinator，单测通过）；面板挂在 F12 助手 UI 下，
+        // 本批只提供独立组件＋挂载契约（AiAssistantPanelHost），F12
+        // 未合入前无宿主可挂、识别后不弹面板，真机逐项验收待 F12 合入
+        // 后走，核验通过后翻 READY。
+        Entry("ai_edit_panel", Category.AI_PLUGIN, Status.PREVIEW),
         Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         Entry("script_extension", Category.AI_PLUGIN, Status.PREVIEW),

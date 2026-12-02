@@ -1018,6 +1018,7 @@ internal fun whitelistActionLabel(action: WhitelistAction): String = stringResou
         WhitelistAction.UNDO -> R.string.action_undo
         WhitelistAction.REDO -> R.string.action_redo
         WhitelistAction.VOICE_INPUT -> R.string.action_voice_input
+        WhitelistAction.VOICE_TO_AI -> R.string.action_voice_to_ai
         // P3 新增通知动作（工具栏按钮亦可指派，执行见 KeyOverrideApplier）。
         WhitelistAction.CHARACTER -> R.string.action_character
         WhitelistAction.SEND_KEYS -> R.string.action_send_keys

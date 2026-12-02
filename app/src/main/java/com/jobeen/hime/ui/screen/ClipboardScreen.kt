@@ -1,19 +1,26 @@
 package com.jobeen.hime.ui.screen
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,17 +28,35 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.data.clipboard.ClearUrlsFilter
+import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
+import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
+import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
+import com.jobeen.hime.data.clipboard.sync.QuickSyncTriggers
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.RestoreDefaultsRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
+fun ClipboardScreen(
+    onBack: () -> Unit,
+    initialClipboardId: Long = -1L,
+    /** 点「跨设备同步」进同步设置页（与语音页 onOpenVoiceAi 同构）。 */
+    onOpenClipboardSync: () -> Unit = {},
+) {
     val context = LocalContext.current
 
     // clipboard?id= 落点（WO52 4.2 遗留项，镜像 phrase?id=）：
@@ -53,6 +78,10 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
     var promptEnabled by remember {
         mutableStateOf(ClipboardManager.isPromptEnabled(context))
     }
+    // F13d：提示条显示时长（秒），默认 3 秒；0 = 关闭（不显示建议）。
+    var suggestionTimeoutSeconds by remember {
+        mutableFloatStateOf(ClipboardManager.getSuggestionTimeoutSeconds(context).toFloat())
+    }
     var autoExtractCode by remember {
         mutableStateOf(ClipboardManager.isAutoExtractCodeEnabled(context))
     }
@@ -61,6 +90,61 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
     }
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
+    }
+    val scope = rememberCoroutineScope()
+
+    // F13b 链接清洗：规则摘要与预览都在 IO 线程算（首取要解析 106KB
+    // 规则资产，不占主线程）；开关本身只是 prefs 读写，主线程可读。
+    var clearUrlsEnabled by remember {
+        mutableStateOf(ClearUrlsFilter.isEnabled(context))
+    }
+    var clearUrlsRuleInfo by remember {
+        mutableStateOf<ClearUrlsFilter.RuleInfo?>(null)
+    }
+    var previewInput by remember { mutableStateOf("") }
+    var previewResult by remember {
+        mutableStateOf<ClearUrlsFilter.CleanResult?>(null)
+    }
+    var rulesMessage by remember { mutableStateOf<String?>(null) }
+    // 回调里不能调 context.getString（Lint LocalContextGetResourceValueCall）：
+    // 组合时先取好文案/格式串，回调里只用 String.format 填数（与
+    // BuiltinThemeScreen 的 legacyImportedFormat 同模式）。
+    val clearUrlsUpdateOkFormat = stringResource(R.string.clipboard_clear_urls_update_ok)
+    val clearUrlsUpdateBadText = stringResource(R.string.clipboard_clear_urls_update_bad)
+    val clearUrlsResetDoneText = stringResource(R.string.clipboard_clear_urls_reset_done)
+    LaunchedEffect(Unit) {
+        clearUrlsRuleInfo = withContext(Dispatchers.IO) {
+            ClearUrlsFilter.ruleInfo(context)
+        }
+    }
+    LaunchedEffect(previewInput, clearUrlsEnabled) {
+        val input = previewInput.trim()
+        previewResult = if (input.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { ClearUrlsFilter.preview(context, input) }
+        }
+    }
+    val rulesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader().use { it?.readText() }
+            }.getOrNull()
+            val ok = text != null && ClearUrlsFilter.updateRules(context, text)
+            val info = ClearUrlsFilter.ruleInfo(context)
+            withContext(Dispatchers.Main) {
+                rulesMessage = if (ok) {
+                    String.format(clearUrlsUpdateOkFormat, info.providerCount)
+                } else {
+                    clearUrlsUpdateBadText
+                }
+                clearUrlsRuleInfo = info
+            }
+        }
     }
 
     // 恢复本页默认：全部开关与数值回出厂默认值（与各 Prefs getter
@@ -112,6 +196,31 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
                         ClipboardManager.setPromptEnabled(context, it)
                     },
                     enabled = listeningEnabled,
+                    showDivider = true,
+                )
+                SliderRow(
+                    title = stringResource(R.string.clipboard_suggestion_timeout),
+                    value = suggestionTimeoutSeconds,
+                    defaultValue = ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS.toFloat(),
+                    valueLabel = if (suggestionTimeoutSeconds.toInt() == 0) {
+                        stringResource(R.string.clipboard_suggestion_timeout_off)
+                    } else {
+                        stringResource(
+                            R.string.clipboard_suggestion_timeout_value,
+                            suggestionTimeoutSeconds.toInt(),
+                        )
+                    },
+                    range = ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS.toFloat()..
+                        ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS.toFloat(),
+                    // 拖动只更新本地显示，点「确定」才落盘（与记录数量上限同模式）。
+                    onValueChange = { suggestionTimeoutSeconds = it },
+                    onValueChangeFinished = {
+                        ClipboardManager.setSuggestionTimeoutSeconds(
+                            context,
+                            suggestionTimeoutSeconds.toInt(),
+                        )
+                    },
+                    enabled = listeningEnabled && promptEnabled,
                     showDivider = true,
                 )
                 if (!listeningEnabled) {
@@ -200,6 +309,180 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
                 }
             }
 
+            // F13：跨设备同步设置页入口（服务端档案＋过滤规则＋不同步的分组）。
+            SettingsGroup(title = stringResource(R.string.clipboard_sync_title)) {
+                Spacer(Modifier.height(4.dp))
+                NavRow(
+                    title = stringResource(R.string.clipboard_sync_title),
+                    subtitle = stringResource(R.string.clipboard_sync_sub),
+                    onClick = onOpenClipboardSync,
+                )
+            }
+
+            // F13b 链接清洗：开关＋规则来源＋清洗前后预览＋规则更新/恢复。
+            // 入库后原文不保留：清洗前后对照看这里的预览（粘贴链接即见
+            // 原文与清洗后），不另加表字段（与 F13 的表结构改动错开）。
+            SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    title = stringResource(R.string.clipboard_clear_urls),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_desc),
+                    checked = clearUrlsEnabled,
+                    onCheckedChange = {
+                        clearUrlsEnabled = it
+                        ClearUrlsFilter.setEnabled(context, it)
+                    },
+                    showDivider = true,
+                )
+                val info = clearUrlsRuleInfo
+                if (info != null) {
+                    Text(
+                        text = when (info.source) {
+                            ClearUrlsFilter.RuleSource.UPDATED_FILE ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_updated,
+                                    info.providerCount,
+                                    formatClearUrlsTime(info.updatedAtMillis),
+                                )
+                            ClearUrlsFilter.RuleSource.BUNDLED_ASSET ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_bundled,
+                                    info.providerCount,
+                                )
+                            ClearUrlsFilter.RuleSource.BUILTIN ->
+                                stringResource(
+                                    R.string.clipboard_clear_urls_rules_builtin,
+                                    info.providerCount,
+                                )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!clearUrlsEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.clipboard_clear_urls_disabled_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = previewInput,
+                        onValueChange = { previewInput = it },
+                        label = {
+                            Text(stringResource(R.string.clipboard_clear_urls_preview_hint))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    val result = previewResult
+                    if (result != null) {
+                        Spacer(Modifier.height(8.dp))
+                        if (result.changed) {
+                            Text(
+                                text = stringResource(R.string.clipboard_clear_urls_original),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = result.original,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.clipboard_clear_urls_cleaned),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = result.cleaned,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(
+                                    R.string.clipboard_clear_urls_no_change,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                ActionRow(
+                    title = stringResource(R.string.clipboard_clear_urls_update),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_update_subtitle),
+                    trailing = {
+                        TextButton(onClick = {
+                            rulesPicker.launch(arrayOf("application/json"))
+                        }) {
+                            Text(stringResource(R.string.clipboard_clear_urls_choose_file))
+                        }
+                    },
+                    showDivider = true,
+                )
+                ActionRow(
+                    title = stringResource(R.string.clipboard_clear_urls_reset),
+                    subtitle = stringResource(R.string.clipboard_clear_urls_reset_subtitle),
+                    trailing = {
+                        TextButton(onClick = {
+                            if (ClearUrlsFilter.resetRules(context)) {
+                                rulesMessage = clearUrlsResetDoneText
+                                scope.launch(Dispatchers.IO) {
+                                    val refreshed = ClearUrlsFilter.ruleInfo(context)
+                                    withContext(Dispatchers.Main) {
+                                        clearUrlsRuleInfo = refreshed
+                                    }
+                                }
+                            }
+                        }) {
+                            Text(stringResource(R.string.clipboard_clear_urls_reset))
+                        }
+                    },
+                )
+                if (rulesMessage != null) {
+                    Text(
+                        text = rulesMessage!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // F13c 快捷同步：与 QSTile 磁贴同一触发口径（一次同步 + Toast
+            // 提示结果），经 ClipSyncCoordinator 跑真实同步；未配置不联网。
+            SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
+                Spacer(Modifier.height(4.dp))
+                ActionRow(
+                    title = stringResource(R.string.clipboard_quick_sync_now),
+                    subtitle = stringResource(R.string.clipboard_quick_sync_hint),
+                    trailing = {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val result = runCatching {
+                                        QuickSyncTriggers.default.syncNow(context)
+                                    }.getOrElse {
+                                        QuickSyncResult.Failed(
+                                            it.message ?: it.javaClass.simpleName,
+                                        )
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        QuickSyncTileLogic.resolveMessage(context, result),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.clipboard_sync_action))
+                        }
+                    },
+                )
+            }
+
             // clipboard?id= 落点：只带 id 进页时出现。列表顺序与键盘
             // 面板同一来源（getEntriesOrNull）；目标行高亮＋滚到该条；
             // 读完仍无该 id 时给明确提示、不崩溃；读库失败（null）
@@ -245,3 +528,11 @@ fun ClipboardScreen(onBack: () -> Unit, initialClipboardId: Long = -1L) {
             }
     }
 }
+
+/** F13b：规则文件更新时刻（设置页展示用），无时刻时为空串。 */
+private fun formatClearUrlsTime(millis: Long?): String =
+    if (millis == null) {
+        ""
+    } else {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+    }

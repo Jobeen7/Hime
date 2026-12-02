@@ -226,25 +226,17 @@ fun ThemeEditorScreen(
                 .padding(padding),
         ) {
             // ---- 固定预览区（不随下方滚动） ----
-            Box(
+            // R1 返修：自证行不再覆盖在预览顶部——它与预览内候选条
+            // 同处顶部一带，字形相撞（第一版只修了标题单行，漏了这处）。
+            // 改为通栏置于预览上方，预览占剩余高度，结构上杜绝重叠。
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
                     .background(SettingsMetrics.Legacy.editorPreviewCanvas),
             ) {
                 val scheme = state.previewScheme(baseScheme)
-                ThemeEditorPreview(
-                    state = state,
-                    baseScheme = baseScheme,
-                    modifier = Modifier.fillMaxSize(),
-                    // 预览内部已调 state.selectKey；这里只涨 tick 触发
-                    // 重组，让按键页显示新选中的键。
-                    onKeyTapped = { tick++ },
-                )
                 // 自证行：配色槽 + 角色键数 + 关键色（空配色一眼可见）
-                // R1 修：与标题同理，320dp 下长串会折行撞上键盘预览
-                // 首行与标题溢出区；单行省略。位置不动——它是预览区
-                // 顶部的覆盖行，下移会盖住更多键盘预览。
                 val summary = remember(tick) { previewSummary(state, scheme) }
                 Text(
                     text = summary,
@@ -253,9 +245,18 @@ fun ThemeEditorScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .align(Alignment.TopStart)
                         .fillMaxWidth()
                         .padding(SettingsMetrics.Spacing.touchSpacing),
+                )
+                ThemeEditorPreview(
+                    state = state,
+                    baseScheme = baseScheme,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    // 预览内部已调 state.selectKey；这里只涨 tick 触发
+                    // 重组，让按键页显示新选中的键。
+                    onKeyTapped = { tick++ },
                 )
             }
             // ---- 拖动条（96–420dp；点按复位） ----

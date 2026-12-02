@@ -158,7 +158,8 @@ class MainSettingsCatalogTest {
         assertTrue(searchCatalog("不存在的设置", pages, rows).isEmpty())
     }
 
-    fun catalogPages_twentyFourKeysInOrder() {
+    @Test
+    fun catalogPages_twentyFiveKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -166,12 +167,14 @@ class MainSettingsCatalogTest {
         // C18 加九宫格快捷符号页（t9_quick_symbols，键盘组内 symbol_bar 之后）；
         // C11 加词库管理页（dict_manage，数据备份组内 userdict 之后、backup 之前）；
         // E08 加部件反查页（ids_lookup，候选组内 candidates 之后）；
+        // E10 加语音发 AI 页（voice_ai，便利组内 voice 之后）；
+        // F13 加跨设备同步页（clipboard_sync，便利组内 clipboard 之后）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "ids_lookup", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "appearance", "clipboard", "phrase", "ai", "merged", "voice", "stats", "userdict", "dict_manage",
+                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "appearance", "clipboard", "clipboard_sync", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "about",
             ),
             keys,

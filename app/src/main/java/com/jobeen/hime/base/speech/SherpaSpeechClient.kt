@@ -13,14 +13,18 @@ import android.os.Looper
 import android.os.Messenger
 import android.os.SystemClock
 import android.util.Log
+import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.data.ai.VoiceAiEngineChain
 import com.jobeen.hime.input.ImeInputMethodService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -184,6 +188,16 @@ object SherpaSpeechClient {
     // 为同框放行）
     @Volatile
     private var activeSessionEpoch = 0L
+
+    /**
+     * 本代是否经 VoiceToAiAction 发起（E10）：与 activeGen 在
+     * startHoldSession 同点写入；结算尾按代次快照读它。旧动作
+     * （VoiceInputAction）发起的会话恒为 false，录音照旧、只不
+     * 交 AI。resetState 复位；接管结算（settlePreviousSession）
+     * 在 startHoldSession 递增代次之前读，仍是上一代的值。
+     */
+    @Volatile
+    private var activeVoiceToAi = false
 
     // 当前连接的原始 binder 与其死亡监听引用：binder 死亡即 :speech
     // 进程死亡，死亡回调里立即作废连接（不等下一次 send 失败才发现）；
@@ -882,6 +896,14 @@ object SherpaSpeechClient {
      * 输入视图结束/切换输入框：作废上一框的
      * 显示快照与「已松手待就绪」的保留音频（见下）。
      */
+    /**
+     * D06：识别文本真正落屏后通知 AI 编辑面板（注册表未登记宿主时
+     * 桥回调为 null，此调用是空操作；面板回调异常隔离，绝不拖垮结算尾）。
+     */
+    private fun notifyRecognizedText(text: String) {
+        runCatching { SpeechUiBridge.onRecognizedText?.invoke(text) }
+    }
+
     fun onInputViewFinished() {
         // 输入框纪元推进（F4）：本函数是换框/视图结束的统一作废
         // 点，在此推进后，一切捕获了旧纪元的在途语音结算尾（本
@@ -1197,6 +1219,7 @@ object SherpaSpeechClient {
     fun startHoldSession(
         service: ImeInputMethodService,
         retainedAudio: List<ByteArray> = emptyList(),
+        voiceToAi: Boolean = false,
     ) {
         // 密码框禁用语音（入口层已拦，这里再兜一层，任何调用方都绕不过）
         if (com.jobeen.hime.base.util.InputFieldPolicy.isPasswordField(service.currentInputEditorInfo)) {
@@ -1239,6 +1262,8 @@ object SherpaSpeechClient {
         }
         val gen = genCounter.incrementAndGet()
         activeGen = gen
+        // E10：本代是否走语音发 AI，与代次同点写入
+        activeVoiceToAi = voiceToAi
         // 本会话的发起框纪元（F4）：与代次同点捕获。结算本会话
         // （finishSession）与日后接管结算本会话（下一会话开始时
         // 的 settlePreviousSession，其调用在本行所属流程的代次
@@ -1431,6 +1456,38 @@ object SherpaSpeechClient {
     }
 
     /**
+     * E10：结算尾的语音发 AI 分流。定稿已算出、写屏门控全过、
+     * 连接有效时调用；决策为 Send 才接管（返回 true，桥接管上屏
+     * 与账本），其余返回 false、调用方走原上屏路径一字不改。
+     * settings／modes／caller 任一为空即不接管（非语音发 AI 会话）。
+     */
+    private fun tryVoiceAiSend(
+        liveIc: InputConnection,
+        displayText: String,
+        settings: VoiceToAiSettings?,
+        modes: VoiceAiModeSource?,
+        caller: VoiceAiCaller?,
+        scope: CoroutineScope,
+        isEditorCurrent: () -> Boolean,
+        showToast: (String) -> Unit,
+    ): Boolean {
+        if (settings == null || modes == null || caller == null) return false
+        val sendDecision = VoiceToAi.decide(displayText, settings, modes)
+            as? VoiceToAi.Decision.Send ?: return false
+        VoiceToAi.handleSend(
+            ic = liveIc,
+            source = displayText,
+            send = sendDecision,
+            settings = settings,
+            caller = caller,
+            scope = scope,
+            isEditorCurrent = isEditorCurrent,
+            showToast = showToast,
+        )
+        return true
+    }
+
+    /**
      * 新会话开始前的上一会话接管结算：上一会话松手后 DONE 未回（或
      * 回信丢失）时用户又长按，旧实现直接清 composingText 开始新会话，
      * 未定稿文本被吞。改为先按快照就地结算（不等 DONE）：待弃文本
@@ -1448,6 +1505,10 @@ object SherpaSpeechClient {
         // 后、接管发生前就已换框」的情形——那正是本路径的跨框
         // 暴露形态（用户在新框按下语音，上一句经新框连接落入）
         val prevSessionEpoch = activeSessionEpoch
+        // E10：上一代是否走语音发 AI（本函数由下一会话开始时在其
+        // 代次递增之前调用，读到的仍是上一会话的值，与
+        // prevSessionEpoch 同款快照口径）
+        val prevVoiceToAi = activeVoiceToAi
         if (pendingFinish || cancelPending) {
             // 上一代松手/丢弃后始终没等到 READY：它没有 partial、
             // 没有 composing 需要定稿（未就绪即无服务端文本），直接
@@ -1503,6 +1564,23 @@ object SherpaSpeechClient {
             var prevDisplay: String? = null
             // 本次是否真的对有效连接执行了上屏提交（账本登记门控）
             var landed = false
+            // E10：上一代是否已由 VoiceToAi 桥接管上屏（口径同 finishSession 尾）。
+            var voiceAiHandled = false
+            val voiceAiSettings = if (prevVoiceToAi) {
+                runCatching { VoiceToAiPrefs.load(service) }.getOrNull()
+            } else {
+                null
+            }
+            val voiceAiModes = if (prevVoiceToAi) {
+                VoiceToAi.modeSourceOverride ?: VoiceAiEngineChain.modes()
+            } else {
+                null
+            }
+            val voiceAiCaller = if (prevVoiceToAi) {
+                VoiceToAi.callerOverride ?: VoiceAiEngineChain.caller(service)
+            } else {
+                null
+            }
             // 写屏封锁（F4，口径同 finishSession 尾）：上一会话发
             // 起框纪元已推进或当前字段是密码框时置位——封锁后不
             // 写屏、不 finishComposingText、不登记账本（见尾部各门控）
@@ -1529,16 +1607,29 @@ object SherpaSpeechClient {
                 val liveIc = if (writeBlocked) null else service.activeInputConnection()
                 screenIc = liveIc
                 if (liveIc != null) {
-                    // 落屏判据认两类证据：本次写入被编辑器接受，
-                    // 或本代最后显示文本恰与定稿相同（文本本已在
-                    // 屏上组字态，下方 finishComposingText 即转正，
-                    // 本次改写失败不否定已在屏的事实）。写入被拒
-                    // 且无在屏证据时不算落屏：登记账本会产生幽灵
-                    // 账目（其副作用见 finishSession 同款判据处）
-                    val writeOk = liveIc.setComposingText(displayText, 1)
-                    landed = writeOk || displayedSnapshot == displayText
-                    if (landed) {
-                        prevDisplay = displayText
+                    // E10：决策为 Send 时交 VoiceToAi 桥接管；其余走原上屏路径。
+                    voiceAiHandled = tryVoiceAiSend(
+                        liveIc = liveIc,
+                        displayText = displayText,
+                        settings = voiceAiSettings,
+                        modes = voiceAiModes,
+                        caller = voiceAiCaller,
+                        scope = this,
+                        isEditorCurrent = { editorEpoch.isCurrent(prevSessionEpoch) },
+                        showToast = { msg -> ToastUtil.showToast(service, msg) },
+                    )
+                    if (!voiceAiHandled) {
+                        // 落屏判据认两类证据：本次写入被编辑器接受，
+                        // 或本代最后显示文本恰与定稿相同（文本本已在
+                        // 屏上组字态，下方 finishComposingText 即转正，
+                        // 本次改写失败不否定已在屏的事实）。写入被拒
+                        // 且无在屏证据时不算落屏：登记账本会产生幽灵
+                        // 账目（其副作用见 finishSession 同款判据处）
+                        val writeOk = liveIc.setComposingText(displayText, 1)
+                        landed = writeOk || displayedSnapshot == displayText
+                        if (landed) {
+                            prevDisplay = displayText
+                        }
                     }
                 }
             } else if (displayedSnapshot != null) {
@@ -1560,14 +1651,27 @@ object SherpaSpeechClient {
                 val liveIc = if (writeBlocked) null else service.activeInputConnection()
                 screenIc = liveIc
                 if (liveIc != null) {
-                    // 落屏维持证据式判定：连接有效即屏上快照会被
-                    // 下方 finishComposingText 转正落屏；转换重写
-                    // 成功时落的是转换后文本，重写被拒时落的仍是
-                    // 原快照——两种情形落屏文本不同，prevDisplay
-                    // 须按实际落屏者记（账本据此）
-                    val writeOk = liveIc.setComposingText(displayText, 1)
-                    prevDisplay = if (writeOk) displayText else displayedSnapshot
-                    landed = true
+                    // E10：决策为 Send 时交 VoiceToAi 桥接管；其余走原上屏路径。
+                    voiceAiHandled = tryVoiceAiSend(
+                        liveIc = liveIc,
+                        displayText = displayText,
+                        settings = voiceAiSettings,
+                        modes = voiceAiModes,
+                        caller = voiceAiCaller,
+                        scope = this,
+                        isEditorCurrent = { editorEpoch.isCurrent(prevSessionEpoch) },
+                        showToast = { msg -> ToastUtil.showToast(service, msg) },
+                    )
+                    if (!voiceAiHandled) {
+                        // 落屏维持证据式判定：连接有效即屏上快照会被
+                        // 下方 finishComposingText 转正落屏；转换重写
+                        // 成功时落的是转换后文本，重写被拒时落的仍是
+                        // 原快照——两种情形落屏文本不同，prevDisplay
+                        // 须按实际落屏者记（账本据此）
+                        val writeOk = liveIc.setComposingText(displayText, 1)
+                        prevDisplay = if (writeOk) displayText else displayedSnapshot
+                        landed = true
+                    }
                 }
             }
             // 空形态补检：上一代无文本、无快照、只剩等 DONE 时，
@@ -1579,14 +1683,16 @@ object SherpaSpeechClient {
                 !editorEpoch.isCurrent(prevSessionEpoch)
             ) writeBlocked = true
             // 写屏封锁（F4）时 screenIc 已置空或指向新框连接，
-            // finishComposingText 会转正新框的组字，一并放弃
-            if (!writeBlocked) screenIc?.finishComposingText()
+            // finishComposingText 会转正新框的组字，一并放弃；
+            // E10：桥接管后组字态已由桥结算，本尾不再 finish。
+            if (!writeBlocked && !voiceAiHandled) screenIc?.finishComposingText()
             // 账本登记：接管上屏的文本同样是真正落入编辑器的语音
             // 段，供退格上滑整段撤销（登记口径与 finishSession 一
             // 致，且同受 landed 门控：没真正落屏不登记）
             if (landed) {
                 prevDisplay?.takeIf { it.isNotEmpty() }?.let {
                     VoiceUndoLedger.recordCommittedSegment(it)
+                    notifyRecognizedText(it)
                 }
             }
             // 不触发 onDone：新会话正在进行，UI 收尾归
@@ -1612,6 +1718,9 @@ object SherpaSpeechClient {
         // 复后与写屏前以它复检：纪元已推进即发起框已结束，整段丢
         // 弃（不写屏、不登记账本，见尾内各门控）
         val startEpoch = activeSessionEpoch
+        // E10：本代是否走语音发 AI，在复位前随入口快照一并捕获
+        // （resetState 会清掉它，尾内再读只会读到复位后的 false）
+        val sessionVoiceToAi = activeVoiceToAi
         // 同步快照 + 同步复位：快照之后到达的回信会被代次校验丢弃，
         // 异步尾只认这份快照，不再读共享状态
         val service = serviceRef?.get()
@@ -1641,6 +1750,28 @@ object SherpaSpeechClient {
             var committedDisplay: String? = null
             // 本次是否真的对有效连接执行了上屏提交（账本登记门控）
             var landed = false
+            // E10：本代是否已由 VoiceToAi 桥接管上屏。接管后桥内已
+            // 完成上屏／清组字与账本登记，本尾不再 finishComposingText、
+            // 不再登记账本（否则重复确认／重复记账）。只在决策为
+            // Send 时才接管；只上屏时走原路径一字不改。
+            var voiceAiHandled = false
+            // E10：本代经 VoiceToAiAction 发起时解析一次、分支共用；
+            // 非本代会话三件全空，tryVoiceAiSend 直接返回 false。
+            val voiceAiSettings = if (sessionVoiceToAi) {
+                runCatching { VoiceToAiPrefs.load(service) }.getOrNull()
+            } else {
+                null
+            }
+            val voiceAiModes = if (sessionVoiceToAi) {
+                VoiceToAi.modeSourceOverride ?: VoiceAiEngineChain.modes()
+            } else {
+                null
+            }
+            val voiceAiCaller = if (sessionVoiceToAi) {
+                VoiceToAi.callerOverride ?: VoiceAiEngineChain.caller(service)
+            } else {
+                null
+            }
             // 写屏封锁（F4）：发起框纪元已推进（换框）或当前字段
             // 是密码框时置位——封锁后本尾一切编辑器写动作（写屏、
             // 清组字、finishComposingText）整段放弃；账本登记本就
@@ -1681,17 +1812,31 @@ object SherpaSpeechClient {
                 val liveIc = if (writeBlocked) null else service.activeInputConnection()
                 screenIc = liveIc
                 if (liveIc != null) {
-                    // 落屏判据认两类证据：本次写入被编辑器接受，
-                    // 或本代最后显示文本恰与定稿相同（文本已在屏
-                    // 上组字态、下方 finishComposingText 即转正，
-                    // 改写被拒不否定在屏事实）。两类皆无（写入被
-                    // 拒、屏上又不是这段文本）时不算落屏：
-                    // 账本不登记——按已落屏登记会
-                    // 产生幽灵账目（撤销误删＋清恢复栈，见下方）
-                    val writeOk = liveIc.setComposingText(displayText, 1)
-                    landed = writeOk || displayedSnapshot == displayText
-                    if (landed) {
-                        committedDisplay = displayText
+                    // E10：决策为 Send 时交 VoiceToAi 桥接管（上屏与
+                    // 账本全由桥负责）；其余走原上屏路径。
+                    voiceAiHandled = tryVoiceAiSend(
+                        liveIc = liveIc,
+                        displayText = displayText,
+                        settings = voiceAiSettings,
+                        modes = voiceAiModes,
+                        caller = voiceAiCaller,
+                        scope = this,
+                        isEditorCurrent = { editorEpoch.isCurrent(startEpoch) },
+                        showToast = { msg -> ToastUtil.showToast(service, msg) },
+                    )
+                    if (!voiceAiHandled) {
+                        // 落屏判据认两类证据：本次写入被编辑器接受，
+                        // 或本代最后显示文本恰与定稿相同（文本已在屏
+                        // 上组字态、下方 finishComposingText 即转正，
+                        // 改写被拒不否定在屏事实）。两类皆无（写入被
+                        // 拒、屏上又不是这段文本）时不算落屏：
+                        // 账本不登记——按已落屏登记会
+                        // 产生幽灵账目（撤销误删＋清恢复栈，见下方）
+                        val writeOk = liveIc.setComposingText(displayText, 1)
+                        landed = writeOk || displayedSnapshot == displayText
+                        if (landed) {
+                            committedDisplay = displayText
+                        }
                     }
                 }
             } else {
@@ -1712,7 +1857,9 @@ object SherpaSpeechClient {
             // 归新会话，碰它会误确认新会话的待定文字。写屏封锁
             //（F4）时 screenIc 指向的已是新框连接（或已置空），
             // finishComposingText 会转正新框的组字，一并放弃
-            if (!writeBlocked && (landed || activeGen == 0 || activeGen == gen)) {
+            // E10：桥接管后组字态已由桥结算（上屏或清组字），本尾
+            // 不再 finishComposingText，否则会重复确认桥刚清掉的组字。
+            if (!writeBlocked && !voiceAiHandled && (landed || activeGen == 0 || activeGen == gen)) {
                 screenIc?.finishComposingText()
             }
             // 账本登记：文本真正落入编辑器之后记一笔（最终落下的
@@ -1723,6 +1870,7 @@ object SherpaSpeechClient {
             if (landed) {
                 committedDisplay?.takeIf { it.isNotEmpty() }?.let {
                     VoiceUndoLedger.recordCommittedSegment(it)
+                    notifyRecognizedText(it)
                 }
             }
             // 本代已被新会话取代：UI 收尾归新会话管
@@ -1829,6 +1977,8 @@ object SherpaSpeechClient {
         pendingFinish = false
         cancelPending = false
         sessionHasPartial = false
+        // E10：语音发 AI 旗标随收尾复位
+        activeVoiceToAi = false
         // 显示快照同理随收尾作废：它只对紧接着的接管结算有意义
         lastDisplayedText = null
         lastDisplayedGen = 0

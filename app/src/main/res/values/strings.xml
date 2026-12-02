@@ -76,6 +76,9 @@
     <string name="display_hide_hint">隐藏按键提示</string>
     <string name="display_hide_hint_note">隐藏按键上的副文字（如九宫格字母）</string>
     <string name="clipboard_prompt_bar">剪贴板提示条</string>
+    <string name="clipboard_suggestion_timeout">提示条显示时长</string>
+    <string name="clipboard_suggestion_timeout_value">%1$d 秒</string>
+    <string name="clipboard_suggestion_timeout_off">关闭</string>
     <string name="clipboard_banner_requires_listener">需先开启剪贴板监听。</string>
     <string name="clipboard_auto_extract_code">自动提取验证码</string>
     <string name="clipboard_auto_extract_code_requires_banner">需先开启剪贴板提示条。</string>
@@ -282,6 +285,8 @@
     <string name="schema_dir_switch">方案目录切换</string>
     <string name="schema_dir_current">当前方案目录：%1$s</string>
     <string name="schema_dir_use">使用此文件夹</string>
+    <string name="schema_dir_use_disabled_current">当前已是方案目录，无需切换</string>
+    <string name="schema_dir_use_disabled_none">请先打开要切换的方案目录</string>
     <string name="schema_dir_schemes">%1$d 个方案</string>
     <string name="schema_dir_default_name">默认</string>
     <string name="schema_dir_current_badge">当前</string>
@@ -479,6 +484,16 @@
     <string name="clipboard_reorder">排序</string>
     <string name="clipboard_reorder_hint">拖动条目调整顺序</string>
     <string name="clipboard_reorder_done">完成</string>
+
+    <!-- F13c 剪贴板同步快捷开关（与 F13 的 clipboard_sync_* 同名者已改名，避免重复定义） -->
+    <string name="quick_sync_tile_label">快捷同步</string>
+    <string name="clipboard_quick_sync_title">剪贴板同步</string>
+    <string name="clipboard_quick_sync_hint">在下拉快捷设置中添加「快捷同步」，点一下立即同步一次。</string>
+    <string name="clipboard_quick_sync_now">立即同步一次</string>
+    <string name="clipboard_sync_action">同步</string>
+    <string name="clipboard_quick_sync_not_configured">未配置同步服务，请先配置剪贴板同步服务器</string>
+    <string name="clipboard_sync_succeeded">同步完成：拉取 %1$d 条，推送 %2$d 条，过滤 %3$d 条</string>
+    <string name="clipboard_sync_running">正在同步，请稍候</string>
     <string name="phrase_item_actions">对这条常用语</string>
 
     <!-- Clipboard groups -->
@@ -498,6 +513,50 @@
     <string name="clipboard_group_name_invalid">分组名称不能为空</string>
     <string name="clipboard_group_limit">分组已达上限（%1$d 个）</string>
     <string name="clipboard_group_failed">操作失败，请重试</string>
+    <!-- F13 剪贴板分类条（类型分页） -->
+    <string name="clipboard_category_all">全部</string>
+    <string name="clipboard_category_local">本机</string>
+    <string name="clipboard_category_remote">其他设备</string>
+    <string name="clipboard_category_media">图片文件</string>
+    <string name="clipboard_category_favorite">收藏</string>
+    <!-- F13 长文本分块粘贴 -->
+    <string name="clipboard_chunk_paste">分块粘贴</string>
+    <string name="clipboard_chunk_title">选择要粘贴的一块</string>
+    <string name="clipboard_chunk_item">第 %1$d/%2$d 块（%3$d 字）%4$s</string>
+    <!-- F13 跨设备同步设置页 -->
+    <string name="clipboard_sync_title">跨设备同步</string>
+    <string name="clipboard_sync_sub">服务端档案、过滤规则与不同步的分组</string>
+    <string name="clipboard_sync_server">服务端</string>
+    <string name="clipboard_sync_backend_syncclipboard">SyncClipboard</string>
+    <string name="clipboard_sync_backend_oneclip">OneClip</string>
+    <string name="clipboard_sync_backend_clipcascade">ClipCascade</string>
+    <string name="clipboard_sync_address">服务器地址</string>
+    <string name="clipboard_sync_address_hint">例如 sync.example.com</string>
+    <string name="clipboard_sync_username">用户名</string>
+    <string name="clipboard_sync_password">密码</string>
+    <string name="clipboard_sync_not_configured">未配置服务端，不会联网。</string>
+    <string name="clipboard_sync_test">连通性测试</string>
+    <string name="clipboard_sync_test_ok">连接成功</string>
+    <string name="clipboard_sync_test_fail">连接失败，请检查地址与账号</string>
+    <string name="clipboard_sync_test_button">测试</string>
+    <string name="clipboard_sync_now">立即同步</string>
+    <string name="clipboard_sync_done">同步完成：拉取 %1$d 条，推送 %2$d 条，拒绝 %3$d 条</string>
+    <string name="clipboard_sync_failed">同步失败：%1$s</string>
+    <string name="clipboard_sync_now_button">同步</string>
+    <string name="clipboard_sync_quick">快捷同步</string>
+    <string name="clipboard_sync_quick_hint">开启后，新复制的内容会自动同步一次。</string>
+    <string name="clipboard_sync_filter">过滤规则</string>
+    <string name="clipboard_sync_blocked_ext">禁用后缀</string>
+    <string name="clipboard_sync_blocked_ext_hint">例如 exe, apk，用逗号分隔</string>
+    <string name="clipboard_sync_max_file_mb">文件最大体积（MB，0 为不限）</string>
+    <string name="clipboard_sync_min_text">文本最短字数（0 为不限）</string>
+    <string name="clipboard_sync_max_text">文本最长字数（0 为不限）</string>
+    <string name="clipboard_sync_excluded_groups">不同步的分组</string>
+    <string name="clipboard_sync_excluded_groups_hint">关闭的分组不同步到其他设备；本地历史不受影响。</string>
+    <string name="clipboard_sync_excluded_groups_none">暂无分组</string>
+    <!-- F13 提取引擎（地址解析＋自定义正则） -->
+    <string name="clipboard_extract_action">提取内容</string>
+    <string name="clipboard_extract_title">提取到的内容</string>
 
     <!-- Clipboard / Phrase capsule -->
     <string name="clipboard_tab">剪切板</string>
@@ -550,6 +609,26 @@
     <!-- 命令面板（WO52 9.1；副标题取对端 SETTINGS-UI.md 原文） -->
     <string name="ai_title">命令面板</string>
     <string name="row_sub_ai">管理命令面板、AI 与子模式设置</string>
+
+    <!-- F12b 离线翻译语言包 -->
+    <string name="translation_packs_title">离线翻译语言包</string>
+    <string name="row_sub_translation_packs">下载、管理离线翻译语言包</string>
+    <string name="translation_packs_unsupported">离线翻译需要 Android 9 以上的 64 位 ARM 设备。此设备可使用在线翻译。</string>
+    <string name="translation_packs_note">使用 Mozilla 官方模型，不上传文本。先选择原文与目标语言；部分方向会通过英语中转，需要两个语言包。</string>
+    <string name="translation_packs_current_direction">当前方向</string>
+    <string name="translation_packs_download_current">下载当前方向语言包</string>
+    <string name="translation_packs_downloading">下载中</string>
+    <string name="translation_packs_downloaded">语言包已安装</string>
+    <string name="translation_packs_download_failed">下载失败，请检查网络和存储空间后重试</string>
+    <string name="translation_packs_no_direction">当前方向无需翻译或暂不支持，请先选择原文与目标语言。</string>
+    <string name="translation_packs_installed">已安装语言包</string>
+    <string name="translation_packs_none_installed">尚未安装</string>
+    <string name="translation_packs_delete_title">删除语言包？</string>
+    <string name="translation_packs_delete_failed">删除失败</string>
+    <string name="translation_packs_load_failed">读取语言包失败，请重试或检查存储空间。</string>
+    <string name="translation_packs_source">原文语言</string>
+    <string name="translation_packs_target">目标语言</string>
+    <string name="translation_packs_pick_language">选择语言</string>
     <string name="merged_title">合并功能</string>
     <string name="row_sub_merged">合并功能开关与状态</string>
     <string name="merged_switches">功能开关</string>
@@ -718,6 +797,27 @@
     <string name="assistant_error_network">网络请求失败，请检查网络后重试</string>
     <string name="assistant_error_generic">处理失败，请重试</string>
 
+    <!-- AI 编辑面板（D06） -->
+    <string name="ai_edit_panel_title">AI 编辑</string>
+    <string name="ai_edit_original">识别文本</string>
+    <string name="ai_edit_polished">润色结果</string>
+    <string name="ai_edit_prompt">润色提示词</string>
+    <string name="ai_edit_polish">润色</string>
+    <string name="ai_edit_polishing">润色中…</string>
+    <string name="ai_edit_apply">应用回填</string>
+    <string name="ai_edit_dismiss">关闭</string>
+    <string name="ai_edit_skip_polish">跳过润色</string>
+    <string name="ai_edit_preset_proofread">校对润色</string>
+    <string name="ai_edit_preset_concise">精简</string>
+    <string name="ai_edit_preset_formal">正式</string>
+    <string name="ai_edit_preset_casual">口语</string>
+    <string name="ai_edit_failed">润色失败：%1$s</string>
+    <string name="ai_edit_no_provider">未配置 AI 服务商，无法润色</string>
+    <string name="ai_edit_no_model">服务商未配置模型，无法润色</string>
+    <string name="ai_edit_empty_result">润色结果为空，已保留原文</string>
+    <string name="ai_edit_listening">正在听指令…</string>
+    <string name="ai_edit_applied">已回填</string>
+
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>
     <string name="menu_symbol">符号</string>
@@ -750,6 +850,50 @@
     <string name="menu_ascii_mode">英文输入</string>
     <string name="prediction_candidates">候选词</string>
     <string name="voice_settings">语音输入</string>
+    <string name="voice_ai_title">语音发 AI</string>
+    <string name="row_sub_voice_ai">识别结果直交 AI 模式</string>
+    <string name="voice_ai_send_mode">发送时机</string>
+    <string name="voice_ai_send_mode_desc">语音识别结束后要不要发；「仅已进 AI 模式」＝没进模式时和以前完全一样</string>
+    <string name="voice_ai_send_armed">仅已进 AI 模式</string>
+    <string name="voice_ai_send_always">总是（未进模式用默认模式）</string>
+    <string name="voice_ai_send_never">关闭</string>
+    <string name="voice_ai_commit_source">同时上屏识别到的文字</string>
+    <string name="voice_ai_commit_source_desc">开（默认）＝原文先上屏，AI 结果追加在后面，你能对照看原文；关＝只留 AI 结果</string>
+    <string name="voice_ai_stack_fix">叠加语音纠错提示</string>
+    <string name="voice_ai_stack_fix_desc">开（默认）＝先让模型按上下文还原你说的话，再按当前模式处理；关＝只用模式自己的提示词</string>
+    <string name="voice_ai_fix_prompt">语音纠错提示词</string>
+    <string name="voice_ai_fix_prompt_desc">这段会拼在当前 AI 模式的提示词前面。识别到的文字本身作为「用户消息」单独发送，不会和提示词混在一起。</string>
+    <string name="voice_ai_fix_prompt_edit">当前 %1$d 字，点这里编辑</string>
+    <string name="voice_ai_fix_prompt_empty">不能为空</string>
+    <string name="voice_ai_fix_prompt_restore">恢复默认</string>
+    <string name="voice_ai_commit_on_fail">AI 失败时上屏原文</string>
+    <string name="voice_ai_commit_on_fail_desc">开（默认）＝请求失败也把识别到的文字留在编辑框里，不至于白说一遍</string>
+    <string name="voice_ai_timeout">超时</string>
+    <string name="voice_ai_timeout_desc">等多久没返回就按失败处理</string>
+    <string name="voice_ai_timeout_value">%1$d 秒</string>
+    <string name="voice_ai_min_chars">太短不发</string>
+    <string name="voice_ai_min_chars_desc">识别结果少于这个字数就不发（避免「嗯」「啊」这种也去请求）</string>
+    <string name="voice_ai_min_chars_value">%1$d 字</string>
+    <string name="voice_ai_max_chars">太长截断</string>
+    <string name="voice_ai_max_chars_desc">超过这个字数只发前面一段，防止把一整段话塞进去</string>
+    <string name="voice_ai_max_chars_value">%1$d 字</string>
+    <string name="voice_ai_show_status">显示处理状态</string>
+    <string name="voice_ai_show_status_desc">开（默认）＝发出和失败都弹一句提示，能看出 AI 那一步有没有真的发生</string>
+    <string name="voice_ai_restore_all">恢复本页默认</string>
+    <string name="voice_ai_restore_all_desc">把发送时机、提示词、失败处理、超时与字数限制全部恢复成出厂值</string>
+    <string name="voice_ai_restore_confirm">本页所有设置都会恢复成默认值，确定吗？</string>
+    <string name="voice_ai_group_send">发送</string>
+    <string name="voice_ai_group_prompt">提示词</string>
+    <string name="voice_ai_group_limits">失败与限制</string>
+    <string name="voice_ai_group_notes">提示与说明</string>
+    <string name="voice_ai_note_hold">按住空格说话</string>
+    <string name="voice_ai_note_hold_desc">语音还是原来那条链路（内置识别或外部识别服务），这里只接管「识别完之后」</string>
+    <string name="voice_ai_note_no_mode">没进任何模式</string>
+    <string name="voice_ai_note_no_mode_desc">按上面「发送时机」：仅已进模式时什么都不做，和以前一样</string>
+    <string name="voice_ai_note_cloud">云端语音同样接 AI</string>
+    <string name="voice_ai_note_cloud_desc">选了云端插件识别时，云端终稿同样按上面「发送时机」发 AI；回落本地后也按本页设置走</string>
+    <string name="voice_ai_note_no_endpoint">没配 AI 端点时不发</string>
+    <string name="voice_ai_note_no_endpoint_desc">AI 端点未配置时不联网，识别结果只上屏</string>
     <string name="voice_preferred_input">首选语音输入法</string>
     <string name="voice_local_model">本地语音模型</string>
     <string name="voice_js_plugins">JS语音插件</string>
@@ -1223,6 +1367,7 @@
     <string name="commit_rollback_empty">没有可回退的内容</string>
     <string name="action_redo">重做</string>
     <string name="action_voice_input">语音输入</string>
+    <string name="action_voice_to_ai">语音发 AI</string>
     <string name="action_character">输入字符</string>
     <string name="action_send_keys">发送按键组合</string>
     <string name="action_send_key_event">发送按键事件</string>

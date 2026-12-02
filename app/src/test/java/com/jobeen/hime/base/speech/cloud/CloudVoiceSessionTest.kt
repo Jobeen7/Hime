@@ -124,6 +124,7 @@ class CloudVoiceSessionTest {
         generation: Long = 0L,
         retainedAudio: List<ByteArray> = emptyList(),
         replayScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
+        onFinalText: ((String) -> Boolean)? = null,
         onBudgetDisabled: () -> Unit = {},
     ): CloudVoiceSession = CloudVoiceSession(
         plugin = fixture(script),
@@ -133,6 +134,7 @@ class CloudVoiceSessionTest {
         listener = listener,
         retainedAudio = retainedAudio,
         replayScheduler = replayScheduler,
+        onFinalText = onFinalText,
         markBudgetDisabled = onBudgetDisabled,
         recorderFactory = { onChunk, onAmplitude, onInitFailed, onCaptureFailed, onFocusLost ->
             recorder.onChunk = onChunk
@@ -270,6 +272,154 @@ class CloudVoiceSessionTest {
         assertTrue(sink.calls.contains("commit:成稿"))
         s.stop(discard = false)
         assertTrue(recorder.stopped)
+    }
+
+    @Test
+    fun session_finalHook_consumesFinal_sinkNotCommitted() {
+        // E10b：钩子接管终稿（返回 true）时 sink 不再提交，钩子只收到一次终稿。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val hookCalls = mutableListOf<String>()
+        val script = baseScript(
+            "function audio(ctx) { if (ctx.pcmBase64 === 'AAAA') { cb.partial('草稿'); } else { cb.final('成稿'); } }",
+        )
+        val s = session(script, sink, listener, recorder, onFinalText = { text ->
+            hookCalls.add(text)
+            true
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0, 0, 0))
+        Thread.sleep(300)
+        recorder.onChunk!!.invoke(byteArrayOf(1, 2, 3))
+        Thread.sleep(300)
+        assertEquals(listOf("成稿"), hookCalls)
+        assertEquals(listOf("preview:草稿"), sink.calls)
+        s.stop(discard = false)
+    }
+
+    @Test
+    fun session_finalHook_declinesFinal_fallsBackToSink() {
+        // E10b：钩子不接管（返回 false，相当于桥决策为只上屏）时走原 sink 提交。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val hookCalls = mutableListOf<String>()
+        val script = baseScript(
+            "function audio(ctx) { if (ctx.pcmBase64 === 'AAAA') { cb.partial('草稿'); } else { cb.final('成稿'); } }",
+        )
+        val s = session(script, sink, listener, recorder, onFinalText = { text ->
+            hookCalls.add(text)
+            false
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0, 0, 0))
+        Thread.sleep(300)
+        recorder.onChunk!!.invoke(byteArrayOf(1, 2, 3))
+        Thread.sleep(300)
+        assertEquals(listOf("成稿"), hookCalls)
+        assertEquals(listOf("preview:草稿", "commit:成稿"), sink.calls)
+        s.stop(discard = false)
+    }
+
+    @Test
+    fun session_finalHook_notCalledForPartial() {
+        // E10b：partial 预览不经过钩子；无终稿时钩子一次也不触发。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val hookCalls = mutableListOf<String>()
+        val script = baseScript("function audio(ctx) { cb.partial('半句'); }")
+        val s = session(script, sink, listener, recorder, onFinalText = { text ->
+            hookCalls.add(text)
+            true
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0))
+        Thread.sleep(300)
+        assertTrue(hookCalls.isEmpty())
+        assertEquals(listOf("preview:半句"), sink.calls)
+        s.stop(discard = true)
+    }
+
+    @Test
+    fun session_finalHook_oncePerFinal_duplicateIgnored() {
+        // E10b：每句终稿钩子恰触发一次；同一句迟到重发（互为前缀）
+        // 不二次触发，下一句终稿再触发一次。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val hookCalls = mutableListOf<String>()
+        val script = baseScript(
+            // 注意：单测编码器 JdkBase64Codec 是 withoutPadding，
+            // byteArrayOf(0/1) 编出来是 AA/AQ，不是 AA==/AQ==。
+            "function audio(ctx) { " +
+                "if (ctx.pcmBase64 === 'AA') { cb.final('第一句'); } " +
+                "else if (ctx.pcmBase64 === 'AQ') { cb.final('第一句'); } " +
+                "else { cb.final('第二句不同'); } }",
+        )
+        val s = session(script, sink, listener, recorder, onFinalText = { text ->
+            hookCalls.add(text)
+            true
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0))
+        Thread.sleep(300)
+        recorder.onChunk!!.invoke(byteArrayOf(1))
+        Thread.sleep(300)
+        recorder.onChunk!!.invoke(byteArrayOf(2))
+        Thread.sleep(300)
+        assertEquals(listOf("第一句", "第二句不同"), hookCalls)
+        assertTrue(sink.calls.isEmpty())
+        s.stop(discard = false)
+    }
+
+    @Test
+    fun session_finalHook_endedPendingPartial_goesThroughHook() {
+        // E10b：无 final 时 ended 结算的尾巴同样是终稿，走钩子一次。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val hookCalls = mutableListOf<String>()
+        val script = baseScript(
+            "function audio(ctx) { cb.partial('半句'); cb.ended(); }",
+        )
+        val s = session(script, sink, listener, recorder, onFinalText = { text ->
+            hookCalls.add(text)
+            true
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0))
+        assertTrue(listener.done.await(10, TimeUnit.SECONDS))
+        assertEquals(listOf("半句"), hookCalls)
+        assertEquals(listOf("preview:半句"), sink.calls)
+    }
+
+    @Test
+    fun session_finalHook_throws_fallsBackToSink() {
+        // E10b：钩子抛错时降级为原提交，终稿文本不丢失。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val script = baseScript(
+            "function audio(ctx) { if (ctx.pcmBase64 === 'AAAA') { cb.partial('草稿'); } else { cb.final('成稿'); } }",
+        )
+        val s = session(script, sink, listener, recorder, onFinalText = {
+            throw RuntimeException("hook boom")
+        })
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        recorder.onChunk!!.invoke(byteArrayOf(0, 0, 0))
+        Thread.sleep(300)
+        recorder.onChunk!!.invoke(byteArrayOf(1, 2, 3))
+        Thread.sleep(300)
+        assertEquals(listOf("preview:草稿", "commit:成稿"), sink.calls)
+        s.stop(discard = false)
     }
 
     @Test

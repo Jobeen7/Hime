@@ -65,6 +65,18 @@ interface ClipboardDao {
     @Query("UPDATE clipboard_records SET text = substr(text, 1, :limit) WHERE length(text) > :limit")
     suspend fun truncateOversizedTexts(limit: Int)
 
+    /** F13：按文本取整行（同步入库/再入时保留置顶/收藏/分组/类型等既有属性）。 */
+    @Query("SELECT * FROM clipboard_records WHERE text = :text AND deleted = 0 LIMIT 1")
+    suspend fun getByText(text: String): ClipboardRecord?
+
+    /** F13：全部远端来源的有效行（面板「其他设备」分类用）。 */
+    @Query("SELECT * FROM clipboard_records WHERE deleted = 0 AND remoteSource = 1 ORDER BY timestamp DESC")
+    suspend fun getRemoteActive(): List<ClipboardRecord>
+
+    /** F13：按类型取有效行（面板「图片文件」分类用，kind 为 IMAGE/FILE）。 */
+    @Query("SELECT * FROM clipboard_records WHERE deleted = 0 AND kind IN (:kinds) ORDER BY timestamp DESC")
+    suspend fun getByKinds(kinds: List<String>): List<ClipboardRecord>
+
     /** 迁移完成并核对后清掉旧库残留行（旧表在 ime_database 里会随云备份外带） */
     @Query("DELETE FROM clipboard_records")
     suspend fun deleteAllRaw()

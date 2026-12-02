@@ -223,6 +223,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ClipboardActivity::class.java)
                 )
             },
+            onOpenClipboardSync = {
+                startActivity(
+                    Intent(this@MainActivity, ClipboardSyncSettingsActivity::class.java)
+                )
+            },
             onOpenPhrase = {
                 startActivity(
                     Intent(this@MainActivity, PhraseActivity::class.java)
@@ -251,6 +256,11 @@ class MainActivity : ImeActivity() {
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)
+                )
+            },
+            onOpenVoiceAi = {
+                startActivity(
+                    Intent(this@MainActivity, VoiceAiSettingsActivity::class.java)
                 )
             },
             onOpenUserDict = {

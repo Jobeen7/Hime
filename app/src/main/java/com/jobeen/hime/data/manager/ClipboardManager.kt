@@ -8,6 +8,10 @@ import android.os.Build
 import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
+import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
+import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
+import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
 import com.jobeen.hime.data.database.AppDatabase
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardDao
@@ -20,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.jobeen.hime.base.util.WeakProperty
 import com.jobeen.hime.base.util.appScope
+import com.jobeen.hime.data.clipboard.ClearUrlsFilter
 import timber.log.Timber
 
 object ClipboardManager {
@@ -31,6 +36,7 @@ object ClipboardManager {
     private const val PREFS_NAME = "clipboard_settings"
     private const val KEY_MAX_ENTRIES = "max_entries"
     private const val KEY_RETENTION_DAYS = "retention_days"
+    private const val KEY_SUGGESTION_TIMEOUT_SECONDS = "clipboard_item_timeout"
 
     private const val DEFAULT_MAX_ENTRIES = 100
     private const val DEFAULT_RETENTION_DAYS = 30
@@ -149,6 +155,32 @@ object ClipboardManager {
     }
 
     /**
+     * F13d 剪贴板建议超时（秒）：复制后多久内仍把该条当作“新近复制”
+     * 在提示条上显示；超时后提示条自动收起。默认 3 秒（单位以参照
+     * 源码为准：秒 × 1000 = 毫秒）；0 = 不显示建议；上限 300 秒。
+     */
+    fun getSuggestionTimeoutSeconds(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_SUGGESTION_TIMEOUT_SECONDS, ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS)
+            .coerceIn(
+                ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
+            )
+    }
+
+    fun setSuggestionTimeoutSeconds(context: Context, seconds: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putInt(
+                KEY_SUGGESTION_TIMEOUT_SECONDS,
+                seconds.coerceIn(
+                    ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                    ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
+                ),
+            )
+        }
+    }
+
+    /**
      * 自动提取验证码（WO52 5.2，默认关，需手动开启）：
      * 开 = 复制含验证码的文字时只保留验证码（提示条显示验证码并写回
      * 系统剪贴板，原文不记入剪贴板）。依赖链：监听 → 提示条 → 自动提取。
@@ -192,6 +224,14 @@ object ClipboardManager {
         val isFavorite: Boolean = false,
         /** 行 id（clipboard_records.id）：deep link 定位用，默认 0＝未知 */
         val id: Long = 0L,
+        /** F13 条目类型（TEXT/IMAGE/FILE/LINK），与 ClipboardRecord.kind 同名 */
+        val kind: String = "TEXT",
+        /** F13 本地 URI：图片/文件条目的本地路径，文本/链接为空 */
+        val localUri: String = "",
+        /** F13 远端来源标记：跨设备同步拉取的条目为 true */
+        val remoteSource: Boolean = false,
+        /** F13 来源设备：远端条目为服务端/后端名，本机条目为空 */
+        val sourceDevice: String = "",
     )
 
     /**
@@ -208,7 +248,12 @@ object ClipboardManager {
         return db(context) { db ->
             val cutoff = System.currentTimeMillis() - getRetentionDays(context) * 86400000L
             db.clipboardDao().getAllActiveSince(cutoff)
-                .map { Entry(it.text, it.timestamp, it.cloud, it.pinned, it.groupId, it.isFavorite, it.id) }
+                .map {
+                    Entry(
+                        it.text, it.timestamp, it.cloud, it.pinned, it.groupId, it.isFavorite, it.id,
+                        it.kind, it.localUri, it.remoteSource, it.sourceDevice,
+                    )
+                }
         }
     }
 
@@ -434,7 +479,9 @@ object ClipboardManager {
     suspend fun addEntry(context: Context, text: String, notify: Boolean = true): Boolean {
         if (text.isBlank()) return true
         // 限长：见 MAX_TEXT_LENGTH，超限文本截断后再走全部后续逻辑
-        val clipped = text.take(MAX_TEXT_LENGTH)
+        // F13b：入库前清洗链接追踪参数（开关关/非链接时原样返回，
+        // 幂等——监听入口已洗过一次，这里是入库漏斗兜底）。
+        val clipped = ClearUrlsFilter.cleanForStorage(context, text.take(MAX_TEXT_LENGTH))
         // 防复活抑制不在这里动：抑制条目只许按条摘除（见 noteRemovedTexts），
         // 入库新内容不构成清除其余条目抑制的理由
         val now = System.currentTimeMillis()
@@ -446,9 +493,16 @@ object ClipboardManager {
                 val dao = db.clipboardDao()
                 val existed = dao.existsByText(clipped)
                 // 同文本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
-                val wasPinned = dao.pinnedByText(clipped) ?: false
-                val wasFavorite = dao.favoriteByText(clipped) ?: false
-                val wasGroupId = dao.getGroupByText(clipped) ?: 0L
+                val existing = dao.getByText(clipped)
+                val wasPinned = existing?.pinned ?: false
+                val wasFavorite = existing?.isFavorite ?: false
+                val wasGroupId = existing?.groupId ?: 0L
+                // F13：同文本重入保留类型/URI/远端标记（远端条目被本机重抄
+                // 不丢来源）；全新条目按正文推断类型（纯 URL 记 LINK）。
+                val kind = existing?.kind ?: ClipSyncPrefs.kindOf(clipped).name
+                val localUri = existing?.localUri ?: ""
+                val remoteSource = existing?.remoteSource ?: false
+                val sourceDevice = existing?.sourceDevice ?: ""
                 dao.deleteByText(clipped)
                 dao.insert(
                     ClipboardRecord(
@@ -456,6 +510,8 @@ object ClipboardManager {
                         groupId = wasGroupId, isFavorite = wasFavorite,
                         // 新条目排到最前：取当前最小排序序号再减一
                         sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
+                        kind = kind, localUri = localUri,
+                        remoteSource = remoteSource, sourceDevice = sourceDevice,
                     )
                 )
                 trimExcess(dao, getMaxEntries(context))
@@ -465,7 +521,45 @@ object ClipboardManager {
             }
         } ?: return false
         if (notify && isNew) onNewEntry?.invoke(Entry(clipped, now))
+        // F13c 快捷同步：新内容入库后按开关触发一次跨设备同步（内部节流 5 秒）。
+        if (isNew) ClipSyncCoordinator.maybeAutoSync(context)
         return true
+    }
+
+    /**
+     * F13 同步入库：远端条目写入历史（remoteSource＝1）。
+     * 同文本已存在时保留置顶/收藏/分组，只刷新类型/URI/来源与时间；
+     * 图片/文件正文为空时用 URI 文件名作显示名（text 唯一索引要求非空唯一）。
+     * 入库不触发 onNewEntry（不弹提示条），不触发快捷同步（避免自循环）。
+     */
+    suspend fun addRemoteEntry(context: Context, item: ClipSyncItem): Boolean {
+        val displayText = item.text.ifBlank {
+            item.localUri.substringAfterLast('/').substringAfterLast('\\')
+        }.take(MAX_TEXT_LENGTH)
+        if (displayText.isBlank()) return false
+        val now = System.currentTimeMillis()
+        return db(context) { db ->
+            db.withTransaction {
+                val dao = db.clipboardDao()
+                val existing = dao.getByText(displayText)
+                dao.deleteByText(displayText)
+                dao.insert(
+                    ClipboardRecord(
+                        text = displayText, timestamp = now, cloud = false,
+                        pinned = existing?.pinned ?: false,
+                        groupId = existing?.groupId ?: 0L,
+                        isFavorite = existing?.isFavorite ?: false,
+                        sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
+                        kind = item.kind.name,
+                        localUri = item.localUri,
+                        remoteSource = true,
+                        sourceDevice = item.sourceDevice,
+                    )
+                )
+                trimExcess(dao, getMaxEntries(context))
+                true
+            }
+        } ?: false
     }
 
     private suspend fun trimExcess(dao: ClipboardDao, limit: Int) {
@@ -732,7 +826,13 @@ object ClipboardManager {
         // 采集侧先按与入库侧同一上限截断，再参与后续全部比对与哈希：
         // 超限文本全文与 addEntry 截断后入库的文本永远对不上（最新行比对、
         // 抑制哈希判定双双失效），且哈希入参自此不超过 MAX_TEXT_LENGTH
-        val text = (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH)
+        // F13b：入库前先清洗——去重/防复活抑制/最新行比对都按入库形态
+        // （清洗后文本）做，否则同一条带追踪参数的链接每次重抄都会被
+        // 当成新条目顶到最前。
+        val text = ClearUrlsFilter.cleanForStorage(
+            context,
+            (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH),
+        )
 
         val ts = clipTimestamp(clip)
         if (ts > 0) lastClipTimestamp = ts

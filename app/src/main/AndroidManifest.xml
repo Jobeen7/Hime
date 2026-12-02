@@ -6,6 +6,11 @@
         android:tag="@string/empty_attribution_tag"
         android:label="@string/attribution_label" />
 
+    <!-- F12b：Foxlet AAR 的 minSdk 为 28，高于本工程 24——仅做清单合并放行，
+         运行时以 FoxletGate.supported()（Android 9+ 且 64 位 ARM）门控，
+         绝不在不支持的设备上初始化 Foxlet；在线翻译不受影响。 -->
+    <uses-sdk tools:overrideLibrary="io.github.yinvoker.foxlet" />
+
     <!-- App 内自更新：下载正式版 APK 后调起系统安装 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -781,6 +786,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.ClipboardSyncSettingsActivity"
+            android:exported="false"
+            android:label="@string/clipboard_sync_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.PhraseActivity"
             android:exported="false"
             android:label="@string/phrase_title"
@@ -791,6 +803,13 @@
             android:name=".ui.AiActivity"
             android:exported="false"
             android:label="@string/ai_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.TranslationPacksActivity"
+            android:exported="false"
+            android:label="@string/translation_packs_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
@@ -872,6 +891,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.VoiceAiSettingsActivity"
+            android:exported="false"
+            android:label="@string/voice_ai_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.CloudVoicePluginsActivity"
             android:exported="false"
             android:label="@string/cloud_voice_plugins"
@@ -915,6 +941,17 @@
             android:name=".engine.rime.data.userdict.RemoteTransferService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".data.clipboard.sync.QuickSyncTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_keyboard_clipboard_cloud"
+            android:label="@string/quick_sync_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
     </application>
 

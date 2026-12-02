@@ -46,6 +46,13 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 
 关于 espeak-ng：上游预编译版本曾静态内含 espeak-ng（经 piper-phonemize 引入，GPL-3.0-or-later）与 piper-phonemize。自编关闭 TTS 后，两者均不再链接进上述原生库——已以字符串全量扫描核验（espeak-ng / piper / phonemize 相关字符串与符号为 0；JNI 导出符号与上游版本相比仅少 9 个 TTS 专用符号，Hime 从不调用），故 espeak-ng 不再随应用分发，此前的 GPL-3.0 对应源码提供义务随之消解。`licenses/GPL-3.0.txt` 保留备查。
 
+## 离线翻译
+
+| 组件 | 用途 | 版权 | 许可证 |
+|---|---|---|---|
+| Foxlet 0.5.0（`app/libs/foxlet-v0.5.0.aar`，Kotlin 层用 Kotlin 2.2.10 重编并打 preload 补丁；原生库与清单未改） | 离线翻译运行时 | Foxlet 作者 | MIT（本体；全文见应用内 `assets/licenses/Foxlet-LICENSE`，内含 Mozilla 翻译模型 MPL-2.0 等随附组件许可证） |
+| Mozilla 翻译模型（Firefox Remote Settings 发布，经 Mozilla 官方 CDN 下载，不随包分发） | 离线翻译语言包 | Mozilla | MPL-2.0 |
+
 ## 安卓与 JVM 依赖（经 Maven Central / Google Maven 引入）
 
 | 组件 | 用途 | 版权 | 许可证 |

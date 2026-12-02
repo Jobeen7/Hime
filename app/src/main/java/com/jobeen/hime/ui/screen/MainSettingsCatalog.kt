@@ -96,10 +96,12 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
+    CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
     CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.CONVENIENCE),
     CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("merged", R.string.merged_title, R.string.row_sub_merged, MainSettingGroup.CONVENIENCE),
     CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.CONVENIENCE),
+    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.CONVENIENCE),
     CatalogPage("userdict", R.string.user_dict, R.string.row_sub_userdict, MainSettingGroup.DATA_BACKUP),
     CatalogPage("dict_manage", R.string.dict_manage, R.string.row_sub_dict_manage, MainSettingGroup.DATA_BACKUP),
@@ -165,6 +167,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.clipboard_retention_days, "clipboard", R.string.clipboard_history),
     CatalogRow(R.string.clipboard_dedup, "clipboard", R.string.clipboard_rules),
     CatalogRow(R.string.clipboard_return_after_paste, "clipboard", R.string.clipboard_rules),
+    CatalogRow(R.string.clipboard_sync_address, "clipboard_sync", R.string.clipboard_sync_server),
+    CatalogRow(R.string.clipboard_sync_quick, "clipboard_sync", R.string.clipboard_sync_server),
+    CatalogRow(R.string.clipboard_sync_blocked_ext, "clipboard_sync", R.string.clipboard_sync_filter),
+    CatalogRow(R.string.clipboard_sync_excluded_groups, "clipboard_sync", R.string.clipboard_sync_filter),
     // 语音：模型组／插件组。
     // U-M3：定位标题须是页内真实渲染的行标题——“识别模型”在语音页
     // 不存在（模型行标题是“本地语音模型”），旧值永不到达、3 秒超时后
@@ -185,6 +191,16 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_ai_endpoint, "merged"),
     CatalogRow(R.string.merged_external_endpoint, "merged"),
     CatalogRow(R.string.cloud_voice_plugins, "voice", R.string.cloud_voice_plugins),
+    // 语音发 AI（E10）：8 项偏好行都进索引，搜得到、定得到位。
+    CatalogRow(R.string.voice_ai_send_mode, "voice_ai", R.string.voice_ai_group_send),
+    CatalogRow(R.string.voice_ai_commit_source, "voice_ai", R.string.voice_ai_group_send),
+    CatalogRow(R.string.voice_ai_stack_fix, "voice_ai", R.string.voice_ai_group_prompt),
+    CatalogRow(R.string.voice_ai_fix_prompt, "voice_ai", R.string.voice_ai_group_prompt),
+    CatalogRow(R.string.voice_ai_commit_on_fail, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_timeout, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_min_chars, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_max_chars, "voice_ai", R.string.voice_ai_group_limits),
+    CatalogRow(R.string.voice_ai_show_status, "voice_ai", R.string.voice_ai_group_notes),
     // 词典：造词／手动备份／定期同步／高级。
     CatalogRow(R.string.word_creation_title, "userdict", R.string.word_creation_title),
     CatalogRow(R.string.user_dict_export, "userdict", R.string.user_dict_manual_backup),
@@ -201,6 +217,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.about_diag_export, "about"),
     CatalogRow(R.string.about_reset, "about"),
     CatalogRow(R.string.licenses_index, "about"),
+    // 命令面板：离线翻译语言包（F12b）。
+    CatalogRow(R.string.translation_packs_title, "ai"),
     // 外观：应用外观。
     CatalogRow(R.string.app_appearance, "appearance", R.string.app_appearance),
 )
@@ -213,10 +231,11 @@ fun catalogRows(): List<CatalogRow> = listOf(
  */
 val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
+    "clipboard_sync",
     "ids_lookup",
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
-    "toolbar", "userdict", "voice", "word_creation",
+    "toolbar", "userdict", "voice", "voice_ai", "word_creation",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */
