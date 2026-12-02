@@ -1475,6 +1475,20 @@
     <string name="hardware_keyboard_game_passthrough_sub">在游戏里不弹键盘，按键直接给游戏</string>
     <string name="hardware_keyboard_passthrough_apps">按应用直通</string>
     <string name="hardware_keyboard_passthrough_apps_sub">打开的应用里不弹键盘，按键直接给应用。先在那个应用里用外接键盘打几个字，再回到这里打开。</string>
+    <!-- 九键词组自训（C01） -->
+    <string name="t9_self_train_title">九键词组自训</string>
+    <string name="t9_self_train_enable">启用九键词组自训</string>
+    <string name="t9_self_train_enable_desc">打字后自动学习词组；下次打同一串数字时，学过的词组排在前面。只在本机学习，不上传。</string>
+    <string name="t9_self_train_learned">已学词组</string>
+    <string name="t9_self_train_stats">%1$d 个词组 · %2$d 条搭配</string>
+    <string name="t9_self_train_export">导出模型文件</string>
+    <string name="t9_self_train_import">导入模型文件</string>
+    <string name="t9_self_train_clear">清除已学词组</string>
+    <string name="t9_self_train_exported">模型文件已导出</string>
+    <string name="t9_self_train_export_failed">导出失败</string>
+    <string name="t9_self_train_imported">模型已导入：%1$d 个词组 · %2$d 条搭配</string>
+    <string name="t9_self_train_import_failed">导入失败：文件格式不正确</string>
+    <string name="t9_self_train_cleared">已清除自训词组</string>
     <!-- 键盘菜单管理（WO52 12-⑨） -->
     <string name="keyboard_menu_title">键盘菜单设置</string>
     <string name="row_sub_keyboard_menu">键盘菜单选项自定义</string>
