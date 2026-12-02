@@ -28,13 +28,14 @@ class GlossaryPackTest {
         return f
     }
 
+    // 合成包按真实数据形态：中文 key → 英文义项（CC-CEDICT 形态）。
     private val sample = listOf(
-        "apple" to listOf(GlossaryPack.Sense("苹果", 1, 0, 0)),
-        "hello" to listOf(
-            GlossaryPack.Sense("你好", 0, 0, 0),
-            GlossaryPack.Sense("喂", 9, 0, 0),
+        "学习" to listOf(GlossaryPack.Sense("learn; to study", 2, 0, 0)),
+        "你好" to listOf(
+            GlossaryPack.Sense("hello; hi", 0, 0, 0),
+            GlossaryPack.Sense("hi", 9, 0, 0),
         ),
-        "world" to listOf(GlossaryPack.Sense("世界", 1, 0, 0)),
+        "世界" to listOf(GlossaryPack.Sense("world", 0, 0, 0)),
     )
 
     @Test
@@ -48,19 +49,19 @@ class GlossaryPackTest {
     @Test
     fun lookup_hitReturnsAllSensesInOrder() {
         val pack = GlossaryPack.open(tempPack(buildPack(sample)))!!
-        val senses = pack.lookup("hello")!!
+        val senses = pack.lookup("你好")!!
         assertEquals(2, senses.size)
-        assertEquals("你好", senses[0].text)
+        assertEquals("hello; hi", senses[0].text)
         assertEquals(0, senses[0].pos)
-        assertEquals("喂", senses[1].text)
+        assertEquals("hi", senses[1].text)
         assertEquals(9, senses[1].pos)
     }
 
     @Test
     fun lookup_missReturnsNull() {
         val pack = GlossaryPack.open(tempPack(buildPack(sample)))!!
-        assertNull(pack.lookup("hell"))
-        assertNull(pack.lookup("helloo"))
+        assertNull(pack.lookup("你"))
+        assertNull(pack.lookup("你好好"))
         assertNull(pack.lookup("HELLO"))
         assertNull(pack.lookup(""))
     }
@@ -68,10 +69,10 @@ class GlossaryPackTest {
     @Test
     fun lookup_singleSenseEntry() {
         val pack = GlossaryPack.open(tempPack(buildPack(sample)))!!
-        val senses = pack.lookup("apple")!!
+        val senses = pack.lookup("学习")!!
         assertEquals(1, senses.size)
-        assertEquals("苹果", senses[0].text)
-        assertEquals(1, senses[0].pos)
+        assertEquals("learn; to study", senses[0].text)
+        assertEquals(2, senses[0].pos)
     }
 
     @Test
@@ -97,7 +98,7 @@ class GlossaryPackTest {
         val pack = GlossaryPack.open(tempPack(buildPack(sample, lang = 0x00006A61)))!!
         assertEquals(0x00006A61, pack.lang)
         // 读取器本身不拦语言；拦语言是 GlossaryStore 的职责（Q35）。
-        assertEquals(1, pack.lookup("apple")!!.size)
+        assertEquals(1, pack.lookup("学习")!!.size)
     }
 
     @Test
@@ -110,10 +111,15 @@ class GlossaryPackTest {
         assertEquals(GlossaryPack.LANG_EN, pack.lang)
         assertEquals(114891, pack.entryCount)
         assertEquals(187420, pack.senseCount)
-        val hello = pack.lookup("hello")
-        assertTrue(hello != null && hello.isNotEmpty())
-        val study = pack.lookup("study")
+        // key 是中文词、义项是英文（CC-CEDICT 形态，与 Python 独立解析一致）。
+        val study = pack.lookup("学习")
         assertTrue(study != null && study.isNotEmpty())
+        assertEquals("learn; to study", study.first().text)
+        assertEquals(2, study.first().pos)
+        val hello = pack.lookup("你好")
+        assertTrue(hello != null && hello.isNotEmpty())
+        assertEquals("hello; hi", hello.first().text)
         assertNull(pack.lookup("zzzqqqx"))
+        assertNull(pack.lookup("hello"))
     }
 }

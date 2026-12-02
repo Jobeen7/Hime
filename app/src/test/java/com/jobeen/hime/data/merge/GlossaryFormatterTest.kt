@@ -19,23 +19,23 @@ class GlossaryFormatterTest {
 
     @Test
     fun format_posPrefix() {
-        val out = GlossaryFormatter.format(listOf(sense("苹果", 1)), 2, 9999)
-        assertEquals("n. 苹果", out)
+        val out = GlossaryFormatter.format(listOf(sense("apple", 1)), 2, 9999)
+        assertEquals("n. apple", out)
     }
 
     @Test
     fun format_noPosWhenZero() {
-        val out = GlossaryFormatter.format(listOf(sense("你好", 0)), 2, 9999)
-        assertEquals("你好", out)
+        val out = GlossaryFormatter.format(listOf(sense("hello", 0)), 2, 9999)
+        assertEquals("hello", out)
     }
 
     @Test
     fun format_multipleSensesJoined() {
         val out = GlossaryFormatter.format(
-            listOf(sense("你好", 0), sense("喂", 9)),
+            listOf(sense("hello", 0), sense("hi", 9)),
             2, 9999,
         )
-        assertEquals("你好 ｜ interj. 喂", out)
+        assertEquals("hello ｜ interj. hi", out)
     }
 
     @Test
@@ -50,20 +50,20 @@ class GlossaryFormatterTest {
     @Test
     fun format_styleLabelShown() {
         // label id 2 = 口语（语体），缺省显示。
-        val out = GlossaryFormatter.format(listOf(sense("家伙", 1, 2)), 2, 9999)
-        assertEquals("n. （口语）家伙", out)
+        val out = GlossaryFormatter.format(listOf(sense("chap", 1, 2)), 2, 9999)
+        assertEquals("n. （口语）chap", out)
     }
 
     @Test
     fun format_domainLabelHiddenByDefault() {
         // label id 16 = 计算机（领域），缺省不显示。
-        val out = GlossaryFormatter.format(listOf(sense("缓存", 1, 16)), 2, 9999)
-        assertEquals("n. 缓存", out)
+        val out = GlossaryFormatter.format(listOf(sense("cache", 1, 16)), 2, 9999)
+        assertEquals("n. cache", out)
         val shown = GlossaryFormatter.format(
-            listOf(sense("缓存", 1, 16)), 2, 9999,
+            listOf(sense("cache", 1, 16)), 2, 9999,
             GlossaryFormatter.Options(showDomain = true),
         )
-        assertEquals("n. （计算机）缓存", shown)
+        assertEquals("n. （计算机）cache", shown)
     }
 
     @Test
@@ -106,9 +106,9 @@ class GlossaryFormatterTest {
     @Test
     fun format_posHiddenWhenDisabled() {
         val out = GlossaryFormatter.format(
-            listOf(sense("苹果", 1)), 2, 9999,
+            listOf(sense("apple", 1)), 2, 9999,
             GlossaryFormatter.Options(showPos = false),
         )
-        assertEquals("苹果", out)
+        assertEquals("apple", out)
     }
 }
