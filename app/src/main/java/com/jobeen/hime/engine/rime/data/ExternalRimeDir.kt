@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.engine.rime.data
 
+import com.jobeen.hime.data.UserFiles
 import java.io.File
 
 /**
@@ -37,4 +38,19 @@ object ExternalRimeDir {
     /** 目录名合法性：非空、非相对穿越。 */
     fun isNameValid(name: String): Boolean =
         name.isNotBlank() && !name.startsWith("/") && !name.contains("..")
+
+    /**
+     * F21 皮肤库根解析（纯函数）：外部根可用时皮肤库为 外部根/skin_library，
+     * 与方案根同一外部根、同进退（外部根不可用时两处一起回落内置，判定
+     * 与 [isUsableRoot] 同口径）；否则为内置皮肤库。调用方只传已解析的
+     * 外部根，不在此读偏好；[UserFiles.SKIN_LIBRARY_DIR_NAME] 是皮肤库
+     * 目录名，方案根枚举（[com.jobeen.hime.data.manager.SchemeDirs]）
+     * 须把它排除在方案目录之外。
+     */
+    fun skinLibraryRootFor(builtinSkinDir: File, externalRoot: File?): File =
+        if (externalRoot != null && isUsableRoot(externalRoot)) {
+            File(externalRoot, UserFiles.SKIN_LIBRARY_DIR_NAME)
+        } else {
+            builtinSkinDir
+        }
 }
