@@ -4,6 +4,7 @@ package com.jobeen.hime.addon
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import java.security.MessageDigest
 
@@ -113,8 +114,20 @@ public object AddonCallers {
         packageName: String,
     ): List<String> =
         try {
-            val packageInfo = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            packageInfo.signingInfo?.apkContentsSigners?.map { sha256Hex(it.toByteArray()) } ?: emptyList()
+            // signingInfo 只要 API 28；28 以下走旧 signatures 字段算同样摘要。
+            val packageInfo =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                }
+            val signatures =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    packageInfo.signingInfo?.apkContentsSigners
+                } else {
+                    packageInfo.signatures
+                }
+            signatures?.map { sha256Hex(it.toByteArray()) } ?: emptyList()
         } catch (failure: PackageManager.NameNotFoundException) {
             emptyList()
         } catch (failure: RuntimeException) {
