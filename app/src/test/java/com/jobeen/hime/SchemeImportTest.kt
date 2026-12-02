@@ -237,6 +237,27 @@ class SchemeImportTest {
     }
 
     @Test
+    fun injectT9Fields_jyutping_insertsQwertyFullWidthPinYin() {
+        runWithTempDir { root ->
+            val file = File(root, "jyutping.schema.yaml")
+            file.writeText(
+                "schema:\n" +
+                    "  schema_id: jyutping\n" +
+                    "  name: \"粵語拼音\"\n" +
+                    "  version: \"0.15\"\n"
+            )
+            val result = injectT9Fields(root, listOf("jyutping"))
+            assertEquals(1, result.injected)
+            assertTrue(result.skipped.isEmpty())
+            val text = file.readText()
+            assertTrue(text.contains("  layout: \"Qwerty\"\n"))
+            assertTrue(text.contains("  punctuation: \"FullWidth\"\n"))
+            assertTrue(text.contains("  kind: \"PinYin\"\n"))
+            assertTrue(text.contains("  candidateKind: \"PinYin\""))
+        }
+    }
+
+    @Test
     fun injectT9Fields_nonTarget_untouched_noSchemaSkipped() {
         runWithTempDir { root ->
             val other = File(root, "other.schema.yaml")
