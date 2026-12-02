@@ -34,10 +34,8 @@ public class SampleAddonSession(
     private val tools: List<AddonToolDescriptor>,
     private val voicePartial: String = "示例语音",
     private val voiceFinal: String = "示例语音识别结果",
-    private val postDelayed: (delayMillis: Long, block: () -> Unit) -> Unit =
-        { delayMillis, block -> mainHandler.postDelayed(block, delayMillis) },
-    private val postNow: (() -> Unit) -> Unit =
-        { block -> mainHandler.post(block) },
+    private val postDelayed: (delayMillis: Long, block: () -> Unit) -> Unit = ::mainPostDelayed,
+    private val postNow: (() -> Unit) -> Unit = ::mainPost,
 ) : HimeAddonSession {
     private val worker = Executors.newSingleThreadExecutor()
     private val closed = AtomicBoolean(false)
@@ -178,11 +176,24 @@ public class SampleAddonSession(
         panelHost = null
     }
 
-    private companion object {
-        const val TAG = "SampleAddon"
+    public companion object {
+        public const val TAG = "SampleAddon"
 
         /** 生产侧的主线程 Handler；只在默认调度里用，单测不碰它。 */
-        val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+        private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+
+        /** 生产侧的延迟调度（主线程 Handler）。 */
+        public fun mainPostDelayed(
+            delayMillis: Long,
+            block: () -> Unit,
+        ) {
+            mainHandler.postDelayed(block, delayMillis)
+        }
+
+        /** 生产侧的立即调度（主线程 Handler）。 */
+        public fun mainPost(block: () -> Unit) {
+            mainHandler.post(block)
+        }
     }
 }
 
