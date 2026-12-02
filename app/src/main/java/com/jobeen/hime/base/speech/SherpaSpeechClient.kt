@@ -393,10 +393,11 @@ object SherpaSpeechClient {
     }
 
     // 空闲卸载：:speech 进程与已加载模型（数百 MB 级）此前绑定后永不解绑、
-    // 全程常驻。会话收尾后 3 分钟无新活动即解绑，系统可回收 :speech
+    // 全程常驻。会话收尾后无新活动即解绑，系统可回收 :speech
     // 进程与模型内存；下次使用时 send() 会重新绑定（多一次冷启动成本）。
+    // 空闲多久解绑由性能页的“语音模型空闲后释放”定（[SpeechIdlePrefs]，
+    // 默认 3 分钟 = 改动前的写死值；0 = 永不释放）。
     private val idleHandler = Handler(Looper.getMainLooper())
-    private const val IDLE_UNBIND_DELAY_MS = 3 * 60 * 1000L
     private val idleUnbindRunnable = Runnable {
         if (holding.get()) return@Runnable
         synchronized(connectLock) {
@@ -409,7 +410,9 @@ object SherpaSpeechClient {
 
     private fun scheduleIdleUnbind() {
         idleHandler.removeCallbacks(idleUnbindRunnable)
-        idleHandler.postDelayed(idleUnbindRunnable, IDLE_UNBIND_DELAY_MS)
+        val minutes = SpeechIdlePrefs.idleMinutes(appContext)
+        if (minutes <= 0) return
+        idleHandler.postDelayed(idleUnbindRunnable, minutes * 60 * 1000L)
     }
 
     private fun cancelIdleUnbind() {
