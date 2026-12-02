@@ -700,6 +700,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.PoetryActivity"
+            android:exported="false"
+            android:label="@string/poetry_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".ui.DictionarySettingsActivity"
             android:exported="false"
             android:label="@string/dict_import_title"

@@ -8,6 +8,7 @@
   E04 外语学习 16 键（language_learning_* / row_sub_language_learning）已按字母序并入。
   语言名用自称（简体中文 / English），不翻译。
   E07 神经长句重排 43 键（neural_rerank_* / row_sub_neural_rerank）已按字母序并入。
+  E03 文曲星 4 键（poetry_* / row_sub_poetry）已按字母序并入。
 -->
 <resources>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
@@ -1320,6 +1321,9 @@
     <string name="phrase_title">Phrases</string>
     <string name="phrase_variables_hint">Keys and values; sensitive values are masked in the list when checked</string>
     <string name="phrase_variables_label">Variables</string>
+    <string name="poetry_enable">Enable poetry prompts</string>
+    <string name="poetry_import">Import pack</string>
+    <string name="poetry_title">Poetry prompts</string>
     <string name="prediction_candidates">Candidates</string>
     <string name="quick_sync_tile_label">Quick Sync</string>
     <string name="rare_characters_enable">Rare characters</string>
@@ -1366,6 +1370,7 @@
     <string name="row_sub_neural_rerank">Rerank sentence candidates with a language model</string>
     <string name="row_sub_performance">Choose a profile for this device; power-hungry switches in one place</string>
     <string name="row_sub_phrase">Phrases, variables, tags, and category management</string>
+    <string name="row_sub_poetry">Type a poem title or a line to recall the whole poem</string>
     <string name="row_sub_rime">Deploy, sync, and scheme directory</string>
     <string name="row_sub_schema_settings">Choose and manage input schemes</string>
     <string name="row_sub_scheme_update">Update schemes, dictionaries, and models</string>

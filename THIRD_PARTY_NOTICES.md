@@ -78,6 +78,9 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 | RIME-LMDG 语法模型（amzxyz） | 语法模型下载源 | 见其仓库说明 |
 | predict.marisa 预测模型 | 内置候选预测模型数据（marisa-trie 格式） | 内置万象方案包随包分发物（resource.zip 内 `model/predict.marisa`），不在官方 lite zip 内，历次换方案包时原样保留；大小 37,366,176 字节与 sha256 登记见 tools/wanxiang-builtin/README.md，build-resource.sh 打包时校验一致后才进新包 |
 | 九键词组自训模型的用户层文件格式（C01，来源仓-C 的 CylmNative 用户层语义） | 自训三元计数行 `a<TAB>b<TAB>w<TAB>count` | 仅格式与语义参考，未复制代码；实现为 Hime 原生 Kotlin，模型文件只存本机 |
+| 诗词提示词包（10 个 `.bwx`，`app/src/main/assets/poetry/`） | 诗词提示：打诗名或一句调出整首 | 编译后数据（见下） |
+
+诗词提示词包：内容为古典诗词文本（唐诗／宋词／楚辞／明诗／清诗／名句／对联／俗语／增广贤文）及毛泽东诗词；`.bwx` 包格式与读取机制源自 来源仓-G（https://github.com/renwei0416-maker/来源仓-G，GPL-3.0-or-later，与 Hime 同许可），Hime 侧以自有命名重写读取器（`PoetryPack`）、词包管理（`PoetryStore`）与查询（`PoetryLookup`），词包编译器见 `tools/poetry_pack.py`；许可证全文见 `licenses/GPL-3.0.txt`。
 
 万象拼音方案与词库由 amzxyz 维护（https://github.com/amzxyz/rime-wanxiang），以 Creative Commons Attribution 4.0 International（CC BY 4.0）许可发布，许可证全文见 https://creativecommons.org/licenses/by/4.0/ 。Hime 内置的方案文件包含本地修改（方案清单启用、布局字段注入、功能选项段与 T9 拼写规则调整，明细见 tools/wanxiang-builtin/README.md）。
 
