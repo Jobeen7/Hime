@@ -11,6 +11,7 @@ object CandidateManager {
     const val KEY_ASCII_MODE_ENABLED = "ascii_mode_enabled"
     const val KEY_PREDICTION_ENABLED = "prediction_enabled"
     const val KEY_RERANK_ENABLED = "rerank_enabled"
+    const val KEY_T9_SELF_TRAIN_ENABLED = "t9_self_train_enabled"
     const val KEY_EMAIL_SUFFIX_ENABLED = "email_suffix_enabled"
     const val KEY_RARE_CHARACTERS_ENABLED = "rare_characters_enabled"
     const val KEY_SHOW_INDEX = "show_index"
@@ -104,6 +105,19 @@ object CandidateManager {
     fun setRerankEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_RERANK_ENABLED, enabled)
+        }
+    }
+
+    // C01 九键词组自训：打字后学词组、同串数字候选提升；默认开
+    // （与搭配学习同口径：仅打字上屏学，密码框/禁学习框不学）。
+    fun isT9SelfTrainEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_T9_SELF_TRAIN_ENABLED, true)
+    }
+
+    fun setT9SelfTrainEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_T9_SELF_TRAIN_ENABLED, enabled)
         }
     }
 
