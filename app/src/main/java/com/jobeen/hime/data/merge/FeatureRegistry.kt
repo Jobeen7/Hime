@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 57 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 58 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 57 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 58 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -76,6 +76,12 @@ package com.jobeen.hime.data.merge
  * auto_punct（E06 自动标点）：PREVIEW——句末上屏触发、标点模型整段
  * 重写（模型未装／开关未开时静默不触发），单测通过；真机键盘同步
  * 尚未验证，核验通过后翻 READY。
+ * self_update（D07 应用内自动更新检查）：PREVIEW——查 Hime 自身 GitHub
+ * Release（VersionChecker，版本比较）+ 关于页应用内下载安装
+ * （AppUpdateManager：大小双关卡 + 登记 SHA-256 校验）+ 前台下载服务
+ * （ApkDownloadService：离页不取消、进度通知、完成点按安装）+ 键盘面板
+ * 检查更新有新版时进关于页；单测通过，真机逐项（有新版提示下载安装、
+ * 无新版报已是最新、下载失败诚实提示）尚未验证，核验通过后翻 READY。
  * update_mirror_hosts（C14 更新镜像与 Hosts 下载）：PREVIEW——
  * 用户自配镜像规则（保存前校验）改写方案更新出站地址、Hosts
  * 映射下载 + 自定义 DNS 已接通方案更新路径（检查 API／方案包／
@@ -268,6 +274,11 @@ object FeatureRegistry {
         // F16 插件运行时提供宿主桥后才发生，真机逐项（安装／运行／上屏）
         // 尚未验证，核验通过后翻 READY。
         Entry("js_app_presets", Category.AI_PLUGIN, Status.PREVIEW),
+        // D07 应用内自动更新检查：查 Hime 自身 GitHub Release + 关于页
+        // 应用内下载安装 + 前台下载服务（离页不取消、进度通知、完成
+        // 点按安装）+ 键盘面板检查更新有新版时进关于页；单测通过，
+        // 真机逐项尚未验证，核验通过后翻 READY。
+        Entry("self_update", Category.ENGINE, Status.PREVIEW),
         // C14 更新镜像与 Hosts 下载：用户自配镜像规则（保存前校验）
         // 改写方案更新出站地址、Hosts 映射下载 + 自定义 DNS 已接通
         // 方案更新路径，大文件下载走断点续传，设置页可切换镜像、
