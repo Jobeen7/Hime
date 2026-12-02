@@ -128,46 +128,49 @@
     });
   }
 
-  async function clearResult() {
+  // Hime 宿主引擎为 Rhino ES6：不用 async/await，改走 Promise 链；行为与原版一致。
+  function clearResult() {
     result = '';
     resultKey = '';
-    await foxy.editor.clearComposition();
+    return foxy.editor.clearComposition();
   }
 
-  async function translate(text, target, t) {
+  function translate(text, target, t) {
     const url = 'https://aidemo.youdao.com/trans?from=auto&to=' +
       encodeURIComponent(target) + '&q=' + encodeURIComponent(text);
-    const response = JSON.parse(await foxy.http.request({
+    return foxy.http.request({
       url: url, method: 'GET', timeoutMs: 30000
-    }));
-    if (!response || response.status !== 200) {
-      const status = response && response.status;
-      if (status === 411 || status === 429) throw new Error(t.rateLimited);
-      throw new Error(t.http + (status || 'No response'));
-    }
-    let data;
-    try {
-      data = JSON.parse(response.body);
-    } catch (_) {
-      throw new Error(t.badJson);
-    }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw new Error(t.badFormat);
-    }
-    if (String(data.errorCode) === '411') {
-      throw new Error(t.rateLimited);
-    }
-    if (data.errorCode !== undefined && String(data.errorCode) !== '0') {
-      throw new Error(t.serviceCode + String(data.errorCode).slice(0, 40));
-    }
-    const lines = data.translation;
-    if (!Array.isArray(lines) || lines.length === 0 ||
-        !lines.every(function (line) { return typeof line === 'string'; })) {
-      throw new Error(t.noResult);
-    }
-    const translated = lines.join('\n').trim();
-    if (!translated) throw new Error(t.noResult);
-    return translated;
+    }).then(function (raw) {
+      const response = JSON.parse(raw);
+      if (!response || response.status !== 200) {
+        const status = response && response.status;
+        if (status === 411 || status === 429) throw new Error(t.rateLimited);
+        throw new Error(t.http + (status || 'No response'));
+      }
+      let data;
+      try {
+        data = JSON.parse(response.body);
+      } catch (_) {
+        throw new Error(t.badJson);
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error(t.badFormat);
+      }
+      if (String(data.errorCode) === '411') {
+        throw new Error(t.rateLimited);
+      }
+      if (data.errorCode !== undefined && String(data.errorCode) !== '0') {
+        throw new Error(t.serviceCode + String(data.errorCode).slice(0, 40));
+      }
+      const lines = data.translation;
+      if (!Array.isArray(lines) || lines.length === 0 ||
+          !lines.every(function (line) { return typeof line === 'string'; })) {
+        throw new Error(t.noResult);
+      }
+      const translated = lines.join('\n').trim();
+      if (!translated) throw new Error(t.noResult);
+      return translated;
+    });
   }
 
   foxy.plugin.register({
@@ -188,70 +191,82 @@
     id: 'youdao_translate',
     label: stringsFor(foxy.locale).name,
     permissions: ['editor.read_selection', 'editor.composition', 'editor.commit', 'network.request'],
-    onOpen: async function (context) {
+    onOpen: function (context) {
       const event = context.event;
       const t = stringsFor(foxy.locale);
       const values = context.values || {};
       let input = typeof values.input === 'string' ? values.input : '';
       let target = validTarget(values.target);
-      try {
+      function fail(error) {
+        result = '';
+        resultKey = '';
+        // 回填或渲染失败后尽量撤回预览；失效会话由宿主负责兜底恢复。
+        const message = String(error && error.message ? error.message : error).slice(0, 180);
+        function showFailed() {
+          return panel(input, target, t.failed + message, true);
+        }
+        return foxy.editor.clearComposition().then(showFailed, showFailed);
+      }
+      return Promise.resolve().then(function () {
         if (event === 'close' || event === 'cancel' || event === 'dismiss') {
-          await clearResult();
-          openedWithSelection = false;
-          return {close: true};
+          return clearResult().then(function () {
+            openedWithSelection = false;
+            return {close: true};
+          });
         }
         if (event === 'open') {
           result = '';
           resultKey = '';
           target = validTarget((context.settings || {}).defaultTarget);
-          input = String(await foxy.editor.getSelection() || '');
-          openedWithSelection = input.trim().length > 0;
-          return panel(input, target);
+          return foxy.editor.getSelection().then(function (selected) {
+            input = String(selected || '');
+            openedWithSelection = input.trim().length > 0;
+            return panel(input, target);
+          });
         }
         const key = JSON.stringify([input, target]);
-        if (result && resultKey !== key) await clearResult();
-        if (event === 'clear') {
-          await clearResult();
-          return panel('', target);
-        }
-        if (event === 'use_result' && result) {
-          const nextInput = result;
-          await clearResult();
-          return panel(nextInput, target);
-        }
-        if (event === 'confirm') {
-          if (!result || resultKey !== key) {
-            return panel(input, target, t.changed, true);
+        const maybeClear = (result && resultKey !== key) ? clearResult() : Promise.resolve();
+        return maybeClear.then(function () {
+          if (event === 'clear') {
+            return clearResult().then(function () { return panel('', target); });
           }
-          await foxy.editor.commit(result);
-          result = '';
-          resultKey = '';
-          openedWithSelection = false;
-          return {close: true};
-        }
-        if (event !== 'translate') return panel(input, target);
-        await clearResult();
-        const request = requestInput(input, target);
-        if (!request.text) return panel(input, target, t.empty, true);
-        const translated = await translate(request.text, request.target, t);
-        result = translated;
-        resultKey = key;
-        let previewUnavailable = false;
-        // The panel result is authoritative. Some editors reject composing text even though
-        // they still accept a final commit, so a failed temporary preview must not discard a
-        // successful network translation.
-        try {
-          await foxy.editor.setComposition(translated);
-        } catch (_) { previewUnavailable = true; }
-        return panel(input, target, previewUnavailable ? t.previewUnavailable : '');
-      } catch (error) {
-        result = '';
-        resultKey = '';
-        // 回填或渲染失败后尽量撤回预览；失效会话由宿主负责兜底恢复。
-        try { await foxy.editor.clearComposition(); } catch (_) {}
-        const message = String(error && error.message ? error.message : error).slice(0, 180);
-        return panel(input, target, t.failed + message, true);
-      }
+          if (event === 'use_result' && result) {
+            const nextInput = result;
+            return clearResult().then(function () { return panel(nextInput, target); });
+          }
+          if (event === 'confirm') {
+            if (!result || resultKey !== key) {
+              return panel(input, target, t.changed, true);
+            }
+            return foxy.editor.commit(result).then(function () {
+              result = '';
+              resultKey = '';
+              openedWithSelection = false;
+              return {close: true};
+            });
+          }
+          if (event !== 'translate') return panel(input, target);
+          return clearResult().then(function () {
+            const request = requestInput(input, target);
+            if (!request.text) return panel(input, target, t.empty, true);
+            return translate(request.text, request.target, t).then(function (translated) {
+              result = translated;
+              resultKey = key;
+              let previewUnavailable = false;
+              // The panel result is authoritative. Some editors reject composing text even though
+              // they still accept a final commit, so a failed temporary preview must not discard a
+              // successful network translation.
+              function showResult() {
+                return panel(input, target, previewUnavailable ? t.previewUnavailable : '');
+              }
+              return foxy.editor.setComposition(translated).then(showResult, function () {
+                previewUnavailable = true;
+                return showResult();
+              });
+            });
+          });
+        });
+      }).then(null, fail);
     }
   });
 })();

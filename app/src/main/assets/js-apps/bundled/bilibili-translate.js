@@ -98,12 +98,13 @@ function targetOptions() {
   return TARGETS;
 }
 
-async function translateText(input, target, settings, t) {
+// Hime 宿主引擎为 Rhino ES6：不用 async/await，改走 Promise 链；行为与原版一致。
+function translateText(input, target, settings, t) {
   const text = String(input || "");
-  if (!text.trim()) throw new Error(t.empty);
+  if (!text.trim()) return Promise.reject(new Error(t.empty));
   const endpoint = String(settings.endpoint || DEFAULT_ENDPOINT).trim();
   const model = String(settings.model || DEFAULT_MODEL).trim();
-  const rawResponse = await foxy.http.request({
+  return foxy.http.request({
     url: endpoint,
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -120,15 +121,16 @@ async function translateText(input, target, settings, t) {
       temperature: 0,
       chat_template_kwargs: {enable_thinking: false}
     })
+  }).then(function (rawResponse) {
+    const response = JSON.parse(rawResponse);
+    if (!response.ok) throw new Error("HTTP " + response.status + " " + String(response.body || "").slice(0, 160));
+    const data = JSON.parse(response.body);
+    const result = data.choices && data.choices[0] && data.choices[0].message
+      ? String(data.choices[0].message.content || "").trim()
+      : "";
+    if (!result) throw new Error(t.emptyResult);
+    return result;
   });
-  const response = JSON.parse(rawResponse);
-  if (!response.ok) throw new Error("HTTP " + response.status + " " + String(response.body || "").slice(0, 160));
-  const data = JSON.parse(response.body);
-  const result = data.choices && data.choices[0] && data.choices[0].message
-    ? String(data.choices[0].message.content || "").trim()
-    : "";
-  if (!result) throw new Error(t.emptyResult);
-  return result;
 }
 
 let lastResult = null;
@@ -152,21 +154,18 @@ function dialogSpec(t, title, target, input) {
           value: input,
           placeholder: t.placeholder,
           height: lastResult ? 84 : 112
-        },
-        ...(lastResult ? [{
-          type: "input", id: "result", label: t.result + " · " + findTarget(lastResult.target).label,
-          labelPlacement: "top", multiline: true, readOnly: true, value: lastResult.text, height: 84
-        }] : []),
-        {
-          type: "actions",
-          children: [
-            {type: "button", id: "clear", label: t.clear},
-            {type: "button", id: "close", label: t.close},
-            {type: "button", id: "translate", label: t.translate, style: lastResult && lastResult.canInsert ? "tonal" : "filled"},
-            ...(lastResult && lastResult.canInsert ? [{type: "button", id: "confirm", label: t.confirm, style: "filled"}] : [])
-          ]
         }
-      ]
+      ].concat(lastResult ? [{
+        type: "input", id: "result", label: t.result + " · " + findTarget(lastResult.target).label,
+        labelPlacement: "top", multiline: true, readOnly: true, value: lastResult.text, height: 84
+      }] : []).concat([{
+        type: "actions",
+        children: [
+          {type: "button", id: "clear", label: t.clear},
+          {type: "button", id: "close", label: t.close},
+          {type: "button", id: "translate", label: t.translate, style: lastResult && lastResult.canInsert ? "tonal" : "filled"}
+        ].concat(lastResult && lastResult.canInsert ? [{type: "button", id: "confirm", label: t.confirm, style: "filled"}] : [])
+      }])
     }
   };
 }
@@ -210,12 +209,12 @@ foxy.service.register({
     properties: {translatedText: {type: "string", maxLength: 8192}},
     required: ["translatedText"]
   },
-  async handle(context) {
+  handle(context) {
     const input = context.input || {};
     const target = findTarget(input.targetLanguage);
-    if (!target) throw new Error("Unsupported target language");
-    const translatedText = await translateText(input.text, target.value, context.settings || {}, stringsFor(foxy.locale));
-    return {translatedText};
+    if (!target) return Promise.reject(new Error("Unsupported target language"));
+    return translateText(input.text, target.value, context.settings || {}, stringsFor(foxy.locale))
+      .then(function (translatedText) { return {translatedText}; });
   }
 });
 
@@ -223,59 +222,59 @@ foxy.app.register({
   id: "bilibili_translate",
   label: stringsFor(foxy.locale).name,
   permissions: ["editor.read_selection", "editor.composition", "editor.commit", "network.request"],
-  async onOpen(context) {
+  onOpen(context) {
     const t = stringsFor(foxy.locale);
     const settings = context.settings || {};
 
     if (context.event === "open") {
       lastResult = null;
       const configuredTarget = (findTarget(settings.defaultTarget) || findTarget(DEFAULT_TARGET)).value;
-      const selected = await foxy.editor.getSelection();
-      return foxy.ui.dialog.show(dialogSpec(t, t.title, configuredTarget, selected));
+      return foxy.editor.getSelection().then(function (selected) {
+        return foxy.ui.dialog.show(dialogSpec(t, t.title, configuredTarget, selected));
+      });
     }
 
     const values = context.values || {};
     const target = (findTarget(values.target) || findTarget(settings.defaultTarget) || findTarget(DEFAULT_TARGET)).value;
     const input = String(values.input || "");
-    if (findTarget(values.target) && foxy.settings) {
-      await foxy.settings.set("defaultTarget", target);
-    }
-
-    if (context.event === "clear") {
+    const rememberTarget = (findTarget(values.target) && foxy.settings)
+      ? foxy.settings.set("defaultTarget", target)
+      : Promise.resolve();
+    return rememberTarget.then(function () {
+      if (context.event === "clear") {
+        lastResult = null;
+        return foxy.editor.clearComposition().then(function () {
+          return foxy.ui.dialog.show(dialogSpec(t, t.title, target, ""));
+        });
+      }
+      if (context.event === "close" || context.event === "cancel" || context.event === "dismiss") {
+        lastResult = null;
+        return foxy.editor.clearComposition().then(function () { return {close: true}; });
+      }
+      if (context.event === "confirm") {
+        if (!lastResult || !lastResult.canInsert) return foxy.ui.dialog.show(dialogSpec(t, lastResult ? t.previewOnly : t.title, target, input));
+        return foxy.editor.commit(lastResult.text).then(function () {
+          lastResult = null;
+          return {close: true};
+        });
+      }
+      if (context.event === "target") return foxy.ui.dialog.show(dialogSpec(t, lastResult && !lastResult.canInsert ? t.previewOnly : t.title, target, input));
+      if (context.event !== "translate") return {close: true};
       lastResult = null;
-      await foxy.editor.clearComposition();
-      return foxy.ui.dialog.show(dialogSpec(t, t.title, target, ""));
-    }
-    if (context.event === "close" || context.event === "cancel" || context.event === "dismiss") {
-      lastResult = null;
-      await foxy.editor.clearComposition();
-      return {close: true};
-    }
-    if (context.event === "confirm") {
-      if (!lastResult || !lastResult.canInsert) return foxy.ui.dialog.show(dialogSpec(t, lastResult ? t.previewOnly : t.title, target, input));
-      await foxy.editor.commit(lastResult.text);
-      lastResult = null;
-      return {close: true};
-    }
-    if (context.event === "target") return foxy.ui.dialog.show(dialogSpec(t, lastResult && !lastResult.canInsert ? t.previewOnly : t.title, target, input));
-    if (context.event !== "translate") return {close: true};
-    lastResult = null;
-    await foxy.editor.clearComposition();
-    if (!input.trim()) return foxy.ui.dialog.show(dialogSpec(t, t.empty, target, input));
-
-    let result;
-    try {
-      result = await translateText(input, target, settings, t);
-    } catch (error) {
-      return foxy.ui.dialog.show(dialogSpec(t, format(t.failed, error.message || error), target, input));
-    }
-    try {
-      await foxy.editor.setComposition(result);
-    } catch (_) {
-      lastResult = {text: result, target, canInsert: false};
-      return foxy.ui.dialog.show(dialogSpec(t, t.previewOnly, target, input));
-    }
-    lastResult = {text: result, target, canInsert: true};
-    return foxy.ui.dialog.show(dialogSpec(t, t.title, target, input));
+      return foxy.editor.clearComposition().then(function () {
+        if (!input.trim()) return foxy.ui.dialog.show(dialogSpec(t, t.empty, target, input));
+        return translateText(input, target, settings, t).then(function (result) {
+          return foxy.editor.setComposition(result).then(function () {
+            lastResult = {text: result, target, canInsert: true};
+            return foxy.ui.dialog.show(dialogSpec(t, t.title, target, input));
+          }, function () {
+            lastResult = {text: result, target, canInsert: false};
+            return foxy.ui.dialog.show(dialogSpec(t, t.previewOnly, target, input));
+          });
+        }, function (error) {
+          return foxy.ui.dialog.show(dialogSpec(t, format(t.failed, error.message || error), target, input));
+        });
+      });
+    });
   }
 });
