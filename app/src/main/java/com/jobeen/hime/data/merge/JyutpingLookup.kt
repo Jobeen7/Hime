@@ -55,7 +55,9 @@ object JyutpingLookup {
         var skipped = 0
         var started = false
         for (raw in text.lineSequence()) {
-            val line = raw.trimEnd()
+            // 注意：行尾不做 trimEnd——词组表空码行形如 `词\t\t`，尾 Tab
+            // 本身就是列分隔，trim 掉会把“有 Tab 码为空”误判成“无 Tab 坏行”。
+            val line = raw
             if (!started) {
                 if (line.trim() == "...") started = true
                 continue
