@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.BuildConfig
@@ -146,10 +147,15 @@ fun ThemeEditorScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    // R1 修：320dp 下标题与操作区挤占会折成两行，溢出
+                    // TopAppBar（64dp）撞上预览区顶部的自证行。单行省略
+                    //（叶子页规范 §十.3：长文本截断留省略号）。
                     Text(
                         text = "主题样式 · ${state.draft.themeName}",
                         fontSize = SettingsMetrics.Type.rowTitleSize,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -236,13 +242,19 @@ fun ThemeEditorScreen(
                     onKeyTapped = { tick++ },
                 )
                 // 自证行：配色槽 + 角色键数 + 关键色（空配色一眼可见）
+                // R1 修：与标题同理，320dp 下长串会折行撞上键盘预览
+                // 首行与标题溢出区；单行省略。位置不动——它是预览区
+                // 顶部的覆盖行，下移会盖住更多键盘预览。
                 val summary = remember(tick) { previewSummary(state, scheme) }
                 Text(
                     text = summary,
                     fontSize = SettingsMetrics.Type.groupTitleSize,
                     color = SettingsMetrics.Legacy.editorPreviewSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.TopStart)
+                        .fillMaxWidth()
                         .padding(SettingsMetrics.Spacing.touchSpacing),
                 )
             }
