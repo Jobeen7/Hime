@@ -268,6 +268,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, IdsReverseActivity::class.java)
                 )
             },
+            onOpenLanguageLearning = {
+                startActivity(
+                    Intent(this@MainActivity, LanguageLearningActivity::class.java)
+                )
+            },
             onOpenVoiceSettings = {
                 startActivity(
                     Intent(this@MainActivity, VoiceSettingsActivity::class.java)

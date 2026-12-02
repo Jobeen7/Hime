@@ -2016,4 +2016,21 @@
     <string name="addon_run_tool">试运行“%1$s”（输入“你好”）</string>
     <string name="addon_test_input">你好</string>
     <string name="addon_run_failed">运行失败</string>
+    <!-- E04 外语学习 -->
+    <string name="language_learning_title">外语学习</string>
+    <string name="row_sub_language_learning">候选上方显示英文释义</string>
+    <string name="language_learning_enable">启用外语学习</string>
+    <string name="language_learning_enable_desc">打字时在候选上方显示英文释义，点释义行单独上屏该词</string>
+    <string name="language_learning_hits_only">仅显示有释义的候选</string>
+    <string name="language_learning_hits_only_desc">没有英文释义的候选不显示学习行</string>
+    <string name="language_learning_status">词库状态：%1$s</string>
+    <string name="language_learning_not_installed">未安装内置词库</string>
+    <string name="language_learning_ready">已就绪（%1$d 词）</string>
+    <string name="language_learning_corrupt">词库损坏（%1$s）</string>
+    <string name="language_learning_loading">正在加载词库…</string>
+    <string name="language_learning_only_english">目前仅提供英语（CC-CEDICT）释义；日语词库来源待核对，暂不提供。</string>
+    <string name="language_learning_test_query">试查</string>
+    <string name="language_learning_test_hint">输入中文词，如：学习</string>
+    <string name="language_learning_test_no_result">词库中没有这个词</string>
+    <string name="language_learning_test_not_ready">词库未就绪</string>
 </resources>
