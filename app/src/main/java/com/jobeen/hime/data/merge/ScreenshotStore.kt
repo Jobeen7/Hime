@@ -30,7 +30,11 @@ object ScreenshotStore {
     fun crop(bitmap: Bitmap, rect: KbScreenshot.CropRect): Bitmap? {
         if (bitmap.isRecycled) return null
         val px = rect.toPixels(bitmap.width, bitmap.height)
-        val software = if (bitmap.config == Bitmap.Config.HARDWARE) {
+        // HARDWARE 配置须 API 26+：低版本上该枚举值不存在，直接比对
+        // 会触发 NewApi；先判版本再比对。
+        val software = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        ) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
         } else {
             bitmap
