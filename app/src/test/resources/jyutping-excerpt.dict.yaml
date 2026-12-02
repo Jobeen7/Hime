@@ -1,0 +1,47 @@
+# Jyutping 查找模型测试摘录：逐行原样取自上游 rime-jyutping
+# （LGPL-3.0；字表 jyutping.dict.yaml 与词组表 jyutping.phrase.dict.yaml，
+# 取回时间 2026-12-02）。空码行来自词组表（preset vocabulary，码由字表派生）。
+---
+name: jyutping-excerpt
+version: "2020.08.8"
+sort: by_weight
+use_preset_vocabulary: true
+...
+
+廣東話	gwong dung waa	
+廣東	gwong dung	
+廣	gwong	
+東	dung	
+話	waa	
+香港	hoeng gong	
+香	hoeng	
+港	gong	
+你好	nei hou	
+你	nei	
+好	hou	
+今日	gam jat	
+今	gam	
+日	jat	
+我	ngo	
+係	hai	100%
+唔	m	
+唔該	m goi	
+食	ji	0%
+飯	faan	3%
+一	jat	
+線	sin	
+乞	hat	
+人	jan	
+憎	zang	
+啊	a	
+㢌	aa	0%
+定	deng	3%
+要	jiu	
+講	gong	
+清	ceng	0%
+楚	co	
+
+# --- 以下为空码词组行（派生码用）---
+今日一線		
+你好乞人憎啊		
+壞行 abc def
