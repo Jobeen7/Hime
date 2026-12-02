@@ -223,6 +223,10 @@ object InputStats {
         prefs(context).edit { putBoolean(KEY_STATS_ENABLED, enabled) }
     }
 
+    /** 设置页用：读偏好现值（默认开＝现行行为）。 */
+    fun isStatsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_STATS_ENABLED, true)
+
     /** 绑定总开关到偏好：启动时读一次现值，之后键变化经监听刷新缓存。 */
     fun bindStatsGate(context: Context) {
         val prefs = prefs(context)
