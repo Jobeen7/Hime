@@ -10,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -260,7 +259,9 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                // 约束未被使用（只用 fillMaxWidth + aspectRatio），不用
+                // BoxWithConstraints（UnusedBoxWithConstraintsScope）。
+                Box(modifier = Modifier.fillMaxWidth()) {
                     val ratio = current.width.toFloat() / current.height.toFloat()
                     Box(
                         modifier = Modifier
