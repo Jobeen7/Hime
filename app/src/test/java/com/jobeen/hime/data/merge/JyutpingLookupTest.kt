@@ -13,7 +13,8 @@ class JyutpingLookupTest {
 
     @Test fun parseExcerpt() {
         val d = dict()
-        assertEquals(32, d.entries.size)
+        // 33 字表行（唔 m/ng 各一行）+ 2 空码词组行 + 1 坏行
+        assertEquals(33, d.entries.size)
         assertEquals(listOf("今日一線", "你好乞人憎啊"), d.wordOnly)
         assertEquals(1, d.skipped)
         // 权重：百分号去尾、缺省为 0
@@ -30,6 +31,7 @@ class JyutpingLookupTest {
         assertEquals(listOf("nei", "hou"), JyutpingLookup.segment("nei hou", d.syllables))
         assertEquals(listOf("m", "goi"), JyutpingLookup.segment("mgoi", d.syllables))
         assertEquals(listOf("ng"), JyutpingLookup.segment("ng", d.syllables))
+        assertTrue(JyutpingLookup.candidates("ng", d, JyutpingLookup.buildPhraseIndex(d, d)).contains("唔"))
         assertNull(JyutpingLookup.segment("zzz", d.syllables))
         assertEquals(emptyList<String>(), JyutpingLookup.segment("", d.syllables))
         assertEquals(emptyList<String>(), JyutpingLookup.segment("  ", d.syllables))
@@ -55,14 +57,14 @@ class JyutpingLookupTest {
 
     @Test fun phraseCodeDerivedFromCharReadings() {
         val d = dict()
-        // 空码词组行由字表逐字派生（取首读）
+        // 空码词组行由字表逐字派生（取首读；啊首读为 a，aa 是另一读音）
         assertEquals("gam jat jat sin", JyutpingLookup.derivePhraseCode("今日一線", d.singleCharReading))
-        assertEquals("nei hou hat jan zang aa", JyutpingLookup.derivePhraseCode("你好乞人憎啊", d.singleCharReading))
+        assertEquals("nei hou hat jan zang a", JyutpingLookup.derivePhraseCode("你好乞人憎啊", d.singleCharReading))
         assertNull(JyutpingLookup.derivePhraseCode("今日一線X", d.singleCharReading))
         // 派生码能查到词组候选
         val phraseIndex = JyutpingLookup.buildPhraseIndex(d, d)
         assertTrue(JyutpingLookup.candidates("gamjatjatsin", d, phraseIndex).contains("今日一線"))
-        assertTrue(JyutpingLookup.candidates("nei hou hat jan zang aa", d, phraseIndex).contains("你好乞人憎啊"))
+        assertTrue(JyutpingLookup.candidates("nei hou hat jan zang a", d, phraseIndex).contains("你好乞人憎啊"))
     }
 
     @Test fun candidatesLimitAndDedup() {
