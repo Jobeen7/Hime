@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 60 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 61 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -324,6 +324,13 @@ object FeatureRegistry {
         // 横屏键宽权重与横屏高度已有布局级口径；单测通过；真机逐项
         // （横屏封顶、居中、键宽）尚未验证，核验通过后翻 READY。
         Entry("landscape_keyboard", Category.FLOATING, Status.PREVIEW),
+        // C02 智能预测：预测开关（与候选页同一偏好键，引擎下一轮预测
+        // 即用新值）+ 预测模型管理（状态／重新训练／清除）+ 用户学习
+        // 数据管理（统计／导出／导入／保存／刷新）已接通设置页与
+        // PredictionManager（重建经 Mutex 与部署串行）；ngram 行为层
+        // 与语法模型沿用 Hime 已有实现。单测通过；真机逐项（开关即时
+        // 生效、重训／清除／导入导出）尚未验证，核验通过后翻 READY。
+        Entry("smart_prediction", Category.INPUT_STYLE, Status.PREVIEW),
         // C10 应用语言切换：简体中文（默认）+ 英文 values-en（设置面
         // 237 键已译）+ 跟随系统；入口在外观页应用外观组，33+ 框架
         // locale 自动重建生效、33 以下包裹 + 重建；输入法服务与全部

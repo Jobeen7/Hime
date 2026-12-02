@@ -80,6 +80,10 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 
 万象拼音方案与词库由 amzxyz 维护（https://github.com/amzxyz/rime-wanxiang），以 Creative Commons Attribution 4.0 International（CC BY 4.0）许可发布，许可证全文见 https://creativecommons.org/licenses/by/4.0/ 。Hime 内置的方案文件包含本地修改（方案清单启用、布局字段注入、功能选项段与 T9 拼写规则调整，明细见 tools/wanxiang-builtin/README.md）。
 
+## 智能预测
+
+智能预测设置与模型管理的交互形态参照 来源仓-C 的 `SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel`（GPL-3.0，见 `licenses/GPL-3.0.txt`）：功能开关、模型管理（状态／重新训练／清除）与用户学习数据管理（统计／导出／导入／保存／刷新）三组操作的划分与流程。Hime 侧实现为原生重写（`SmartPredictionSettingsScreen` / `SmartPredictionSettingsViewModel` / `PredictionManager` 重建接口与 `UserCollocationStore` 管理接口），未复制参照实现的原文代码；预测行为层（ngram 预测与语法模型）沿用 Hime 已有实现。参照实现的联想行为（空格上屏联想／连续联想）与无痕组在 Hime 无对应行为层，本次未移植。
+
 ## 字体
 
 | 组件 | 用途 | 许可证 |

@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtyKeysInOrder() {
+    fun catalogPages_thirtyOneKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -172,12 +172,13 @@ class MainSettingsCatalogTest {
         // F21 加外部目录页（external_dir，数据备份组内 files 之后、about 之前）；
         // C05 加硬件键盘设置页（hardware_keyboard，键盘组内 t9_quick_symbols 之后）；
         // C15 加性能设置页（performance，键盘组内 t9_quick_symbols 之后、hardware_keyboard 之前）；
+        // C02 加智能预测页（smart_prediction，候选组内 candidates 之后）；
         // C09 加扩展页（addon_api，便利组内 clipboard_sync 之后）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
-                "schema", "scheme_update", "rime", "candidates", "ids_lookup", "skin", "keyboard",
+                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "skin", "keyboard",
                 "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "appearance", "clipboard", "clipboard_sync", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
@@ -232,6 +233,40 @@ class MainSettingsCatalogTest {
         assertEquals(null, app.focusTitleRes)
         val lang = rows.single { it.titleRes == R.string.app_language }
         assertEquals(R.string.app_language, lang.focusTitleRes)
+    }
+
+    @Test
+    fun realCatalog_smartPredictionRows_focusToRenderedRows() {
+        // 智能预测页（C02）：开关／重训／导出／导入／清除 5 行都进索引；
+        // 定位标题缺省为行标题本身——5 个标题在
+        // SmartPredictionSettingsScreen 内均真实渲染（SwitchRow／NavRow
+        // 的 rowAnchor 即行标题），U-M3 口径下可达；分段即所在分组标题。
+        val rows = catalogRows().filter { it.pageKey == "smart_prediction" }
+        assertEquals(
+            listOf(
+                R.string.smart_prediction_enable,
+                R.string.smart_prediction_retrain,
+                R.string.smart_prediction_export,
+                R.string.smart_prediction_import,
+                R.string.smart_prediction_clear,
+            ),
+            rows.map { it.titleRes },
+        )
+        assertEquals(
+            listOf(
+                R.string.smart_prediction_group_switch,
+                R.string.smart_prediction_group_model,
+                R.string.smart_prediction_group_learning,
+                R.string.smart_prediction_group_learning,
+                R.string.smart_prediction_group_learning,
+            ),
+            rows.map { it.sectionRes },
+        )
+        assertTrue(rows.all { it.focusTitleRes == null })
+        val page = catalogPages().single { it.key == "smart_prediction" }
+        assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
+        assertEquals(R.string.smart_prediction_title, page.titleRes)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("smart_prediction"))
     }
 
     // ── U-M3：语音行定位标题须是页内真实渲染的行 ──
