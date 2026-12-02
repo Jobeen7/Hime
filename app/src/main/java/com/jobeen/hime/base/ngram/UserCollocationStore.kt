@@ -151,6 +151,151 @@ class UserCollocationStore(
         }
     }
 
+    /**
+     * 快照写盘（tmp 文件 + rename 原子替换，失败清 tmp 残留）：
+     * 异步写盘与同步写盘共用同一份落盘逻辑，行为一致。
+     */
+    private fun writeSnapshotToDisk(text: String): Boolean {
+        return runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(text, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }.onFailure {
+            // 失败的 tmp 残留清掉，避免下次写盘误认
+            runCatching { File(file.parentFile, file.name + ".tmp").delete() }
+        }.isSuccess
+    }
+
+    /** 学习统计（设置页展示）：已学搭配组数与累计学习次数（内存态，含未落盘部分）。 */
+    data class Stats(val pairs: Int, val observations: Long)
+
+    fun stats(): Stats {
+        synchronized(lock) {
+            ensureLoadedLocked()
+            var pairs = 0
+            var observations = 0L
+            for ((_, inner) in table) {
+                pairs += inner.size
+                for ((_, e) in inner) observations += e.count
+            }
+            return Stats(pairs, observations)
+        }
+    }
+
+    /**
+     * 同步落盘（设置页“重新训练”等显式操作专用，调用方须在 IO 线程调用，
+     * 永不在输入热路径上调用）：把当前脏数据立即写盘并返回是否成功；
+     * 无脏数据时直接返回 true。失败时脏计数保留、不丢数据（与异步写盘
+     * 同口径：恢复脏计数、挂延时重试）。
+     */
+    fun flushSync(): Boolean {
+        val text: String
+        val pendingDirty: Int
+        val generationAtSchedule: Long
+        synchronized(lock) {
+            if (loadFailed) return false
+            if (dirtyCount == 0) return true
+            pendingFlush?.cancel(false)
+            pendingFlush = null
+            text = runCatching {
+                pruneLocked()
+                serialize(table)
+            }.getOrNull() ?: return false
+            pendingDirty = dirtyCount
+            generationAtSchedule = flushGeneration
+            dirtyCount = 0
+            lastFlushMs = System.currentTimeMillis()
+        }
+        val ok = writeSnapshotToDisk(text)
+        synchronized(lock) {
+            if (ok) {
+                flushCount++
+                lastFlushMs = System.currentTimeMillis()
+                flushGeneration++
+            } else if (flushGeneration == generationAtSchedule) {
+                // 本批快照之后无成功写盘覆盖：脏计数恢复、挂延时重试
+                dirtyCount += pendingDirty
+                ensureDelayedFlushLocked(System.currentTimeMillis())
+            }
+        }
+        return ok
+    }
+
+    /**
+     * 清除全部用户搭配学习（设置页“清除学习数据”）：内存表＋磁盘文件
+     * 一起清，取消挂起的延时写盘；清除后立即生效，后续打字从空表重新学。
+     * 文件删不掉（非普通文件等损坏形态）时返回 false、内存表原样保留，
+     * 不让删不掉文件的空内存覆写磁盘历史。
+     */
+    fun clear(): Boolean {
+        synchronized(lock) {
+            if (file.exists() && !file.isFile) return false
+            if (file.exists() && !file.delete()) return false
+            runCatching { File(file.parentFile, file.name + ".tmp").delete() }
+            pendingFlush?.cancel(false)
+            pendingFlush = null
+            table.clear()
+            dirtyCount = 0
+            loaded = true
+            loadFailed = false
+            return true
+        }
+    }
+
+    /**
+     * 从磁盘重读搭配表进全新内存表（设置页“重新训练”用）：
+     * 调用方须先把脏数据落盘（见 flushSync），否则内存里未落盘的学习
+     * 会被磁盘旧内容盖掉。挂起的延时写盘一并取消（已落盘，无脏可写）。
+     */
+    fun reload() {
+        synchronized(lock) {
+            pendingFlush?.cancel(false)
+            pendingFlush = null
+            dirtyCount = 0
+            table.clear()
+            loaded = false
+            loadFailed = false
+            ensureLoadedLocked()
+        }
+    }
+
+    /**
+     * 批量导入搭配（设置页“导入学习文件”）：count 按 1..10000 钳制后计入；
+     * merge=false 时先清空旧表再导入（替换），merge=true 时累加（新增）。
+     * 返回实际导入的组数；总量超上限时落盘剪裁（与 learn 同口径）。
+     */
+    fun importEntries(entries: List<Triple<String, String, Int>>, merge: Boolean): Int {
+        synchronized(lock) {
+            ensureLoadedLocked()
+            if (!merge) {
+                table.clear()
+                dirtyCount = 0
+            }
+            var imported = 0
+            val day = today()
+            for ((prev, next, rawCount) in entries) {
+                if (!isLearnableSegment(prev) || !isLearnableSegment(next)) continue
+                val count = rawCount.coerceIn(1, 10_000)
+                val inner = table.getOrPut(prev) { HashMap() }
+                val e = inner[next]
+                if (e == null) {
+                    inner[next] = Entry(count, day)
+                    imported++
+                } else {
+                    e.count = (e.count + count).coerceAtMost(1_000_000)
+                    e.lastDay = maxOf(e.lastDay, day)
+                }
+                dirtyCount++
+            }
+            if (dirtyCount > 0) ensureDelayedFlushLocked(System.currentTimeMillis())
+            return imported
+        }
+    }
+
     /** 距上次写盘已满一个节流间隔（或从未写盘）时才允许立即写盘。 */
     private fun isFlushDueLocked(now: Long): Boolean =
         lastFlushMs == 0L || now - lastFlushMs >= flushDelayMs
@@ -216,18 +361,7 @@ class UserCollocationStore(
         // lastFlushMs 若仍为旧值，突发学习会反复撞上“已满间隔”。
         lastFlushMs = now
         flushScheduler.execute {
-            val ok = runCatching {
-                file.parentFile?.mkdirs()
-                val tmp = File(file.parentFile, file.name + ".tmp")
-                tmp.writeText(text, Charsets.UTF_8)
-                if (!tmp.renameTo(file)) {
-                    file.writeText(text, Charsets.UTF_8)
-                    tmp.delete()
-                }
-            }.onFailure {
-                // 失败的 tmp 残留清掉，避免下次写盘误认
-                runCatching { File(file.parentFile, file.name + ".tmp").delete() }
-            }.isSuccess
+            val ok = writeSnapshotToDisk(text)
             synchronized(lock) {
                 if (ok) {
                     flushCount++
@@ -327,6 +461,36 @@ class UserCollocationStore(
                 if (parts[0].isEmpty() || parts[1].isEmpty() || count <= 0) continue
                 table.getOrPut(parts[0]) { HashMap() }[parts[1]] = Entry(count, day)
             }
+        }
+
+        /** 学习文件 TSV 解码（设置页导入用）：坏行跳过，只留合法词对与计数。 */
+        fun entriesFromTsv(text: String): List<Triple<String, String, Int>> {
+            val table = HashMap<String, HashMap<String, Entry>>()
+            parseInto(text, table)
+            return table.flatMap { (prev, inner) ->
+                inner.map { (next, e) -> Triple(prev, next, e.count) }
+            }
+        }
+
+        /** 纯文本当作打过一遍来学时单次返回的词对上限（防超大文件撑爆内存）。 */
+        const val MAX_TEXT_PAIRS = 20_000
+
+        /**
+         * 纯文本当作打过一遍来学（设置页导入普通文字文件用）：按空白与标点
+         * 切段，只留可学词段（见 isLearnableSegment），相邻两段成一对；
+         * 返回去重后的词对。长段（无标点大段）按词段口径丢弃，不拆字成对。
+         */
+        fun pairsFromText(text: String): List<Pair<String, String>> {
+            val segments = text.split(
+                Regex("[\\s\\p{Punct}，。；：、！？…—·「」『』（）《》〈〉【】]+"),
+            ).filter { isLearnableSegment(it) }
+            if (segments.size < 2) return emptyList()
+            val seen = LinkedHashSet<Pair<String, String>>()
+            for (i in 0 until segments.size - 1) {
+                seen.add(segments[i] to segments[i + 1])
+                if (seen.size >= MAX_TEXT_PAIRS) break
+            }
+            return seen.toList()
         }
     }
 }
