@@ -22,7 +22,7 @@ import com.jobeen.hime.addon.HimeAddonSession
  * 服务组件，它只是第三方扩展照抄的模板。
  */
 public class SampleAddon(
-    private val addonName: String,
+    addonName: String,
     private val uppercaseTitle: String = "转大写",
     private val bookTitleTitle: String = "加书名号",
     private val voicePartial: String = "示例语音",
