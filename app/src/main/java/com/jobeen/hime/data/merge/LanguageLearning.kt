@@ -10,8 +10,8 @@ package com.jobeen.hime.data.merge
  * 模式下仍然占一行（只显示中文），这样“第几行 = 高亮往后第几个候选”，
  * 点哪行心里有数；开了“只显示命中项”（缺省）才整条跳过。
  *
- * 查词先精确匹配，再试全小写（候选首字母大写时仍能命中，如 `Hello`→`hello`）；
- * 两种都查不到才算未命中，不做模糊、不做前缀匹配、不虚构释义。
+ * 查词精确匹配（CC-CEDICT 的 key 就是中文词，义项是英文）：不做模糊、
+ * 不做前缀匹配、不虚构释义。
  */
 object LanguageLearning {
 
@@ -46,9 +46,9 @@ object LanguageLearning {
      * 窗口从高亮那个候选开始往后数 [SCAN_WINDOW] 个位置（走到末尾截断、
      * 不绕回）；[hitsOnly] 为真时没命中的整条不出现。
      *
-     * @param candidates 当前一屏候选文本（按显示顺序）。
+     * @param candidates 当前一屏候选文本（按显示顺序；中文词）。
      * @param highlighted 高亮候选下标；越界时从 0 开始。
-     * @param lookup 词 → 义项表；查不到返回空表。
+     * @param lookup 词 → 义项表；查不到返回空表（精确匹配，不模糊）。
      */
     fun entries(
         candidates: List<String>,
@@ -72,7 +72,7 @@ object LanguageLearning {
             if (out.size >= MAX_ROWS) break
             val text = candidates[i]
             if (text.isEmpty() || text.length > MAX_CANDIDATE_LEN) continue
-            val senses = lookupExactOrLower(text, lookup)
+            val senses = lookup(text)
             val definition = GlossaryFormatter.format(senses, senseCount, FULL_CHARS)
                 ?.takeIf { it.isNotEmpty() }
             // 「只显示命中项」：没命中的整条不出现
@@ -88,20 +88,5 @@ object LanguageLearning {
             )
         }
         return out
-    }
-
-    /** 先精确查，再试全小写；两次都空才算未命中。 */
-    fun lookupExactOrLower(
-        word: String,
-        lookup: (String) -> List<GlossaryPack.Sense>,
-    ): List<GlossaryPack.Sense> {
-        val exact = lookup(word)
-        if (exact.isNotEmpty()) return exact
-        val lower = word.lowercase()
-        if (lower != word) {
-            val folded = lookup(lower)
-            if (folded.isNotEmpty()) return folded
-        }
-        return emptyList()
     }
 }
