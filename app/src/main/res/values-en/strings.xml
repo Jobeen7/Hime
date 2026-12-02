@@ -615,7 +615,6 @@
     <string name="downloading">Downloading</string>
     <string name="edit">Edit</string>
     <string name="email_suffix_enable">Email suffix candidates</string>
-    <string name="empty_attribution_tag"></string>
     <string name="enable_ime">Enable input method</string>
     <string name="enable_ime_desc">Enable this input method in system settings</string>
     <string name="enabled">Enabled</string>
