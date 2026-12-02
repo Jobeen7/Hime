@@ -87,6 +87,14 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 
 Xiaolai Mono：Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font)，Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/)。以 SIL Open Font License 1.1 发布，许可证全文见 `licenses/OFL-1.1.txt`（官方文本主页 https://openfontlicense.org ）。随应用分发的为该字体的子集：仅含 5 个码位（6 字形，含 .notdef），文件已改名 `hime-mono-regular.ttf`，不以原保留字体名分发；字体内部 nameID 未改动。
 
+## 扩展接口
+
+| 组件 | 用途 | 许可证 |
+|---|---|---|
+| 扩展 AIDL API（addon-api） | 第三方 App 提供文本工具/语音/专属面板的跨进程接口 | Apache-2.0 |
+
+扩展 AIDL API 移植自来源仓-B输入法（来源仓-B）仓库的 `addon-api` / `addon-sample`（Apache-2.0）：四份 AIDL 接口的方法表与协议版本原样保留，包名、类名与宿主包名改为 Hime（`com.jobeen.hime.addon`），服务分发层抽为纯表实现以便单测；各源文件保留 SPDX Apache-2.0 头，许可证全文见 `licenses/Apache-2.0.txt`。
+
 ## 许可证全文索引
 
 | 文件 | 许可证 |
