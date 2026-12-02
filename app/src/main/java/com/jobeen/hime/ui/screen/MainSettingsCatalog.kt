@@ -95,6 +95,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.KEYBOARD),
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD),
+    CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.KEYBOARD),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
     CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
@@ -244,6 +245,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "ids_lookup",
     "keyboard", "keyboardMenu", "merged", "phrase", "rime", "scheme_update", "symbol_bar",
     "t9_quick_symbols",
+    "hardware_keyboard",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
     "performance",
 )
