@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="icon_theme_count">%1$d icons</string>
+    <string name="icon_theme_failed">%1$d icon theme sets are damaged and were not loaded (see diagnostic logs)</string>
+    <string name="icon_theme_section">Icon themes</string>
+    <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
+    <string name="theme_pack_section">Built-in theme packs</string>
+    <string name="theme_pack_section_note">Tap to switch. Families with light and dark variants follow the color mode; single-variant themes have only one side.</string>
+</resources>

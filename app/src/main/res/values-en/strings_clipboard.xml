@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clipboard_clear_urls">Link cleaning</string>
+    <string name="clipboard_clear_urls_choose_file">Choose file</string>
+    <string name="clipboard_clear_urls_cleaned">After cleaning</string>
+    <string name="clipboard_clear_urls_desc">Removes tracking parameters (e.g. utm_, fbclid) from links before saving; only newly copied content is cleaned, existing entries are untouched.</string>
+    <string name="clipboard_clear_urls_disabled_note">Link cleaning is off; entries are not cleaned when saved.</string>
+    <string name="clipboard_clear_urls_no_change">No change: not a link, or no tracking parameters left.</string>
+    <string name="clipboard_clear_urls_original">Original</string>
+    <string name="clipboard_clear_urls_preview_hint">Paste a link with tracking parameters to try the cleaning</string>
+    <string name="clipboard_clear_urls_reset">Restore built-in rules</string>
+    <string name="clipboard_clear_urls_reset_done">Built-in rules restored.</string>
+    <string name="clipboard_clear_urls_reset_subtitle">Deletes the updated rules file and returns to the rules bundled with the app</string>
+    <string name="clipboard_clear_urls_rules_builtin">Rules: built-in compact rules (%1$d providers)</string>
+    <string name="clipboard_clear_urls_rules_bundled">Rules: bundled with the app (%1$d providers)</string>
+    <string name="clipboard_clear_urls_rules_updated">Rules: updated file (%1$d providers, updated %2$s)</string>
+    <string name="clipboard_clear_urls_update">Update rules from file</string>
+    <string name="clipboard_clear_urls_update_bad">Rules file is invalid; not updated.</string>
+    <string name="clipboard_clear_urls_update_ok">Rules updated (%1$d providers)</string>
+    <string name="clipboard_clear_urls_update_subtitle">Import a ClearUrls dataset JSON ({providers: …}); existing rules are replaced only if parsing succeeds</string>
+    <string name="clipboard_entry_not_found">Clipboard entry not found; it may have been deleted or exceeded the retention period.</string>
+</resources>
