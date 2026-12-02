@@ -18,8 +18,9 @@ import timber.log.Timber
 
 /**
  * 系统通知渠道（WO52 13.1）：
- * 应用自有 1 个渠道——remote_transfer（RemoteTransferService，
- * IMPORTANCE_LOW，通知 ID 1002）。
+ * 应用自有 2 个渠道——remote_transfer（RemoteTransferService，
+ * IMPORTANCE_LOW，通知 ID 1002）与 app_update（ApkDownloadService，
+ * IMPORTANCE_LOW，通知 ID 1003，D07）。
  * 另有 1 个第三方库自带（com.google.android.gms.availability），
  * 非应用自有，不建。
  *
@@ -31,8 +32,14 @@ import timber.log.Timber
 object NotificationChannels {
     const val REMOTE_TRANSFER = "remote_transfer"
 
+    /** D07 应用自更新下载渠道。 */
+    const val APP_UPDATE = "app_update"
+
     /** RemoteTransferService 前台通知 ID（单子定值）。 */
     const val REMOTE_TRANSFER_NOTIFICATION_ID = 1002
+
+    /** ApkDownloadService 前台通知 ID（单子定值，与远端传输区分开）。 */
+    const val APP_UPDATE_NOTIFICATION_ID = 1003
 
     /** 部署完成通知 ID（remote_transfer 渠道，与前台通知区分开）。 */
     const val DEPLOY_COMPLETE_NOTIFICATION_ID = 1010
@@ -43,9 +50,10 @@ object NotificationChannels {
     /** 渠道定义（纯数据，可单测）：id 与重要性。 */
     data class ChannelSpec(val id: String, val importance: Int)
 
-    /** 应用自有渠道全表：一条，IMPORTANCE_LOW。 */
+    /** 应用自有渠道全表：两条，均 IMPORTANCE_LOW。 */
     fun channelSpecs(): List<ChannelSpec> = listOf(
         ChannelSpec(REMOTE_TRANSFER, NotificationManager.IMPORTANCE_LOW),
+        ChannelSpec(APP_UPDATE, NotificationManager.IMPORTANCE_LOW),
     )
 
     /** POST_NOTIFICATIONS 运行时权限是否适用（Android 13+ 才有该权限）。 */
@@ -74,6 +82,7 @@ object NotificationChannels {
             as? NotificationManager ?: return
         val names = mapOf(
             REMOTE_TRANSFER to context.getString(R.string.notif_channel_remote_transfer),
+            APP_UPDATE to context.getString(R.string.notif_channel_app_update),
         )
         for (spec in channelSpecs()) {
             if (manager.getNotificationChannel(spec.id) == null) {

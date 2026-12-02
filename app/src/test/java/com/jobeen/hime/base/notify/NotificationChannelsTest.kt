@@ -12,10 +12,11 @@ import org.junit.Test
 class NotificationChannelsTest {
 
     @Test
-    fun `channelSpecs has exactly the one app-owned channel`() {
+    fun `channelSpecs has exactly the two app-owned channels`() {
         val specs = NotificationChannels.channelSpecs()
-        assertEquals(1, specs.size)
+        assertEquals(2, specs.size)
         assertEquals(NotificationChannels.REMOTE_TRANSFER, specs[0].id)
+        assertEquals(NotificationChannels.APP_UPDATE, specs[1].id)
     }
 
     @Test
@@ -25,6 +26,20 @@ class NotificationChannelsTest {
             NotificationManager.IMPORTANCE_LOW,
             specs.getValue(NotificationChannels.REMOTE_TRANSFER).importance,
         )
+    }
+
+    @Test
+    fun `app update channel is IMPORTANCE_LOW`() {
+        val specs = NotificationChannels.channelSpecs().associateBy { it.id }
+        assertEquals(
+            NotificationManager.IMPORTANCE_LOW,
+            specs.getValue(NotificationChannels.APP_UPDATE).importance,
+        )
+    }
+
+    @Test
+    fun `app update foreground notification id is 1003`() {
+        assertEquals(1003, NotificationChannels.APP_UPDATE_NOTIFICATION_ID)
     }
 
     @Test
