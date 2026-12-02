@@ -223,6 +223,38 @@ class InputPathRouterTest {
     }
 
     @Test
+    fun decideSequence_jyutping_active_flags_not_passthrough() {
+        // F04：粤语方案激活且已安装时，拉丁键序也不再透传，标记粤语引擎
+        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "jyutping", activeSchemeInstalled = true)
+        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
+        assertEquals("jyutping", d.engineId)
+        assertEquals("jyutping", d.schemeId)
+        assertEquals("jyutping", d.layoutHint)
+        assertEquals("nei5", d.payloadText)
+    }
+
+    @Test
+    fun decideSequence_jyutping_not_installed_passThrough() {
+        // 粤语未安装：不标记粤语，拉丁键序仍透传，绝不假装已切
+        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "jyutping", activeSchemeInstalled = false)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+    }
+
+    @Test
+    fun decideSequence_jyutping_not_active_passThrough() {
+        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "wanxiang", activeSchemeInstalled = true)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+        val d2 = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = null, activeSchemeInstalled = true)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d2.action)
+    }
+
+    @Test
+    fun decideSequence_jyutping_active_disabled_passThrough() {
+        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = false, activeSchemeId = "jyutping", activeSchemeInstalled = true)
+        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
+    }
+
+    @Test
     fun decideSequence_passThrough_carriesNoHint() {
         val d = InputPathRouter.decideSequence("nihao", multilangEnabled = true)
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
