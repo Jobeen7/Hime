@@ -41,9 +41,13 @@ import com.jobeen.hime.skin.symbolbar.resolveCurrentType
 import com.jobeen.hime.data.manager.CandidateLinePolicy
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.manager.CandidateManager
+import com.jobeen.hime.data.merge.GlossaryStore
+import com.jobeen.hime.data.merge.LanguageLearning
+import com.jobeen.hime.data.merge.LanguageLearningPrefs
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.SyllableStrip
+import com.jobeen.hime.input.panel.GlossaryStripView
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
@@ -348,6 +352,18 @@ class KeyboardWindowView(
         context = context,
         listener = panelListener,
     )
+
+    // E04 外语学习条：候选栏上方的一组释义行（默认 GONE，不占高）。
+    // 点一行即单独上屏该词，与点候选药丸同一通道（PanelListener）。
+    private val glossaryStripView = GlossaryStripView(context).apply {
+        visibility = View.GONE
+        setOnEntryClickListener { index ->
+            lastCandidateList?.getOrNull(index)?.let { panel.listener?.onCandidateSelected(it) }
+        }
+    }
+
+    /** 学习条上一次显示内容的签名（词=释义拼接）：相同则不重建、不重排。 */
+    private var lastGlossarySignature: String? = null
 
     // 接线轮 R1/R2：选项偏好监听与运行态变化监听（init 内注册，
     // 故声明必须在 init 之前；onDetachedFromWindow 内注销）。
@@ -1062,6 +1078,10 @@ class KeyboardWindowView(
 
         kbHost.addView(panel.view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
+        // E04：学习条挂在候选条正上方（后加＝画在条区视图之上无冲突，
+        // 布局位置见 layoutKb；默认 GONE）。
+        kbHost.addView(glossaryStripView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
         // 内联自动填充覆盖层：后加＝画在条区视图之上，矩形与条区相同。
         kbHost.addView(inlineAutofillBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
@@ -1322,11 +1342,23 @@ class KeyboardWindowView(
             android.view.View.MeasureSpec.makeMeasureSpec(barH, android.view.View.MeasureSpec.EXACTLY),
         )
 
+        // E04：学习条可见时按内容高（最多 4 行）度量，计入窗口总高；
+        // GONE 时 0，不影响既有高度口径。
+        val glossaryH = if (!glossaryStripView.isGone) {
+            glossaryStripView.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
+            )
+            glossaryStripView.measuredHeight
+        } else {
+            0
+        }
+
         // 搜索态多出一段结果列表区（键盘全尺寸不变，窗口总高相应拉高）
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
@@ -1401,7 +1433,7 @@ class KeyboardWindowView(
         }
 
         // S5：顶部内边距计入窗口总高（整块键盘下移，见 layoutKb 的 y0）。
-        return tPad + stripH + barH + clipStripH + cHeight + bPad + bottomInset + symbolBarHeightPx
+        return tPad + stripH + glossaryH + barH + clipStripH + cHeight + bPad + bottomInset + symbolBarHeightPx
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -1441,12 +1473,16 @@ class KeyboardWindowView(
         val baseLeft = lPad
         val contentW = right - left - lPad - rPad
         val stripH = if (addPhraseActive) (fullScreenHeight() * 0.20f).roundToInt() else 0
-        val y0 = tPad + stripH + barH
+        // E04：学习条高（GONE 时 0；可见时取度量高），候选条与键盘其余
+        // 部分随 y0 一并下移，与 measureKb 的总高口径一致。
+        val glossaryH = if (!glossaryStripView.isGone) glossaryStripView.measuredHeight else 0
+        val y0 = tPad + stripH + glossaryH + barH
 
-        panel.view.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + barH)
+        glossaryStripView.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + glossaryH)
+        panel.view.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
 
         // 内联自动填充覆盖层：与条区同矩形，画在条区视图之上。
-        inlineAutofillBar.layout(baseLeft, tPad + stripH, baseLeft + contentW, tPad + stripH + barH)
+        inlineAutofillBar.layout(baseLeft, tPad + stripH + glossaryH, baseLeft + contentW, tPad + stripH + glossaryH + barH)
 
         // 搜索态：键盘整体下移一段（结果列表区在上），尺寸与行高不变
         val clipStripH = clipSearchStripHeight(
@@ -1455,7 +1491,7 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
                 child.layout(baseLeft, y0 + clipStripH + symbolBarHeightPx, baseLeft + contentW, y0 + clipStripH + symbolBarHeightPx + cHeight)
             } else {
@@ -2247,6 +2283,8 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        // E04：候选帧到达即刷新学习条（门控关／无候选／无释义行时隐藏）。
+        updateGlossaryStrip(list, highlightedIndex)
         lastCandidateFirst = list.firstOrNull()?.text
         lastCandidateComment = list.firstOrNull()?.comment?.takeIf { it.isNotEmpty() }
         pushDynamicTexts()
@@ -2260,6 +2298,58 @@ class KeyboardWindowView(
                 preeditPinner.show(context, wm, panel.view, hPad)
             }
         }
+    }
+
+    /**
+     * E04 外语学习条更新（候选帧到达时）：门控关／无候选／无释义行时隐藏；
+     * 否则按高亮窗口算条目并显示。词库未就绪时触发一次后台预加载，
+     * 本次帧无条目（下一次候选帧到达时自然出现）。
+     * 内容不变时不重建、不重排；任何异常都不许影响候选栏。
+     */
+    private fun updateGlossaryStrip(
+        list: List<EngineMessage.Candidate>,
+        highlightedIndex: Int,
+    ) {
+        try {
+            if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.LANGUAGE_LEARNING)) {
+                hideGlossaryStrip()
+                return
+            }
+            if (list.isEmpty()) {
+                hideGlossaryStrip()
+                return
+            }
+            if (!GlossaryStore.ready()) {
+                GlossaryStore.preloadAsync(context)
+                hideGlossaryStrip()
+                return
+            }
+            val hitsOnly = runCatching { LanguageLearningPrefs.isHitsOnly(context) }.getOrDefault(true)
+            val entries = LanguageLearning.entries(
+                list.map { it.text },
+                highlightedIndex,
+                hitsOnly,
+            ) { GlossaryStore.lookupIfReady(it) }
+            val signature = entries.joinToString("|") { "${it.word}=${it.definition}" }
+            if (signature == lastGlossarySignature) return
+            lastGlossarySignature = signature
+            if (entries.isEmpty()) {
+                hideGlossaryStrip()
+                return
+            }
+            glossaryStripView.setEntries(entries)
+            requestLayout()
+        } catch (_: Exception) {
+            runCatching { hideGlossaryStrip() }
+        }
+    }
+
+    private fun hideGlossaryStrip() {
+        if (!glossaryStripView.isGone) {
+            glossaryStripView.clear()
+            requestLayout()
+        }
+        lastGlossarySignature = null
     }
 
     /**
