@@ -3072,6 +3072,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             )
                         )
                     )
+                )
                 }
             } catch (error: CancellationException) {
                 throw error
