@@ -606,7 +606,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
                         onClick = { showMirrorPicker = true },
                         shape = MaterialTheme.shapes.large,
                     ) {
-                        Text(stringResource(R.string.update_mirror_title), fontSize = rowSubFontSize)
+                        Text(stringResource(R.string.external_rime_dir_choose), fontSize = rowSubFontSize)
                     }
                 }
             },
