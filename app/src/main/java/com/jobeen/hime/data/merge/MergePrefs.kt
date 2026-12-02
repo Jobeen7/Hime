@@ -43,6 +43,8 @@ object MergePrefs {
     const val KEY_LANGUAGE_LEARNING = "merge_language_learning"
     /** 外语学习只显示命中项（E04；默认开，与源实现一致）。 */
     const val KEY_LANGUAGE_LEARNING_HITS_ONLY = "merge_language_learning_hits_only"
+    /** 诗词提示开关（E03；默认关，未启用时不查词包、不注入候选）。 */
+    const val KEY_POETRY = "merge_poetry_prompts"
     /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
     const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
     /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */
