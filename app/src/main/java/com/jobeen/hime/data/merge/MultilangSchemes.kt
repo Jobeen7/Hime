@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
-/** F04 多语种 Rime 方案与释义（纯函数）：按需安装清单、事务化安装（校验失败回滚）、键位提示映射。真实下载/写盘由调用方承载；方案查表另供输入路由键序预览取布局提示（见 [schemeForEngine]），不做引擎切换。 */
+/** F04 多语种 Rime 方案与释义（纯函数）：按需安装清单、事务化安装（校验失败回滚）、键位提示映射。真实下载/写盘由调用方承载；方案查表另供输入路由键序预览取布局提示（见 [schemeForEngine]）。
+ *
+ * 接入状态（F04）：目录 13 项里只有粤语接了引擎（见 [isConnected]）——其余 12 项
+ * 只保留展示，不接引擎；调用方对未接项必须诚实提示“未接入”，不得假装可下载/可切换。 */
 object MultilangSchemes {
+    /** 唯一接了引擎的方案：粤语拼音（F04a 提供方案数据，本文件只登记目录）。 */
+    const val JYUTPING_ID = "jyutping"
     data class Scheme(val id: String, val display: String, val schemaId: String, val packageFile: String, val hint: String)
     val CATALOG = listOf(
+        Scheme(JYUTPING_ID, "粤语拼音", "jyutping", "jyutping.zip", "jyutping"),
         Scheme("ja-jaroomaji", "日语 ローマ字", "rime-jaroomaji", "ja_jaroomaji.zip", "kana"),
         Scheme("ko-hangul", "韩语", "rime-hangul", "ko_hangul.zip", "european"),
         Scheme("wubi86", "五笔 86", "wubi86", "wubi86.zip", "european"),
@@ -16,13 +22,13 @@ object MultilangSchemes {
         Scheme("fr", "法语", "fr", "fr.zip", "european"),
         Scheme("de", "德语", "de", "de.zip", "european"),
         Scheme("ru", "俄语", "ru", "ru.zip", "european"),
-        Scheme("vi", "越南语", "vi", "vi.zip", "european"),
-        // F04a 粤语拼音：唯一留存的 F04 引擎（其余 6 引擎已剔除）。
-        // 方案本体为 Hime 自带 Rime 方案包（assets/schemes/jyutping.zip），
-        // 经事务化安装后落盘，scheme_id 即 "jyutping"。
-        Scheme("jyutping", "粤语拼音", "jyutping", "jyutping.zip", "european")
+        Scheme("vi", "越南语", "vi", "vi.zip", "european")
     )
     fun find(id: String): Scheme? = CATALOG.find { it.id == id } ?: CATALOG.find { it.schemaId == id }
+    /** 是否接了引擎：只有粤语（其余目录项只展示、不接引擎）。未知 id 一律不接。 */
+    fun isConnected(schemeId: String): Boolean = find(schemeId)?.id == JYUTPING_ID
+    /** 已接引擎的方案（当前只有粤语）。 */
+    fun connectedSchemes(): List<Scheme> = CATALOG.filter { it.id == JYUTPING_ID }
     fun layoutHint(schemeId: String): String? = find(schemeId)?.hint
     /**
      * 引擎 ID → 方案（输入路由键序预览用）：把 MultilangEngine.route 的

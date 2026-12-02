@@ -7,9 +7,18 @@ class MultilangSchemesTest {
         for (id in listOf("ja-jaroomaji", "ko-hangul", "wubi86", "wubi98", "cangjie", "zhuyin", "stroke", "western", "fr", "de", "ru", "vi", "jyutping")) {
             assertNotNull("missing $id", MultilangSchemes.find(id))
         }
+        assertEquals(13, MultilangSchemes.CATALOG.size)
         assertEquals("kana", MultilangSchemes.layoutHint("ja-jaroomaji"))
         assertEquals("zhuyin", MultilangSchemes.layoutHint("zhuyin"))
+        assertEquals("jyutping", MultilangSchemes.layoutHint("jyutping"))
         assertNull(MultilangSchemes.find("nope"))
+    }
+    @Test fun onlyJyutpingConnected() {
+        assertTrue(MultilangSchemes.isConnected("jyutping"))
+        assertEquals(listOf("jyutping"), MultilangSchemes.connectedSchemes().map { it.id })
+        for (id in listOf("ja-jaroomaji", "ko-hangul", "wubi86", "wubi98", "cangjie", "zhuyin", "stroke", "western", "fr", "de", "ru", "vi", "nope", "")) {
+            assertFalse("should not be connected: $id", MultilangSchemes.isConnected(id))
+        }
     }
     @Test fun transactionalRollback() {
         val base = setOf("wubi86")
@@ -32,6 +41,7 @@ class MultilangSchemesTest {
         assertEquals("jyutping", MultilangSchemes.schemeForEngine("jyutping")?.id)
         assertEquals("jyutping", MultilangSchemes.schemeForEngine("jyutping")?.schemaId)
         assertEquals("jyutping.zip", MultilangSchemes.schemeForEngine("jyutping")?.packageFile)
+        assertEquals("jyutping", MultilangSchemes.schemeForEngine("jyutping")?.hint)
         // 默认引擎/未收录/空：查无方案即返回 null（调用方仅透传，不回落伪切换）
         assertNull(MultilangSchemes.schemeForEngine("pinyin"))
         assertNull(MultilangSchemes.schemeForEngine(""))
