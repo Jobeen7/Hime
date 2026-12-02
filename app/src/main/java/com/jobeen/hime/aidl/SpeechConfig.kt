@@ -7,7 +7,7 @@ import android.os.Parcelable
 
 /**
  * 外部语音会话配置（AIDL Parcelable，见 SpeechConfig.aidl）。
- * 字段与 BiBi 对外接口同形（只取机制，不取名字）：新增字段保持
+ * 字段与参照实现的对外接口同形（只取机制，不取名字）：新增字段保持
  * 可空并给合理默认。vendorId 为空按本机离线识别；"mock" 为联通
  * 测试（不录音、不碰引擎，直接回固定文本）；其它云端 id 暂不
  * 支持（startSession 时 onError 501 诚实拒绝，不静默换引擎）。
