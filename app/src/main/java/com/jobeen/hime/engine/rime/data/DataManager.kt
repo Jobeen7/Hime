@@ -11,9 +11,22 @@ object DataManager {
     /**
      * 方案目录根：原 user/，现为各方案目录的父目录（多目录模型，
      * Lee 2026-10-25 定）。存量平铺内容首次读取时迁进初始目录。
+     * F21：已配置外部根且仍可用时用外部根（[ExternalRimeDirStore]），
+     * 否则回落内置根；共享数据（shared/）不受外部根影响。
      */
     val schemeDirsRoot: File
-        get() = File(appContext.getExternalFilesDir(null), UserFiles.SCHEME_DIRS_ROOT_NAME).also { it.mkdirs() }
+        get() {
+            val builtin = File(appContext.getExternalFilesDir(null), UserFiles.SCHEME_DIRS_ROOT_NAME)
+            return ExternalRimeDirStore.effectiveRootFile(appContext, builtin).also { it.mkdirs() }
+        }
+
+    /**
+     * F21：外部根切换后复位迁移守卫——新根首访重跑 [SchemeDirs.ensureMigrated]
+     *（迁移幂等：已迁过的根直接返回；新根的平铺存量按同一规则迁进初始目录）。
+     */
+    fun onExternalRootChanged() {
+        userDataDirMigrated = false
+    }
 
     /**
      * 引擎 user 目录 = 根 / 当前目录名。迁移初始化只跑一次（once-guard）：

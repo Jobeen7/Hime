@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.ui.screen
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.jobeen.hime.R
+import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.engine.rime.data.ExternalRimeDirStore
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * F21 外部目录页：用户自选外部 Rime 工作目录（含权限校验与事务切换保护）。
+ * 选择经系统文件选择器（SAF `OpenDocumentTree`）授权目录 → 解析为本机路径
+ * → 写入探针校验 → 事务切换（失败自动回滚）。切换只改偏好指针，
+ * :ime 进程下次启动重读才见新值，故切换后须重新部署并重启输入法（见页内提示）。
+ */
+@Composable
+fun ExternalRimeDirScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var configuredPath by remember { mutableStateOf<String?>(null) }
+    var effectivePath by remember { mutableStateOf("") }
+    var permissionLost by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+
+    fun refresh() {
+        configuredPath = ExternalRimeDirStore.configuredRootPath(context)
+        effectivePath = DataManager.schemeDirsRoot.canonicalPath
+        // SAF 授权被用户在系统里撤销后，目录仍可能 File 可写（或已不可写）：
+        // 授权丢失单独提示，请用户重新选择目录取回授权。
+        permissionLost = ExternalRimeDirStore.configuredRootUri(context)?.let {
+            !ExternalRimeDirStore.hasPersistedPermission(context, it)
+        } ?: false
+    }
+
+    fun reasonText(reason: ExternalRimeDirStore.InvalidReason): String {
+        return context.getString(
+            when (reason) {
+                ExternalRimeDirStore.InvalidReason.NOT_DIRECTORY ->
+                    R.string.external_rime_dir_not_directory
+                ExternalRimeDirStore.InvalidReason.NOT_WRITABLE ->
+                    R.string.external_rime_dir_not_writable
+                ExternalRimeDirStore.InvalidReason.PROBE_FAILED ->
+                    R.string.external_rime_dir_probe_failed
+            },
+        )
+    }
+
+    fun reportResult(result: ExternalRimeDirStore.SwitchResult, restored: Boolean = false) {
+        when (result) {
+            ExternalRimeDirStore.SwitchResult.Success -> {
+                status = context.getString(
+                    if (restored) R.string.external_rime_dir_restored
+                    else R.string.external_rime_dir_switched,
+                )
+                statusIsError = false
+            }
+            is ExternalRimeDirStore.SwitchResult.Invalid -> {
+                status = reasonText(result.reason)
+                statusIsError = true
+            }
+            ExternalRimeDirStore.SwitchResult.Busy -> {
+                status = context.getString(R.string.external_rime_dir_busy)
+                statusIsError = true
+            }
+            is ExternalRimeDirStore.SwitchResult.Failed -> {
+                status = context.getString(R.string.external_rime_dir_failed)
+                statusIsError = true
+            }
+        }
+        refresh()
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    val treeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        val dir = ExternalRimeDirStore.resolveTreeUriToFile(uri.toString())
+        if (dir == null) {
+            status = context.getString(R.string.external_rime_dir_unresolvable)
+            statusIsError = true
+            return@rememberLauncherForActivityResult
+        }
+        // 持久授权尽力取：取不到时后续写入探针会按实测结果拒绝，不静默放行。
+        ExternalRimeDirStore.takePersistablePermission(context, uri)
+        busy = true
+        status = context.getString(R.string.external_rime_dir_switching)
+        statusIsError = false
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ExternalRimeDirStore.switchTo(context, dir, uri.toString())
+            }
+            busy = false
+            reportResult(result)
+        }
+    }
+
+    SettingsPageScaffold(
+        title = stringResource(R.string.external_rime_dir_title),
+        onBack = onBack,
+    ) {
+        Spacer(Modifier.height(12.dp))
+        val externalUnavailable = configuredPath != null &&
+            runCatching { File(configuredPath!!).canonicalPath }.getOrNull() !=
+            runCatching { File(effectivePath).canonicalPath }.getOrNull()
+        ScreenComponent.SettingsGroup(
+            title = stringResource(R.string.external_rime_dir_current),
+        ) {
+            Text(
+                text = if (configuredPath == null) {
+                    stringResource(R.string.external_rime_dir_builtin) + "\n" + effectivePath
+                } else {
+                    effectivePath
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (externalUnavailable || permissionLost) {
+                Spacer(Modifier.height(8.dp))
+                ScreenComponent.WarningCard {
+                    if (externalUnavailable) {
+                        Text(
+                            text = stringResource(R.string.external_rime_dir_unavailable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    if (permissionLost) {
+                        if (externalUnavailable) Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.external_rime_dir_permission_lost),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        ScreenComponent.SettingsGroup(
+            title = stringResource(R.string.external_rime_dir_title),
+        ) {
+            ScreenComponent.ActionRow(
+                title = stringResource(R.string.external_rime_dir_pick),
+                subtitle = stringResource(R.string.external_rime_dir_pick_sub),
+                trailing = {
+                    TextButton(
+                        onClick = { treeLauncher.launch(null) },
+                        enabled = !busy,
+                    ) {
+                        Text(text = stringResource(R.string.external_rime_dir_choose))
+                    }
+                },
+            )
+            ScreenComponent.ActionRow(
+                title = stringResource(R.string.external_rime_dir_restore),
+                subtitle = stringResource(R.string.external_rime_dir_restore_sub),
+                trailing = {
+                    TextButton(
+                        onClick = { confirmRestore = true },
+                        enabled = !busy && configuredPath != null,
+                    ) {
+                        Text(text = stringResource(R.string.external_rime_dir_restore_button))
+                    }
+                },
+            )
+        }
+        Text(
+            text = stringResource(R.string.external_rime_dir_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        status?.let { message ->
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (statusIsError) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+
+    if (confirmRestore) {
+        SettingsConfirmDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = stringResource(R.string.external_rime_dir_restore),
+            text = stringResource(R.string.external_rime_dir_restore_confirm),
+            confirmText = stringResource(R.string.external_rime_dir_restore_button),
+            onConfirm = {
+                confirmRestore = false
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        ExternalRimeDirStore.restoreBuiltin(context)
+                    }
+                    busy = false
+                    reportResult(result, restored = true)
+                }
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+}
