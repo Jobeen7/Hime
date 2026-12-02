@@ -1,10 +1,12 @@
 package com.jobeen.hime.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.theme.AppAppearance
 import com.jobeen.hime.ui.theme.AppAppearanceMode
 import com.jobeen.hime.ui.theme.ImeTheme
@@ -47,6 +49,11 @@ abstract class ImeActivity : ComponentActivity() {
      * 在此做。
      */
     protected open fun onCreateBeforeContent(savedInstanceState: Bundle?) {}
+
+    override fun attachBaseContext(base: Context) {
+        // C10：应用语言包裹（基类覆盖全部 ImeActivity 子类）。
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
 
     @Composable
     protected abstract fun Content()

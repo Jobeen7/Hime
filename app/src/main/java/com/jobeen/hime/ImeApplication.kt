@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import com.jobeen.hime.base.CrashTrap
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.engine.AppStartup
 import java.io.File
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -95,9 +96,15 @@ class ImeApplication : Application() {
         _state.value = state
     }
 
+    override fun attachBaseContext(base: Context) {
+        // C10：应用语言包裹（33+ 框架 locale 另由 AppLanguage.initialize 同步）。
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
+        AppLanguage.initialize(this)
         CrashTrap.install(this)
         // 诊断日志基建（详设十三章）：崩溃仍由 CrashTrap 单点落盘，
         // 本设施记 v3 子系统的结构化元数据日志，供日志页导出
