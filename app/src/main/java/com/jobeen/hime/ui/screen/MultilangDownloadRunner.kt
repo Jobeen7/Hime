@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.ui.screen
+
+import android.content.Context
+import com.jobeen.hime.base.ngram.UpdateImportGate
+import com.jobeen.hime.data.manager.DeployAwaitResult
+import com.jobeen.hime.data.manager.ImportFailure
+import com.jobeen.hime.data.manager.ImportOutcome
+import com.jobeen.hime.data.manager.MAX_IMPORT_ZIP_BYTES
+import com.jobeen.hime.data.manager.SchemeDirs
+import com.jobeen.hime.data.manager.SchemeDownload
+import com.jobeen.hime.data.manager.SchemeEnabled
+import com.jobeen.hime.data.manager.SchemeManager
+import com.jobeen.hime.data.manager.SchemePackageImport
+import com.jobeen.hime.data.merge.MultilangInstall
+import com.jobeen.hime.data.merge.MultilangSchemes
+import com.jobeen.hime.engine.EngineFactory
+import com.jobeen.hime.engine.RimeEngine
+import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
+import com.jobeen.hime.engine.rime.data.DataManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
+
+/** 粤语方案下载安装结果：成功带新目录名与新方案 id；失败带稳定错误码，不抛异常。 */
+sealed interface MultilangDownloadOutcome {
+    data class Success(val dirName: String, val schemaIds: List<String>) : MultilangDownloadOutcome
+    data class Failed(val code: String) : MultilangDownloadOutcome
+}
+
+/**
+ * F04 粤语方案下载安装执行层（调用方在 IO 协程调，不在输入热路径）：
+ * 下载规划（仅 HTTPS，见 [MultilangInstall.planDownload]）→ OkHttp 流式
+ * 下载到暂存 zip（256MiB 上限，与方案页导入同口径）→ 根级包校验
+ * （须含 `jyutping.schema.yaml`，否则 `verify_failed`、不安装）→
+ * 既有方案包导入事务（[SchemePackageImport.importPackageTransaction]：
+ * 解压/规划/落盘/注入/切指针/写镜像/部署/选方案）→ 失败按导入种类
+ * 诚实报码，部署失败/超时时指针＋镜像回滚到导入前。
+ *
+ * 与方案页 runImport 同口径：全程持交叉闸 + 跨进程文件锁，抢不到报
+ * `busy`；暂存 zip 用后即删；请求头不记日志（本文件无任何日志）。
+ * 不预设 URL、不做一键下载：地址由用户在设置页输入。
+ */
+object MultilangDownloadRunner {
+    private const val TMP_ZIP_NAME = "multilang-jyutping.zip"
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(false)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(300, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun downloadAndInstall(
+        context: Context,
+        url: String,
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+    ): MultilangDownloadOutcome {
+        val plan = MultilangInstall.planDownload(MultilangSchemes.JYUTPING_ID, url)
+        if (plan is MultilangInstall.DownloadPlan.NotConnected) {
+            return MultilangDownloadOutcome.Failed("not_connected")
+        }
+        if (plan is MultilangInstall.DownloadPlan.InvalidUrl) {
+            return MultilangDownloadOutcome.Failed("invalid_url")
+        }
+        val ready = plan as MultilangInstall.DownloadPlan.Ready
+        val appContext = context.applicationContext
+        val tmpZip = File(appContext.cacheDir, TMP_ZIP_NAME)
+        try {
+            val downloadError = withContext(Dispatchers.IO) {
+                downloadToFile(ready.url, tmpZip, onProgress)
+            }
+            if (downloadError != null) return MultilangDownloadOutcome.Failed(downloadError)
+            // 根级包校验：不是粤语方案包不进导入事务。
+            val packageOk = withContext(Dispatchers.IO) {
+                runCatching {
+                    ZipFile(tmpZip).use { zip ->
+                        val names = zip.entries().toList().map { it.name }
+                        MultilangInstall.packageHasScheme(names, MultilangSchemes.JYUTPING_ID)
+                    }
+                }.getOrDefault(false)
+            }
+            if (!packageOk) return MultilangDownloadOutcome.Failed("verify_failed")
+            return runImport(appContext, tmpZip)
+        } finally {
+            runCatching { tmpZip.delete() }
+        }
+    }
+
+    /** 流式下载到目标文件：失败返回稳定错误码，成功返回 null（调用方在 IO 线程调）。 */
+    private fun downloadToFile(
+        url: String,
+        target: File,
+        onProgress: (Long, Long) -> Unit,
+    ): String? {
+        val call = client.newCall(Request.Builder().url(url).build())
+        call.execute().use { response ->
+            if (!response.isSuccessful) {
+                return when (SchemeDownload.errorKindForHttp(response.code)) {
+                    SchemeDownload.DownloadErrorKind.REDIRECT_DOWNGRADE -> "redirect_downgrade"
+                    SchemeDownload.DownloadErrorKind.HTTP_STATUS -> "http_${response.code}"
+                    else -> "network"
+                }
+            }
+            val body = response.body ?: return "network"
+            val total = body.contentLength()
+            if (total > MAX_IMPORT_ZIP_BYTES) return "too_large"
+            var downloaded = 0L
+            var reported = 0L
+            body.byteStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        if (downloaded > MAX_IMPORT_ZIP_BYTES) return "too_large"
+                        if (downloaded - reported >= 256 * 1024 ||
+                            (total > 0 && downloaded >= total)
+                        ) {
+                            onProgress(downloaded, total)
+                            reported = downloaded
+                        }
+                    }
+                    onProgress(downloaded, total)
+                }
+            }
+            if (total > 0 && target.length() != total) return "incomplete"
+            return null
+        }
+    }
+
+    private suspend fun runImport(appContext: Context, zipFile: File): MultilangDownloadOutcome {
+        val gateToken = UpdateImportGate.tryAcquire()
+            ?: return MultilangDownloadOutcome.Failed("busy")
+        when (CrossProcessUserDataLock.tryAcquire(DataManager.userDataDir)) {
+            CrossProcessUserDataLock.AcquireResult.BUSY -> {
+                UpdateImportGate.release(gateToken)
+                return MultilangDownloadOutcome.Failed("busy")
+            }
+            CrossProcessUserDataLock.AcquireResult.FAILED -> {
+                UpdateImportGate.release(gateToken)
+                return MultilangDownloadOutcome.Failed("io_error")
+            }
+            CrossProcessUserDataLock.AcquireResult.ACQUIRED -> Unit
+        }
+        val prefs = appContext.getSharedPreferences(
+            SchemaManager.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val prevDir = runCatching { SchemeDirs.currentDirName(appContext) }.getOrNull()
+        val prevOrder = runCatching {
+            prefs.getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+        try {
+            val outcome = SchemePackageImport.importPackageTransaction(
+                zipFile = zipFile,
+                fallbackName = MultilangSchemes.JYUTPING_ID,
+                schemeDirsRoot = DataManager.schemeDirsRoot,
+                sharedDir = DataManager.sharedDataDir,
+                cacheDir = appContext.cacheDir,
+                writeMirror = { ids -> SchemeEnabled.writeEnabledMirror(prefs, ids) },
+                setCurrentDir = { dir -> SchemeDirs.setCurrentDirName(appContext, dir) },
+                deploy = { timeout ->
+                    (EngineFactory.current() as? RimeEngine)
+                        ?.deployAndAwait(timeout, acquireUpdateImportGate = false)
+                        ?: DeployAwaitResult.FAILED
+                },
+                selectSchema = { id -> EngineFactory.current()?.selectSchema(id) },
+            )
+            return when (outcome) {
+                is ImportOutcome.Success -> MultilangDownloadOutcome.Success(
+                    outcome.dirName,
+                    outcome.newSchemaIds,
+                )
+                is ImportOutcome.Failed -> {
+                    if (outcome.failure == ImportFailure.DEPLOY_FAILED ||
+                        outcome.failure == ImportFailure.DEPLOY_TIMEOUT
+                    ) {
+                        // 部署失败/超时：指针＋镜像回滚到导入前（与方案页切换失败同口径）。
+                        runCatching {
+                            if (prevDir != null) SchemeDirs.setCurrentDirName(appContext, prevDir)
+                            SchemeEnabled.writeEnabledMirror(prefs, prevOrder)
+                        }
+                    }
+                    MultilangDownloadOutcome.Failed(
+                        when (outcome.failure) {
+                            ImportFailure.NOT_ZIP -> "not_zip"
+                            ImportFailure.TOO_LARGE -> "too_large"
+                            ImportFailure.NO_SCHEMA -> "verify_failed"
+                            ImportFailure.BAD_PACKAGE -> "bad_package"
+                            ImportFailure.IO_ERROR -> "io_error"
+                            ImportFailure.DEPLOY_FAILED -> "deploy_failed"
+                            ImportFailure.DEPLOY_TIMEOUT -> "deploy_timeout"
+                        },
+                    )
+                }
+            }
+        } finally {
+            CrossProcessUserDataLock.release()
+            UpdateImportGate.release(gateToken)
+        }
+    }
+}
