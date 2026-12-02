@@ -1343,10 +1343,11 @@ class KeyboardWindowView(
         )
 
         // E04：学习条可见时按内容高（最多 4 行）度量，计入窗口总高；
-        // GONE 时 0，不影响既有高度口径。
+        // GONE 时 0，不影响既有高度口径。宽度按布局宽 contentW 度量
+        // （与 layoutKb 一致），否则释义换行数会对不上实测高。
         val glossaryH = if (!glossaryStripView.isGone) {
             glossaryStripView.measure(
-                android.view.View.MeasureSpec.makeMeasureSpec(kbW, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
             )
             glossaryStripView.measuredHeight
