@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
@@ -35,6 +36,7 @@ object ClipboardManager {
     private const val PREFS_NAME = "clipboard_settings"
     private const val KEY_MAX_ENTRIES = "max_entries"
     private const val KEY_RETENTION_DAYS = "retention_days"
+    private const val KEY_SUGGESTION_TIMEOUT_SECONDS = "clipboard_item_timeout"
 
     private const val DEFAULT_MAX_ENTRIES = 100
     private const val DEFAULT_RETENTION_DAYS = 30
@@ -149,6 +151,32 @@ object ClipboardManager {
     fun setPromptEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean("clipboard.prompt_enabled", enabled)
+        }
+    }
+
+    /**
+     * F13d 剪贴板建议超时（秒）：复制后多久内仍把该条当作“新近复制”
+     * 在提示条上显示；超时后提示条自动收起。默认 3 秒（单位以参照
+     * 源码为准：秒 × 1000 = 毫秒）；0 = 不显示建议；上限 300 秒。
+     */
+    fun getSuggestionTimeoutSeconds(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_SUGGESTION_TIMEOUT_SECONDS, ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS)
+            .coerceIn(
+                ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
+            )
+    }
+
+    fun setSuggestionTimeoutSeconds(context: Context, seconds: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putInt(
+                KEY_SUGGESTION_TIMEOUT_SECONDS,
+                seconds.coerceIn(
+                    ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                    ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
+                ),
+            )
         }
     }
 
