@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.screen.AppearanceScreen
 import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.ui.theme.AppAppearance
@@ -37,6 +39,11 @@ class AppearanceActivity : ComponentActivity() {
             var launcherIcon by androidx.compose.runtime.remember {
                 mutableStateOf(LauncherIcon.getSelected(this))
             }
+            // C10：应用语言状态由本页持有；切后 33+ 由框架自动重建，
+            // 33 以下手动重建（新 locale 在 attachBaseContext 包裹时生效）。
+            var language by androidx.compose.runtime.remember {
+                mutableStateOf(AppLanguage.selectedTag(this))
+            }
             val systemDark = isSystemInDarkTheme()
             ImeTheme(
                 themeMode = AppAppearance.themeModeFor(mode, systemDark),
@@ -57,6 +64,15 @@ class AppearanceActivity : ComponentActivity() {
                         launcherIcon = slug
                     },
                     onBack = { finish() },
+                    language = language,
+                    onLanguageChange = { tag ->
+                        if (AppLanguage.select(this, tag)) {
+                            language = tag
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                recreate()
+                            }
+                        }
+                    },
                     onIconThemeClick = {
                         startActivity(
                             android.content.Intent(this, IconThemeActivity::class.java),

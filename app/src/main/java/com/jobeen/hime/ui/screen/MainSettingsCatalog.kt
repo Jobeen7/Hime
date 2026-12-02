@@ -223,8 +223,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.licenses_index, "about"),
     // 命令面板：离线翻译语言包（F12b）。
     CatalogRow(R.string.translation_packs_title, "ai"),
-    // 外观：应用外观。
+    // 外观：应用外观、应用语言（C10）。
     CatalogRow(R.string.app_appearance, "appearance", R.string.app_appearance),
+    CatalogRow(R.string.app_language, "appearance", R.string.app_appearance, R.string.app_language),
 )
 
 /**
