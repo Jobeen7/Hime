@@ -39,6 +39,12 @@ object MergePrefs {
     const val KEY_BDS_SKIN = "merge_bds_skin"
     /** 部件反查 IDS 开关（E08；默认关，与源实现一致）。 */
     const val KEY_IDS_LOOKUP = "merge_ids_lookup"
+    /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
+    const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
+    /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */
+    const val KEY_ONE_HAND_MODE = "merge_one_hand_mode"
+    /** 横屏封顶居中（F07；默认关，开后横屏超宽屏封顶 960dp 居中）。 */
+    const val KEY_LANDSCAPE_CENTER = "merge_landscape_center"
 
     fun defaultFor(key: String): String = when (key) {
         KEY_NEIGHBOR_CORRECT -> "true"
@@ -65,6 +71,9 @@ object MergePrefs {
         KEY_NEIGHBOR_LEARNED -> ""
         KEY_BDS_SKIN -> ""
         KEY_SHUANGPIN_HINTS -> ""
+        KEY_SPLIT_ACTIVATION -> "automatic"
+        KEY_ONE_HAND_MODE -> "0"
+        KEY_LANDSCAPE_CENTER -> "false"
         else -> ""
     }
 }
