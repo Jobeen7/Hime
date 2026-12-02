@@ -14,7 +14,8 @@ class JsPluginMetaTest {
         id: String = "upper-case",
         hosts: String = "\"api.example.com\"",
         features: String = "",
-        apps: String = """[{"id":"upper","label":"转大写","permissions":["editor.commit"]}]""",
+        // 注意：这里传单个对象或逗号分隔的多个对象，模板外层再包 []；不要传已带 [] 的数组。
+        apps: String = """{"id":"upper","label":"转大写","permissions":["editor.commit"]}""",
     ): String = """{"id":"$id","name":"转大写","version":"1.0.0","hosts":[$hosts],"features":[$features],"apps":[$apps]}"""
 
     @Test
@@ -40,14 +41,14 @@ class JsPluginMetaTest {
 
     @Test
     fun parse_invalidAppId_returnsNull() {
-        assertNull(JsPluginMeta.parse(metaJson(apps = """[{"id":"../evil","label":"x","permissions":[]}]""")))
+        assertNull(JsPluginMeta.parse(metaJson(apps = """{"id":"../evil","label":"x","permissions":[]}""")))
     }
 
     @Test
     fun parse_unknownPermission_returnsNull() {
         assertNull(
             JsPluginMeta.parse(
-                metaJson(apps = """[{"id":"a","label":"x","permissions":["no.such.perm"]}]"""),
+                metaJson(apps = """{"id":"a","label":"x","permissions":["no.such.perm"]}"""),
             ),
         )
     }
@@ -57,7 +58,7 @@ class JsPluginMetaTest {
         assertNull(
             JsPluginMeta.parse(
                 metaJson(
-                    apps = """[{"id":"a","label":"x","permissions":[]},{"id":"a","label":"y","permissions":[]}]""",
+                    apps = """{"id":"a","label":"x","permissions":[]},{"id":"a","label":"y","permissions":[]}""",
                 ),
             ),
         )
@@ -126,7 +127,7 @@ class JsPluginMetaTest {
         val meta = JsPluginMeta.parse(
             metaJson(
                 hosts = "",
-                apps = """[{"id":"net","label":"联网","permissions":["network.request"]}]""",
+                apps = """{"id":"net","label":"联网","permissions":["network.request"]}""",
             ),
         ) ?: error("parse failed")
         assertEquals(JsPluginImportPolicy.Reason.NO_HOSTS, JsPluginImportPolicy.validate(meta, emptySet()))
