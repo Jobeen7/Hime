@@ -659,6 +659,23 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
      * 清空，联想点选不复用旧码；切框时清空。
      */
     private var lastComposingCode: String = ""
+    /** C02：预测学习统计（设置页；预测管理器未建时返回 null）。 */
+    fun predictionLearningStats(): PredictionManager.LearningStats? =
+        predictionManager?.learningStats()
+
+    /** C02：清除用户搭配学习（设置页；内存表＋磁盘文件一起清）。 */
+    fun clearPredictionLearning(): Boolean =
+        predictionManager?.clearUserLearning() ?: false
+
+    /** C02：保存用户搭配学习（设置页；无脏数据时零开销）。 */
+    fun savePredictionLearning() {
+        predictionManager?.saveUserLearning()
+    }
+
+    /** C02：重建预测模型（设置页“重新训练”；引擎未加载过模型时返回 false）。 */
+    suspend fun rebuildPredictionModels(): Boolean =
+        predictionManager?.rebuildModels() ?: false
+
     private val state = EngineState()
 
     /**
