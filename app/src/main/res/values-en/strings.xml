@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译（设置面）。
-  覆盖范围：主设置页、外观页与各设置页共用的全部文案（237 键，见
+  覆盖范围：主设置页、外观页与各设置页共用的全部文案（243 键，见
   AppLanguageTest.settingsSurfaceCoveredByEnglish），以及语言行本身。
   其余文案（键盘、方案、语音、AI 等约 1500 键）暂无英文翻译，按 Android
   资源回落规则自动显示中文默认值；缺失清单见 C10 汇报，由后续批次补译。
@@ -96,6 +96,7 @@
     <string name="gesture_repeat_interval">Repeat interval</string>
     <string name="gesture_slide_step">Slide step</string>
     <string name="gesture_swipe_velocity">Swipe velocity</string>
+    <string name="hardware_keyboard_title">Hardware Keyboard</string>
     <string name="hero_app_name">Hime</string>
     <string name="horizontal_padding">Side padding</string>
     <string name="icon_theme_title">Icon theme</string>
@@ -166,6 +167,9 @@
     <string name="mnemonic_hints">Mnemonic hints</string>
     <string name="model_prediction_enable">Enable prediction</string>
     <string name="model_rerank_enable">Enable reranking</string>
+    <string name="performance_group_detail">Details</string>
+    <string name="performance_speech_idle">Release voice model when idle</string>
+    <string name="performance_title">Performance &amp; Battery Saver</string>
     <string name="phrase_title">Phrases</string>
     <string name="prediction_candidates">Candidates</string>
     <string name="rare_characters_enable">Rare characters</string>
@@ -179,11 +183,13 @@
     <string name="row_sub_dict_manage">Dictionary list, lookup, and Rime file browser</string>
     <string name="row_sub_external_rime_dir">Choose your own external Rime working directory</string>
     <string name="row_sub_files">App file directory</string>
+    <string name="row_sub_hardware_keyboard">External keyboard shortcuts and candidate follow</string>
     <string name="row_sub_ids_reverse">Look up characters by component or pinyin (starts with I)</string>
     <string name="row_sub_keyboard">Key sounds, vibration, height, and gestures</string>
     <string name="row_sub_keyboard_menu">Customize keyboard menu options</string>
     <string name="row_sub_layout_editor">Create, edit, import, and export custom keyboard layouts</string>
     <string name="row_sub_merged">Merged feature switches and status</string>
+    <string name="row_sub_performance">Choose a profile for this device; power-hungry switches in one place</string>
     <string name="row_sub_phrase">Phrases, variables, tags, and category management</string>
     <string name="row_sub_rime">Deploy, sync, and scheme directory</string>
     <string name="row_sub_schema_settings">Choose and manage input schemes</string>
