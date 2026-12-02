@@ -2078,4 +2078,31 @@
     <string name="neural_rerank_count_unit">%1$d 个</string>
     <string name="neural_rerank_chars_unit">%1$d 个字</string>
     <string name="neural_rerank_nats_unit">%1$d nats</string>
+
+    <!-- E03 诗词提示 -->
+    <string name="poetry_title">诗词提示</string>
+    <string name="row_sub_poetry">打诗名或一句调出整首</string>
+    <string name="poetry_enable">启用诗词提示</string>
+    <string name="poetry_enable_desc">打诗名或一句时，整首以候选出现，点选即上屏</string>
+    <string name="poetry_max_display">最多显示几条</string>
+    <string name="poetry_max_display_value">%1$d 条</string>
+    <string name="poetry_min_title_len">诗名字数</string>
+    <string name="poetry_min_title_len_value">%1$d 字</string>
+    <string name="poetry_min_seg_len">分句字数</string>
+    <string name="poetry_min_seg_len_value">%1$d 字</string>
+    <string name="poetry_packs">词包</string>
+    <string name="poetry_packs_summary">共 %1$d 个包，启用 %2$d 个</string>
+    <string name="poetry_packs_none">还没有载入任何包</string>
+    <string name="poetry_pack_choose">选择要用的词包</string>
+    <string name="poetry_import">导入词包</string>
+    <string name="poetry_import_desc">选择 .bwx 包文件导入</string>
+    <string name="poetry_import_ok">已导入 %1$s</string>
+    <string name="poetry_import_invalid">不是有效的词包文件</string>
+    <string name="poetry_import_failed">导入失败</string>
+    <string name="poetry_test_query">试查</string>
+    <string name="poetry_test_hint">输入诗名或一句，如 静夜思</string>
+    <string name="poetry_test_no_result">没有匹配的诗词</string>
+    <string name="poetry_status">词包状态：%1$s</string>
+    <string name="poetry_status_ready">已载入 %1$d 个包</string>
+    <string name="poetry_status_empty">未载入词包</string>
 </resources>

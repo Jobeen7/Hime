@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtyThreeKeysInOrder() {
+    fun catalogPages_thirtyFourKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -169,6 +169,7 @@ class MainSettingsCatalogTest {
         // C11 加词库管理页（dict_manage，数据备份组内 userdict 之后、backup 之前）；
         // E08 加部件反查页（ids_lookup，候选组内 candidates 之后）；
         // E04 加外语学习页（language_learning，候选组内 ids_lookup 之后）；
+        // E03 加诗词提示页（poetry，候选组内 language_learning 之后）；
         // E10 加语音发 AI 页（voice_ai，便利组内 voice 之后）；
         // F13 加跨设备同步页（clipboard_sync，便利组内 clipboard 之后）；
         // F21 加外部目录页（external_dir，数据备份组内 files 之后、about 之前）；
@@ -180,7 +181,7 @@ class MainSettingsCatalogTest {
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
-                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "skin", "keyboard",
+                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "skin", "keyboard",
                 "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
