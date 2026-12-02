@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.ui.screen
+
+import android.net.Uri
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jobeen.hime.R
+import com.jobeen.hime.ui.SmartPredictionSettingsViewModel
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+
+/**
+ * 智能预测设置页（C02）：
+ * 功能开关沿用候选页已有的预测偏好（同一偏好键，两页实时同步）；
+ * 预测模型管理（状态／重新训练／清除）与用户学习数据管理
+ * （统计／导出／导入／保存／刷新）按参照实现的设置形态实现，
+ * 行为层（ngram 预测＋语法模型）保持 Hime 已有实现不动。
+ * 参照实现的联想行为（空格上屏联想／连续联想）与无痕组在 Hime
+ * 无对应行为层，不设无行为的开关（只存不生效＝未完成），不在本页。
+ */
+@Composable
+fun SmartPredictionSettingsScreen(
+    viewModel: SmartPredictionSettingsViewModel,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val exportFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/tab-separated-values"),
+    ) { uri -> uri?.let { viewModel.exportLearningData(context, it) } }
+    val importFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> pendingImport = uri }
+
+    LaunchedEffect(Unit) { viewModel.refresh(context) }
+
+    pendingImport?.let { uri ->
+        SettingsDialog(
+            onDismissRequest = { pendingImport = null },
+            title = stringResource(R.string.smart_prediction_import_title),
+            description = stringResource(R.string.smart_prediction_import_text),
+            actions = listOf(
+                SettingsDialogAction(stringResource(R.string.smart_prediction_cancel)) {
+                    pendingImport = null
+                },
+                SettingsDialogAction(stringResource(R.string.smart_prediction_import_replace)) {
+                    pendingImport = null
+                    viewModel.importLearningData(context, uri, merge = false)
+                },
+                SettingsDialogAction(stringResource(R.string.smart_prediction_import_merge)) {
+                    pendingImport = null
+                    viewModel.importLearningData(context, uri, merge = true)
+                },
+            ),
+        )
+    }
+    if (showClearConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = stringResource(R.string.smart_prediction_clear_title),
+            text = stringResource(R.string.smart_prediction_clear_text),
+            confirmText = stringResource(R.string.smart_prediction_clear_confirm),
+            dismissText = stringResource(R.string.smart_prediction_cancel),
+            onConfirm = {
+                showClearConfirm = false
+                viewModel.clearLearningData(context)
+            },
+        )
+    }
+
+    SettingsPageScaffold(
+        title = stringResource(R.string.smart_prediction_title),
+        onBack = onBack,
+    ) {
+        SettingsGroup(title = stringResource(R.string.smart_prediction_group_switch)) {
+            SwitchRow(
+                title = stringResource(R.string.smart_prediction_enable),
+                subtitle = stringResource(R.string.smart_prediction_enable_desc),
+                checked = uiState.isEnabled,
+                onCheckedChange = { viewModel.setEnabled(context, it) },
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.smart_prediction_group_model)) {
+            Text(
+                text = if (uiState.predictModelInstalled) {
+                    stringResource(
+                        R.string.smart_prediction_model_predict_installed,
+                        Formatter.formatFileSize(context, uiState.predictModelSizeBytes),
+                    )
+                } else {
+                    stringResource(R.string.smart_prediction_model_predict_missing)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = when {
+                    uiState.gramLanguage == null ->
+                        stringResource(R.string.smart_prediction_model_grammar_unknown)
+                    uiState.gramInstalled -> stringResource(
+                        R.string.smart_prediction_model_grammar_installed,
+                        uiState.gramLanguage,
+                        Formatter.formatFileSize(context, uiState.gramSizeBytes),
+                    )
+                    else -> stringResource(
+                        R.string.smart_prediction_model_grammar_missing,
+                        uiState.gramLanguage,
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.smart_prediction_gram_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_retrain),
+                subtitle = if (uiState.modelLoaded) {
+                    stringResource(R.string.smart_prediction_retrain_desc)
+                } else {
+                    stringResource(R.string.smart_prediction_retrain_unavailable)
+                },
+                onClick = { viewModel.rebuildModels(context) },
+            )
+        }
+
+        SettingsGroup(title = stringResource(R.string.smart_prediction_group_learning)) {
+            Text(
+                text = if (uiState.learningPairs > 0) {
+                    stringResource(
+                        R.string.smart_prediction_learning_stats,
+                        uiState.learningPairs,
+                        uiState.learningObservations,
+                    )
+                } else {
+                    stringResource(R.string.smart_prediction_learning_empty)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_export),
+                subtitle = stringResource(R.string.smart_prediction_export_desc),
+                onClick = {
+                    exportFile.launch(SmartPredictionSettingsViewModel.EXPORT_FILE_NAME)
+                },
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_import),
+                subtitle = stringResource(R.string.smart_prediction_import_desc),
+                // 不按类型筛：md、srt 等在很多手机上没有 text/plain 类型，
+                // 选了再看内容是不是文字。
+                onClick = { importFile.launch(arrayOf("*/*")) },
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_save),
+                subtitle = stringResource(R.string.smart_prediction_save_desc),
+                onClick = { viewModel.saveLearningData(context) },
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_refresh),
+                onClick = { viewModel.refresh(context) },
+            )
+            NavRow(
+                title = stringResource(R.string.smart_prediction_clear),
+                subtitle = stringResource(R.string.smart_prediction_clear_desc),
+                onClick = { showClearConfirm = true },
+            )
+            if (uiState.statusMessage.isNotBlank()) {
+                Text(
+                    text = uiState.statusMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
