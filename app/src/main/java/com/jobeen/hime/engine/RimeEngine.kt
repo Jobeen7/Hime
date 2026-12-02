@@ -65,7 +65,9 @@ import com.jobeen.hime.engine.rime.core.RimeApi
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.daemon.RimeSession
 import com.jobeen.hime.engine.manager.CandidateRerankManager
+import com.jobeen.hime.engine.manager.NeuralRerankResult
 import com.jobeen.hime.engine.manager.PredictionManager
+import com.jobeen.hime.input.neural.NeuralRerankModelPack
 import com.jobeen.hime.engine.rime.core.KeyMapping
 import com.jobeen.hime.engine.rime.core.EngineMessageConverter
 import com.jobeen.hime.engine.rime.core.KeycapFilterState
@@ -2933,8 +2935,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         filteredMsg.list, inputContext, null, prefers
                     )
                     val baseList = sortedList ?: filteredMsg.list
-                    val ordered = if (savedOrder.isNullOrEmpty()) baseList
-                        else applySavedCandidateOrder(baseList, savedOrder)
+                    // E07 神经长句重排：gram 重排之后的第二遍（开关/模型/
+                    // 打分器任一缺失即原样返回，热路径零成本）。
+                    val neuralList = maybeNeuralRerank(baseList, msg.composition.preedit, fieldGen).candidates
+                    val ordered = if (savedOrder.isNullOrEmpty()) neuralList
+                        else applySavedCandidateOrder(neuralList, savedOrder)
                     // C01：用户拖过顺序（savedOrder 非空）时不提升——显式
                     // 拖拽优先于学到的偏好；否则把本串数字学过的词组提到首位。
                     val t9Ordered = if (savedOrder.isNullOrEmpty()) {
@@ -2963,6 +2968,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         )
                     )
                 } else {
+                    // E07 神经长句重排：gram 重排关着时也独立跑（自有开关；
+                    // 门控不满足即原样返回）。挪到首位时高亮跟到 0，否则
+                    // 保持引擎给的高亮下标。
+                    val neural = maybeNeuralRerank(filteredMsg.list, msg.composition.preedit, fieldGen)
+                    val neuralList = neural.candidates
+                    val neuralHighlighted = if (neural.moved) 0 else filteredMsg.highlighted
                     actions.send(
                         Action.CandidatesReady(
                             requestId, withIdsPrefix(withCalculatorPrefix(
@@ -2970,12 +2981,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
                                     // 解耦）；前文不取，只按数字线偏好提升。
-                                    // 提升后首位即高亮（下标 0），未提升时保持原高亮。
+                                    // 提升后首位即高亮（下标 0），未提升时保持
+                                    // 神经重排后的高亮（neuralHighlighted）。
                                     val t9List = applyT9SelfTrain(
-                                        filteredMsg.list, msg.composition.preedit, "",
+                                        neuralList, msg.composition.preedit, "",
                                     )
-                                    val highlighted = if (t9List === filteredMsg.list) {
-                                        filteredMsg.highlighted
+                                    val highlighted = if (t9List === neuralList) {
+                                        neuralHighlighted
                                     } else {
                                         0
                                     }
@@ -2985,7 +2997,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                         filteredMsg.page, filteredMsg.isLastPage,
                                     ) ?: filteredMsg.copy(list = t9List, highlighted = highlighted)
                                 } else {
-                                    val ordered = applySavedCandidateOrder(filteredMsg.list, savedOrder)
+                                    val ordered = applySavedCandidateOrder(neuralList, savedOrder)
                                     supplementedCandidates(
                                         ordered, 0, filteredMsg.total, rareSpellings, rareFirstRawInput,
                                         filteredMsg.page, filteredMsg.isLastPage,
@@ -3009,6 +3021,38 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 actions.send(Action.CandidatesReady(requestId, filteredMsg))
             }
         }
+    }
+
+    /**
+     * 神经长句重排（E07）的单批门控。
+     *
+     * 打分运行环境未接入（[NeuralRerankModelPack.SCORER_AVAILABLE]
+     * 为 false）时直接原样返回：不读偏好、不读光标前文，热路径零
+     * 成本。开关开且模型已装时才读光标前文（隐私模式/密码框不读，
+     * 与 gram 重排同口径），交给 [CandidateRerankManager.rerankNeural]；
+     * 任何异常都原样返回，不影响本批候选落地。
+     */
+    private suspend fun maybeNeuralRerank(
+        list: List<EngineMessage.Candidate>,
+        input: String,
+        fieldGen: Long,
+    ): NeuralRerankResult {
+        val unchanged = NeuralRerankResult(list, false)
+        if (!NeuralRerankModelPack.SCORER_AVAILABLE) return unchanged
+        val ctx = context ?: return unchanged
+        val mgr = rerankManager ?: return unchanged
+        if (!NeuralRerankModelPack.enabled(ctx)) return unchanged
+        if (!NeuralRerankModelPack.anyInstalled(ctx)) return unchanged
+        val settings = NeuralRerankModelPack.loadSettings(ctx)
+        val editorText =
+            if (settings.contextChars > 0 && !isNoPersonalizedLearning(editorInfo)) {
+                peekTextBeforeCursor(settings.contextChars, expectedGen = fieldGen) ?: ""
+            } else {
+                ""
+            }
+        return runCatching {
+            mgr.rerankNeural(list, editorText, settings, modelInstalled = true, input = input)
+        }.getOrDefault(unchanged)
     }
 
     /**

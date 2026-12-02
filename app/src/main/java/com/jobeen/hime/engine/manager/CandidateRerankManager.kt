@@ -7,6 +7,15 @@ import com.jobeen.hime.base.priority.PriorityCalculator
 import com.jobeen.hime.base.priority.WeightConfig
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import com.jobeen.hime.engine.rime.core.isKeycapSequence
+import com.jobeen.hime.input.neural.NeuralRerankContext
+import com.jobeen.hime.input.neural.NeuralRerankModelPack
+import com.jobeen.hime.input.neural.NeuralRerankOrder
+
+/** 神经长句重排的单批结果：重排后的候选 + 是否把一条挪到了首位。 */
+data class NeuralRerankResult(
+    val candidates: List<Candidate>,
+    val moved: Boolean,
+)
 
 class CandidateRerankManager(context: Context) {
     private val calculator = PriorityCalculator()
@@ -95,5 +104,59 @@ class CandidateRerankManager(context: Context) {
             result.add(candidates[index])
         }
         return result
+    }
+
+    /**
+     * 神经长句重排（E07）：在 gram 重排之后跑第二遍，只做一件事——
+     * 按语言模型分数把前 N 条里最通顺的一条挪到首位。
+     *
+     * 门控层层短路，任一不满足即原样返回，绝不抛异常、不吞候选：
+     * 开关关 / 未导入模型 / 打分器为空（本分支打分运行环境尚未
+     * 接入，见 [NeuralRerankModelPack.SCORER_AVAILABLE]）/ 候选
+     * 不足 2 条。打分失败、分数长度不对时同样原样放行（决策逻辑
+     * 见 [NeuralRerankOrder.reorder]）。
+     *
+     * 上文由调用方按偏好档位截尾后传入（0 = 不读上文）；本函数把
+     * 上文推给 [NeuralRerankContext]，并把决策摘要记下来供设置页
+     * “上次运行结果”展示。
+     */
+    fun rerankNeural(
+        candidates: List<Candidate>,
+        editorText: String,
+        settings: NeuralRerankModelPack.Settings,
+        modelInstalled: Boolean,
+        scorer: NeuralRerankOrder.Scorer? = null,
+        /** 当前组字串（供上下文桥记录；无原生侧时只作状态展示用）。 */
+        input: String = "",
+    ): NeuralRerankResult {
+        val unchanged = NeuralRerankResult(candidates, false)
+        if (candidates.size <= 1) return unchanged
+        if (!settings.enabled || !modelInstalled) return unchanged
+        val context = NeuralRerankOrder.tailCodePoints(editorText, settings.contextChars)
+        NeuralRerankContext.pushEditorText(editorText)
+        NeuralRerankContext.set(input, context)
+        if (scorer == null) {
+            NeuralRerankContext.recordStatus("skip=no-scorer")
+            return unchanged
+        }
+        val config = NeuralRerankOrder.Config(
+            maxSentences = settings.maxSentences,
+            minChars = settings.minChars,
+            margin = settings.margin,
+        )
+        val texts = candidates.map { it.text }
+        val qualities = candidates.map { it.score.toFloat() }
+        val (scoredIdx, skipReason) = NeuralRerankOrder.scoredIndices(texts, context, config)
+        if (scoredIdx == null) {
+            NeuralRerankContext.recordStatus(skipReason ?: "skip=empty")
+            return unchanged
+        }
+        val scores = runCatching {
+            scorer.score(scoredIdx.map { texts[it] }, context, settings.modelKind)
+        }.getOrNull()
+        val outcome = NeuralRerankOrder.reorder(texts, qualities, scores, context, config)
+        NeuralRerankContext.recordStatus(outcome.reason)
+        if (outcome.movedFrom == null) return unchanged
+        return NeuralRerankResult(outcome.order.map { candidates[it] }, true)
     }
 }
