@@ -76,7 +76,7 @@ object WanxiangUpdateManager {
 
     /** 方案包下载地址模式：变体对应官方包名（见类注释核实结果） */
     private fun schemaUrl(tag: String, assetName: String): String =
-        "https://github.com/amzxyz/rime-wanxiang/releases/download/$tag/$assetName"
+        mirroredUrl("https://github.com/amzxyz/rime-wanxiang/releases/download/$tag/$assetName")
     private const val SCHEMA_BASE_ZIP_NAME = "rime-wanxiang-base.zip"
     private const val SCHEMA_PURE_ZIP_NAME = "rime-wanxiang-pure.zip"
 
@@ -209,9 +209,37 @@ object WanxiangUpdateManager {
     private const val UPDATE_TXN_COMMITTED_FILE = "wanxiang-update.committed"
     private const val GRAM_BACKUP_FILE = "$GRAM_FILE_NAME.update-backup"
     private const val BUFFER_SIZE = 32 * 1024
-    private const val REPORT_STEP = 256 * 1024L
 
-    // 下载/解压体积上限（正常量级：方案包约 32MB、语法模型约 400MB、单个
+    /**
+     * 出站地址应用当前选中的更新镜像（C14）：方案包、语法模型、
+     * 版本检查 API 的地址都经此改写；未选镜像时原样返回。
+     * 镜像规则与 Hosts 配置都存在本管理器的偏好文件里。
+     */
+    private fun mirroredUrl(rawUrl: String): String {
+        val prefs = com.jobeen.hime.base.util.appContext
+            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        return UpdateMirror.applySelectedMirror(rawUrl, prefs)
+    }
+
+    /** 语法模型固定下载地址（经选中镜像改写，见 [mirroredUrl]）。 */
+    private fun gramUrl(): String = mirroredUrl(GRAM_URL)
+
+    /**
+     * 检查用 client（带 Hosts DNS）：Hosts 映射启用时，方案更新
+     * 的域名解析走用户映射；未启用时即原 client，不重建连接池。
+     */
+    private fun updateHttpClient(): OkHttpClient {
+        val prefs = com.jobeen.hime.base.util.appContext
+            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        return UpdateHosts.httpClientWithConfiguredHosts(client, prefs)
+    }
+
+    /** 整包下载用 client（同上 + 无总时长上限，见 [downloadClient]）。 */
+    private fun updateDownloadClient(): OkHttpClient {
+        val prefs = com.jobeen.hime.base.util.appContext
+            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        return UpdateHosts.httpClientWithConfiguredHosts(downloadClient, prefs)
+    }
     // 词库文件远小于 64MB）：留足余量，只拦上游污染/异常流写满存储
     private const val MAX_SCHEMA_BYTES = 128L * 1024 * 1024
     private const val MAX_MODEL_BYTES = 600L * 1024 * 1024
@@ -1016,10 +1044,10 @@ object WanxiangUpdateManager {
 
     private fun fetchRelease(apiPath: String): GhRelease {
         val request = Request.Builder()
-            .url("https://api.github.com/repos/$apiPath")
+            .url(mirroredUrl("https://api.github.com/repos/$apiPath"))
             .header("Accept", "application/vnd.github+json")
             .build()
-        client.newCall(request).execute().use { response ->
+        updateHttpClient().newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("版本检查失败：HTTP ${response.code}")
             val body = response.body?.string() ?: error("版本检查返回为空")
             return json.decodeFromString<GhRelease>(body)
@@ -1157,7 +1185,12 @@ object WanxiangUpdateManager {
             if (info.schemaUpdateAvailable) {
                 val zipFile = File(workDir, "${info.assetName}$PART_SUFFIX")
                 zipFile.delete()
-                val ok = downloadFile(schemaUrl(info.schemaRemoteVersion, info.assetName), zipFile, MAX_SCHEMA_BYTES) { d, t ->
+                val ok = downloadFile(
+                    schemaUrl(info.schemaRemoteVersion, info.assetName),
+                    zipFile,
+                    MAX_SCHEMA_BYTES,
+                    info.schemaZipSha256,
+                ) { d, t ->
                     onProgress(UpdateProgress(UpdateProgress.Stage.SCHEMA_DOWNLOAD, d, t))
                 }
                 if (!ok) return@withContext false
@@ -1210,11 +1243,16 @@ object WanxiangUpdateManager {
                 val target = File(DataManager.sharedDataDir, GRAM_FILE_NAME)
                 val partial = File(target.parentFile, target.name + GRAM_PART_SUFFIX)
                 partial.delete()
-                val ok = downloadFile(GRAM_URL, partial, MAX_MODEL_BYTES) { d, t ->
+                val ok = downloadFile(
+                    gramUrl(),
+                    partial,
+                    MAX_MODEL_BYTES,
+                    info.gramSha256,
+                ) { d, t ->
                     onProgress(UpdateProgress(UpdateProgress.Stage.GRAM_DOWNLOAD, d, t))
                 }
                 if (!ok) {
-                    partial.delete()
+                    // 失败不删暂存区：半成品与检查点留给下次续传。
                     return@withContext false
                 }
                 if (partial.length() <= 0L) {
@@ -1493,7 +1531,7 @@ object WanxiangUpdateManager {
         val expected = endInclusive - start + 1
         if (expected > Int.MAX_VALUE) return null
         return runCatching {
-            client.newCall(
+            updateHttpClient().newCall(
                 okhttp3.Request.Builder().url(url)
                     .header("Range", "bytes=$start-$endInclusive").build()
             ).execute().use { response ->
@@ -1526,69 +1564,54 @@ object WanxiangUpdateManager {
         }.getOrNull()
     }
 
+    /**
+     * 整包下载（C14：断点续传）。半成品与检查点存在目标同目录的
+     * `<稳定 id>.resume/` 暂存区内（见 [ResumableDownload]），
+     * 失败/中断后保留、下次同一目标继续续传；成功后 content.part
+     * 改名到 [target]、暂存区清掉。调用方原有的失败删半成品
+     * 路径只删 [target] 本身，不动暂存区。
+     *
+     * [expectedSha256] 是 GitHub 登记摘要（S2 口径）：非空时续传
+     * 完成即强校验，对不上拒收；为空时不校验，后续的自算哈希
+     * 记录流程不变。取消必须以 CancellationException 穿透
+     * （B-S2）：吞成 false 会让调用方记失败态、界面报失败而非
+     * 静默取消。
+     */
     private suspend fun downloadFile(
         url: String,
         target: File,
         maxBytes: Long,
+        expectedSha256: String = "",
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): Boolean {
-        // 取消必须以 CancellationException 穿透（B-S2）：循环内的
-        // isActive 检查若只 return false，取消会被 runCatching 吞成
-        // “下载失败”，调用方记失败态、界面报失败而非静默取消。
         return try {
             // 整包下载走无总时长上限的 downloadClient：共用带
             // callTimeout 的检查用 client 会在 20 秒处掐断读流
-            downloadClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Timber.w("方案更新下载失败：HTTP %d", response.code)
-                    return false
-                }
-                val body = response.body ?: return false
-                val total = body.contentLength()
-                // 体积上限：上游被污染或异常无限流响应可写满设备存储；声明
-                // 长度超限直接拒，chunked 无长度时靠下面累计字节数兜底
-                if (total > maxBytes) {
-                    Timber.w("下载体积超上限：声明 %d 字节，上限 %d", total, maxBytes)
-                    return false
-                }
-                body.byteStream().use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        var downloaded = 0L
-                        var reported = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) continue
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                            if (downloaded > maxBytes) {
-                                Timber.w("下载体积超上限：已下载 %d 字节，上限 %d", downloaded, maxBytes)
-                                return false
-                            }
-                            if (downloaded - reported >= REPORT_STEP ||
-                                (total > 0 && downloaded >= total)
-                            ) {
-                                onProgress(downloaded, total)
-                                reported = downloaded
-                            }
-                        }
-                        onProgress(downloaded, total)
-                        // 写完先 fsync 文件本体再走后续 rename/校验：只靠
-                        // close 落盘，断电时文件内容可能还没真正上盘，
-                        // 提交标记却已写下，恢复会误判这批数据完整
-                        output.fd.sync()
-                    }
-                }
-                // 完整性校验：服务端声明了长度时，实际字节数必须一致，
-                // 否则截断的坏文件会被当成功落盘（语法模型坏文件会让旧模型也找不回来）
-                if (total > 0 && target.length() != total) {
-                    Timber.w("下载不完整：期望 %d 字节，实际 %d 字节", total, target.length())
-                    return false
-                }
-                true
+            val stagingRoot = target.parentFile ?: return false
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            val files = ResumableDownload.ResumableFiles(
+                stagingRoot,
+                "${ResumableDownload.stableIdFor(target)}.resume",
+            )
+            val expected = expectedSha256.trim().lowercase()
+                .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            ResumableDownload.run(
+                updateDownloadClient(),
+                url,
+                ResumableAsset(target.name, 0L, expected),
+                files,
+                maxBytes,
+            ) { progress ->
+                onProgress(progress.bytes, progress.total)
             }
+            // content.part 与 target 同目录，rename 即原子落位；
+            // 写完的 fsync 在续传件内已做（见 ResumableDownload）。
+            if (!files.part.renameTo(target)) {
+                Timber.w("方案更新下载落盘失败")
+                return false
+            }
+            files.removeStaging()
+            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

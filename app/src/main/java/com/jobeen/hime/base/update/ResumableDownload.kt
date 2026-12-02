@@ -287,6 +287,10 @@ object ResumableDownload {
             files.requireSpace(downloaded)
             val actualDigest = digest(files.part)
             if (expectedHash != null && actualDigest != expectedHash) {
+                // 摘要对不上说明半成品内容已坏（非续传可修复）：清掉，
+                // 下次从头下；否则每次续传都会在同一位置再次校验失败。
+                files.part.delete()
+                files.write(state.copy(etag = null, verified = false, actualSha256 = null))
                 throw InvalidDownload("Download checksum mismatch")
             }
             files.write(state.copy(total = downloaded, verified = true, actualSha256 = actualDigest))
