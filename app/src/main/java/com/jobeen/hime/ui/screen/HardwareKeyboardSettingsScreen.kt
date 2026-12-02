@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,8 +58,9 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
         options = HardwareKeyboardPrefs.load(context)
     }
 
-    val connected = remember {
-        context.resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
+    val configuration = LocalConfiguration.current
+    val connected = remember(configuration) {
+        configuration.keyboard != Configuration.KEYBOARD_NOKEYS
     }
     val schema = remember { KeyboardStateManager.getCurrentSchema() }
     val statusText = remember(options) {
