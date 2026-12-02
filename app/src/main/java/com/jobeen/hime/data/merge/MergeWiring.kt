@@ -696,7 +696,7 @@ object MergeWiring {
         ExternalEngine.decode(bytes)
     }
 
-    /** 脚本校验（PREVIEW，门控默认关）：清单校验 + /script 窄拦截经 ScriptExecutor.runBuiltin 可达；完整 JS 引擎未接。 */
+    /** 脚本校验（PREVIEW，门控默认关）：清单校验 + /script 窄拦截经 ScriptExecutor.runBuiltin 可达；完整 JS 引擎见 [JsToolbarRuntime]（F16，工具栏插件真执行）。 */
     fun scriptValidate(
         name: String, version: String, commands: List<ScriptExtension.Command>,
     ): String? = MergeFeatureGate.runIfEnabled(
@@ -704,6 +704,60 @@ object MergeWiring {
     ) {
         ScriptExtension.validate(name, version, commands)
     }
+
+    /**
+     * JS 工具栏插件导入（F16，门控 SCRIPT_EXT）：真引擎识别 → 落盘 →
+     * 目录失效。识别失败直接返回原因，不落盘；保存失败同样返回失败，
+     * 不留半个插件。导入即启用；声明确认对话框由设置页在调本函数前
+     * 按识别结果展示（本函数只做识别与落盘，不弹 UI）。
+     */
+    fun jsToolbarImport(
+        context: Context,
+        script: String,
+        sourceName: String,
+    ): JsToolbarRuntime.ImportResult {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) {
+            return JsToolbarRuntime.ImportResult.Failure(
+                JsPluginImportPolicy.Reason.LOAD_FAILED, "script extension disabled",
+            )
+        }
+        val store = JsPluginStore(context.filesDir)
+        val inspected = JsToolbarRuntime().inspect(script, importedIds = store.importedIds())
+        if (inspected !is JsToolbarRuntime.ImportResult.Success) return inspected
+        val record = JsPluginRecord(
+            inspected.meta, sourceName, System.currentTimeMillis(),
+        )
+        if (!store.save(record, script)) {
+            return JsToolbarRuntime.ImportResult.Failure(
+                JsPluginImportPolicy.Reason.LOAD_FAILED, "save failed",
+            )
+        }
+        JsPluginCatalog.invalidate()
+        return inspected
+    }
+
+    /** JS 工具栏插件列表（F16，门控 SCRIPT_EXT）：关时返回空，不读盘。 */
+    fun jsToolbarList(context: Context): List<JsPluginRecord> =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.SCRIPT_EXT, emptyList(),
+        ) {
+            JsPluginStore(context.filesDir).list()
+        }
+
+    /** JS 工具栏插件删除（F16，门控 SCRIPT_EXT）：脚本与元数据一起删，密钥按插件清掉，目录失效。 */
+    fun jsToolbarDelete(context: Context, pluginId: String): Boolean =
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.SCRIPT_EXT, false,
+        ) {
+            val id = pluginId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
+            val prefs = com.jobeen.hime.base.speech.cloud.SharedPrefsStore(
+                context, JsPluginStore.DIR_NAME,
+            )
+            JsPluginSecrets.deleteForPlugin(JsToolbarSecretStore(prefs), "js:$id")
+            val deleted = JsPluginStore(context.filesDir).delete(id)
+            if (deleted) JsPluginCatalog.invalidate()
+            deleted
+        }
 
     fun backupBuild(entries: List<UnifiedBackup.Entry>): UnifiedBackup.Manifest? =
         MergeFeatureGate.runIfEnabled(
@@ -1038,8 +1092,8 @@ object MergeWiring {
     /**
      * 白名单脚本执行（门控 SCRIPT_EXT 的可见反应）：
      * 固定指令 echo/len/upper/now，参数来自调用方；门控关返回说明，绝不执行。
-     * 这是 ScriptExecutor 的首个生产调用；完整 JS 脚本引擎未接入，
-     * 状态保持 OFFLINE，不得宣称脚本扩展可用。
+     * 这是 ScriptExecutor 的首个生产调用；/script 内置命令层保持原样，
+     * 完整 JS 插件执行见 [JsToolbarRuntime]（F16）。
      */
     fun scriptRun(context: Context, echoArg: String, now: java.util.Date = java.util.Date()): String {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) {
