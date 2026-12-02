@@ -10,6 +10,8 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
+import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
 import com.jobeen.hime.skin.compat.CompatLayout
 import com.jobeen.hime.skin.compat.CompatKey
@@ -324,6 +326,51 @@ object MergeWiring {
                 .putFloat(MergePrefs.KEY_FLOATING_W_RATIO, store.wRatio)
                 .putFloat(MergePrefs.KEY_FLOATING_H_RATIO, store.hRatio)
                 .apply()
+        }
+    }
+
+    /**
+     * F07 分体配置（读偏好真值）：激活态默认 automatic（仅宽面分），
+     * 拆点与缺口走默认（行中点、自动缺口）；异常回默认，绝不拖垮输入进程。
+     */
+    fun splitConfiguration(context: Context): SplitConfiguration = runCatching {
+        val activation = prefs(context)
+            .getString(MergePrefs.KEY_SPLIT_ACTIVATION, MergePrefs.defaultFor(MergePrefs.KEY_SPLIT_ACTIVATION))
+        SplitConfiguration(activation = SplitConfiguration.fromActivation(activation))
+    }.getOrDefault(SplitConfiguration())
+
+    /** F07 分体激活态写盘（off/automatic/always，非法值由读侧回落 automatic）。 */
+    fun setSplitActivation(context: Context, activation: SplitConfiguration.Activation) {
+        runCatching {
+            prefs(context).edit()
+                .putString(
+                    MergePrefs.KEY_SPLIT_ACTIVATION,
+                    SplitConfiguration.activationName(activation),
+                ).apply()
+        }
+    }
+
+    /** F07 单手模式（读偏好真值，0 关、1 左、2 右；异常回关）。 */
+    fun oneHandMode(context: Context): OneHandMode = runCatching {
+        OneHandMode.fromInt(prefs(context).getInt(MergePrefs.KEY_ONE_HAND_MODE, 0))
+    }.getOrDefault(OneHandMode.OFF)
+
+    /** F07 单手模式写盘。 */
+    fun setOneHandMode(context: Context, mode: OneHandMode) {
+        runCatching {
+            prefs(context).edit().putInt(MergePrefs.KEY_ONE_HAND_MODE, mode.toInt()).apply()
+        }
+    }
+
+    /** F07 横屏封顶居中开关（默认关）。 */
+    fun isLandscapeCentered(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_LANDSCAPE_CENTER, false)
+    }.getOrDefault(false)
+
+    /** F07 横屏封顶居中开关写盘。 */
+    fun setLandscapeCentered(context: Context, on: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_LANDSCAPE_CENTER, on).apply()
         }
     }
 
