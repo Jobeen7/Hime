@@ -99,6 +99,13 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
         mutableStateOf(T9SelfTrainModel.readStats(context.filesDir))
     }
     val t9Scope = rememberCoroutineScope()
+    // 组合期取全自训文案：回调（含 IO 协程）里只用取好的字符串，不调 context.getString
+    //（LocalContextGetResourceValueCall）。带参的先取模板，回调里 .format(参数)。
+    val t9ExportedText = stringResource(R.string.t9_self_train_exported)
+    val t9ExportFailedText = stringResource(R.string.t9_self_train_export_failed)
+    val t9ImportedTemplate = stringResource(R.string.t9_self_train_imported)
+    val t9ImportFailedText = stringResource(R.string.t9_self_train_import_failed)
+    val t9ClearedText = stringResource(R.string.t9_self_train_cleared)
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
@@ -111,10 +118,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             }.isSuccess
             ToastUtil.showToast(
                 context,
-                context.getString(
-                    if (ok) R.string.t9_self_train_exported
-                    else R.string.t9_self_train_export_failed,
-                ),
+                if (ok) t9ExportedText else t9ExportFailedText,
             )
         }
     }
@@ -134,12 +138,12 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         t9Stats = T9SelfTrainModel.Stats(r.words, r.trigrams)
                         ToastUtil.showToast(
                             context,
-                            context.getString(R.string.t9_self_train_imported, r.words, r.trigrams),
+                            t9ImportedTemplate.format(r.words, r.trigrams),
                         )
                     }
                     else -> ToastUtil.showToast(
                         context,
-                        context.getString(R.string.t9_self_train_import_failed),
+                        t9ImportFailedText,
                     )
                 }
             }
@@ -371,7 +375,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                                 t9Stats = T9SelfTrainModel.Stats(0, 0)
                                 ToastUtil.showToast(
                                     context,
-                                    context.getString(R.string.t9_self_train_cleared),
+                                    t9ClearedText,
                                 )
                             }
                         }
