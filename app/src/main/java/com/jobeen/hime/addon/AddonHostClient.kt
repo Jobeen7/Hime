@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
-import android.os.RemoteException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -45,9 +44,8 @@ public object AddonBinding {
  * 断掉的 binder 标为连接丢失、经 [Listener.onDisconnected] 上报，
  * 没有方法会把异常抛进键盘。
  *
- * 会话级调用走 [AddonTransport]（纯表层）；[connect] 只负责绑定，
- * [connectTransport] 只负责协商与开会话——后者是测试缝：单测用
- * 进程内传输直连示例扩展，不经过 Binder。
+ * 绑定之外的会话逻辑在 [AddonHostSession]（纯表层，可单测）；本类只
+ * 负责发现、bindService、死亡通知与解绑。
  */
 public class AddonHostClient(
     public val context: Context,
@@ -83,24 +81,18 @@ public class AddonHostClient(
         public fun onWarning(message: String) {}
     }
 
-    private class Live(
-        val rawBinder: IBinder?,
-        val transport: AddonTransport,
-        val session: HimeAddonSession,
-        val handshake: AddonHandshake,
-        val deathRecipient: IBinder.DeathRecipient?,
-        val serviceConnection: ServiceConnection?,
-    )
+    private val session: AddonHostSession = AddonHostSession()
 
     private val lock: Any = Any()
-    private var live: Live? = null
-    private var activeListener: Listener? = null
+    private var rawBinder: IBinder? = null
+    private var deathRecipient: IBinder.DeathRecipient? = null
+    private var serviceConnection: ServiceConnection? = null
 
     public val isConnected: Boolean
-        get() = synchronized(lock) { live != null }
+        get() = session.isConnected
 
     public val connectedHandshake: AddonHandshake?
-        get() = synchronized(lock) { live?.handshake }
+        get() = session.connectedHandshake
 
     /** 已安装且发布了扩展服务的包，按 PackageManager 顺序。 */
     public fun discover(): List<ComponentName> {
@@ -158,114 +150,51 @@ public class AddonHostClient(
             return AddonConnectResult.Unavailable("addon service is not installed or cannot be bound")
         }
         val answered = latch.await(timeoutMillis, TimeUnit.MILLISECONDS)
-        val rawBinder = binderRef.get()
-        if (!answered || rawBinder == null) {
+        val binder = binderRef.get()
+        if (!answered || binder == null) {
             runCatching { context.unbindService(connection) }
             return AddonConnectResult.Unavailable(
                 if (answered) "addon returned no binder" else "addon did not bind within " + timeoutMillis + " ms",
             )
         }
-        val deathRecipient = IBinder.DeathRecipient { connectionLost() }
-        runCatching { rawBinder.linkToDeath(deathRecipient, 0) }
-        val transport = BinderAddonTransport(IHimeAddonService.Stub.asInterface(rawBinder))
-        val result = connectTransport(transport, hostInfo, listener)
+        val transport = BinderAddonTransport(IHimeAddonService.Stub.asInterface(binder))
+        val result = session.connectTransport(transport, hostInfo, listener)
         if (result !is AddonConnectResult.Connected) {
-            runCatching { rawBinder.unlinkToDeath(deathRecipient, 0) }
             runCatching { context.unbindService(connection) }
             return result
         }
+        val recipient = IBinder.DeathRecipient { connectionLost() }
+        runCatching { binder.linkToDeath(recipient, 0) }
         synchronized(lock) {
-            val current = live
-            if (current != null) {
-                live = current.copy(
-                    rawBinder = rawBinder,
-                    deathRecipient = deathRecipient,
-                    serviceConnection = connection,
-                )
-            }
+            rawBinder = binder
+            deathRecipient = recipient
+            serviceConnection = connection
         }
         return result
     }
 
-    /**
-     * 在已建好的传输上协商并打开一个会话（不绑定）。[connect] 内部也走
-     * 这里；测试直接传进程内传输调用它。
-     */
-    public fun connectTransport(
-        transport: AddonTransport,
-        hostInfo: AddonHostInfo,
-        listener: Listener,
-    ): AddonConnectResult {
-        disconnect()
-        activeListener = listener
-        val handshake =
-            try {
-                addonHandshakeFromWire(transport.negotiate(hostInfo.toWire()))
-            } catch (failure: RemoteException) {
-                activeListener = null
-                return AddonConnectResult.Unavailable("addon died during negotiation")
-            } catch (failure: RuntimeException) {
-                activeListener = null
-                return AddonConnectResult.Unavailable("bad handshake: " + failure.message)
-            }
-        if (!handshake.isCompatible) {
-            activeListener = null
-            listener.onIncompatible(handshake)
-            return AddonConnectResult.Incompatible(handshake)
-        }
-        if (handshake.protocolVersion !in hostInfo.protocolMinVersion..hostInfo.protocolMaxVersion) {
-            activeListener = null
-            listener.onIncompatible(handshake)
-            return AddonConnectResult.Incompatible(handshake)
-        }
-        val opened =
-            try {
-                transport.openSession(hostInfo.toWire(), handshake.protocolVersion) { info, version ->
-                    ListenerHost(info, version, listener)
-                }
-            } catch (failure: RemoteException) {
-                activeListener = null
-                return AddonConnectResult.Unavailable("addon died while opening the session")
-            }
-        if (opened == null) {
-            activeListener = null
-            return AddonConnectResult.Unavailable("addon refused the session")
-        }
-        synchronized(lock) {
-            live = Live(null, transport, opened.session, handshake, null, null)
-        }
-        listener.onConnected(handshake)
-        return AddonConnectResult.Connected(handshake)
-    }
-
     /** 关闭会话并解绑，不报 [Listener.onDisconnected]。 */
     public fun disconnect() {
-        val old =
-            synchronized(lock) {
-                val current = live
-                live = null
-                current
-            }
-        activeListener = null
-        if (old == null) return
-        runCatching { old.session.close() }
-        runCatching { old.transport.close() }
-        old.rawBinder?.let { binder ->
-            old.deathRecipient?.let { runCatching { binder.unlinkToDeath(it, 0) } }
+        session.disconnect()
+        val binder: IBinder?
+        val recipient: IBinder.DeathRecipient?
+        val connection: ServiceConnection?
+        synchronized(lock) {
+            binder = rawBinder
+            recipient = deathRecipient
+            connection = serviceConnection
+            rawBinder = null
+            deathRecipient = null
+            serviceConnection = null
         }
-        old.serviceConnection?.let { runCatching { context.unbindService(it) } }
+        binder?.let { raw ->
+            recipient?.let { runCatching { raw.unlinkToDeath(it, 0) } }
+        }
+        connection?.let { runCatching { context.unbindService(it) } }
     }
 
     /** 握手里扩展提供的工具；可能时从 live 会话刷新。 */
-    public fun tools(): List<AddonToolDescriptor> {
-        val session = currentSession() ?: return emptyList()
-        return try {
-            session.tools()
-        } catch (failure: RemoteException) {
-            connectionLost()
-            emptyList()
-        }
-    }
+    public fun tools(): List<AddonToolDescriptor> = session.tools()
 
     /**
      * 启动一次文本工具运行；结果经 [Listener.onToolResults] / onToolFailed
@@ -278,45 +207,16 @@ public class AddonHostClient(
         requestId: String,
         toolId: String,
         text: String,
-    ): Boolean {
-        val session = currentSession() ?: return false
-        val tool = session.tools().firstOrNull { it.id == toolId } ?: return false
-        return try {
-            session.runTextTool(requestId, tool, text)
-            true
-        } catch (failure: RemoteException) {
-            connectionLost()
-            false
-        }
-    }
+    ): Boolean = session.runTextTool(requestId, toolId, text)
 
     public fun cancelRun(requestId: String) {
-        val session = currentSession() ?: return
-        try {
-            session.cancelRun(requestId)
-        } catch (failure: RemoteException) {
-            connectionLost()
-        }
+        session.cancelRun(requestId)
     }
 
-    public fun startVoice(requestId: String): Boolean {
-        val session = currentSession() ?: return false
-        return try {
-            session.startVoice(requestId)
-            true
-        } catch (failure: RemoteException) {
-            connectionLost()
-            false
-        }
-    }
+    public fun startVoice(requestId: String): Boolean = session.startVoice(requestId)
 
     public fun stopVoice() {
-        val session = currentSession() ?: return
-        try {
-            session.stopVoice()
-        } catch (failure: RemoteException) {
-            connectionLost()
-        }
+        session.stopVoice()
     }
 
     /** 把面板宿主与当前上下文交给扩展；扩展上报 surface 回来。 */
@@ -324,85 +224,32 @@ public class AddonHostClient(
         requestId: String,
         panelContext: AddonPanelContext,
         panelHost: AddonPanelHost,
-    ): Boolean {
-        val session = currentSession() ?: return false
-        return try {
-            session.openPanel(requestId, panelContext, panelHost)
-            true
-        } catch (failure: RemoteException) {
-            connectionLost()
-            false
-        }
-    }
+    ): Boolean = session.openPanel(requestId, panelContext, panelHost)
 
     public fun updatePanelContext(panelContext: AddonPanelContext) {
-        val session = currentSession() ?: return
-        try {
-            session.updatePanelContext(panelContext)
-        } catch (failure: RemoteException) {
-            connectionLost()
-        }
+        session.updatePanelContext(panelContext)
     }
 
     public fun closePanel() {
-        val session = currentSession() ?: return
-        try {
-            session.closePanel()
-        } catch (failure: RemoteException) {
-            connectionLost()
-        }
+        session.closePanel()
     }
-
-    private fun currentSession(): HimeAddonSession? = synchronized(lock) { live?.session }
 
     private fun connectionLost() {
-        val old =
-            synchronized(lock) {
-                val current = live ?: return
-                live = null
-                current
-            }
-        runCatching { old.transport.close() }
-        old.rawBinder?.let { binder ->
-            old.deathRecipient?.let { runCatching { binder.unlinkToDeath(it, 0) } }
+        session.markLost()
+        val binder: IBinder?
+        val recipient: IBinder.DeathRecipient?
+        val connection: ServiceConnection?
+        synchronized(lock) {
+            binder = rawBinder
+            recipient = deathRecipient
+            connection = serviceConnection
+            rawBinder = null
+            deathRecipient = null
+            serviceConnection = null
         }
-        old.serviceConnection?.let { runCatching { context.unbindService(it) } }
-        activeListener?.onDisconnected()
-    }
-
-    /** 把扩展侧的纯 [AddonHost] 桥到客户端 [Listener]。 */
-    private class ListenerHost(
-        override val hostInfo: AddonHostInfo,
-        override val protocolVersion: Int,
-        private val listener: Listener,
-    ) : AddonHost {
-        override fun onToolResults(
-            requestId: String,
-            results: List<String>,
-        ) {
-            listener.onToolResults(requestId, results)
+        binder?.let { raw ->
+            recipient?.let { runCatching { raw.unlinkToDeath(it, 0) } }
         }
-
-        override fun onToolFailed(
-            requestId: String,
-            failure: AddonFailure,
-        ) {
-            listener.onToolFailed(requestId, failure)
-        }
-
-        override fun onVoiceText(
-            text: String,
-            isFinal: Boolean,
-        ) {
-            listener.onVoiceText(text, isFinal)
-        }
-
-        override fun onVoiceState(state: AddonVoiceState) {
-            listener.onVoiceState(state)
-        }
-
-        override fun onWarning(message: String) {
-            listener.onWarning(message)
-        }
+        connection?.let { runCatching { context.unbindService(it) } }
     }
 }
