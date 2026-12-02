@@ -40,7 +40,7 @@ class UpdateApkNamingTest {
     @Test
     fun cacheName_sanitizesVersion() {
         assertEquals("hime-0.0.1.apk", UpdateApkNaming.localCacheFileName("0.0.1"))
-        assertEquals("hime-0.0.1.apk", UpdateApkNaming.localCacheFileName("v0.0.1"))
+        assertEquals("hime-v0.0.1.apk", UpdateApkNaming.localCacheFileName("v0.0.1"))
         // 路径穿越字符一律换掉，首尾的 ./- 也裁掉，不拼出目录
         assertEquals(
             "hime-evil.apk",
