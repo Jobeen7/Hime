@@ -4,12 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 class MultilangSchemesTest {
     @Test fun catalogCoversRequired() {
-        for (id in listOf("ja-jaroomaji", "ko-hangul", "wubi86", "wubi98", "cangjie", "zhuyin", "stroke", "western", "fr", "de", "ru", "vi")) {
+        for (id in listOf("jyutping", "ja-jaroomaji", "ko-hangul", "wubi86", "wubi98", "cangjie", "zhuyin", "stroke", "western", "fr", "de", "ru", "vi")) {
             assertNotNull("missing $id", MultilangSchemes.find(id))
         }
+        assertEquals(13, MultilangSchemes.CATALOG.size)
         assertEquals("kana", MultilangSchemes.layoutHint("ja-jaroomaji"))
         assertEquals("zhuyin", MultilangSchemes.layoutHint("zhuyin"))
+        assertEquals("jyutping", MultilangSchemes.layoutHint("jyutping"))
         assertNull(MultilangSchemes.find("nope"))
+    }
+    @Test fun onlyJyutpingConnected() {
+        assertTrue(MultilangSchemes.isConnected("jyutping"))
+        assertEquals(listOf("jyutping"), MultilangSchemes.connectedSchemes().map { it.id })
+        for (id in listOf("ja-jaroomaji", "ko-hangul", "wubi86", "wubi98", "cangjie", "zhuyin", "stroke", "western", "fr", "de", "ru", "vi", "nope", "")) {
+            assertFalse("should not be connected: $id", MultilangSchemes.isConnected(id))
+        }
     }
     @Test fun transactionalRollback() {
         val base = setOf("wubi86")
@@ -23,9 +32,10 @@ class MultilangSchemesTest {
         assertEquals("ko-hangul", MultilangSchemes.schemeForEngine("hangul")?.id)
         assertEquals("western", MultilangSchemes.schemeForEngine("latin")?.id)
         assertEquals("zhuyin", MultilangSchemes.schemeForEngine("zhuyin")?.id)
+        assertEquals("jyutping", MultilangSchemes.schemeForEngine("jyutping")?.id)
+        assertEquals("jyutping", MultilangSchemes.schemeForEngine("jyutping")?.hint)
         // 默认引擎/未收录/空：查无方案即返回 null（调用方仅透传，不回落伪切换）
         assertNull(MultilangSchemes.schemeForEngine("pinyin"))
-        assertNull(MultilangSchemes.schemeForEngine("jyutping"))
         assertNull(MultilangSchemes.schemeForEngine(""))
         assertNull(MultilangSchemes.schemeForEngine("unknown"))
     }
