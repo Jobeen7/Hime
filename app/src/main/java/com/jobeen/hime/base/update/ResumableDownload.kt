@@ -46,7 +46,7 @@ data class ResumableAsset(
 data class ResumeProgress(val bytes: Long, val total: Long)
 
 @Serializable
-internal data class ResumeCheckpoint(
+data class ResumeCheckpoint(
     val etag: String? = null,
     val total: Long? = null,
     val verified: Boolean = false,
