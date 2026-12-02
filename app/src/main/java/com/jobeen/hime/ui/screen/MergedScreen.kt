@@ -35,11 +35,15 @@ import kotlinx.coroutines.withContext
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.Assistant
+import com.jobeen.hime.data.merge.JyutpingGlossSeed
+import com.jobeen.hime.data.merge.MultilangInstall
+import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.data.merge.ClipboardSync
 import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.settings.GlossDictionaryStatus
 import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.data.merge.UnifiedBackup
@@ -102,12 +106,34 @@ fun MergedScreen(onBack: () -> Unit) {
     val fuzzyFailText = stringResource(R.string.merged_fuzzy_fail)
     val bdsOkText = stringResource(R.string.merged_bds_ok)
     val bdsFailText = stringResource(R.string.merged_bds_fail)
+    // 多语言目录回调内用的文案须在组合阶段预解析（回调内不可用 stringResource）
+    val multilangNotConnectedText = stringResource(R.string.merged_multilang_not_connected)
+    val multilangNotInstalledText = stringResource(R.string.merged_multilang_not_installed)
+    val multilangInstalledText = stringResource(R.string.merged_multilang_installed)
+    val multilangCurrentText = stringResource(R.string.merged_multilang_current)
+    val multilangSwitchedText = stringResource(R.string.merged_multilang_switched)
+    val multilangDownloadOkText = stringResource(R.string.merged_multilang_download_ok)
+    val multilangDownloadFailedText = stringResource(R.string.merged_multilang_download_failed)
+    val multilangInvalidUrlText = stringResource(R.string.merged_multilang_invalid_url)
+    val multilangVerifyFailedText = stringResource(R.string.merged_multilang_verify_failed)
+    val multilangBusyText = stringResource(R.string.merged_multilang_busy)
+    val multilangDownloadingText = stringResource(R.string.merged_multilang_downloading)
+    val multilangGlossNotFoundText = stringResource(R.string.merged_multilang_gloss_not_found)
     // A1磁盘池：设置页预览与输入启动共用磁盘已装池（enabled 顺序 ∩ 磁盘），
     // 不再用内置池参考，避免“预览命中、启动失配”的观测差；池读取失败
     // 返回 null 时 previewScheme 保持当前方案，UI 另行明示失败、不盲切。
     val schemePool = remember { MergeWiring.installedSchemePool(context) }
     val poolFailed = schemePool == null
     val resolvedScheme = remember(schemeId) { MergeWiring.previewScheme(context, schemeId) ?: schemeId }
+    // 多语言目录：已装集合现算（下载/切换成功后刷新，不缓存旧值）
+    var multilangInstalled by remember { mutableStateOf(schemePool?.toSet() ?: emptySet()) }
+    var multilangNotice by remember { mutableStateOf<String?>(null) }
+    var multilangUrl by remember { mutableStateOf("") }
+    var multilangDownloading by remember { mutableStateOf(false) }
+    var multilangProgress by remember { mutableStateOf("") }
+    var glossInput by remember { mutableStateOf("") }
+    var glossResult by remember { mutableStateOf<String?>(null) }
+    val multilangScope = rememberCoroutineScope()
     // 预览几何用真实屏幕宽高（displayMetrics），不得硬编码 1080/1920 演示尺寸
     val displayW = remember { context.resources.displayMetrics.widthPixels }
     val displayH = remember { context.resources.displayMetrics.heightPixels }
@@ -324,7 +350,7 @@ fun MergedScreen(onBack: () -> Unit) {
             )
         }
 
-        // 多语言路由
+        // 多语言路由：路由测试 + 方案目录（下载/安装/切换）+ 释义查询
         ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
             OutlinedTextField(
                 value = multilangInput,
@@ -337,6 +363,129 @@ fun MergedScreen(onBack: () -> Unit) {
                 text = stringResource(R.string.merged_multilang_result) + ": " + multilangResult,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.merged_multilang_directory),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (scheme in MultilangSchemes.CATALOG) {
+                val status = MultilangInstall.statusOf(scheme.id, multilangInstalled)
+                val isCurrent = scheme.id == schemeId
+                val statusText = when {
+                    status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> multilangNotConnectedText
+                    isCurrent -> multilangCurrentText
+                    status == MultilangInstall.SchemeStatus.INSTALLED -> multilangInstalledText
+                    else -> multilangNotInstalledText
+                }
+                MergedSchemeRow(
+                    name = scheme.display,
+                    info = scheme.id + " · " + statusText,
+                    selected = isCurrent,
+                    selectedLabel = multilangCurrentText,
+                    onClick = {
+                        when {
+                            status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> {
+                                multilangNotice = scheme.display + "：" + multilangNotConnectedText
+                            }
+                            isCurrent -> multilangNotice = null
+                            status == MultilangInstall.SchemeStatus.INSTALLED -> {
+                                val target = MultilangInstall.switchTarget(multilangInstalled, scheme.id)
+                                if (target != null) {
+                                    MergeWiring.setScheme(context, target)
+                                    schemeId = target
+                                    multilangNotice = multilangSwitchedText
+                                }
+                            }
+                            else -> multilangNotice = scheme.display + "：" + multilangNotInstalledText
+                        }
+                    },
+                )
+            }
+            // 粤语下载安装：只有已接引擎的方案有此入口；其余目录项无下载入口。
+            if (MultilangInstall.statusOf(MultilangSchemes.JYUTPING_ID, multilangInstalled) ==
+                MultilangInstall.SchemeStatus.NOT_INSTALLED
+            ) {
+                OutlinedTextField(
+                    value = multilangUrl,
+                    onValueChange = { multilangUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.merged_multilang_download_url)) },
+                    placeholder = { Text(stringResource(R.string.merged_multilang_download_url_hint)) },
+                )
+                Button(
+                    onClick = {
+                        if (multilangDownloading) return@Button
+                        multilangDownloading = true
+                        multilangNotice = null
+                        multilangScope.launch {
+                            val outcome = MultilangDownloadRunner.downloadAndInstall(context, multilangUrl) { bytes, total ->
+                                multilangProgress = if (total > 0) "$bytes / $total" else "$bytes"
+                            }
+                            multilangDownloading = false
+                            when (outcome) {
+                                is MultilangDownloadOutcome.Success -> {
+                                    multilangInstalled = MergeWiring.installedSchemePool(context)?.toSet()
+                                        ?: multilangInstalled
+                                    if (MultilangSchemes.JYUTPING_ID in outcome.schemaIds) {
+                                        MergeWiring.setScheme(context, MultilangSchemes.JYUTPING_ID)
+                                        schemeId = MultilangSchemes.JYUTPING_ID
+                                    }
+                                    multilangNotice = multilangDownloadOkText
+                                }
+                                is MultilangDownloadOutcome.Failed -> {
+                                    multilangNotice = when (outcome.code) {
+                                        "invalid_url" -> multilangInvalidUrlText
+                                        "verify_failed" -> multilangVerifyFailedText
+                                        "busy" -> multilangBusyText
+                                        else -> multilangDownloadFailedText + "（" + outcome.code + "）"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !multilangDownloading,
+                ) {
+                    Text(if (multilangDownloading) multilangDownloadingText else stringResource(R.string.merged_multilang_download_install))
+                }
+                if (multilangDownloading && multilangProgress.isNotEmpty()) {
+                    Text(
+                        text = multilangProgress,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            if (multilangNotice != null) {
+                Text(
+                    text = multilangNotice!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.merged_multilang_gloss_title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            GlossDictionaryStatus()
+            OutlinedTextField(
+                value = glossInput,
+                onValueChange = { glossInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.merged_multilang_gloss_input)) },
+                placeholder = { Text(stringResource(R.string.merged_multilang_gloss_hint)) },
+            )
+            Button(onClick = {
+                val gloss = JyutpingGlossSeed.lookup(glossInput)
+                glossResult = gloss?.text ?: multilangGlossNotFoundText
+            }) { Text(stringResource(R.string.merged_multilang_gloss_lookup)) }
+            if (glossResult != null) {
+                Text(
+                    text = glossResult!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
 
         // 外部引擎
