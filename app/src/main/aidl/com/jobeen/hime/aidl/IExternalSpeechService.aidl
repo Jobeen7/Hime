@@ -26,7 +26,7 @@ import com.jobeen.hime.aidl.SpeechConfig;
 // 服务端不广播、不落盘、不记日志；调用方进程死亡时会话自动取消。
 interface IExternalSpeechService {
     /** 开始录音识别会话；返回会话 id，负数见上。 */
-    int startSession(in SpeechConfig config, ISpeechCallback callback);
+    int startSession(in SpeechConfig config, in ISpeechCallback callback);
     /** 停止录音并等最终结果（FINAL/DONE 后会话自动释放）。 */
     void stopSession(int sessionId);
     /** 取消会话（不出 FINAL，直接释放）。 */
@@ -38,7 +38,7 @@ interface IExternalSpeechService {
     /** Hime 版本名（联通探针用，不启动会话）。 */
     String getVersion();
     /** 开始 PCM 推流识别会话；返回会话 id，负数同 startSession。 */
-    int startPcmSession(in SpeechConfig config, ISpeechCallback callback);
+    int startPcmSession(in SpeechConfig config, in ISpeechCallback callback);
     /** 推一块 PCM（16kHz 单声道 PCM16LE）。 */
     void writePcm(int sessionId, in byte[] pcm, int sampleRate, int channels);
     /** 推流结束，等最终结果（同 stopSession 的收尾语义）。 */
