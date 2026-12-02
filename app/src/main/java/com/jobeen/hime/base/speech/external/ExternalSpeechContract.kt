@@ -6,7 +6,7 @@ import com.jobeen.hime.aidl.SpeechConfig
 
 /**
  * D05 外部语音输入接口的纯逻辑契约：状态、错误码、供应商解析。
- * 无 Android 依赖，可单测。 wire 顺序与 来源仓-F 对外接口同形（只取
+ * 无 Android 依赖，可单测。 wire 顺序与参照实现的对外接口同形（只取
  * 机制，不取名字），Hime 描述符与包名均为自家。
  */
 object ExternalSpeechContract {
