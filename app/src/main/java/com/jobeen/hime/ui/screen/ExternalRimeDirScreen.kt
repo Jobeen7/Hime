@@ -36,6 +36,17 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ExternalRimeDirScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    // 状态文案在组合期一次解析（stringResource），回调里只用已解析的值：
+    // LocalContext 拿到的 context 不得直接查资源（lint LocalContextGetResourceValueCall）。
+    val strNotDirectory = stringResource(R.string.external_rime_dir_not_directory)
+    val strNotWritable = stringResource(R.string.external_rime_dir_not_writable)
+    val strProbeFailed = stringResource(R.string.external_rime_dir_probe_failed)
+    val strRestored = stringResource(R.string.external_rime_dir_restored)
+    val strSwitched = stringResource(R.string.external_rime_dir_switched)
+    val strBusy = stringResource(R.string.external_rime_dir_busy)
+    val strFailed = stringResource(R.string.external_rime_dir_failed)
+    val strUnresolvable = stringResource(R.string.external_rime_dir_unresolvable)
+    val strSwitching = stringResource(R.string.external_rime_dir_switching)
     val scope = rememberCoroutineScope()
     var configuredPath by remember { mutableStateOf<String?>(null) }
     var effectivePath by remember { mutableStateOf("") }
@@ -56,25 +67,17 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
     }
 
     fun reasonText(reason: ExternalRimeDirStore.InvalidReason): String {
-        return context.getString(
-            when (reason) {
-                ExternalRimeDirStore.InvalidReason.NOT_DIRECTORY ->
-                    R.string.external_rime_dir_not_directory
-                ExternalRimeDirStore.InvalidReason.NOT_WRITABLE ->
-                    R.string.external_rime_dir_not_writable
-                ExternalRimeDirStore.InvalidReason.PROBE_FAILED ->
-                    R.string.external_rime_dir_probe_failed
-            },
-        )
+        return when (reason) {
+            ExternalRimeDirStore.InvalidReason.NOT_DIRECTORY -> strNotDirectory
+            ExternalRimeDirStore.InvalidReason.NOT_WRITABLE -> strNotWritable
+            ExternalRimeDirStore.InvalidReason.PROBE_FAILED -> strProbeFailed
+        }
     }
 
     fun reportResult(result: ExternalRimeDirStore.SwitchResult, restored: Boolean = false) {
         when (result) {
             ExternalRimeDirStore.SwitchResult.Success -> {
-                status = context.getString(
-                    if (restored) R.string.external_rime_dir_restored
-                    else R.string.external_rime_dir_switched,
-                )
+                status = if (restored) strRestored else strSwitched
                 statusIsError = false
             }
             is ExternalRimeDirStore.SwitchResult.Invalid -> {
@@ -82,11 +85,11 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                 statusIsError = true
             }
             ExternalRimeDirStore.SwitchResult.Busy -> {
-                status = context.getString(R.string.external_rime_dir_busy)
+                status = strBusy
                 statusIsError = true
             }
             is ExternalRimeDirStore.SwitchResult.Failed -> {
-                status = context.getString(R.string.external_rime_dir_failed)
+                status = strFailed
                 statusIsError = true
             }
         }
@@ -101,14 +104,14 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
         if (uri == null || busy) return@rememberLauncherForActivityResult
         val dir = ExternalRimeDirStore.resolveTreeUriToFile(uri.toString())
         if (dir == null) {
-            status = context.getString(R.string.external_rime_dir_unresolvable)
+            status = strUnresolvable
             statusIsError = true
             return@rememberLauncherForActivityResult
         }
         // 持久授权尽力取：取不到时后续写入探针会按实测结果拒绝，不静默放行。
         ExternalRimeDirStore.takePersistablePermission(context, uri)
         busy = true
-        status = context.getString(R.string.external_rime_dir_switching)
+        status = strSwitching
         statusIsError = false
         scope.launch {
             val result = withContext(Dispatchers.IO) {
