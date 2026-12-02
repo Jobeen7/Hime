@@ -3,12 +3,13 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 51 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 52 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
- * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选帧/手势意图已可经
- * MergeWiring 取到，但真浮动候选视图未接，保持 PREVIEW；external_rime_ipc PREVIEW：已配置端点时
+ * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选窗（状态机 +
+ * 手势执行 + 常用句学习）已可经 MergeWiring 取到，但真浮动候选视图
+ * 未接（视图宿主待 F07 组装），保持 PREVIEW；external_rime_ipc PREVIEW：已配置端点时
  * 生产热路径经 KeyActionListener 真建连（#112，握手/鉴权 Socket + 回环单测），未配置端点时
  * 只走编解码回显（回显不是真 IPC，只保留为未配置时的回退与测试桩）；真机对真实外部引擎
  * 尚未验证，核验通过后翻 READY；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
@@ -43,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 51 项为准。F06 layout_editor
+ * 提升为 READY。早期“53 项”口径已删，以本表 52 项为准。F06 layout_editor
  * READY 口径：编辑器改键落盘（LayoutModel JSON）→ buildCustomKeyboard 经
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
@@ -150,6 +151,13 @@ object FeatureRegistry {
         Entry("theme_packs", Category.INPUT_STYLE, Status.READY),
         Entry("icon_theme", Category.INPUT_STYLE, Status.READY),
         Entry("skin_theme_editor", Category.LAYOUT, Status.PREVIEW),
+        // F08 浮动候选窗（状态机 + 手势执行 + 常用句学习，纯逻辑 + 接线，
+        // 视图宿主待 F07 组装、真机未验，PREVIEW）：
+        // 状态机（show/drag/dismiss）+ 手势执行（长按首/末、上滑选字、
+        // 下滑降权）+ 常用句学习（7 天 3 次，默认关），单测通过；
+        // 真机逐项（拖动跟手、长按上屏、学习复现）尚未验证，
+        // 核验通过后翻 READY。
+        Entry("floating_candidate", Category.FLOATING, Status.PREVIEW),
         // F05 自动键位生成：26 键/笔画板按方案画像生成、9/14/18 音节型
         // 才可折叠，生成结果为 LayoutModel、经 LayoutKeyDefBuilder 进
         // 通用布局键盘；单测通过，真机键盘同步尚未验证，核验通过后翻 READY。
