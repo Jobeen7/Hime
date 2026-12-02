@@ -121,12 +121,14 @@ class KbScreenshotTest {
 
     @Test
     fun registry_kbScreenshot_isPreviewFloating() {
-        // 断言 53：E02 登记 kb_screenshot（FLOATING／PREVIEW，未真机验证，
-        // 常驻浮球未接、识字未做，见 FeatureRegistry 注释）。
+        // 断言 66：E02 登记 kb_screenshot（FLOATING／PREVIEW，未真机验证，
+        // 常驻浮球未接、识字未做，见 FeatureRegistry 注释）。总数 66：
+        // E02 支基线时 53，组内 E07（neural_rerank）+ E03（poetry_prompts）
+        // 各加 1，拼组后为 66（与 FuzzyConvertStopbloodTest 一致）。
         val entry = FeatureRegistry.entries.single { it.id == "kb_screenshot" }
         assertEquals(FeatureRegistry.Category.FLOATING, entry.category)
         assertEquals(FeatureRegistry.Status.PREVIEW, entry.status)
-        assertEquals(53, FeatureRegistry.entries.size)
+        assertEquals(66, FeatureRegistry.entries.size)
     }
 
     @Test
