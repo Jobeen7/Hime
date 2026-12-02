@@ -21,7 +21,8 @@ class JsPluginStoreTest {
     fun setUp() {
         root = Files.createTempDirectory("js-plugin-store-test").toFile()
         store = JsPluginStore(root)
-        JsPluginCatalog.resetForTest(emptyList())
+        // 缓存置空（null）：ensureLoaded 才会真的读盘；设成空列表会短路。
+        JsPluginCatalog.resetForTest(null)
     }
 
     @After
