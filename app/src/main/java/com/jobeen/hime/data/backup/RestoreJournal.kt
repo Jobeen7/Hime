@@ -44,6 +44,7 @@ internal object RestoreJournal {
     const val SECTION_APPDB = "appdb"
     const val SECTION_PREFS = "prefs"
     const val SECTION_INPUT_STATS = "input_stats"
+    const val SECTION_THEMES = "themes"
 
     enum class Phase {
         STAGING,

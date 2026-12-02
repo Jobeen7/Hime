@@ -8,6 +8,7 @@ import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.ai.AiBackupCodec
 import com.jobeen.hime.data.ai.AiBackupData
+import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
 import com.jobeen.hime.data.database.AIConversation
 import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.database.AIMessage
@@ -216,6 +217,11 @@ object BackupManager {
                 val entries = JSONObject()
                 for ((key, value) in all) {
                     if (value == null) continue
+                    // F14：剪贴板同步配置的口令键永不进备份（ClipSyncPrefs
+                    // 自有规则，与 AI token 同口径）；其余表原样。
+                    if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
+                        key in ClipSyncPrefs.backupExcludedKeys
+                    ) continue
                     entries.put(key, encodePrefValue(value))
                 }
                 entries
@@ -466,6 +472,16 @@ object BackupManager {
             }
         }
 
+        // —— 布局主题目录（F14，上游归档格式的外部段对齐）：旧主题
+        // 目录 themes/ 与皮肤库 skin_library/ 两目录文件逐项进包
+        // （相对路径＋校验和＋base64，见 BackupListF14）；段整体超
+        // 8MB 时整段跳过只记日志、不阻塞整包（类 KDoc 口径）。
+        // 每文件经 BackupChangeGuard 读（采集中途被改即整包失败）；
+        // 采集窗口内新建的主题文件不在结算重枚举内（prefs 有 D-L2
+        // 重枚举，主题目录无），属已知残余窗口。
+        val themesEncoded = collectThemeSection(guard, operation)
+        if (themesEncoded != null) root.put(BackupListF14.THEMES_SECTION, themesEncoded)
+
         // —— 结算重验（WO33 第 1 项，D-M1 残余窗口的缓解）——
         // 采集全部结束、清单附上之前，把本次读过的全部文件（prefs
         // 各表、Room 两库 db＋-wal、统计文件、皮肤库文件）
@@ -502,6 +518,13 @@ object BackupManager {
         // —— 包内清单（D-M1，上游清单 v2 形状）：各源计数／存在标记，
         // 恢复前 [parsePayload] 逐项核对；旧备份无此字段，解析时跳过
         // 校验直接兼容（外层 FORMAT_VERSION 仍为 1，见类 KDoc）。
+        // F14：四项标志按载荷实际内容算（见 BackupListF14），此前
+        // 三项是占位（剪贴板恒真、语音预设与布局主题恒假）。
+        val listFlags = BackupListF14.flagsFor(
+            prefsNames = names.toSet(),
+            hasInputStats = root.has("input_stats_json"),
+            hasThemesSection = root.has(BackupListF14.THEMES_SECTION),
+        )
         val manifest = BackupManifest(
             payloadVersion = BackupManifest.CURRENT_PAYLOAD_VERSION,
             counts = manifestCounts(
@@ -516,16 +539,63 @@ object BackupManager {
                 aiInstructionsCount = aiExport.instructions.size,
                 aiConversationsCount = aiExport.conversations.size,
                 aiMessagesCount = aiExport.messages.size,
-                inputStatsPresent = root.has("input_stats_json"),
-                clipSyncConfigPresent = root.has("prefs"),
-                voicePresetsPresent = root.has("speech_model_prefs"),
-                themesDirsPresent = root.has("themes"),
+                inputStatsPresent = listFlags.inputStatsPresent,
+                clipSyncConfigPresent = listFlags.clipSyncConfigPresent,
+                voicePresetsPresent = listFlags.voicePresetsPresent,
+                themesDirsPresent = listFlags.themesDirsPresent,
             ),
         )
         root.put("manifest", manifest.toJsonObject())
         return CollectedPayload(root)
     }
 
+
+    /** F14：两主题目录的根（相对路径前缀 → 磁盘目录）。 */
+    private fun themeRoots(): List<Pair<String, File>> = listOf(
+        BackupListF14.THEME_ROOT_THEMES to App.themesDir,
+        BackupListF14.THEME_ROOT_SKIN_LIBRARY to App.skinLibraryDir,
+    )
+
+    /** F14：两主题目录下全部文件（相对路径 → 文件），供采集与回滚对账共用；符号链接逃逸出目录的跳过。 */
+    private fun listThemeFiles(): List<Pair<String, File>> {
+        val out = ArrayList<Pair<String, File>>()
+        for ((rootName, dir) in themeRoots()) {
+            if (!dir.isDirectory) continue
+            val canonicalBase = runCatching { dir.canonicalFile }.getOrNull() ?: continue
+            val listed = dir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+            for (file in listed) {
+                val canonical = runCatching { file.canonicalFile }.getOrNull() ?: continue
+                if (!canonical.path.startsWith(canonicalBase.path + File.separator)) continue
+                val rel = rootName + "/" +
+                    file.relativeTo(dir).path.replace(File.separatorChar, '/')
+                if (BackupListF14.isSafeThemePath(rel)) out += rel to file
+            }
+        }
+        return out
+    }
+
+    /**
+     * F14：采集两主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
+     * 返回 null（只记日志，不阻塞整包）。每文件经守卫读，采集中途
+     * 被改或消失即整包失败；读不到的单个文件同样按变了处理。
+     */
+    private fun collectThemeSection(guard: BackupChangeGuard, operation: String): String? {
+        val files = ArrayList<BackupListF14.ThemeFile>()
+        var total = 0L
+        for ((rel, file) in listThemeFiles()) {
+            val bytes = guard.guard(file, operation) {
+                runCatching { file.readBytes() }.getOrNull()
+                    ?: throw BackupDataChangedException(operation)
+            }
+            total += bytes.size
+            if (total > BackupListF14.MAX_THEMES_BYTES) {
+                Timber.w("theme section over 8MB, skipped in backup")
+                return null
+            }
+            files += BackupListF14.ThemeFile(rel, bytes)
+        }
+        return BackupListF14.encodeThemeFiles(files)
+    }
 
     private fun encodePrefValue(value: Any): JSONObject {
         val obj = JSONObject()
@@ -582,6 +652,7 @@ object BackupManager {
             prefers = snapshot.prefers,
             sortings = snapshot.sortings,
             inputStatsJson = snapshot.inputStatsJson,
+            themes = snapshot.themes,
             ai = patched,
         )
     }
@@ -987,6 +1058,7 @@ object BackupManager {
         val uncovered = uncoveredSectionsForRollback(
             entry.completedSections,
             snapshotHasInputStats = snapshotParsed.inputStatsJson != null,
+            snapshotHasThemes = snapshotParsed.themes != null,
             inProgressSections = entry.inProgressSections,
         )
         // 失败还原新建的偏好文件：以当前 shared_prefs 目录为准（磁盘
@@ -1036,7 +1108,7 @@ object BackupManager {
     /**
      * 磁盘回滚覆盖判定（纯函数）：快照里缺段、且失败还原写过该段的，列入 uncovered。
      * Room 两库与 prefs 在快照里恒有（collectPayload 必写），永不缺段；
-     * 输入统计段是条件段，缺段且被写过即 uncovered。
+     * 输入统计段与皮肤段是条件段，缺段且被写过即 uncovered。
      * “写过”含两类（D-P1）：journal 已记的完成段（completedSections），
      * 与已开始未完成的段（inProgressSections）。
      * 其余段的原子性（输入统计单文件 tmp＋rename）
@@ -1045,6 +1117,7 @@ object BackupManager {
     internal fun uncoveredSectionsForRollback(
         completedSections: Set<String>,
         snapshotHasInputStats: Boolean,
+        snapshotHasThemes: Boolean = false,
         inProgressSections: Set<String> = emptySet(),
     ): List<String> {
         val uncovered = ArrayList<String>()
@@ -1054,12 +1127,18 @@ object BackupManager {
         if (touched(RestoreJournal.SECTION_INPUT_STATS) && !snapshotHasInputStats) {
             uncovered += RestoreJournal.SECTION_INPUT_STATS
         }
+        // F14：皮肤段是条件段，缺段且被写过即 uncovered（旧快照无段，
+        // 失败还原写过的皮肤回滚不回来，只能重导）。
+        if (touched(RestoreJournal.SECTION_THEMES) && !snapshotHasThemes) {
+            uncovered += RestoreJournal.SECTION_THEMES
+        }
         return uncovered
     }
 
 
     private fun sectionDisplayName(section: String): String = when (section) {
         RestoreJournal.SECTION_INPUT_STATS -> backupString(R.string.backup_section_input_stats)
+        RestoreJournal.SECTION_THEMES -> backupString(R.string.backup_section_themes)
         else -> section
     }
 
@@ -1127,6 +1206,8 @@ object BackupManager {
         val sortings: List<CandidateSorting>,
         /** 输入统计文件内容（null = 旧备份无此字段，还原时不碰现文件） */
         val inputStatsJson: String?,
+        /** 布局主题目录文件（null = 旧备份无此段，还原时不碰现皮肤；空列表 = 备份时库为空，还原不写） */
+        val themes: List<BackupListF14.ThemeFile>?,
         /** AI 七表（null = 旧备份无此段，还原不碰现 AI 表；有段即整表替换，见 applyPayload） */
         val ai: AiBackupData?,
     )
@@ -1154,6 +1235,11 @@ object BackupManager {
                 val keys = entries.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
+                    // F14：旧备份里已有的剪贴板同步口令键还原时丢弃
+                    // （口令永不进备份，与 AI token 同口径）。
+                    if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
+                        key in ClipSyncPrefs.backupExcludedKeys
+                    ) continue
                     map[key] = parsePrefValue(entries.getJSONObject(key))
                 }
                 prefs[name] = map
@@ -1447,6 +1533,19 @@ object BackupManager {
                     }
                     raw
                 },
+                // 布局主题目录（F14）：有段时逐项验路径／字节数／校验和，
+                // 任一不符整包判失败（解析阶段拦截，不写脏文件）；
+                // 无段 = 旧备份，不碰现皮肤。
+                themes = if (!root.has(BackupListF14.THEMES_SECTION)) {
+                    null
+                } else {
+                    val raw = root.opt(BackupListF14.THEMES_SECTION)
+                    if (raw !is String) {
+                        throw BackupException(backupString(R.string.backup_content_parse_failed))
+                    }
+                    BackupListF14.decodeThemeFiles(raw)
+                        ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
+                },
                 ai = ai,
             )
         } catch (e: BackupException) {
@@ -1464,10 +1563,21 @@ object BackupManager {
     private fun countsFromPayload(root: JSONObject): Map<String, Any> {
         val prefsJson = root.optJSONObject("prefs") ?: JSONObject()
         var prefsEntries = 0
-        val prefsNames = prefsJson.keys()
-        while (prefsNames.hasNext()) {
-            prefsEntries += prefsJson.optJSONObject(prefsNames.next())?.length() ?: 0
+        val prefsNames = HashSet<String>()
+        val keys = prefsJson.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            prefsNames += name
+            prefsEntries += prefsJson.optJSONObject(name)?.length() ?: 0
         }
+        // F14：与采集侧同一口径（见 BackupListF14），清单校验的
+        // 实际计数以载荷原始内容为准（口令键等剔除只发生在解析段，
+        // 不影响此处；旧备份的清单本就按旧口径计入，与原始内容一致）。
+        val listFlags = BackupListF14.flagsFor(
+            prefsNames = prefsNames,
+            hasInputStats = root.has("input_stats_json"),
+            hasThemesSection = root.has(BackupListF14.THEMES_SECTION),
+        )
         return manifestCounts(
             prefsFiles = prefsJson.length(),
             prefsEntries = prefsEntries,
@@ -1480,10 +1590,10 @@ object BackupManager {
             aiInstructionsCount = root.optJSONArray("ai_instructions")?.length() ?: 0,
             aiConversationsCount = root.optJSONArray("ai_conversations")?.length() ?: 0,
             aiMessagesCount = root.optJSONArray("ai_messages")?.length() ?: 0,
-            inputStatsPresent = root.has("input_stats_json"),
-            clipSyncConfigPresent = root.has("prefs"),
-            voicePresetsPresent = root.has("speech_model_prefs"),
-            themesDirsPresent = root.has("themes"),
+            inputStatsPresent = listFlags.inputStatsPresent,
+            clipSyncConfigPresent = listFlags.clipSyncConfigPresent,
+            voicePresetsPresent = listFlags.voicePresetsPresent,
+            themesDirsPresent = listFlags.themesDirsPresent,
         )
     }
 
@@ -1562,6 +1672,9 @@ object BackupManager {
             prefers = mergePrefersForRestore(current.prefers, backup.prefers),
             sortings = mergeSortingsForRestore(current.sortings, backup.sortings),
             inputStatsJson = backup.inputStatsJson,
+            // 布局主题目录（F14）：合并写回口径（只覆盖同路径文件），
+            // 备份段原样透传；缺段（null）时下游 applyPayload 不碰现皮肤。
+            themes = backup.themes,
             // AI 七表是整表替换口径（备份原样透传；缺段时
             // 为 null，下游 applyPayload 不碰现表）
             ai = backup.ai,
@@ -1843,7 +1956,65 @@ object BackupManager {
             onSectionDone?.invoke(RestoreJournal.SECTION_INPUT_STATS)
         }
 
+        // —— 布局主题目录（F14）：有段且非空时合并写回（只覆盖同路径
+        // 文件，不删包里没有的现文件）；空段不写；旧备份无段不碰现皮肤。
+        // 回滚模式另清掉失败还原新增的孤儿主题文件（快照里没有的相对
+        // 路径），与 prefs 的 rollbackExtraPrefsFiles 同口径；快照无段
+        // （旧快照）时不碰——无从判定孤儿，见 uncovered 判定。
+        parsed.themes?.let { files ->
+            if (files.isNotEmpty()) {
+                writeThemeFiles(files)
+                onSectionDone?.invoke(RestoreJournal.SECTION_THEMES)
+            }
+            if (forRollback) {
+                clearOrphanThemeFiles(files.map { it.relPath }.toSet())
+            }
+        }
+
         return skippedAiMessages
+    }
+
+    /**
+     * F14：皮肤段合并写回。路径已在解析段验过，此处再验一次规范路径
+     * （防御解析后被改的 ParsedBackup）；写盘用 AtomicFiles
+     * （临时文件＋改名），中途失败不留半截文件。
+     */
+    private fun writeThemeFiles(files: List<BackupListF14.ThemeFile>) {
+        for (f in files) {
+            if (!BackupListF14.isSafeThemePath(f.relPath)) {
+                throw BackupException(backupString(R.string.backup_content_parse_failed))
+            }
+            val target = themeTargetFile(f.relPath)
+                ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
+            try {
+                target.parentFile?.mkdirs()
+                AtomicFiles.write(target, f.bytes)
+            } catch (e: java.io.IOException) {
+                throw BackupException(backupString(R.string.backup_themes_write_failed))
+            }
+        }
+    }
+
+    /** F14：相对路径 → 磁盘目标文件；规范路径逃逸出两目录的返回 null。 */
+    private fun themeTargetFile(relPath: String): File? {
+        val rootName = relPath.substringBefore('/')
+        val base = themeRoots().firstOrNull { it.first == rootName }?.second ?: return null
+        val target = File(base, relPath.substringAfter('/'))
+        val canonicalBase = runCatching { base.canonicalFile }.getOrNull() ?: return null
+        val canonicalTarget = runCatching { target.canonicalFile }.getOrNull() ?: return null
+        if (canonicalTarget == canonicalBase) return null
+        if (!canonicalTarget.path.startsWith(canonicalBase.path + File.separator)) return null
+        return target
+    }
+
+    /** F14：删掉不在快照里的当前主题文件（失败还原新增的孤儿文件）；删失败只记日志，不阻断回滚。 */
+    private fun clearOrphanThemeFiles(snapshotPaths: Set<String>) {
+        val current = listThemeFiles().map { it.first }.toSet()
+        for (rel in BackupListF14.orphanThemePaths(current, snapshotPaths)) {
+            val target = themeTargetFile(rel) ?: continue
+            runCatching { target.delete() }
+                .onFailure { Timber.w(it, "failed to delete orphan theme file ($rel)") }
+        }
     }
 
     private fun putPrefValue(
