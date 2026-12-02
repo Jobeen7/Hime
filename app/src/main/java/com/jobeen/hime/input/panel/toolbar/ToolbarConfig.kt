@@ -1,5 +1,6 @@
 package com.jobeen.hime.input.panel.toolbar
 
+import com.jobeen.hime.data.merge.JsPluginCatalog
 import com.jobeen.hime.input.panel.PanelAction
 
 /**
@@ -47,6 +48,25 @@ object ToolbarConfig {
     )
 
     private val BY_ID: Map<String, Item> = POOL.associateBy { it.id }
+
+    /**
+     * JS 工具栏插件入口（F16）：每个插件应用一个中央区候选按钮。
+     * room 为中央区剩余槽位数（出厂默认占 5 席，最多再进 4 个插件按钮），
+     * 超出部分不进工具栏（目录里仍在，可从设置页运行）。
+     */
+    fun pluginActions(specs: List<JsPluginCatalog.Spec>, room: Int): List<PanelAction> =
+        specs.flatMap { spec ->
+            spec.apps.map { app -> PanelAction.JsPluginApp(spec.providerId, app.id) }
+        }.take(room.coerceAtLeast(0))
+
+    fun pluginItems(apps: List<JsPluginCatalog.ToolbarAppRef>, room: Int): List<Item> =
+        apps.take(room.coerceAtLeast(0)).map { app ->
+            Item(
+                "${app.pluginId}:${app.appId}",
+                PanelAction.JsPluginApp(app.pluginId, app.appId),
+                app.label,
+            )
+        }
 
     /** 出厂默认 = 固定五项，顺序不变。 */
     val DEFAULT_IDS: List<String> =

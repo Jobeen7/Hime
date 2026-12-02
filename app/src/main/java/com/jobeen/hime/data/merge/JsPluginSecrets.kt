@@ -85,3 +85,33 @@ object JsPluginValues {
         else prefs.putString(valueKey(pluginId, field), value)
     }
 }
+
+/**
+ * 工具栏插件的密钥存储：复用 [com.jobeen.hime.base.speech.cloud.KeystoreSecretStore]，
+ * 但插件 id 另起 `toolbar-` 命名空间——语音侧别名前缀固定为 `cloudvoice_`，
+ * 两边共用同一份 Keystore 时不串别名、不串值。
+ */
+class JsToolbarSecretStore(prefs: PrefsStore) : SecretStore {
+    private val delegate = com.jobeen.hime.base.speech.cloud.KeystoreSecretStore(prefs)
+
+    override fun put(pluginId: String, field: String, value: String) =
+        delegate.put(toolbarId(pluginId), field, value)
+
+    override fun get(pluginId: String, field: String): String? =
+        delegate.get(toolbarId(pluginId), field)
+
+    override fun clear(pluginId: String, field: String) =
+        delegate.clear(toolbarId(pluginId), field)
+
+    override fun deleteForPlugin(pluginId: String) =
+        delegate.deleteForPlugin(toolbarId(pluginId))
+
+    override fun has(pluginId: String, field: String): Boolean =
+        delegate.has(toolbarId(pluginId), field)
+
+    companion object {
+        /** `js:upper-case` → `toolbar-upper-case`（Keystore 别名字符集安全）。 */
+        fun toolbarId(providerId: String): String =
+            "toolbar-" + providerId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
+    }
+}

@@ -522,6 +522,9 @@ class ToolbarRenderer(
      * （菜单/返回/收起/删除/搜索）同理。
      */
     private fun iconFor(action: PanelAction, iconOverrides: Map<String, String>): Drawable? {
+        // JS 工具栏插件按钮（F16）：插件自带图标尚未接入，先用命令面板
+        // 通用图标占位，按钮文字标签见设置页目录；不得画空白按钮。
+        if (action is PanelAction.JsPluginApp) return resources.commandPanel
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
         val iconId = iconOverrides[actionId] ?: actionId
         val drawable = drawableForIconId(iconId)

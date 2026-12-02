@@ -283,6 +283,9 @@ class JsToolbarRuntime(
         /** 响应体上限 64 KiB（与脚本运行上限同口径）。 */
         const val MAX_RESPONSE_BYTES = 64 * 1024
 
+        /** 单次运行的输入文本上限 64 KiB 字符。 */
+        const val MAX_INPUT_CHARS = 65_536
+
         fun manifestOf(meta: JsPluginMeta): JsRuntimeHost.Manifest = JsRuntimeHost.Manifest(
             name = meta.displayName,
             version = meta.version,
