@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipOutputStream
 
 /** F04a：粤语方案包校验 → 事务化安装 → 卸载（真包走随包资产）。 */
@@ -48,7 +49,7 @@ class JyutpingSchemeInstallerTest {
     }
 
     @Test fun verifyPackage_failures() {
-        val dir = createTempDir("jyutping-verify-")
+        val dir = Files.createTempDirectory("jyutping-verify-").toFile()
         try {
             val notZip = File(dir, "bad.zip").apply { writeText("not a zip") }
             assertEquals(
@@ -87,7 +88,7 @@ class JyutpingSchemeInstallerTest {
     }
 
     @Test fun install_realAsset_thenUninstall() = runBlocking {
-        val root = createTempDir("jyutping-install-")
+        val root = Files.createTempDirectory("jyutping-install-").toFile()
         try {
             val schemeDirsRoot = File(root, "schemes").apply { mkdirs() }
             val sharedDir = File(root, "shared").apply { mkdirs() }
@@ -136,7 +137,7 @@ class JyutpingSchemeInstallerTest {
     }
 
     @Test fun install_badPackage_doesNotTouchDisk() = runBlocking {
-        val root = createTempDir("jyutping-install-bad-")
+        val root = Files.createTempDirectory("jyutping-install-bad-").toFile()
         try {
             val schemeDirsRoot = File(root, "schemes").apply { mkdirs() }
             val bad = File(root, "bad.zip").apply { writeText("not a zip") }
