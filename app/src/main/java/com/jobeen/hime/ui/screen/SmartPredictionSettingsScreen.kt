@@ -57,17 +57,24 @@ fun SmartPredictionSettingsScreen(
             title = stringResource(R.string.smart_prediction_import_title),
             description = stringResource(R.string.smart_prediction_import_text),
             actions = listOf(
-                SettingsDialogAction(stringResource(R.string.smart_prediction_cancel)) {
-                    pendingImport = null
-                },
-                SettingsDialogAction(stringResource(R.string.smart_prediction_import_replace)) {
-                    pendingImport = null
-                    viewModel.importLearningData(context, uri, merge = false)
-                },
-                SettingsDialogAction(stringResource(R.string.smart_prediction_import_merge)) {
-                    pendingImport = null
-                    viewModel.importLearningData(context, uri, merge = true)
-                },
+                SettingsDialogAction(
+                    text = stringResource(R.string.smart_prediction_cancel),
+                    onClick = { pendingImport = null },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(R.string.smart_prediction_import_replace),
+                    onClick = {
+                        pendingImport = null
+                        viewModel.importLearningData(context, uri, merge = false)
+                    },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(R.string.smart_prediction_import_merge),
+                    onClick = {
+                        pendingImport = null
+                        viewModel.importLearningData(context, uri, merge = true)
+                    },
+                ),
             ),
         )
     }
@@ -111,18 +118,21 @@ fun SmartPredictionSettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // gramLanguage 先取到局部变量：uiState 是委托属性，when 分支里
+            // 不能对它做智能转型。
+            val gramLanguage = uiState.gramLanguage
             Text(
                 text = when {
-                    uiState.gramLanguage == null ->
+                    gramLanguage == null ->
                         stringResource(R.string.smart_prediction_model_grammar_unknown)
                     uiState.gramInstalled -> stringResource(
                         R.string.smart_prediction_model_grammar_installed,
-                        uiState.gramLanguage,
+                        gramLanguage,
                         Formatter.formatFileSize(context, uiState.gramSizeBytes),
                     )
                     else -> stringResource(
                         R.string.smart_prediction_model_grammar_missing,
-                        uiState.gramLanguage,
+                        gramLanguage,
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,
