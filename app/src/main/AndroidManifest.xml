@@ -972,6 +972,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".base.update.ApkDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".data.clipboard.sync.QuickSyncTileService"
             android:exported="true"
             android:icon="@drawable/ic_keyboard_clipboard_cloud"
