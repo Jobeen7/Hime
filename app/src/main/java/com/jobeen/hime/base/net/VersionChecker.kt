@@ -60,10 +60,13 @@ object VersionChecker {
         val version = normalizeVersion(latest.tag_name)
         if (version.isBlank()) return UpdateCheckResult.Failed
         if (compareVersions(version, currentVersion) <= 0) return UpdateCheckResult.Latest
-        val apk = latest.assets.firstOrNull {
-            it.name.endsWith(".apk", ignoreCase = true) &&
-                it.browser_download_url.isNotBlank()
-        }
+        // 选包确定性（D07）：首选发包产物名，其次第一个 .apk 资产，
+        // 不依赖资产在列表里的顺序；只在有直链的资产里选，无 APK
+        // 或无直链时 apkUrl 为空，调用方退回打开 Release 页。
+        val apkName = com.jobeen.hime.base.update.UpdateApkNaming.selectApkAsset(
+            latest.assets.filter { it.browser_download_url.isNotBlank() }.map { it.name },
+        )
+        val apk = latest.assets.firstOrNull { it.name == apkName }
         return UpdateCheckResult.Available(
             version = version,
             apkName = apk?.name.orEmpty(),
