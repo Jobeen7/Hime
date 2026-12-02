@@ -92,14 +92,14 @@ class JsToolbarRuntime(
         val session = sessionFactory()
         return try {
             installBridge(session, manifest = null, pluginId = "", console = mutableListOf())
-            runCatching { session.eval(script, "plugin", DEFAULT_TIMEOUT_MS) }.getOrElse { error ->
+            runCatching { session.eval(script, "plugin", DEFAULT_TIMEOUT_MS.toLong()) }.getOrElse { error ->
                 return ImportResult.Failure(
                     JsPluginImportPolicy.Reason.LOAD_FAILED,
                     sanitizeScriptError(error).kind,
                 )
             }
             val metaJson = runCatching {
-                session.evalToString("JSON.stringify(__registerArg)", DEFAULT_TIMEOUT_MS)
+                session.evalToString("JSON.stringify(__registerArg)", DEFAULT_TIMEOUT_MS.toLong())
             }.getOrNull()
             val meta = metaJson?.takeIf { it != "undefined" && it != "null" }
                 ?.let { JsPluginMeta.parse(it) }
@@ -115,7 +115,7 @@ class JsToolbarRuntime(
             val fieldCount = runCatching {
                 val described = session.evalToString(
                     "JSON.stringify(typeof describe === 'function' ? describe() : [])",
-                    DEFAULT_TIMEOUT_MS,
+                    DEFAULT_TIMEOUT_MS.toLong(),
                 )
                 JsPluginFields.parse(described).size
             }.getOrElse { 0 }
