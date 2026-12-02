@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.base.update
+
+import com.jobeen.hime.base.update.UpdateMirror.MirrorRuleValidation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * C14 更新镜像：保存前校验必须在保存时拦住下载时才爆的错。
+ * 只编译 pattern 不够——replacement 的组引用在替换时才求值。
+ */
+class UpdateMirrorTest {
+
+    @Test
+    fun validRuleIsAccepted() {
+        assertEquals(
+            MirrorRuleValidation.VALID,
+            UpdateMirror.validateMirrorRule("github\\.com", "mirror.example"),
+        )
+    }
+
+    @Test
+    fun groupReferenceWithMatchingGroupIsAccepted() {
+        assertEquals(
+            MirrorRuleValidation.VALID,
+            UpdateMirror.validateMirrorRule(
+                "https://(github\\.com)",
+                "https://mirror.example/\$1",
+            ),
+        )
+    }
+
+    @Test
+    fun illegalGroupReferenceIsRejected() {
+        // Pattern 无捕获组，replacement 里的 $1 越界。
+        assertEquals(
+            MirrorRuleValidation.REPLACEMENT_INVALID,
+            UpdateMirror.validateMirrorRule("github\\.com", "mirror.example/\$1"),
+        )
+    }
+
+    @Test
+    fun trailingBackslashInReplacementIsRejected() {
+        assertEquals(
+            MirrorRuleValidation.REPLACEMENT_INVALID,
+            UpdateMirror.validateMirrorRule("github\\.com", "mirror.example\\"),
+        )
+    }
+
+    @Test
+    fun unparseablePatternIsRejected() {
+        assertEquals(
+            MirrorRuleValidation.PATTERN_INVALID,
+            UpdateMirror.validateMirrorRule("(unclosed", "mirror.example"),
+        )
+    }
+
+    @Test
+    fun overlongPatternIsRejected() {
+        val huge = "a".repeat(UpdateMirror.MAX_MIRROR_PATTERN_LENGTH + 1)
+        assertEquals(
+            MirrorRuleValidation.PATTERN_INVALID,
+            UpdateMirror.validateMirrorRule(huge, "mirror.example"),
+        )
+    }
+
+    @Test
+    fun applyMirrorRewritesTheUrl() {
+        val rule = MirrorRule("id", "name", "github\\.com", "mirror.example")
+        assertEquals(
+            "https://mirror.example/owner/repo/releases/download/v1/app.apk",
+            UpdateMirror.applyMirror(
+                "https://github.com/owner/repo/releases/download/v1/app.apk",
+                rule,
+            ),
+        )
+    }
+
+    @Test
+    fun applyMirrorWithoutRuleIsIdentity() {
+        val url = "https://github.com/owner/repo/releases/download/v1/app.apk"
+        assertEquals(url, UpdateMirror.applyMirror(url, null))
+    }
+
+    @Test
+    fun applyMirrorLeavesNonMatchingUrlAlone() {
+        val rule = MirrorRule("id", "name", "github\\.com", "mirror.example")
+        val url = "https://api.github.com/repos/owner/repo/releases/latest"
+        assertEquals(url, UpdateMirror.applyMirror(url, rule))
+    }
+
+    @Test
+    fun rulesRoundTripThroughJson() {
+        val rules = listOf(
+            MirrorRule("1", "主镜像", "github\\.com", "mirror.example"),
+            MirrorRule("2", "备用", "api\\.github\\.com", "api-mirror.example"),
+        )
+        val decoded = UpdateMirror.decodeRules(UpdateMirror.encodeRules(rules))
+        assertEquals(rules, decoded)
+    }
+
+    @Test
+    fun corruptRulesDecodeToEmptyRatherThanThrow() {
+        assertEquals(emptyList<MirrorRule>(), UpdateMirror.decodeRules("{not json"))
+        assertEquals(emptyList<MirrorRule>(), UpdateMirror.decodeRules(""))
+    }
+
+    @Test
+    fun hostsSourceUrlMustBeAbsoluteHttp() {
+        assertTrue(UpdateMirror.isValidHttpUrl("https://mirror.example/hosts"))
+        assertTrue(UpdateMirror.isValidHttpUrl("http://mirror.example/hosts"))
+        // 无 scheme 的串若放进 OkHttp 会在深处抛 IllegalArgumentException，
+        // 用户只会看到一句笼统的“更新失败”。
+        assertFalse(UpdateMirror.isValidHttpUrl("mirror.example/hosts"))
+        assertFalse(UpdateMirror.isValidHttpUrl(""))
+        assertFalse(UpdateMirror.isValidHttpUrl("ftp://mirror.example/hosts"))
+        assertFalse(UpdateMirror.isValidHttpUrl("https://"))
+    }
+}
