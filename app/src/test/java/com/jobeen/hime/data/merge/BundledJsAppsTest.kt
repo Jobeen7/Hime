@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.speech.cloud.BridgeFunction
+import com.jobeen.hime.base.speech.cloud.RhinoSession
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.javascript.NativeObject
+import org.mozilla.javascript.ScriptableObject
 
 /**
  * 内置 JS 应用预设单测（F16b）：3 个预设逐个可安装（manifest＋脚本＋注册声明
@@ -97,6 +102,54 @@ class BundledJsAppsTest {
         }
         assertEquals(null, BundledJsApps.checkScriptSyntax("function f() { return 1; }", "ok.js"))
         assertTrue(BundledJsApps.checkScriptSyntax("function f( {", "bad.js")!!.isNotEmpty())
+    }
+
+    /**
+     * 顶层试运行（生产 Rhino 沙箱，ES6）：只放一个仅捕获注册调用的 foxy 桩，
+     * 无网络、无编辑器、无对话框；脚本顶层执行后自报的插件／应用 id 须与
+     * manifest 一致。这是在 Hime 引擎上“可运行”的注册级证据；对话框与
+     * 联网的完整执行等 F16 运行时提供宿主桥后走真机验收。
+     */
+    private fun probeRegistration(script: String, sourceName: String): Triple<String, String?, List<String>> {
+        val captured = mutableMapOf<String, NativeObject>()
+        RhinoSession.create().use { session ->
+            fun captureSlot(name: String): NativeObject {
+                val slot = NativeObject()
+                slot.put("register", slot, BridgeFunction { args ->
+                    captured[name] = args.firstOrNull() as? NativeObject ?: NativeObject()
+                    null
+                })
+                return slot
+            }
+            val foxy = NativeObject()
+            foxy.put("plugin", foxy, captureSlot("plugin"))
+            foxy.put("service", foxy, captureSlot("service"))
+            foxy.put("app", foxy, captureSlot("app"))
+            foxy.put("locale", foxy, "zh-CN")
+            session.putBridge("foxy", foxy)
+            session.eval(script, sourceName, 5000L)
+        }
+        val plugin = captured["plugin"] ?: error("plugin not registered")
+        val app = captured["app"] ?: error("app not registered")
+        val pluginId = ScriptableObject.getProperty(plugin, "id").toString()
+        val serviceId = captured["service"]?.let { ScriptableObject.getProperty(it, "id").toString() }
+        val appId = ScriptableObject.getProperty(app, "id").toString()
+        return Triple(pluginId, serviceId, listOf(appId))
+    }
+
+    @Test
+    fun `each preset top level runs in the production Rhino sandbox and self-reports its meta ids`() {
+        for ((pluginId, metaJson, script) in realInputs()) {
+            val meta = JsPluginMeta.parse(metaJson)!!
+            val (reportedPluginId, reportedServiceId, reportedAppIds) = probeRegistration(script, "$pluginId.js")
+            assertEquals(pluginId, reportedPluginId)
+            assertEquals(meta.apps.map { it.id }, reportedAppIds)
+            if (pluginId == "bilibili-translate") {
+                assertEquals("text.translate", reportedServiceId)
+            } else {
+                assertNull(reportedServiceId)
+            }
+        }
     }
 
     @Test

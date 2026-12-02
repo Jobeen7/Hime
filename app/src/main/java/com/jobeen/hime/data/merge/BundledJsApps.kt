@@ -169,11 +169,17 @@ object BundledJsApps {
      * Rhino 只解析、不执行：脚本语法错返回错误摘要，语法通过返回 null。
      * 解析不产生任何宿主调用（无网络、无编辑器、无对话框），恶意脚本
      * 在此环节只能暴露语法，不能拿到能力。
+     *
+     * 语言版本与生产引擎一致（RhinoSandbox：解释执行 + ES6）：宿主引擎
+     * 的语言版本上限就是 ES6，async/await 与展开语法在此解析不过——
+     * 预设脚本必须写成 ES6 形态（Promise 链 + Object.assign/concat），
+     * 否则安装时就拒收，不等到运行时才暴露。
      */
     fun checkScriptSyntax(scriptText: String, sourceName: String): String? {
         val cx = RhinoContext.enter()
         return try {
             cx.optimizationLevel = -1
+            cx.languageVersion = RhinoContext.VERSION_ES6
             cx.compileString(scriptText, sourceName, 1, null)
             null
         } catch (e: Exception) {
