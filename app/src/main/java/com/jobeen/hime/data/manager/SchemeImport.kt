@@ -215,6 +215,14 @@ private val T9_FIELD_INJECTIONS: Map<String, Map<String, String>> = mapOf(
         "kind" to "PinYin",
         "candidateKind" to "PinYin",
     ),
+    // F04a 粤语拼音：全键盘粤拼（拉丁字母键序），与 lite 同口径注入，
+    // 令导入的方案文件带键盘 UI 元数据（布局/标点/候选拼音门控）。
+    "jyutping" to mapOf(
+        "layout" to "Qwerty",
+        "punctuation" to "FullWidth",
+        "kind" to "PinYin",
+        "candidateKind" to "PinYin",
+    ),
 )
 
 /** 一次注入的汇总：注入后正确的文件数（已改写或原本已正确），与读/写失败而跳过的文件主干名。 */
