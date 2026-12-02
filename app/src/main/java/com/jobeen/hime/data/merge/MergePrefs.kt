@@ -39,6 +39,10 @@ object MergePrefs {
     const val KEY_BDS_SKIN = "merge_bds_skin"
     /** 部件反查 IDS 开关（E08；默认关，与源实现一致）。 */
     const val KEY_IDS_LOOKUP = "merge_ids_lookup"
+    /** 外语学习总开关（E04；默认关，与源实现一致）。 */
+    const val KEY_LANGUAGE_LEARNING = "merge_language_learning"
+    /** 外语学习只显示命中项（E04；默认开，与源实现一致）。 */
+    const val KEY_LANGUAGE_LEARNING_HITS_ONLY = "merge_language_learning_hits_only"
     /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
     const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
     /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */
@@ -80,6 +84,8 @@ object MergePrefs {
         KEY_SPLIT_ACTIVATION -> "automatic"
         KEY_ONE_HAND_MODE -> "0"
         KEY_LANDSCAPE_CENTER -> "false"
+        KEY_LANGUAGE_LEARNING -> "false"
+        KEY_LANGUAGE_LEARNING_HITS_ONLY -> "true"
         KEY_SENTENCE_LEARNING -> "false"
         KEY_SENTENCE_LEARNED -> ""
         KEY_CANDIDATE_DEMOTED -> ""

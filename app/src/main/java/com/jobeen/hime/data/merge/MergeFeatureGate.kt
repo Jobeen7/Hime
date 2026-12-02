@@ -10,7 +10,7 @@ object MergeFeatureGate {
 
     enum class Feature {
         FLOATING, CLIPBOARD_SYNC, AI_ASSISTANT, MULTILANG_ENGINE,
-        EXTERNAL_ENGINE, SCRIPT_EXT, BACKUP, LAYOUT_CONVERT, IDS_LOOKUP
+        EXTERNAL_ENGINE, SCRIPT_EXT, BACKUP, LAYOUT_CONVERT, IDS_LOOKUP, LANGUAGE_LEARNING
     }
 
     // 线程安全集合：设置线程写、输入进程读，mutableSet 在高频切换时
