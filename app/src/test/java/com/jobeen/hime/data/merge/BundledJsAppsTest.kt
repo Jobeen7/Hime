@@ -238,4 +238,47 @@ class BundledJsAppsTest {
             BundledJsApps.sha256Hex("abc".toByteArray(Charsets.UTF_8)),
         )
     }
+
+    @Test
+    fun `mergeBundled appends presets after store specs and store wins on id clash`() {
+        val report = BundledJsApps.installAll(realInputs())
+        assertTrue("failures: ${report.failures}", report.failures.isEmpty())
+        val storeSpec = JsPluginCatalog.Spec(
+            id = "llm-assistant",
+            label = "用户导入的 LLM",
+            version = "9.9",
+            hosts = emptySet(),
+            apps = emptyList(),
+            sourceName = "user",
+            importedAt = 1L,
+        )
+        val merged = JsPluginCatalog.mergeBundled(listOf(storeSpec), report.records)
+        assertEquals(3, merged.size)
+        assertEquals("llm-assistant", merged[0].id)
+        assertEquals("用户导入的 LLM", merged[0].label)
+        assertEquals(
+            listOf("bilibili-translate", "youdao-free-translate"),
+            merged.drop(1).map { it.id },
+        )
+    }
+
+    @Test
+    fun `mergeBundled with empty store returns all presets and empty bundled is identity`() {
+        val report = BundledJsApps.installAll(realInputs())
+        assertTrue("failures: ${report.failures}", report.failures.isEmpty())
+        assertEquals(
+            listOf("bilibili-translate", "llm-assistant", "youdao-free-translate"),
+            JsPluginCatalog.mergeBundled(emptyList(), report.records).map { it.id },
+        )
+        val storeSpec = JsPluginCatalog.Spec(
+            id = "upper-case",
+            label = "转大写",
+            version = "1.0.0",
+            hosts = emptySet(),
+            apps = emptyList(),
+            sourceName = "user",
+            importedAt = 2L,
+        )
+        assertEquals(listOf(storeSpec), JsPluginCatalog.mergeBundled(listOf(storeSpec), emptyList()))
+    }
 }
