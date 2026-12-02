@@ -3,10 +3,14 @@ package com.jobeen.hime.input.panel.state
 import android.graphics.drawable.Drawable
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.JsPluginCatalog
+import com.jobeen.hime.data.merge.JsPluginStore
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.R
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.input.panel.ComposingRenderer
+import com.jobeen.hime.input.panel.PanelAction
 import com.jobeen.hime.input.panel.component.ClipboardTab
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
 import com.jobeen.hime.input.panel.toolbar.ToolbarRenderer
@@ -18,6 +22,20 @@ import com.jobeen.hime.skin.icon.MaterialSymbols
 
 private fun StateRenderContext.idleHorizontalPaddingDp(): Float =
     KeyboardManager.Keyboard.Padding.getHorizontalDp(context).toFloat()
+
+/**
+ * JS 工具栏插件中央区按钮（F16）：门控关时为空；开时把目录里已导入插件
+ * 的应用入口追加到出厂默认之后（中央区上限 9 席，默认占 5 席）。
+ * 首次调用读一次插件小目录，之后走内存缓存；读盘失败返回空，不抛错。
+ */
+private fun StateRenderContext.jsToolbarActions(): List<PanelAction> {
+    if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return emptyList()
+    val specs = runCatching {
+        JsPluginCatalog.ensureLoaded(JsPluginStore(context.filesDir))
+    }.getOrNull() ?: return emptyList()
+    val room = (ToolbarConfig.MAX_ITEMS - ToolbarConfig.DEFAULT_IDS.size).coerceAtLeast(0)
+    return ToolbarConfig.pluginActions(specs, room)
+}
 
 private fun StateRenderContext.buildToolbarRenderer(
     showArrow: Boolean = false,
@@ -33,7 +51,7 @@ private fun StateRenderContext.buildToolbarRenderer(
     return ToolbarRenderer(
         idleResources,
         idleHorizontalPaddingDp(),
-        centerActions = ToolbarConfig.DEFAULT_ACTIONS,
+        centerActions = ToolbarConfig.DEFAULT_ACTIONS + jsToolbarActions(),
         // C25 图标主题：活动主题的工具栏覆盖（内存缓存，无 IO；
         // 无活动主题时为空，与旧口径一致）。
         centerIconOverrides = IconThemeManager.toolbarOverrides(context),
