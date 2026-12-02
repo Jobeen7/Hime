@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
+import com.jobeen.hime.data.UserFiles
 import java.io.File
 import timber.log.Timber
 
@@ -196,7 +197,7 @@ object SchemeDirs {
     fun listDirs(root: File): List<File> {
         if (!root.isDirectory) return emptyList()
         return root.listFiles()
-            ?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "build" }
+            ?.filter { it.isDirectory && !it.name.startsWith(".") && it.name != "build" && it.name != UserFiles.SKIN_LIBRARY_DIR_NAME }
             ?.sortedBy { it.name }
             .orEmpty()
     }
@@ -228,7 +229,7 @@ object SchemeDirs {
 
     /**
      * 迁移规划（纯函数）：根的每个孩子（build/、初始目录自身、备份目录、
-     * 全部隐藏目录除外）→ 初始目录下同名位置；目标已存在时进冲突表
+     * 皮肤库目录、全部隐藏目录除外）→ 初始目录下同名位置；目标已存在时进冲突表
      * （不覆盖、不删除，由执行侧按内容比对处置）。空根或已是纯目录根
      * 时返回空表。隐藏目录必须排除：方案事务目录（.install-* 候选、
      * .backup-* 备份、.install-*.journal 日志）与迁移备份目录都住
@@ -249,6 +250,7 @@ object SchemeDirs {
             if (child.name == "build" ||
                 child.name == INITIAL_DIR ||
                 child.name == MIGRATION_BACKUP_DIR ||
+                child.name == UserFiles.SKIN_LIBRARY_DIR_NAME ||
                 child.name.startsWith(".")
             ) {
                 continue
@@ -422,8 +424,8 @@ object SchemeDirs {
             }
             if (dirAfterCopy != legacy) return "enabled ids verify failed"
         }
-        // 终检查：源平铺目录除 build/、初始目录自身、备份目录、隐藏目录
-        // 外无未处理文件；分目录启用列表与迁移前状态一致（旧值存在且
+        // 终检查：源平铺目录除 build/、初始目录自身、备份目录、皮肤库目录、
+        // 隐藏目录外无未处理文件；分目录启用列表与迁移前状态一致（旧值存在且
         // 本轮复制时须等于旧值）。隐藏目录排除与 migrationPlan 同口径：
         // 事务目录（.install-*／.backup-*）不参与迁移，也不得在此被
         // 当成“未处理文件”让迁移永久失败。枚举失败（listFiles() 返回
@@ -436,6 +438,7 @@ object SchemeDirs {
                 child.name != "build" &&
                     child.name != INITIAL_DIR &&
                     child.name != MIGRATION_BACKUP_DIR &&
+                    child.name != UserFiles.SKIN_LIBRARY_DIR_NAME &&
                     !child.name.startsWith(".")
             }
             if (leftover.isNotEmpty()) {
