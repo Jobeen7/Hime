@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 64 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 65 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 64 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 65 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项；E03 加 poetry_prompts 后为 65 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -364,7 +364,11 @@ object FeatureRegistry {
         // 的模型只保管、不参与打分，设置页如实显示“等待打分模块
         // 接入”；真机逐项（导入模型、重排生效）待打分模块落地后
         // 走，核验通过后翻 READY。
-        Entry("neural_rerank", Category.ENGINE, Status.PREVIEW)
+        Entry("neural_rerank", Category.ENGINE, Status.PREVIEW),
+        // E03 诗词提示：打诗名或一句调出整首（10 内置词包经登记表进
+        // 候选管线 + 可导入词包），点选整首上屏；单测通过；真机逐项
+        // （打诗名出整首、点选上屏、导入词包）尚未验证，核验通过后翻 READY。
+        Entry("poetry_prompts", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
