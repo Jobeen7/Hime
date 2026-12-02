@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 1866 键全部有英文翻译，无回落（清单引用空 tag empty_attribution_tag 声明不翻译除外）。
+  覆盖范围：1918 键；默认 values/strings.xml 共 1930 键，其中 C01 的 13 个
+  新键（t9_self_train_*）暂无英文（待补）、empty_attribution_tag 为
+  translatable="false" 不译；其余全部有英文翻译，无回落。
+  C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入。
   语言名用自称（简体中文 / English），不翻译。
 -->
 <resources>
@@ -1306,6 +1309,7 @@
     <string name="row_sub_schema_settings">Choose and manage input schemes</string>
     <string name="row_sub_scheme_update">Update schemes, dictionaries, and models</string>
     <string name="row_sub_skin">Built-in skins</string>
+    <string name="row_sub_smart_prediction">Prediction switch, model management, and learning data</string>
     <string name="row_sub_stats">Typing volume, speed, and ranks</string>
     <string name="row_sub_symbol_bar">Common symbols</string>
     <string name="row_sub_t9_quick_symbols">Period-key quick symbols</string>
@@ -1441,6 +1445,56 @@
     <string name="slot_swipe_right">Swipe right</string>
     <string name="slot_swipe_up">Swipe up</string>
     <string name="slot_tap">Tap</string>
+    <string name="smart_prediction_busy">Working…</string>
+    <string name="smart_prediction_cancel">Cancel</string>
+    <string name="smart_prediction_clear">Clear learning data</string>
+    <string name="smart_prediction_clear_confirm">Clear</string>
+    <string name="smart_prediction_clear_desc">Clear all pairs learned on this device</string>
+    <string name="smart_prediction_clear_done">Learning data cleared</string>
+    <string name="smart_prediction_clear_failed">Failed to clear: the learning file cannot be deleted</string>
+    <string name="smart_prediction_clear_text">This deletes all pairs learned on this device. Typing will learn from an empty table again. This cannot be undone.</string>
+    <string name="smart_prediction_clear_title">Clear learning data</string>
+    <string name="smart_prediction_enable">Enable smart prediction</string>
+    <string name="smart_prediction_enable_desc">Suggest the next word after committing</string>
+    <string name="smart_prediction_engine_unavailable">Engine is not running. Restart the keyboard and try again.</string>
+    <string name="smart_prediction_export">Export learning data</string>
+    <string name="smart_prediction_export_desc">Export learned pairs to a file</string>
+    <string name="smart_prediction_export_done">Learning data exported (%1$d pairs)</string>
+    <string name="smart_prediction_export_unwritable">Cannot write to the selected location</string>
+    <string name="smart_prediction_failed">Operation failed: %1$s</string>
+    <string name="smart_prediction_file_too_large">Learning file exceeds 32 MB</string>
+    <string name="smart_prediction_gram_note">Download and update grammar models on the “Scheme update” page.</string>
+    <string name="smart_prediction_group_learning">User learning data</string>
+    <string name="smart_prediction_group_model">Prediction model</string>
+    <string name="smart_prediction_group_switch">Switch</string>
+    <string name="smart_prediction_import">Import learning data</string>
+    <string name="smart_prediction_import_desc">Import pairs from a learning file or a text file</string>
+    <string name="smart_prediction_import_done_merge">Added %1$d pairs from import</string>
+    <string name="smart_prediction_import_done_replace">Imported and replaced, %1$d pairs in total</string>
+    <string name="smart_prediction_import_invalid">This is neither a learning file nor a text file. To import a dictionary, use “Import dictionary” on the “Dictionary” page.</string>
+    <string name="smart_prediction_import_learned">Learned %1$d pairs from the text</string>
+    <string name="smart_prediction_import_merge">Add</string>
+    <string name="smart_prediction_import_replace">Replace</string>
+    <string name="smart_prediction_import_text">Add: keep what is learned and add the file content.\nReplace: replace what is learned with the file content.\nA plain text file can also be learned as if it was typed.</string>
+    <string name="smart_prediction_import_title">Import a learning file or text</string>
+    <string name="smart_prediction_import_unreadable">Cannot read the selected file</string>
+    <string name="smart_prediction_learning_empty">No learning data yet. Typing learns automatically.</string>
+    <string name="smart_prediction_learning_stats">Learned on this device: %1$d pairs · %2$d times in total</string>
+    <string name="smart_prediction_model_grammar_installed">Grammar model (%1$s): installed · %2$s</string>
+    <string name="smart_prediction_model_grammar_missing">Grammar model (%1$s): not installed</string>
+    <string name="smart_prediction_model_grammar_unknown">Grammar model: current scheme language not detected</string>
+    <string name="smart_prediction_model_predict_installed">Prediction model: installed · %1$s</string>
+    <string name="smart_prediction_model_predict_missing">Prediction model: not installed</string>
+    <string name="smart_prediction_refresh">Refresh statistics</string>
+    <string name="smart_prediction_retrain">Retrain</string>
+    <string name="smart_prediction_retrain_desc">Rebuild the prediction model and learning data from disk</string>
+    <string name="smart_prediction_retrain_done">Prediction model retrained</string>
+    <string name="smart_prediction_retrain_unavailable">Prediction model not loaded yet (finish a scheme deploy first)</string>
+    <string name="smart_prediction_save">Save learning data</string>
+    <string name="smart_prediction_save_desc">Write unsaved learning to this device now</string>
+    <string name="smart_prediction_save_done">Saved on this device</string>
+    <string name="smart_prediction_save_no_engine">Engine is not running. Nothing to save.</string>
+    <string name="smart_prediction_title">Smart prediction</string>
     <string name="speech_recorder_error">Recording error</string>
     <string name="start_using">Start using</string>
     <string name="starting_engine">Starting engine…</string>
