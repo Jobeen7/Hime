@@ -1446,6 +1446,10 @@
     <string name="keyboard_theme_copied">主题码已复制</string>
     <string name="builtin_theme_default">默认</string>
     <string name="skin_lib_active">生效中</string>
+    <string name="skin_lib_imported_active">导入皮肤“%1$s”生效中</string>
+    <string name="skin_lib_deactivate_imported">停用导入皮肤</string>
+    <string name="skin_lib_imported_deactivated">已停用导入皮肤</string>
+    <string name="skin_lib_deactivate_failed">停用失败，请重试</string>
     <string name="skin_lib_scan_prompt">扫描皮肤二维码</string>
     <string name="skin_lib_legacy_qr_invalid_title">旧主题二维码无效</string>
     <string name="skin_lib_legacy_qr_invalid_body">该二维码不是有效的旧主题配色码。</string>

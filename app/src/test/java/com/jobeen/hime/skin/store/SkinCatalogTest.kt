@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.skin.pack.ThemePack
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -32,11 +33,11 @@ class SkinCatalogTest {
         assertTrue(SkinCatalog.load(dir).entries.isEmpty())
         val entries = listOf(
             SkinCatalog.Entry(
-                id = "pack:wechat-light",
-                name = "WeChat Light",
+                id = "pack:example-light",
+                name = "Example Light",
                 source = SkinCatalog.BUNDLED_SOURCE,
                 hash = "a".repeat(64),
-                styleSource = "skin/bundled/themes/wechat-light.json",
+                styleSource = "skin/bundled/themes/example-light.json",
             ),
         )
         assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(entries)))
@@ -57,7 +58,7 @@ class SkinCatalogTest {
 
     @Test fun seedBundledIsIdempotentAndUpdatesOnHashChange() {
         val dir = tempDir()
-        val pack = samplePack("pack:wechat-light", "WeChat Light", false)
+        val pack = samplePack("pack:example-light", "Example Light", false)
         val seed = SkinCatalog.ThemePackSeed(pack, "h1")
         val first = SkinCatalog.seedBundled(dir, listOf(seed))
         assertEquals(1, first.upserted)
@@ -96,6 +97,50 @@ class SkinCatalogTest {
         val result = SkinCatalog.seedBundled(dir, emptyList())
         assertEquals(1, result.removed)
         assertEquals(listOf("user:custom"), SkinCatalog.load(dir).entries.map { it.id })
+    }
+
+    @Test fun clearActivatedClearsOnlyActiveFlag() {
+        val dir = tempDir()
+        val active = SkinCatalog.Entry(
+            id = "user:skin-a",
+            name = "Skin A",
+            source = "user-import",
+            hash = "a".repeat(64),
+            activated = true,
+            hasLayout = true,
+        )
+        val inactive = SkinCatalog.Entry(
+            id = "user:skin-b",
+            name = "Skin B",
+            source = "user-import",
+            hash = "b".repeat(64),
+            activated = false,
+            hasLayout = true,
+        )
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(listOf(active, inactive))))
+        assertTrue(SkinCatalog.clearActivated(dir))
+        val after = SkinCatalog.load(dir).entries
+        assertEquals(listOf("user:skin-a", "user:skin-b"), after.map { it.id })
+        assertEquals(listOf(false, false), after.map { it.activated })
+        // 其余字段与顺序原样保留。
+        assertEquals(active.copy(activated = false), after[0])
+        assertEquals(inactive, after[1])
+        assertNull(SkinCatalog.active(dir))
+    }
+
+    @Test fun clearActivatedNoopWhenNoneActive() {
+        val dir = tempDir()
+        val entry = SkinCatalog.Entry(
+            id = "user:skin-a",
+            name = "Skin A",
+            source = "user-import",
+            hash = "a".repeat(64),
+        )
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(listOf(entry))))
+        assertTrue(SkinCatalog.clearActivated(dir))
+        assertEquals(listOf(entry), SkinCatalog.load(dir).entries)
+        // 空表同样是无操作成功。
+        assertTrue(SkinCatalog.clearActivated(tempDir()))
     }
 
     @Test fun sha256HexIsStable() {
