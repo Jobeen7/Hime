@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import com.jobeen.hime.base.speech.SpeechIdlePrefs
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.KeyboardManager
 import org.junit.Assert.assertEquals
@@ -198,4 +199,23 @@ class PerformancePrefsFirstRunTest {
         )
     }
 
+    // ---- D14：语音常驻关时恢复上一个非 0 值 ----
+
+    @Test
+    fun idleMinutes_remembersLastNonZero_forResidentToggleRestore() {
+        val context = FakeContext()
+        SpeechIdlePrefs.setIdleMinutes(context, 10)
+        SpeechIdlePrefs.setIdleMinutes(context, 0)
+        assertEquals(0, SpeechIdlePrefs.idleMinutes(context))
+        assertEquals(10, SpeechIdlePrefs.lastNonZeroMinutes(context))
+        // 设 0（常驻）不覆盖上一个非 0 值；再设新值才更新。
+        SpeechIdlePrefs.setIdleMinutes(context, 5)
+        assertEquals(5, SpeechIdlePrefs.lastNonZeroMinutes(context))
+    }
+
+    @Test
+    fun lastNonZeroMinutes_defaultsToThreeWhenNeverSet() {
+        val context = FakeContext()
+        assertEquals(3, SpeechIdlePrefs.lastNonZeroMinutes(context))
+    }
 }

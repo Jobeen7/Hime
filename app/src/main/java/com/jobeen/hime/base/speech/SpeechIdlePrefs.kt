@@ -18,6 +18,9 @@ object SpeechIdlePrefs {
     private const val PREFS_NAME = "speech_idle"
     private const val KEY_IDLE_MINUTES = "idle_minutes"
 
+    /** 关“语音常驻”时恢复的分钟数：上一个非 0 值，未设过时默认 3 分钟。 */
+    private const val KEY_LAST_NONZERO_MINUTES = "last_nonzero_minutes"
+
     /** 默认 3 分钟 = 改动前的写死值。 */
     const val DEFAULT_MINUTES = 3
 
@@ -32,9 +35,18 @@ object SpeechIdlePrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .contains(KEY_IDLE_MINUTES)
 
+    /** 上一个非 0 空闲分钟数（关“语音常驻”时恢复用；未设过时默认 3 分钟）。 */
+    fun lastNonZeroMinutes(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_LAST_NONZERO_MINUTES, DEFAULT_MINUTES)
+            .coerceAtLeast(1)
+
     fun setIdleMinutes(context: Context, minutes: Int) {
+        val value = minutes.coerceAtLeast(0)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putInt(KEY_IDLE_MINUTES, minutes.coerceAtLeast(0))
+            putInt(KEY_IDLE_MINUTES, value)
+            // 0＝常驻：不覆盖上一个非 0 值，关常驻时恢复它。
+            if (value > 0) putInt(KEY_LAST_NONZERO_MINUTES, value)
         }
     }
 }
