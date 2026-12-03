@@ -966,11 +966,6 @@ preset_keys:
     functional: false
     label: "行首"
     send: Home
-  Homepage:
-    command: run
-    label: "同文主頁"
-    option: "https://github.com/osfans/trime"
-    send: function
   IME_last:
     label: "上一输入法"
     select: .last
@@ -1184,16 +1179,6 @@ preset_keys:
     command: date
     label: "時間"
     option: "HH:mm:ss"
-    send: function
-  TrimeApp:
-    command: run
-    label: "同文"
-    option: com.osfans.trime
-    send: function
-  TrimeCmp:
-    command: run
-    label: "同文組件"
-    option: "com.osfans.trime/.Pref"
     send: function
   Up:
     functional: false
