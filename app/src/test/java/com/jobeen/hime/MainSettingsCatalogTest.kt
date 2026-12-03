@@ -4,6 +4,7 @@ package com.jobeen.hime
 
 import com.jobeen.hime.ui.screen.MainSettingEntry
 import com.jobeen.hime.ui.screen.MainSettingGroup
+import com.jobeen.hime.ui.screen.PendingFocus
 import com.jobeen.hime.ui.screen.ResolvedPage
 import com.jobeen.hime.ui.screen.ResolvedRow
 import com.jobeen.hime.ui.screen.buildSearchPath
@@ -380,6 +381,49 @@ class MainSettingsCatalogTest {
     }
 
     // ── U-M4：定位标题只写给消费页 ──
+
+    // ── S16：自定义行锚点＋隐藏回退 ──
+
+    @Test
+    fun realCatalog_cloudVoicePluginsRow_focusesRenderedJsPluginsRow() {
+        // 语音页打开插件入口的实渲染行标题是“JS语音插件”，
+        // “云端语音插件”只是该行的副标题词；搜索结果标题仍为行标题本身。
+        val row = catalogRows().single { it.titleRes == R.string.cloud_voice_plugins }
+        assertEquals("voice", row.pageKey)
+        assertEquals(R.string.voice_js_plugins, row.focusTitleRes)
+    }
+
+    @Test
+    fun realCatalog_performanceTitleRow_focusesTierGroup() {
+        // 性能页没有标题为“性能与省电”的行，定位到首个分组（档位组）；
+        // 分组标题已登记锚点（SettingsGroup），搜得到、定得到位。
+        val row = catalogRows().single { it.titleRes == R.string.performance_title }
+        assertEquals("performance", row.pageKey)
+        assertEquals(R.string.performance_group_tier, row.focusTitleRes)
+    }
+
+    @Test
+    fun searchCatalog_rowResult_carriesSectionTitleForFallback() {
+        // 行结果带所在分段：目标行被条件隐藏时脚手架退而定位到分段。
+        val rows = listOf(
+            ResolvedRow("云端语音插件", "voice", "语音设置", "便捷", "云端语音插件", "JS语音插件"),
+        )
+        val got = searchCatalog("云端语音", pages, rows)
+        assertEquals(1, got.size)
+        assertEquals("JS语音插件", got[0].focusTitle)
+        assertEquals("云端语音插件", got[0].sectionTitle)
+    }
+
+    @Test
+    fun pendingFocus_consume_clearsTitleAndSectionTogether() {
+        // 隐藏项的键要消费掉：标题与分段一起取走，不残留到下一页。
+        PendingFocus.title = "某行"
+        PendingFocus.sectionTitle = "某组"
+        assertEquals("某行" to "某组", PendingFocus.consume())
+        assertEquals(null to null, PendingFocus.consume())
+        assertNull(PendingFocus.title)
+        assertNull(PendingFocus.sectionTitle)
+    }
 
     @Test
     fun focusConsumingPages_coverEveryRowTarget() {

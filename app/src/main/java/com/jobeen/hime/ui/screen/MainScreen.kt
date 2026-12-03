@@ -613,14 +613,17 @@ fun MainScreen(
                                         // U-M4：只给真正消费定位请求的页写标题——
                                         // 不消费的页（皮肤编辑器等无脚手架页）会让
                                         // 标题残留到下一个设置页；不消费时清掉残留标题。
-                                        PendingFocus.title =
-                                            if (result.focusTitle != null &&
-                                                result.pageKey in FOCUS_CONSUMING_PAGE_KEYS
-                                            ) {
-                                                result.focusTitle
-                                            } else {
-                                                null
-                                            }
+                                        // 分段标题与定位标题一起写、一起消费：目标行
+                                        // 隐藏时脚手架退而定位到分段。
+                                        if (result.focusTitle != null &&
+                                            result.pageKey in FOCUS_CONSUMING_PAGE_KEYS
+                                        ) {
+                                            PendingFocus.title = result.focusTitle
+                                            PendingFocus.sectionTitle = result.sectionTitle
+                                        } else {
+                                            PendingFocus.title = null
+                                            PendingFocus.sectionTitle = null
+                                        }
                                         rowClicks.getValue(result.pageKey)()
                                     },
                                 )

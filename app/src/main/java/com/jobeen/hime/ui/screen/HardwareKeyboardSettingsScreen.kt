@@ -240,6 +240,7 @@ private fun CheckRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .rowAnchor(title)
             .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
