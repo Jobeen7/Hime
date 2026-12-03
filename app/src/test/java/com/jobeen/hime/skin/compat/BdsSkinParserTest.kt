@@ -51,6 +51,7 @@ class BdsSkinParserTest {
         ),
         withBackspace: Boolean = true,
         infoName: String = "TestSkin",
+        bgPng: ByteArray = onePxPng,
     ): File {
         val file = File.createTempFile("bds-test", ".bds")
         val pageIni = buildString {
@@ -97,7 +98,7 @@ class BdsSkinParserTest {
             entry("light/port/py_26.ini", pageIni.toByteArray())
             entry("light/res/default.css", css.toByteArray())
             entry("light/res/bg.til", til.toByteArray())
-            entry("light/res/bg.png", onePxPng)
+            entry("light/res/bg.png", bgPng)
             if (includeDark) {
                 entry("dark/port/gen.ini", genIni.toByteArray())
                 entry("dark/port/py_26.ini", pageIni.toByteArray())
@@ -135,6 +136,47 @@ class BdsSkinParserTest {
                 file.delete()
                 dir.deleteRecursively()
             }
+        }
+    }
+
+    /** S9 导入校验层：单边超 4096 px 的图只记 issue、不落盘，布局本身仍解析。 */
+    @Test fun bdsOversizeSideImageSkipped() {
+        val dir = tempDir()
+        val wide = onePxPng.copyOf().also { bytes ->
+            // IHDR 宽（大端，偏移 16..19）改成 5000，字节数仍很小。
+            bytes[16] = 0
+            bytes[17] = 0
+            bytes[18] = 0x13
+            bytes[19] = 0x88.toByte()
+        }
+        assertEquals(5000 to 1, BdsSkinParser.pngDimensions(wide))
+        val file = makeBds(bgPng = wide)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            assertNotNull(result.snapshot)
+            assertNull(result.snapshot!!.style.backgroundImage)
+            assertTrue(result.issues.any { it.code == "image_too_large" })
+            assertFalse(File(dir, "assets/light-res-bg.png").isFile)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    /** S9 导入校验层：单文件超 1 MiB 的图只记 issue、不落盘。 */
+    @Test fun bdsOversizeBytesImageSkipped() {
+        val dir = tempDir()
+        val big = onePxPng + ByteArray(1_048_576)
+        val file = makeBds(bgPng = big)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            assertNotNull(result.snapshot)
+            assertNull(result.snapshot!!.style.backgroundImage)
+            assertTrue(result.issues.any { it.code == "image_too_large" })
+            assertFalse(File(dir, "assets/light-res-bg.png").isFile)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
         }
     }
 

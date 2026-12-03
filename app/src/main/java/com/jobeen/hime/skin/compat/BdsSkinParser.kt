@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
@@ -35,7 +36,8 @@ object BdsSkinParser {
     )
 
     private const val MIN_KEYS = 8
-    private const val MAX_PNG_MEGAPIXELS = 24_000_000L
+    // 像素预算与导入层上限取图片供给的统一常量（S9 分层：导入层拦文件、
+    // 解码层拦像素，数字只在一处定义）。
     private const val MAX_EXTRACTED_IMAGES = 64
     private const val MAX_EXTRACTED_BYTES = 32L * 1024 * 1024
 
@@ -323,7 +325,19 @@ object BdsSkinParser {
                 issue("bad_image", "图片无效：$path")
                 return null
             }
-            if (dims.first.toLong() * dims.second > MAX_PNG_MEGAPIXELS) {
+            // S9 导入校验层：只读文件头/字节数，不解像素——单文件 1 MiB、
+            // 单边 4096 px、总像素 2400 万，三项任一超限即跳过该图。
+            if (bytes.size.toLong() > SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES) {
+                issue("image_too_large", "图片文件过大：$path")
+                return null
+            }
+            if (dims.first > SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX ||
+                dims.second > SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX
+            ) {
+                issue("image_too_large", "图片单边超限：$path")
+                return null
+            }
+            if (dims.first.toLong() * dims.second > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
                 issue("image_too_large", "图片尺寸过大：$path")
                 return null
             }
