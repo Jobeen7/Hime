@@ -8,17 +8,12 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 备份 AES-GCM 真实加解密（JVM 可验证）：密钥 16/24/32 字节，
- * 随机 12 字节 nonce，128 位 tag；封装为 nonce + 密文（含 tag）。
- * 密钥/IV 长度不合规、密文过短、tag 校验失败返回 null，不抛异常上抛存储层。
- *
- * 口令新格式（[encryptWithPassword]/[decryptWithPassword]）：PBKDF2-HMAC-SHA256
+ * 备份 AES-GCM 真实加解密（JVM 可验证）：唯一在用格式是口令新格式
+ * （[encryptWithPassword]/[decryptWithPassword]）：PBKDF2-HMAC-SHA256
  * 派生 256 位密钥，迭代默认 600_000，恢复侧只接受 10_000..2_000_000；
  * 头部 ASCII（HIMEBACKUP1 + iterations + salt + iv）整体作 GCM 的 AAD，
- * 改任一头部参数都会解密失败。
- * 兼容策略：旧格式（裸 key 的 [encrypt]/[decrypt]，无头部）保持可读，
- * 不静默丢老备份；新格式拒绝旧包（无头部返回 null），旧包请走旧接口
- * 解密后用新口令接口重封。调用方应先用 [isNewFormat] 区分。
+ * 改任一头部参数都会解密失败。无头部的旧包一律拒绝
+ * （[decryptWithPassword] 返回 null）；裸 key 接口已删，备份只走口令格式。
  */
 object BackupGcm {
     const val NONCE_LEN = 12
@@ -35,8 +30,6 @@ object BackupGcm {
     private const val FORMAT_VERSION = 1
 
     private val secureRandom = SecureRandom()
-
-    fun validKey(keyLen: Int): Boolean = keyLen == 16 || keyLen == 24 || keyLen == 32
 
     fun validIterations(iterations: Int): Boolean = iterations in MIN_ITERATIONS..MAX_ITERATIONS
 
@@ -103,34 +96,6 @@ object BackupGcm {
         return ParsedHeader(iterations, salt, iv, headerBytes, cipherText)
     }
 
-    fun encrypt(key: ByteArray, plain: ByteArray): ByteArray? {
-        if (!validKey(key.size) || plain.size > MAX_PLAIN) return null
-        return try {
-            val nonce = ByteArray(NONCE_LEN).also { secureRandom.nextBytes(it) }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            val keySpec = SecretKeySpec(key, "AES")
-            cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, nonce))
-            val cipherText = cipher.doFinal(plain)
-            nonce + cipherText
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    fun decrypt(key: ByteArray, payload: ByteArray): ByteArray? {
-        if (!validKey(key.size) || payload.size < NONCE_LEN + (TAG_BITS / 8)) return null
-        return try {
-            val nonce = payload.copyOfRange(0, NONCE_LEN)
-            val cipherText = payload.copyOfRange(NONCE_LEN, payload.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            val keySpec = SecretKeySpec(key, "AES")
-            cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, nonce))
-            cipher.doFinal(cipherText)
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     fun encryptWithPassword(password: CharArray, plain: ByteArray, iterations: Int = DEFAULT_ITERATIONS): ByteArray? {
         if (plain.size > MAX_PLAIN || !validIterations(iterations) || password.isEmpty()) return null
         val salt = ByteArray(SALT_LEN).also { secureRandom.nextBytes(it) }
@@ -166,11 +131,6 @@ object BackupGcm {
     fun decryptWithPassword(password: String, blob: ByteArray): ByteArray? =
         decryptWithPassword(password.toCharArray(), blob)
 
-    fun encryptText(key: ByteArray, text: String): String? {
-        if (text.length > MAX_PLAIN / 4) return null
-        val enc = encrypt(key, text.toByteArray(Charsets.UTF_8)) ?: return null
-        return b64Encode(enc)
-    }
 
     private val B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -209,12 +169,5 @@ object BackupGcm {
         }
         val pad = clean.takeLast(2).count { it == '=' }
         return if (pad > 0) out.copyOf(out.size - pad) else out
-    }
-
-    fun decryptText(key: ByteArray, base64: String): String? {
-        if (base64.isBlank()) return null
-        val payload = b64Decode(base64) ?: return null
-        val plain = decrypt(key, payload) ?: return null
-        return plain.toString(Charsets.UTF_8)
     }
 }
