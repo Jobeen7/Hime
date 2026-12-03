@@ -11,8 +11,8 @@ import org.junit.Test
 /**
  * 磁盘回滚覆盖判定（D-S2）：快照里缺段、且 journal 显示该段已被
  * 失败还原写过的，列入 uncovered。纯函数，可主机单测。
- * Room 两库与 prefs 在快照里恒有，永不缺段——判定只看输入统计与
- * 皮肤（F14 恢复）两个条件段。
+ * Room 两库与 prefs 在快照里恒有，永不缺段——判定只看输入统计、
+ * 皮肤（F14）与用户词库（B6 a）三个条件段。
  */
 class BackupRollbackCoverageTest {
 
@@ -20,10 +20,12 @@ class BackupRollbackCoverageTest {
         completed: Set<String>,
         inputStats: Boolean = true,
         themes: Boolean = true,
+        userDb: Boolean = true,
     ): List<String> = BackupManager.uncoveredSectionsForRollback(
         completedSections = completed,
         snapshotHasInputStats = inputStats,
         snapshotHasThemes = themes,
+        snapshotHasUserDb = userDb,
     )
 
     @Test
@@ -96,6 +98,26 @@ class BackupRollbackCoverageTest {
         val result = uncovered(
             setOf(RestoreJournal.SECTION_THEMES),
             themes = true,
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun completedUserDbButSnapshotLacksIt_uncovered() {
+        // B6(a)：旧快照无词库段、失败还原写过词库段 → 合并导入的词条
+        // 回滚不回来，列入。
+        val result = uncovered(
+            setOf(RestoreJournal.SECTION_USERDB),
+            userDb = false,
+        )
+        assertEquals(listOf(RestoreJournal.SECTION_USERDB), result)
+    }
+
+    @Test
+    fun completedUserDbAndSnapshotHasIt_covered() {
+        val result = uncovered(
+            setOf(RestoreJournal.SECTION_USERDB),
+            userDb = true,
         )
         assertTrue(result.isEmpty())
     }

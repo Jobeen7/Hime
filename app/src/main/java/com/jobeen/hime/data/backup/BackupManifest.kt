@@ -17,7 +17,7 @@ import org.json.JSONObject
  *
  * 计数表是 Map<String, Any>（Int 计数＋Boolean 存在标记共用一张
  * 表）：校验按 [MANIFEST_KEYS] 遍历，不再逐字段手抄；JSON 写出
- * 遍历 counts map 本身（手写 map 须恰好 20 键，否则往返不一致）。
+ * 遍历 counts map 本身（手写 map 须恰好 16 键，否则往返不一致）。
  * 加字段需在 [manifestCounts] 与 [MANIFEST_KEYS] 各加一行，
  * Boolean 键另进 BOOLEAN_KEYS、显示名不同另进 [MANIFEST_DISPLAY]。
  * 旧清单只有 10 键：[fromJsonObject] 对新键缺失时跳过不记，
@@ -63,6 +63,7 @@ internal data class BackupManifest(
             "aiConversationsCount", "aiMessagesCount",
             "inputStatsPresent",
             "clipSyncConfigPresent", "voicePresetsPresent", "themesDirsPresent",
+            "userdbDictCount",
         )
 
         /** 不符时的显示名（与 JSON 键不同的几项；未列出的即键本身）。 */
@@ -80,6 +81,7 @@ internal data class BackupManifest(
             "clipSyncConfigPresent" to "clipSyncConfig",
             "voicePresetsPresent" to "voicePresets",
             "themesDirsPresent" to "themesDirs",
+            "userdbDictCount" to "userdb",
         )
 
         /** Boolean 存在标记键（其余一律为 Int 计数）。 */
@@ -91,6 +93,7 @@ internal data class BackupManifest(
         private val NEW_KEYS: Set<String> = setOf(
             "aiProvidersCount", "aiInstructionsCount",
             "aiConversationsCount", "aiMessagesCount", "clipSyncConfigPresent", "voicePresetsPresent", "themesDirsPresent",
+            "userdbDictCount",
         )
 
         /**
@@ -134,6 +137,7 @@ internal fun manifestCounts(
     clipSyncConfigPresent: Boolean = false,
     voicePresetsPresent: Boolean = false,
     themesDirsPresent: Boolean = false,
+    userdbDictCount: Int = 0,
 ): Map<String, Any> = linkedMapOf(
     "prefsFiles" to prefsFiles,
     "prefsEntries" to prefsEntries,
@@ -150,4 +154,5 @@ internal fun manifestCounts(
     "clipSyncConfigPresent" to clipSyncConfigPresent,
     "voicePresetsPresent" to voicePresetsPresent,
     "themesDirsPresent" to themesDirsPresent,
+    "userdbDictCount" to userdbDictCount,
 )
