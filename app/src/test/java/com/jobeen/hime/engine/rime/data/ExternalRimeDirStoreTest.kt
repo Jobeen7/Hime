@@ -233,4 +233,14 @@ class ExternalRimeDirStoreTest {
             dir.deleteRecursively()
         }
     }
+
+    // S27：回落记账每进程只记一次（首调 true、次调 false；复位后可再记）。
+    @Test fun fallbackNoteOnce() {
+        ExternalRimeDirStore.resetFallbackNoteForTest()
+        assertTrue(ExternalRimeDirStore.noteFallbackOnce())
+        assertFalse(ExternalRimeDirStore.noteFallbackOnce())
+        ExternalRimeDirStore.resetFallbackNoteForTest()
+        assertTrue(ExternalRimeDirStore.noteFallbackOnce())
+        ExternalRimeDirStore.resetFallbackNoteForTest()
+    }
 }
