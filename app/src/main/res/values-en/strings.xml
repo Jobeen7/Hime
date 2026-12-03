@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 2257 键中，除
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 2255 键中，除
   translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
   C01 九键词组自训 13 键（t9_self_train_*）已译并按字母序并入；
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
@@ -397,12 +397,11 @@
     <string name="clip_extract_rules_export">Export</string>
     <string name="clip_extract_rules_new">New rule</string>
     <string name="clip_extract_rules_edit">Edit rule</string>
-    <string name="clip_extract_rules_name">Name</string>
     <string name="clip_extract_rules_pattern">Regular expression</string>
-    <string name="clip_extract_rules_name_required">Name cannot be empty</string>
     <string name="clip_extract_rules_pattern_required">Regular expression cannot be empty</string>
     <string name="clip_extract_rules_pattern_too_long">Regular expression cannot exceed %1$d characters</string>
     <string name="clip_extract_rules_pattern_invalid">Invalid regular expression: %1$s</string>
+    <string name="clip_extract_rules_pattern_too_slow">This pattern runs too slowly on the sample text and may freeze the UI; please simplify it.</string>
     <string name="clip_extract_rules_delete">Delete rule</string>
     <string name="clip_extract_rules_delete_confirm">Delete the rule “%1$s”?</string>
     <string name="clip_extract_rules_full">Rule limit reached (%1$d rules); delete one before adding a new rule</string>
@@ -413,7 +412,7 @@
     <string name="clip_extract_rules_import_ok">Imported %1$d rules</string>
     <string name="clip_extract_rules_import_partial">Imported %1$d rules, skipped %2$d rules</string>
     <string name="clip_extract_rules_import_bad">Import file is invalid; no rules imported.</string>
-    <string name="clip_extract_rules_import_none">No new rules to import (same names already exist, or the rule limit is reached).</string>
+    <string name="clip_extract_rules_import_none">No new rules to import (duplicate rules, or the rule limit is reached).</string>
     <string name="clip_extract_rules_import_no_valid">No usable rules in the file; nothing imported.</string>
     <string name="clip_extract_rules_export_ok">Exported %1$d rules</string>
     <string name="clip_extract_rules_export_bad">Export failed; nothing was written.</string>
@@ -438,6 +437,7 @@
     <string name="clipboard_empty">Clipboard is empty</string>
     <string name="clipboard_extract_action">Extract content</string>
     <string name="clipboard_extract_title">Extracted content</string>
+    <string name="clipboard_extract_custom_kind">Custom rule</string>
     <string name="clipboard_group_all">All</string>
     <string name="clipboard_group_create">Create</string>
     <string name="clipboard_group_create_title">New group</string>
@@ -481,11 +481,8 @@
     <string name="clipboard_selected_count">%1$d selected</string>
     <string name="clipboard_suggestion_timeout">Banner display duration</string>
     <string name="clipboard_suggestion_timeout_off">Off</string>
-    <!-- G03: never-expire tier (-1) -->
-    <string name="clipboard_suggestion_timeout_never">Never expire</string>
-    <string name="clipboard_suggestion_timeout_never_sub">Never expire (equivalent to −1); the banner stays until you open it or copy something new</string>
+    <string name="clipboard_suggestion_timeout_hint">0 disables suggestions; far left (−1) means no timeout.</string>
     <string name="clipboard_suggestion_timeout_never_value">Never expire</string>
-    <string name="clipboard_suggestion_timeout_never_locked">Set to never expire</string>
     <string name="clipboard_suggestion_timeout_value">%1$d seconds</string>
     <string name="clipboard_sync_action">Sync</string>
     <string name="clipboard_sync_address">Server address</string>
