@@ -113,6 +113,41 @@ class SplitConfigurationTest {
         assertTrue(row.right.first().isSpaceKey())
     }
 
+    @Test fun cutHalvesShareActionIdentity() {
+        val cfg = SplitConfiguration()
+        val row = cfg.cut(2, spaceRow)
+        // 两半共用同一动作标识（同一 tap、同一 stableId），不新增注册身份。
+        assertEquals(row.left.last().tap, row.right.first().tap)
+        assertEquals(row.left.last().stableId, row.right.first().stableId)
+        assertTrue(row.left.last().tap is SkinAction.Command)
+    }
+
+    @Test fun spaceHalfWidthFloor() {
+        val cfg = SplitConfiguration()
+        // 常规底行：空格权重 4/总权重 10，960dp 面每半 192dp，达标。
+        assertEquals(192.0, cfg.spaceHalfWidthDp(4.0, 10.0, 960.0), 0.001)
+        assertTrue(cfg.spaceHalvesMeetFloor(4.0, 10.0, 960.0))
+        // 窄空格：权重 0.5/10，960dp 面每半 24dp，不达标。
+        assertEquals(24.0, cfg.spaceHalfWidthDp(0.5, 10.0, 960.0), 0.001)
+        assertFalse(cfg.spaceHalvesMeetFloor(0.5, 10.0, 960.0))
+        assertEquals(0.0, cfg.spaceHalfWidthDp(0.0, 10.0, 960.0), 0.001)
+        assertEquals(0.0, cfg.spaceHalfWidthDp(4.0, 0.0, 960.0), 0.001)
+    }
+
+    @Test fun gapReserves88dpForSpaceRow() {
+        val cfg = SplitConfiguration()
+        // 960dp、20 键：自动缺口需求 400dp；无空格房余量 244dp，
+        // 有空格按 88dp 留底后房余量 188dp（空格优先于中缝，缺口让路）。
+        assertEquals(244.0, cfg.gap(960.0, 20), 0.001)
+        assertEquals(188.0, cfg.gap(960.0, 20, hasSpaceKey = true), 0.001)
+        // 宽面够大时两路同值（缺口不挤占键宽）。
+        assertEquals(400.0, cfg.gap(960.0, 10), 0.001)
+        assertEquals(400.0, cfg.gap(960.0, 10, hasSpaceKey = true), 0.001)
+        val spacer = cfg.gapSpacer(0, 20, 960.0, hasSpaceKey = true)
+        assertNotNull(spacer)
+        assertEquals((188.0 / 960.0).toFloat(), spacer!!.second, 0.001f)
+    }
+
     @Test fun cutWithoutSpaceUsesBreakIndex() {
         val cfg = SplitConfiguration()
         val row = cfg.cut(0, qwertyTop)
