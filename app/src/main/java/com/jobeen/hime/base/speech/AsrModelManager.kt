@@ -18,9 +18,10 @@ import java.io.File
  * - 切换生效：选后写偏好，服务下次绑定（:speech 进程重建）起按
  *   [activeModelDir] 加载新模型；不做热重载。
  *
- * 可运行：只有 [AsrModelArch.TRANSDUCER] 能进当前 :speech 引擎
- * （只建 transducer 配置）。SenseVoice/Paraformer 可下载、可就绪
- * 判定，但选不上——引擎分支是后续工作，不在本项虚构“已支持”。
+ * 可运行：8 个编目模型均已接引擎分支（流式 transducer /
+ * 流式 paraformer 走在线识别器；SenseVoice / 离线 Paraformer /
+ * FireRed2-CTC / FunASR Nano / Qwen3-ASR 走离线识别器，见
+ * OfflineAsrEngineFactory）。
  */
 class AsrModelManager(private val store: AsrModelStore) {
 
@@ -29,26 +30,41 @@ class AsrModelManager(private val store: AsrModelStore) {
             AsrModelManager(AsrModelStore.forApp(context))
 
         /**
-         * 按语言回退链（只含可运行架构；SenseVoice 不在链内——
-         * 它今天进不了 transducer 引擎，链内放它等于选了个不能用的）。
+         * 按语言回退链：流式模型在前（边说边出字），再按默认推荐
+         * 与体积排序；日/粤/韩只有 SenseVoice 支持。
          */
         fun fallbackChain(language: AsrLanguage): List<String> = when (language) {
-            AsrLanguage.CHINESE -> listOf("zipformer-bilingual", "zipformer-zh-14m")
-            AsrLanguage.ENGLISH -> listOf("zipformer-bilingual")
+            AsrLanguage.CHINESE -> listOf(
+                "zipformer-bilingual", "zipformer-zh-14m", "sensevoice-small",
+                "paraformer-zh-small", "paraformer-streaming-zh-en",
+                "firered2-ctc-zh-en", "funasr-nano", "qwen3-asr-0-6b",
+            )
+            AsrLanguage.ENGLISH -> listOf(
+                "zipformer-bilingual", "sensevoice-small",
+                "paraformer-streaming-zh-en", "firered2-ctc-zh-en",
+                "funasr-nano", "qwen3-asr-0-6b",
+            )
             AsrLanguage.JAPANESE,
             AsrLanguage.CANTONESE,
-            AsrLanguage.KOREAN -> emptyList()
+            AsrLanguage.KOREAN -> listOf("sensevoice-small")
         }
     }
 
-    /** 该模型今天能不能被引擎运行（只认 transducer 架构）。 */
+    /** 该模型今天能不能被引擎运行（8 个编目模型均已接分支）。 */
     fun isRunnable(id: String): Boolean =
-        OfflineAsrModelCatalog.modelById(id)?.arch == AsrModelArch.TRANSDUCER
+        OfflineAsrModelCatalog.modelById(id) != null
+
+    /** 当前活动编目模型：全局已选、已就绪、可运行；未选或 legacy 时 null（服务端引擎分支用）。 */
+    fun activeModelEntry(): OfflineAsrModelEntry? {
+        val selected = store.getSelectedModelId() ?: return null
+        val entry = OfflineAsrModelCatalog.modelById(selected) ?: return null
+        return entry.takeIf { store.isReady(selected) && isRunnable(selected) }
+    }
 
     fun isReady(id: String): Boolean = store.isReady(id)
 
     /**
-     * 该语言的定稿模型 id：定稿模型今天是 SenseVoice；它不可运行
+     * 该语言的定稿模型 id：定稿模型今天是 SenseVoice；它未就绪
      * 时返回 null（调用方不执行二次校正，不静默用主模型冒充）。
      */
     fun finalizerId(language: AsrLanguage): String? {
