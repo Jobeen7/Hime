@@ -55,7 +55,13 @@ package com.jobeen.hime.data.merge
  * LayoutKeyDefBuilder 建键盘 → 设为当前布局后下次进键盘生效，单测覆盖
  * 模型／编解码／YAML 往返／构建器。
  * 皮肤直读三项（skin_bds_direct / skin_yaml_direct / skin_json_direct）
- * 初始 OFFLINE，随 F10 验收通过逐项翻 READY。
+ * 的 OFFLINE 语义：未逐项真机验收——不是零生产调用（F10 #121 已合入，
+ * importSkin/activateSkin 已可经设置页走到生产路径，双 CI 与主线重验
+ * 已绿）。逐项翻 READY 的条件：该种格式导入→快照有布局→激活→键盘
+ * 渲染出键，四步在真机逐项通过；只跑通单测或只合入不翻。S12 结论：
+ * 本表是功能验收门控，状态字段保留（删字段会动 67 项登记与设置页
+ * 展示，不属皮肤运行时修法）；皮肤登记表本身（SkinCatalog）无状态
+ * 字段，登记 = 列表、激活 = 单一 id。
  * skin_theme_editor（E11 主题可视化编辑器）：PREVIEW——编辑页
  * 真可用（改配色/单键 → 应用后真机键盘同步、补丁导出/导入），
  * 但像素级比对测试未在真机跑过，待阶段 3 验收后视情况升 READY。

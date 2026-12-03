@@ -12,6 +12,19 @@ import java.security.MessageDigest
  * 一个皮肤 id 一条记录；布局与外观按 id 配对（布局源与样式源可分两次导入）。
  * 损坏或缺失的登记表读作空表，绝不抛异常；写盘走原子写。
  *
+ * S12：登记表 = 列表本身，无 OFFLINE/READY 这类状态字段——表里有
+ * 即已导入，[Entry.hasLayout] 为真即有布局可激活；激活 = 单一 id
+ * （[activeId]，其余条目激活态全清），无第二份激活位。内置主题包
+ * 条目（来源 `bundled-theme-pack`）只记身份与来源，不走本表激活：
+ * 包激活唯一来源是 SkinLibraryPrefs 的生效包家族（与导入皮肤二选一，
+ * 见激活互斥处理），不要把包条目当可激活皮肤列给用户。
+ * 功能验收门控的状态字段只留在 FeatureRegistry（67 项总表），
+ * 不在本表另立状态机。
+ *
+ * S14：登记表常驻内存——[load] 只在文件 stat（mtime + 长度）变化
+ * 时重读解析，热路径只读内存；一切写盘都走 [save]，写完即刷新
+ * 缓存；[setActivated] 已是激活态时不重写盘。
+ *
  * 内置主题包登记（[seedBundled]）把 F09b 的 14 套包以来源 `bundled-theme-pack`
  * 记入同一表；包条目只记身份与来源，不记包激活态——包激活唯一来源是
  * SkinLibraryPrefs 的生效包家族，登记表不存第二份；快照激活（[Entry.activated]）
@@ -49,6 +62,15 @@ object SkinCatalog {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
+    // S14 内存缓存：stat（mtime + 长度）未变时 load() 不重读不解析。
+    private val cacheLock = Any()
+    @Volatile
+    private var cachedRootPath: String? = null
+    @Volatile
+    private var cachedStat: Pair<Long, Long>? = null
+    @Volatile
+    private var cachedCatalog: Catalog? = null
+
     fun file(root: File): File = File(root, FILE_NAME)
 
     fun skinDir(root: File, skinId: String): File = File(File(root, SKINS_DIR), skinId)
@@ -58,17 +80,47 @@ object SkinCatalog {
 
     fun stagingDir(root: File): File = File(root, STAGING_DIR)
 
+    /** 读登记表：stat 未变时返回内存缓存，不重读不解析；损坏/缺失读作空表。 */
     fun load(root: File): Catalog {
-        return runCatching {
-            val f = file(root)
+        val f = file(root)
+        val stat = runCatching { if (f.isFile) f.lastModified() to f.length() else null }.getOrNull()
+        if (stat != null) {
+            synchronized(cacheLock) {
+                if (cachedRootPath == root.path && cachedStat == stat) {
+                    cachedCatalog?.let { return it }
+                }
+            }
+        }
+        val parsed = runCatching {
             if (!f.isFile) return Catalog()
             json.decodeFromString<Catalog>(f.readText(Charsets.UTF_8))
         }.getOrDefault(Catalog())
+        if (stat != null) {
+            synchronized(cacheLock) {
+                cachedRootPath = root.path
+                cachedStat = stat
+                cachedCatalog = parsed
+            }
+        } else {
+            synchronized(cacheLock) {
+                if (cachedRootPath == root.path) {
+                    cachedCatalog = null
+                    cachedStat = null
+                }
+            }
+        }
+        return parsed
     }
 
     fun save(root: File, catalog: Catalog): Boolean {
         return runCatching {
             AtomicFiles.write(file(root), json.encodeToString(Catalog.serializer(), catalog))
+            val f = file(root)
+            synchronized(cacheLock) {
+                cachedRootPath = root.path
+                cachedStat = f.lastModified() to f.length()
+                cachedCatalog = catalog
+            }
             true
         }.getOrDefault(false)
     }
@@ -79,6 +131,9 @@ object SkinCatalog {
     fun active(root: File): Entry? =
         load(root).entries.firstOrNull { it.activated }
 
+    /** 当前唯一激活皮肤 id（无激活返回 null；激活 = 单一 id）。 */
+    fun activeId(root: File): String? = active(root)?.id
+
     /** 新增或替换一条记录（按 id 去重，保留原激活态除非调用方显式改）。 */
     fun upsert(root: File, entry: Entry): Boolean {
         val catalog = load(root)
@@ -86,10 +141,15 @@ object SkinCatalog {
         return save(root, Catalog(next))
     }
 
-    /** 激活指定皮肤（唯一激活；其余全部清激活）。不存在返回 false。 */
+    /** 激活指定皮肤（唯一激活；其余全部清激活）。不存在返回 false；已是激活态时不重写盘。 */
     fun setActivated(root: File, skinId: String): Boolean {
         val catalog = load(root)
         if (catalog.entries.none { it.id == skinId }) return false
+        if (catalog.entries.count { it.activated } == 1 &&
+            catalog.entries.firstOrNull { it.activated }?.id == skinId
+        ) {
+            return true
+        }
         val next = catalog.entries.map { it.copy(activated = it.id == skinId) }
         return save(root, Catalog(next))
     }
