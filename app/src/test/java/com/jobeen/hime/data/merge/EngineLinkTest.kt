@@ -28,7 +28,7 @@ class EngineLinkTest {
     }
 
     @Test fun loopbackEcho() {
-        val server = java.net.ServerSocket(0)
+        val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
         server.soTimeout = 3000
         val port = server.localPort
         val t = Thread {
@@ -64,7 +64,7 @@ class EngineLinkTest {
     }
 
     @Test fun handshakeEcho() {
-        val server = java.net.ServerSocket(0)
+        val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
         server.soTimeout = 3000
         val port = server.localPort
         val t = Thread {
@@ -88,7 +88,7 @@ class EngineLinkTest {
     }
 
     @Test fun handshakeErrNull() {
-        val server = java.net.ServerSocket(0)
+        val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
         server.soTimeout = 3000
         val port = server.localPort
         val t = Thread {
