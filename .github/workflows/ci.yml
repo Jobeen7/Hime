@@ -18,9 +18,11 @@
 # 与原生构建。签名用 CI 内现生成的临时 keystore（只验构建与 dex，
 # 不出可发包；正式签名 key 只在发布机上）；原生 deps 由 install-deps.sh
 # 拉取。verify_release.sh 只在发布机跑（它核对正式签名指纹与发布
-# 版本号），CI 改用等价 dex grep：Rime.handleMessage 在 dex 内有命中
-# （onHostCall 已删，1.13 起改查 handleMessage；该方法是 JNI 反射
-# 入口，见 proguard-rules.pro 的 keep 规则与 Rime.kt 的 companion）。
+# 版本号），CI 改用等价 dex grep：Rime.handleMessage 与
+# Rime.handleNativeNotification 在 dex 内均有命中（S33：两者都是
+# native 按名查找的 JNI 回调，缺一即闪退；onHostCall 已删，1.13 起
+# 改查 handleMessage；两方法见 proguard-rules.pro 的 keep 规则与
+# Rime.kt 的 companion）。
 # 仪器测试（迁移/JNI 冒烟）走 android-test.yml 手动触发，不在每次推送跑。
 name: CI
 
@@ -72,14 +74,20 @@ jobs:
           keytool -genkeypair -keystore ci-debug.keystore -storepass ci-debug -keypass ci-debug -alias ci-debug -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI" -noprompt
           ./gradlew clean assembleFullRelease -PHIME_STORE_FILE=$PWD/ci-debug.keystore -PHIME_STORE_PASSWORD=ci-debug -PHIME_KEY_ALIAS=ci-debug -PHIME_KEY_PASSWORD=ci-debug
 
-      - name: Verify Rime.handleMessage survived R8 (dex grep)
+      - name: Verify Rime JNI callbacks survived R8 (dex grep)
+        # S33：handleMessage 与 handleNativeNotification 都是 native 按名
+        # 查找的 JNI 回调（proguard keep 段两个方法，见 Rime.kt companion；
+        # verify_release.sh 的 PRESENT_REQUIRED 也列两者），缺一即闪退，
+        # 故 dex grep 逐个验，不只验 handleMessage。
         run: |
           APK=$(ls app/build/outputs/apk/full/release/*.apk | head -n 1)
-          for DEX in $(unzip -l "$APK" | awk '/classes[0-9]*\.dex/ {print $4}'); do
-            unzip -p "$APK" "$DEX" | strings | grep -q handleMessage && exit 0
+          for SYM in handleMessage handleNativeNotification; do
+            FOUND=0
+            for DEX in $(unzip -l "$APK" | awk '/classes[0-9]*\.dex/ {print $4}'); do
+              unzip -p "$APK" "$DEX" | strings | grep -q "$SYM" && FOUND=1 && break
+            done
+            [ "$FOUND" = 1 ] || { echo "$SYM not found in dex" >&2; exit 1; }
           done
-          echo "handleMessage not found in dex" >&2
-          exit 1
 
       - name: Upload R8 mapping
         uses: actions/upload-artifact@v4
