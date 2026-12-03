@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.data.merge.FeatureRegistry
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.model.SkinAction
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -192,5 +193,42 @@ class LayoutPackTest {
         assertNotNull(entry)
         assertEquals(FeatureRegistry.Status.PREVIEW, entry!!.status)
         assertEquals(FeatureRegistry.Category.LAYOUT, entry.category)
+    }
+
+    /** 最小宏布局：单 MacroKey，tap 为 keys 数组给定的键对象。 */
+    private fun parseMinimalTap(keysJson: String): LayoutPack {
+        val json = """{"rime":{"default":[[{"type":"MacroKey","label":"A","tap":{"macro":[{"type":"tap","keys":$keysJson}]}}]]}}"""
+        val result = LayoutPackReader.parse(json.toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack
+    }
+
+    @Test
+    fun `legacy key still loads and maps identically to the new key`() {
+        // S6 旧文件兼容：旧键名单字段兜底读取，宏不得静默失效。
+        val legacy = parseMinimalTap("""[{"legacy":"A"}]""")
+        val current = parseMinimalTap("""[{"key":"A"}]""")
+        assertEquals(current.model, legacy.model)
+        assertEquals(SkinAction.Text("A"), current.model.rows[0][0].tap)
+        assertEquals(SkinAction.Text("A"), legacy.model.rows[0][0].tap)
+        // 多键宏、具名键、小键盘键均走同一别名口径。
+        assertEquals(
+            SkinAction.Combine(listOf(SkinAction.Text("/"), SkinAction.Text("Y"))),
+            parseMinimalTap("""[{"legacy":"slash"},{"legacy":"Y"}]""").model.rows[0][0].tap,
+        )
+        assertEquals(SkinAction.Text(","), parseMinimalTap("""[{"legacy":"comma"}]""").model.rows[0][0].tap)
+        assertEquals(SkinAction.Text("1"), parseMinimalTap("""[{"key":"KP_1"}]""").model.rows[0][0].tap)
+        // 新旧同在时新键优先。
+        assertEquals(SkinAction.Text("B"), parseMinimalTap("""[{"key":"B","legacy":"A"}]""").model.rows[0][0].tap)
+    }
+
+    @Test
+    fun `bundled layouts use the new key`() {
+        // S6 改名一次改全：8 套内置布局不得残留旧键名。
+        for (e in expected) {
+            val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${e.assetFile}")
+            val text = file.readText(Charsets.UTF_8)
+            assertTrue("${e.assetFile} must use the new key", text.contains("\"key\""))
+        }
     }
 }
