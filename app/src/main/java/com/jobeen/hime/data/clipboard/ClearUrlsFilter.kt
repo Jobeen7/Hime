@@ -436,6 +436,14 @@ object ClearUrlsFilter {
     }
 
     /**
+     * S26 加法模型：清洗结果另存一行，原文不动。返回按插入顺序排列
+     * 的入库文本：清洗未改写时只存原文；改写时先存原文、再存清洗后
+     * 文本（清洗行在后、即最新，粘贴默认仍取清洗后文本）。
+     */
+    fun planInsertTexts(original: String, cleaned: String): List<String> =
+        if (cleaned == original) listOf(original) else listOf(original, cleaned)
+
+    /**
      * 入库前清洗：开关关、非链接、超长、或引擎加载失败时原样返回；
      * 任何异常都不让入库失败——最坏情况只是本次不清洗。
      */
