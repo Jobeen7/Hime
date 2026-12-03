@@ -2222,6 +2222,10 @@
     <string name="voice_provider_rotated">Voice model: %1$s</string>
     <string name="voice_punct_model">Punctuation model</string>
     <string name="voice_punct_model_not_ready">Not downloaded; download the model first (shares the voice download channel)</string>
+    <string name="voice_punct_delete">Delete punctuation model</string>
+    <string name="voice_punct_delete_title">Delete punctuation model?</string>
+    <string name="voice_punct_delete_text">This deletes the downloaded punctuation model files; auto-punctuation and voice punctuation need a fresh download to work again.</string>
+    <string name="voice_punct_deleted">Punctuation model deleted</string>
     <string name="voice_recognition_model">Recognition model</string>
     <string name="voice_settings">Voice input</string>
     <string name="voice_tag_custom">Custom</string>

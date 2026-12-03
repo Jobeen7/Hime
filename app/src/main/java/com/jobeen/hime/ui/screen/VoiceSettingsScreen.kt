@@ -45,6 +45,7 @@ import com.jobeen.hime.base.speech.AsrVendorRegistry
 import com.jobeen.hime.base.speech.CatalogModelFiles
 import com.jobeen.hime.base.speech.ModelDownloader
 import com.jobeen.hime.base.speech.OfflineAsrModelCatalog
+import com.jobeen.hime.base.speech.PunctModel
 import com.jobeen.hime.base.speech.SherpaSpeechClient
 import com.jobeen.hime.base.speech.VoiceCorrectionPrefs
 import com.jobeen.hime.base.speech.VoiceCorrections
@@ -110,6 +111,8 @@ fun VoiceSettingsScreen(
     var punctUpdateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var punctProgressFraction by remember { mutableStateOf(0f) }
     var punctIsExtracting by remember { mutableStateOf(false) }
+    // S3：标点模型删除确认框开关（已安装时才出删除行）。
+    var punctDeleteConfirm by remember { mutableStateOf(false) }
 
     // 语音输入总开关：默认开；关闭后两个语音启动入口均不启动
     // （空格长按、工具栏语音键、自定义语音按钮同经该口）。
@@ -569,6 +572,15 @@ fun VoiceSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // S3：标点模型删除行（只在已安装且不在下载时出现）：点按
+        // 先弹确认框，确认后先卸后删（释放已加载引擎→删模型文件
+        // →清清单标识），删完刷新就绪态与更新检查态。
+        if (punctModelReady && !punctDownloading) {
+            NavRow(
+                title = stringResource(R.string.voice_punct_delete),
+                onClick = { punctDeleteConfirm = true },
+            )
+        }
         NavRow(
             title = stringResource(R.string.voice_js_plugins),
             subtitle = stringResource(R.string.cloud_voice_plugins_desc),
@@ -922,6 +934,40 @@ fun VoiceSettingsScreen(
                     },
                     dismissText = stringResource(R.string.cancel),
                     onDismiss = { optInConfirmTarget = null },
+                )
+            }
+            // S3：标点模型删除确认（破坏性操作，确认色标红）：IO 线程
+            // 先卸后删，删完回主线程刷新就绪态与更新检查态。
+            if (punctDeleteConfirm) {
+                val punctDeletedText = stringResource(R.string.voice_punct_deleted)
+                SettingsConfirmDialog(
+                    onDismissRequest = { punctDeleteConfirm = false },
+                    title = stringResource(R.string.voice_punct_delete_title),
+                    text = stringResource(R.string.voice_punct_delete_text),
+                    confirmText = stringResource(R.string.cloud_voice_delete),
+                    onConfirm = {
+                        punctDeleteConfirm = false
+                        scope.launch(Dispatchers.IO) {
+                            val deleted = runCatching {
+                                // 只有文件真删掉才清清单标识：删失败时
+                                // 保留原记录，不谎报已删、不丢重下口径。
+                                val ok = PunctModel.delete()
+                                if (ok) ModelDownloader.clearPunctManifestId(context)
+                                ok
+                            }.getOrDefault(false)
+                            withContext(Dispatchers.Main) {
+                                punctModelReady =
+                                    SherpaSpeechClient.isPunctModelReady(context)
+                                punctUpdateCheckState = UpdateCheckState.Idle
+                                if (deleted) {
+                                    ToastUtil.showToast(context, punctDeletedText)
+                                }
+                            }
+                        }
+                    },
+                    dismissText = stringResource(R.string.cancel),
+                    onDismiss = { punctDeleteConfirm = false },
+                    confirmColor = MaterialTheme.colorScheme.error,
                 )
             }
     }

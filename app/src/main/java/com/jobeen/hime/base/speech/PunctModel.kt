@@ -104,4 +104,22 @@ object PunctModel {
         punctuator = null
         punctLoaded = false
     }
+
+    /**
+     * 删除已安装的标点模型（先卸载再删文件：已加载的引擎先
+     * [release]，再删整个模型目录；目录不存在也返回 true）。
+     * 只删磁盘文件，不清下载清单里的版本记录——调用方（设置页
+     * 删除行）须同时清掉 [ModelDownloader] 存的标点清单标识，
+     * 否则“已安装”状态会只剩偏好记录、与磁盘实测不一致。
+     * 返回 false 表示目录删不掉（调用方提示，不谎报已删）。
+     */
+    @Synchronized
+    fun delete(dir: File = App.punctModelDir): Boolean {
+        release()
+        if (!dir.exists()) return true
+        return runCatching {
+            dir.deleteRecursively()
+            !dir.exists()
+        }.getOrDefault(false)
+    }
 }
