@@ -273,6 +273,9 @@ object LayoutPackReader {
      * 宏映射：`{"macro": [步骤…]}` → 单个动作（单步直出，多步组合，
      * 空步／全不可映射 → null）。步骤类型只认 text／tap／edit／
      * layer 四种，其余（应用直达、组合快捷键）返回 null。
+     * tap 步骤的键对象形如 `{"key": "Q"}`（键名为按键符号名，
+     * 如 "Q"／"KP_1"／"Shift_L"）；旧文件 `{"fcitx": "Q"}` 作
+     * 废弃别名仍接受（S6 旧文件兼容口径）。
      */
     private fun mapMacro(node: JsonObject?): SkinAction? {
         val steps = node?.get("macro") as? JsonArray ?: return null
@@ -292,9 +295,7 @@ object LayoutPackReader {
                 if (keys.isEmpty()) return null
                 val mapped = keys.mapNotNull { keyNode ->
                     val keyObj = keyNode as? JsonObject ?: return@mapNotNull null
-                    // 键名取键对象唯一字段的值（来源格式以该字段记键名）。
-                    val name = keyObj.values.firstOrNull()
-                        ?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return@mapNotNull null
+                    val name = keyNameOf(keyObj) ?: return@mapNotNull null
                     mapKeyName(name)
                 }
                 if (mapped.size != keys.size || mapped.isEmpty()) return null
@@ -321,6 +322,19 @@ object LayoutPackReader {
             }
             else -> null
         }
+    }
+
+    /**
+     * 宏 tap 步骤的键名读取：新格式 `{"key": "Q"}`；旧文件
+     * `{"fcitx": "Q"}` 作废弃别名仍接受（S6：旧用户布局的宏不得
+     * 静默失效）；两者皆无时取对象唯一字段的值（未知单字段形状
+     * 兜底）。新旧字段同在时新键优先。
+     */
+    private fun keyNameOf(keyObj: JsonObject): String? {
+        val named = keyObj["key"] ?: keyObj["fcitx"]
+        (named as? JsonPrimitive)?.contentOrNull?.let { return it }
+        return keyObj.values.firstOrNull()
+            ?.let { (it as? JsonPrimitive)?.contentOrNull }
     }
 
     /**
