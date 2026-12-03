@@ -54,6 +54,18 @@ internal class SharedPreferencesAsrPrefs(context: Context, name: String) : AsrPr
  * 与分语言 `selected_model_<lang>`（切换流按语言解析的依据）；
  * 旧全局选择在分语言未存时作只读回退。
  */
+/** 编目模型在盘校验结果（Check 模式：只认状态＋磁盘实测）。 */
+enum class AsrModelCheck {
+    /** 文件布局完整且非空，可列为已安装。 */
+    READY,
+
+    /** 未下载（未知 id／目录或文件缺失／布局未核对）。 */
+    MISSING,
+
+    /** 文件在但损坏（空文件／已记损坏标记）：不列为已安装。 */
+    INTEGRITY_ERROR,
+}
+
 class AsrModelStore(
     private val modelRoot: File,
     private val legacyDir: File,
@@ -68,6 +80,9 @@ class AsrModelStore(
 
         fun refinementKey(language: AsrLanguage): String = "refinement_${language.id}"
 
+        /** 损坏标记键（D4 第二层）。 */
+        fun corruptedKey(id: String): String = "corrupted_model_$id"
+
         fun forApp(context: Context): AsrModelStore = AsrModelStore(
             modelRoot = App.modelDir,
             legacyDir = App.speechModelDir,
@@ -77,18 +92,87 @@ class AsrModelStore(
 
     fun modelDirFor(id: String): File = File(File(modelRoot, STORE_DIR_NAME), id)
 
-    /** 该编目模型是否已完整下载（按其架构的文件布局判定）。 */
-    fun isReady(id: String): Boolean {
-        val entry = OfflineAsrModelCatalog.modelById(id) ?: return false
-        return CatalogModelFiles.locate(modelDirFor(id), entry.arch) != null
-    }
+    /**
+     * 该编目模型是否已完整下载（按其架构的文件布局判定）。
+     * 只认 [checkModel] == READY：损坏标记与空文件都不算就绪。
+     */
+    fun isReady(id: String): Boolean = checkModel(id) == AsrModelCheck.READY
 
     /** 既有单模型（legacy 目录）是否就绪。 */
     fun isLegacyReady(): Boolean = findSpeechModelFiles(legacyDir) != null
 
-    /** 已完整下载的编目模型 id。 */
+    /**
+     * Check 模式校验（状态＋磁盘实校验，不只认偏好记录）：
+     * 已记损坏 → INTEGRITY_ERROR；未知 id／布局缺失 → MISSING；
+     * 任一应有文件不存在或为空 → INTEGRITY_ERROR（空文件是
+     * 中断下载最常见的残留）；其余 READY。
+     * 诚实上限：编目无逐文件摘要，内容被截断但非空的损坏仍会
+     * 漏网（与只验大小的同类实现同一上限），只能拦住空文件与
+     * 缺失文件——不要把 READY 当成逐字节校验。
+     */
+    fun checkModel(id: String): AsrModelCheck {
+        if (isMarkedCorrupted(id)) return AsrModelCheck.INTEGRITY_ERROR
+        val entry = OfflineAsrModelCatalog.modelById(id) ?: return AsrModelCheck.MISSING
+        val files = CatalogModelFiles.locate(modelDirFor(id), entry.arch)
+            ?: return AsrModelCheck.MISSING
+        return if (files.any { !it.isFile || it.length() == 0L }) {
+            AsrModelCheck.INTEGRITY_ERROR
+        } else {
+            AsrModelCheck.READY
+        }
+    }
+
+    /** 已完整下载的编目模型 id（校验失败项一律剔除，不冒充已安装）。 */
     fun installedIds(): List<String> =
         OfflineAsrModelCatalog.MODELS.map { it.id }.filter { isReady(it) }
+
+    /**
+     * 损坏标记（第二层）：磁盘校验失败或引擎加载失败时记下，
+     * 该模型不再列为已安装／不可选，直到重下成功或卸载清掉。
+     * 标记只是记录——[checkModel] 每次仍重验磁盘，不拿标记
+     * 代替实测。
+     */
+    fun markModelCorrupted(id: String) {
+        prefs.putBoolean(corruptedKey(id), true)
+    }
+
+    /** 清掉损坏标记（重下成功／卸载时调用）。 */
+    fun clearCorrupted(id: String) {
+        prefs.putBoolean(corruptedKey(id), false)
+    }
+
+    /** 该模型是否记了损坏标记。 */
+    fun isMarkedCorrupted(id: String): Boolean =
+        prefs.getBoolean(corruptedKey(id), false)
+
+    /** 全部记了损坏标记的编目模型 id。 */
+    fun corruptedIds(): List<String> =
+        OfflineAsrModelCatalog.MODELS.map { it.id }.filter { isMarkedCorrupted(it) }
+
+    /**
+     * 孤儿清理（第二层）：删模型根下不在编目里的子目录与残留
+     * 的 .tmp／.old／.part 临时项（中断的下载／替换残留），
+     * 返回删掉的名字。编目内模型目录与未知零散文件一律不动。
+     */
+    fun cleanupOrphansAndPartFiles(): List<String> {
+        val root = File(modelRoot, STORE_DIR_NAME)
+        if (!root.isDirectory) return emptyList()
+        val known = OfflineAsrModelCatalog.MODELS.map { it.id }.toSet()
+        val removed = mutableListOf<String>()
+        root.listFiles().orEmpty().forEach { child ->
+            val name = child.name
+            val leftover = name.endsWith(".tmp") || name.endsWith(".old") ||
+                name.endsWith(".part")
+            if (leftover || (child.isDirectory && name !in known)) {
+                val gone = runCatching {
+                    child.deleteRecursively()
+                    !child.exists()
+                }.getOrDefault(false)
+                if (gone) removed += name
+            }
+        }
+        return removed
+    }
 
     fun getSelectedModelId(): String? = prefs.getString(KEY_SELECTED_MODEL)
 
@@ -111,7 +195,7 @@ class AsrModelStore(
     }
 
     /**
-     * 卸载编目模型：删整个模型目录。legacy 目录不在此列（它是既有
+     * 卸载编目模型：删整个模型目录，同时清掉损坏标记。legacy 目录不在此列（它是既有
      * 单模型下载流的安装目标，由原下载流重下覆盖，不单独卸载）。
      */
     fun uninstall(id: String): Boolean {
@@ -120,6 +204,8 @@ class AsrModelStore(
         return runCatching {
             dir.deleteRecursively()
             !dir.exists()
-        }.getOrDefault(false)
+        }.getOrDefault(false).also { removed ->
+            if (removed) clearCorrupted(id)
+        }
     }
 }
