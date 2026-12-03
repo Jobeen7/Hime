@@ -27,6 +27,11 @@ object SpeechIdlePrefs {
             .coerceAtLeast(0)
     }
 
+    /** 空闲释放分钟数是否写过（性能页“偏好全空”判定用，不读默认值）。 */
+    fun hasStoredValue(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .contains(KEY_IDLE_MINUTES)
+
     fun setIdleMinutes(context: Context, minutes: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putInt(KEY_IDLE_MINUTES, minutes.coerceAtLeast(0))
