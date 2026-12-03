@@ -159,7 +159,9 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtySixKeysInOrder() {
+    fun catalogPages_thirtySevenKeysInOrder() {
+        // G08 加 JS 工具栏插件页（js_toolbar_plugins，键盘组内 toolbar 之后）。
+        // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -184,7 +186,7 @@ class MainSettingsCatalogTest {
         assertEquals(
             listOf(
                 "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "contacts", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "kb_screenshot", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
+                "keyboardMenu", "layout_editor", "toolbar", "js_toolbar_plugins", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "kb_screenshot", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
             keys,
@@ -269,6 +271,27 @@ class MainSettingsCatalogTest {
         val row = catalogRows().single { it.titleRes == R.string.scenery_theme_section }
         assertEquals("skin", row.pageKey)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("skin"))
+    }
+
+    @Test
+    fun catalogPages_jsToolbarPluginsPage_afterToolbar_keyboardGroup() {
+        // G08：JS 工具栏插件页紧跟工具栏页，键盘组。
+        val pages = catalogPages()
+        val toolbarIdx = pages.indexOfFirst { it.key == "toolbar" }
+        val page = pages.single { it.key == "js_toolbar_plugins" }
+        assertEquals(MainSettingGroup.KEYBOARD, page.group)
+        assertEquals(toolbarIdx + 1, pages.indexOf(page))
+        assertEquals(R.string.js_plugins_title, page.titleRes)
+    }
+
+    @Test
+    fun catalogRows_jsToolbarPluginsGateRow_isFocusable() {
+        // G08：脚本扩展开关行在新页也有索引（与合并页同名行并存），
+        // 搜得到、定得到位（新页用 SettingsPageScaffold，消费定位请求）。
+        val rows = catalogRows().filter { it.titleRes == R.string.merged_script_title }
+        assertTrue(rows.any { it.pageKey == "js_toolbar_plugins" })
+        assertTrue(rows.any { it.pageKey == "merged" })
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("js_toolbar_plugins"))
     }
 
     @Test

@@ -986,6 +986,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
+            android:name=".ui.JsToolbarPluginsActivity"
+            android:exported="false"
+            android:label="@string/js_plugins_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
             android:name=".base.speech.SpeechPermissionActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

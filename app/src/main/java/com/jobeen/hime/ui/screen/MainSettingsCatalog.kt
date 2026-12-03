@@ -98,6 +98,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD),
     CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.KEYBOARD),
     CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.KEYBOARD),
+    CatalogPage("js_toolbar_plugins", R.string.js_plugins_title, R.string.row_sub_js_toolbar_plugins, MainSettingGroup.KEYBOARD),
     CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.KEYBOARD),
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD),
@@ -243,6 +244,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_multilang_title, "merged"),
     CatalogRow(R.string.merged_external_title, "merged"),
     CatalogRow(R.string.merged_script_title, "merged"),
+    // G08：JS 工具栏插件页也有同名开关行（脚本扩展总开关），搜得到、定得到位。
+    CatalogRow(R.string.merged_script_title, "js_toolbar_plugins"),
     CatalogRow(R.string.merged_backup_title, "merged"),
     CatalogRow(R.string.merged_layoutconv_title, "merged"),
     CatalogRow(R.string.merged_ai_endpoint, "merged"),
@@ -298,7 +301,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
-    "performance", "skin",
+    "performance", "skin", "js_toolbar_plugins",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */

@@ -83,6 +83,13 @@ object BundledJsApps {
 
     fun recordById(pluginId: String): JsPluginRecord? = records().firstOrNull { it.meta.id == pluginId }
 
+    /** 取一个内置预设的脚本原文（设置页读字段声明用）；清单外 id 或缺失返回 null。 */
+    fun readScript(context: Context, pluginId: String): String? {
+        val entry = BUNDLED_PRESETS.firstOrNull { it.pluginId == pluginId } ?: return null
+        return readAssetBytes(context, "$JS_APP_ASSET_DIR/${entry.assetBase}.js")
+            ?.toString(Charsets.UTF_8)
+    }
+
     fun isLoaded(): Boolean = loadedReport != null
 
     /** 源码树资产根下缺失的清单项（单测用；与布局包／风景资产同口径）。 */
