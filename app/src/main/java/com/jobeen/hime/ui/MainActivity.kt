@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import com.jobeen.hime.data.manager.EngineDeployState
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.daemon.RimeSession
 import com.jobeen.hime.ImeApplication
+import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.data.merge.MergeWiring
@@ -333,15 +335,31 @@ class MainActivity : ImeActivity() {
                 )
             },
             onOpenFiles = {
-                startActivity(
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        DocumentsContract.buildRootUri(
-                            AppFilesDocumentsProvider.AUTHORITY,
-                            AppFilesDocumentsProvider.ROOT_ID,
-                        ),
+                // 方案文件入口：浏览目录根（不是选单个文件），
+                // GetContent/OpenDocument 语义不符，故保留隐式 Intent；
+                // 无处理方（无 DocumentsUI 的设备）时不抛异常，改为 Toast。
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    DocumentsContract.buildRootUri(
+                        AppFilesDocumentsProvider.AUTHORITY,
+                        AppFilesDocumentsProvider.ROOT_ID,
                     ),
                 )
+                if (intent.resolveActivity(packageManager) == null) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        R.string.schema_files_no_handler,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    runCatching { startActivity(intent) }.onFailure {
+                        Toast.makeText(
+                            this@MainActivity,
+                            R.string.schema_files_no_handler,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
             },
             // F21：外部目录页。
             onOpenExternalDir = {

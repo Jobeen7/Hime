@@ -964,6 +964,7 @@
     <string name="menu_settings">设置</string>
     <string name="menu_schema">方案管理</string>
     <string name="schema_files">文件管理</string>
+    <string name="schema_files_no_handler">没有可打开方案文件的应用</string>
     <string name="menu_theme">主题设置</string>
     <string name="menu_about">关于</string>
     <string name="menu_performance">性能</string>
