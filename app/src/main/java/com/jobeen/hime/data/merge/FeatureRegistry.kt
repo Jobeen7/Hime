@@ -32,7 +32,8 @@ package com.jobeen.hime.data.merge
  * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
  * 离线可用、真机逐项未验证）、
  * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
- * 未配置不联网；历史分组／搜索／置顶／编辑与 Room 真源）、
+ * 未配置不联网；历史分页拉取＋图片/文件本体传输已接通（默认关闭）；
+ * 历史分组／搜索／置顶／编辑与 Room 真源）、
  * F13c=clipboard_quick_sync (PREVIEW，磁贴本体 + 设置页接线已落地，
  * 同步传输经 ClipSyncCoordinator 接通，未配置不联网）、
  * F14=backup_unified (READY，BackupManager 真源 + BackupGcm 加密接通：
