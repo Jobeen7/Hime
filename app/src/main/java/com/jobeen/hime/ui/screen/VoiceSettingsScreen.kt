@@ -145,6 +145,9 @@ fun VoiceSettingsScreen(
     var plugins by remember { mutableStateOf(pluginStore.list()) }
     var preferred by remember { mutableStateOf(pluginStore.getPreferred()) }
     var optIn by remember { mutableStateOf(pluginStore.isOptIn()) }
+    // S7/D3：用户指定的备用识别服务商 id（null＝自动选择）。
+    var backup by remember { mutableStateOf(pluginStore.getBackupPluginId()) }
+    var backupDialog by remember { mutableStateOf(false) }
     var secretsMissingIds by remember {
         mutableStateOf(pluginSecretsMissingIds(plugins) { id, field -> secretStore.has(id, field) })
     }
@@ -159,6 +162,7 @@ fun VoiceSettingsScreen(
         plugins = pluginStore.list()
         preferred = pluginStore.getPreferred()
         optIn = pluginStore.isOptIn()
+        backup = pluginStore.getBackupPluginId()
         secretsMissingIds = pluginSecretsMissingIds(plugins) { id, field -> secretStore.has(id, field) }
         micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
@@ -347,6 +351,19 @@ fun VoiceSettingsScreen(
             is PreferredProviderDisplay.BuiltinName -> stringResource(display.resId)
             is PreferredProviderDisplay.RawId -> display.id
         }
+        // S7/D3：备用副标题与首选同源（内置展示名／原始 id）；未指定
+        // 为自动选择；指定值指向已删插件时同样回落原始 id（路由侧
+        // 回落自动选择，不静默用坏的备用）。
+        val backupDisplay = when (
+            val display = backup?.let { id ->
+                preferredProviderDisplay(id, plugins.singleOrNull { it.id == id })
+            }
+        ) {
+            null -> stringResource(R.string.voice_backup_auto)
+            PreferredProviderDisplay.Local -> stringResource(R.string.voice_backup_auto)
+            is PreferredProviderDisplay.BuiltinName -> stringResource(display.resId)
+            is PreferredProviderDisplay.RawId -> display.id
+        }
         // 语音页（2026-10-29 23:52 视频行结构，hub／细则替掉后）：
         // 单页行结构，顺序＝启用开关（裸行）→麦克风权限行→
         // 首选语音输入行→本地语音模型行→JS语音插件行。
@@ -414,6 +431,13 @@ fun VoiceSettingsScreen(
                 title = stringResource(R.string.voice_preferred_input),
                 subtitle = providerDisplay,
                 onClick = { providerDialog = true },
+            )
+            // S7/D3：备用识别服务商（主引擎失败／超时后先切它，再本地）：
+            // 未指定＝自动选择；点按进选择对话框（自动＋除首选外可用插件）。
+            NavRow(
+                title = stringResource(R.string.voice_backup_provider),
+                subtitle = backupDisplay,
+                onClick = { backupDialog = true },
             )
             // E10：语音发 AI 设置页入口（发送时机／纠错提示词／超时与字数限制）。
             NavRow(
@@ -913,6 +937,67 @@ fun VoiceSettingsScreen(
                         SettingsDialogAction(
                             text = stringResource(R.string.cancel),
                             onClick = { providerDialog = false },
+                        ),
+                    ),
+                )
+            }
+            if (backupDialog) {
+                // S7/D3：备用选择对话框（与服务商对话框同款样式）：
+                // 自动选择＋除首选外可用插件（已装、未停用、密钥齐全）；
+                // 不可用插件不列——选一个坏的备用比没有备用更糟。
+                SettingsDialog(
+                    onDismissRequest = { backupDialog = false },
+                    title = stringResource(R.string.voice_backup_provider),
+                    body = {
+                        @Composable
+                        fun BackupRow(id: String?, label: String, selected: Boolean) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        pluginStore.setBackupPluginId(id)
+                                        refreshProviderState()
+                                        backupDialog = false
+                                    }
+                                    .padding(vertical = 12.dp),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                        Column {
+                            BackupRow(
+                                null,
+                                stringResource(R.string.voice_backup_auto),
+                                backup == null,
+                            )
+                            plugins.filter { meta ->
+                                meta.id != preferred &&
+                                    !pluginStore.isBudgetDisabled(meta.id) &&
+                                    meta.id !in secretsMissingIds
+                            }.forEach { meta ->
+                                val label = builtinDisplayName(meta.id)?.let {
+                                    stringResource(it)
+                                } ?: meta.id
+                                BackupRow(meta.id, label, backup == meta.id)
+                            }
+                        }
+                    },
+                    actions = listOf(
+                        SettingsDialogAction(
+                            text = stringResource(R.string.cancel),
+                            onClick = { backupDialog = false },
                         ),
                     ),
                 )

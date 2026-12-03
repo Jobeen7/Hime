@@ -56,6 +56,7 @@ class AsrFailoverTest {
         assertEquals(AsrFailureKind.NETWORK, CloudSessionFailure.NETWORK.toAsrFailureKind())
         assertEquals(AsrFailureKind.ENGINE_ERROR, CloudSessionFailure.GENERIC.toAsrFailureKind())
         assertEquals(AsrFailureKind.BUDGET, CloudSessionFailure.BUDGET.toAsrFailureKind())
+        assertEquals(AsrFailureKind.TIMEOUT, CloudSessionFailure.TIMEOUT.toAsrFailureKind())
     }
 
     // ── 纯策略 ──

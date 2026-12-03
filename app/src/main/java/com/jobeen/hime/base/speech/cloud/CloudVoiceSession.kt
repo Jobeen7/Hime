@@ -5,12 +5,24 @@ import android.os.Handler
 import android.os.Looper
 import android.view.inputmethod.InputConnection
 import com.jobeen.hime.base.speech.VoiceRecorder
+import com.jobeen.hime.base.speech.failover.AsrFailureAction
+import com.jobeen.hime.base.speech.failover.AsrFailureClassifier
+import com.jobeen.hime.base.speech.failover.AsrFailureKind
+import com.jobeen.hime.base.speech.failover.AsrTimeoutCalculator
 import com.jobeen.hime.input.ImeInputMethodService
+import com.jobeen.hime.skin.diag.DiagLog
 import java.util.concurrent.atomic.AtomicLong
 import timber.log.Timber
 
 /** 云端会话失败原因（只作原因码，不携带识别文本与密钥）。 */
-enum class CloudSessionFailure { GENERIC, NETWORK, BUDGET }
+enum class CloudSessionFailure {
+    GENERIC,
+    NETWORK,
+    BUDGET,
+
+    /** 响应超时：录音开始后预算内无终稿（由响应看门狗上报）。 */
+    TIMEOUT,
+}
 
 /** 录音采集抽象：生产用 VoiceRecorder 适配，单测用内存假实现。 */
 interface CloudRecorder {
@@ -123,6 +135,14 @@ class CloudVoiceSession(
     private val secrets: SecretStore,
     private val sink: CloudTextSink,
     private val listener: Listener,
+    /**
+     * 响应看门狗（S7/D3）：录音开始后预算内无终稿即触发超时失败。
+     * 注入点在 markBudgetDisabled 之前（尾随 lambda 绑定口径，见下方注释）。
+     * 不传时会话自建默认看门狗（主线程 Handler 计时）；单测注入
+     * 带手动调度器的看门狗。计时器自身失败时静默无看门狗，会话
+     * 继续走原失败路径。
+     */
+    private val processingTimeout: AsrProcessingTimeout? = null,
     private val markBudgetDisabled: () -> Unit,
     private val recorderFactory: (
         onChunk: (ByteArray) -> Unit,
@@ -195,6 +215,13 @@ class CloudVoiceSession(
     /** 宽限超时取消句柄（注入调度器时由调用方提供，默认走主线程 Handler）。 */
     private var graceCancel: (() -> Unit)? = null
 
+    /** 响应看门狗（S7/D3）：不传时自建默认计时器。 */
+    private val responseTimeout: AsrProcessingTimeout =
+        processingTimeout ?: AsrProcessingTimeout()
+
+    /** 响应看门狗计时起点（宿主就绪、录音开始时记；partial/final 到达即重算预算）。 */
+    private var responseWatchStartMs: Long = 0L
+
     private var host: PluginHost? = null
     private var recorder: CloudRecorder? = null
 
@@ -256,6 +283,9 @@ class CloudVoiceSession(
                         { onRecorderFocusLost() },
                     )
                     recorder?.start()
+                    // S7/D3：宿主就绪、录音开始即为响应看门狗计时起点。
+                    responseWatchStartMs = System.currentTimeMillis()
+                    armResponseTimeout()
                     postMain { listener.onStarted() }
                 }
 
@@ -268,6 +298,8 @@ class CloudVoiceSession(
                             plugin.meta.id, text.length,
                         )
                         settle.onPartial(text)
+                        // 引擎还在出字：重算预算重布看门狗，不算超时。
+                        armResponseTimeout()
                     }
                 }
 
@@ -280,6 +312,8 @@ class CloudVoiceSession(
                             plugin.meta.id, text.length,
                         )
                         settle.onFinal(text)
+                        // 终稿也是进展：重算预算重布看门狗。
+                        armResponseTimeout()
                     }
                 }
 
@@ -356,6 +390,7 @@ class CloudVoiceSession(
      */
     fun stop(discard: Boolean) {
         if (stopped) return
+        cancelResponseTimeout()
         if (stopping) {
             if (!discard) return
             runCatching { graceCancel?.invoke() }
@@ -404,11 +439,52 @@ class CloudVoiceSession(
         return { runCatching { mainHandler.removeCallbacks(runnable) } }
     }
 
+    /**
+     * 响应看门狗布防（S7/D3）：预算由 [AsrTimeoutCalculator] 按
+     * 已录时长算（基准 10 秒、上限 40 秒）；partial/final 到达
+     * 即重算重布——引擎还在出字就不算超时，只有“录着却无进展”
+     * 才会到时触发。已停／宽限中／已被新会话取代时不布防。
+     */
+    private fun armResponseTimeout() {
+        if (stopped || stopping || !isCurrentGeneration()) return
+        val elapsed = System.currentTimeMillis() - responseWatchStartMs
+        responseTimeout.schedule(AsrTimeoutCalculator.timeoutMs(elapsed)) {
+            onResponseTimeout()
+        }
+    }
+
+    /** 响应看门狗撤防（终结／停止／宽限收尾时调用）。 */
+    private fun cancelResponseTimeout() = responseTimeout.cancel()
+
+    /**
+     * 响应超时到时（S7/D3 的生产来源）：先显式打诊断事件
+     * （只记插件 id 与已录时长，不记识别文本），再按分类器
+     * 决策——TIMEOUT 已是等到截止的结果，立即失败并切下一跳
+     * （与宿主报错同口径：清预览、杀宿主、报 TIMEOUT）。
+     * 宿主就绪前（计时未起）无看门狗：宿主启动挂起是另一路
+     * 看门狗的范围，不在本项虚构超时。
+     */
+    private fun onResponseTimeout() {
+        if (stopped || stopping || !isCurrentGeneration()) return
+        val elapsed = System.currentTimeMillis() - responseWatchStartMs
+        DiagLog.w("voice", "timeout", mapOf("plugin" to plugin.meta.id, "elapsedMs" to elapsed))
+        if (AsrFailureClassifier.classify(AsrFailureKind.TIMEOUT) !=
+            AsrFailureAction.ImmediateFailover
+        ) {
+            return
+        }
+        stopRecorder()
+        settle.onError()
+        terminateHost()
+        listener.onFailed(CloudSessionFailure.TIMEOUT)
+    }
+
     /** 宽限收尾：结算已由各终结分支完成，此处只杀会话、关宽限门。 */
     private fun finalizeGrace() {
         if (!stopping) return
         stopping = false
         stopped = true
+        cancelResponseTimeout()
         cancelReplay()
         runCatching { graceCancel?.invoke() }
         graceCancel = null
@@ -572,6 +648,7 @@ class CloudVoiceSession(
      * 音频）。宽限路径不走这里，继续走 finalizeGrace。
      */
     private fun terminateHost() {
+        cancelResponseTimeout()
         cancelReplay()
         host?.kill()
         host = null

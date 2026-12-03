@@ -2176,6 +2176,8 @@
     <string name="voice_permission_message">Voice input needs recording permission. Go to grant it?</string>
     <string name="voice_preferred_input">Preferred voice input</string>
     <string name="voice_provider">Recognition provider</string>
+    <string name="voice_backup_provider">Backup recognition provider</string>
+    <string name="voice_backup_auto">Auto-select</string>
     <string name="voice_provider_cloud_confirm_ok">Enable and use</string>
     <string name="voice_provider_cloud_confirm_text">When using a cloud plugin, voice audio is sent to the selected plugin service for processing. Enable cloud voice and use this plugin?</string>
     <string name="voice_provider_cloud_confirm_title">Enable cloud voice?</string>
