@@ -24,6 +24,11 @@ class ClipboardActivity : ImeActivity() {
                     Intent(this, ClipboardSyncSettingsActivity::class.java)
                 )
             },
+            onOpenClipExtractRules = {
+                startActivity(
+                    Intent(this, ClipExtractRulesActivity::class.java)
+                )
+            },
         )
     }
 

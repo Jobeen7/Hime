@@ -15,9 +15,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,9 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.data.clipboard.ClearUrlsFilter
 import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
+import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTriggers
@@ -54,6 +60,8 @@ fun ClipboardScreen(
     initialClipboardId: Long = -1L,
     /** 点「跨设备同步」进同步设置页（与语音页 onOpenVoiceAi 同构）。 */
     onOpenClipboardSync: () -> Unit = {},
+    /** 点「自定义提取规则」进规则管理页（与 onOpenClipboardSync 同构）。 */
+    onOpenClipExtractRules: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -101,6 +109,21 @@ fun ClipboardScreen(
     }
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
+    }
+    // G02：自定义提取规则数（副标题用）；从规则管理页回来时刷新
+    // （与 ContactsSettingsScreen 的 ON_RESUME 刷新同模式）。
+    var extractRulesCount by remember {
+        mutableIntStateOf(ClipExtractPrefs.loadRules(context).size)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                extractRulesCount = ClipExtractPrefs.loadRules(context).size
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val scope = rememberCoroutineScope()
 
@@ -312,6 +335,16 @@ fun ClipboardScreen(
                     // 前置提示（WO52 5.2 依赖链：监听 → 提示条 → 自动提取）：
                     // 任一前置未开时开关不可用，并显示缺哪一项。
                     enabled = listeningEnabled && promptEnabled,
+                    showDivider = true,
+                )
+                // G02：自定义提取规则管理页入口（副标题写当前规则数）。
+                NavRow(
+                    title = stringResource(R.string.clip_extract_rules_title),
+                    subtitle = stringResource(
+                        R.string.clip_extract_rules_count,
+                        extractRulesCount,
+                    ),
+                    onClick = onOpenClipExtractRules,
                 )
                 if (!listeningEnabled) {
                     Text(

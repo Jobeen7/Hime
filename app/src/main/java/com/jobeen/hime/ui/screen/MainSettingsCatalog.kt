@@ -206,6 +206,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.clipboard_retention_days, "clipboard", R.string.clipboard_history),
     CatalogRow(R.string.clipboard_dedup, "clipboard", R.string.clipboard_rules),
     CatalogRow(R.string.clipboard_return_after_paste, "clipboard", R.string.clipboard_rules),
+    // G02：自定义提取规则入口行在剪贴板页规则分组（管理页行是动态规则名，不进索引）。
+    CatalogRow(R.string.clip_extract_rules_title, "clipboard", R.string.clipboard_rules),
     CatalogRow(R.string.clipboard_sync_address, "clipboard_sync", R.string.clipboard_sync_server),
     // 键盘内截图（E02）：开关行进截图页；“去开启无障碍”是按钮文案，
     // 不是行标题，不进索引（U-M4：定位标题须是页内真实渲染的行）。
