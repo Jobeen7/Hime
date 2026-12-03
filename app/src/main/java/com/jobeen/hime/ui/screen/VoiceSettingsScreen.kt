@@ -38,7 +38,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.AsrLanguage
-import com.jobeen.hime.base.speech.AsrModelArch
 import com.jobeen.hime.base.speech.AsrModelManager
 import com.jobeen.hime.base.speech.AsrModelStore
 import com.jobeen.hime.base.speech.AsrVendorKind
@@ -165,6 +164,8 @@ fun VoiceSettingsScreen(
 
     // F11 离线模型清单 + 语音纠错：就绪态走 IO 读盘（切换/下载/卸载后刷新）。
     var catalogRefresh by remember { mutableStateOf(0) }
+    // 编目模型是否可运行的判定（8 模型均已接引擎分支，见 AsrModelManager.isRunnable）。
+    val catalogManager = remember { AsrModelManager(AsrModelStore.forApp(context)) }
     var catalogReadyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var catalogSelectedId by remember { mutableStateOf<String?>(null) }
     var catalogDownloadingId by remember { mutableStateOf<String?>(null) }
@@ -592,7 +593,7 @@ fun VoiceSettingsScreen(
         GroupCard {
             OfflineAsrModelCatalog.MODELS.forEach { entry ->
                 val ready = entry.id in catalogReadyIds
-                val runnable = entry.arch == AsrModelArch.TRANSDUCER
+                val runnable = catalogManager.isRunnable(entry.id)
                 val layoutVerified = CatalogModelFiles.isLayoutVerified(entry.arch)
                 val selected = catalogSelectedId == entry.id
                 val downloading = catalogDownloadingId == entry.id

@@ -1194,8 +1194,11 @@ object SherpaSpeechClient {
     }
 
     fun isModelReady(context: Context): Boolean {
-        // 与服务端构建识别器共用同一份文件定位规则（findSpeechModelFiles）
-        return findSpeechModelFiles(App.speechModelDir) != null
+        // 既有单模型目录就绪，或已选编目模型就绪：与服务端构建识别器
+        // 共用同一份判定口径（活动条目＝全局已选＋已就绪＋可运行）。
+        // 只认旧目录时，选了编目模型且无旧模型的用户会被挡在下载提示外。
+        if (findSpeechModelFiles(App.speechModelDir) != null) return true
+        return runCatching { AsrModelManager.forApp(context).activeModelEntry() }.getOrNull() != null
     }
 
     /**
