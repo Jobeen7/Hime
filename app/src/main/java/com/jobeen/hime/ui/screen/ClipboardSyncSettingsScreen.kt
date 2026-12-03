@@ -253,7 +253,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     imagesSync = it
                     ClipSyncPrefs.setAttachmentSyncEnabled(context, it)
                 },
-                showDivider = true,
             )
             Text(
                 text = stringResource(R.string.clipboard_sync_images_hint),
