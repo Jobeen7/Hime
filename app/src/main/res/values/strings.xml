@@ -757,7 +757,6 @@
     <string name="merged_skin_fail">皮肤导入失败（格式不支持或文件非法）</string>
     <string name="merged_dict">词库导入（F01）</string>
     <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库并进 Rime 词库</string>
-    <string name="merged_dict_note">解析坏行跳过计数；与磁盘既有词库合并后原子写盘，并按读音派生编码导入正在运行的词库（无读音的词跳过进词库，仅留磁盘记录）。</string>
     <string name="merged_dict_import">导入并写盘</string>
     <string name="merged_dict_open">打开词库导入页</string>
     <string name="dict_import_title">词库导入</string>

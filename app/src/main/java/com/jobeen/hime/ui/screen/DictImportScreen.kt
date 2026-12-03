@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
  * ＋ 按读音派生编码进 Rime live；live 失败不回滚写盘，结果如实报数。
  */
 @Composable
-fun DictionarySettingsScreen(onBack: () -> Unit) {
+fun DictImportScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     // 组合期预取：文件不可读／超限文案在 withContext 回调里不能再调
     // context.getString（LocalContextGetResourceValueCall），先取好再用。
