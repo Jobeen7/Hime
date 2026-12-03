@@ -44,6 +44,10 @@ import com.jobeen.hime.data.manager.SchemeDirs
 // 引擎层此前不引用 data.merge，本引用是唯一例外——模糊音启用组
 // 只存在 merge 偏好里（MergeWiring.fuzzyGroups），而 T9 左栏的
 // 本地读音展开发生在引擎侧快照里，不得不读。
+import com.jobeen.hime.data.merge.ContactCandidates
+import com.jobeen.hime.data.merge.ContactIndex
+import com.jobeen.hime.data.merge.ContactItem
+import com.jobeen.hime.data.merge.ContactSuggestions
 import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.MergeFeatureGate
@@ -1375,6 +1379,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
+        if (candidate.type == Candidate.TYPE_CONTACT) {
+            // 联系人联想候选点选（C07）：合成候选不在 Rime 菜单里，不进
+            // Rime 选词；只把名字或号码上屏（号码的注释是名字，仅展示），
+            // 不记偏好、不学搭配；断链（与诗词同口径），下一打字词
+            // 不跨联系人配对
+            emitMessage(EngineMessage.Commit(candidate.text))
+            invalidateBeforeCursorCache()
+            lastLearnSegment = null
+            requestPrediction(candidate.text, learnable = false)
+            return
+        }
+
         // Only Rime selection produces the empty candidate response that must be hidden.
         // Prediction candidates bypass Rime and must not arm this flag.
         state.suppressNextEmptyCandidates = true
@@ -1549,7 +1565,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
                     it.type == Candidate.TYPE_CALCULATOR ||
                     it.type == Candidate.TYPE_IDS_LOOKUP ||
-                    it.type == Candidate.TYPE_POETRY
+                    it.type == Candidate.TYPE_POETRY ||
+                    it.type == Candidate.TYPE_CONTACT
             }.toList()
             if (snapshot.isEmpty()) return@sendJob
             // 写库与选词偏好同走 preferDbScope 串行 IO 通道（与 28
@@ -2846,6 +2863,35 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
+                // C07 联系人联想候选：开关开且已授权、打满联系人名字
+                // 拼音（或九键数字）时，从内存索引取人名／号码，插到
+                // 首选后面（与参照同口径：首选位置不变，平时打字的手感
+                // 不变）。门控关 / 密码框 / 不做个性化学习的输入框 /
+                // 未读入 / 无命中时不注入，普通组字零影响；索引走
+                // ContactSuggestions 内存表（开关关或权限收回即清表），
+                // 热路径只查内存、不读通讯录。迟到批次与输入码候选
+                // 同口径，不注入。
+                val contactsInsert: List<Candidate> = runCatching {
+                    if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CONTACTS_SUGGEST)) {
+                        emptyList()
+                    } else if (isPasswordTextField(editorInfo) || isNoPersonalizedLearning(editorInfo)) {
+                        emptyList()
+                    } else {
+                        ContactSuggestions.refreshIfStale(ctx)
+                        contactPrefixCandidates(
+                            code = msg.composition.preedit.ifBlank { msg.composition.firstRawInput },
+                            rawInput = msg.composition.firstRawInput,
+                            items = ContactSuggestions.itemsFor(
+                                msg.composition.preedit.ifBlank { msg.composition.firstRawInput },
+                                msg.composition.firstRawInput,
+                            ),
+                            existingTexts = filteredMsg.list.map { it.text },
+                        )
+                    }
+                }.getOrDefault(emptyList())
+
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
                  * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
                  * 高亮下标后移，总数未知（-1）时保持，未知以外加条数。 */
@@ -2908,6 +2954,25 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         msg.highlighted + poetryPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + poetryPrefix.size,
+                        append = msg.append,
+                        revision = msg.revision,
+                        isLastPage = msg.isLastPage,
+                    )
+                }
+
+                /** 联系人联想候选插到首选后面（下标 1；候选栏空时放第一个）：
+                 * 纯展示注入，已在计算时按 text 去重；首选下标不变，
+                 * 只有高亮本来就在插入点之后时才后移；总数同口径。 */
+                fun withContactsInsert(msg: EngineMessage.Candidates): EngineMessage.Candidates {
+                    if (contactsInsert.isEmpty()) return msg
+                    val at = ContactCandidates.insertAt(msg.list.size)
+                    val list = msg.list.toMutableList()
+                    list.addAll(at.coerceAtMost(list.size), contactsInsert)
+                    return EngineMessage.Candidates(
+                        list,
+                        if (msg.highlighted >= at) msg.highlighted + contactsInsert.size else msg.highlighted,
+                        msg.page,
+                        total = if (msg.total < 0) msg.total else msg.total + contactsInsert.size,
                         append = msg.append,
                         revision = msg.revision,
                         isLastPage = msg.isLastPage,
@@ -3007,6 +3072,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     actions.send(
                         Action.CandidatesReady(
                             requestId,
+                            withContactsInsert(
                             withIdsPrefix(
                             withPoetryPrefix(
                             withCalculatorPrefix(
@@ -3024,6 +3090,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             )
                             )
                             )
+                            )
                         )
                     )
                 } else {
@@ -3035,7 +3102,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     val neuralHighlighted = if (neural.moved) 0 else filteredMsg.highlighted
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withIdsPrefix(withPoetryPrefix(withCalculatorPrefix(
+                            requestId, withContactsInsert(withIdsPrefix(withPoetryPrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
@@ -3068,6 +3135,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                         )
                                 }
                                 )
+                            )
                             )
                             )
                         )
@@ -3288,7 +3356,14 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         val userKey: String?
         if (learnable) {
             val segment = TraditionalConverter.toSimplified(commit)
-            if (com.jobeen.hime.base.ngram.UserCollocationStore.isLearnableSegment(segment)) {
+            // C07：联系人名字／号码不上学习链——引擎候选与联系人名字
+            // 相同时，点选引擎那条也不学搭配、不学自训词组（联系人只
+            // 上屏，不学习、不进联想）；简繁两种写法都挡。
+            if (ContactSuggestions.isContactText(segment) ||
+                ContactSuggestions.isContactText(commit)
+            ) {
+                lastLearnSegment = null
+            } else if (com.jobeen.hime.base.ngram.UserCollocationStore.isLearnableSegment(segment)) {
                 lastLearnSegment?.let { prev ->
                     predictionManager?.learnCollocation(prev, segment)
                 }
@@ -4301,6 +4376,37 @@ internal fun idsLookupPrefixCandidates(
             text = char,
             comment = loaded.formulas[char] ?: tail,
             type = Candidate.TYPE_IDS_LOOKUP,
+        )
+    }
+}
+
+/**
+ * 联系人联想候选（C07，纯函数）：内存索引已给的人名／号码条目，去掉
+ * 已在候选栏里的（引擎那条留着，不重复插），转成候选；序号自
+ * [Candidate.CONTACT_INDEX_BASE] 起排，与 Rime 序号永不相撞。
+ * 门控（[MergeFeatureGate.Feature.CONTACTS_SUGGEST]）、密码框与
+ * 不做个性化学习的输入框由调用方 [RimeEngine] 在 restoreCandidates
+ * 里判定，本函数只做条目到候选的转换；插入位置（首选后面）由调用方
+ * 的 withContactsInsert 按 [ContactCandidates.insertAt] 执行。
+ */
+internal fun contactPrefixCandidates(
+    code: String,
+    rawInput: String,
+    items: List<ContactItem>,
+    existingTexts: List<String>,
+): List<Candidate> {
+    if (items.isEmpty()) return emptyList()
+    if (ContactIndex.lettersOf(code) == null && ContactIndex.digitsOf(rawInput) == null &&
+        ContactIndex.digitsOf(code) == null
+    ) return emptyList()
+    val kept = ContactCandidates.dedup(items, existingTexts)
+    if (kept.isEmpty()) return emptyList()
+    return kept.mapIndexed { position, item ->
+        Candidate(
+            index = Candidate.CONTACT_INDEX_BASE + position,
+            text = item.text,
+            comment = item.comment,
+            type = Candidate.TYPE_CONTACT,
         )
     }
 }

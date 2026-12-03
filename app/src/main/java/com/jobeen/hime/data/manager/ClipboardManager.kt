@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import com.jobeen.hime.base.util.WeakProperty
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.clipboard.ClearUrlsFilter
+import com.jobeen.hime.data.merge.ContactSuggestions
 import timber.log.Timber
 
 object ClipboardManager {
@@ -482,6 +483,9 @@ object ClipboardManager {
         // F13b：入库前清洗链接追踪参数（开关关/非链接时原样返回，
         // 幂等——监听入口已洗过一次，这里是入库漏斗兜底）。
         val clipped = ClearUrlsFilter.cleanForStorage(context, text.take(MAX_TEXT_LENGTH))
+        // C07：联系人名字／号码不进剪贴板历史（开关未开或未授权时内存
+        // 索引为空，本行无影响；远端同步的入库同样走本漏斗）。
+        if (ContactSuggestions.isContactText(clipped)) return true
         // 防复活抑制不在这里动：抑制条目只许按条摘除（见 noteRemovedTexts），
         // 入库新内容不构成清除其余条目抑制的理由
         val now = System.currentTimeMillis()
