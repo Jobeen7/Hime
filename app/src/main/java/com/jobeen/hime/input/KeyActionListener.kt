@@ -50,6 +50,36 @@ class KeyActionListener(
     private val engine: IEngine? get() = EngineFactory.current()
 
     /**
+     * B1：引擎未启动时按键是静默死键——拦截需引擎的动作，
+     * 记 DiagLog.e（10 秒窗口内只提示一次，免连打刷屏），
+     * 键盘内 Toast 明示失败；设置／系统设置／隐藏键盘／切
+     * 换输入法等不依赖引擎的动作照常放行——键盘上的设置键
+     * 即去设置页的入口，死键时仍可用。
+     */
+    @Volatile
+    private var lastEngineNullNoticeMs = 0L
+
+    private fun noteEngineNullKey() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastEngineNullNoticeMs < ENGINE_NULL_NOTICE_WINDOW_MS) return
+        lastEngineNullNoticeMs = now
+        // 只记原因与门状态，绝不记按键与任何文本。
+        DiagLog.e("input", "engine_null_key_dropped", mapOf("reason" to "engine_null"))
+        runCatching {
+            val text = service.getString(R.string.engine_not_started_toast)
+            val imeService = service as? ImeInputMethodService
+            if (imeService?.keyboardWindow != null) {
+                imeService.keyboardWindow?.showToast(text)
+            } else {
+                com.jobeen.hime.base.util.ToastUtil.showToast(service, text)
+            }
+        }
+    }
+
+    private companion object {
+        const val ENGINE_NULL_NOTICE_WINDOW_MS = 10_000L
+    }
+    /**
      * 统一会话门控（WO38 E1-9）：延迟分发的纪元复检走本门。同步按键
      * 按下即分发、恒为当前会话，不经门控；门控只拦跨会话延迟分发
      * （本文件内即 CombineAction 的延迟分发）。长按连发的按下戳
@@ -107,6 +137,22 @@ class KeyActionListener(
     private var t9CycleRevision = 0
 
     override fun onKeyAction(action: KeyboardAction) {
+        // B1：引擎为空时需引擎的动作直接拦截（见 noteEngineNullKey），
+        // 不再静默丢键；不依赖引擎的动作放行。
+        if (engine == null && action !is KeyboardAction.SettingsAction &&
+            action !is KeyboardAction.SystemSettingsAction &&
+            action !is KeyboardAction.HideKeyboardAction &&
+            action !is KeyboardAction.NoOpAction &&
+            action !is KeyboardAction.MomentaryShiftAction &&
+            action !is KeyboardAction.ReturnPrimaryAction &&
+            action !is KeyboardAction.ReturnLastAction &&
+            action !is KeyboardAction.ShowInputMethodPickerAction &&
+            action !is KeyboardAction.OpenSystemImePickerAction &&
+            action !is KeyboardAction.OpenSymbolBarSettingsAction
+        ) {
+            noteEngineNullKey()
+            return
+        }
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
         // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉

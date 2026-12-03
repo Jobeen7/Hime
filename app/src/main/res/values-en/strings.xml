@@ -721,6 +721,7 @@
     <string name="enable_ime">Enable input method</string>
     <string name="enable_ime_desc">Enable this input method in system settings</string>
     <string name="enabled">Enabled</string>
+    <string name="engine_not_started_toast">Engine not started, cannot type. Open Hime settings and retry.</string>
     <string name="enter_settings">Open settings</string>
     <string name="expand_border">Draw expand-key border</string>
     <string name="export_diag_logs">Export diagnostic logs</string>
@@ -897,6 +898,9 @@
     <string name="ime_setup_title">Input method setup</string>
     <string name="import_failed">Import failed</string>
     <string name="import_success">Imported</string>
+    <string name="init_failed_message">The input method engine failed to start. Retry restarts the app and tries again, or open settings first.</string>
+    <string name="init_failed_title">Initialization failed</string>
+    <string name="init_still_waiting">Still initializing, please wait…</string>
     <string name="init_timeout_message">Initialization did not finish in the expected time. It may still be running in the background, or it may have failed.</string>
     <string name="init_timeout_title">Initialization timed out</string>
     <string name="initializing">Initializing…</string>
