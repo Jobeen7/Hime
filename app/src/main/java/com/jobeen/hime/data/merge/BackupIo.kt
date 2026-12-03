@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
+
+import com.jobeen.hime.data.clipboard.sync.ClipSyncWire
+
 /** 备份文件 IO 与加密（纯抽象）：清单、摘要、AES-GCM 参数校验；Android 文件读写由调用方承载。 */
 object BackupIo {
     const val MAX_BYTES = 8 * 1024 * 1024
@@ -11,7 +14,8 @@ object BackupIo {
         override fun read(path: String): ByteArray? = m[path]?.copyOf()
         override fun list(): List<String> = m.keys.toList()
     }
-    fun fnv1a(bytes: ByteArray): String { var h = 2166136261u; for (b in bytes) { h = h xor (b.toInt() and 0xFF).toUInt(); h *= 16777619u }; return "%08x".format(h.toInt()) }
+    /** FNV-1a 32 位十六进制：转发唯一实现 [ClipSyncWire.fnv1aHex]，不另起口径。 */
+    fun fnv1a(bytes: ByteArray): String = ClipSyncWire.fnv1aHex(bytes)
     fun pack(manifest: UnifiedBackup.Manifest, store: Store): Boolean {
         if (!UnifiedBackup.verify(manifest)) return false
         val payload = manifest.entries.joinToString("\n") { "${it.path}|${it.bytes}|${it.checksum}" }.toByteArray(Charsets.UTF_8)
