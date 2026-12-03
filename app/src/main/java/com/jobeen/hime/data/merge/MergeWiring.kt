@@ -178,6 +178,13 @@ object MergeWiring {
     fun isNeighborCorrectEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_NEIGHBOR_CORRECT, true)
 
+    /** G04：邻近键纠错开关写盘（默认开）。 */
+    fun setNeighborCorrectEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_NEIGHBOR_CORRECT, enabled).apply()
+        }
+    }
+
     /**
      * F02 纠错学习持久化（进程内只加载一次）：
      * 计数存在 merge_prefs（[MergePrefs.KEY_NEIGHBOR_LEARNED]），
@@ -212,6 +219,13 @@ object MergeWiring {
 
     fun isFuzzyEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_FUZZY_SOUND, true)
+
+    /** G04：模糊音开关写盘（默认开）。 */
+    fun setFuzzyEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_FUZZY_SOUND, enabled).apply()
+        }
+    }
 
     /**
      * 双拼提示（C19）：当前方案应画的提示表（字母 → 韵母）。

@@ -196,11 +196,13 @@ object ScreenComponent {
         icon: ImageVector? = null,
         titleColor: Color = MaterialTheme.colorScheme.onSurface,
         subtitle: String? = null,
+        // G04：禁用态（只置灰不隐藏；锁定原因由调用方另给一行）。
+        enabled: Boolean = true,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .rowAnchor(title)
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +222,8 @@ object ScreenComponent {
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.Bold,
-                    color = titleColor,
+                    color = if (enabled) titleColor
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -193,6 +193,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.contacts_show_phones, "contacts"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
+    // G04 双拼纠错与模糊音：两开关＋分组行都进候选页。
+    CatalogRow(R.string.candidate_neighbor_correct, "candidates", R.string.candidate_fuzzy_group),
+    CatalogRow(R.string.candidate_fuzzy_sound, "candidates", R.string.candidate_fuzzy_group),
+    CatalogRow(R.string.candidate_fuzzy_groups, "candidates", R.string.candidate_fuzzy_group),
     // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
     CatalogRow(R.string.performance_title, "performance"),
     CatalogRow(R.string.performance_speech_idle, "performance", R.string.performance_group_detail),

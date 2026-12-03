@@ -227,6 +227,24 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun catalogRows_fuzzyGroup_isOnCandidatesPage() {
+        // G04：邻近键纠错／模糊音／模糊音分组三行进候选页，分段即新分组标题。
+        val rows = catalogRows().filter {
+            it.pageKey == "candidates" && it.sectionRes == R.string.candidate_fuzzy_group
+        }
+        assertEquals(
+            listOf(
+                R.string.candidate_neighbor_correct,
+                R.string.candidate_fuzzy_sound,
+                R.string.candidate_fuzzy_groups,
+            ),
+            rows.map { it.titleRes },
+        )
+        assertTrue(rows.all { it.focusTitleRes == null })
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("candidates"))
+    }
+
+    @Test
     fun catalogPages_toolbarPage_isPageLevelOnly() {
         // 工具栏页行全为动态列表（按钮列／自定义栏），不进静态行索引，
         // 只出页结果（与备份／方案文件等工具页同口径）。
