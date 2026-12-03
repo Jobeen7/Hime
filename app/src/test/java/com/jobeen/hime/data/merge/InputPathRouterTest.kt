@@ -354,7 +354,7 @@ class InputPathRouterTest {
 
     @Test
     fun externalIpc_loopback_handshakeEcho() {
-        val server = java.net.ServerSocket(0)
+        val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
         server.soTimeout = 3000
         val port = server.localPort
         val t = Thread {
