@@ -71,21 +71,19 @@ class ExternalEngineUtf8Test {
         assertEquals("pinyin", MultilangEngine.route("你好你好こ"))
     }
 
-    @Test fun registerLimitCharacterizes() {
-        assertFalse(MultilangEngine.register("", "x"))
-        assertFalse(MultilangEngine.register("ab", ""))
-        val start = MultilangEngine.registered().size
-        // 填到上限 32，之后新语言返回 false
-        var idx = 0
-        while (MultilangEngine.registered().size < 32) {
-            assertTrue(MultilangEngine.register("testlang$idx", "engine$idx"))
-            idx++
-        }
-        assertEquals(32, MultilangEngine.registered().size)
-        // 刻画现状：已满时一律返回 false，且不覆盖已有键
-        assertFalse(MultilangEngine.register("anotherlang", "engine"))
-        assertFalse(MultilangEngine.register("zh", "changed"))
-        assertEquals("pinyin", MultilangEngine.registered()["zh"])
-        assertTrue(start <= 32)
+    @Test fun registeredSeedTable() {
+        // 精简：register() 已删（零生产调用方）；注册表即 6 项种子，
+        // route() 只读其中 ko/ja/zh/en 四键。
+        assertEquals(
+            mapOf(
+                "zh" to "pinyin",
+                "en" to "latin",
+                "ja" to "kana",
+                "ko" to "hangul",
+                "zhuyin" to "zhuyin",
+                "jyutping" to "jyutping",
+            ),
+            MultilangEngine.registered(),
+        )
     }
 }
