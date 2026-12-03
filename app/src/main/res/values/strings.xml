@@ -79,6 +79,11 @@
     <string name="clipboard_suggestion_timeout">提示条显示时长</string>
     <string name="clipboard_suggestion_timeout_value">%1$d 秒</string>
     <string name="clipboard_suggestion_timeout_off">关闭</string>
+    <!-- G03：永不超时档（−1） -->
+    <string name="clipboard_suggestion_timeout_never">永不超时</string>
+    <string name="clipboard_suggestion_timeout_never_sub">永不超时（相当于 −1），提示条不自动收起</string>
+    <string name="clipboard_suggestion_timeout_never_value">永不超时</string>
+    <string name="clipboard_suggestion_timeout_never_locked">已设为永不超时</string>
     <string name="clipboard_banner_requires_listener">需先开启剪贴板监听。</string>
     <string name="clipboard_auto_extract_code">自动提取验证码</string>
     <string name="clipboard_auto_extract_code_requires_banner">需先开启剪贴板提示条。</string>
