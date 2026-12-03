@@ -365,7 +365,7 @@ object FeatureRegistry {
         // 接入”；真机逐项（导入模型、重排生效）待打分模块落地后
         // 走，核验通过后翻 READY。
         Entry("neural_rerank", Category.ENGINE, Status.PREVIEW),
-        // E03 诗词提示：打诗名或一句调出整首（10 内置词包经登记表进
+        // E03 诗词提示：打诗名或一句调出整首（9 内置词包经登记表进
         // 候选管线 + 可导入词包），点选整首上屏；单测通过；真机逐项
         // （打诗名出整首、点选上屏、导入词包）尚未验证，核验通过后翻 READY。
         Entry("poetry_prompts", Category.INPUT_STYLE, Status.PREVIEW),

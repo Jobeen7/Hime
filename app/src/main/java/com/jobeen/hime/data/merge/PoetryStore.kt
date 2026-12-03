@@ -10,7 +10,7 @@ import java.io.File
 /**
  * 诗词提示词包管理（E03 文曲星）。
  *
- * 内置包随 APK 发布（`assets/poetry/`，10 个，见 [BUILTIN_IDS]），
+ * 内置包随 APK 发布（`assets/poetry/`，9 个，见 [BUILTIN_IDS]），
  * 首次启动或版本变化时拷到私有目录 `filesDir/poetry/`；用户导入的
  * 包经设置页文件选择器拷进同一目录（导入前先打开校验：非本格式、
  * 超限或文件名不合法一律拒绝，不落盘）。查询时按启用顺序合并去重。
@@ -34,15 +34,15 @@ object PoetryStore {
     private const val MARKER = ".builtin-version"
 
     /** 内置包集合有变化时手动加一，让老安装能重拷。 */
-    private const val PACKS_STAMP = "1"
+    private const val PACKS_STAMP = "2"
 
     /**
-     * 10 个内置词包 id（文件名去掉 `.bwx`，与 `assets/poetry/` 一一对应）：
-     * 楚辞／对联对子／毛泽东诗词／名句全集／明诗／清朝诗／宋词／俗语／
+     * 9 个内置词包 id（文件名去掉 `.bwx`，与 `assets/poetry/` 一一对应）：
+     * 楚辞／对联对子／名句全集／明诗／清朝诗／宋词／俗语／
      * 唐诗／增广贤文。
      */
     val BUILTIN_IDS = listOf(
-        "chuci", "duilian", "maozedong", "mingju", "mingshi1000",
+        "chuci", "duilian", "mingju", "mingshi1000",
         "qingshi1000", "songci1000", "suyu", "tangshi1000", "zengguangxianwen",
     )
 
@@ -78,6 +78,9 @@ object PoetryStore {
         val stamp = "$version/$PACKS_STAMP/${BUILTIN_IDS.size}"
         val marker = File(target, MARKER)
         if (marker.isFile && marker.readText().trim() == stamp) return
+        // 已下架的内置包：删掉老安装拷出的残留（只删这一个文件，用户
+        // 导入的包不动），否则 reloadFromDir 扫目录时会把它重新载入。
+        runCatching { File(target, "maozedong${PoetryPack.SUFFIX}").delete() }
         for (id in BUILTIN_IDS) {
             val name = "$id${PoetryPack.SUFFIX}"
             runCatching {
