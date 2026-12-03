@@ -864,10 +864,9 @@ private fun runSelfCheck(context: Context): String {
     line("features") { MergeWiring.featureEntries().size }
     line("neighborRec") {
         // F02：自检演示不得调 MergeWiring.neighborRecord（会污染真实
-        // 学习计数并落盘），改走按方案隔离的直调演示（selfcheck 方案
-        // 的计数只在内存、不持久化、不进生产纠错）。
-        NeighborCorrection.recordMistake("selfcheck", 'g', 'f')
-        NeighborCorrection.learnedForScheme("selfcheck")['g'] ?: '?'
+        // 学习计数并落盘）；按方案学习分支已删（精简），演示改取静态
+        // 邻键表的首个备选（不记数、不落盘、不进生产纠错）。
+        NeighborCorrection.alternativesFor('g').firstOrNull() ?: '?'
     }
     line("presetOne") { MergeWiring.schemePreset("wusong")?.name ?: "none" }
     line("gates") {
