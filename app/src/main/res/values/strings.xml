@@ -2142,7 +2142,7 @@
     <!-- 扩展 AIDL API（C09）：扩展设置页 -->
     <string name="addon_title">扩展</string>
     <string name="row_sub_addon">第三方扩展：文本工具、语音与专属面板</string>
-    <string name="addon_desc">扩展是另外安装的 App：Hime 绑定它的服务来用它的文本工具、语音与专属面板，永不下载、安装或加载扩展的代码。</string>
+    <string name="addon_desc">扩展是另外安装的 App：Hime 绑定它的服务来用它的文本工具、语音与专属面板，永不下载、安装或加载扩展的代码。专属面板暂不能从键盘内打开（键盘侧面板宿主尚未接线），本页只做发现、开关与连通测试。</string>
     <string name="addon_privacy_note">扩展看不到候选词、按键事件、剪贴板历史、学习数据、词典与当前应用；文本工具只拿到你点工具时给出的文本，面板只读选区或光标前文本，密码框一律拒绝。</string>
     <string name="addon_list_title">已安装的扩展</string>
     <string name="addon_empty">没有发现扩展。安装一个声明了扩展服务的 App 后再来这里开启。Debug 构建自带示例扩展服务。</string>
