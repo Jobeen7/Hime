@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 2059 键中，除
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 2226 键中，除
   translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
   C01 九键词组自训 13 键（t9_self_train_*）已译并按字母序并入；
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
