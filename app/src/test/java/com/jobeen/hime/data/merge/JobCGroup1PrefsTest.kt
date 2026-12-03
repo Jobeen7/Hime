@@ -6,6 +6,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.skin.layout.ShuangpinHintPreset
+import com.jobeen.hime.skin.layout.ShuangpinHintPresets
+import com.jobeen.hime.skin.layout.ShuangpinHintProblem
+import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
+import com.jobeen.hime.skin.layout.ShuangpinHints
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,5 +170,54 @@ class JobCGroup1PrefsTest {
         assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_LANDSCAPE_CENTER))
         MergeWiring.setLandscapeCentered(ctx, true)
         assertTrue(MergeWiring.isLandscapeCentered(ctx))
+    }
+
+    // ---- G01 双拼提示快照（读写口供独立设置页用） ----
+
+    @Test
+    fun shuangpinSnapshot_defaultsToBuiltinEnabled() {
+        val snapshot = MergeWiring.shuangpinSnapshot(context())
+        assertTrue(snapshot.enabled)
+        assertEquals("xiaohe-26", snapshot.selectedPresetId)
+        assertEquals("小鹤双拼提示", snapshot.activePreset?.name)
+        assertEquals(null, MergeWiring.shuangpinDocumentError(context()))
+    }
+
+    @Test
+    fun shuangpinSnapshot_roundTrips() {
+        val ctx = context()
+        val diy = ShuangpinHintPreset(
+            id = "my-diy",
+            name = "我的提示",
+            hints = mapOf('q' to "iu", 'w' to "ei"),
+        )
+        val saved = ShuangpinHintSnapshot(
+            enabled = false,
+            selectedPresetId = diy.id,
+            presets = listOf(ShuangpinHintPresets.builtinXiaohe, diy),
+        )
+        MergeWiring.setShuangpinHintDocument(ctx, saved.encoded())
+        val back = MergeWiring.shuangpinSnapshot(ctx)
+        assertEquals(saved, back)
+        assertEquals(null, MergeWiring.shuangpinDocumentError(ctx))
+    }
+
+    @Test
+    fun shuangpinSnapshot_corruptDocumentFallsBackToDefaultAndReports() {
+        val ctx = context()
+        MergeWiring.setShuangpinHintDocument(ctx, "{bad json")
+        val snapshot = MergeWiring.shuangpinSnapshot(ctx)
+        assertEquals(ShuangpinHints.defaultSnapshot, snapshot)
+        val error = MergeWiring.shuangpinDocumentError(ctx)
+        assertEquals(ShuangpinHintProblem.MALFORMED, error?.problem)
+    }
+
+    @Test
+    fun shuangpinSnapshot_clearReturnsToDefault() {
+        val ctx = context()
+        MergeWiring.setShuangpinHintDocument(ctx, "{bad json")
+        MergeWiring.setShuangpinHintDocument(ctx, null)
+        assertEquals(ShuangpinHints.defaultSnapshot, MergeWiring.shuangpinSnapshot(ctx))
+        assertEquals(null, MergeWiring.shuangpinDocumentError(ctx))
     }
 }
