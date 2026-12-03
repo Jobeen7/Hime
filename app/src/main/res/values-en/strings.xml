@@ -491,6 +491,7 @@
     <string name="clipboard_sync_action">Sync</string>
     <string name="clipboard_sync_address">Server address</string>
     <string name="clipboard_sync_address_hint">e.g. sync.example.com</string>
+    <string name="clipboard_sync_attachment_copied">Image copied to the system clipboard; paste it in the target app.</string>
     <string name="clipboard_sync_backend_clipcascade">ClipCascade</string>
     <string name="clipboard_sync_backend_oneclip">OneClip</string>
     <string name="clipboard_sync_backend_syncclipboard">SyncClipboard</string>
@@ -502,6 +503,8 @@
     <string name="clipboard_sync_excluded_groups_none">No groups yet</string>
     <string name="clipboard_sync_failed">Sync failed: %1$s</string>
     <string name="clipboard_sync_filter">Filter rules</string>
+    <string name="clipboard_sync_images">Image/file sync</string>
+    <string name="clipboard_sync_images_hint">When on, copied images/files are synced to other devices; off by default. Image rows are not kept in local history.</string>
     <string name="clipboard_sync_max_file_mb">Max file size (MB; 0 = unlimited)</string>
     <string name="clipboard_sync_max_text">Max text length (0 = unlimited)</string>
     <string name="clipboard_sync_min_text">Min text length (0 = unlimited)</string>
