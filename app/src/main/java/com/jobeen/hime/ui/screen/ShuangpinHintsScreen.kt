@@ -397,7 +397,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                 subtitle = stringResource(R.string.shuangpin_hints_enable_desc),
                 checked = snapshot.enabled,
                 onCheckedChange = { saveSnapshot(snapshot.copy(enabled = it)) },
-                showDivider = true,
             )
             snapshot.presets.forEach { preset ->
                 Row(
