@@ -121,7 +121,7 @@ private fun describeDevice(device: DeviceCapabilities): String = buildList {
 fun PerformanceSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var settings by remember { mutableStateOf(PerformancePrefs.ensureFirstRunAuto(context)) }
+    var settings by remember { mutableStateOf(PerformancePrefs.ensureFirstRun(context)) }
     var auto by remember { mutableStateOf(PerformancePrefs.isAuto(context)) }
     var device by remember { mutableStateOf(PerformancePrefs.readDeviceCapabilities(context)) }
     var cpuRunning by remember { mutableStateOf(false) }
