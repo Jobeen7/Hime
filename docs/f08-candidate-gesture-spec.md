@@ -4,11 +4,11 @@
 > 实现（`FloatingCandidateWindow` / `CandidateGestureExecutor` /
 > `SentenceLearner`）与单测均以本文件为准，冲突时以本文件为准。
 
-## 1. 浮动候选窗（地基：弹出组件）
+## 1. 浮动候选窗（弹窗状态机）
 
 弹窗模块的结构直接对应 Hime 的浮动候选窗：
 
-| 弹出组件 `input/popup/` | Hime F08 对应 | 说明 |
+| 弹窗模块 | Hime F08 对应 | 说明 |
 |---|---|---|
 | `PopupComponent`（show/dismiss、视图复用池 `freeEntryUi`、100ms 隐藏阈值 `hideThreshold`） | `FloatingCandidateWindow`（show/drag/dismiss、单窗复用、100ms 隐藏阈值） | Hime 只有一扇浮动候选窗，不做多窗池；状态机为纯逻辑，Android 视图宿主在 F07 悬浮窗组装时挂接 |
 | `PopupAction`（Preview/ShowKeyboard/ShowMenu/ChangeFocus/Trigger/Dismiss 密封动作） | `FloatingCandidateWindow.Action`（Show/Drag/Dismiss 密封动作） | 动作先于视图存在，视图只执行动作 |
@@ -52,10 +52,10 @@
   同组内保持原相对顺序（稳定排序）。降权计数持久化（偏好键
   `merge_candidate_demoted`，见 §4），上限 512 项、单项 99 次。
 
-## 3. 常用句学习（模式：AI 文本 Runner）
+## 3. 常用句学习
 
-说明：AI 文本 Runner 是 debug benchmark，不是学习存储本体；学习存储
-按本节口径自研，“7 天 3 次”口径以施工卡为准。
+说明：调试基准运行器只是跑分工具，不是学习存储本体；
+学习存储按本节口径自研，“7 天 3 次”口径以施工卡为准。
 
 - 默认关闭（偏好 `merge_sentence_learning`，默认 false）；开启后才记录。
 - 记录对象：整句上屏文本（一次提交的完整句子）；密码框一律不记录。

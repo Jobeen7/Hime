@@ -29,7 +29,7 @@ class ThemeModelBuilderTest {
         val parsed = ThemeModelBuilder.parseTheme(text, "real")
         assertNotNull(parsed)
         parsed!!
-        assertEquals("同文夜澜听雨风_咩版", parsed.name)
+        assertEquals("夜澜听雨风_咩版", parsed.name)
         assertTrue("colors=${parsed.colors.keys}", parsed.colors.isNotEmpty())
         assertEquals("#000000", parsed.colors["1"])
         assertEquals(12.0, parsed.style.keycap.cornerRadius)
@@ -63,7 +63,7 @@ class ThemeModelBuilderTest {
             val snap = ThemeModelBuilder.build(realThemeText(), "yamlskin", File(dir, "assets"), "hash-y")
             assertNotNull(snap)
             snap!!
-            assertEquals("同文夜澜听雨风_咩版", snap.name)
+            assertEquals("夜澜听雨风_咩版", snap.name)
             assertEquals(35, snap.layout.keyCount)
             assertTrue(snap.style.colors.isNotEmpty())
             assertEquals(1, snap.generation)
