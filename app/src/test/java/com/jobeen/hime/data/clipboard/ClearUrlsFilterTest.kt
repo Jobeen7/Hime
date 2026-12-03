@@ -199,4 +199,31 @@ class ClearUrlsFilterTest {
             assetEngine.clean("https://example.com/?utm_source=x&fbclid=y&keep=1"),
         )
     }
+
+    @Test
+    fun planInsertTexts_unchanged_storesOriginalOnly() {
+        assertEquals(
+            listOf("hello"),
+            ClearUrlsFilter.planInsertTexts("hello", "hello"),
+        )
+        assertEquals(
+            listOf("https://example.com/?keep=1"),
+            ClearUrlsFilter.planInsertTexts(
+                "https://example.com/?keep=1",
+                "https://example.com/?keep=1",
+            ),
+        )
+    }
+
+    @Test
+    fun planInsertTexts_changed_storesOriginalFirstAndCleanedLast() {
+        val original = "https://example.com/?utm_source=x&keep=1"
+        val cleaned = "https://example.com/?keep=1"
+        val planned = ClearUrlsFilter.planInsertTexts(original, cleaned)
+        // 原文原样保留在主行，清洗结果另存一行在后（即最新）；
+        // 粘贴默认仍取清洗后文本，原文可在历史里找到。
+        assertEquals(listOf(original, cleaned), planned)
+        assertEquals(original, planned.first())
+        assertEquals(cleaned, planned.last())
+    }
 }

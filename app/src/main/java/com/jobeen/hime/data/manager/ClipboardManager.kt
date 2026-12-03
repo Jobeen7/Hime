@@ -481,12 +481,17 @@ object ClipboardManager {
     suspend fun addEntry(context: Context, text: String, notify: Boolean = true): Boolean {
         if (text.isBlank()) return true
         // 限长：见 MAX_TEXT_LENGTH，超限文本截断后再走全部后续逻辑
+        val original = text.take(MAX_TEXT_LENGTH)
         // F13b：入库前清洗链接追踪参数（开关关/非链接时原样返回，
         // 幂等——监听入口已洗过一次，这里是入库漏斗兜底）。
-        val clipped = ClearUrlsFilter.cleanForStorage(context, text.take(MAX_TEXT_LENGTH))
+        val clipped = ClearUrlsFilter.cleanForStorage(context, original)
         // C07：联系人名字／号码不进剪贴板历史（开关未开或未授权时内存
         // 索引为空，本行无影响；远端同步的入库同样走本漏斗）。
-        if (ContactSuggestions.isContactText(clipped)) return true
+        if (ContactSuggestions.isContactText(original)) return true
+        // S26 加法模型：原文作主行先存，清洗结果另存一行，原文不
+        // 动（旧实现直接改写原文入库，原文丢失）；清洗行在后、即
+        // 最新，粘贴默认仍取清洗后文本。
+        val insertTexts = ClearUrlsFilter.planInsertTexts(original, clipped)
         // 防复活抑制不在这里动：抑制条目只许按条摘除（见 noteRemovedTexts），
         // 入库新内容不构成清除其余条目抑制的理由
         val now = System.currentTimeMillis()
@@ -496,39 +501,51 @@ object ClipboardManager {
         val isNew = db(context) { db ->
             db.withTransaction {
                 val dao = db.clipboardDao()
-                val existed = dao.existsByText(clipped)
-                // 同文本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
-                val existing = dao.getByText(clipped)
-                val wasPinned = existing?.pinned ?: false
-                val wasFavorite = existing?.isFavorite ?: false
-                val wasGroupId = existing?.groupId ?: 0L
-                // F13：同文本重入保留类型/URI/远端标记（远端条目被本机重抄
-                // 不丢来源）；全新条目按正文推断类型（纯 URL 记 LINK）。
-                val kind = existing?.kind ?: ClipSyncPrefs.kindOf(clipped).name
-                val localUri = existing?.localUri ?: ""
-                val remoteSource = existing?.remoteSource ?: false
-                val sourceDevice = existing?.sourceDevice ?: ""
-                dao.deleteByText(clipped)
-                dao.insert(
-                    ClipboardRecord(
-                        text = clipped, timestamp = now, cloud = false, pinned = wasPinned,
-                        groupId = wasGroupId, isFavorite = wasFavorite,
-                        // 新条目排到最前：取当前最小排序序号再减一
-                        sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
-                        kind = kind, localUri = localUri,
-                        remoteSource = remoteSource, sourceDevice = sourceDevice,
-                    )
-                )
+                var anyNew = false
+                for (insertText in insertTexts) {
+                    if (insertSingleRow(dao, insertText, now)) anyNew = true
+                }
                 trimExcess(dao, getMaxEntries(context))
                 dao.deleteOlderThan(retentionCutoff)
                 dao.purgeDeletedOlderThan(retentionCutoff)
-                !existed
+                anyNew
             }
         } ?: return false
         if (notify && isNew) onNewEntry?.invoke(Entry(clipped, now))
         // F13c 快捷同步：新内容入库后按开关触发一次跨设备同步（内部节流 5 秒）。
         if (isNew) ClipSyncCoordinator.maybeAutoSync(context)
         return true
+    }
+
+    /**
+     * S26 单行入库：同文本重入（再次复制）会删旧行重插，置顶状态与
+     * 分组归属要保留下来。返回该行是否全新（之前不存在）。
+     */
+    private suspend fun insertSingleRow(dao: ClipboardDao, text: String, now: Long): Boolean {
+        val existed = dao.existsByText(text)
+        // 同文本重入（再次复制）会删旧行重插，置顶状态与分组归属要保留下来
+        val existing = dao.getByText(text)
+        val wasPinned = existing?.pinned ?: false
+        val wasFavorite = existing?.isFavorite ?: false
+        val wasGroupId = existing?.groupId ?: 0L
+        // F13：同文本重入保留类型/URI/远端标记（远端条目被本机重抄
+        // 不丢来源）；全新条目按正文推断类型（纯 URL 记 LINK）。
+        val kind = existing?.kind ?: ClipSyncPrefs.kindOf(text).name
+        val localUri = existing?.localUri ?: ""
+        val remoteSource = existing?.remoteSource ?: false
+        val sourceDevice = existing?.sourceDevice ?: ""
+        dao.deleteByText(text)
+        dao.insert(
+            ClipboardRecord(
+                text = text, timestamp = now, cloud = false, pinned = wasPinned,
+                groupId = wasGroupId, isFavorite = wasFavorite,
+                // 新条目排到最前：取当前最小排序序号再减一
+                sortOrder = (dao.minSortOrder() ?: 0L) - 1L,
+                kind = kind, localUri = localUri,
+                remoteSource = remoteSource, sourceDevice = sourceDevice,
+            )
+        )
+        return !existed
     }
 
     /**
@@ -834,10 +851,10 @@ object ClipboardManager {
         // F13b：入库前先清洗——去重/防复活抑制/最新行比对都按入库形态
         // （清洗后文本）做，否则同一条带追踪参数的链接每次重抄都会被
         // 当成新条目顶到最前。
-        val text = ClearUrlsFilter.cleanForStorage(
-            context,
-            (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH),
-        )
+        // S26：比对仍按清洗后文本，入库传原文——addEntry 内按加法模型
+        // 原文主行＋清洗行双行落库，原文不再在监听入口丢掉。
+        val rawText = (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH)
+        val text = ClearUrlsFilter.cleanForStorage(context, rawText)
 
         val ts = clipTimestamp(clip)
         if (ts > 0) lastClipTimestamp = ts
@@ -886,7 +903,7 @@ object ClipboardManager {
                 liftRemovedSuppression(context, suppressionHash)
             } else if (latestText == text) {
                 // 去重关：重复复制不再静默忽略，顶到最前并刷新时间（仍只留一行）
-                if (!dedup) return@withLock addEntry(context, text, notify = true)
+                if (!dedup) return@withLock addEntry(context, rawText, notify = true)
                 return@withLock false
             }
 
@@ -903,10 +920,15 @@ object ClipboardManager {
                 // 入库失败不再冒充「有新条目」：内容仍在系统剪贴板里，
                 // 下次变化事件/补偿检查会再试；冒充成功只会让面板
                 // 白刷新一次、还把监听侧的成败口径搅浑
-                return@withLock addEntry(context, stored, notify = false)
+                // S26：提取到验证码只存验证码；未提取时传原文走加法模型。
+                return@withLock addEntry(
+                    context,
+                    if (stored == text) rawText else stored,
+                    notify = false,
+                )
             }
             // 已存在但非最新行：去重关时同样顶到最前
-            if (!dedup) return@withLock addEntry(context, text, notify = true)
+            if (!dedup) return@withLock addEntry(context, rawText, notify = true)
             false
         }
     }
