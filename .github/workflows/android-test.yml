@@ -10,11 +10,12 @@
 # google_apis / x86_64 / API 31 镜像：该镜像带 ndk-translation，
 # 可转译运行 arm64 的 APK（issuetracker 210099270)。KVM 步骤对
 # x86_64 客户机有实际加速作用。
-# 注意：本 workflow 至今尚未实际运行过（0 次），镜像组合未经实跑
-# 验证；首次手动触发时留意原生 deps 构建 + 模拟器启动 +
-# connectedFullDebugAndroidTest 是否能在 60 分钟超时内完成，跑通后
-# 再更新本注释与 DatabaseMigrationTest 的说明。debug 构建带
-# .debug 包名后缀，装到日常机上也与正式版互不覆盖。
+# 注意：本 workflow 已以 workflow_dispatch 手动跑通过（最近一次
+# 2026-11-29 成功，run 46253932039，用的就是当前版本文件；此前
+# “至今尚未实际运行过（0 次）”的说法已过时）。手动触发时仍留意
+# 原生 deps 构建 + 模拟器启动 + connectedFullDebugAndroidTest
+# 是否能在 60 分钟超时内完成。debug 构建带 .debug 包名后缀，
+# 装到日常机上也与正式版互不覆盖。
 name: AndroidTest
 
 on:
