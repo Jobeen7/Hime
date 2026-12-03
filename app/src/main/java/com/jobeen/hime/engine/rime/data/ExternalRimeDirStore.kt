@@ -6,8 +6,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import com.jobeen.hime.base.util.appContext
+import com.jobeen.hime.skin.diag.DiagLog
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import timber.log.Timber
 
 /**
@@ -187,10 +189,38 @@ object ExternalRimeDirStore {
      * 生效根：已配置外部根仍可用时用它，否则回落内置根。
      * 只做轻量 [ExternalRimeDir.isUsableRoot] 判定（存在＋目录＋可写标志），
      * 不跑写入探针——[DataManager.schemeDirsRoot] 每次访问都调，不宜建临时文件。
+     * S27：回落不再静默——首次回落记日志（[noteFallbackOnce]，每进程一次），
+     * 设置页另有警告卡与进页提示（见 ExternalRimeDirScreen）。
      */
     fun effectiveRootFile(context: Context = appContext, builtinRoot: File): File {
         val external = configuredRootFile(context)
-        return if (external != null && ExternalRimeDir.isUsableRoot(external)) external else builtinRoot
+        if (external != null && !ExternalRimeDir.isUsableRoot(external)) {
+            noteFallbackOnce()
+            return builtinRoot
+        }
+        return external ?: builtinRoot
+    }
+
+    private val fallbackLogged = AtomicBoolean(false)
+
+    /**
+     * S27 回落显性记账（每进程只记一次）：已配外部根不可用、生效根
+     * 回落内置时记 Timber + DiagLog WARN（进导出诊断日志缓冲）。
+     * 只记操作与阶段，不记目录路径。返回 true = 本次调用记了日志。
+     */
+    fun noteFallbackOnce(): Boolean {
+        if (!fallbackLogged.compareAndSet(false, true)) return false
+        Timber.w("external-rime-dir: configured root unusable, fell back to built-in")
+        DiagLog.w(
+            "external-rime-dir", "fallback_to_builtin",
+            mapOf("op" to "external_root", "stage" to "fallback"),
+        )
+        return true
+    }
+
+    /** 仅单元测试：复位回落记账，供单测内反复验证。 */
+    internal fun resetFallbackNoteForTest() {
+        fallbackLogged.set(false)
     }
 
     /** 该 SAF 树 Uri 的持久读写授权是否仍在（被用户在系统里撤销即 false）。 */

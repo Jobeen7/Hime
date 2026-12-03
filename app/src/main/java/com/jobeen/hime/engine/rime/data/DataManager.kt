@@ -38,9 +38,18 @@ object DataManager {
         get() {
             val extFiles = appContext.getExternalFilesDir(null) ?: appContext.filesDir
             val builtinSkin = File(extFiles, UserFiles.SKIN_LIBRARY_DIR_NAME)
+            val configured = ExternalRimeDirStore.configuredRootFile(appContext)
+            // S27：皮肤库根与方案根同进退，回落同样显性记账（每进程一次），不静默。
+            if (ExternalRimeDir.isFallbackToBuiltin(
+                    configured,
+                    configured?.let { ExternalRimeDir.isUsableRoot(it) } ?: false,
+                )
+            ) {
+                ExternalRimeDirStore.noteFallbackOnce()
+            }
             return ExternalRimeDir.skinLibraryRootFor(
                 builtinSkin,
-                ExternalRimeDirStore.configuredRootFile(appContext),
+                configured,
             ).also { it.mkdirs() }
         }
 
