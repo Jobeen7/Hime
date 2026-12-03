@@ -143,12 +143,14 @@ data class PerformanceSettings(
  * 当前值和某一档完全一致就显示那一档，否则显示“自定义”；用户改任何一项都会关掉“自动”。
  */
 object PerformanceProfile {
-    /** 是否自动按本机配置选档（首次打开本页时按实测／配置初始化一次，见 [PerformancePrefs]）。 */
+    /** 是否自动按本机配置选档（用户点了「自动」才记；首次打开只记建议档，不记此项）。 */
     const val KEY_AUTO = "performance_profile_auto"
 
     /**
-     * 「自动」套用的是哪一档。以 device_ 开头，备份不带走（换机器后
-     * 按新机器重新判断）；旧版本没有这一项时，值对得上任一档就算自动。
+     * 「自动」套用的是哪一档，或首次打开记录的建议档（用户未点
+     * 「自动」时只是建议值，不代表已套用）。以 device_ 开头，备份
+     * 不带走（换机器后按新机器重新判断）；旧版本没有这一项时，值
+     * 对得上任一档就算自动。
      */
     const val KEY_AUTO_TIER = "device_performance_auto_tier"
 

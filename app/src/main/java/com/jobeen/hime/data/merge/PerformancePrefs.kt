@@ -16,9 +16,9 @@ import com.jobeen.hime.input.stats.InputStats
  * 改完立即生效）；本页自己的状态（自动／自动档／CPU 实测）存在
  * 独立的 `performance_settings` 文件里。
  *
- * 首次打开本页时按本机配置初始化一次“自动”（[ensureFirstRunAuto]）：
- * 老用户升级上来没有自动档记录，直接按当前值显示会是“自定义”，
- * 好像用户改过——初始化后显示“自动”才是实情。
+ * 首次打开本页时只记录建议档位并展示（[ensureFirstRun]），不写
+ * 任何真实设置；用户点了「自动」/某档才写。自动默认值只在全新
+ * 安装、偏好全空时写一次，老用户升级上来永不触发。
  */
 object PerformancePrefs {
     private const val PREFS_NAME = "performance_settings"
@@ -128,12 +128,59 @@ object PerformancePrefs {
     }
 
     /**
-     * 首次打开本页：没有自动记录时按本机配置初始化一次“自动”
-     * （只做一次；之后用户改过的值不再动）。
+     * 首次打开本页：只记录建议档位并展示，不写任何真实设置；
+     * 用户点了「自动」/某档才写（[applyAuto]/[applyPreset]）。
+     * 唯一例外是全新安装且偏好全空：自动默认值只写一次
+     * （[applyAuto]）。老用户升级上来没有自动记录时，只记建议档，
+     * 当前值原样展示——不替用户改任何一项。
      */
-    fun ensureFirstRunAuto(context: Context): PerformanceSettings {
-        if (!prefs(context).contains(PerformanceProfile.KEY_AUTO)) applyAuto(context)
+    fun ensureFirstRun(context: Context): PerformanceSettings =
+        ensureFirstRun(context, installTimes(context))
+
+    /**
+     * 可单测入口：装机时间由调用方传入（单测直接给时间，不碰
+     * PackageManager；生产走 [installTimes] 读包信息）。
+     */
+    internal fun ensureFirstRun(
+        context: Context,
+        installTimes: Pair<Long, Long>?,
+    ): PerformanceSettings {
+        if (prefs(context).contains(PerformanceProfile.KEY_AUTO)) return load(context)
+        val freshInstall = prefs(context).all.isEmpty() &&
+            installTimes != null && installTimes.first == installTimes.second
+        if (freshInstall && !anyRealSettingWritten(context)) {
+            applyAuto(context)
+        } else {
+            // 老用户：只记录建议档位（展示用），不碰 8 项真实设置。
+            prefs(context).edit {
+                putString(PerformanceProfile.KEY_AUTO_TIER, detectedTier(context).name)
+            }
+        }
         return load(context)
+    }
+
+    /** 安装时间／更新时间（取不到包信息时返回 null，按非全新算）。 */
+    private fun installTimes(context: Context): Pair<Long, Long>? = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        info.firstInstallTime to info.lastUpdateTime
+    }.getOrNull()
+
+    /** 8 项真实偏好键是否写过任意一个（写过即偏好非空，不算全新安装）。 */
+    private fun anyRealSettingWritten(context: Context): Boolean {
+        val keyboard = context.getSharedPreferences(
+            KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE,
+        )
+        if (keyboard.contains(KeyboardManager.Keyboard.Decoration.KEY)) return true
+        if (keyboard.contains(KeyboardManager.Keyboard.RippleEffect.KEY)) return true
+        if (keyboard.contains(KeyboardManager.Keyboard.Feedback.KEY_SOUND)) return true
+        if (keyboard.contains(KeyboardManager.Keyboard.Feedback.KEY_VIBRATION)) return true
+        if (keyboard.contains(InputStats.KEY_STATS_ENABLED)) return true
+        val candidate = context.getSharedPreferences(
+            CandidateManager.PREFS_NAME, Context.MODE_PRIVATE,
+        )
+        if (candidate.contains(CandidateManager.KEY_PREDICTION_ENABLED)) return true
+        if (candidate.contains(CandidateManager.KEY_RERANK_ENABLED)) return true
+        return SpeechIdlePrefs.hasStoredValue(context)
     }
 
     // ---- CPU 实测存取（device_ 前缀：设备状态，备份不带走） ----
