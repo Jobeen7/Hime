@@ -32,14 +32,6 @@ object MultilangEngine {
 
     fun registered(): Map<String, String> = registry.toMap()
 
-    fun register(lang: String, engine: String): Boolean {
-        val l = lang.trim().lowercase()
-        val e = engine.trim()
-        if (l.isEmpty() || e.isEmpty() || registry.size >= 32) return false
-        registry[l] = e
-        return true
-    }
-
     /** 按字符类别多数决路由到引擎 ID；平局按 ko > ja > zh > en 截断。 */
     fun route(text: String): String {
         if (text.isBlank()) return DEFAULT_ENGINE
