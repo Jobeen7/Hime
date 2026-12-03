@@ -32,7 +32,7 @@ class LayoutPackTest {
     /** 清单顺序即 BUNDLED_LAYOUTS 顺序；行／键／映射数按真实文件实测值钉死。 */
     private val expected = listOf(
         PackExpect("layout_qm_zhaohua.json", "pack-qm-zhaohua", "QM-朝花", 5, 33, 32, 1),
-        PackExpect("layout_sandy_num26_t9.json", "pack-sandy-num26-t9", "Sandy-数字行26+万象九键", 5, 46, 43, 3),
+        PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 43, 3),
         PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
         PackExpect("layout_datong.json", "pack-datong", "大同-9+18+26keys", 4, 36, 35, 1),
         PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 33, 3),
