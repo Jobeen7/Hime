@@ -9,13 +9,16 @@ package com.jobeen.hime.data.clipboard
  * 不再为这条出现，已显示的提示条到时自动收起。
  *
  * 单位为秒（参照实现以秒计：超时毫秒 = 秒数 × 1000），默认 3 秒。
- * 语义与参照一致：0 = 不显示建议；负数 = 永不超时（设置页不提供
- * 该档，仅保留哨兵语义供单测与将来扩展用）。
+ * 语义与参照一致：0 = 不显示建议；负数 = 永不超时（设置页
+ * “永不超时”开关写 [NEVER_TIMEOUT_SECONDS]）。
  */
 object ClipboardSuggestionTimeout {
 
     /** 默认 3 秒。 */
     const val DEFAULT_TIMEOUT_SECONDS = 3
+
+    /** 永不超时档：设置页“永不超时”开关写此值。 */
+    const val NEVER_TIMEOUT_SECONDS = -1
 
     /** 设置页下限：0 = 关闭（不显示建议）。 */
     const val MIN_TIMEOUT_SECONDS = 0

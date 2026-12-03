@@ -158,13 +158,14 @@ object ClipboardManager {
     /**
      * F13d 剪贴板建议超时（秒）：复制后多久内仍把该条当作“新近复制”
      * 在提示条上显示；超时后提示条自动收起。默认 3 秒（单位以参照
-     * 源码为准：秒 × 1000 = 毫秒）；0 = 不显示建议；上限 300 秒。
+     * 源码为准：秒 × 1000 = 毫秒）；0 = 不显示建议；−1 = 永不超时
+     * （设置页“永不超时”开关写此值）；上限 300 秒。
      */
     fun getSuggestionTimeoutSeconds(context: Context): Int {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getInt(KEY_SUGGESTION_TIMEOUT_SECONDS, ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS)
             .coerceIn(
-                ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS,
                 ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
             )
     }
@@ -174,7 +175,7 @@ object ClipboardManager {
             putInt(
                 KEY_SUGGESTION_TIMEOUT_SECONDS,
                 seconds.coerceIn(
-                    ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS,
+                    ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS,
                     ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS,
                 ),
             )
