@@ -3,7 +3,7 @@
     <string name="clipboard_clear_urls">Link cleaning</string>
     <string name="clipboard_clear_urls_choose_file">Choose file</string>
     <string name="clipboard_clear_urls_cleaned">After cleaning</string>
-    <string name="clipboard_clear_urls_desc">Removes tracking parameters (e.g. utm_, fbclid) from links before saving; only newly copied content is cleaned, existing entries are untouched.</string>
+    <string name="clipboard_clear_urls_desc">Removes tracking parameters (e.g. utm_, fbclid) from links before saving: the cleaned result is saved as a separate entry and the original stays in history; only newly copied content is cleaned, existing entries are untouched.</string>
     <string name="clipboard_clear_urls_disabled_note">Link cleaning is off; entries are not cleaned when saved.</string>
     <string name="clipboard_clear_urls_no_change">No change: not a link, or no tracking parameters left.</string>
     <string name="clipboard_clear_urls_original">Original</string>
