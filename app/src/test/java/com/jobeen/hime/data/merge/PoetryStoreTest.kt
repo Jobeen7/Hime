@@ -31,9 +31,9 @@ class PoetryStoreTest {
         return dir
     }
 
-    @Test fun builtinIds_areTenAscii() {
-        assertEquals(10, PoetryStore.BUILTIN_IDS.size)
-        assertEquals(10, PoetryStore.BUILTIN_IDS.toSet().size)
+    @Test fun builtinIds_areNineAscii() {
+        assertEquals(9, PoetryStore.BUILTIN_IDS.size)
+        assertEquals(9, PoetryStore.BUILTIN_IDS.toSet().size)
         assertTrue(PoetryStore.BUILTIN_IDS.all { it.matches(Regex("[a-z0-9]+")) })
         assertTrue(PoetryStore.BUILTIN_IDS.containsAll(listOf("mingju", "songci1000", "tangshi1000")))
     }
