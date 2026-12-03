@@ -362,6 +362,10 @@ fun BuiltinThemeScreen(
         }
         when (ThemeImport.import(importedTheme)) {
             is ThemeImport.Outcome.Applied -> {
+                // B3：扫码导入主题也是内置侧激活，先停用导入皮肤并清生效包家族，
+                // 停用失败时中止应用、不留双生效（落盘已完成，同 id 再次扫码可原位替换）。
+                if (!deactivateImportedSkin()) return
+                clearPackFamily()
                 ThemeImport.apply(context, importedTheme)
                 themeId = importedTheme.id
                 dialogText = legacyImportedTitleText to
@@ -985,6 +989,10 @@ fun BuiltinThemeScreen(
                         for ((index, theme) in existing.withIndex()) {
                             TextButton(
                                 onClick = {
+                                    // B3：选槽覆盖后应用也是内置侧激活，先停用导入皮肤并清生效包家族，
+                                    // 停用失败时不覆盖、不应用（对话框保持打开，可重试）。
+                                    if (!deactivateImportedSkin()) return@TextButton
+                                    clearPackFamily()
                                     showLegacyOverwriteDialog = false
                                     pendingLegacyImport = null
                                     ThemeStore.overwrite(index, pending)
