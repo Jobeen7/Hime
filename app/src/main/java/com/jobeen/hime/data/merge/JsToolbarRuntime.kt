@@ -5,6 +5,8 @@ import com.jobeen.hime.base.speech.cloud.BridgeFunction
 import com.jobeen.hime.base.speech.cloud.RhinoSession
 import com.jobeen.hime.base.speech.cloud.ScriptBudgetExceeded
 import com.jobeen.hime.base.speech.cloud.sanitizeScriptError
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.serialization.encodeToString
@@ -52,7 +54,7 @@ fun interface HostFetcher {
  */
 class JsToolbarRuntime(
     private val sessionFactory: () -> RhinoSession = { RhinoSession.create() },
-    private val fetcher: HostFetcher = UrlConnectionFetcher,
+    private val fetcher: HostFetcher = UrlConnectionFetcher.Default,
     private val secretLookup: (pluginId: String, field: String) -> String? = { _, _ -> null },
 ) {
 
@@ -322,26 +324,64 @@ class JsToolbarRuntime(
     }
 }
 
-/** 默认宿主联网：HttpURLConnection GET，5 秒连接超时，响应体 64 KiB 封顶。 */
-object UrlConnectionFetcher : HostFetcher {
+/**
+ * 默认宿主联网：HttpURLConnection GET，5 秒连接超时。
+ *
+ * S1 安全边界：
+ * - 禁跟随重定向：[HttpURLConnection.setInstanceFollowRedirects] 强制 false，
+ *   3xx 响应直接按失败处理（不跟随、不逐跳重校验——重定向目标可能在白名单外，
+ *   跟随即绕过 [JsToolbarRuntime.fetchChecked] 的域名校验）。
+ * - 流式限长读取：分块读入，累计超 [JsToolbarRuntime.MAX_RESPONSE_BYTES]
+ *   （64 KiB）即停并按失败处理，超大响应体绝不全量进内存；Content-Length
+ *   已声明超限时连读都不读，直接失败。
+ */
+class UrlConnectionFetcher(
+    private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+) : HostFetcher {
     override fun get(url: String, authHeader: String?): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = openConnection(URL(url))
         return try {
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 5_000
             connection.readTimeout = 5_000
             connection.requestMethod = "GET"
             if (authHeader != null) connection.setRequestProperty("Authorization", authHeader)
             connection.connect()
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IllegalStateException("http ${connection.responseCode}")
+            val code = connection.responseCode
+            if (code in 300..399) {
+                throw IllegalStateException("redirect not followed")
             }
-            val bytes = connection.inputStream.use { it.readBytes() }
-            if (bytes.size > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw IllegalStateException("http $code")
+            }
+            if (connection.contentLengthLong > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
                 throw IllegalStateException("response too large")
             }
+            val bytes = connection.inputStream.use { readCapped(it) }
             String(bytes, Charsets.UTF_8)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** 分块读响应体，累计超 [JsToolbarRuntime.MAX_RESPONSE_BYTES] 即停并抛错。 */
+    private fun readCapped(input: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
+                throw IllegalStateException("response too large")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    companion object {
+        val Default = UrlConnectionFetcher()
     }
 }
