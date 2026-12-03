@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 示例扩展（仅 debug 构建的 SampleAddonService 用；不在主资源集里，避免 release lint 判未用）。-->
+    <string name="addon_sample_name">示例扩展</string>
+    <string name="addon_tool_book_title">加书名号</string>
+    <string name="addon_tool_uppercase">转大写</string>
+    <string name="addon_voice_final">示例语音识别结果</string>
+    <string name="addon_voice_partial">示例语音</string>
+</resources>

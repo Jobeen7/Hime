@@ -124,11 +124,7 @@
     <string name="layout_editor_long_press">长按动作</string>
     <string name="layout_editor_swipe_up">上滑动作</string>
     <string name="layout_editor_swipe_down">下滑动作</string>
-    <string name="layout_editor_action_text">文字</string>
-    <string name="layout_editor_action_symbol">符号</string>
-    <string name="layout_editor_action_command">命令</string>
     <string name="layout_editor_action_value">内容</string>
-    <string name="layout_editor_action_none">无动作</string>
     <string name="layout_editor_add_key">在行尾加键</string>
     <string name="layout_editor_delete_key">删除该键</string>
     <string name="layout_editor_add_row">加一行</string>
@@ -137,7 +133,6 @@
     <string name="layout_editor_move_right">右移</string>
     <string name="layout_editor_move_up">上移</string>
     <string name="layout_editor_move_down">下移</string>
-    <string name="layout_editor_add_long_press">添加长按动作</string>
     <!-- F06 可视化布局编辑器 -->
     <string name="layout_editor_title">自定义布局</string>
     <string name="row_sub_layout_editor">新建、编辑、导入导出自定义键盘布局</string>
@@ -330,9 +325,7 @@
     <string name="apk_download_complete_click_to_install">下载完成，点击安装</string>
     <string name="apk_download_failed_with_reason">下载失败：%1$s</string>
     <string name="apk_download_started">已开始下载，离开本页也会继续，完成后会通知你</string>
-    <string name="apk_install_permission_required_title">需要安装未知应用权限</string>
     <string name="apk_install_permission_required_message">请开启权限后回来点「立即安装」</string>
-    <string name="apk_install_failed">安装失败，请重试</string>
     <string name="notif_remote_transfer_title">正在同步用户词</string>
     <string name="fab_deploy_failed">部署失败，请稍后重试</string>
     <string name="fab_deploy_busy">部署进行中，请稍后再试</string>
@@ -732,7 +725,6 @@
     <string name="translation_packs_current_direction">当前方向</string>
     <string name="translation_packs_download_current">下载当前方向语言包</string>
     <string name="translation_packs_downloading">下载中</string>
-    <string name="translation_packs_downloaded">语言包已安装</string>
     <string name="translation_packs_download_failed">下载失败，请检查网络和存储空间后重试</string>
     <string name="translation_packs_no_direction">当前方向无需翻译或暂不支持，请先选择原文与目标语言。</string>
     <string name="translation_packs_installed">已安装语言包</string>
@@ -745,7 +737,6 @@
     <string name="translation_packs_pick_language">选择语言</string>
     <string name="merged_title">合并功能</string>
     <string name="row_sub_merged">合并功能开关与状态</string>
-    <string name="merged_switches">功能开关</string>
     <string name="merged_status">功能状态</string>
     <string name="merged_layout">布局导入演示</string>
     <string name="merged_layout_hint">粘贴简版 YAML（label: value）或 INI（label=value）文本后解析</string>
@@ -780,8 +771,6 @@
     <string name="dict_import_search">搜索词</string>
     <string name="dict_import_empty">还没有导入的词条</string>
     <string name="dict_import_count">共 %1$d 条</string>
-    <string name="dict_import_reading">读音：%1$s</string>
-    <string name="dict_import_no_file">未选择文件</string>
     <string name="dict_import_file_too_big">文件过大（超过 %1$d 字符），请分批导入</string>
     <string name="dict_import_file_unreadable">无法读取文件</string>
     <string name="merged_empty_result">解析结果为空（未开启布局转换或文本非法）</string>
@@ -823,7 +812,6 @@
     <string name="merged_assistant_command_hint">输入 /summarize 等</string>
     <string name="merged_assistant_parse">意图解析</string>
     <string name="merged_assistant_clean">回复清洗</string>
-    <string name="merged_assistant_clean_hint">清洗样例（自动）</string>
     <string name="merged_group_multilang">多语言路由</string>
     <string name="merged_multilang_input">输入文本</string>
     <string name="merged_multilang_input_hint">输入文本，测试路由</string>
@@ -942,16 +930,8 @@
     <string name="ai_edit_apply">应用回填</string>
     <string name="ai_edit_dismiss">关闭</string>
     <string name="ai_edit_skip_polish">跳过润色</string>
-    <string name="ai_edit_preset_proofread">校对润色</string>
-    <string name="ai_edit_preset_concise">精简</string>
-    <string name="ai_edit_preset_formal">正式</string>
-    <string name="ai_edit_preset_casual">口语</string>
     <string name="ai_edit_failed">润色失败：%1$s</string>
-    <string name="ai_edit_no_provider">未配置 AI 服务商，无法润色</string>
-    <string name="ai_edit_no_model">服务商未配置模型，无法润色</string>
-    <string name="ai_edit_empty_result">润色结果为空，已保留原文</string>
     <string name="ai_edit_listening">正在听指令…</string>
-    <string name="ai_edit_applied">已回填</string>
 
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>
@@ -1074,13 +1054,10 @@
     <string name="voice_ai_commit_on_fail">AI 失败时上屏原文</string>
     <string name="voice_ai_commit_on_fail_desc">开（默认）＝请求失败也把识别到的文字留在编辑框里，不至于白说一遍</string>
     <string name="voice_ai_timeout">超时</string>
-    <string name="voice_ai_timeout_desc">等多久没返回就按失败处理</string>
     <string name="voice_ai_timeout_value">%1$d 秒</string>
     <string name="voice_ai_min_chars">太短不发</string>
-    <string name="voice_ai_min_chars_desc">识别结果少于这个字数就不发（避免「嗯」「啊」这种也去请求）</string>
     <string name="voice_ai_min_chars_value">%1$d 字</string>
     <string name="voice_ai_max_chars">太长截断</string>
-    <string name="voice_ai_max_chars_desc">超过这个字数只发前面一段，防止把一整段话塞进去</string>
     <string name="voice_ai_max_chars_value">%1$d 字</string>
     <string name="voice_ai_show_status">显示处理状态</string>
     <string name="voice_ai_show_status_desc">开（默认）＝发出和失败都弹一句提示，能看出 AI 那一步有没有真的发生</string>
@@ -1478,22 +1455,6 @@
     <string name="skin_lib_custom_theme_full">自定义主题已满</string>
     <string name="skin_lib_no_theme_to_overwrite">没有可覆盖的自定义主题。</string>
     <string name="skin_lib_choose_theme_to_overwrite">请选择一个要覆盖的自定义主题：</string>
-    <string name="theme_in_use">使用中</string>
-    <string name="theme_default_desc">跟随系统，深浅自动切换</string>
-    <string name="keyboard_theme_custom">自定义主题</string>
-    <string name="keyboard_theme_import">导入</string>
-    <string name="theme_scan">扫码导入</string>
-    <string name="theme_scan_prompt">扫描主题二维码</string>
-    <string name="theme_qr_invalid_title">主题二维码无效</string>
-    <string name="theme_qr_invalid_body">该二维码不是有效的主题配色码。</string>
-    <string name="theme_imported_title">已导入主题</string>
-    <string name="theme_imported">已导入“%1$s”，并设为当前主题。</string>
-    <string name="theme_overwritten">已覆盖“%1$s”，并设“%2$s”为当前主题。</string>
-    <string name="theme_custom_full">自定义主题已满</string>
-    <string name="theme_no_theme_to_overwrite">没有可覆盖的自定义主题。</string>
-    <string name="theme_choose_theme_to_overwrite">请选择一个要覆盖的自定义主题：</string>
-    <string name="theme_camera_permission_needed">需要相机权限才能扫码导入</string>
-    <string name="theme_dialog_ok">知道了</string>
     <string name="app_appearance">应用外观</string>
     <string name="app_language">应用语言</string>
     <string name="language_follow_system">跟随系统</string>
@@ -1502,7 +1463,6 @@
     <string name="app_appearance_dark">暗色</string>
     <string name="app_appearance_monet">莫奈色</string>
     <string name="launcher_icon_title">桌面图标</string>
-    <string name="launcher_icon_subtitle">切换桌面启动图标（42 个变体）</string>
     <string name="app_appearance_monet_note">莫奈色随壁纸变色（需 Android 12 及以上，低版本显示普通亮／暗色）；与皮肤颜色模式相互独立，只影响设置页。</string>
 
     <!-- 主题键盘·外观对话框（2026-11-07 按视频定稿重设计）：标题／三标签／实时预览提示。 -->
@@ -2156,11 +2116,6 @@
     <string name="ids_test_no_result">没有匹配的字</string>
 
     <!-- 扩展 AIDL API（C09）：示例扩展文案 -->
-    <string name="addon_sample_name">示例扩展</string>
-    <string name="addon_tool_uppercase">转大写</string>
-    <string name="addon_tool_book_title">加书名号</string>
-    <string name="addon_voice_partial">示例语音</string>
-    <string name="addon_voice_final">示例语音识别结果</string>
     <string name="addon_panel_title">示例面板</string>
     <string name="addon_panel_commit">插入“面板你好”</string>
     <string name="addon_panel_plain_text">面板你好</string>
@@ -2213,7 +2168,6 @@
     <string name="neural_rerank_group_model">模型</string>
     <string name="neural_rerank_group_params">重排参数</string>
     <string name="row_sub_neural_rerank">整句候选按语言模型重排</string>
-    <string name="neural_rerank_energy_title">能耗提醒</string>
     <string name="neural_rerank_energy_desc">开启后每次按键都会跑一次模型推理，会明显增加耗电；不用长句纠错时可以关掉。</string>
     <string name="neural_rerank_enable">启用长句重排</string>
     <string name="neural_rerank_enable_desc">开＝把整句候选按语言模型重排（会增加能耗）；关＝完全不参与，也不加载模型</string>
@@ -2237,11 +2191,8 @@
     <string name="neural_rerank_delete_confirm_title">删除已装模型？</string>
     <string name="neural_rerank_delete_confirm_desc">删除后会同时关闭长句重排。</string>
     <string name="neural_rerank_max_sentences">取样个数 N</string>
-    <string name="neural_rerank_max_sentences_desc">只在前 N 个候选里挑；N 越大越慢，但被重排的机会更多</string>
     <string name="neural_rerank_min_chars">门槛字数 K</string>
-    <string name="neural_rerank_min_chars_desc">首条少于 K 个汉字就不重排</string>
     <string name="neural_rerank_margin">换位门槛</string>
-    <string name="neural_rerank_margin_desc">模型必须比第一位领先这么多才换位；0＝只要更好就换，20≈不换</string>
     <string name="neural_rerank_context_title">上文长度</string>
     <string name="neural_rerank_context_none">不读上文</string>
     <string name="neural_rerank_context_chars">%1$d 字</string>
@@ -2257,7 +2208,6 @@
     <string name="poetry_title">诗词提示</string>
     <string name="row_sub_poetry">打诗名或一句调出整首</string>
     <string name="poetry_enable">启用诗词提示</string>
-    <string name="poetry_enable_desc">打诗名或一句时，整首以候选出现，点选即上屏</string>
     <string name="poetry_max_display">最多显示几条</string>
     <string name="poetry_max_display_value">%1$d 条</string>
     <string name="poetry_min_title_len">诗名字数</string>
