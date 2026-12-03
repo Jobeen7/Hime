@@ -87,6 +87,50 @@ class AppearanceJsonReaderTest {
         assertEquals(a.layout.rows.map { it.size }, b.layout.rows.map { it.size })
     }
 
+    @Test fun unknownKeysDroppedLoggedAsIssue() {
+        val original = resource("layout-qwerty26.json")
+        val injected = original.replaceFirst(
+            "\"id\" : \"custom-qwerty\",",
+            "\"id\" : \"custom-qwerty\", \"unknownField\": 1, \"nested\": {\"a\": [1]},",
+        )
+        val decoded = AppearanceJsonReader.decode(injected)
+        assertNotNull(decoded)
+        val issue = decoded!!.issues.firstOrNull { it.code == "unknown_keys_dropped" }
+        assertNotNull(issue)
+        assertTrue(issue!!.detail.contains("unknownField"))
+        assertTrue(issue.detail.contains("nested"))
+    }
+
+    @Test fun imageSubstringOutsideBackgroundDoesNotRaiseLimit() {
+        // "image" 只出现在作者名里、background 无 image 节点：仍按 256 KB 上限。
+        val doc = """
+            {"formatVersion":1,"id":"img-word","name":"Img","author":"image lover","appearance":"system",
+             "skin":{"formatVersion":1,"id":"img-word","name":"Img",
+               "variants":{"light":{"colors":{"key":"#FFFFFF","text":"#000000"}}}},
+             "candidateBar":{"id":"img-word","name":"Img"}}
+        """.trimIndent()
+        val padded = doc + " ".repeat(300 * 1024)
+        assertNull(AppearanceJsonReader.decode(padded))
+        // 不超限时照常解码。
+        assertNotNull(AppearanceJsonReader.decode(doc))
+    }
+
+    @Test fun backgroundImageNodeRaisesLimit() {
+        val doc = """
+            {"formatVersion":1,"id":"img-bg","name":"ImgBg","appearance":"system",
+             "skin":{"formatVersion":1,"id":"img-bg","name":"ImgBg",
+               "variants":{"light":{"colors":{"key":"#FFFFFF"},
+                 "background":{"type":"image","image":"asset-1"}}}},
+             "candidateBar":{"id":"img-bg","name":"ImgBg"}}
+        """.trimIndent()
+        val decoded = AppearanceJsonReader.decode(doc)
+        assertNotNull(decoded)
+        assertEquals("asset-1", decoded!!.style!!.backgroundImage)
+        // 带图节点：300 KB 可解，超 2 MB 拒收。
+        assertNotNull(AppearanceJsonReader.decode(doc + " ".repeat(300 * 1024)))
+        assertNull(AppearanceJsonReader.decode(doc + " ".repeat(2 * 1024 * 1024)))
+    }
+
     @Test fun oversizeRejected() {
         val original = resource("layout-qwerty26.json")
         val padded = original + " ".repeat(1024 * 1024)
