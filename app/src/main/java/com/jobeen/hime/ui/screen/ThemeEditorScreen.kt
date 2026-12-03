@@ -145,6 +145,8 @@ fun ThemeEditorScreen(
         tick++
     }
 
+    val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
+    val importFailedTemplate = stringResource(R.string.theme_editor_import_failed)
     val importAppearanceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -160,9 +162,9 @@ fun ThemeEditorScreen(
         }
         val reason = state.importAppearance(text)
         if (reason == null) {
-            toast(context.getString(R.string.theme_editor_appearance_imported))
+            toast(appearanceImportedText)
         } else {
-            toast(context.getString(R.string.theme_editor_import_failed, reason))
+            toast(importFailedTemplate.format(reason))
         }
         tick++
     }
