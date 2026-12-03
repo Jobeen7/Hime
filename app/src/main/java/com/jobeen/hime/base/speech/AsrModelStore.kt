@@ -80,7 +80,7 @@ class AsrModelStore(
     /** 该编目模型是否已完整下载（按其架构的文件布局判定）。 */
     fun isReady(id: String): Boolean {
         val entry = OfflineAsrModelCatalog.modelById(id) ?: return false
-        return CatalogModelFiles.locate(modelDirFor(id), entry.arch) != null
+        return CatalogModelFiles.locate(modelDirFor(id), entry) != null
     }
 
     /** 既有单模型（legacy 目录）是否就绪。 */
