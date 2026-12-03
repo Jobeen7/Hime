@@ -219,6 +219,21 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // B5(a)：图片/文件同步独立开关，默认关闭。
+            SwitchRow(
+                title = stringResource(R.string.clipboard_sync_images),
+                checked = imagesSync,
+                onCheckedChange = {
+                    imagesSync = it
+                    ClipSyncPrefs.setAttachmentSyncEnabled(context, it)
+                },
+                showDivider = true,
+            )
+            Text(
+                text = stringResource(R.string.clipboard_sync_images_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_filter)) {

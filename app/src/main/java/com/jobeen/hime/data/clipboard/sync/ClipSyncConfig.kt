@@ -78,6 +78,7 @@ object ClipSyncPrefs {
     private const val KEY_USERNAME = "username"
     private const val KEY_PASSWORD = "password"
     private const val KEY_QUICK_SYNC = "quick_sync"
+    private const val KEY_ATTACHMENT_SYNC = "sync_images_files"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
     private const val KEY_LAST_REVISION = "last_revision"
     private const val KEY_LAST_HISTORY_CURSOR = "last_history_cursor"
@@ -178,6 +179,20 @@ object ClipSyncPrefs {
     fun setQuickSyncEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_QUICK_SYNC, enabled)
+        }
+    }
+
+    /**
+     * B5(a)：图片/文件同步开关，默认关闭（独立开关；默认上传用户图片
+     * 是隐私风险）。关时监听到的图片/文件只不同步，文本同步不受影响。
+     */
+    fun isAttachmentSyncEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ATTACHMENT_SYNC, false)
+
+    fun setAttachmentSyncEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_ATTACHMENT_SYNC, enabled)
         }
     }
 

@@ -29,10 +29,13 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -132,6 +135,81 @@ object ClipSyncTransport {
             }
         }
 
+        /**
+         * B5(a) 附件本体上传：先尽力 MKCOL 建 `file/` 目录（已存在会失败，
+         * 忽略），再单次 PUT 文件字节（File 直供 RequestBody，流式读盘、
+         * 不整读进内存），调用方随后 PUT JSON 档案（type Image/File、
+         * hasData=true、SHA-256 内容哈希）。
+         */
+        suspend fun uploadFile(fileName: String, file: File, contentType: String) =
+            withContext(Dispatchers.IO) {
+                val dirUrl = "${baseUrl}file/"
+                runCatching {
+                    val mkcol = Request.Builder()
+                        .url(dirUrl)
+                        .header("Authorization", credential)
+                        .method("MKCOL", null)
+                        .build()
+                    client.newCall(mkcol).execute().use { }
+                }
+                val request = Request.Builder()
+                    .url("${dirUrl}${fileName}")
+                    .header("Authorization", credential)
+                    .put(file.asRequestBody(contentType.toMediaType()))
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("SyncClipboard file upload failed: ${response.code}")
+                    }
+                }
+            }
+
+        /**
+         * B5(a) 附件本体下载：先按声明 size 拒（超 32 MiB 或声明不符），
+         * 再流式落盘到 [destFile]；任一步失败删残文件并抛错——
+         * 下不到本体的远端图片行不展示（调用方直接丢弃该条）。
+         */
+        suspend fun downloadFile(dataName: String, destFile: File, declaredSize: Long) =
+            withContext(Dispatchers.IO) {
+                if (declaredSize > ClipSyncWire.MAX_TRANSFER_BYTES) {
+                    throw IOException("SyncClipboard file too large: $declaredSize")
+                }
+                val safeName = dataName.substringAfterLast('/').substringAfterLast('\\')
+                val request = Request.Builder()
+                    .url("${baseUrl}file/$safeName")
+                    .header("Authorization", credential)
+                    .get()
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("SyncClipboard file download failed: ${response.code}")
+                    }
+                    val contentLength = response.header("Content-Length")?.toLongOrNull() ?: -1L
+                    if (contentLength > ClipSyncWire.MAX_TRANSFER_BYTES ||
+                        (declaredSize > 0 && contentLength > 0 && contentLength != declaredSize)
+                    ) {
+                        throw IOException("SyncClipboard file size mismatch: $contentLength")
+                    }
+                    val body = response.body ?: throw IOException("SyncClipboard file empty body")
+                    try {
+                        body.byteStream().use { input ->
+                            destFile.outputStream().use { output ->
+                                ClipAttachmentTransfer.copyBounded(
+                                    input, output, ClipSyncWire.MAX_TRANSFER_BYTES,
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        destFile.delete()
+                        throw e
+                    }
+                    if (declaredSize > 0 && destFile.length() != declaredSize) {
+                        destFile.delete()
+                        throw IOException("SyncClipboard file size mismatch after download")
+                    }
+                }
+            }
+
         /** 历史分页：404/405＝服务端无此接口，返回 null 由调用方回落到 current。 */
         suspend fun queryHistoryPage(
             page: Int,
@@ -224,11 +302,15 @@ object ClipSyncTransport {
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) return@withContext null
                 if (!response.isSuccessful) throw IOException("OneClip image download failed: ${response.code}")
-                val bytes = response.body?.bytes() ?: ByteArray(0)
-                if (bytes.size > ClipSyncWire.MAX_TRANSFER_BYTES) {
-                    throw IOException("OneClip image exceeds limit: ${bytes.size}")
+                // 有界流式读：超 32 MiB 即抛错，不整读进内存（不抄无界 readBytes）。
+                val body = response.body ?: return@withContext ByteArray(0)
+                val out = ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    ClipAttachmentTransfer.copyBounded(
+                        input, out, ClipSyncWire.MAX_TRANSFER_BYTES,
+                    )
                 }
-                bytes
+                out.toByteArray()
             }
         }
 
