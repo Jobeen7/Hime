@@ -1051,7 +1051,7 @@ object MergeWiring {
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
             val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
-            unpackDecryptedManifest(plain)
+            unpackDecryptedManifest(plain, BackupCodec::unpackVerified)
         }
 
     /** F14：加密清单的还原专用版——解密校验后去掉设备本地条目，调用方只写返回清单的条目。 */
@@ -1061,19 +1061,22 @@ object MergeWiring {
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
             val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
-            val tmp = BackupIo.MemoryStore()
-            if (!tmp.write("manifest.txt", plain)) return@runIfEnabled null
-            if (!tmp.write("manifest.digest", BackupIo.fnv1a(plain).toByteArray(Charsets.UTF_8))) {
-                return@runIfEnabled null
-            }
-            BackupCodec.unpackForRestore(tmp)
+            unpackDecryptedManifest(plain, BackupCodec::unpackForRestore)
         }
 
-    private fun unpackDecryptedManifest(plain: ByteArray): UnifiedBackup.Manifest? {
+    /**
+     * 解密后的清单进内存 Store 补写 manifest.digest 再解包：
+     * [backupUnpackEncrypted] 与 [backupUnpackEncryptedForRestore]
+     * 共用此步，只差最后的解包口（全量校验／去掉设备本地条目）。
+     */
+    private fun unpackDecryptedManifest(
+        plain: ByteArray,
+        unpack: (BackupIo.Store) -> UnifiedBackup.Manifest?,
+    ): UnifiedBackup.Manifest? {
         val tmp = BackupIo.MemoryStore()
         if (!tmp.write("manifest.txt", plain)) return null
         if (!tmp.write("manifest.digest", BackupIo.fnv1a(plain).toByteArray(Charsets.UTF_8))) return null
-        return BackupCodec.unpackVerified(tmp)
+        return unpack(tmp)
     }
 
     /**
@@ -1384,9 +1387,26 @@ object MergeWiring {
         else -> "s:${v?.toString().orEmpty()}"
     }
 
+    /** 全部合并偏好编码为“键→类型标签值”（换行压空格，内容文件与清单共用同一编码）。 */
+    private fun encodeTypedPrefs(all: Map<String, *>): Map<String, String> =
+        all.entries.associate { (k, v) -> k to typedPrefValue(v).replace("\n", " ") }
+
+    /** 编码后的偏好条目转清单条目（字节数与 fnv1a 与内容文件逐行一致）。 */
+    private fun typedPrefsToEntries(encoded: Map<String, String>): List<UnifiedBackup.Entry> =
+        encoded.entries.map { (k, text) ->
+            UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.fnv1a(text.toByteArray(Charsets.UTF_8)))
+        }
+
+    /** 类型标签值解回（标签，值）：标签缺失或非法返回 null，调用方跳过该条。 */
+    private fun parseTypedPref(typed: String): Pair<String, String>? {
+        val sep = typed.indexOf(':')
+        if (sep <= 0) return null
+        return typed.substring(0, sep) to typed.substring(sep + 1)
+    }
+
     /**
      * 备份合并偏好（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
-     * 清单经 [BackupCodec] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
+     * 清单经 [backupPack] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
      * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
      */
     fun backupNow(context: Context): String {
@@ -1395,18 +1415,14 @@ object MergeWiring {
             val p = prefs(context)
             val all = p.all
             if (all.isEmpty()) return "合并偏好为空，未写盘"
-            val entries = all.entries.map { (k, v) ->
-                val text = typedPrefValue(v).replace("\n", " ")
-                UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.fnv1a(text.toByteArray(Charsets.UTF_8)))
-            }
+            val encoded = encodeTypedPrefs(all)
+            val entries = typedPrefsToEntries(encoded)
             val store = mergeBackupStore(context)
-            val content = all.entries.joinToString("\n") { (k, v) ->
-                k + "=" + typedPrefValue(v).replace("\n", " ")
-            }
+            val content = encoded.entries.joinToString("\n") { (k, v) -> "$k=$v" }
             if (!store.write("merge_prefs.txt", content.toByteArray(Charsets.UTF_8))) {
                 return "备份写盘失败（磁盘未改动）"
             }
-            if (!BackupCodec.packEntries(entries, store)) return "备份清单打包失败（磁盘未改动）"
+            if (!backupPack(entries, store)) return "备份清单打包失败（磁盘未改动）"
             "已备份 ${entries.size} 条合并偏好"
         } catch (ex: Exception) {
             "备份失败：${ex.javaClass.simpleName}（磁盘未改动）"
@@ -1422,7 +1438,7 @@ object MergeWiring {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未还原）"
         return try {
             val store = mergeBackupStore(context)
-            val manifest = BackupCodec.unpackVerified(store) ?: return "无可用备份（未还原）"
+            val manifest = backupUnpack(store) ?: return "无可用备份（未还原）"
             val content = store.read("merge_prefs.txt")?.toString(Charsets.UTF_8)
                 ?: return "无可用备份（未还原）"
             val byPath = content.lineSequence().mapNotNull { line ->
@@ -1434,12 +1450,11 @@ object MergeWiring {
             for (entry in manifest.entries) {
                 val typed = byPath[entry.path] ?: continue
                 if (BackupIo.fnv1a(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
-                val sep = typed.indexOf(':')
-                if (sep <= 0) continue
-                when (typed.substring(0, sep)) {
-                    "b" -> editor.putBoolean(entry.path, typed.substring(sep + 1).toBoolean())
-                    "f" -> editor.putFloat(entry.path, typed.substring(sep + 1).toFloatOrNull() ?: continue)
-                    else -> editor.putString(entry.path, typed.substring(sep + 1))
+                val (tag, value) = parseTypedPref(typed) ?: continue
+                when (tag) {
+                    "b" -> editor.putBoolean(entry.path, value.toBoolean())
+                    "f" -> editor.putFloat(entry.path, value.toFloatOrNull() ?: continue)
+                    else -> editor.putString(entry.path, value)
                 }
                 restored++
             }
