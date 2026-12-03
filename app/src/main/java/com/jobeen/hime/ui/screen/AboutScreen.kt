@@ -422,7 +422,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 }
                             }
                         },
-                        showDivider = true,
                     )
                     if (downloading) {
                         Column(modifier = Modifier.fillMaxWidth()) {

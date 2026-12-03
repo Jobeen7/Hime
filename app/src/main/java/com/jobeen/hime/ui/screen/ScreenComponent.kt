@@ -280,14 +280,12 @@ object ScreenComponent {
      * 开关行：标题 16sp＋一行说明（14sp 灰色，有则显示）＋右侧 M3 Switch；
      * 须放在卡片内，横向留白由卡片提供。整行可点即切换（点 Switch 本身亦然，
      * 内层点按优先消费，不会双重切换）；enabled＝false 时整行置灰不可点。
-     * showDivider 保留参数以兼容调用点，按对齐要求不再绘制分隔线。
      */
     @Composable
     fun SwitchRow(
         title: String,
         checked: Boolean,
         onCheckedChange: (Boolean) -> Unit,
-        showDivider: Boolean = false,
         enabled: Boolean = true,
         subtitle: String? = null,
     ) {
@@ -333,14 +331,12 @@ object ScreenComponent {
 
     /**
      * 操作行：标题 16sp、副标题 14sp，纵向 12dp；须放在卡片内。
-     * showDivider 保留参数以兼容调用点，按对齐要求不再绘制分隔线。
      */
     @Composable
     fun ActionRow(
         title: String,
         subtitle: String? = null,
         trailing: @Composable () -> Unit,
-        showDivider: Boolean = false,
     ) {
         Row(
             modifier = Modifier
@@ -375,7 +371,6 @@ object ScreenComponent {
      * 取消把打开时的原值写回，确定才调 onValueChangeFinished 落盘
      * （如剪贴板上限：拖动只改本地显示，确定才按新上限裁剪历史）。
      * defaultValue＝null 时不显示「默认值」钮（默认值未核实的项不猜）。
-     * showDivider 保留参数以兼容调用点，按对齐要求不再绘制分隔线。
      */
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -385,7 +380,6 @@ object ScreenComponent {
         valueLabel: String,
         range: ClosedFloatingPointRange<Float>,
         onValueChange: (Float) -> Unit,
-        showDivider: Boolean = false,
         enabled: Boolean = true,
         onValueChangeFinished: (() -> Unit)? = null,
         // 滑块调用都传了 stepSize（0.5 / 1 / 0.1），轨道上因此有一排刻度点。

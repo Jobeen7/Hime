@@ -205,7 +205,6 @@ fun ClipboardScreen(
                         ClipboardManager.setPromptEnabled(context, it)
                     },
                     enabled = listeningEnabled,
-                    showDivider = true,
                 )
                 SliderRow(
                     title = stringResource(R.string.clipboard_suggestion_timeout),
@@ -232,7 +231,6 @@ fun ClipboardScreen(
                         )
                     },
                     enabled = listeningEnabled && promptEnabled && !neverTimeout,
-                    showDivider = true,
                 )
                 // G03：永不超时档（−1）。开→写 −1、滑杆置灰；关→恢复 3 秒默认。
                 SwitchRow(
@@ -256,7 +254,6 @@ fun ClipboardScreen(
                         }
                     },
                     enabled = listeningEnabled && promptEnabled,
-                    showDivider = true,
                 )
                 if (neverTimeout) {
                     Text(
@@ -289,7 +286,6 @@ fun ClipboardScreen(
                     onValueChangeFinished = {
                         ClipboardManager.setMaxEntries(context, maxEntries.toInt())
                     },
-                    showDivider = true,
                 )
                 SliderRow(
                     title = stringResource(R.string.clipboard_retention_days),
@@ -314,7 +310,6 @@ fun ClipboardScreen(
                         dedupEnabled = it
                         ClipboardManager.setDedupEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.clipboard_return_after_paste),
@@ -323,7 +318,6 @@ fun ClipboardScreen(
                         returnAfterPaste = it
                         ClipboardManager.setReturnAfterPasteEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.clipboard_auto_extract_code),
@@ -335,7 +329,6 @@ fun ClipboardScreen(
                     // 前置提示（WO52 5.2 依赖链：监听 → 提示条 → 自动提取）：
                     // 任一前置未开时开关不可用，并显示缺哪一项。
                     enabled = listeningEnabled && promptEnabled,
-                    showDivider = true,
                 )
                 // G02：自定义提取规则管理页入口（副标题写当前规则数）。
                 NavRow(
@@ -384,7 +377,6 @@ fun ClipboardScreen(
                         clearUrlsEnabled = it
                         ClearUrlsFilter.setEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 val info = clearUrlsRuleInfo
                 if (info != null) {
@@ -473,7 +465,6 @@ fun ClipboardScreen(
                             Text(stringResource(R.string.clipboard_clear_urls_choose_file))
                         }
                     },
-                    showDivider = true,
                 )
                 ActionRow(
                     title = stringResource(R.string.clipboard_clear_urls_reset),

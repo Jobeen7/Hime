@@ -140,7 +140,6 @@ fun PoetryScreen(onBack: () -> Unit) {
                     enabled = it
                     PoetryPrefs.setEnabled(context, it)
                 },
-                showDivider = true,
             )
             SliderRow(
                 title = stringResource(R.string.poetry_max_display),
@@ -153,7 +152,6 @@ fun PoetryScreen(onBack: () -> Unit) {
                     PoetryPrefs.setMaxDisplay(context, it.toInt())
                 },
                 steps = 5,
-                showDivider = true,
             )
             SliderRow(
                 title = stringResource(R.string.poetry_min_title_len),
@@ -166,7 +164,6 @@ fun PoetryScreen(onBack: () -> Unit) {
                     PoetryPrefs.setMinTitleLen(context, it.toInt())
                 },
                 steps = 7,
-                showDivider = true,
             )
             SliderRow(
                 title = stringResource(R.string.poetry_min_seg_len),
@@ -179,7 +176,6 @@ fun PoetryScreen(onBack: () -> Unit) {
                     PoetryPrefs.setMinSegLen(context, it.toInt())
                 },
                 steps = 7,
-                showDivider = true,
             )
         }
 
