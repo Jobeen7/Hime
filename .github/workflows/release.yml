@@ -47,8 +47,12 @@ jobs:
           ls -lh hime-release.jks
 
       - name: Build release APK
+        # D21：只发 full 风味（Publish 步骤只传 full/release 的 APK，
+        # dex grep、verify_release.sh、mapping 也都只看 full），
+        # assembleRelease 会把 offline 风味也编一遍，纯浪费，
+        # 改为只编 full。
         run: |
-          ./gradlew clean assembleRelease \
+          ./gradlew clean assembleFullRelease \
             -PHIME_STORE_FILE=$PWD/hime-release.jks \
             -PHIME_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} \
             -PHIME_KEY_ALIAS=${{ secrets.KEY_ALIAS }} \
