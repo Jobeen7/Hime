@@ -372,8 +372,8 @@ fun ClipboardScreen(
             }
 
             // F13b 链接清洗：开关＋规则来源＋清洗前后预览＋规则更新/恢复。
-            // 入库后原文不保留：清洗前后对照看这里的预览（粘贴链接即见
-            // 原文与清洗后），不另加表字段（与 F13 的表结构改动错开）。
+            // S26 加法模型：清洗结果另存一行，原文留在历史里（旧实现
+            // 入库后原文不保留）；清洗前后对照看这里的预览。
             SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
                 Spacer(Modifier.height(4.dp))
                 SwitchRow(
