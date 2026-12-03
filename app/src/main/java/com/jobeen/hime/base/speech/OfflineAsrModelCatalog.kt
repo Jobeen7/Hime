@@ -10,7 +10,7 @@ package com.jobeen.hime.base.speech
  * 编目本身不承诺可下载：某模型能否下载由
  * [AsrModelManager.download] 按“发布包布局已核对 + 发布摘要可得”
  * 逐项判定，未核对的架构一律不下载、不虚构文件布局（见
- * [CatalogModelFiles]）。
+ * [CatalogModelFiles]）。8 个编目模型的布局均已核对。
  *
  * SLM（本地小语言模型）不在本编目内，那是 F12 的范围。
  */
@@ -24,13 +24,13 @@ enum class AsrModelArch {
     /** 离线 SenseVoice（单个 model.onnx + tokens.txt）。 */
     SENSEVOICE,
 
-    /** FireRedASR CTC：发布包文件布局未核对，本项暂不下载。 */
+    /** FireRedASR CTC：tokens.txt + model.int8.onnx（单文件模型）。 */
     FIRE_RED_CTC,
 
-    /** FunASR Nano：发布包文件布局未核对，本项暂不下载。 */
+    /** FunASR Nano：三件 onnx + Qwen3-0.6B 分词目录，无 tokens.txt。 */
     FUNASR_NANO,
 
-    /** Qwen3-ASR：发布包文件布局未核对，本项暂不下载。 */
+    /** Qwen3-ASR：conv_frontend/encoder/decoder + tokenizer 分词目录，无 tokens.txt。 */
     QWEN3_ASR,
 }
 

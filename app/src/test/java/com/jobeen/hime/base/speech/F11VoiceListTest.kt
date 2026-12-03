@@ -45,12 +45,49 @@ class F11VoiceListTest {
         File(dir, "model.int8.onnx").writeBytes(byteArrayOf(1))
     }
 
-    private fun installParaformer(dir: File) {
+    private fun installParaformerOffline(dir: File) {
+        dir.mkdirs()
+        File(dir, "tokens.txt").writeText("a\n")
+        File(dir, "model.int8.onnx").writeBytes(byteArrayOf(1))
+    }
+
+    private fun installParaformerStreaming(dir: File) {
         dir.mkdirs()
         File(dir, "tokens.txt").writeText("a\n")
         File(dir, "encoder.int8.onnx").writeBytes(byteArrayOf(1))
         File(dir, "decoder.int8.onnx").writeBytes(byteArrayOf(1))
     }
+
+    private fun installFireRed(dir: File) {
+        dir.mkdirs()
+        File(dir, "tokens.txt").writeText("a\n")
+        File(dir, "model.int8.onnx").writeBytes(byteArrayOf(1))
+    }
+
+    private fun installFunAsr(dir: File) {
+        dir.mkdirs()
+        File(dir, "encoder_adaptor.int8.onnx").writeBytes(byteArrayOf(1))
+        File(dir, "embedding.int8.onnx").writeBytes(byteArrayOf(1))
+        File(dir, "llm.int8.onnx").writeBytes(byteArrayOf(1))
+        val tok = File(dir, "Qwen3-0.6B").also { it.mkdirs() }
+        File(tok, "tokenizer.json").writeText("{}")
+        File(tok, "vocab.json").writeText("{}")
+        File(tok, "merges.txt").writeText("")
+    }
+
+    private fun installQwen3(dir: File) {
+        dir.mkdirs()
+        File(dir, "conv_frontend.onnx").writeBytes(byteArrayOf(1))
+        File(dir, "encoder.int8.onnx").writeBytes(byteArrayOf(1))
+        File(dir, "decoder.int8.onnx").writeBytes(byteArrayOf(1))
+        val tok = File(dir, "tokenizer").also { it.mkdirs() }
+        File(tok, "vocab.json").writeText("{}")
+        File(tok, "merges.txt").writeText("")
+        File(tok, "tokenizer_config.json").writeText("{}")
+    }
+
+    private fun entry(id: String): OfflineAsrModelEntry =
+        OfflineAsrModelCatalog.modelById(id)!!
 
     private fun store(root: File): AsrModelStore {
         val legacy = File(root, "speech").also { it.mkdirs() }
@@ -111,19 +148,48 @@ class F11VoiceListTest {
     @Test fun catalogFilesLocatePerArch() {
         val root = tempDir()
         val transducer = File(root, "t").also { installTransducer(it) }
-        assertEquals(4, CatalogModelFiles.locate(transducer, AsrModelArch.TRANSDUCER)?.size)
+        assertEquals(4, CatalogModelFiles.locate(transducer, entry("zipformer-bilingual"))?.size)
         val sense = File(root, "s").also { installSenseVoice(it) }
-        assertEquals(2, CatalogModelFiles.locate(sense, AsrModelArch.SENSEVOICE)?.size)
-        val para = File(root, "p").also { installParaformer(it) }
-        assertEquals(3, CatalogModelFiles.locate(para, AsrModelArch.PARAFORMER)?.size)
-        // Paraformer 缺 joiner：transducer 口径判不完整。
-        assertNull(CatalogModelFiles.locate(para, AsrModelArch.TRANSDUCER))
-        // 布局未核对的架构一律 null，不虚构就绪。
-        assertNull(CatalogModelFiles.locate(transducer, AsrModelArch.FIRE_RED_CTC))
-        assertNull(CatalogModelFiles.locate(transducer, AsrModelArch.FUNASR_NANO))
-        assertNull(CatalogModelFiles.locate(transducer, AsrModelArch.QWEN3_ASR))
-        assertFalse(CatalogModelFiles.isLayoutVerified(AsrModelArch.QWEN3_ASR))
-        assertTrue(CatalogModelFiles.isLayoutVerified(AsrModelArch.SENSEVOICE))
+        assertEquals(2, CatalogModelFiles.locate(sense, entry("sensevoice-small"))?.size)
+        val paraOffline = File(root, "p").also { installParaformerOffline(it) }
+        assertEquals(2, CatalogModelFiles.locate(paraOffline, entry("paraformer-zh-small"))?.size)
+        val paraStreaming = File(root, "ps").also { installParaformerStreaming(it) }
+        assertEquals(3, CatalogModelFiles.locate(paraStreaming, entry("paraformer-streaming-zh-en"))?.size)
+        // 离线包没有 encoder/decoder：流式口径判不完整；反之亦然。
+        assertNull(CatalogModelFiles.locate(paraOffline, entry("paraformer-streaming-zh-en")))
+        assertNull(CatalogModelFiles.locate(paraStreaming, entry("paraformer-zh-small")))
+        val firered = File(root, "f").also { installFireRed(it) }
+        assertEquals(2, CatalogModelFiles.locate(firered, entry("firered2-ctc-zh-en"))?.size)
+        val funasr = File(root, "n").also { installFunAsr(it) }
+        assertEquals(4, CatalogModelFiles.locate(funasr, entry("funasr-nano"))?.size)
+        // FunASR 缺一个分词文件即不完整。
+        File(funasr, "Qwen3-0.6B/merges.txt").delete()
+        assertNull(CatalogModelFiles.locate(funasr, entry("funasr-nano")))
+        val qwen = File(root, "q").also { installQwen3(it) }
+        assertEquals(4, CatalogModelFiles.locate(qwen, entry("qwen3-asr-0-6b"))?.size)
+        assertNull(CatalogModelFiles.locate(qwen, entry("firered2-ctc-zh-en")))
+        // 发布包解压后文件在包名顶层目录下一层：递归定位照样找到。
+        val nested = File(root, "stage/pkg").also { it.mkdirs() }
+        installSenseVoice(nested)
+        assertEquals(2, CatalogModelFiles.locate(File(root, "stage"), entry("sensevoice-small"))?.size)
+        // 8 个编目模型的布局全部已核对。
+        AsrModelArch.entries.forEach { assertTrue(CatalogModelFiles.isLayoutVerified(it)) }
+    }
+
+    @Test fun catalogExtractFilterKeepsOnlyNeededFiles() {
+        val sense = entry("sensevoice-small")
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/model.int8.onnx", sense))
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/tokens.txt", sense))
+        assertFalse(CatalogModelFiles.shouldExtract("pkg/test_wavs/1.wav", sense))
+        assertFalse(CatalogModelFiles.shouldExtract("pkg/README.md", sense))
+        val funasr = entry("funasr-nano")
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/llm.int8.onnx", funasr))
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/Qwen3-0.6B/tokenizer.json", funasr))
+        assertFalse(CatalogModelFiles.shouldExtract("pkg/test_wavs/transcript.txt", funasr))
+        val qwen = entry("qwen3-asr-0-6b")
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/conv_frontend.onnx", qwen))
+        assertTrue(CatalogModelFiles.shouldExtract("pkg/tokenizer/merges.txt", qwen))
+        assertFalse(CatalogModelFiles.shouldExtract("pkg/test_wavs/raokouling.wav", qwen))
     }
 
     // 存储：就绪／卸载／选择
@@ -245,16 +311,14 @@ class F11VoiceListTest {
         assertFalse(gated.executable)
     }
 
-    @Test fun managerDownloadRefusesUnverifiedLayout() {
+    @Test fun managerDownloadRejectsUnknownModel() {
         val root = tempDir()
         val manager = AsrModelManager(store(root))
-        // 布局未核对的架构不发起下载（单测不断网：只断言前置判定）。
-        // 注意：download 是 suspend，此处用 runBlocking 测前置分支即可
-        // （LayoutUnverified 在任何网络调用前返回）。
-        val result = kotlinx.coroutines.runBlocking { manager.download("qwen3-asr-0-6b") }
-        assertEquals(AsrModelManager.DownloadResult.LayoutUnverified, result)
+        // 未知 id 在任何网络调用前返回（单测不断网）。
         val unknown = kotlinx.coroutines.runBlocking { manager.download("nope") }
         assertEquals(AsrModelManager.DownloadResult.UnknownModel, unknown)
+        // 全部编目布局已核对：已核对的模型不再走 LayoutUnverified 门。
+        AsrModelArch.entries.forEach { assertTrue(CatalogModelFiles.isLayoutVerified(it)) }
     }
 
     // 内存压力
