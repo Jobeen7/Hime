@@ -300,7 +300,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
-    "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
+    "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "performance", "skin", "js_toolbar_plugins",
 )
 
