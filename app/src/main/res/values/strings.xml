@@ -2226,4 +2226,15 @@
     <string name="commit_rollback_max">单次最多回退</string>
     <string name="commit_rollback_max_format">%1$d 个码点</string>
     <string name="commit_rollback_note">剪贴板上屏的内容同样可回退；账本为空时提示“%1$s”。</string>
+    <string name="split_layout_group">悬浮与分体</string>
+    <string name="split_activation">分体键盘</string>
+    <string name="split_activation_auto">自动</string>
+    <string name="split_activation_on">开启</string>
+    <string name="split_activation_off">关闭</string>
+    <string name="one_hand_mode">单手模式</string>
+    <string name="one_hand_off">关闭</string>
+    <string name="one_hand_left">靠左</string>
+    <string name="one_hand_right">靠右</string>
+    <string name="landscape_center">横屏居中</string>
+    <string name="landscape_center_desc">超宽屏封顶 960dp 居中显示</string>
 </resources>

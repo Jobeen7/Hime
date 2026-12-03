@@ -37,8 +37,11 @@ import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import kotlin.math.roundToInt
@@ -165,6 +168,30 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         mutableFloatStateOf(MergeWiring.commitRollbackMaxCodePoints(context).toFloat())
     }
     val rollbackMaxFormat = stringResource(R.string.commit_rollback_max_format)
+    // 悬浮与分体（F07，G05）：分体激活态／单手模式／横屏居中。
+    var splitActivation by remember {
+        mutableStateOf(MergeWiring.splitConfiguration(context).activation)
+    }
+    var oneHandMode by remember { mutableStateOf(MergeWiring.oneHandMode(context)) }
+    var landscapeCentered by remember {
+        mutableStateOf(MergeWiring.isLandscapeCentered(context))
+    }
+    var showSplitDialog by remember { mutableStateOf(false) }
+    var showOneHandDialog by remember { mutableStateOf(false) }
+    val splitAutoText = stringResource(R.string.split_activation_auto)
+    val splitOnText = stringResource(R.string.split_activation_on)
+    val splitOffText = stringResource(R.string.split_activation_off)
+    val oneHandOffText = stringResource(R.string.one_hand_off)
+    val oneHandLeftText = stringResource(R.string.one_hand_left)
+    val oneHandRightText = stringResource(R.string.one_hand_right)
+    val splitOptions = listOf(splitAutoText, splitOnText, splitOffText)
+    val splitValues = listOf(
+        SplitConfiguration.Activation.AUTOMATIC,
+        SplitConfiguration.Activation.ALWAYS,
+        SplitConfiguration.Activation.OFF,
+    )
+    val oneHandOptions = listOf(oneHandOffText, oneHandLeftText, oneHandRightText)
+    val oneHandValues = listOf(OneHandMode.OFF, OneHandMode.LEFT, OneHandMode.RIGHT)
     var hideSymbol by remember {
         mutableStateOf(KeyboardManager.Keyboard.Display.isHideSymbol(context))
     }
@@ -741,6 +768,60 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            // 悬浮与分体（F07，G05）：布局分类下独立一组，分体三档／
+            // 单手三档／横屏居中开关；点下立即生效，行副标题同步当前档。
+            // 悬浮总开关仍在 MergedScreen 门控行，不动。
+            if (open == KeyboardCategory.LAYOUT) {
+                SettingsGroup(title = stringResource(R.string.split_layout_group)) {
+                    NavRow(
+                        title = stringResource(R.string.split_activation),
+                        subtitle = splitOptions[splitValues.indexOf(splitActivation)],
+                        onClick = { showSplitDialog = true },
+                    )
+                    NavRow(
+                        title = stringResource(R.string.one_hand_mode),
+                        subtitle = oneHandOptions[oneHandValues.indexOf(oneHandMode)],
+                        onClick = { showOneHandDialog = true },
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.landscape_center),
+                        subtitle = stringResource(R.string.landscape_center_desc),
+                        checked = landscapeCentered,
+                        onCheckedChange = {
+                            landscapeCentered = it
+                            MergeWiring.setLandscapeCentered(context, it)
+                        },
+                    )
+                }
+            }
+            if (showSplitDialog) {
+                SingleChoiceDialog(
+                    title = stringResource(R.string.split_activation),
+                    options = splitOptions,
+                    selectedIndex = splitValues.indexOf(splitActivation),
+                    onSelect = { index ->
+                        val value = splitValues[index]
+                        splitActivation = value
+                        MergeWiring.setSplitActivation(context, value)
+                        showSplitDialog = false
+                    },
+                    onDismiss = { showSplitDialog = false },
+                )
+            }
+            if (showOneHandDialog) {
+                SingleChoiceDialog(
+                    title = stringResource(R.string.one_hand_mode),
+                    options = oneHandOptions,
+                    selectedIndex = oneHandValues.indexOf(oneHandMode),
+                    onSelect = { index ->
+                        val value = oneHandValues[index]
+                        oneHandMode = value
+                        MergeWiring.setOneHandMode(context, value)
+                        showOneHandDialog = false
+                    },
+                    onDismiss = { showOneHandDialog = false },
+                )
             }
     }
 }

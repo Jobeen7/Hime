@@ -5,6 +5,8 @@ package com.jobeen.hime.data.merge
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.skin.layout.SplitConfiguration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -121,5 +123,47 @@ class JobCGroup1PrefsTest {
         assertEquals(50, MergeWiring.commitRollbackMaxCodePoints(ctx))
         MergeWiring.setCommitRollbackMaxCodePoints(ctx, 1000)
         assertEquals(1000, MergeWiring.commitRollbackMaxCodePoints(ctx))
+    }
+
+    // ---- G05 分体/单手/横屏（读写口已在 F07 就绪，此处锁定往返） ----
+
+    @Test
+    fun splitActivation_defaultsAutomaticAndRoundTrips() {
+        val ctx = context()
+        assertEquals(
+            SplitConfiguration.Activation.AUTOMATIC,
+            MergeWiring.splitConfiguration(ctx).activation,
+        )
+        assertEquals("automatic", MergePrefs.defaultFor(MergePrefs.KEY_SPLIT_ACTIVATION))
+        MergeWiring.setSplitActivation(ctx, SplitConfiguration.Activation.ALWAYS)
+        assertEquals(
+            SplitConfiguration.Activation.ALWAYS,
+            MergeWiring.splitConfiguration(ctx).activation,
+        )
+        MergeWiring.setSplitActivation(ctx, SplitConfiguration.Activation.OFF)
+        assertEquals(
+            SplitConfiguration.Activation.OFF,
+            MergeWiring.splitConfiguration(ctx).activation,
+        )
+    }
+
+    @Test
+    fun oneHandMode_defaultsOffAndRoundTrips() {
+        val ctx = context()
+        assertEquals(OneHandMode.OFF, MergeWiring.oneHandMode(ctx))
+        assertEquals("0", MergePrefs.defaultFor(MergePrefs.KEY_ONE_HAND_MODE))
+        MergeWiring.setOneHandMode(ctx, OneHandMode.LEFT)
+        assertEquals(OneHandMode.LEFT, MergeWiring.oneHandMode(ctx))
+        MergeWiring.setOneHandMode(ctx, OneHandMode.RIGHT)
+        assertEquals(OneHandMode.RIGHT, MergeWiring.oneHandMode(ctx))
+    }
+
+    @Test
+    fun landscapeCentered_defaultsOffAndRoundTrips() {
+        val ctx = context()
+        assertFalse(MergeWiring.isLandscapeCentered(ctx))
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_LANDSCAPE_CENTER))
+        MergeWiring.setLandscapeCentered(ctx, true)
+        assertTrue(MergeWiring.isLandscapeCentered(ctx))
     }
 }
