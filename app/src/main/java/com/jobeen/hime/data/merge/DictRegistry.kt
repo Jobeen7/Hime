@@ -17,7 +17,10 @@ import java.io.File
  * Rime 侧“停用”需经方案 `import_tables`/部署链才能真生效，本支未接该链——
  * 界面须写明“重新部署后生效”，不得谎称即时生效。
  *
- * 持久化：SharedPreferences 只存被停用的 id 集合（`disabled_ids`），不另建数据库。
+ * 持久化：SharedPreferences 只存被停用的来源限定 key 集合（`disabled_ids`），不另建数据库。
+ * key 格式为 `SOURCE/id`（见 [disabledKey]，如 `IMPORTED/wanxiang`）；同 id 跨来源是
+ * 不同词典，各行独立启用/停用。旧版存的裸 id（无来源前缀）在读时按旧语义（同 id
+ * 全来源停用）等价展开为三来源 key 并写回（见 [disabledIds]）。
  * 目录扫描与条数统计是纯文件操作（[listBuiltins]/[listImported] 等），调用方须在 IO
  * 线程调用，不得在主线程扫大词库。
  */
@@ -50,7 +53,9 @@ object DictRegistry {
 
     fun importedDir(context: Context): File = File(context.filesDir, IMPORT_DIR_NAME)
 
-    /** 全量登记：内置 + 导入 + 调用方注入的用户词典名。须在 IO 线程调用。 */
+    /** 全量登记：内置 + 导入 + 调用方注入的用户词典名。须在 IO 线程调用。
+     * 同一 id 出现在多个来源时是不同词典（身份为 (source, id)），都保留、各自独立启用/停用；
+     * 不做跨来源去重（去重会丢词典）。 */
     fun list(context: Context, userDictNames: List<String> = emptyList()): List<DictEntry> {
         val disabled = disabledIds(context)
         return listBuiltins(resolveDictsDir(context), disabled) +
@@ -68,7 +73,7 @@ object DictRegistry {
                 id = id,
                 name = file.name,
                 source = Source.BUILTIN,
-                enabled = id !in disabled,
+                enabled = !isDisabled(disabled, Source.BUILTIN, id),
                 path = file.absolutePath,
                 entryCount = countDictEntries(file),
                 lastModifiedMs = file.lastModified().takeIf { it > 0L },
@@ -86,7 +91,7 @@ object DictRegistry {
                 id = id,
                 name = file.name,
                 source = Source.IMPORTED,
-                enabled = id !in disabled,
+                enabled = !isDisabled(disabled, Source.IMPORTED, id),
                 path = file.absolutePath,
                 entryCount = countPlainEntries(file),
                 lastModifiedMs = file.lastModified().takeIf { it > 0L },
@@ -101,19 +106,37 @@ object DictRegistry {
                 id = name,
                 name = name,
                 source = Source.USER,
-                enabled = name !in disabled,
+                enabled = !isDisabled(disabled, Source.USER, name),
                 path = null,
                 entryCount = null,
                 lastModifiedMs = null,
             )
         }
 
-    fun isEnabled(context: Context, id: String): Boolean = id !in disabledIds(context)
+    /**
+     * 停用集 key：来源限定，格式 `SOURCE/id`（如 `IMPORTED/wanxiang`）。
+     * id 本身不含 `/`（见 [isSafeId]），来源名也不含 `/`，故 key 可无歧义解析。
+     */
+    fun disabledKey(source: Source, id: String): String = "${source.name}/$id"
 
-    fun setEnabled(context: Context, id: String, enabled: Boolean) {
+    /**
+     * 该 (source, id) 是否停用。限定 key 命中即停用；裸 id 命中也算停用——
+     * 兼容旧版存量（旧版只存裸 id）与直接传裸 id 集合的调用方；新写入一律用限定 key。
+     */
+    fun isDisabled(disabled: Set<String>, source: Source, id: String): Boolean =
+        disabledKey(source, id) in disabled || id in disabled
+
+    /** 仅 (source, id) 这一行是否启用；同 id 其他来源行不受影响。 */
+    fun isEnabled(context: Context, source: Source, id: String): Boolean =
+        !isDisabled(disabledIds(context), source, id)
+
+    /** 仅改 (source, id) 这一行的启用态；写回时把该 id 的旧版裸 key 一并清掉，避免裸 key 再联动同 id 全来源。 */
+    fun setEnabled(context: Context, source: Source, id: String, enabled: Boolean) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val updated = disabledIds(context).toMutableSet()
-        if (enabled) updated.remove(id) else updated.add(id)
+        val key = disabledKey(source, id)
+        if (enabled) updated.remove(key) else updated.add(key)
+        updated.remove(id)
         prefs.edit().putStringSet(KEY_DISABLED_IDS, updated).apply()
     }
 
@@ -127,7 +150,7 @@ object DictRegistry {
         if (!file.isFile) return false
         val deleted = file.delete()
         runCatching { File(importedDir(context), "$id.txt.tmp").delete() }
-        if (deleted) setEnabled(context, id, true)
+        if (deleted) setEnabled(context, Source.IMPORTED, id, true)
         return deleted
     }
 
@@ -136,9 +159,23 @@ object DictRegistry {
         return File(importDir, "$id.txt").delete()
     }
 
-    fun disabledIds(context: Context): Set<String> =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet(KEY_DISABLED_IDS, emptySet()).orEmpty().toSet()
+    /**
+     * 停用集（来源限定 key）。旧版存的裸 id 在此归一化：旧语义是“同 id 全来源停用”，
+     * 等价展开为三来源限定 key 后写回（写回失败也不影响本次返回的集合）。
+     */
+    fun disabledIds(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val stored = prefs.getStringSet(KEY_DISABLED_IDS, emptySet()).orEmpty().toSet()
+        val bare = stored.filter { '/' !in it }
+        if (bare.isEmpty()) return stored
+        val migrated = stored.toMutableSet()
+        for (id in bare) {
+            migrated.remove(id)
+            for (source in Source.values()) migrated.add(disabledKey(source, id))
+        }
+        runCatching { prefs.edit().putStringSet(KEY_DISABLED_IDS, migrated).apply() }
+        return migrated
+    }
 
     fun isSafeId(id: String): Boolean =
         id.isNotBlank() && '/' !in id && '\\' !in id && ".." !in id
