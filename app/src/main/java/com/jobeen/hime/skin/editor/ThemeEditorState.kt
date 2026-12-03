@@ -10,6 +10,7 @@ import com.jobeen.hime.input.keyboard.impl.T15Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.store.SkinSnapshotStore
@@ -312,6 +313,36 @@ class ThemeEditorState(
                 if (!apply(context)) "write_failed" else null
             }
         }
+    }
+
+    /**
+     * 导入外观 JSON（S25）：整份外观/裸皮肤文档解码 → 工作样式整体换成
+     * 解码样式（浅/深两槽 + 字号/键帽/间距/背景），单键补丁清空（旧补丁
+     * 是对旧基线的逐键覆写，留着会错挂到新样式上；撤销可恢复）。
+     * 只进草稿、不立即应用——用户在预览里看过、点「应用」才写盘，
+     * 与编辑器“编辑只改草稿”纪律一致。
+     * 主题 id/名不变：导入是“把这份外观套到当前主题上”，不是新建主题；
+     * 文档自带的布局（如有）不应用——布局归皮肤导入管，不归编辑器。
+     * 颜色先经 [SkinColorRoles.wireRolesToEditorRoles] 把 wire 角色翻
+     * 成编辑器角色再进草稿——解码样式是 wire 口径（key/text/…），
+     * 直接进草稿预览与覆盖层都读不到（两者只认编辑器键）；翻完预览
+     * 与真机取到同一份颜色。版本与未知键容忍走 [AppearanceJsonReader]
+     * （版本 1..2、未知键丢弃并记 issue，文件照常解码）。失败返回原因串。
+     */
+    fun importAppearance(text: String): String? {
+        val decoded = AppearanceJsonReader.decode(text) ?: return "invalid_appearance"
+        val style = decoded.style ?: return "no_style"
+        pushUndo()
+        val translated = style.copy(
+            colors = SkinColorRoles.wireRolesToEditorRoles(style.colors, style.backgroundColor),
+            darkColors = SkinColorRoles.wireRolesToEditorRoles(
+                style.darkColors, style.backgroundColor,
+            ),
+        )
+        draft.updateStyle { translated }
+        draft.clearAllPatches()
+        selectedKey = null
+        return null
     }
 
     /** 用新快照重建草稿（应用/恢复出厂/切主题后调用）。 */

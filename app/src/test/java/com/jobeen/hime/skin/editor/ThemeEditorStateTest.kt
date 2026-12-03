@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.editor
 
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import org.junit.After
@@ -140,6 +142,93 @@ class ThemeEditorStateTest {
         val restored = state()
         restored.draft.applyPatchJson(patch)
         assertEquals("#FF00FF00", restored.draft.currentColors()[SkinColorRoles.KEY_BACK])
+    }
+
+    @Test
+    fun importAppearance_validSkinJson_replacesWorkingStyle() {
+        val s = state()
+        s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
+        val reason = s.importAppearance(
+            """{"formatVersion":1,"id":"imp","name":"Imp",
+                "variants":{"light":{"colors":{"key":"#FF112233","text":"#FF445566"}}}}""",
+        )
+        assertEquals(null, reason)
+        assertEquals("#FF112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        assertEquals("#FF445566", s.draft.currentColors()[SkinColorRoles.KEY_TEXT])
+        assertTrue(s.isDirty)
+        // 撤销回到导入前（导入前改过的绿色还在）。
+        assertTrue(s.canUndo)
+        s.undo()
+        assertEquals("#FF00FF00", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+    }
+
+    @Test
+    fun importAppearance_unknownKeys_tolerated() {
+        val s = state()
+        val reason = s.importAppearance(
+            """{"formatVersion":1,"id":"imp","name":"Imp","futureField":1,
+                "variants":{"light":{"colors":{"key":"#FF112233"},"extra":{}},"unknownVariant":{}}}}""",
+        )
+        assertEquals(null, reason)
+        assertEquals("#FF112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+    }
+
+    @Test
+    fun importAppearance_previewSchemeMatchesLiveColors() {
+        // 导入的 wire 样式：预览方案与真机快照配色在颜色字段上必须一致
+        // （wire 角色 → 编辑器角色的翻译若漏翻，预览与真机即分叉）。
+        val json = """{"formatVersion":1,"id":"imp","name":"Imp",
+            "variants":{"light":{"colors":{
+              "panel":"#FF101010","key":"#FF112233","pressed":"#FF223344",
+              "border":"#FF334455","control":"#FF445566","accent":"#FF556677",
+              "accentText":"#FF667788","text":"#FF778899","secondaryText":"#FF8899AA"}}}}"""
+        val s = state()
+        assertEquals(null, s.importAppearance(json))
+        val base = EditorTestFixtures.testScheme()
+        val preview = s.previewScheme(base)
+        val wireStyle = AppearanceJsonReader.decode(json)!!.style!!
+        val live = KeyboardColors.applySnapshotColors(
+            base,
+            EditorTestFixtures.testSnapshot().copy(style = wireStyle),
+            isDark = false,
+        )
+        assertEquals(live.background, preview.background)
+        assertEquals(live.keyBackground, preview.keyBackground)
+        assertEquals(live.keyPressed, preview.keyPressed)
+        assertEquals(live.keyBorderStroke, preview.keyBorderStroke)
+        assertEquals(live.specialKeyBackground, preview.specialKeyBackground)
+        assertEquals(live.specialKeyPressed, preview.specialKeyPressed)
+        assertEquals(live.specialKeyBorderStroke, preview.specialKeyBorderStroke)
+        assertEquals(live.accentKeyBackground, preview.accentKeyBackground)
+        assertEquals(live.accentKeyPressed, preview.accentKeyPressed)
+        assertEquals(live.accentKeyBorderStroke, preview.accentKeyBorderStroke)
+        assertEquals(live.keyText, preview.keyText)
+        assertEquals(live.specialKeyText, preview.specialKeyText)
+        assertEquals(live.accentKeyText, preview.accentKeyText)
+        assertEquals(live.altText, preview.altText)
+        assertEquals(live.panel.background, preview.panel.background)
+        assertEquals(live.panel.toolbarText, preview.panel.toolbarText)
+        assertEquals(live.panel.toolbarActived, preview.panel.toolbarActived)
+        assertEquals(live.panel.toolbarIcon, preview.panel.toolbarIcon)
+        assertEquals(live.panel.toolbarPressed, preview.panel.toolbarPressed)
+        assertEquals(live.panel.candidateBackground, preview.panel.candidateBackground)
+        assertEquals(live.panel.candidateText, preview.panel.candidateText)
+        assertEquals(live.panel.candidateIndex, preview.panel.candidateIndex)
+        assertEquals(live.panel.candidateDivider, preview.panel.candidateDivider)
+        assertEquals(live.pinner.background, preview.pinner.background)
+        assertEquals(live.pinner.textColor, preview.pinner.textColor)
+        assertEquals(live.pinner.secondaryTextColor, preview.pinner.secondaryTextColor)
+    }
+
+    @Test
+    fun importAppearance_invalidJson_rejectedAndKeepsDraft() {
+        val s = state()
+        s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
+        assertEquals("invalid_appearance", s.importAppearance("{not json"))
+        assertEquals("invalid_appearance", s.importAppearance("""{"formatVersion":99,"id":"imp","name":"Imp","variants":{}}"""))
+        assertEquals("no_style", s.importAppearance("""{"formatVersion":1,"id":"x","name":"X","input":{"schemaID":"x"},"rows":[{"keys":[{"label":"a","action":{"type":"code","value":"a"}}]}]}"""))
+        assertEquals("#FF00FF00", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        assertFalse(s.canUndo)
     }
 
     @Test

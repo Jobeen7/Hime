@@ -11,6 +11,7 @@
   E03 文曲星 4 键（poetry_* / row_sub_poetry）已按字母序并入。
   E02 键盘内截图 29 键（kb_screenshot_* / row_sub_kb_screenshot，拼组时补译）与 E03 文曲星其余 21 键（poetry_*，拼组时补译）已按字母序并入。
   C07 联系人联想 16 键（contacts_* / row_sub_contacts）已按字母序并入。
+  S25 外观 JSON 导入 3 键（theme_editor_import_appearance / theme_editor_appearance_imported / theme_editor_import_failed）已按字母序并入。
 -->
 <resources>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
@@ -1888,6 +1889,9 @@
     <string name="theme_custom_full">Custom themes are full</string>
     <string name="theme_default_desc">Follows the system; light/dark switches automatically</string>
     <string name="theme_dialog_ok">Got it</string>
+    <string name="theme_editor_appearance_imported">Appearance imported. Tap Apply to take effect.</string>
+    <string name="theme_editor_import_appearance">Import appearance JSON</string>
+    <string name="theme_editor_import_failed">Import failed: %1$s</string>
     <string name="theme_editor_title">Theme style</string>
     <string name="theme_imported">Imported \"%1$s\" and set it as the current theme.</string>
     <string name="theme_imported_title">Theme imported</string>
