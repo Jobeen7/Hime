@@ -543,7 +543,7 @@ preset_color_schemes:
     S_: "百度/薄荷夜间/aj1.9.png"
     S_gnb: "百度/薄荷夜间/aj2.9.png"
     S_gnbh: "百度/薄荷夜间/aj2h.png"
-    author: "夜澜听雨·移植自百度“蒋”主题"
+    author: "夜澜听雨"
     back_color: 0xff3b4234
     candidate_background: "百度/薄荷夜间/cand.png"
     candidate_text_color: 0xffc6e4a4
@@ -614,7 +614,7 @@ preset_color_schemes:
     A_QP: "百度/玫瑰夜间/1b.9.png"
     A_W: "百度/玫瑰夜间/1ab.9.png"
     A_ZM: "百度/玫瑰夜间/3b.9.png"
-    author: "夜澜听雨·移植自百度“蒋”主题"
+    author: "夜澜听雨"
     back_color: 0xff232323
     candidate_background: "百度/玫瑰夜间/cand.png"
     candidate_border_color: 0xff63add0
@@ -683,7 +683,7 @@ preset_color_schemes:
     S_: "百度/薄荷/aj1.9.png"
     S_gnb: "百度/薄荷/aj2.9.png"
     S_gnbh: "百度/薄荷/aj2h.png"
-    author: "夜澜听雨·移植自百度“蒋”主题"
+    author: "夜澜听雨"
     back_color: 0xffdef0d8
     candidate_background: "百度/薄荷/cand.png"
     candidate_text_color: 0xff5e752d
