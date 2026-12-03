@@ -12,7 +12,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "Q"
+                    "hime": "Q"
                   }
                 ]
               }
@@ -25,7 +25,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "1"
+                    "hime": "1"
                   }
                 ]
               }
@@ -42,7 +42,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "W"
+                    "hime": "W"
                   }
                 ]
               }
@@ -55,7 +55,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "2"
+                    "hime": "2"
                   }
                 ]
               }
@@ -72,7 +72,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "E"
+                    "hime": "E"
                   }
                 ]
               }
@@ -85,7 +85,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "3"
+                    "hime": "3"
                   }
                 ]
               }
@@ -102,7 +102,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "R"
+                    "hime": "R"
                   }
                 ]
               }
@@ -115,7 +115,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "4"
+                    "hime": "4"
                   }
                 ]
               }
@@ -132,7 +132,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "T"
+                    "hime": "T"
                   }
                 ]
               }
@@ -145,7 +145,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "5"
+                    "hime": "5"
                   }
                 ]
               }
@@ -162,7 +162,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "Y"
+                    "hime": "Y"
                   }
                 ]
               }
@@ -175,7 +175,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "6"
+                    "hime": "6"
                   }
                 ]
               }
@@ -192,7 +192,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "U"
+                    "hime": "U"
                   }
                 ]
               }
@@ -205,7 +205,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "7"
+                    "hime": "7"
                   }
                 ]
               }
@@ -222,7 +222,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "I"
+                    "hime": "I"
                   }
                 ]
               }
@@ -235,7 +235,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "8"
+                    "hime": "8"
                   }
                 ]
               }
@@ -252,7 +252,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "O"
+                    "hime": "O"
                   }
                 ]
               }
@@ -265,7 +265,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "9"
+                    "hime": "9"
                   }
                 ]
               }
@@ -282,7 +282,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "P"
+                    "hime": "P"
                   }
                 ]
               }
@@ -295,7 +295,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "0"
+                    "hime": "0"
                   }
                 ]
               }
@@ -318,7 +318,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "A"
+                    "hime": "A"
                   }
                 ]
               }
@@ -331,7 +331,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "at"
+                    "hime": "at"
                   }
                 ]
               }
@@ -348,7 +348,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "S"
+                    "hime": "S"
                   }
                 ]
               }
@@ -361,7 +361,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "slash"
+                    "hime": "slash"
                   }
                 ]
               }
@@ -378,7 +378,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "D"
+                    "hime": "D"
                   }
                 ]
               }
@@ -391,7 +391,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "grave"
+                    "hime": "grave"
                   }
                 ]
               }
@@ -408,7 +408,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "F"
+                    "hime": "F"
                   }
                 ]
               }
@@ -421,7 +421,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "minus"
+                    "hime": "minus"
                   }
                 ]
               }
@@ -438,7 +438,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "G"
+                    "hime": "G"
                   }
                 ]
               }
@@ -451,7 +451,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "equal"
+                    "hime": "equal"
                   }
                 ]
               }
@@ -468,7 +468,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "H"
+                    "hime": "H"
                   }
                 ]
               }
@@ -481,7 +481,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "apostrophe"
+                    "hime": "apostrophe"
                   }
                 ]
               }
@@ -498,7 +498,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "J"
+                    "hime": "J"
                   }
                 ]
               }
@@ -511,7 +511,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "quotedbl"
+                    "hime": "quotedbl"
                   }
                 ]
               }
@@ -528,7 +528,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "K"
+                    "hime": "K"
                   }
                 ]
               }
@@ -541,7 +541,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "question"
+                    "hime": "question"
                   }
                 ]
               }
@@ -558,7 +558,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "L"
+                    "hime": "L"
                   }
                 ]
               }
@@ -571,7 +571,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "backslash"
+                    "hime": "backslash"
                   }
                 ]
               }
@@ -601,7 +601,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "Z"
+                    "hime": "Z"
                   }
                 ]
               }
@@ -627,7 +627,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "X"
+                    "hime": "X"
                   }
                 ]
               }
@@ -653,7 +653,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "C"
+                    "hime": "C"
                   }
                 ]
               }
@@ -679,7 +679,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "V"
+                    "hime": "V"
                   }
                 ]
               }
@@ -705,7 +705,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "B"
+                    "hime": "B"
                   }
                 ]
               }
@@ -722,7 +722,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "BackSpace"
+                    "hime": "BackSpace"
                   }
                 ]
               }
@@ -739,7 +739,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "N"
+                    "hime": "N"
                   }
                 ]
               }
@@ -765,7 +765,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "M"
+                    "hime": "M"
                   }
                 ]
               }
@@ -819,7 +819,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "comma"
+                    "hime": "comma"
                   }
                 ]
               }
@@ -877,7 +877,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "period"
+                    "hime": "period"
                   }
                 ]
               }
@@ -908,7 +908,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Add"
+                    "hime": "KP_Add"
                   }
                 ]
               }
@@ -928,7 +928,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_1"
+                    "hime": "KP_1"
                   }
                 ]
               }
@@ -946,7 +946,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_2"
+                    "hime": "KP_2"
                   }
                 ]
               }
@@ -964,7 +964,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_3"
+                    "hime": "KP_3"
                   }
                 ]
               }
@@ -993,7 +993,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Subtract"
+                    "hime": "KP_Subtract"
                   }
                 ]
               }
@@ -1013,7 +1013,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_4"
+                    "hime": "KP_4"
                   }
                 ]
               }
@@ -1031,7 +1031,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_5"
+                    "hime": "KP_5"
                   }
                 ]
               }
@@ -1049,7 +1049,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_6"
+                    "hime": "KP_6"
                   }
                 ]
               }
@@ -1067,7 +1067,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "space"
+                    "hime": "space"
                   }
                 ]
               }
@@ -1089,7 +1089,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Multiply"
+                    "hime": "KP_Multiply"
                   }
                 ]
               }
@@ -1109,7 +1109,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_7"
+                    "hime": "KP_7"
                   }
                 ]
               }
@@ -1127,7 +1127,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_8"
+                    "hime": "KP_8"
                   }
                 ]
               }
@@ -1145,7 +1145,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_9"
+                    "hime": "KP_9"
                   }
                 ]
               }
@@ -1171,7 +1171,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Divide"
+                    "hime": "KP_Divide"
                   }
                 ]
               }
@@ -1191,7 +1191,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "at"
+                    "hime": "at"
                   }
                 ]
               }
@@ -1211,7 +1211,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Equal"
+                    "hime": "KP_Equal"
                   }
                 ]
               }
@@ -1231,7 +1231,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_0"
+                    "hime": "KP_0"
                   }
                 ]
               }
@@ -1249,7 +1249,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "KP_Decimal"
+                    "hime": "KP_Decimal"
                   }
                 ]
               }
@@ -1269,7 +1269,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "percent"
+                    "hime": "percent"
                   }
                 ]
               }

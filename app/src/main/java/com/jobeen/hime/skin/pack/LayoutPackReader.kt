@@ -292,7 +292,9 @@ object LayoutPackReader {
                 if (keys.isEmpty()) return null
                 val mapped = keys.mapNotNull { keyNode ->
                     val keyObj = keyNode as? JsonObject ?: return@mapNotNull null
-                    // 键名取键对象唯一字段的值（来源格式以该字段记键名）。
+                    // 键名取键对象唯一字段的值，字段名本身不参与解析：
+                    // 内置布局用 `hime` 字段；用户旧布局文件沿用原字段
+                    // 名仍可读（只读值，不认字段名）。
                     val name = keyObj.values.firstOrNull()
                         ?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return@mapNotNull null
                     mapKeyName(name)

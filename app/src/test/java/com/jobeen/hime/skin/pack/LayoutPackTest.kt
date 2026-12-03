@@ -151,6 +151,23 @@ class LayoutPackTest {
     }
 
     @Test
+    fun `macro key reads the value regardless of the reference field name`() {
+        // 内置布局的键引用字段名为 `hime`；解析端只读字段值、不认字段名，
+        // 因此用户旧布局文件沿用原字段名仍可读（本测试用任意字段名验证该契约）。
+        val json = """{"rime": {"default": [[
+            {"type":"MacroKey","label":"Q","tap":{"macro":[{"type":"tap","keys":[{"hime":"Q"}]}]}},
+            {"type":"MacroKey","label":"W","tap":{"macro":[{"type":"tap","keys":[{"other":"W"}]}]}}
+        ]]}}"""
+        val result = LayoutPackReader.parse(json.toByteArray(), "pack-test", "test", "test.json")
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        val pack = (result as LayoutPackResult.Ok).pack
+        assertEquals(2, pack.model.keyCount)
+        assertEquals(2, pack.mappedKeys)
+        assertEquals(0, pack.inertKeys)
+        assertEquals(0, pack.skippedKeys)
+    }
+
+    @Test
     fun `popup preset parses with expected entries`() {
         val file = File(assetsRoot(), LayoutPackStore.POPUP_PRESET_ASSET)
         val preset = LayoutPackReader.parsePopupPreset(file.readBytes())
