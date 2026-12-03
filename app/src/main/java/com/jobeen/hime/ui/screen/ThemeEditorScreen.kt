@@ -52,10 +52,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.BuildConfig
+import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.editor.DraftSkinRenderContext
 import com.jobeen.hime.skin.editor.EditorKeyboards
@@ -143,6 +145,28 @@ fun ThemeEditorScreen(
         tick++
     }
 
+    val importAppearanceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                it.readBytes().toString(Charsets.UTF_8)
+            }
+        }.getOrNull()
+        if (text.isNullOrBlank()) {
+            toast("读取失败")
+            return@rememberLauncherForActivityResult
+        }
+        val reason = state.importAppearance(text)
+        if (reason == null) {
+            toast(context.getString(R.string.theme_editor_appearance_imported))
+        } else {
+            toast(context.getString(R.string.theme_editor_import_failed, reason))
+        }
+        tick++
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -207,6 +231,13 @@ fun ThemeEditorScreen(
                                 onClick = {
                                     showMoreMenu = false
                                     importLauncher.launch(arrayOf("application/json", "*/*"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.theme_editor_import_appearance)) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
                                 },
                             )
                         }

@@ -1423,6 +1423,9 @@
     <string name="appearance_reset_default">恢复默认外观</string>
     <string name="appearance_reset_default_sub">回到内置主题</string>
     <string name="keyboard_theme">键盘皮肤</string>
+    <string name="theme_editor_appearance_imported">已导入外观，点「应用」生效</string>
+    <string name="theme_editor_import_appearance">导入外观 JSON</string>
+    <string name="theme_editor_import_failed">导入失败：%1$s</string>
     <string name="theme_editor_title">主题样式</string>
     <string name="row_sub_skin">内置皮肤</string>
     <string name="keyboard_theme_follow_system">跟随系统</string>
