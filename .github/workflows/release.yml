@@ -32,6 +32,12 @@ jobs:
       - name: Rebuild resource.zip
         run: bash tools/wanxiang-builtin/build-resource.sh
 
+      - name: Unit tests
+        run: ./gradlew testFullDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew lint
+
       - name: Install native deps
         run: bash install-deps.sh
 
@@ -57,6 +63,19 @@ jobs:
           done
           echo "handleMessage not found in dex" >&2
           exit 1
+
+      - name: Verify release package
+        # S28：发草稿前的 release 门——verify_release.sh 核对版本名/
+        # 版本号、签名指纹、resource.zip 哈希、sherpa 三库字节与 dex 名单。
+        # 期望版本来自本次发布意图（tag 去 v 前缀 + gradle 的 versionCode），
+        # 不取 checkout 现成值（见脚本用法注释）；BUILDTOOLS 在 runner 上取
+        # 最新已装 build-tools（脚本默认路径只存在于发布机）。
+        run: |
+          APK=$(ls app/build/outputs/apk/full/release/*.apk | head -n 1)
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          VERSION_CODE=$(sed -n 's/^ *versionCode = \([0-9]*\)/\1/p' app/build.gradle.kts)
+          export BUILDTOOLS="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)"
+          bash tools/verify_release.sh "$APK" "$VERSION_NAME" "$VERSION_CODE"
 
       - name: Upload R8 mapping
         uses: actions/upload-artifact@v4
