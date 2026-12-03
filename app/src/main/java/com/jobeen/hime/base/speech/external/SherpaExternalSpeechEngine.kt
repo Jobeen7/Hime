@@ -179,9 +179,11 @@ class SherpaExternalSpeechEngine(
         if (finished.get()) return
         if (running) return
         running = true
-        // 模型缺失时快失败：不等绑定与加载空转 12 秒。
+        // 模型缺失时快失败：不等绑定与加载空转 12 秒。编目离线模型
+        // 不走 transducer 三件套，有活动条目即有已就绪的模型目录。
         val modelDir = runCatching { AsrModelManager.forApp(appContext).activeModelDir() }.getOrNull()
-        if (modelDir == null || findSpeechModelFiles(modelDir) == null) {
+        val catalogEntry = runCatching { AsrModelManager.forApp(appContext).activeModelEntry() }.getOrNull()
+        if (modelDir == null || (catalogEntry == null && findSpeechModelFiles(modelDir) == null)) {
             fail("speech model not installed")
             return
         }

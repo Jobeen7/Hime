@@ -10,6 +10,8 @@ import android.os.Messenger
 import android.os.SystemClock
 import android.widget.Toast
 import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineStream
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
@@ -47,6 +49,9 @@ class SpeechRecognitionService : Service() {
 
     private val recognizerRef = AtomicReference<OnlineRecognizer?>(null)
     private val streamRef = AtomicReference<OnlineStream?>(null)
+
+    /** 离线识别器（F11 编目离线模型）：与在线识别器互斥，只建其一。 */
+    private val offlineRecognizerRef = AtomicReference<OfflineRecognizer?>(null)
 
     /**
      * 销毁短路标志：onDestroy 在主线程置位并封消息入口后，在飞的消息
@@ -220,8 +225,9 @@ class SpeechRecognitionService : Service() {
                             // DONE，这里静默退出，不建会话、不再回信
                             return@launch
                         }
-                        val engine = if (ready) recognizerRef.get() else null
-                        if (engine == null) {
+                        val onlineEngine = if (ready) recognizerRef.get() else null
+                        val offlineEngine = if (ready) offlineRecognizerRef.get() else null
+                        if (onlineEngine == null && offlineEngine == null) {
                             // 只收尾自己这一代：STOP 已先行到达则回 DONE（客户
                             // 端在等会话终结而非失败口径）；若已有新一代会话
                             // 开始，旧的失败收尾不能误杀新会话。代次复检与
@@ -247,59 +253,57 @@ class SpeechRecognitionService : Service() {
                             return@launch
                         }
                         val session = PushSession()
-                        var newStream: OnlineStream? = null
-                        synchronized(audioLock) {
-                            newStream = engine.createStream()
-                            if (gen != sessionGen) {
-                                // 锁内代次复检：等锁期间（旧会话收尾解码
-                                // 占用）已被新一代顶替——刚建的流就地
-                                // 释放、不发布本会话，静默退出
-                                newStream?.runCatching { release() }
-                                newStream = null
-                            } else {
-                                // 去重/节流状态已随 PushSession 对象走
-                                //（上方刚建的新会话自带初值），此处无
-                                // 需复位：旧会话协程只读写它自己那份
-                                // 换流必须释放旧流：正常路径旧流由上个会话协程按
-                                // 身份校验释放，但中止路径会留下孤儿 native stream，
-                                // 无人释放只能等进程死亡。例外：旧会话正在排空
-                                // 收尾（已 STOP、未取消）时不立即释放——旧协程
-                                // 还要用它解码余量并出 FINAL，立即释放会让其
-                                // 身份复检失败、尾段整段丢失；改入延迟释放集
-                                // 合，由旧协程在 finally 里按身份补放（见
-                                // deferredReleaseStreams）
-                                val oldStream = streamRef.getAndSet(newStream)
-                                if (oldStream != null && oldStream !== newStream) {
-                                    val oldSession = pushSession
-                                    if (oldSession != null &&
-                                        oldSession.endOfStream &&
-                                        !oldSession.cancelled
-                                    ) {
-                                        deferredReleaseStreams.add(oldStream)
-                                    } else {
-                                        oldStream.runCatching { release() }
-                                    }
+                        if (offlineEngine != null) {
+                            // 离线会话没有流：只换下旧在线流（口径与在线
+                            // 分支同），发布本会话后走一次性离线解码
+                            //（见 startOfflineDecodeSession）
+                            synchronized(audioLock) {
+                                if (gen != sessionGen) {
+                                    return@launch
                                 }
-                                // 停止标记在发布前锁内现读：STOP 在初始
-                                // 化期间（含等锁期间）已到达时，队列预置
-                                // 流结束，解码协程建好后排空已有块（通常
-                                // 为零）即走收尾，不闩死会话。此前在锁外
-                                // 一次性快照，「快照后、发布前」到达的
-                                // STOP 只作用于旧会话、新会话以未结束
-                                // 发布，该代次永远等不到 DONE
+                                releaseOldStream(null)
                                 session.endOfStream = stopRequested
                                 pushSession = session
                             }
+                            holding.set(true)
+                            startOfflineDecodeSession(session, clientGen, gen)
+                            sendClient(SpeechIpc.MSG_RECORDING_STARTED, gen = clientGen)
+                        } else {
+                            var newStream: OnlineStream? = null
+                            synchronized(audioLock) {
+                                newStream = onlineEngine!!.createStream()
+                                if (gen != sessionGen) {
+                                    // 锁内代次复检：等锁期间（旧会话收尾解码
+                                    // 占用）已被新一代顶替——刚建的流就地
+                                    // 释放、不发布本会话，静默退出
+                                    newStream?.runCatching { release() }
+                                    newStream = null
+                                } else {
+                                    // 去重/节流状态已随 PushSession 对象走
+                                    //（上方刚建的新会话自带初值），此处无
+                                    // 需复位：旧会话协程只读写它自己那份
+                                    releaseOldStream(newStream)
+                                    // 停止标记在发布前锁内现读：STOP 在初始
+                                    // 化期间（含等锁期间）已到达时，队列预置
+                                    // 流结束，解码协程建好后排空已有块（通常
+                                    // 为零）即走收尾，不闩死会话。此前在锁外
+                                    // 一次性快照，「快照后、发布前」到达的
+                                    // STOP 只作用于旧会话、新会话以未结束
+                                    // 发布，该代次永远等不到 DONE
+                                    session.endOfStream = stopRequested
+                                    pushSession = session
+                                }
+                            }
+                            if (newStream == null) {
+                                // 锁内复检未过：已在锁内释放刚建的流
+                                return@launch
+                            }
+                            holding.set(true)
+                            startDecodeSession(session, newStream!!, clientGen, gen)
+                            // 推流就绪信号：队列与解码协程已就位，客户端可以开始
+                            // 推音频（语义已变：不再等服务端开录，录音归客户端）
+                            sendClient(SpeechIpc.MSG_RECORDING_STARTED, gen = clientGen)
                         }
-                        if (newStream == null) {
-                            // 锁内复检未过：已在锁内释放刚建的流
-                            return@launch
-                        }
-                        holding.set(true)
-                        startDecodeSession(session, newStream!!, clientGen, gen)
-                        // 推流就绪信号：队列与解码协程已就位，客户端可以开始
-                        // 推音频（语义已变：不再等服务端开录，录音归客户端）
-                        sendClient(SpeechIpc.MSG_RECORDING_STARTED, gen = clientGen)
                       } catch (t: Throwable) {
                         // 初始化段兜底：createStream 等 native 调用在模型
                         // 半损坏/OOM 时可能抛错，此前异常无人处理会直接杀掉
@@ -466,8 +470,34 @@ class SpeechRecognitionService : Service() {
                 deferredReleaseStreams.toList().forEach { it.runCatching { release() } }
                 deferredReleaseStreams.clear()
                 recognizerRef.getAndSet(null)?.runCatching { release() }
+                offlineRecognizerRef.getAndSet(null)?.runCatching { release() }
             }
         }, "speech-destroy-cleanup").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * 换下旧在线流（新会话接管时）：正常路径旧流由上个会话协程按
+     * 身份校验释放，但中止路径会留下孤儿 native stream，无人释放
+     * 只能等进程死亡。例外：旧会话正在排空收尾（已 STOP、未取消）
+     * 时不立即释放——旧协程还要用它解码余量并出 FINAL，立即释放
+     * 会让其身份复检失败、尾段整段丢失；改入延迟释放集合，由旧
+     * 协程在 finally 里按身份补放（见 [deferredReleaseStreams]）。
+     * 调用方在 [audioLock] 内；[replacement] 为新会话的流，离线
+     * 会话无流时传 null（只换下旧流）。
+     */
+    private fun releaseOldStream(replacement: OnlineStream?) {
+        val oldStream = streamRef.getAndSet(replacement)
+        if (oldStream != null && oldStream !== replacement) {
+            val oldSession = pushSession
+            if (oldSession != null &&
+                oldSession.endOfStream &&
+                !oldSession.cancelled
+            ) {
+                deferredReleaseStreams.add(oldStream)
+            } else {
+                oldStream.runCatching { release() }
+            }
+        }
     }
 
     /**
@@ -496,13 +526,45 @@ class SpeechRecognitionService : Service() {
      * 本服务不再做指纹比对与热重载。
      *
      * F11：模型目录按全局选择解析（[AsrModelManager.activeModelDir]）——
-     * 选了编目模型且已就绪可运行时用其目录，否则沿用既有单模型目录。
+     * 选了编目模型且已就绪可运行时按条目经 [OfflineAsrEngineFactory]
+     * 分发：流式条目建在线识别器、离线条目建离线识别器；编目文件
+     * 不完整时落回既有单模型口径（transducer 三件套），不虚构可用。
      */
     private fun initEngine(silent: Boolean = false): Boolean {
-        if (recognizerRef.get() != null) return true
+        if (recognizerRef.get() != null || offlineRecognizerRef.get() != null) return true
         synchronized(audioLock) {
-            val dir = AsrModelManager.forApp(this).activeModelDir()
-            if (recognizerRef.get() != null) return true
+            if (recognizerRef.get() != null || offlineRecognizerRef.get() != null) return true
+            val manager = AsrModelManager.forApp(this)
+            val dir = manager.activeModelDir()
+            val entry = manager.activeModelEntry()
+            if (entry != null) {
+                when (val built = OfflineAsrEngineFactory.build(entry, dir)) {
+                    is EngineConfig.Online -> {
+                        return try {
+                            recognizerRef.set(OnlineRecognizer(null, built.config))
+                            Log.i("SpeechSvc", "Creating OnlineRecognizer (catalog ${entry.id})")
+                            true
+                        } catch (t: Throwable) {
+                            Log.e("SpeechSvc", "Sherpa recognizer initialization failed", t)
+                            false
+                        }
+                    }
+                    is EngineConfig.Offline -> {
+                        return try {
+                            offlineRecognizerRef.set(OfflineRecognizer(null, built.config))
+                            Log.i("SpeechSvc", "Creating OfflineRecognizer (catalog ${entry.id})")
+                            true
+                        } catch (t: Throwable) {
+                            Log.e("SpeechSvc", "Sherpa recognizer initialization failed", t)
+                            false
+                        }
+                    }
+                    null -> {
+                        // 编目文件不完整：落回既有单模型口径（下）。
+                        Log.w("SpeechSvc", "Catalog model incomplete, falling back: ${entry.id}")
+                    }
+                }
+            }
             val files = findSpeechModelFiles(dir)
             if (files == null) {
                 Log.w("SpeechSvc", "No available speech model in $dir")
@@ -669,6 +731,110 @@ class SpeechRecognitionService : Service() {
                         clientMessenger = null
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * 离线解码协程：离线识别器没有流式 partial——整句音频先收进
+     * 块表，队列排空且 endOfStream 置位后一次喂完、一次解码、出
+     * FINAL＋DONE；无 partial（客户端按 FINAL 上屏）。
+     * 代次与取消语义与 [startDecodeSession] 同：被新会话取代的旧
+     * 会话不解码、只按旧代次发 DONE（客户端按代次丢弃）；取消时
+     * 静默退出（DONE 已由 CANCEL 处理方发出）。离线流随用随建、
+     * 随用随放，不进 streamRef/延迟释放集合。
+     */
+    private fun startOfflineDecodeSession(
+        session: PushSession,
+        myClientGen: Int,
+        mySessionGen: Int,
+    ) {
+        audioJob = scope.launch(Dispatchers.IO) {
+            val blocks = ArrayList<ByteArray>()
+            try {
+                while (isActive) {
+                    if (session.cancelled || destroying) break
+                    val block = try {
+                        session.queue.poll(QUEUE_POLL_MS, TimeUnit.MILLISECONDS)
+                    } catch (ie: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        null
+                    }
+                    if (block != null) {
+                        blocks.add(block)
+                        continue
+                    }
+                    if (session.endOfStream) break
+                    if (mySessionGen != sessionGen) break
+                }
+
+                if (!session.cancelled && !destroying && isActive) {
+                    // 在线分支靠流身份复检让被取代会话的 FINAL 自然落
+                    // 空，离线分支此处等价：只在仍是当前代次时解码
+                    if (mySessionGen == sessionGen) {
+                        val recognizer = offlineRecognizerRef.get()
+                        if (recognizer != null) {
+                            synchronized(audioLock) {
+                                try {
+                                    val stream = recognizer.createStream()
+                                    try {
+                                        feedOfflineBlocks(blocks, stream)
+                                        recognizer.decode(stream)
+                                        val finalText = FinalTextNormalizer.normalizeFinal(
+                                            recognizer.getResult(stream).text
+                                        )
+                                        finalText.takeIf { it.isNotEmpty() }?.let {
+                                            sendClient(SpeechIpc.MSG_FINAL, it, gen = myClientGen)
+                                        }
+                                    } finally {
+                                        stream.runCatching { release() }
+                                    }
+                                } catch (e: Throwable) {
+                                    Log.e("SpeechSvc", "Offline decode failed", e)
+                                }
+                            }
+                        }
+                    }
+                    sendClient(SpeechIpc.MSG_DONE, gen = myClientGen)
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e("SpeechSvc", "Offline decode failed", t)
+                sendClient(SpeechIpc.MSG_ERROR, gen = myClientGen)
+            } finally {
+                synchronized(audioLock) {
+                    if (pushSession === session) pushSession = null
+                }
+                synchronized(stateLock) {
+                    if (mySessionGen == sessionGen) {
+                        sessionActive.set(false)
+                        holding.set(false)
+                        clientMessenger = null
+                    }
+                }
+            }
+        }
+    }
+
+    /** 把收齐的 PCM16LE 块按 640 采样切片喂进离线流（与在线口径同）。 */
+    private fun feedOfflineBlocks(blocks: List<ByteArray>, stream: OfflineStream) {
+        val floatChunk = FloatArray(SpeechIpc.CHUNK_SAMPLES)
+        for (block in blocks) {
+            val sampleCount = block.size / 2
+            if (sampleCount <= 0) continue
+            val shorts = ByteBuffer.wrap(block, 0, sampleCount * 2)
+                .order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            var offset = 0
+            while (offset < sampleCount) {
+                val n = minOf(SpeechIpc.CHUNK_SAMPLES, sampleCount - offset)
+                for (i in 0 until n) {
+                    floatChunk[i] = shorts.get(offset + i) / 32768f
+                }
+                stream.acceptWaveform(
+                    if (n == floatChunk.size) floatChunk else floatChunk.copyOf(n),
+                    SpeechIpc.SAMPLE_RATE,
+                )
+                offset += n
             }
         }
     }
