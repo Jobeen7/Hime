@@ -966,11 +966,6 @@ preset_keys:
     functional: false
     label: "行首"
     send: Home
-  Homepage:
-    command: run
-    label: "同文主頁"
-    option: "https://github.com/来源仓-K/来源仓-A"
-    send: function
   IME_last:
     label: "上一输入法"
     select: .last
@@ -1184,16 +1179,6 @@ preset_keys:
     command: date
     label: "時間"
     option: "HH:mm:ss"
-    send: function
-  来源仓-AApp:
-    command: run
-    label: "同文"
-    option: com.来源仓-K.来源仓-A
-    send: function
-  来源仓-ACmp:
-    command: run
-    label: "同文組件"
-    option: "com.来源仓-K.来源仓-A/.Pref"
     send: function
   Up:
     functional: false
