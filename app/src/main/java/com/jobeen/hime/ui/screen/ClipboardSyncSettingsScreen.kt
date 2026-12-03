@@ -198,7 +198,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     quickSync = it
                     ClipSyncPrefs.setQuickSyncEnabled(context, it)
                 },
-                showDivider = true,
             )
             Text(
                 text = stringResource(R.string.clipboard_sync_quick_hint),
@@ -288,7 +287,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                             }
                             saveRules(rules.copy(excludedGroupIds = next))
                         },
-                        showDivider = true,
                     )
                 }
                 Text(

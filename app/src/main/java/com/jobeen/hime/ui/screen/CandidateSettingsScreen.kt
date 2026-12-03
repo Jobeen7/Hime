@@ -192,7 +192,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         predictionEnabled = it
                         CandidateManager.setPredictionEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.model_rerank_enable),
@@ -201,7 +200,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         rerankEnabled = it
                         CandidateManager.setRerankEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.email_suffix_enable),
@@ -210,7 +208,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         emailSuffixEnabled = it
                         CandidateManager.setEmailSuffixEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.rare_characters_enable),
@@ -231,7 +228,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         showIndex = it
                         CandidateManager.setShowIndex(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_show_comment),
@@ -240,7 +236,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         showComment = it
                         CandidateManager.setShowComment(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_inline_input_mode),
@@ -249,7 +244,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         inlineInputModeEnabled = it
                         CandidateManager.setInlineInputModeEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_border),
@@ -258,7 +252,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         borderEnabled = it
                         CandidateManager.setBorderEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_line_limit),
@@ -267,7 +260,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         lineLimitEnabled = it
                         CandidateManager.setLineLimitEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SliderRow(
                     title = stringResource(R.string.candidate_max_lines),
@@ -280,7 +272,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         maxLines = it
                         CandidateManager.setMaxLines(context, it.toInt())
                     },
-                    showDivider = true,
                 )
                 SliderRow(
                     title = stringResource(R.string.candidate_spacing),
@@ -293,7 +284,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         spacing = it
                         CandidateManager.setCandidateSpacingDp(context, it)
                     },
-                    showDivider = true,
                     steps = 23,
                 )
                 SliderRow(
@@ -307,7 +297,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         candidateScale = it
                         CandidateManager.setCandidateScale(context, it)
                     },
-                    showDivider = true,
                     steps = 13,
                 )
                 SwitchRow(
@@ -317,7 +306,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         autoShrinkEnabled = it
                         CandidateManager.setAutoShrinkEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_full_display),
@@ -326,7 +314,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         fullDisplayEnabled = it
                         CandidateManager.setFullDisplayEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_inline_suggestion),
@@ -335,7 +322,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         inlineSuggestionEnabled = it
                         CandidateManager.setInlineSuggestionEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_swipe_paging),
@@ -371,7 +357,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         t9SelfTrainEnabled = it
                         CandidateManager.setT9SelfTrainEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 ActionRow(
                     title = stringResource(R.string.t9_self_train_learned),
@@ -381,7 +366,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         t9Stats.trigrams,
                     ),
                     trailing = {},
-                    showDivider = true,
                 )
                 NavRow(
                     title = stringResource(R.string.t9_self_train_export),
@@ -422,7 +406,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         neighborCorrectEnabled = it
                         MergeWiring.setNeighborCorrectEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_fuzzy_sound),
@@ -432,7 +415,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         fuzzyEnabled = it
                         MergeWiring.setFuzzyEnabled(context, it)
                     },
-                    showDivider = true,
                 )
                 NavRow(
                     title = stringResource(R.string.candidate_fuzzy_groups),
