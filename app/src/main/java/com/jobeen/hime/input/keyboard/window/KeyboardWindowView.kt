@@ -92,6 +92,8 @@ import com.jobeen.hime.base.speech.cloud.VoiceRecorderAdapter
 import com.jobeen.hime.base.speech.failover.AsrEngineRef
 import com.jobeen.hime.base.speech.failover.AsrFailoverChain
 import com.jobeen.hime.base.speech.failover.AsrFailoverSession
+import com.jobeen.hime.base.speech.failover.BackupCandidate
+import com.jobeen.hime.base.speech.failover.resolveBackupPluginId
 import com.jobeen.hime.base.speech.failover.toAsrFailureKind
 import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.input.ImeInputMethodService
@@ -2641,24 +2643,29 @@ class KeyboardWindowView(
     }
 
     /**
-     * 备用云端插件：首个除主用外、未停用且密钥齐全的已装插件（按
-     * PluginStore.list 的 id 排序，确定性取首个）。没有即 null。
+     * 备用云端插件（S7/D3）：用户指定的备用优先（须已装、未停用、
+     * 密钥齐全，否则回落自动）；未指定或指定值失效时取首个除主
+     * 用外、未停用且密钥齐全的已装插件（按 PluginStore.list 的
+     * id 排序，确定性取首个）。没有即 null（只剩本地兜底）。
      */
     private fun pickBackupCloudPlugin(
         store: PluginStore,
         secrets: SecretStore,
         primaryId: String,
     ): PluginStore.InstalledPlugin? {
-        return store.list().firstNotNullOfOrNull { meta ->
-            if (meta.id == primaryId || store.isBudgetDisabled(meta.id)) {
-                null
-            } else {
-                val installed = store.get(meta.id) ?: return@firstNotNullOfOrNull null
-                val secretsMissing = installed.meta.authHeaders
-                    .any { !secrets.has(meta.id, it.field) }
-                if (secretsMissing) null else installed
-            }
+        val candidates = store.list().map { meta ->
+            val installed = store.get(meta.id)
+            val usable = installed != null &&
+                !store.isBudgetDisabled(meta.id) &&
+                installed.meta.authHeaders.none { !secrets.has(meta.id, it.field) }
+            BackupCandidate(meta.id, usable)
         }
+        val backupId = resolveBackupPluginId(
+            primaryId = primaryId,
+            storedBackupId = store.getBackupPluginId(),
+            candidates = candidates,
+        ) ?: return null
+        return store.get(backupId)
     }
 
     /**

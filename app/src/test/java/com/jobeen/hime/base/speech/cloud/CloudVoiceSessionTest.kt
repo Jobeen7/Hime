@@ -2,6 +2,7 @@ package com.jobeen.hime.base.speech.cloud
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -125,6 +126,7 @@ class CloudVoiceSessionTest {
         retainedAudio: List<ByteArray> = emptyList(),
         replayScheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
         onFinalText: ((String) -> Boolean)? = null,
+        processing: AsrProcessingTimeout? = null,
         onBudgetDisabled: () -> Unit = {},
     ): CloudVoiceSession = CloudVoiceSession(
         plugin = fixture(script),
@@ -135,6 +137,7 @@ class CloudVoiceSessionTest {
         retainedAudio = retainedAudio,
         replayScheduler = replayScheduler,
         onFinalText = onFinalText,
+        processingTimeout = processing,
         markBudgetDisabled = onBudgetDisabled,
         recorderFactory = { onChunk, onAmplitude, onInitFailed, onCaptureFailed, onFocusLost ->
             recorder.onChunk = onChunk
@@ -248,6 +251,73 @@ class CloudVoiceSessionTest {
         assertEquals(listOf("preview:半句"), sink.calls)
         s.stop(discard = false)
         assertEquals(listOf("preview:半句", "commit:半句"), sink.calls)
+    }
+
+    @Test
+    fun session_responseTimeout_failsWithTimeoutKind() {
+        // S7/D3：录音开始后预算内无终稿，看门狗到时即报 TIMEOUT
+        // （TIMEOUT 从此有生产来源），并停采集、清预览。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val watchdog = ManualScheduler()
+        val timeout = AsrProcessingTimeout(watchdog.scheduler)
+        val script = baseScript("")
+        val s = session(script, sink, listener, recorder, processing = timeout)
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        assertNotNull(watchdog.task)
+        assertTrue(timeout.isScheduled)
+        watchdog.fire()
+        assertTrue(listener.failed.await(10, TimeUnit.SECONDS))
+        assertEquals(CloudSessionFailure.TIMEOUT, listener.failure)
+        assertTrue(recorder.stopped)
+        assertEquals(listOf("clear"), sink.calls)
+        assertFalse(timeout.isScheduled)
+    }
+
+    @Test
+    fun session_partialRearmsResponseTimeout() {
+        // S7/D3：partial 到达即重布看门狗（引擎还在出字不算超时）：
+        // 旧任务被撤防、新任务接替。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val watchdog = ManualScheduler()
+        val timeout = AsrProcessingTimeout(watchdog.scheduler)
+        val script = baseScript("function audio(ctx) { cb.partial('半句'); }")
+        val s = session(script, sink, listener, recorder, processing = timeout)
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        val firstTask = watchdog.task
+        assertNotNull(firstTask)
+        recorder.onChunk!!.invoke(byteArrayOf(0))
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline && watchdog.task === firstTask) {
+            Thread.sleep(100)
+        }
+        assertTrue(watchdog.task !== firstTask)
+        assertTrue(watchdog.cancelled)
+        assertTrue(timeout.isScheduled)
+        assertEquals(listOf("preview:半句"), sink.calls)
+    }
+
+    @Test
+    fun session_stopCancelsResponseTimeout() {
+        // S7/D3：显式停止即撤防，看门狗不再触发超时失败。
+        val sink = RecordingSink()
+        val listener = SessionListener()
+        val recorder = FakeRecorder()
+        val watchdog = ManualScheduler()
+        val timeout = AsrProcessingTimeout(watchdog.scheduler)
+        val script = baseScript("")
+        val s = session(script, sink, listener, recorder, processing = timeout)
+        s.start()
+        assertTrue(listener.started.await(10, TimeUnit.SECONDS))
+        assertNotNull(watchdog.task)
+        s.stop(discard = true)
+        assertTrue(watchdog.cancelled)
+        assertFalse(timeout.isScheduled)
     }
 
 

@@ -9,7 +9,7 @@ import com.jobeen.hime.base.speech.cloud.CloudSessionFailure
  */
 data class AsrEngineRef(val id: String, val isLocal: Boolean)
 
-/** 引擎失败原因（只作原因码，不携带识别文本与密钥）。 */
+    /** 引擎失败原因（只作原因码，不携带识别文本与密钥）。 */
 enum class AsrFailureKind {
     /** 网络不可用：云端主备同样不可达，直跳本地。 */
     NETWORK,
@@ -17,7 +17,7 @@ enum class AsrFailureKind {
     /** 引擎自身失败（加载／解码／服务端报错）。 */
     ENGINE_ERROR,
 
-    /** 引擎超时未给终结事件（F11 后端合入后由其上报，现阶段无来源）。 */
+    /** 引擎超时未给终结事件（响应看门狗到时上报的生产来源）。 */
     TIMEOUT,
 
     /** 单插件预算耗尽（只停用该插件，备选不受影响）。 */
@@ -29,6 +29,7 @@ fun CloudSessionFailure.toAsrFailureKind(): AsrFailureKind = when (this) {
     CloudSessionFailure.NETWORK -> AsrFailureKind.NETWORK
     CloudSessionFailure.GENERIC -> AsrFailureKind.ENGINE_ERROR
     CloudSessionFailure.BUDGET -> AsrFailureKind.BUDGET
+    CloudSessionFailure.TIMEOUT -> AsrFailureKind.TIMEOUT
 }
 
 /**

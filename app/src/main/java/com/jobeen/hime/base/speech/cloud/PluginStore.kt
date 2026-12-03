@@ -184,6 +184,17 @@ class PluginStore(
         prefs.putString(KEY_PREFERRED, id)
     }
 
+    /**
+     * 用户指定的备用云端插件 id（S7/D3）：null＝自动选择（首个
+     * 除主用外、未停用且密钥齐全的已装插件）。指定值失效时路由
+     * 回落自动选择，不静默用坏的备用。
+     */
+    fun getBackupPluginId(): String? = prefs.getString(KEY_BACKUP, null)
+
+    fun setBackupPluginId(id: String?) {
+        prefs.putString(KEY_BACKUP, id)
+    }
+
     fun isOptIn(): Boolean = prefs.getBoolean(KEY_OPT_IN, false)
 
     fun setOptIn(value: Boolean) {
@@ -286,6 +297,7 @@ class PluginStore(
 
         private const val METADATA_BUDGET_MS = 1000L
         private const val KEY_PREFERRED = "preferred_plugin"
+        private const val KEY_BACKUP = "backup_plugin"
         private const val KEY_OPT_IN = "opt_in"
         private const val KEY_BUDGET_DISABLED_PREFIX = "budget_disabled_"
         private const val SETTINGS_PREF_PREFIX = "plugin_settings_"
