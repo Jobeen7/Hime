@@ -16,9 +16,6 @@ import java.io.File
  */
 object JsPluginCatalog {
 
-    /** 一个工具栏入口：插件 id + 应用 id + 显示名。 */
-    data class ToolbarAppRef(val pluginId: String, val appId: String, val label: String)
-
     data class Spec(
         val id: String,
         val label: String,
@@ -65,12 +62,6 @@ object JsPluginCatalog {
 
     /** 只读内存缓存：未加载过返回空，绝不触发 IO（工具栏热路径用）。 */
     fun cached(): List<Spec> = synchronized(lock) { cached.orEmpty() }
-
-    fun toolbarApps(): List<ToolbarAppRef> = cached().flatMap { spec ->
-        spec.apps.map { app ->
-            ToolbarAppRef(pluginId = spec.providerId, appId = app.id, label = app.label)
-        }
-    }
 
     fun specOf(providerId: String): Spec? = cached().firstOrNull { it.providerId == providerId }
 

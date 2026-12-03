@@ -60,15 +60,6 @@ object ToolbarConfig {
             spec.apps.map { app -> PanelAction.JsPluginApp(spec.providerId, app.id) }
         }.take(room.coerceAtLeast(0))
 
-    fun pluginItems(apps: List<JsPluginCatalog.ToolbarAppRef>, room: Int): List<Item> =
-        apps.take(room.coerceAtLeast(0)).map { app ->
-            Item(
-                "${app.pluginId}:${app.appId}",
-                PanelAction.JsPluginApp(app.pluginId, app.appId),
-                app.label,
-            )
-        }
-
     /** 出厂默认 = 固定五项，顺序不变。 */
     val DEFAULT_IDS: List<String> =
         listOf("emoji", "select_all", "copy", "paste", "clipboard")

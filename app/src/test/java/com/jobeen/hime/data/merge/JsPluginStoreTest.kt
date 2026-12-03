@@ -134,16 +134,11 @@ class JsPluginStoreTest {
     }
 
     @Test
-    fun catalog_loadAndToolbarApps() {
+    fun catalog_load() {
         assertTrue(store.save(record(), script))
         val specs = JsPluginCatalog.ensureLoaded(store)
         assertEquals(1, specs.size)
         assertEquals("js:upper-case", specs.first().providerId)
-        val apps = JsPluginCatalog.toolbarApps()
-        assertEquals(1, apps.size)
-        assertEquals("js:upper-case", apps.first().pluginId)
-        assertEquals("upper", apps.first().appId)
-        assertEquals("转大写", apps.first().label)
         JsPluginCatalog.invalidate()
         assertTrue(JsPluginCatalog.cached().isEmpty())
     }
