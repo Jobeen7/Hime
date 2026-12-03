@@ -3,8 +3,7 @@
 package com.jobeen.hime.data.ai.edit
 
 /**
- * AI 编辑面板的会话状态机（D06，纯逻辑，可单测；移植对象见上游开源实现的
- * KeyboardState.AiEditListening＋AiEditPanelController 的面板显隐）。
+ * AI 编辑面板的会话状态机（D06，纯逻辑，可单测）。
  *
  * 面板本身是独立组件（见 ui/aiedit/AiEditPanel.kt），挂在 F12 的助手
  * UI 下（挂载契约见 AiAssistantPanelHost.kt）；本状态机只管“识别→
@@ -114,7 +113,7 @@ data class AiEditSession(
     }
 }
 
-/** 编辑目标的解析结果（上游实现 AiEditUseCase 的三路目标：选区／上次语音／全文）。 */
+/** 编辑目标的解析结果（三路目标：选区／上次语音／全文）。 */
 sealed interface EditTarget {
     /** 目标是当前选区。 */
     data class Selection(val text: String) : EditTarget
