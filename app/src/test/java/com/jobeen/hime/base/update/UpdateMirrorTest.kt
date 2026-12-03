@@ -119,4 +119,14 @@ class UpdateMirrorTest {
         assertFalse(UpdateMirror.isValidHttpUrl("ftp://mirror.example/hosts"))
         assertFalse(UpdateMirror.isValidHttpUrl("https://"))
     }
+
+    @Test
+    fun mirrorPrefsFileMatchesSchemeUpdatePrefsFile() {
+        // D13：模型下载器经 MIRROR_PREFS_NAME 读选中规则；与方案更新
+        // 偏好文件同值才能读到同一份选中态，改任一处须同步另一处。
+        assertEquals(
+            WanxiangUpdateManager.PREFS_NAME,
+            UpdateMirror.MIRROR_PREFS_NAME,
+        )
+    }
 }

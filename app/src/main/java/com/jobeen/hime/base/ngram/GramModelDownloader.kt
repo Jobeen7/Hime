@@ -2,6 +2,7 @@ package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpUtil
+import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.availableBytes
 import com.jobeen.hime.base.util.DigestUtil
@@ -269,7 +270,10 @@ object GramModelDownloader {
             }
         }.getOrNull()
             ?: return@withContext false
-        val link = manifest.link.trim()
+        // D13：语法模型下载地址同样过一遍用户选中的更新镜像（与方案
+        // 更新侧同口径；未选即原样）。改写放在 HTTPS 检查之前，
+        // 改写后的地址仍须过本检查，不因镜像放行明文地址。
+        val link = UpdateMirror.applySelectedMirrorForApp(appContext, manifest.link.trim())
         if (link.isEmpty()) {
             Timber.w("Ngram model manifest has no download link: %s", language)
             return@withContext false
