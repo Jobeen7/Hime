@@ -19,8 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
  *   角标文本，不碰样式文件。
  * - 两级面板的状态机见 [SubClassifiedBoardState]：选父类即
  *   回到其首个子类（对端两级面板口径）；面板视图本身复用
- *   既有侧栏 + 网格，由后续接线轮挂接（侧栏视图文件属
- *   渲染侧，本波不改）。
+ *   既有侧栏 + 网格，已由 SymbolKeyboard／EmojiKeyboard 挂接。
  */
 data class SymbolSubCategory(
     val label: String,
