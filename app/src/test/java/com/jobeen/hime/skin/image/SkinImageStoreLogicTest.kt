@@ -67,4 +67,35 @@ class SkinImageStoreLogicTest {
         assertTrue(SkinImageStoreLogic.MAX_CACHE_BYTES > 0)
         assertTrue(SkinImageStoreLogic.MAX_DECODE_DIMENSION in 256..4096)
     }
+
+    @Test
+    fun `cache budget is 32 MiB and pixel budget is 24M`() {
+        assertEquals(32 * 1024 * 1024, SkinImageStoreLogic.MAX_CACHE_BYTES)
+        assertEquals(24_000_000L, SkinImageStoreLogic.MAX_DECODE_PIXELS)
+    }
+
+    @Test
+    fun `import layer caps are 1 MiB and 4096 px per side`() {
+        assertEquals(1_048_576L, SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES)
+        assertEquals(4096, SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX)
+    }
+
+    @Test
+    fun `sample size covers the requested size`() {
+        // 解出图两边都不小于请求尺寸（cover 口径）。
+        val cases = listOf(
+            Triple(4000, 2000, 1000 to 500),
+            Triple(8000, 6000, 540 to 240),
+            Triple(3000, 3000, 1080 to 480),
+            Triple(5000, 1000, 1000 to 500),
+        )
+        for ((srcW, srcH, req) in cases) {
+            val s = SkinImageStoreLogic.sampleSizeFor(srcW, srcH, req.first, req.second)
+            assertTrue("sample $s must be power of two", s == 1 || (s and (s - 1)) == 0)
+            if (srcW > req.first && srcH > req.second) {
+                assertTrue("decoded width ${srcW / s} < ${req.first}", srcW / s >= req.first)
+                assertTrue("decoded height ${srcH / s} < ${req.second}", srcH / s >= req.second)
+            }
+        }
+    }
 }
