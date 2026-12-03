@@ -57,6 +57,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
     var config by remember { mutableStateOf(ClipSyncPrefs.loadConfig(context)) }
     var rules by remember { mutableStateOf(ClipSyncPrefs.loadFilterRules(context)) }
     var quickSync by remember { mutableStateOf(ClipSyncPrefs.isQuickSyncEnabled(context)) }
+    var imagesSync by remember { mutableStateOf(ClipSyncPrefs.isAttachmentSyncEnabled(context)) }
     // 结果只存原始值，文案在组合期取（回调里调 context.getString 会被 lint 拦，
     // 见 BuiltinThemeScreen :183-187 的做法）。
     var testPassed by remember { mutableStateOf<Boolean?>(null) }
@@ -90,6 +91,12 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         ClipSyncPrefs.saveConfig(context, next)
     }
 
+    // S22：后端切走 OneClip 时停常驻 SSE 监听（下次 OneClip 同步成功再挂）。
+    fun selectBackend(backend: ClipSyncBackend) {
+        if (backend != ClipSyncBackend.ONE_CLIP) ClipSyncCoordinator.stopOneClipLiveSync()
+        saveConfig(config.copy(backend = backend))
+    }
+
     fun saveRules(next: ClipSyncFilterRules) {
         rules = next
         ClipSyncPrefs.saveFilterRules(context, next)
@@ -105,13 +112,13 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { saveConfig(config.copy(backend = backend)) }
+                        .clickable { selectBackend(backend) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
                         selected = config.backend == backend,
-                        onClick = { saveConfig(config.copy(backend = backend)) },
+                        onClick = { selectBackend(backend) },
                     )
                     Text(
                         text = stringResource(
@@ -148,24 +155,44 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            // S22：HTTP 明文警示——地址写明 http:// 时明说凭据与剪贴板内容走明文，
+            // 只在可信网络用；默认裸 host 走 https，不另加开关。
+            if (config.serverAddress.trim().startsWith("http://", ignoreCase = true)) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.clipboard_sync_http_warning),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = config.username,
-                onValueChange = { saveConfig(config.copy(username = it)) },
-                label = { Text(stringResource(R.string.clipboard_sync_username)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = config.password,
-                onValueChange = { saveConfig(config.copy(password = it)) },
-                label = { Text(stringResource(R.string.clipboard_sync_password)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // S22：OneClip 无鉴权——账号口令框在该后端下是摆设，隐藏并注明，
+            // 不让用户误以为填了口令就安全；其余后端照常显示。
+            if (config.backend == ClipSyncBackend.ONE_CLIP) {
+                Text(
+                    text = stringResource(R.string.clipboard_sync_oneclip_no_auth),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                OutlinedTextField(
+                    value = config.username,
+                    onValueChange = { saveConfig(config.copy(username = it)) },
+                    label = { Text(stringResource(R.string.clipboard_sync_username)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = config.password,
+                    onValueChange = { saveConfig(config.copy(password = it)) },
+                    label = { Text(stringResource(R.string.clipboard_sync_password)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (!config.isConfigured) {
                 Spacer(Modifier.height(8.dp))
                 Text(

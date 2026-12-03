@@ -503,6 +503,7 @@
     <string name="clipboard_sync_excluded_groups_none">No groups yet</string>
     <string name="clipboard_sync_failed">Sync failed: %1$s</string>
     <string name="clipboard_sync_filter">Filter rules</string>
+    <string name="clipboard_sync_http_warning">This address uses plain HTTP: credentials and clipboard contents travel unencrypted. Use only on a trusted network.</string>
     <string name="clipboard_sync_images">Image/file sync</string>
     <string name="clipboard_sync_images_hint">When on, copied images/files are synced to other devices; off by default. Image rows are not kept in local history.</string>
     <string name="clipboard_sync_max_file_mb">Max file size (MB; 0 = unlimited)</string>
@@ -511,6 +512,7 @@
     <string name="clipboard_sync_not_configured">No server configured; no network access.</string>
     <string name="clipboard_sync_now">Sync now</string>
     <string name="clipboard_sync_now_button">Sync</string>
+    <string name="clipboard_sync_oneclip_no_auth">OneClip has no username/password authentication: anyone who can reach this server can read and write the clipboard. Use only on a trusted network.</string>
     <string name="clipboard_sync_password">Password</string>
     <string name="clipboard_sync_quick">Quick sync</string>
     <string name="clipboard_sync_quick_hint">When on, newly copied content is synced automatically.</string>
