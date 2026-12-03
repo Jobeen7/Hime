@@ -110,7 +110,7 @@
     <string name="action_voice_to_ai">Send voice to AI</string>
     <string name="addon_connect_test">Test connection</string>
     <string name="addon_connected">Connected</string>
-    <string name="addon_desc">An add-on is a separately installed app: Hime binds to its service to use its text tools, voice, and dedicated panels, and never downloads, installs, or loads add-on code.</string>
+    <string name="addon_desc">An add-on is a separately installed app: Hime binds to its service to use its text tools, voice, and dedicated panels, and never downloads, installs, or loads add-on code. Dedicated panels cannot be opened from the keyboard yet (the keyboard-side panel host is not wired up); this page only covers discovery, toggles, and connectivity testing.</string>
     <string name="addon_disabled">Disabled: enable it to connect</string>
     <string name="addon_empty">No add-ons found. Install an app that declares an add-on service, then enable it here. Debug builds include a sample add-on service.</string>
     <string name="addon_incompatible">Protocol version incompatible; not running</string>
