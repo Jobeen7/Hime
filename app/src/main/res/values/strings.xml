@@ -2294,4 +2294,5 @@
     <string name="shuangpin_error_too_many_presets">预设超过 64 个</string>
     <string name="shuangpin_error_duplicate_preset">预设 id 重复：%1$s</string>
     <string name="shuangpin_error_missing_selection">选中的预设不存在：%1$s</string>
+    <string name="commit_rollback_disabled_reason">先开启上屏回退</string>
 </resources>
