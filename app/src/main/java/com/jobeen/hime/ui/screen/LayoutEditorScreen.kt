@@ -4,6 +4,7 @@ package com.jobeen.hime.ui.screen
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.AutoLayoutTiers
+import com.jobeen.hime.data.merge.SchemePresets
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.LayoutYamlCodec
@@ -64,6 +69,8 @@ private sealed interface EditorNotice {
     data class Renamed(val name: String) : EditorNotice
     data object Deactivated : EditorNotice
     data class Activated(val name: String) : EditorNotice
+    /** G06：按方案生成布局成功（生成名已含“自动·方案名·档位”前缀）。 */
+    data class Generated(val name: String) : EditorNotice
 }
 
 @Composable
@@ -81,6 +88,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     // C21 附加布局预设的菜单：只给设为当前／取消，不给编辑／导出／
     // 重命名／删除（预设不可改，见 extraMenu 对话框）。
     var extraMenu by remember { mutableStateOf<LayoutEntry?>(null) }
+    // G06：按方案生成布局的“添加键盘”对话框目标方案（空＝未打开）。
+    var generateScheme by remember { mutableStateOf<SchemePresets.Preset?>(null) }
     var notice by remember { mutableStateOf<EditorNotice?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     val noticeText = when (val n = notice) {
@@ -96,6 +105,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         is EditorNotice.Renamed -> stringResource(R.string.layout_editor_renamed, n.name)
         EditorNotice.Deactivated -> stringResource(R.string.layout_editor_deactivated)
         is EditorNotice.Activated -> stringResource(R.string.layout_editor_activated, n.name)
+        is EditorNotice.Generated -> stringResource(R.string.layout_generate_generated, n.name)
     }
     // 弹 Toast 的类型与原行为一致：导出成功、导入（成败都弹）、切换当前布局弹；
     // 新建/重命名失败只在页内展示，不弹。
@@ -103,7 +113,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         val n = notice
         if (noticeSeq > 0 && (n is EditorNotice.Exported || n is EditorNotice.Imported ||
                 n is EditorNotice.ImportFailed || n is EditorNotice.Activated ||
-                n is EditorNotice.Deactivated)
+                n is EditorNotice.Deactivated || n is EditorNotice.Generated)
         ) {
             noticeText?.let { ToastUtil.showToast(context, it) }
         }
@@ -197,6 +207,13 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         }
     }
 
+    // G06：每方案的档位表是纯函数生成，列表变化时才重算（重组不重复生成）。
+    val generateOptions = remember(entries) {
+        SchemePresets.all.associateWith { preset ->
+            AutoLayoutTiers.optionsFor(preset.id)
+        }
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.layout_editor_title),
         onBack = onBack,
@@ -214,6 +231,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         }
         val myEntries = entries.filter { !it.isPreset }
         val presetEntries = entries.filter { it.isPreset }
+        val myIds = myEntries.map { it.id }.toSet()
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_my_layouts)) {
             if (loading) {
                 Text(stringResource(R.string.layout_editor_loading))
@@ -235,6 +253,23 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         onClick = { entryMenu = entry },
                     )
                 }
+            }
+        }
+        // G06：按方案生成布局（来源仓-B式入口：每方案一行，点行开“添加键盘”
+        // 对话框，列出该方案可配的全部档位；不要顶部孤立按钮）。
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_generate_title)) {
+            SchemePresets.all.forEach { preset ->
+                val options = generateOptions[preset].orEmpty()
+                val addedCount = options.count { it.model != null && it.model.layoutId in myIds }
+                ScreenComponent.NavRow(
+                    title = preset.name,
+                    subtitle = stringResource(
+                        R.string.layout_generate_added_count,
+                        addedCount,
+                        AutoLayoutTiers.Tier.entries.size,
+                    ),
+                    onClick = { generateScheme = preset },
+                )
             }
         }
         if (presetEntries.isNotEmpty()) {
@@ -316,6 +351,124 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                     }
                 }
             },
+        )
+    }
+
+    // G06：“添加键盘”对话框：列出该方案可配的全部档位（5 档全列，
+    // 不隐藏）；已生成的档位置灰写“已添加”，不可配的档位照常列出并
+    // 写原因；点选即生成（纯函数调用，无进度条），生成名自动取
+    // “自动·方案名·档位”，重名自动加后缀；落盘走现成写盘口，
+    // 生成后 reload() 刷新；生成失败（方案无画像）时按 EditorNotice
+    // 同款失败提示（CreateFailed），不静默丢弃。
+    generateScheme?.let { preset ->
+        val options = generateOptions[preset] ?: AutoLayoutTiers.optionsFor(preset.id)
+        val myIdsNow = entries.filter { !it.isPreset }.map { it.id }.toSet()
+        SettingsDialog(
+            onDismissRequest = { generateScheme = null },
+            title = stringResource(R.string.layout_generate_add_keyboard),
+            description = preset.name,
+            body = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    options.forEach { option ->
+                        val added = option.model != null && option.model.layoutId in myIdsNow
+                        val available = option.model != null && !added
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (available) {
+                                        Modifier.clickable {
+                                            val model = option.model ?: return@clickable
+                                            generateScheme = null
+                                            scope.launch {
+                                                val base = AutoLayoutTiers.generatedName(
+                                                    preset.name,
+                                                    option.tier,
+                                                )
+                                                val named = model.copy(
+                                                    name = AutoLayoutTiers.uniqueName(
+                                                        base,
+                                                        entries.map { it.name },
+                                                    ),
+                                                )
+                                                val ok = withContext(Dispatchers.IO) {
+                                                    CustomLayoutStore.saveModel(context, named)
+                                                }
+                                                if (ok) {
+                                                    notice = EditorNotice.Generated(named.name)
+                                                    reload()
+                                                } else {
+                                                    notice = EditorNotice.CreateFailed
+                                                }
+                                                noticeSeq++
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (option.tier) {
+                                        AutoLayoutTiers.Tier.KEYS26 ->
+                                            stringResource(R.string.layout_generate_tier_26)
+                                        AutoLayoutTiers.Tier.STROKES ->
+                                            stringResource(R.string.layout_generate_tier_strokes)
+                                        AutoLayoutTiers.Tier.FOLDED9 ->
+                                            stringResource(R.string.layout_generate_tier_folded_9)
+                                        AutoLayoutTiers.Tier.FOLDED14 ->
+                                            stringResource(R.string.layout_generate_tier_folded_14)
+                                        AutoLayoutTiers.Tier.FOLDED18 ->
+                                            stringResource(R.string.layout_generate_tier_folded_18)
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (available) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    },
+                                )
+                                val reason = when {
+                                    added -> stringResource(R.string.layout_generate_added)
+                                    option.model == null -> when (option.unavailableReason) {
+                                        AutoLayoutTiers.UnavailableReason.NO_PROFILE ->
+                                            stringResource(R.string.layout_generate_no_profile)
+                                        AutoLayoutTiers.UnavailableReason.NOT_LATIN ->
+                                            stringResource(R.string.layout_generate_not_latin)
+                                        AutoLayoutTiers.UnavailableReason.NOT_STROKES ->
+                                            stringResource(R.string.layout_generate_not_strokes)
+                                        AutoLayoutTiers.UnavailableReason.NOT_FOLDABLE ->
+                                            stringResource(R.string.layout_generate_not_foldable)
+                                        null -> null
+                                    }
+                                    else -> null
+                                }
+                                if (reason != null) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (option.model == null) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { generateScheme = null },
+                ),
+            ),
         )
     }
 
