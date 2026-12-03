@@ -148,6 +148,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 上屏回退（E01，G09）：手势分类下独立一组，总开关＋单次最多回退。
     CatalogRow(R.string.commit_rollback_enable, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
     CatalogRow(R.string.commit_rollback_max, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
+    // 悬浮与分体（F07，G05）：布局分类下独立一组，三行都进索引。
+    CatalogRow(R.string.split_activation, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
+    CatalogRow(R.string.one_hand_mode, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
+    CatalogRow(R.string.landscape_center, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.mnemonic_hints, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.decoration_effects, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.key_ripple_effect, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
