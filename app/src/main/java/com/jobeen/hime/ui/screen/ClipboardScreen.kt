@@ -84,21 +84,13 @@ fun ClipboardScreen(
     var promptEnabled by remember {
         mutableStateOf(ClipboardManager.isPromptEnabled(context))
     }
-    // F13d：提示条显示时长（秒），默认 3 秒；0 = 关闭（不显示建议）。
-    // −1 = 永不超时：存值 −1 时滑杆只记上一次有限值（默认 3 秒），
-    // 永不超时态另由 neverTimeout 记，滑杆行只显示“永不超时”。
-    var neverTimeout by remember {
-        mutableStateOf(
-            ClipboardManager.getSuggestionTimeoutSeconds(context) ==
-                ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS,
-        )
-    }
+    // F13d：提示条显示时长（秒），默认 3 秒；单字段哨兵：0 = 关闭
+    // （不显示建议），−1 = 永不超时，>0 = 秒数。滑杆与存值共用
+    // 同一 int 字段（范围 −1..300），没有独立的“永不”开关——
+    // 滑到 −1 再滑回有限值不会丢值（旧两控件关开关会丢回默认 3 秒）。
     var suggestionTimeoutSeconds by remember {
         mutableFloatStateOf(
-            ClipboardManager.getSuggestionTimeoutSeconds(context)
-                .takeIf { it >= ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS }
-                ?.toFloat()
-                ?: ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS.toFloat(),
+            ClipboardManager.getSuggestionTimeoutSeconds(context).toFloat(),
         )
     }
     var autoExtractCode by remember {
@@ -210,7 +202,9 @@ fun ClipboardScreen(
                     title = stringResource(R.string.clipboard_suggestion_timeout),
                     value = suggestionTimeoutSeconds,
                     defaultValue = ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS.toFloat(),
-                    valueLabel = if (neverTimeout) {
+                    valueLabel = if (suggestionTimeoutSeconds.toInt() ==
+                        ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS
+                    ) {
                         stringResource(R.string.clipboard_suggestion_timeout_never_value)
                     } else if (suggestionTimeoutSeconds.toInt() == 0) {
                         stringResource(R.string.clipboard_suggestion_timeout_off)
@@ -220,48 +214,28 @@ fun ClipboardScreen(
                             suggestionTimeoutSeconds.toInt(),
                         )
                     },
-                    range = ClipboardSuggestionTimeout.MIN_TIMEOUT_SECONDS.toFloat()..
+                    range = ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS.toFloat()..
                         ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS.toFloat(),
+                    // 1 秒一步（301 个档位）：−1 = 永不超时，0 = 关闭。
+                    steps = ClipboardSuggestionTimeout.MAX_TIMEOUT_SECONDS -
+                        ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS - 1,
                     // 拖动只更新本地显示，点「确定」才落盘（与记录数量上限同模式）。
                     onValueChange = { suggestionTimeoutSeconds = it },
                     onValueChangeFinished = {
                         ClipboardManager.setSuggestionTimeoutSeconds(
                             context,
-                            suggestionTimeoutSeconds.toInt(),
+                            ClipboardSuggestionTimeout.sliderValueToSeconds(
+                                suggestionTimeoutSeconds,
+                            ),
                         )
-                    },
-                    enabled = listeningEnabled && promptEnabled && !neverTimeout,
-                )
-                // G03：永不超时档（−1）。开→写 −1、滑杆置灰；关→恢复 3 秒默认。
-                SwitchRow(
-                    title = stringResource(R.string.clipboard_suggestion_timeout_never),
-                    subtitle = stringResource(R.string.clipboard_suggestion_timeout_never_sub),
-                    checked = neverTimeout,
-                    onCheckedChange = {
-                        neverTimeout = it
-                        if (it) {
-                            ClipboardManager.setSuggestionTimeoutSeconds(
-                                context,
-                                ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS,
-                            )
-                        } else {
-                            suggestionTimeoutSeconds =
-                                ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS.toFloat()
-                            ClipboardManager.setSuggestionTimeoutSeconds(
-                                context,
-                                ClipboardSuggestionTimeout.DEFAULT_TIMEOUT_SECONDS,
-                            )
-                        }
                     },
                     enabled = listeningEnabled && promptEnabled,
                 )
-                if (neverTimeout) {
-                    Text(
-                        text = stringResource(R.string.clipboard_suggestion_timeout_never_locked),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.clipboard_suggestion_timeout_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),
