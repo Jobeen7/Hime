@@ -117,6 +117,10 @@ object MergeWiring {
                 MergeFeatureGate.Feature.KB_SCREENSHOT,
                 p.getBoolean(MergePrefs.KEY_KB_SCREENSHOT, KbScreenshotPrefs.DEFAULT_ENABLED),
             )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.CONTACTS_SUGGEST,
+                p.getBoolean(MergePrefs.KEY_CONTACTS_SUGGEST, ContactsPrefs.DEFAULT_ENABLED),
+            )
             lastSyncMs = System.currentTimeMillis()
         } catch (ex: Exception) {
             DiagLog.w(
@@ -162,6 +166,7 @@ object MergeWiring {
         MergeFeatureGate.Feature.LANGUAGE_LEARNING -> MergePrefs.KEY_LANGUAGE_LEARNING
         MergeFeatureGate.Feature.POETRY_PROMPTS -> MergePrefs.KEY_POETRY
         MergeFeatureGate.Feature.KB_SCREENSHOT -> MergePrefs.KEY_KB_SCREENSHOT
+        MergeFeatureGate.Feature.CONTACTS_SUGGEST -> MergePrefs.KEY_CONTACTS_SUGGEST
     }
 
     /** 设置页初始快照：先同步再读门控。 */

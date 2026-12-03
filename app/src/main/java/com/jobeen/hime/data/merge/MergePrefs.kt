@@ -47,6 +47,8 @@ object MergePrefs {
     const val KEY_POETRY = "merge_poetry_prompts"
     /** 键盘内截图开关（E02；默认关，截屏另须无障碍授权）。 */
     const val KEY_KB_SCREENSHOT = "merge_kb_screenshot"
+    /** 联系人联想开关（C07；默认关，打开时才要通讯录权限）。 */
+    const val KEY_CONTACTS_SUGGEST = "merge_contacts_suggest"
     /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
     const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
     /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */
