@@ -32,6 +32,12 @@ import java.security.MessageDigest
  * 2. 按需解压资源（resource.zip）
  * 3. 创建并切换到 [RimeEngine]
  *
+ * 返回值（B1）：关键步骤（资源解压、引擎启动）是否全部成功；
+ * 任一关键步失败返回 false，调用方（ImeApplication）据此置
+ * AppState.Failed，不再让失败只以“Finished 永不到达”静默
+ * 表现。非关键步（日志、主题包、反馈、恢复类）失败仍只记日志，
+ * 不影响返回值。
+ *
  * 步骤框架（完成集＋依赖图）已于清点 S19 拆除：initialize 全仓只有
  * Application.onCreate 一个调用点、每进程一次，旧框架的「失败下次
  * 调用重试」实际等价于下次进程启动。现为顺序调用＋逐步 runCatching
@@ -49,7 +55,7 @@ object AppStartup {
 
     private val lock = Any()
 
-    fun initialize(context: Context) {
+    fun initialize(context: Context): Boolean {
         synchronized(lock) {
             runStep("setupLogger") { setupLogger(context) }
             runStep("setupThemeStore") { setupThemeStore(context) }
@@ -83,14 +89,19 @@ object AppStartup {
             runStep("recoverInterruptedRestore") {
                 BackupManager.reconcileInterruptedRestore()
             }
-            if (resourcesReady) {
+            // B1：关键步失败即整体失败——资源失败时引擎本轮已跳过，
+            // 引擎步失败（抛错或被崩溃熔断拦住）同样算失败；调用方
+            // 据此置 Failed。非关键步失败不计入。
+            val engineOk = if (resourcesReady) {
                 runStep("setupEngine") { setupEngine(context) }
             } else {
                 android.util.Log.w(
                     "AppStartup",
                     "step setupEngine skipped, blocked by incomplete step: releaseResourcesIfNeeded"
                 )
+                false
             }
+            return resourcesReady && engineOk
         }
     }
 
@@ -142,7 +153,10 @@ object AppStartup {
         if (isEngineSetupGated(context)) {
             android.util.Log.w("AppStartup", "Engine setup gated by crash breaker; retry after cooldown")
             Timber.w("Engine setup gated by crash breaker; retry after cooldown")
-            return
+            // B1：熔断拦住 = 本轮引擎未启动，按失败计（外层 runStep
+            // 捕获后返回 false，调用方置 Failed；用户至少能看到
+            // 失败态与重试入口，而不是静默死键）。
+            error("Engine setup gated by crash breaker; retry after cooldown")
         }
         val app = context.applicationContext as ImeApplication
         val engine = EngineFactory.switchTo(context, RimeEngine::class)

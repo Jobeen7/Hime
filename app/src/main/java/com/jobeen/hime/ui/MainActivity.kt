@@ -137,9 +137,13 @@ class MainActivity : ImeActivity() {
         imeConfiguredState.value = isImeConfigured()
 
         val initState = ImeApplication.getInstance().state.value
-        if (initState != ImeApplication.AppState.Finished) {
+        // B1：从 InitActivity 失败页“打开设置”过来的实例跳过初始化门
+        // （否则新实例又会拉起 InitActivity 成环）；用户已在失败页
+        // 知晓引擎未启动，进设置页查看／处理即是目的。
+        val fromInitFailed = intent.getBooleanExtra(InitActivity.EXTRA_FROM_INIT_FAILED, false)
+        if (initState != ImeApplication.AppState.Finished && !fromInitFailed) {
             initLauncher.launch(Intent(this, InitActivity::class.java))
-        } else if (!isImeConfigured()) {
+        } else if (!fromInitFailed && !isImeConfigured()) {
             setupImeLauncher.launch(Intent(this, SetupActivity::class.java))
         }
     }
