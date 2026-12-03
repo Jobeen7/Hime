@@ -143,6 +143,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.gesture_repeat_interval, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
     CatalogRow(R.string.gesture_double_tap_timeout, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
     CatalogRow(R.string.gesture_slide_step, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
+    // 空格滑行移光标（C20，G10）：手势分类下滑杆之下的一行开关。
+    CatalogRow(R.string.space_cursor_drag, "keyboard", R.string.kb_cat_gesture, R.string.kb_cat_gesture),
     CatalogRow(R.string.mnemonic_hints, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.decoration_effects, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.key_ripple_effect, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),

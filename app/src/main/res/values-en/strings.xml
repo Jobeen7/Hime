@@ -2138,4 +2138,6 @@
     <string name="word_creation_none">No entries imported</string>
     <string name="word_creation_title">Standalone word creation</string>
     <string name="word_creation_word">Word</string>
+    <string name="space_cursor_drag">Space swipe moves cursor</string>
+    <string name="space_cursor_drag_desc">Swipe left or right on the space bar to move the cursor; it stops when you lift your finger. Only the cursor moves, not candidates. While on, space swipes never trigger the swipe actions assigned to the space bar; while off, those actions work again</string>
 </resources>

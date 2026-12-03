@@ -59,6 +59,8 @@ object MergePrefs {
     const val KEY_SENTENCE_LEARNING = "merge_sentence_learning"
     /** 已学整句编码（F08，SentenceLearnStore；空 = 未学过）。 */
     const val KEY_SENTENCE_LEARNED = "merge_sentence_learned"
+    /** 空格滑行移光标开关（C20；默认开，关时空格滑行不再移光标）。 */
+    const val KEY_SPACE_CURSOR_DRAG = "merge_space_cursor_drag"
     /** 候选降权计数编码（F08，CandidateWeightStore；空 = 未降权过）。 */
     const val KEY_CANDIDATE_DEMOTED = "merge_candidate_demoted"
 
@@ -94,6 +96,7 @@ object MergePrefs {
         KEY_LANGUAGE_LEARNING_HITS_ONLY -> "true"
         KEY_SENTENCE_LEARNING -> "false"
         KEY_SENTENCE_LEARNED -> ""
+        KEY_SPACE_CURSOR_DRAG -> "true"
         KEY_CANDIDATE_DEMOTED -> ""
         else -> ""
     }

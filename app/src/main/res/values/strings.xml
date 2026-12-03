@@ -2218,4 +2218,6 @@
     <string name="contacts_denied_toast">需要通讯录权限，请在系统设置里允许</string>
     <string name="contacts_loaded">已读入 %1$d 位联系人</string>
     <string name="contacts_not_loaded">未读入联系人</string>
+    <string name="space_cursor_drag">空格滑行移光标</string>
+    <string name="space_cursor_drag_desc">在空格键上左右滑行移动光标，松手停住；只动光标，不动候选。开时空格键划动不触发空格键上配的划动动作；关时恢复空格键划动动作</string>
 </resources>
