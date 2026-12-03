@@ -32,6 +32,7 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Border
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelRender
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelView
@@ -765,6 +766,7 @@ abstract class KeyView(
         }
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
         logKeyFaceOnce(variantFace)
+        val density = resources.displayMetrics.density
         val face = KeyFacePainter.resolveFace(
             colors, def, backgroundOverride, bordered, borderStroke,
         )
