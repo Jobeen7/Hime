@@ -15,6 +15,15 @@ import com.jobeen.hime.aidl.SpeechConfig
  * 不再多发一条无会话 id 的错误）。
  * 会话 start 由服务层在 startSession 返回后下一转再调
  * （Handler.post），保证回调到达时调用方已拿到会话 id。
+ *
+ * 归属校验（S2）：会话 id 从 1 顺序递增、可猜测，故建会话时登记
+ * 调用方 uid（+ 包名只作诊断记录），stop/cancel/writePcm/
+ * finish/isRecording 一律先比对当前调用方 uid——不符时与未知
+ * 会话 id 同等处理（静默忽略 / isRecording 回 false），不泄露
+ * 会话是否存在。uid 由调用方注入（生产取 Binder.getCallingUid），
+ * 本类不直接碰 Binder，保持纯逻辑可单测。onCallbackDied 与
+ * cancelAllSessions 是内部生命周期（死亡监听本就绑在建会话方
+ * 的回调 binder 上），不走归属校验。
  */
 class ExternalSpeechSessionManager(
     /** 设置页外部语音开关（默认关，见 ExternalVoiceSwitchStore）。 */
@@ -23,6 +32,11 @@ class ExternalSpeechSessionManager(
     private val recordPermissionGranted: () -> Boolean,
     /** 生产引擎工厂（:speech 进程离线引擎）。 */
     private val engineFactory: (sessionId: Int, pushPcm: Boolean, listener: ExternalSpeechEngineListener) -> ExternalSpeechEngine,
+    /**
+     * 当前 Binder 调用方 uid（生产：Binder.getCallingUid；单测注入）。
+     * 必填、无默认值——漏传即编译失败，不留静默放行的缺省。
+     */
+    private val callingUid: () -> Int,
 ) {
     sealed interface CreateResult {
         /** 建会话成功；服务层随后调 [session].start()。 */
@@ -33,16 +47,34 @@ class ExternalSpeechSessionManager(
     }
 
     private val lock = Any()
-    private val sessions = HashMap<Int, ExternalSpeechSession>()
+    private val sessions = HashMap<Int, SessionRecord>()
     private var nextId = 1
+
+    /** 一次登记会话 + 建会话时登记的调用方归属。 */
+    private data class SessionRecord(
+        val session: ExternalSpeechSession,
+        val ownerUid: Int,
+        /** 调用方包名：只作诊断记录，校验只比 uid。 */
+        val ownerPackage: String?,
+    )
+
+    /** 建会话时登记的调用方归属（单测核对记录用）。 */
+    data class SessionOwner(val uid: Int, val packageName: String?)
 
     /** 当前登记会话数（单测用）。 */
     val sessionCount: Int get() = synchronized(lock) { sessions.size }
+
+    /** 登记的调用方归属；会话不存在时回 null。 */
+    internal fun ownerOf(sessionId: Int): SessionOwner? =
+        synchronized(lock) {
+            sessions[sessionId]?.let { SessionOwner(it.ownerUid, it.ownerPackage) }
+        }
 
     fun createSession(
         config: SpeechConfig?,
         sink: ExternalSpeechSink,
         pushPcm: Boolean,
+        callerPackage: String? = null,
     ): CreateResult {
         if (!gateEnabled()) {
             sink.onError(
@@ -67,6 +99,7 @@ class ExternalSpeechSessionManager(
             return createSessionLocked(
                 sink = sink,
                 pushPcm = pushPcm,
+                callerPackage = callerPackage,
                 engineFactory = { _, listener -> MockExternalSpeechEngine(listener) },
             )
         }
@@ -79,52 +112,78 @@ class ExternalSpeechSessionManager(
             return CreateResult.Err(ExternalSpeechContract.StartError.NO_PERMISSION)
         }
         synchronized(lock) {
-            if (sessions.values.any { it.isRecording }) {
+            if (sessions.values.any { it.session.isRecording }) {
                 return CreateResult.Err(ExternalSpeechContract.StartError.BUSY)
             }
         }
         return createSessionLocked(
             sink = sink,
             pushPcm = pushPcm,
+            callerPackage = callerPackage,
             engineFactory = { id, listener -> engineFactory(id, pushPcm, listener) },
         )
     }
 
+    /**
+     * 归属内的一次会话；调用方 uid 与登记的 ownerUid 不符时回 null，
+     * 与未知会话 id 同等处理（不泄露会话是否存在）。
+     */
+    private fun ownedSession(sessionId: Int): ExternalSpeechSession? =
+        synchronized(lock) {
+            sessions[sessionId]?.takeIf { it.ownerUid == callingUid() }?.session
+        }
+
+    /** 归属内才停录；非归属方调用静默忽略（与未知 id 同等）。 */
     fun stopSession(sessionId: Int) {
-        synchronized(lock) { sessions[sessionId] }?.stop()
+        ownedSession(sessionId)?.stop()
     }
 
-    fun cancelSession(sessionId: Int) {
-        val session = synchronized(lock) { sessions.remove(sessionId) }
-        session?.cancel()
+    /**
+     * 归属内才取消并摘登记；回 true 表示确实取消了一次会话。
+     * 非归属方 / 未知 id 回 false（服务层据此决定是否摘死亡监听，
+     * 避免非归属方顺带摘掉受害会话的死亡监听）。
+     */
+    fun cancelSession(sessionId: Int): Boolean {
+        val session = synchronized(lock) {
+            sessions[sessionId]
+                ?.takeIf { it.ownerUid == callingUid() }
+                ?.also { sessions.remove(sessionId) }
+                ?.session
+        } ?: return false
+        session.cancel()
+        return true
     }
 
     /** 取消全部会话（服务 onDestroy 时用，不留幽灵录音）。 */
     fun cancelAllSessions() {
         val all = synchronized(lock) {
-            sessions.values.toList().also { sessions.clear() }
+            sessions.values.map { it.session }.also { sessions.clear() }
         }
         all.forEach { it.cancel() }
     }
 
     /** 调用方 binder 死亡：会话自动取消，不留幽灵录音。 */
     fun onCallbackDied(sessionId: Int) {
-        cancelSession(sessionId)
+        val session = synchronized(lock) { sessions.remove(sessionId)?.session }
+        session?.cancel()
     }
 
+    /** 归属内才推 PCM；非归属方调用静默忽略（与未知 id 同等）。 */
     fun writePcm(sessionId: Int, pcm: ByteArray, sampleRate: Int, channels: Int) {
-        synchronized(lock) { sessions[sessionId] }?.writePcm(pcm, sampleRate, channels)
+        ownedSession(sessionId)?.writePcm(pcm, sampleRate, channels)
     }
 
+    /** 归属内且在录才回 true；非归属方一律 false（不泄露）。 */
     fun isRecording(sessionId: Int): Boolean =
-        synchronized(lock) { sessions[sessionId] }?.isRecording == true
+        ownedSession(sessionId)?.isRecording == true
 
     fun isAnyRecording(): Boolean =
-        synchronized(lock) { sessions.values.any { it.isRecording } }
+        synchronized(lock) { sessions.values.any { it.session.isRecording } }
 
     private fun createSessionLocked(
         sink: ExternalSpeechSink,
         pushPcm: Boolean,
+        callerPackage: String?,
         engineFactory: (sessionId: Int, listener: ExternalSpeechEngineListener) -> ExternalSpeechEngine,
     ): CreateResult {
         val sessionId: Int
@@ -145,7 +204,7 @@ class ExternalSpeechSessionManager(
             )
             holder.engine = engineFactory(sessionId, s)
             session = s
-            sessions[sessionId] = session
+            sessions[sessionId] = SessionRecord(session, callingUid(), callerPackage)
         }
         return CreateResult.Ok(sessionId, session)
     }
