@@ -276,6 +276,9 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_title)) {
+            // 脚本扩展开关：有意与合并设置页复用同一偏好键
+            // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
+            // 2026-12-03，PR #161）。两处开关改的是同一个值。
             ScreenComponent.SwitchRow(
                 title = stringResource(R.string.merged_script_title),
                 subtitle = stringResource(R.string.js_plugins_gate_sub),

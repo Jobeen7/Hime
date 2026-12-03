@@ -187,6 +187,9 @@ fun MergedScreen(onBack: () -> Unit) {
                 MergeFeatureGate.Feature.AI_ASSISTANT to (stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)),
                 MergeFeatureGate.Feature.MULTILANG_ENGINE to (stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)),
                 MergeFeatureGate.Feature.EXTERNAL_ENGINE to (stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)),
+                // 脚本扩展开关：有意与 JS 插件页复用同一偏好键
+                // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
+                // 2026-12-03，PR #161）。两处开关改的是同一个值。
                 MergeFeatureGate.Feature.SCRIPT_EXT to (stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)),
                 MergeFeatureGate.Feature.BACKUP to (stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)),
                 MergeFeatureGate.Feature.LAYOUT_CONVERT to (stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)),
