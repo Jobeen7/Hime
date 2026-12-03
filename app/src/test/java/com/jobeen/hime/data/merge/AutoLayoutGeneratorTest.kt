@@ -201,4 +201,22 @@ class AutoLayoutGeneratorTest {
         assertTrue(AutoLayoutGenerator.isGeneratedId("auto.x.keys26"))
         assertFalse(AutoLayoutGenerator.isGeneratedId("qwerty26"))
     }
+
+    @Test fun generatedIdsForPreset_listsFiveIdsWithoutBuildingModels() {
+        // S19：列表行“已添加”计数只按 id 算，不调 optionsFor、不建 LayoutModel。
+        assertEquals(
+            listOf(
+                "auto.wanxiang_lite.keys26",
+                "auto.wanxiang_lite.strokes",
+                "auto.wanxiang_lite.folded9",
+                "auto.wanxiang_lite.folded14",
+                "auto.wanxiang_lite.folded18",
+            ),
+            AutoLayoutGenerator.generatedIdsForPreset("wanxiang"),
+        )
+        assertEquals(
+            emptyList<String>(),
+            AutoLayoutGenerator.generatedIdsForPreset("no-such-preset"),
+        )
+    }
 }
