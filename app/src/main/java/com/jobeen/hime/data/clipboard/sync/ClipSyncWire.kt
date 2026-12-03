@@ -157,15 +157,17 @@ object ClipSyncWire {
         var maxModified: String? = null
         for (record in records) {
             if (record.isDeleted) continue
+            // 游标取全部未删条目的最大 lastModified（含去重掉的重复条）：
+            // 重复条的新时间戳若不进游标，下一轮 modifiedAfter 会倒回去重拉。
+            val modified = record.lastModified.ifEmpty { record.createTime }
+            if (modified.isNotEmpty() && (maxModified == null || modified > maxModified)) {
+                maxModified = modified
+            }
             val key = record.hash.ifEmpty {
                 "h" + fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
             }
             if (!seen.add(key)) continue
             kept.add(record)
-            val modified = record.lastModified.ifEmpty { record.createTime }
-            if (modified.isNotEmpty() && (maxModified == null || modified > maxModified)) {
-                maxModified = modified
-            }
         }
         return MergedHistory(kept, maxModified)
     }
