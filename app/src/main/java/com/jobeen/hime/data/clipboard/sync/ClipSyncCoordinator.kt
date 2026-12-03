@@ -50,6 +50,8 @@ object ClipSyncCoordinator {
     private val syncMutex = Mutex()
     private val lastAutoSyncAt = AtomicLong(0L)
     private const val AUTO_SYNC_MIN_INTERVAL_MS = 5_000L
+    /** B4(a)：历史分页上限（服务端每页约 50 条，20 页即约 1000 条封顶，防失控循环）。 */
+    private const val MAX_HISTORY_PAGES = 20
 
     fun isConfigured(context: Context): Boolean =
         ClipSyncPrefs.loadConfig(context.applicationContext).isConfigured
@@ -86,7 +88,7 @@ object ClipSyncCoordinator {
     private suspend fun syncLocked(app: Context, config: ClipSyncServerConfig): SyncResult {
         val rules = ClipSyncPrefs.loadFilterRules(app)
         val local = loadLocalItems(app)
-        val remote = pullRemote(config, ClipSyncPrefs.lastRevision(app))
+        val remote = pullRemote(app, config, ClipSyncPrefs.lastRevision(app))
         val filtered = ClipSyncFilter.applyRules(remote.items, rules)
         val incoming = ClipSyncProtocol.diff(local, filtered.accepted)
         var pulled = 0
@@ -95,22 +97,48 @@ object ClipSyncCoordinator {
         }
         val pushed = pushLocal(app, config, local, remote.revision)
         ClipSyncPrefs.recordSync(app, System.currentTimeMillis(), remote.revision)
+        if (remote.historyCursor != null) {
+            ClipSyncPrefs.recordHistoryCursor(app, remote.historyCursor)
+        }
         return SyncResult.Succeeded(pulled, pushed, filtered.rejected.size)
     }
 
-    private data class RemoteSnapshot(val items: List<ClipSyncItem>, val revision: String?)
+    private data class RemoteSnapshot(
+        val items: List<ClipSyncItem>,
+        val revision: String?,
+        val historyCursor: String? = null,
+    )
 
     private suspend fun pullRemote(
+        app: Context,
         config: ClipSyncServerConfig,
         lastRevision: String?,
     ): RemoteSnapshot = withContext(Dispatchers.IO) {
         when (config.backend) {
             ClipSyncBackend.SYNC_CLIPBOARD -> {
                 val client = SyncClipboardClient(config)
-                val history = runCatching { client.queryHistoryPage(1) }.getOrNull()
-                if (history != null) {
-                    val items = history.filter { !it.isDeleted }.map { record ->
-                        ClipSyncItem(
+                // B4(a)：历史分页拉取——modifiedAfter 游标只拉更新部分，
+                // seenIds 跨页去重、已删跳过（见 ClipSyncWire.mergeHistoryRecords）；
+                // 服务端无历史接口（404/405）或首轮异常时回落到只拉最新一条。
+                val cursor = ClipSyncPrefs.lastHistoryCursor(app)
+                val seenIds = LinkedHashSet<String>()
+                val historyItems = ArrayList<ClipSyncItem>()
+                var newCursor: String? = null
+                var historySupported: Boolean? = null
+                for (page in 1..MAX_HISTORY_PAGES) {
+                    val pageRecords = runCatching {
+                        client.queryHistoryPage(page, cursor)
+                    }.getOrNull() ?: break
+                    if (pageRecords.isEmpty()) break
+                    historySupported = true
+                    val merged = ClipSyncWire.mergeHistoryRecords(pageRecords)
+                    if (merged.maxLastModified != null &&
+                        (newCursor == null || merged.maxLastModified > newCursor)
+                    ) {
+                        newCursor = merged.maxLastModified
+                    }
+                    for (record in merged.records) {
+                        val item = ClipSyncItem(
                             id = record.hash.ifEmpty {
                                 "h" + ClipSyncWire.fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
                             },
@@ -119,12 +147,15 @@ object ClipSyncCoordinator {
                             sourceDevice = "syncclipboard",
                             version = record.version,
                         )
+                        if (seenIds.add(item.id)) historyItems.add(item)
                     }
+                }
+                if (historySupported == true) {
                     val current = runCatching { client.fetchCurrent(lastRevision) }.getOrNull()
                     val revision = current?.revision ?: lastRevision
-                    val merged = (items + (current?.item?.let { listOf(it.toSyncItem()) }.orEmpty()))
+                    val merged = (historyItems + (current?.item?.let { listOf(it.toSyncItem()) }.orEmpty()))
                         .distinctBy { it.id }
-                    return@withContext RemoteSnapshot(merged, revision)
+                    return@withContext RemoteSnapshot(merged, revision, newCursor)
                 }
                 val current = client.fetchCurrent(lastRevision)
                 val items = current.item?.let { listOf(it.toSyncItem()) }.orEmpty()

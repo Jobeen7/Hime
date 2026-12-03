@@ -141,6 +141,35 @@ object ClipSyncWire {
     @Serializable
     data class ClipCascadeSessionValidationResponse(val valid: Boolean = false)
 
+    /**
+     * SyncClipboard 历史分页合并（纯函数）：跳过已删条目、按条目 id 去重、
+     * 取最大的 lastModified 作下一轮 modifiedAfter 游标。
+     * 去重键与拉取侧的条目 id 口径一致（hash 为空时回退内容哈希）。
+     */
+    data class MergedHistory(
+        val records: List<SyncClipboardHistoryRecord>,
+        val maxLastModified: String?,
+    )
+
+    fun mergeHistoryRecords(records: List<SyncClipboardHistoryRecord>): MergedHistory {
+        val seen = LinkedHashSet<String>()
+        val kept = ArrayList<SyncClipboardHistoryRecord>()
+        var maxModified: String? = null
+        for (record in records) {
+            if (record.isDeleted) continue
+            val key = record.hash.ifEmpty {
+                "h" + fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
+            }
+            if (!seen.add(key)) continue
+            kept.add(record)
+            val modified = record.lastModified.ifEmpty { record.createTime }
+            if (modified.isNotEmpty() && (maxModified == null || modified > maxModified)) {
+                maxModified = modified
+            }
+        }
+        return MergedHistory(kept, maxModified)
+    }
+
     // ── 地址规范化 ──
 
     /** 与参考实现同口径：裸 host 默认 https；ws(s):// 先折成 http(s):// 再拼路径。 */
