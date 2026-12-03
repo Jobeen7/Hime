@@ -14,9 +14,13 @@ import com.jobeen.hime.base.speech.cloud.PluginHost
  * - 域名/hosts：统一精确匹配、无通配、小写归一、非空、上限 32、去重，格式从严；
  *   语音能力门与采样率门只对语音扩展生效（冲突处以安全侧更严为准）。
  *
- * 仍未接线（需真机，不得假装完成）：Rhino 会话归属与唯一生产调用链仍未统一——
- * 语音宿主在会话期持有真实 RhinoSession，工具栏宿主仅纯函数校验，真实调用由
- * 宿主承载。本对象只收敛策略，不把任一宿主改成另一宿主的执行器。
+ * 工具栏宿主已有生产调用链（D6：旧文案“无生产调用者”已过期）：
+ * PanelActionListener.runJsPluginApp（工具栏按钮点按）→
+ * JsToolbarRuntime.run，每次运行新建独立 RhinoSession，用完即弃；
+ * 设置页导入／预览另走 JsToolbarPluginsScreen 与 MergeWiring.inspect。
+ * 两宿主仍未统一为同一会话／同一调用链（语音宿主在会话期持有
+ * 真实 RhinoSession，工具栏宿主每次运行新建会话），不得互为替代
+ * 执行器。本对象只收敛策略，不把任一宿主改成另一宿主的执行器。
  */
 object JsHostPolicy {
     val JS_MIN_TIMEOUT_MS: Int = JsRuntimeHost.MIN_TIMEOUT_MS
@@ -49,7 +53,7 @@ object JsHostPolicy {
             backgroundBudgetMs = BACKGROUND_BUDGET_MS,
             domainRule = "allowedDomains 精确相等匹配（大小写不敏感、无通配、非空、上限 32、去重）",
             rhinoOwner = "JsRuntimeHost 纯函数校验，不持有真实 RhinoSession；真实调用由宿主承载",
-            liveCaller = "无生产调用者（仅测试与 demo 装配）",
+            liveCaller = "PanelActionListener.runJsPluginApp（工具栏按钮生产调用）＋设置页导入／预览",
         )
         HostKind.CLOUD_VOICE -> HostProfile(
             kind = kind,
