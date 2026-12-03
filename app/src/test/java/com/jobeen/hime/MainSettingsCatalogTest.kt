@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtyFiveKeysInOrder() {
+    fun catalogPages_thirtySixKeysInOrder() {
         // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
         // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
         // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
@@ -178,11 +178,12 @@ class MainSettingsCatalogTest {
         // C02 加智能预测页（smart_prediction，候选组内 candidates 之后）；
         // C09 加扩展页（addon_api，便利组内 clipboard_sync 之后）；
         // E02 加键盘内截图页（kb_screenshot，便利组内 clipboard_sync 之后、addon_api 之前）；
+        // C07 加联系人联想页（contacts，候选组内 poetry 之后）；
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
-                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "skin", "keyboard",
+                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "contacts", "skin", "keyboard",
                 "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "kb_screenshot", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
                 "backup", "files", "external_dir", "about",
             ),
@@ -205,6 +206,24 @@ class MainSettingsCatalogTest {
         val row = catalogRows().single { it.titleRes == R.string.kb_screenshot_enable }
         assertEquals("kb_screenshot", row.pageKey)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("kb_screenshot"))
+    }
+
+    @Test
+    fun catalogPages_contactsPage_isInputCandidateAfterPoetry() {
+        // C07：联系人页在候选组、poetry 之后；开关／人名／手机号三行进索引且可定位。
+        val page = catalogPages().single { it.key == "contacts" }
+        assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
+        assertEquals(R.string.contacts_title, page.titleRes)
+        assertEquals(R.string.row_sub_contacts, page.subtitleRes)
+        assertEquals(
+            listOf(
+                R.string.contacts_enable,
+                R.string.contacts_show_names,
+                R.string.contacts_show_phones,
+            ),
+            catalogRows().filter { it.pageKey == "contacts" }.map { it.titleRes },
+        )
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("contacts"))
     }
 
     @Test

@@ -20,6 +20,9 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- C07 联系人联想：开关打开时才申请的运行时权限（READ_CONTACTS），
+         只读进内存、不写文件；开关关着时不申请、也不读 -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- MANAGE_EXTERNAL_STORAGE 已删除（2026-10-06 审查）：全仓从未请求或行使
          该全文件访问权限，纯增权限面与商店政策风险，无功能收益 -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -689,6 +692,13 @@
             android:name=".ui.IdsReverseActivity"
             android:exported="false"
             android:label="@string/ids_reverse_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.ContactsSettingsActivity"
+            android:exported="false"
+            android:label="@string/contacts_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 

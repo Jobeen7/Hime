@@ -2135,4 +2135,22 @@
     <string name="kb_screenshot_float_ball_note">常驻浮球未接：悬浮窗目前只有键盘窗内形态，没有系统悬浮窗宿主，浮球待后续接线。</string>
     <string name="kb_screenshot_ocr_note">识字未做：本机没有文字识别引擎，截图后不识别文字。</string>
     <string name="kb_screenshot_accessibility_desc">用于键盘内截屏：截取当前屏幕，可保存或复制。不读取屏幕内容、不记录输入。</string>
+
+    <!-- C07 联系人联想 -->
+    <string name="contacts_title">联系人联想</string>
+    <string name="row_sub_contacts">打人名拼音出名字和手机号</string>
+    <string name="contacts_enable">启用联系人联想</string>
+    <string name="contacts_enable_desc">打联系人名字拼音时，候选里出名字和手机号</string>
+    <string name="contacts_permission_explain">打开时才需要通讯录权限；联系人只读进手机内存，不学习、不备份、不同步、不联网，关闭开关即清除。</string>
+    <string name="contacts_show_names">显示人名</string>
+    <string name="contacts_show_phones">显示手机号</string>
+    <string name="contacts_permission_state">权限状态：%1$s</string>
+    <string name="contacts_permission_granted">已授权</string>
+    <string name="contacts_permission_not_granted">未授权</string>
+    <string name="contacts_permission_denied">已拒绝，请在系统设置里允许</string>
+    <string name="contacts_request_permission">申请通讯录权限</string>
+    <string name="contacts_open_settings">去系统设置开启</string>
+    <string name="contacts_denied_toast">需要通讯录权限，请在系统设置里允许</string>
+    <string name="contacts_loaded">已读入 %1$d 位联系人</string>
+    <string name="contacts_not_loaded">未读入联系人</string>
 </resources>

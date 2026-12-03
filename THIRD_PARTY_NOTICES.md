@@ -113,6 +113,10 @@ Xiaolai Mono：Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font)，Co
 
 扩展 AIDL API 移植自松烟输入法（songyan）仓库的 `addon-api` / `addon-sample`（Apache-2.0）：四份 AIDL 接口的方法表与协议版本原样保留，包名、类名与宿主包名改为 Hime（`com.jobeen.hime.addon`），服务分发层抽为纯表实现以便单测；各源文件保留 SPDX Apache-2.0 头，许可证全文见 `licenses/Apache-2.0.txt`。
 
+## 联系人联想
+
+联系人联想的权限模型与查找表机制参照 CyIME 的 `ui/settings/ContactsPluginPermission.kt`（独立开关 + 打开时才申请通讯录权限 + 拒绝时提示）、`contacts/ContactSuggestions.kt`（只读内存、不学习、不备份、不同步、不联网，关开关或收回权限即清表）与 `contacts/ContactIndex.kt`（人名拼音键／首字母键／九键数字键、号码归一），以及 `plugins/contacts/manifest.yaml` 的授权说明（GPL-3.0，见 `licenses/GPL-3.0.txt`）。Hime 侧以自有命名重写（`data/merge/ContactIndex` / `ContactCandidates` / `ContactSuggestions` / `ContactsPrefs` / `ContactsPermissionGate`），读音源改为 Hime 自带的字卡单字拼音表（`assets/candidate-card/char-pinyin.tsv`），不做联系人插件本体（插件系统已剔除）；各源文件保留 SPDX GPL-3.0-or-later 头。
+
 ## 许可证全文索引
 
 | 文件 | 许可证 |

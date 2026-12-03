@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 2043 键中，除
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 2059 键中，除
   translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
   C01 九键词组自训 13 键（t9_self_train_*）已译并按字母序并入；
   C02 智能预测 51 键（smart_prediction_* / row_sub_smart_prediction）已按字母序并入；
@@ -10,6 +10,7 @@
   E07 神经长句重排 43 键（neural_rerank_* / row_sub_neural_rerank）已按字母序并入。
   E03 文曲星 4 键（poetry_* / row_sub_poetry）已按字母序并入。
   E02 键盘内截图 29 键（kb_screenshot_* / row_sub_kb_screenshot，拼组时补译）与 E03 文曲星其余 21 键（poetry_*，拼组时补译）已按字母序并入。
+  C07 联系人联想 16 键（contacts_* / row_sub_contacts）已按字母序并入。
 -->
 <resources>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
@@ -572,6 +573,21 @@
     <string name="color_red">Red</string>
     <string name="color_white">White</string>
     <string name="commit_rollback_empty">Nothing to roll back</string>
+    <string name="contacts_denied_toast">Contacts permission is needed. Please allow it in system settings.</string>
+    <string name="contacts_enable">Enable contact suggestions</string>
+    <string name="contacts_enable_desc">When you type a contact’s name in Pinyin, candidates show the name and phone number</string>
+    <string name="contacts_loaded">%1$d contacts loaded</string>
+    <string name="contacts_not_loaded">No contacts loaded</string>
+    <string name="contacts_open_settings">Open system settings</string>
+    <string name="contacts_permission_denied">Denied — please allow it in system settings</string>
+    <string name="contacts_permission_explain">Contacts permission is only needed when this is on. Contacts are only read into the phone’s memory — never learned, backed up, synced, or sent online. Turning it off clears them.</string>
+    <string name="contacts_permission_granted">Granted</string>
+    <string name="contacts_permission_not_granted">Not granted</string>
+    <string name="contacts_permission_state">Permission: %1$s</string>
+    <string name="contacts_request_permission">Request contacts permission</string>
+    <string name="contacts_show_names">Show names</string>
+    <string name="contacts_show_phones">Show phone numbers</string>
+    <string name="contacts_title">Contact suggestions</string>
     <string name="copied">Copied</string>
     <string name="copy">Copy</string>
     <string name="copy_last_crash">Copy latest crash info</string>
@@ -1407,6 +1423,7 @@
     <string name="row_sub_backup">Settings and data backup</string>
     <string name="row_sub_candidates">Prediction, numbering, and candidate display</string>
     <string name="row_sub_clipboard">History and saving rules</string>
+    <string name="row_sub_contacts">Type a name’s Pinyin to get the name and number</string>
     <string name="row_sub_dict_manage">Dictionary list, lookup, and Rime file browser</string>
     <string name="row_sub_external_rime_dir">Choose your own external Rime working directory</string>
     <string name="row_sub_files">App file directory</string>

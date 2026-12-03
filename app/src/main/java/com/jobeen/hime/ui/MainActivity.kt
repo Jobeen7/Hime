@@ -283,6 +283,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, PoetryActivity::class.java)
                 )
             },
+            onOpenContacts = {
+                startActivity(
+                    Intent(this@MainActivity, ContactsSettingsActivity::class.java)
+                )
+            },
             onOpenKbScreenshot = {
                 startActivity(
                     Intent(this@MainActivity, KbScreenshotActivity::class.java)
