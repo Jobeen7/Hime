@@ -12,7 +12,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.text.TextUtils
 import android.util.TypedValue
@@ -23,7 +22,6 @@ import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import androidx.annotation.FloatRange
 import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import com.jobeen.hime.R
@@ -34,10 +32,10 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
-import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Border
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelRender
 import com.jobeen.hime.input.keyboard.key.widget.SidePanelView
+import com.jobeen.hime.skin.editor.KeyFacePainter
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.skin.image.toScaleType
 import splitties.dimensions.dp
@@ -744,6 +742,18 @@ abstract class KeyView(
         return text.ifEmpty { "view:${def.viewId}" }
     }
 
+    /**
+     * 背景组装（D12）：Drawable 构造全部委托 [KeyFacePainter]——预览
+     * 与真机同一份决议（KeyFace）+ 同一份构造（stateDrawable），
+     * 像素比对才有意义。旧版在此内联拼装的两分支（styledFaceDrawable
+     * / createShapeBkg）与画笔在四处分叉：全局阴影、内阴影、下边缘
+     * 1dp 取整、按压态非样式描边（旧版按压层恒用常态描边色）；
+     * 委托后分叉全部消除。常态无边框键全透明、按压态无边框键纯
+     * 按压色等分支口径由 stateDrawable 保持。
+     * LayerDrawable 结构不变（常态层 + 按压层，压下时按压层淡入），
+     * 软件层条件随阴影决议走（face.hasShadow；skinShadow 对象在
+     * 但两层皆空时仍保留旧行为）。
+     */
     protected fun setupBackgroundWithPress() {
         // 单键样式色优先（2026-10-27 并入项）：有解析色时覆盖变体取色，
         // 无样式时表达式与原逻辑逐字节一致。运行时覆盖最优先。
@@ -753,121 +763,34 @@ abstract class KeyView(
             Variant.Accent -> colors.accentKeyBackground
             Variant.None -> Color.TRANSPARENT
         }
-        val bkgColor = backgroundOverride ?: def.skinFaceColor ?: variantFace
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
         logKeyFaceOnce(variantFace)
-        val pressedColor = def.skinPressedColor ?: when (def.variant) {
-            Variant.Normal, Variant.AltForeground -> colors.keyPressed
-            Variant.Alternative -> colors.specialKeyPressed
-            Variant.Accent -> colors.accentKeyPressed
-            Variant.None -> Color.TRANSPARENT
-        }
-        val hasShape = (bordered && def.border != Border.Off) || def.border == Border.On
-        // 审计 A 项：样式几何面（渐变/阴影/描边/圆角/下边缘任一
-        // 指定）→ 样式键面；全无时与原逻辑逐字节一致（旧形）。
-        // 样式圆角优先于全局圆角；样式描边宽优先于全局描边宽。
-        val radiusPx = def.skinCornerRadiusDp?.let { dp(it) } ?: radius
-        val continuous = def.skinCornerCurve ==
-            com.jobeen.hime.skin.model.KeyCornerCurve.CONTINUOUS
-        val styled = def.skinGradient != null || def.skinPressedGradient != null ||
-            def.skinShadow != null || def.skinBorderWidthDp != null ||
-            def.skinPressedBorderColor != null || def.skinLowerEdgeColor != null ||
-            def.skinPressedLowerEdgeColor != null ||
-            def.skinCornerRadiusDp != null || def.skinCornerCurve != null
-        val strokeWidthPx = def.skinBorderWidthDp?.let { dp(it).roundToInt() }
-            ?: strokeWidthFor()
-        val normalBg: Drawable = if (hasShape) {
-            if (styled) {
-                styledFaceDrawable(
-                    fillColor = bkgColor,
-                    gradient = def.skinGradient,
-                    strokeColor = strokeColorFor(pressed = false),
-                    strokeWidthPx = strokeWidthPx,
-                    shadowLayer = def.skinShadow?.normal,
-                    lowerEdgeColor = def.skinLowerEdgeColor,
-                    radiusPx = radiusPx,
-                    continuous = continuous,
-                )
-            } else {
-                // 皮肤 v3 死壳删除后快照 keyShadow 恒缺席，恒走平面旧形。
-                createShapeBkg(bkgColor)
-            }
-        } else {
-            Color.TRANSPARENT.toDrawable()
-        }
-        val pressedBg: Drawable = if (hasShape) {
-            if (styled) {
-                styledFaceDrawable(
-                    fillColor = pressedColor,
-                    gradient = def.skinPressedGradient,
-                    strokeColor = strokeColorFor(pressed = true),
-                    strokeWidthPx = strokeWidthPx,
-                    shadowLayer = def.skinShadow?.pressed ?: def.skinShadow?.normal,
-                    lowerEdgeColor = def.skinPressedLowerEdgeColor
-                        ?: def.skinLowerEdgeColor,
-                    radiusPx = radiusPx,
-                    continuous = continuous,
-                )
-            } else {
-                createShapeBkg(pressedColor)
-            }
-        } else {
-            InsetDrawable(
-                pressedColor.toDrawable(),
-                hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
-            )
-        }
+        val face = KeyFacePainter.resolveFace(
+            colors, def, backgroundOverride, bordered, borderStroke,
+        )
+        val normalBg = KeyFacePainter.stateDrawable(
+            face, pressed = false, density,
+            hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
+        )
+        val pressedBg = KeyFacePainter.stateDrawable(
+            face, pressed = true, density,
+            hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
+        )
         val layered = LayerDrawable(arrayOf(normalBg, pressedBg))
         pressedBg.alpha = 0
         pressedLayerAlpha = 0
         appearanceView.background = layered
         // 样式阴影用模糊画笔，须软件层（只在有阴影时设置；
         // 无阴影键不碰图层类型，保持既有渲染路径）。
-        if (styled && def.skinShadow != null) {
+        if (face.hasShadow || def.skinShadow != null) {
             appearanceView.setLayerType(
                 android.view.View.LAYER_TYPE_SOFTWARE, null,
             )
         }
     }
 
-    /**
-     * 审计 A 项样式键面（带键间距内缩的 LayerDrawable 单层）：
-     * 填充取渐变（有值时优先于纯色）、描边取按压态色（未指定
-     * 时回落常态描边）、阴影取生效色与 dp→px 换算、下边缘条
-     * 固定 1dp（对端只给颜色、不给厚度）。
-     */
-    private fun styledFaceDrawable(
-        fillColor: Int,
-        gradient: com.jobeen.hime.skin.model.KeyGradient?,
-        strokeColor: Int,
-        strokeWidthPx: Int,
-        shadowLayer: com.jobeen.hime.skin.model.KeyShadowLayer?,
-        lowerEdgeColor: Int?,
-        radiusPx: Float,
-        continuous: Boolean,
-    ): Drawable {
-        val face = StyledKeyDrawable(
-            solidColor = fillColor,
-            gradient = gradient,
-            cornerRadiusPx = radiusPx,
-            strokeWidthPx = strokeWidthPx,
-            strokeColor = strokeColor,
-            continuous = continuous,
-            shadowColor = shadowLayer?.effectiveColor(),
-            shadowRadiusPx = shadowLayer?.let { dp(it.radiusDp) } ?: 0f,
-            shadowDxPx = shadowLayer?.let { dp(it.offsetXDp) } ?: 0f,
-            shadowDyPx = shadowLayer?.let { dp(it.offsetYDp) } ?: 0f,
-            lowerEdgeColor = lowerEdgeColor,
-            lowerEdgeHeightPx = if (lowerEdgeColor != null) {
-                dp(1f).roundToInt().coerceAtLeast(1)
-            } else {
-                0
-            },
-        )
-        return LayerDrawable(arrayOf(face)).apply {
-            setLayerInset(0, hMarginLeft, vMarginTop, hMarginRight, vMarginBottom)
-        }
-    }
+    /** 测试缝：取当前背景（像素比对单测读它画图，不碰私有视图）。 */
+    internal fun backgroundForTest(): Drawable? = appearanceView.background
 
     /**
      * 审计 H 项 physics 粒子：按压时生成粒子视图（Hime 粒子数约定：
@@ -1110,34 +1033,6 @@ abstract class KeyView(
         com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT ->
             AccelerateDecelerateInterpolator()
         com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OvershootInterpolator(2f)
-    }
-
-    private fun strokeWidthFor(): Int = dp(colors.keyBorderWidthDp).roundToInt()
-
-    private fun strokeColorFor(pressed: Boolean = false): Int {
-        // 审计 A 项：按压描边未指定时回落常态描边（与阴影/
-        // 下边缘的按压回落口径一致）。
-        var strokeColor = if (pressed) {
-            def.skinPressedBorderColor ?: def.skinBorderColor
-        } else {
-            def.skinBorderColor
-        } ?: when (def.variant) {
-            Variant.Alternative -> colors.specialKeyBorderStroke
-            Variant.Accent -> colors.accentKeyBorderStroke
-            else -> colors.keyBorderStroke
-        }
-        if (!borderStroke) {
-            strokeColor = Color.TRANSPARENT
-        }
-        return strokeColor
-    }
-
-    private fun createShapeBkg(color: Int): Drawable {
-        // 边框宽来自配色（全局值恒生效，未设为 1dp，与旧硬编码一致）。
-        return borderedKeyBackgroundDrawable(
-            color, strokeColorFor(),
-            radius, strokeWidthFor(), hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
-        )
     }
 
     override fun setEnabled(enabled: Boolean) {
