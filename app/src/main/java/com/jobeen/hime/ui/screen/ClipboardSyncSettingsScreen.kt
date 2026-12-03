@@ -126,6 +126,20 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+            // B4(b)：按后端明示拉取范围（SyncClipboard 全量历史分页、
+            // OneClip 仅最新一条、ClipCascade 只推不拉；三后端删除均不同步）。
+            Text(
+                text = stringResource(
+                    when (config.backend) {
+                        ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_scope_syncclipboard
+                        ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_scope_oneclip
+                        ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_scope_clipcascade
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = config.serverAddress,
                 onValueChange = { saveConfig(config.copy(serverAddress = it)) },

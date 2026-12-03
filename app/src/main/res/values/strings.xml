@@ -636,6 +636,9 @@
     <string name="clipboard_sync_backend_syncclipboard">SyncClipboard</string>
     <string name="clipboard_sync_backend_oneclip">OneClip</string>
     <string name="clipboard_sync_backend_clipcascade">ClipCascade</string>
+    <string name="clipboard_sync_scope_syncclipboard">拉取范围：全部历史（分页拉取）；删除不同步，已删除的条目会被跳过。</string>
+    <string name="clipboard_sync_scope_oneclip">拉取范围：仅最新一条；删除不同步。</string>
+    <string name="clipboard_sync_scope_clipcascade">拉取范围：实时推送，不拉取历史；删除不同步。</string>
     <string name="clipboard_sync_address">服务器地址</string>
     <string name="clipboard_sync_address_hint">例如 sync.example.com</string>
     <string name="clipboard_sync_username">用户名</string>
