@@ -943,34 +943,34 @@ class KeyboardWindowView(
 
 
     /**
-     * 快照背景图铺底：资产 id 取文件名，在快照资产目录内解码（最长边 ≤1024，
-     * 文件 ≤4 MB，越界/失败即跳过，颜色背景兜底）。构建期同步解码一次，
-     * 不在按键热路径执行。
+     * 快照背景图铺底：经 [SkinImageStore] 异步解码，与窗口背景走同一
+     * 缓存、同一采样、同一像素预算（S9 两路合一，不再另起同步解码；
+     * 旧的 4 MB 文件上限由导入层 1 MiB + 解码层 2400 万像素预算接替）。
+     * 构建期先留颜色底，解完再挂图；回调只作用于本次构建的 keyboard
+     * 实例（旧键盘的迟到结果贴不到新键盘上）。失败回调 null 时保持
+     * 颜色背景兜底。资产 id 先按原值解析，miss 时再按
+     * `<skinId>/assets/<文件名>` 补一次（外观文档只写裸文件名时用）。
      */
     private fun applySnapshotBackground(
         keyboard: GenericLayoutKeyboard,
         snapshot: com.jobeen.hime.skin.model.SkinSnapshot,
     ) {
-        val assetId = snapshot.style.backgroundImage ?: return
-        val fileName = assetId.substringAfterLast('/')
-        if (fileName.isEmpty() || fileName.contains("..") || fileName.contains('/')) return
-        val file = java.io.File(snapshot.assetDir, fileName)
-        if (!file.isFile || file.length() <= 0 || file.length() > 4L * 1024 * 1024) return
-        runCatching {
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return
-            val sample = com.jobeen.hime.skin.image.SkinImageStoreLogic.sampleSizeFor(
-                bounds.outWidth, bounds.outHeight, 0, 0,
-            )
-            val options = android.graphics.BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        val raw = snapshot.style.backgroundImage?.takeIf { it.isNotBlank() } ?: return
+        val fileName = raw.substringAfterLast('/').takeIf { it.isNotEmpty() && !it.contains("..") } ?: return
+        val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
+        val reqH = 480
+        val scoped = "${snapshot.skinId}/assets/$fileName"
+        fun tryAsset(assetId: String, onMiss: () -> Unit) {
+            SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
+                if (bitmap != null) {
+                    (keyboard as android.view.View).background =
+                        android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                } else {
+                    onMiss()
+                }
             }
-            val bmp = android.graphics.BitmapFactory.decodeFile(file.path, options) ?: return
-            (keyboard as android.view.View).background =
-                android.graphics.drawable.BitmapDrawable(resources, bmp)
         }
+        if (raw == scoped) tryAsset(raw) {} else tryAsset(raw) { tryAsset(scoped) {} }
     }
 
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
