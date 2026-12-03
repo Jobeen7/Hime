@@ -156,6 +156,93 @@ object BackupListF14 {
     fun orphanThemePaths(current: Set<String>, snapshot: Set<String>): Set<String> =
         current - snapshot
 
+    // ---------------- 用户词库段 ----------------
+
+    /**
+     * 用户词库段在备份载荷里的键：逐词库 `.userdb.txt` 文本快照
+     * （引擎自带导出做逐库快照，合并还原则是引擎原生行为：导入
+     * 只增不减、逐条合并）。每行 `词库名|字节数|fnv1a|base64`，
+     * 与皮肤段同形；空字符串 = 段在场、备份时无词库。
+     */
+    const val USERDB_SECTION = "userdb"
+
+    /** 单库文本快照上限：超限的库跳过（不阻塞整包，见备份完成报告）。 */
+    const val MAX_USERDB_DICT_BYTES = 12 * 1024 * 1024
+
+    /** 用户词库段合计上限：超限后其余库跳过（不阻塞整包）。 */
+    const val MAX_USERDB_TOTAL_BYTES = 32 * 1024 * 1024
+
+    /** 段跳过原因（S24 完成报告用）：超限／导出失败／引擎未就绪。 */
+    enum class SectionSkipReason { OVER_LIMIT, EXPORT_FAILED, ENGINE_UNAVAILABLE }
+
+    /** 单库跳过明细：词库名＋原因＋超限时的实际字节与上限（其余原因无数值）。 */
+    data class UserDbSkip(
+        val dictName: String,
+        val reason: SectionSkipReason,
+        val actualBytes: Long? = null,
+        val limitBytes: Long? = null,
+    )
+
+    /** 单库文本快照：词库名＋`.userdb.txt` 文本内容。 */
+    data class UserDbSnapshot(val dictName: String, val text: String)
+
+    /** 词库名是否合法：非空、非 `.`/`..`、不含路径分隔符与段分隔符。 */
+    fun isSafeUserDbDictName(name: String): Boolean =
+        name.isNotEmpty() && name != "." && name != ".." &&
+            !name.contains('/') && !name.contains('\\') && !name.contains('|') &&
+            !name.contains('\n') && !name.contains('\r')
+
+    /**
+     * 编码用户词库段：任一词库名不合法、重名、单库超上限、合计超
+     * 上限时返回 null（调用方整段跳过）。空列表编为空字符串。
+     */
+    fun encodeUserDbSnapshots(snapshots: List<UserDbSnapshot>): String? {
+        var total = 0L
+        val seen = HashSet<String>(snapshots.size)
+        for (s in snapshots) {
+            if (!isSafeUserDbDictName(s.dictName)) return null
+            if (!seen.add(s.dictName)) return null
+            val bytes = s.text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > MAX_USERDB_DICT_BYTES) return null
+            total += bytes.size
+            if (total > MAX_USERDB_TOTAL_BYTES) return null
+        }
+        return snapshots.joinToString("\n") { s ->
+            val bytes = s.text.toByteArray(Charsets.UTF_8)
+            "${s.dictName}|${bytes.size}|${BackupIo.fnv1a(bytes)}|${b64Encode(bytes)}"
+        }
+    }
+
+    /**
+     * 解码用户词库段：逐行验词库名、字节数、fnv1a、base64，任一不符
+     * 整段返回 null（调用方按整包损坏处理）。空字符串解为空列表。
+     * 单库／合计超上限同样判损坏（采集侧已拦，超限只可能来自篡改
+     * 或旧版包，不静默收）。
+     */
+    fun decodeUserDbSnapshots(encoded: String): List<UserDbSnapshot>? {
+        if (encoded.isEmpty()) return emptyList()
+        val out = ArrayList<UserDbSnapshot>()
+        val seen = HashSet<String>()
+        var total = 0L
+        for (line in encoded.split("\n")) {
+            if (line.isEmpty()) return null
+            val parts = line.split("|")
+            if (parts.size != 4) return null
+            val (dictName, sizeText, checksum, b64) = parts
+            if (!isSafeUserDbDictName(dictName)) return null
+            if (!seen.add(dictName)) return null
+            val bytes = b64Decode(b64) ?: return null
+            val size = sizeText.toIntOrNull() ?: return null
+            if (size < 0 || size != bytes.size) return null
+            if (BackupIo.fnv1a(bytes) != checksum) return null
+            if (bytes.size > MAX_USERDB_DICT_BYTES) return null
+            total += bytes.size
+            if (total > MAX_USERDB_TOTAL_BYTES) return null
+            out += UserDbSnapshot(dictName, String(bytes, Charsets.UTF_8))
+        }
+        return out
+    }
+
     // ---------------- 纯 Kotlin base64（minSdk 24 无 java.util.Base64） ----------------
 
     private val B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
