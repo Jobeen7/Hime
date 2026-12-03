@@ -72,10 +72,16 @@ object SkinLibraryPrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_ACTIVE_PACK_FAMILY, null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * 设生效的内置主题包家族。S14 setter 去重：与当前值相同（含同为
+     * null）时不写盘——激活主题 id 常驻内存，写盘只在切换时发生。
+     */
     fun setActivePackFamily(context: Context, familyId: String?) {
+        val normalized = familyId?.takeIf { it.isNotBlank() }
+        if (getActivePackFamily(context) == normalized) return
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            if (familyId.isNullOrBlank()) remove(KEY_ACTIVE_PACK_FAMILY)
-            else putString(KEY_ACTIVE_PACK_FAMILY, familyId)
+            if (normalized == null) remove(KEY_ACTIVE_PACK_FAMILY)
+            else putString(KEY_ACTIVE_PACK_FAMILY, normalized)
         }
     }
 
