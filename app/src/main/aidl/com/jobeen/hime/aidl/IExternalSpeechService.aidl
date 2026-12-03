@@ -19,6 +19,9 @@ import com.jobeen.hime.aidl.SpeechConfig;
 // 会话 id：正整数（从 1 递增）；负数返回值是错误码：
 //   -2 会话忙、-3 功能未开启或引擎准备失败、-4 无录音权限、
 //   -5 不支持的供应商 / PCM 格式错误。
+// 归属：会话 id 只归建会话的调用方（按 Binder 调用 uid 校验），
+// 非建会话方调 stop/cancel/writePcm/finish/isRecording 一律
+// 静默忽略（与未知会话 id 同等处理），猜到 id 也动不了别人的会话。
 // PCM 推流：startPcmSession 建会话后调用方自己推 16kHz 单声道
 // PCM16LE（writePcm），finishPcm 结束并等 FINAL；其它采样率/
 // 声道首块即 onError(400) 终结会话，不静默重采样。
