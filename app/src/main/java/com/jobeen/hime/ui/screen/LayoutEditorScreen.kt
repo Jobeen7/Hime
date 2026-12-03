@@ -307,7 +307,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 }
             }
         }
-        // G06：按方案生成布局（松烟式入口：每方案一行，点行开“添加键盘”
+        // G06：按方案生成布局（按方案入口：每方案一行，点行开“添加键盘”
         // 对话框，列出该方案可配的全部档位；不要顶部孤立按钮）。
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_generate_title)) {
             SchemePresets.all.forEach { preset ->

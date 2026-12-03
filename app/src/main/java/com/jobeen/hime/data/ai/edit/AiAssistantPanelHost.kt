@@ -27,7 +27,7 @@ import com.jobeen.hime.base.speech.SpeechUiBridge
  *    SherpaSpeechClient 的登记口径一致），以便 `qq/` 退回。
  * 4. 面板总开关：host 在 register 前查 [AiEditPrefs.isPanelEnabled]，
  *    关了就不登记；识别后不弹面板，识别文本照常上屏。
- * 5. 语音指令编辑入口（BiBi 的 AiEditListening 支）：F12 在助手 UI
+ * 5. 语音指令编辑入口（上游实现的语音编辑监听支）：F12 在助手 UI
  *    里放入口，点后调 [AiEditPanelRegistry.openVoiceEdit]（目标文本
  *    由 host 按 [resolveEditTarget] 解析：选区＞上次语音
  *    [com.jobeen.hime.base.speech.VoiceUndoLedger.lastCommittedSegment]

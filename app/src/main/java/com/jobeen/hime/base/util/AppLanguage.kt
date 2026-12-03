@@ -14,7 +14,7 @@ import androidx.core.content.edit
 import java.util.Locale
 
 /**
- * 应用语言切换（C10）：Hime 原生实现，机制参照 boomker 的重绑模式
+ * 应用语言切换（C10）：Hime 原生实现，机制参照上游开源实现的重绑模式
  * （选语言 → 存偏好 → 框架 locale / 包裹 context → 生效），名字与
  * 作用域全部按 Hime 来。
  *

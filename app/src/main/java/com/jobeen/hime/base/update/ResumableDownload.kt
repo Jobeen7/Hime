@@ -18,7 +18,7 @@ import java.util.UUID
 /**
  * 断点续传下载（C14）：方案包与语法模型的大文件下载。
  *
- * 机制按 SandyYuR 的 ResumableAssetDownload + DownloadFiles 移植
+ * 机制按上游开源实现的断点续传下载移植
  * （强 ETag 校验 + 检查点 + Range 续传 + SHA-256 验全），Hime
  * 原生命名；调用形态改为与万象更新管理器一致的同步 OkHttp
  * execute（原实现是 suspendCancellableCoroutine + enqueue 回调，
