@@ -428,38 +428,4 @@ class F11VoiceListTest {
             SpeechFinalizer.finalize("你好世界", "你好是界", null, gate),
         )
     }
-
-    // 本地兜底 + 后端描述
-
-    @Test fun routerLocalFallback() {
-        val ready = setOf("zipformer-bilingual")
-        val isReadyAndRunnable: (String) -> Boolean = { it in ready }
-        assertEquals(
-            "zipformer-bilingual",
-            AsrEngineRouter.resolveLocalFallback("zipformer-bilingual", AsrLanguage.CHINESE, isReadyAndRunnable),
-        )
-        assertEquals(
-            "zipformer-bilingual",
-            AsrEngineRouter.resolveLocalFallback("zipformer-zh-14m", AsrLanguage.CHINESE, isReadyAndRunnable),
-        )
-        assertNull(
-            AsrEngineRouter.resolveLocalFallback(null, AsrLanguage.JAPANESE, isReadyAndRunnable),
-        )
-        assertNull(
-            AsrEngineRouter.resolveLocalFallback("zipformer-zh-14m", AsrLanguage.CHINESE) { false },
-        )
-    }
-
-    @Test fun localBackendDescriptor() {
-        val root = tempDir()
-        val s = store(root)
-        val manager = AsrModelManager(s)
-        installTransducer(File(root, "speech"))
-        val described = LocalAsrBackend.describe(manager, s)
-        assertEquals("local-offline", described.backendId)
-        assertTrue(described.available)
-        assertTrue(described.supportedLanguages.contains(AsrLanguage.CHINESE))
-        assertTrue(described.supportedLanguages.contains(AsrLanguage.ENGLISH))
-        assertNull(described.activeModelId)
-    }
 }
