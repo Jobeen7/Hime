@@ -29,7 +29,7 @@ class ThemePackParserTest {
         "braun-minimal-light.json" to "pack:braun-minimal-light",
         "github-dark-dim.json" to "pack:github-dark-dim",
         "industrial-orange-light.json" to "pack:industrial-orange-light",
-        "isGboard.json" to "pack:isgboard",
+        "light-gray.json" to "pack:light-gray",
         "sage-journey.json" to "pack:sage-journey",
         "wechat-light.json" to "pack:wechat-light",
         "senlinji-write.json" to "pack:senlinji-write",
@@ -51,7 +51,7 @@ class ThemePackParserTest {
             listOf(
                 "Caramel Dawn", "Caramel Ember", "WeChat Dark",
                 "Braun Minimal Dark", "Braun Minimal Light", "GitHub Dark Dim",
-                "Industrial Orange Light", "isGboard", "Sage Journey",
+                "Industrial Orange Light", "Light Gray", "Sage Journey",
                 "WeChat Light", "森林集·write", "长日将烬", "普蓝", "水彩",
             ),
             packs.map { it.name },

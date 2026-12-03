@@ -389,7 +389,7 @@ object LayoutPackReader {
 /** 单套预置布局包：解析产物（[LayoutModel]）＋登记信息＋映射统计。 */
 data class LayoutPack(
     val layoutId: String,
-    /** 显示名：来源布局名（原文件名去前后缀），不由 ASCII 资产文件名现算。 */
+    /** 显示名：清单里显式列出的中性显示名，不由 ASCII 资产文件名现算。 */
     val name: String,
     val model: LayoutModel,
     val assetPath: String,

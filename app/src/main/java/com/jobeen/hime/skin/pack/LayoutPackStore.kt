@@ -12,8 +12,8 @@ import java.io.IOException
  *
  * 清单制，不扫 assets 目录：8 套布局包的资产文件名与稳定 id、
  * 显示名在 [BUNDLED_LAYOUTS] 里显式列出（启动期与热路径一律不做
- * assets 全量扫描）。显示名取来源布局名（原文件名去前后缀），
- * 不由 ASCII 资产文件名现算；文件字节与来源一致。
+ * assets 全量扫描）。显示名在清单里显式列出，不由 ASCII 资产
+ * 文件名现算。
  *
  * 加载时机：App 启动步 `loadLayoutPacks` 解析一次并常驻内存，
  * 热路径只读缓存。弹出定义（`popup_preset.json`）同批解析，
@@ -31,14 +31,14 @@ object LayoutPackStore {
     )
 
     val BUNDLED_LAYOUTS: List<PackEntry> = listOf(
-        PackEntry("layout_qm_zhaohua.json", "pack-qm-zhaohua", "QM-朝花"),
-        PackEntry("layout_sandy_num26_t9.json", "pack-sandy-num26-t9", "Sandy-数字行26+万象九键"),
+        PackEntry("layout_zhaohua.json", "pack-zhaohua", "朝花"),
+        PackEntry("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键"),
         PackEntry("layout_t9.json", "pack-t9", "九键布局"),
-        PackEntry("layout_datong.json", "pack-datong", "大同-9+18+26keys"),
+        PackEntry("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键"),
         PackEntry("layout_pulan.json", "pack-pulan", "普蓝"),
         PackEntry("layout_shuicai.json", "pack-shuicai", "水彩"),
-        PackEntry("layout_xingzhi_26.json", "pack-xingzhi-26", "行之-26键"),
-        PackEntry("layout_xingzhi_t9v2.json", "pack-xingzhi-t9v2", "行之-万象九键v2"),
+        PackEntry("layout_26key.json", "pack-26key", "26键"),
+        PackEntry("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键"),
     )
 
     const val LAYOUT_ASSET_DIR = "skin/bundled/layouts"
