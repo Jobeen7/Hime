@@ -18,13 +18,11 @@ import java.util.UUID
 /**
  * 断点续传下载（C14）：方案包与语法模型的大文件下载。
  *
- * 机制按上游开源实现的断点续传下载移植
- * （强 ETag 校验 + 检查点 + Range 续传 + SHA-256 验全），Hime
- * 原生命名；调用形态改为与万象更新管理器一致的同步 OkHttp
- * execute（原实现是 suspendCancellableCoroutine + enqueue 回调，
- * 本管理器其余下载路径全是阻塞式 execute，不另起一套异步形态）。
+ * 断点续传下载（强 ETag 校验 + 检查点 + Range 续传 + SHA-256 验全），
+ * Hime 原生命名；调用形态用与万象更新管理器一致的同步 OkHttp
+ * execute（本管理器其余下载路径全是阻塞式 execute，不另起一套异步形态）。
  *
- * 续传规则（与源实现同口径）：
+ * 续传规则：
  * - 只有强 ETag（双引号包裹的可打印 ASCII）才允许在已有半成品后
  *   追加；弱 ETag / 无 ETag 一律从头下；
  * - 206 的 Content-Range 起点/终点/总量任一对不上即拒，不拼错位数据；

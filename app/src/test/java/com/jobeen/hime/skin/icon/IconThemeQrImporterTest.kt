@@ -1,6 +1,5 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
- * SPDX-FileCopyrightText: Copyright 2026 来源仓-D/E for Android Contributors
  */
 package com.jobeen.hime.skin.icon
 

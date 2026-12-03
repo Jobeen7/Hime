@@ -23,9 +23,9 @@ import java.util.concurrent.TimeUnit
  * F12 翻译服务：在线翻译（多服务商免 key 端点）＋离线翻译（Foxlet 引擎，
  * 短语手册为有限兜底）＋AI 翻译（走助手引擎）。
  *
- * 在线层机制参照上游开源实现的在线翻译服务／翻译协议
- *（服务商端点、语言映射、分块、回包解析口径），代码为 Hime 自有实现；
- * 服务商枚举与语言表与之一致（Microsoft／腾讯／火山／哔哩哔哩／Google）。
+ * 在线层（在线翻译服务／翻译协议：服务商端点、语言映射、分块、
+ * 回包解析口径），代码为 Hime 自有实现；
+ * 服务商枚举与语言表：Microsoft／腾讯／火山／哔哩哔哩／Google。
  * 离线层（F12b）：Foxlet `.aar`（`app/libs/foxlet-v0.5.0.aar`）＋翻译包管理
  *（[TranslationPackManager]，包落盘 `model/translation/`）；路由形态仍为
  * [OfflineTranslationCatalog]（直达优先、否则经英文中转）。

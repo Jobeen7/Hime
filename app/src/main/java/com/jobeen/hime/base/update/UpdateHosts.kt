@@ -21,8 +21,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Hosts 下载（C14）：方案更新用的自定义 Hosts 映射。
  *
- * 机制按上游开源实现的 Hosts 实现移植（配置模型 + 映射解析 +
- * 自定义 DNS + 源文件下载），Hime 原生命名；只管方案/数据
+ * Hosts 实现（配置模型 + 映射解析 + 自定义 DNS + 源文件下载），
+ * Hime 原生命名；只管方案/数据
  * 更新的域名解析，不碰应用自身版本更新（D07）。
  *
  * 失败必须诚实：源地址非 https、源站 HTTP 失败、响应体为空
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * 展示，不静默回落、不谎报成功。源文件本身只走 HTTPS 下载，
  * 它改写的是更新下载的 DNS，绝不能明文传输。
  *
- * 上游实现的 WorkManager 后台下载件（HostsDownloadWorker /
+ * WorkManager 后台下载件（HostsDownloadWorker /
  * HostsDownloads / DownloadPublisher）不移植：那是把整包
  * 发布到系统下载目录的 APK 下载通道，与 D07 的应用版本下载
  * 重叠；Hime 无 WorkManager 依赖，本项的 Hosts 映射只影响
@@ -85,7 +85,7 @@ object UpdateHosts {
     /**
      * 开关与源地址一次写清，至多让下次更新检查重查一次：
      * 无变化时 no-op，离开设置页不反复使更新缓存失效。
-     * 空源地址不覆盖已存源地址（与上游实现的 onPause 口径一致）。
+     * 空源地址不覆盖已存源地址。
      */
     fun saveHostsSettings(prefs: SharedPreferences, enabled: Boolean, sourceUrl: String) {
         val config = loadConfig(prefs)

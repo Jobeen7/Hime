@@ -6,8 +6,8 @@ import com.jobeen.hime.data.merge.FloatingKeyboard
 /**
  * F08 浮动候选窗状态机（纯逻辑，可 JVM 单测；不依赖 Android）。
  *
- * 地基：上游开源实现 `input/popup/PopupComponent`——show/dismiss、密封动作、
- * 100ms 隐藏阈值、视图复用；Hime 只有一扇浮动候选窗，不做多窗池，
+ * 地基：弹出组件——show/dismiss、密封动作、100ms 隐藏阈值、视图复用；
+ * Hime 只有一扇浮动候选窗，不做多窗池，
  * 故状态机只管一窗：Hidden / Shown。Android 视图宿主在 F07 悬浮窗
  * 组装时挂接，本机只负责“窗在哪、是不是开着”。
  *
@@ -100,8 +100,7 @@ class FloatingCandidateWindow {
         const val DRAG_START_PX = 8
 
         /**
-         * 隐藏阈值（ms）：上屏提交、点窗外、切输入框后，超过它才收起；
-         * 与上游实现 `PopupComponent.hideThreshold = 100L` 同口径。
+         * 隐藏阈值（ms）：上屏提交、点窗外、切输入框后，超过它才收起。
          */
         const val HIDE_THRESHOLD_MS = 100L
 

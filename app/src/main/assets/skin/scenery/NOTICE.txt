@@ -1,6 +1,6 @@
 Scenery background assets shipped with Hime (F10b).
-The six PNG files under this directory come from the
-qxm888/来源仓-A project (v3.8, app/src/debug/assets/
+The six PNG files under this directory come from an
+upstream open-source project (v3.8, app/src/debug/assets/
 legacy-floating-icons.zip), licensed GPL-3.0; see that
 project's LICENSE file. Hime itself is GPL-3.0-only.
 Only the six PNG files are included; the source ZIP

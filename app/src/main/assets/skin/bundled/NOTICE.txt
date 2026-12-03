@@ -1,7 +1,7 @@
 Bundled theme packs, icon themes and icon font shipped with Hime.
-Assets under themes/, icon_themes/ and fonts/ come from the
-来源仓-D/来源仓-D/E-android project (来源仓-D branch),
-licensed LGPL-2.1-or-later; see that project's LICENSE file.
+Assets under themes/, icon_themes/ and fonts/ come from an
+upstream open-source project, licensed LGPL-2.1-or-later;
+see that project's LICENSE file.
 Hime itself is GPL-3.0-only. These asset files are data files
 used as bundled theme packs; no source code from that project
 is included in Hime.
