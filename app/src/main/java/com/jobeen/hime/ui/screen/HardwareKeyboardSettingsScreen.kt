@@ -70,12 +70,17 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             asciiMode = !CandidateManager.isAsciiModeEnabled(context),
             punctFullWidth = PunctuationMode.from(schema?.punctuation.orEmpty())
                 is PunctuationMode.FullWidth,
-            voiceActive = false,
+            // 设置页没有实时语音态：传 null（未知，不显示），不写假值。
+            voiceActive = null,
         ).statusText()
     }
-    // 固定在某一边时，靠边停靠、锁定这两项用不上：置灰写明，存的值不变。
-    val fixedNote = options.fixedEdge?.let {
-        stringResource(R.string.hardware_keyboard_fixed_note)
+    // 固定在某一边时，靠边停靠、锁定这两项用不上：置灰并在组内写明原因，存的值不变。
+    val fixedEdge = options.fixedEdge
+    val fixedNote = fixedEdge?.let {
+        stringResource(
+            R.string.hardware_keyboard_fixed_note,
+            stringResource(fixedEdgeShortNameRes(it)),
+        )
     }
 
     SettingsPageScaffold(
@@ -145,6 +150,15 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             FixedEdgeRow(options.fixedEdge) { edge ->
                 HardwareKeyboardPrefs.setFixedEdge(context, edge)
                 options = HardwareKeyboardPrefs.load(context)
+            }
+            // 浮窗固定在某一边时，靠边停靠、锁定这两项用不上：在组内写明原因。
+            if (fixedNote != null) {
+                Text(
+                    text = fixedNote,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
             }
             SwitchRow(
                 title = stringResource(R.string.hardware_keyboard_follow_cursor),
@@ -255,6 +269,14 @@ private fun CheckRow(
         }
         Checkbox(checked = checked, onCheckedChange = null)
     }
+}
+
+/** 浮窗固定边的短名（供“浮窗固定在%1$s，这项不起作用”注文用）。 */
+private fun fixedEdgeShortNameRes(edge: HardwareToolbarEdge): Int = when (edge) {
+    HardwareToolbarEdge.TOP -> R.string.hardware_keyboard_edge_top
+    HardwareToolbarEdge.BOTTOM -> R.string.hardware_keyboard_edge_bottom
+    HardwareToolbarEdge.LEFT -> R.string.hardware_keyboard_edge_left
+    HardwareToolbarEdge.RIGHT -> R.string.hardware_keyboard_edge_right
 }
 
 /** 浮窗位置：自由拖动（默认），或固定在顶部、底部、左侧、右侧。 */

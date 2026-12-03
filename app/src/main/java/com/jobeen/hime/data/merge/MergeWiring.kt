@@ -869,7 +869,7 @@ object MergeWiring {
         schemeLabel: String?,
         asciiMode: Boolean,
         punctFullWidth: Boolean,
-        voiceActive: Boolean,
+        voiceActive: Boolean?,
     ): String = HardwareKeyboardStatus(
         connected, schemeLabel, asciiMode, punctFullWidth, voiceActive,
     ).statusText()

@@ -806,12 +806,16 @@
     <string name="hardware_keyboard_dock_edge_sub">The candidate bar docks to the edge when dragged to the screen edge</string>
     <string name="hardware_keyboard_drag_hint">Drag the floating bar to move it; long-press the language key to choose a language.</string>
     <string name="hardware_keyboard_drag_hint_locked">Long-press the language key to choose a language.</string>
+    <string name="hardware_keyboard_edge_bottom">bottom</string>
+    <string name="hardware_keyboard_edge_left">left</string>
+    <string name="hardware_keyboard_edge_right">right</string>
+    <string name="hardware_keyboard_edge_top">top</string>
     <string name="hardware_keyboard_fixed_bottom">Dock at bottom</string>
     <string name="hardware_keyboard_fixed_edge">Floating window position</string>
     <string name="hardware_keyboard_fixed_edge_sub">Once fixed, the toolbar stays on this side and cannot be dragged</string>
     <string name="hardware_keyboard_fixed_free">Free drag</string>
     <string name="hardware_keyboard_fixed_left">Dock at left</string>
-    <string name="hardware_keyboard_fixed_note">This has no effect once the floating window is fixed</string>
+    <string name="hardware_keyboard_fixed_note">The floating window is fixed to %1$s; this has no effect</string>
     <string name="hardware_keyboard_fixed_right">Dock at right</string>
     <string name="hardware_keyboard_fixed_top">Dock at top</string>
     <string name="hardware_keyboard_follow_cursor">Candidates follow cursor</string>

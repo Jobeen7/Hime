@@ -112,13 +112,15 @@ object HardwareKeyboardCandidateFollow {
  * 不显示输入内容——方案名/中英/全半角/语音态，逗号分隔。
  * 真浮动状态条视图待悬浮宿主合入后挂接；设置页顶端状态行
  * 已用同一模型做实时读数。
+ * voiceActive 为 null 表示不知道语音态（设置页没有实时语音态），
+ * 只在为 true 时才显示“语音中”，不写假值。
  */
 data class HardwareKeyboardStatus(
     val connected: Boolean,
     val schemeLabel: String?,
     val asciiMode: Boolean,
     val punctFullWidth: Boolean,
-    val voiceActive: Boolean,
+    val voiceActive: Boolean?,
 ) {
     fun statusText(): String {
         if (!connected) return "未接外接键盘"
@@ -126,7 +128,7 @@ data class HardwareKeyboardStatus(
         parts += schemeLabel?.takeIf { it.isNotBlank() } ?: "输入法"
         parts += if (asciiMode) "英文" else "中文"
         parts += if (punctFullWidth) "全角" else "半角"
-        if (voiceActive) parts += "语音中"
+        if (voiceActive == true) parts += "语音中"
         return parts.joinToString(" · ")
     }
 }
