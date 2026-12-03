@@ -211,8 +211,12 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.candidate_neighbor_correct, "candidates", R.string.candidate_fuzzy_group),
     CatalogRow(R.string.candidate_fuzzy_sound, "candidates", R.string.candidate_fuzzy_group),
     CatalogRow(R.string.candidate_fuzzy_groups, "candidates", R.string.candidate_fuzzy_group),
-    // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
-    CatalogRow(R.string.performance_title, "performance"),
+    // 性能与省电（C15）：性能页没有标题为“性能与省电”的行，
+    // 定位到首个分组（档位组，分组标题已登记锚点）。
+    CatalogRow(
+        R.string.performance_title, "performance", null,
+        R.string.performance_group_tier,
+    ),
     CatalogRow(R.string.performance_speech_idle, "performance", R.string.performance_group_detail),
     // 剪切板：监听／历史／规则。
     CatalogRow(R.string.clipboard_listening, "clipboard", R.string.clipboard_listening),
@@ -250,7 +254,13 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_layoutconv_title, "merged"),
     CatalogRow(R.string.merged_ai_endpoint, "merged"),
     CatalogRow(R.string.merged_external_endpoint, "merged"),
-    CatalogRow(R.string.cloud_voice_plugins, "voice", R.string.cloud_voice_plugins),
+    // U-M3：语音页打开插件入口的实渲染行标题是“JS语音插件”
+    // （VoiceSettingsScreen 的 NavRow），“云端语音插件”只是副标题
+    // 里的词；定位标题须是实渲染的行标题，否则永不到达。
+    CatalogRow(
+        R.string.cloud_voice_plugins, "voice", R.string.cloud_voice_plugins,
+        R.string.voice_js_plugins,
+    ),
     // 语音发 AI（E10）：8 项偏好行都进索引，搜得到、定得到位。
     CatalogRow(R.string.voice_ai_send_mode, "voice_ai", R.string.voice_ai_group_send),
     CatalogRow(R.string.voice_ai_commit_source, "voice_ai", R.string.voice_ai_group_send),
@@ -322,12 +332,13 @@ data class ResolvedRow(
     val focusTitle: String?,
 )
 
-/** 搜索结果：标题＋面包屑路径＋目标页键＋定位标题（页结果无定位）。 */
+/** 搜索结果：标题＋面包屑路径＋目标页键＋定位标题（页结果无定位）＋所在分段（目标行隐藏时退而定位到分段）。 */
 data class SearchResult(
     val title: String,
     val path: String,
     val pageKey: String,
     val focusTitle: String?,
+    val sectionTitle: String? = null,
 )
 
 /**
@@ -418,6 +429,7 @@ fun searchCatalog(
             path = buildSearchPath(it.groupTitle, it.pageTitle, it.sectionTitle),
             pageKey = it.pageKey,
             focusTitle = it.focusTitle ?: it.title,
+            sectionTitle = it.sectionTitle,
         )
     }
     val fuzzyRowResults = restRows.filter { fuzzy(it.title) }.map {
@@ -426,6 +438,7 @@ fun searchCatalog(
             path = buildSearchPath(it.groupTitle, it.pageTitle, it.sectionTitle),
             pageKey = it.pageKey,
             focusTitle = it.focusTitle ?: it.title,
+            sectionTitle = it.sectionTitle,
         )
     }
     return pageResults + rowResults + fuzzyPageResults + fuzzyRowResults

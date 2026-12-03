@@ -359,6 +359,7 @@ private fun TierRow(
 ) {
     Row(
         Modifier.fillMaxWidth()
+            .rowAnchor(title)
             .heightIn(min = 56.dp)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = 4.dp, vertical = 8.dp),

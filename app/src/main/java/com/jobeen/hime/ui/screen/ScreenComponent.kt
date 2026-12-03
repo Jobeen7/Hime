@@ -134,6 +134,8 @@ object ScreenComponent {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 分组标题
             // 13sp / Bold / colorPrimary / minHeight 40dp / padding 16-12-16-8
+            // 分组标题同样登记定位锚点：搜索目标行被条件隐藏时，
+            // 脚手架退而定位到所在分段（分段标题即本标题）。
             Text(
                 text = title,
                 fontSize = 13.sp,
@@ -142,6 +144,7 @@ object ScreenComponent {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .rowAnchor(title)
                     .heightIn(min = 40.dp)
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             )
