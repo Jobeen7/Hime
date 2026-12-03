@@ -32,7 +32,7 @@ object LayoutPackStore {
 
     val BUNDLED_LAYOUTS: List<PackEntry> = listOf(
         PackEntry("layout_qm_zhaohua.json", "pack-qm-zhaohua", "QM-朝花"),
-        PackEntry("layout_sandy_num26_t9.json", "pack-sandy-num26-t9", "Sandy-数字行26+万象九键"),
+        PackEntry("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键"),
         PackEntry("layout_t9.json", "pack-t9", "九键布局"),
         PackEntry("layout_datong.json", "pack-datong", "大同-9+18+26keys"),
         PackEntry("layout_pulan.json", "pack-pulan", "普蓝"),
