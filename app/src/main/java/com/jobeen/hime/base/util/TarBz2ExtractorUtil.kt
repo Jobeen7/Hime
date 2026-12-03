@@ -21,8 +21,9 @@ object TarBz2ExtractorUtil {
     private const val REPORT_STEP = 256 * 1024L
     private const val LOG_STEP = 16 * 1024 * 1024L
 
-    // 解压体积上限（防解压炸弹）：现用最大的语音模型包解压后约 600MB，
-    // 上限取单文件 1GB、总量 2GB，留足余量又不至于被恶意包撑爆磁盘
+    // 解压体积上限（防解压炸弹）：现用最大的编目语音模型包解压后约 1GB
+    // （FireRed2/Qwen3/FunASR 均约 1GB），上限取单文件 1GB、总量 2GB，
+    // 留足余量又不至于被恶意包撑爆磁盘
     private const val MAX_ENTRY_BYTES = 1L * 1024 * 1024 * 1024
     private const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
 
