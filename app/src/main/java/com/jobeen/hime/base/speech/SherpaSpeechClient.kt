@@ -1079,7 +1079,7 @@ object SherpaSpeechClient {
                 preview = lastPartialText,
                 final = it,
                 corrections = voiceCorrections(),
-                gate = null,
+                gate = sessionGate,
             )
             composingText.set(finalized)
             composingSignal.trySend(Unit)
@@ -1137,6 +1137,14 @@ object SherpaSpeechClient {
      */
     @Volatile
     private var lastPartialText: String? = null
+
+    /**
+     * F11 二次校正把关：本代会话开始时按活动模型目录建（[SecondPassGate.forFiles]）；
+     * 词模型没装时为 null（无把关第二遍，与此前一致）。onFinal 到达时与定稿
+     * 一起过把关；收尾时随 resetState 清掉。
+     */
+    @Volatile
+    private var sessionGate: SecondPassGate? = null
 
 
     /** 未绑定时补预热的最短间隔：防绑定进行中被高频弹起叠发，也不闩死 */
@@ -1293,6 +1301,13 @@ object SherpaSpeechClient {
                 .activeModelEntry()
                 ?.let { OfflineAsrEngineFactory.isOfflineModel(it) } == true
         }.getOrDefault(false)
+        // 二次校正把关随会话建：词模型没装时 forFiles 返回 null（无把
+        // 关，与此前一致）；上一代残留的第一遍快照一并清掉，防它被误
+        // 当成本代第一遍参与把关。
+        sessionGate = runCatching {
+            SecondPassGate.forFiles(AsrModelManager.forApp(service.applicationContext).activeModelDir())
+        }.getOrNull()
+        lastPartialText = null
         // 本会话的发起框纪元（F4）：与代次同点捕获。结算本会话
         // （finishSession）与日后接管结算本会话（下一会话开始时
         // 的 settlePreviousSession，其调用在本行所属流程的代次
@@ -2010,6 +2025,8 @@ object SherpaSpeechClient {
         activeVoiceToAi = false
         // F11：离线旗标随收尾复位
         activeOfflineModel = false
+        // F11：二次校正把关随收尾复位
+        sessionGate = null
         // 显示快照同理随收尾作废：它只对紧接着的接管结算有意义
         lastDisplayedText = null
         lastDisplayedGen = 0

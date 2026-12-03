@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.base.speech
 
+import java.io.File
 import java.text.Normalizer
 
 /**
@@ -11,8 +12,8 @@ import java.text.Normalizer
  * [MARGIN]），这一处就换回第一遍的字。数字、英文、增字漏字照旧采用第二遍。第二遍的标点和断句保持不变。
  *
  * 词组模型没装时不把关（[model] 为 null 时 [merge] 原样返回第二遍，与以前相同）：
- * Hime 今天没有可用的词三元模型文件，接线点已留出（[WordLanguageModel]），
- * 有模型文件后再接，不虚构“已把关”。
+ * 词模型文件见 [forFiles]：模型目录下有 `word-lm.txt` 且可解析时启用
+ * 把关，否则返回 null（无把关），不虚构“已把关”。
  */
 interface WordLanguageModel {
     /** 词的 id；未登录词返回负数。 */
@@ -109,6 +110,98 @@ class SecondPassGate(private val model: WordLanguageModel?) {
         private const val MAX_WORD = 6
         private const val UNSEEN_PENALTY = -4.0
         private const val START = -2
+
+        /** 词模型文件名（位于活动模型目录下）。 */
+        const val WORD_LM_FILE_NAME = "word-lm.txt"
+
+        /** 词模型文件上限：超限视为未装（不把大文件读进会话启动路径）。 */
+        const val WORD_LM_MAX_BYTES = 16L * 1024L * 1024L
+
+        /**
+         * 按模型目录建把关：目录下有词模型文件且可解析时启用把关，
+         * 否则返回 null（调用方传 null＝无把关的第二遍，不拦路）。
+         *
+         * 词模型文件格式（Hime 自有纯文本格式，一行一条）：
+         * - `1<TAB>词<TAB>对数概率` 一元
+         * - `2<TAB>词1 词2<TAB>对数概率` 二元
+         * - `3<TAB>词1 词2 词3<TAB>对数概率` 三元
+         * 空行与 `#` 开头行为注释；词内不得含空白。任一行格式不对、
+         * 文件为空或只有注释时整个模型视为未装（返回 null），不半载。
+         */
+        fun forFiles(dir: File): SecondPassGate? {
+            val model = FileWordLanguageModel.load(File(dir, WORD_LM_FILE_NAME)) ?: return null
+            return SecondPassGate(model)
+        }
+    }
+}
+
+/**
+ * 文件词模型（格式见 [SecondPassGate.forFiles]）：缺失的 n 元回退到
+ * 低一阶（缺二元取一元减罚分，缺三元取二元减罚分，缺一元取下限），
+ * 未登录词 id 为负。解析任一处失败即整个模型视为未装（[load] 返回 null）。
+ */
+internal class FileWordLanguageModel private constructor(
+    private val vocab: Map<String, Int>,
+    private val uni: Map<Int, Double>,
+    private val bi: Map<Pair<Int, Int>, Double>,
+    private val tri: Map<Triple<Int, Int, Int>, Double>,
+) : WordLanguageModel {
+
+    override fun id(word: String): Int = vocab[word] ?: -1
+
+    override fun unigram(wordId: Int): Double = uni[wordId] ?: FLOOR
+
+    override fun bigram(prevId: Int, wordId: Int): Double =
+        bi[prevId to wordId] ?: (unigram(wordId) + BACKOFF)
+
+    override fun trigram(prev2Id: Int, prevId: Int, wordId: Int): Double =
+        tri[Triple(prev2Id, prevId, wordId)] ?: (bigram(prevId, wordId) + BACKOFF)
+
+    companion object {
+        /** 缺失一元的下限与每阶回退罚分（对数概率，与把关的比较同量纲）。 */
+        const val FLOOR = -12.0
+        const val BACKOFF = -2.0
+
+        fun load(file: File): FileWordLanguageModel? {
+            if (!file.isFile || file.length() > SecondPassGate.WORD_LM_MAX_BYTES) return null
+            return runCatching { parse(file) }.getOrNull()
+        }
+
+        private fun parse(file: File): FileWordLanguageModel? {
+            val vocab = LinkedHashMap<String, Int>()
+            fun idOf(word: String): Int = vocab.getOrPut(word) { vocab.size }
+            val uni = HashMap<Int, Double>()
+            val bi = HashMap<Pair<Int, Int>, Double>()
+            val tri = HashMap<Triple<Int, Int, Int>, Double>()
+            file.bufferedReader().useLines { lines ->
+                for (raw in lines) {
+                    val line = raw.trim()
+                    if (line.isEmpty() || line.startsWith("#")) continue
+                    val parts = line.split('\t')
+                    if (parts.size != 3) return null
+                    val n = parts[0].toIntOrNull() ?: return null
+                    val prob = parts[2].toDoubleOrNull() ?: return null
+                    val words = parts[1].split(' ').filter { it.isNotEmpty() }
+                    when (n) {
+                        1 -> {
+                            if (words.size != 1) return null
+                            uni[idOf(words[0])] = prob
+                        }
+                        2 -> {
+                            if (words.size != 2) return null
+                            bi[idOf(words[0]) to idOf(words[1])] = prob
+                        }
+                        3 -> {
+                            if (words.size != 3) return null
+                            tri[Triple(idOf(words[0]), idOf(words[1]), idOf(words[2]))] = prob
+                        }
+                        else -> return null
+                    }
+                }
+            }
+            if (vocab.isEmpty() || uni.isEmpty()) return null
+            return FileWordLanguageModel(vocab, uni, bi, tri)
+        }
     }
 }
 
