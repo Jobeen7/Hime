@@ -9,7 +9,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 历史缓存音频重跑（D06，移植对象见 BiBi 的 AsrHistoryRerunCoordinator：
+ * 历史缓存音频重跑（D06，移植对象见上游开源实现的 AsrHistoryRerunCoordinator：
  * 缓存音频重跑识别／润色；Hime 原生命名）。
  *
  * Hime 现状：没有 ASR 历史表，语音音频只在会话内保留
@@ -246,7 +246,7 @@ class AiEditRerunCoordinator(
     }
 
     /**
-     * 用缓存音频重跑识别，再按记录的提示词重新润色（BiBi 的
+     * 用缓存音频重跑识别，再按记录的提示词重新润色（上游实现的
      * reRecognize 同义）：识别失败不改记录；识别成功后更新原文，
      * 润色失败时文本回落为新识别原文（识别本身已成功，不丢结果）。
      */

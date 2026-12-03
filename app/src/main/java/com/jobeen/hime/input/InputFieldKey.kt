@@ -77,7 +77,7 @@ internal fun isInputFieldChanged(previous: InputFieldKey?, current: InputFieldKe
  *
  * LatinIME（LatinIME.java:988）`isDifferentTextField = !restarting ||
  * inputTypeChanged`：`restarting` 是框架契约——切到新输入框必为
- * false（新会话），同框重开才为 true。Gboard 照此判定换框（它不
+ * false（新会话），同框重开才为 true。上游开源实现照此判定换框（它不
  * 复位语言，Hime 只照搬检测方法、不照搬策略）。
  *
  * inputTypeChanged 是当前 [EditorInfo.inputType] 与上次应用值
