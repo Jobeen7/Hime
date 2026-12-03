@@ -17,6 +17,16 @@ class AsrProcessingTimeout(
     private val scheduler: ((Long, () -> Unit) -> (() -> Unit))? = null,
 ) {
     private var cancel: (() -> Unit)? = null
+
+    /**
+     * 布防代次：每次 [schedule] 生成新令牌，任务到时只认当前令牌。
+     * 已撤防／已被重布取代的旧任务即便被调度器事后触发也是空操作——
+     * 测试替身手动触发与主线程 Handler 的竞态都不得让已撤防的
+     * 看门狗再调 [onTimeout]。
+     */
+    @Volatile
+    private var currentToken: Any? = null
+
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     /** 是否已布防（未到时／未撤防时为 true）。 */
@@ -25,19 +35,26 @@ class AsrProcessingTimeout(
     /** 布防：上一轮未到时先撤，再按 [timeoutMs] 重新布防。 */
     fun schedule(timeoutMs: Long, onTimeout: () -> Unit) {
         cancel()
+        val token = Any()
+        currentToken = token
         val run = scheduler ?: { delay, task -> defaultScheduler(delay, task) }
         cancel = runCatching {
             run(timeoutMs) {
-                cancel = null
-                onTimeout()
+                if (currentToken === token) {
+                    currentToken = null
+                    cancel = null
+                    onTimeout()
+                }
             }
         }.getOrNull()
+        if (cancel == null) currentToken = null
     }
 
     /** 撤防（已到时／未布防时均为空操作）。 */
     fun cancel() {
         runCatching { cancel?.invoke() }
         cancel = null
+        currentToken = null
     }
 
     /** 默认调度：主线程 Handler 延时＋可取消（与宽限调度器同口径）。 */
