@@ -23,13 +23,12 @@ import kotlinx.coroutines.plus
 
 class ImeApplication : Application() {
     /**
-     * 启动状态机：Failed 为失败态（A-S1）。AppStartup 各步失败只记日志、
+     * 启动状态机：Failed 为失败态（A-S1＋B1）。AppStartup 各步失败只记日志、
      * 启动协程本身抛错／被取消时状态曾永久卡在 Starting，读 state 的
      * InitActivity／MainActivity 无恢复路径；置 Failed 后页面至少能
      * 观测到失败（超时分支按 != Finished 处理，见 InitActivity）。
-     * 注意：AppStartup 内部单步失败仍由其 runCatching 消化，本态只
-     * 覆盖 launch 层面的抛错／取消；单步失败进 Failed 需 AppStartup
-     * 回报结果，见跨包事项（未改 engine 包）。
+     * B1：AppStartup.initialize 返回 false（资源解压或引擎启动等
+     * 关键步失败）时 onCreate 同样置 Failed，见下。
      */
     enum class AppState { Starting, ResourcePreparing, EngineStarting, Finished, Failed }
 
@@ -141,7 +140,13 @@ class ImeApplication : Application() {
             }
             startupScope.launch(handler) {
                 try {
-                    AppStartup.initialize(this@ImeApplication)
+                    // B1：关键步失败（initialize 返回 false）即置 Failed；
+                    // 已是 Finished 时不回写（引擎异步部署可能已完成）。
+                    if (!AppStartup.initialize(this@ImeApplication) &&
+                        state.value != AppState.Finished
+                    ) {
+                        notifyState(AppState.Failed)
+                    }
                 } catch (e: Throwable) {
                     // A-S1：launch 层面抛错／取消时置 Failed，不再永久卡 Starting。
                     // CancellationException 也重抛（取消语义不改写）；其余异常重抛

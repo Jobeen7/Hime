@@ -371,6 +371,10 @@
     <string name="schema_banner_close">关闭</string>
     <string name="init_timeout_title">初始化超时</string>
     <string name="init_timeout_message">初始化没有在预期时间内完成，可能是仍在后台进行，也可能是已经失败。</string>
+    <string name="init_failed_title">初始化失败</string>
+    <string name="init_failed_message">输入法引擎未能启动。点重试可重启应用再试一次，也可以先打开设置查看。</string>
+    <string name="init_still_waiting">仍在初始化，请稍候…</string>
+    <string name="engine_not_started_toast">引擎未启动，无法输入；请打开 Hime 设置重试</string>
     <!-- 第二期本地导入：菜单 / 校验结果页 / 安装确认 / 错误 -->
     <string name="schema_import">导入方案</string>
     <string name="schema_import_installing">正在安装…</string>

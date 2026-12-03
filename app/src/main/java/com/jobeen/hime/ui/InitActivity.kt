@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui
 
+import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -52,18 +53,21 @@ class InitActivity : ImeActivity() {
 
         val initState by app.state.collectAsStateWithLifecycle()
 
-        // 应-O8：初始化失败/超时态。AppState 只有
-        // Starting/ResourcePreparing/EngineStarting/Finished 四态、
-        // 且 AppStartup 各步失败只记日志不置失败态（失败与挂起在
-        // 本页都只表现为 Finished 永不到达），故本页内唯一可观测
-        // 的失败信号就是超时：Finished 在时限内未到达即进超时态，
+        // 应-O8／B1：初始化失败/超时态。AppStartup 关键步失败
+        // 时 ImeApplication 置 AppState.Failed，本页直接进失败
+        // 分支（文案＋真正的重试动作）；Failed 未到之前唯一可观
+        // 测的失败信号仍是超时：Finished 在时限内未到达即进超时态，
         // 不再永久转圈。超时只改本页显示，绝不取消后台初始化：
         // 超时后后台若完成，Finished 分支仍会 finish 本页；超时
         // 本身不杀部署、不动引擎状态。
+        // B1 分档提示：60 秒未完成先显示“仍在初始化”，只提示
+        // 不改时限（30 分钟总时限不变，合法部署仍可走满上限）；
+        // 到 30 分钟仍未完成才进超时态。
         // U-M6：超时计时必须跨重建——旧代码用 remember，旋转即重计
         // 30 分钟；改记本轮超时的起始 elapsedRealtime
         //（rememberSaveable），重建后只等剩余时间；重试重设计时起点。
         var timedOut by rememberSaveable { mutableStateOf(false) }
+        var stillWaiting by rememberSaveable { mutableStateOf(false) }
         var timeoutAttempt by rememberSaveable { mutableIntStateOf(0) }
         var timeoutStartMs by rememberSaveable {
             mutableLongStateOf(SystemClock.elapsedRealtime())
@@ -74,6 +78,16 @@ class InitActivity : ImeActivity() {
             if (remaining > 0) delay(remaining)
             if (app.state.value != ImeApplication.AppState.Finished) {
                 timedOut = true
+            }
+        }
+        // B1：60 秒分档提示（与超时计时同一起点，旋转后按剩余时间补算）。
+        LaunchedEffect(timeoutAttempt) {
+            val remaining = stillWaitingDelayMs(
+                SystemClock.elapsedRealtime() - timeoutStartMs,
+            )
+            if (remaining > 0) delay(remaining)
+            if (app.state.value != ImeApplication.AppState.Finished) {
+                stillWaiting = true
             }
         }
 
@@ -100,7 +114,62 @@ class InitActivity : ImeActivity() {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (timedOut && initState != ImeApplication.AppState.Finished) {
+                    if (initState == ImeApplication.AppState.Failed) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.init_failed_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium,
+                            )
+
+                            Spacer(Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(R.string.init_failed_message),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                textAlign = TextAlign.Center,
+                            )
+
+                            Spacer(Modifier.height(24.dp))
+
+                            // 真正的重试：进程重建才会重走 AppStartup
+                            // 全程；进程内重跑初始化不安全（步骤失败
+                            // 被吞、引擎切换不可重入），故不原地重跑。
+                            Button(
+                                onClick = { restartApp() },
+                            ) {
+                                Text(stringResource(R.string.schema_switch_retry))
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
+                            // 去设置页：见 openSettingsFromFailed。
+                            TextButton(
+                                onClick = { openSettingsFromFailed() },
+                            ) {
+                                Text(stringResource(R.string.action_settings))
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
+                            TextButton(
+                                onClick = {
+                                    setResult(RESULT_CANCELED)
+                                    finish()
+                                },
+                            ) {
+                                Text(stringResource(R.string.schema_banner_close))
+                            }
+                        }
+                    } else if (timedOut && initState != ImeApplication.AppState.Finished) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
@@ -133,6 +202,7 @@ class InitActivity : ImeActivity() {
                             Button(
                                 onClick = {
                                     timedOut = false
+                                    stillWaiting = false
                                     timeoutStartMs = SystemClock.elapsedRealtime()
                                     timeoutAttempt++
                                 },
@@ -182,10 +252,47 @@ class InitActivity : ImeActivity() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 textAlign = TextAlign.Center,
                             )
+
+                            // B1：60 秒分档提示——仍在等，只是不再悄无声息。
+                            if (stillWaiting) {
+                                Spacer(Modifier.height(8.dp))
+
+                                Text(
+                                    text = stringResource(R.string.init_still_waiting),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
             }
+    }
+
+    /**
+     * 真正的重试：拉起启动页后杀掉本进程，进程重建时 AppStartup
+     * 自然重走全程（资源解压＋引擎启动）。
+     */
+    private fun restartApp() {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (launch != null) startActivity(launch)
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
+    /**
+     * 去设置页：新起一个 MainActivity 实例并带上标记，令其跳过
+     * 初始化门（否则新实例又会拉起 InitActivity 成环）；本页留
+     * 在栈下，返回键可回到失败页再重试。
+     */
+    private fun openSettingsFromFailed() {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                putExtra(EXTRA_FROM_INIT_FAILED, true)
+            },
+        )
     }
 
     companion object {
@@ -197,6 +304,22 @@ class InitActivity : ImeActivity() {
          * 直接取上限 1800 秒，绝不短于任何一次合法部署。
          */
         private const val INIT_TIMEOUT_MS = 1_800_000L
+
+        /** B1：60 秒分档提示点（只提示，不改总时限）。 */
+        private const val STILL_WAITING_MS = 60_000L
+
+        /**
+         * B1：失败页“打开设置”带的标记——MainActivity 见到它时
+         * 跳过初始化门，否则新实例又会拉起 InitActivity 成环。
+         */
+        const val EXTRA_FROM_INIT_FAILED = "from_init_failed"
+
+        /**
+         * 距 60 秒提示点还剩多久（纯函数，可单测）；已过提示点返回 0。
+         * @param elapsedMs 自本轮超时计时起点起已过毫秒数
+         */
+        internal fun stillWaitingDelayMs(elapsedMs: Long): Long =
+            (STILL_WAITING_MS - elapsedMs).coerceAtLeast(0L)
     }
 }
 
