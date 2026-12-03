@@ -59,7 +59,7 @@ object NeighborCorrection {
         }
     }
 
-    // ---- F02 新增：邻近距离、按方案学习、音节条与韵母提示（纯函数） ----
+    // ---- F02 新增：邻近距离、音节条与韵母提示（纯函数） ----
     private val NEIGHBORS: Map<Char, String> = mapOf(
         'q' to "wa", 'w' to "qea", 'e' to "wrs", 'r' to "etd", 't' to "ryf",
         'y' to "tug", 'u' to "yih", 'i' to "uok", 'o' to "ipj", 'p' to "ol",
@@ -68,13 +68,6 @@ object NeighborCorrection {
         'l' to "kop", 'z' to "asx", 'x' to "zsdc", 'c' to "xdfv",
         'v' to "cfgb", 'b' to "vghn", 'n' to "bhjm", 'm' to "njk"
     )
-    private val schemeCounts = ConcurrentHashMap<Triple<String, Char, Char>, Int>()
-
-    fun recordMistake(schemeId: String, wrongKey: Char, intendedKey: Char) {
-        val k = Triple(schemeId, Character.toLowerCase(wrongKey), Character.toLowerCase(intendedKey))
-        schemeCounts.compute(k) { _, v -> (v ?: 0) + 1 }
-    }
-
     /**
      * 邻近距离：0 同键、1 直接邻居、2 步长非邻居。
      * 仅距离 1 的邻键才进入单键纠错候选；距离 2 不纠。
@@ -88,31 +81,15 @@ object NeighborCorrection {
     }
 
     /**
-     * librime 候选为空/未命中时的备选（按距离升序，同距离学习次数降序）。占第二槽位。
-     * 多键连错时逐键各取备选，由用户手选；本函数不做整串推断。
+     * librime 候选为空/未命中时的备选（按距离升序）。多键连错时逐键
+     * 各取备选，由用户手选；本函数不做整串推断。
+     * 注：按方案学习分支已删（精简）——生产纠错只走全局表
+     * （recordMistake/correct），本函数不再按方案加权。
      */
-    fun alternativesFor(wrongKey: Char, schemeId: String): List<Char> {
+    fun alternativesFor(wrongKey: Char): List<Char> {
         val w = Character.toLowerCase(wrongKey)
         val cand = (NEIGHBORS[w] ?: "").toList()
-        val boosted = cand.sortedWith(compareBy(
-            { c: Char -> distance(w, c) },
-            { c: Char -> -(schemeCounts[Triple(schemeId, w, c)] ?: 0) }
-        ))
-        return boosted
-    }
-
-    fun learnedForScheme(schemeId: String): Map<Char, Char> {
-        val out = mutableMapOf<Char, Char>()
-        for ((key, c) in schemeCounts) {
-            if (key.first == schemeId && c >= THRESHOLD) out[key.second] = key.third
-        }
-        return out
-    }
-
-    fun clearScheme(schemeId: String) {
-        // 并发安全快照删除：避免遍历中修改（热路径 alternativesFor 可能并发读）
-        val stale = schemeCounts.keys.filter { it.first == schemeId }
-        for (k in stale) schemeCounts.remove(k)
+        return cand.sortedWith(compareBy({ c: Char -> distance(w, c) }))
     }
 
     /**

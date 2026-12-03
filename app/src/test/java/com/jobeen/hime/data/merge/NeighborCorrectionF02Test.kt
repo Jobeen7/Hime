@@ -12,16 +12,9 @@ class NeighborCorrectionF02Test {
         assertEquals(1, NeighborCorrection.distance('a', 's'))
     }
     @Test fun alternatives_secondSlot_hasNeighbors() {
-        val alts = NeighborCorrection.alternativesFor('a', "wanxiang")
+        val alts = NeighborCorrection.alternativesFor('a')
         assertTrue(alts.isNotEmpty())
         assertTrue(alts.contains('s'))
-    }
-    @Test fun perScheme_isolated() {
-        NeighborCorrection.clearScheme("wanxiang")
-        NeighborCorrection.clearScheme("xiaohe")
-        repeat(3) { NeighborCorrection.recordMistake("wanxiang", 'a', 's') }
-        assertEquals('s', NeighborCorrection.learnedForScheme("wanxiang")['a'])
-        assertFalse(NeighborCorrection.learnedForScheme("xiaohe").containsKey('a'))
     }
     @Test fun syllable_expandThreshold() {
         val s = NeighborCorrection.splitSyllables("nihao")
@@ -45,7 +38,7 @@ class NeighborCorrectionF02Test {
         assertEquals(1, NeighborCorrection.distance('a', 's'))
         assertEquals(2, NeighborCorrection.distance('a', 'm'))
         // 未学过：备选仅供手选
-        assertTrue(NeighborCorrection.alternativesFor('a', "wanxiang").contains('s'))
+        assertTrue(NeighborCorrection.alternativesFor('a').contains('s'))
     }
     @Test fun splitSyllables_realSegmentation() {
         // F02：splitSyllables 改走真实音节切分（标准音节表最长匹配），
