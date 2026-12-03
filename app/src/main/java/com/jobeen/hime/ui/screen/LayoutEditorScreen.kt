@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.AutoLayoutGenerator
 import com.jobeen.hime.data.merge.AutoLayoutTiers
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.SchemePresets
@@ -259,9 +260,14 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         }
     }
 
-    // G06：每方案的档位表是纯函数生成，列表变化时才重算（重组不重复生成）。
-    val generateOptions = remember(entries) {
-        SchemePresets.all.associateWith { preset ->
+    // G06：档位表只在“添加键盘”对话框打开时、对当方案算一次
+    // （Dispatchers.Default 上算，算好前显示“加载中…”）；
+    // 首开不全算 9 个方案的 45 个 LayoutModel。
+    var generateOptions by remember { mutableStateOf<List<AutoLayoutTiers.TierOption>?>(null) }
+    LaunchedEffect(generateScheme) {
+        val preset = generateScheme ?: return@LaunchedEffect
+        generateOptions = null
+        generateOptions = withContext(Dispatchers.Default) {
             AutoLayoutTiers.optionsFor(preset.id)
         }
     }
@@ -311,8 +317,11 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         // 对话框，列出该方案可配的全部档位；不要顶部孤立按钮）。
         ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_generate_title)) {
             SchemePresets.all.forEach { preset ->
-                val options = generateOptions[preset].orEmpty()
-                val addedCount = options.count { it.model != null && it.model.layoutId in myIds }
+                // 已添加数只按生成布局 id 算（纯字符串拼接，不建 LayoutModel）：
+                // 生成 id 由方案 id 唯一确定（auto.<schema>.keys26／.strokes／
+                // .folded9／14／18），未生成的档位不可能已安装，故不调 optionsFor。
+                val addedCount = AutoLayoutGenerator.generatedIdsForPreset(preset.id)
+                    .count { it in myIds }
                 ScreenComponent.NavRow(
                     title = preset.name,
                     subtitle = stringResource(
@@ -413,13 +422,17 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     // 生成后 reload() 刷新；生成失败（方案无画像）时按 EditorNotice
     // 同款失败提示（CreateFailed），不静默丢弃。
     generateScheme?.let { preset ->
-        val options = generateOptions[preset] ?: AutoLayoutTiers.optionsFor(preset.id)
+        val options = generateOptions
         val myIdsNow = entries.filter { !it.isPreset }.map { it.id }.toSet()
         SettingsDialog(
             onDismissRequest = { generateScheme = null },
             title = stringResource(R.string.layout_generate_add_keyboard),
             description = preset.name,
-            body = {
+            body = body@{
+                if (options == null) {
+                    Text(stringResource(R.string.layout_editor_loading))
+                    return@body
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     options.forEach { option ->
                         val added = option.model != null && option.model.layoutId in myIdsNow
