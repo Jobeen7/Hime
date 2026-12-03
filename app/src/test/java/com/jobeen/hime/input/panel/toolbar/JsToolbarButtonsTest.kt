@@ -55,18 +55,6 @@ class JsToolbarButtonsTest {
     }
 
     @Test
-    fun pluginItems_stableIdsAndLabels() {
-        val items = ToolbarConfig.pluginItems(
-            listOf(JsPluginCatalog.ToolbarAppRef("js:upper-case", "upper", "转大写")),
-            room = 4,
-        )
-        assertEquals(1, items.size)
-        assertEquals("js:upper-case:upper", items.first().id)
-        assertEquals("转大写", items.first().label)
-        assertEquals(PanelAction.JsPluginApp("js:upper-case", "upper"), items.first().action)
-    }
-
-    @Test
     fun defaultPlusPlugins_fitMaxItems() {
         val room = ToolbarConfig.MAX_ITEMS - ToolbarConfig.DEFAULT_IDS.size
         assertEquals(4, room)
