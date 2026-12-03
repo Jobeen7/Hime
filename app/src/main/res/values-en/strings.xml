@@ -2140,4 +2140,10 @@
     <string name="word_creation_word">Word</string>
     <string name="space_cursor_drag">Space swipe moves cursor</string>
     <string name="space_cursor_drag_desc">Swipe left or right on the space bar to move the cursor; it stops when you lift your finger. Only the cursor moves, not candidates. While on, space swipes never trigger the swipe actions assigned to the space bar; while off, those actions work again</string>
+    <string name="commit_rollback_group">Commit rollback</string>
+    <string name="commit_rollback_enable">Commit rollback</string>
+    <string name="commit_rollback_enable_desc">Swipe right on Backspace to delete the last committed text</string>
+    <string name="commit_rollback_max">Max rollback per swipe</string>
+    <string name="commit_rollback_max_format">%1$d code points</string>
+    <string name="commit_rollback_note">Text committed from the clipboard can also be rolled back; when the ledger is empty you will see “%1$s”.</string>
 </resources>

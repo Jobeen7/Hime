@@ -1261,13 +1261,17 @@ class KeyActionListener(
      * 且删不动时提示一次。
      */
     private fun handleCommitRollback() {
+        // 上屏回退总开关（E01，G09）：关时右滑退格不回退、不提示。
+        if (!MergeWiring.isCommitRollbackEnabled(service)) return
         val ic = service.currentInputConnection ?: return
         if (KeyboardStateManager.isComposingNow) {
             clearEditorComposingSpanSync(ic)
             engine?.clear(service)
         }
         appScope.launch {
-            val deleted = runCatching { CommitRollback.revert(ic) }.getOrDefault(0)
+            val deleted = runCatching {
+                CommitRollback.revert(ic, MergeWiring.commitRollbackMaxCodePoints(service))
+            }.getOrDefault(0)
             if (deleted <= 0 && CommitRollbackLedger.size() == 0) {
                 com.jobeen.hime.base.util.ToastUtil.showToast(
                     service, service.getString(R.string.commit_rollback_empty),

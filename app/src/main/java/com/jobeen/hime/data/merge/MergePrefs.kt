@@ -61,6 +61,10 @@ object MergePrefs {
     const val KEY_SENTENCE_LEARNED = "merge_sentence_learned"
     /** 空格滑行移光标开关（C20；默认开，关时空格滑行不再移光标）。 */
     const val KEY_SPACE_CURSOR_DRAG = "merge_space_cursor_drag"
+    /** 上屏回退总开关（E01；默认开，关时退格右滑不回退）。 */
+    const val KEY_COMMIT_ROLLBACK = "merge_commit_rollback"
+    /** 上屏回退单次最多回退码点数（E01；默认 500，范围 50..1000）。 */
+    const val KEY_COMMIT_ROLLBACK_MAX = "merge_commit_rollback_max"
     /** 候选降权计数编码（F08，CandidateWeightStore；空 = 未降权过）。 */
     const val KEY_CANDIDATE_DEMOTED = "merge_candidate_demoted"
 
@@ -97,6 +101,8 @@ object MergePrefs {
         KEY_SENTENCE_LEARNING -> "false"
         KEY_SENTENCE_LEARNED -> ""
         KEY_SPACE_CURSOR_DRAG -> "true"
+        KEY_COMMIT_ROLLBACK -> "true"
+        KEY_COMMIT_ROLLBACK_MAX -> "500"
         KEY_CANDIDATE_DEMOTED -> ""
         else -> ""
     }
