@@ -159,6 +159,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.expand_border, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.display_hide_symbol, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.display_hide_hint, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
+    // 双拼提示（C19，G01）：显示分类下的独立页入口行。
+    CatalogRow(R.string.shuangpin_hints_title, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.key_corner_radius, "keyboard", R.string.kb_cat_display, R.string.kb_cat_display),
     CatalogRow(R.string.key_x_gap, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.key_y_gap, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),

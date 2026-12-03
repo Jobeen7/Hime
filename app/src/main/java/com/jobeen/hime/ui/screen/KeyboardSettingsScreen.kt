@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -192,6 +193,19 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     )
     val oneHandOptions = listOf(oneHandOffText, oneHandLeftText, oneHandRightText)
     val oneHandValues = listOf(OneHandMode.OFF, OneHandMode.LEFT, OneHandMode.RIGHT)
+    // 双拼提示独立页（C19，G01）：入口在显示分类，副标题写当前预设名；
+    // 回页时刷新一次快照，副标题与开关态同步。
+    var shuangpinOpen by remember { mutableStateOf(false) }
+    var shuangpinRefresh by remember { mutableIntStateOf(0) }
+    val shuangpinSnapshot = remember(shuangpinRefresh) {
+        MergeWiring.shuangpinSnapshot(context)
+    }
+    val shuangpinEntryPreset =
+        shuangpinSnapshot.preset(shuangpinSnapshot.selectedPresetId)
+    val shuangpinPresetCountFormat = stringResource(R.string.shuangpin_hints_preset_count)
+    val shuangpinEntrySubtitle = shuangpinEntryPreset?.let {
+        shuangpinPresetCountFormat.format(it.name, it.hints.size)
+    } ?: stringResource(R.string.shuangpin_hints_no_preset)
     var hideSymbol by remember {
         mutableStateOf(KeyboardManager.Keyboard.Display.isHideSymbol(context))
     }
@@ -251,6 +265,18 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 
     var category by remember { mutableStateOf<KeyboardCategory?>(null) }
     BackHandler(enabled = category != null) { category = null }
+
+    // 双拼提示独立页（C19，G01）：与 AboutScreen 嵌 LicenseScreen
+    // 同款就地子页（无新 Activity／路由），回页即刷新入口副标题。
+    if (shuangpinOpen) {
+        ShuangpinHintsScreen(
+            onBack = {
+                shuangpinOpen = false
+                shuangpinRefresh++
+            },
+        )
+        return
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.keyboard_settings),
@@ -625,6 +651,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     keyYGap = it
                                     KeyboardManager.Keyboard.Gap.setVerticalDp(context, it.toInt())
                                 },
+                                showDivider = true,
+                            )
+                            NavRow(
+                                title = stringResource(R.string.shuangpin_hints_title),
+                                subtitle = shuangpinEntrySubtitle,
+                                onClick = { shuangpinOpen = true },
                             )
                         }
                         KeyboardCategory.LAYOUT -> {
