@@ -54,15 +54,21 @@ jobs:
             -PHIME_KEY_ALIAS=${{ secrets.KEY_ALIAS }} \
             -PHIME_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}
 
-      - name: Verify Rime.handleMessage survived R8 (dex grep)
+      - name: Verify Rime JNI callbacks survived R8 (dex grep)
+        # S33：handleMessage 与 handleNativeNotification 都是 native 按名
+        # 查找的 JNI 回调（proguard keep 段两个方法，见 Rime.kt companion；
+        # verify_release.sh 的 PRESENT_REQUIRED 也列两者），缺一即闪退，
+        # 故 dex grep 逐个验，不只验 handleMessage。
         run: |
           APK=$(ls app/build/outputs/apk/full/release/*.apk | head -n 1)
           echo "APK: $APK" && ls -lh "$APK"
-          for DEX in $(unzip -l "$APK" | awk '/classes[0-9]*\.dex/ {print $4}'); do
-            unzip -p "$APK" "$DEX" | strings | grep -q handleMessage && exit 0
+          for SYM in handleMessage handleNativeNotification; do
+            FOUND=0
+            for DEX in $(unzip -l "$APK" | awk '/classes[0-9]*\.dex/ {print $4}'); do
+              unzip -p "$APK" "$DEX" | strings | grep -q "$SYM" && FOUND=1 && break
+            done
+            [ "$FOUND" = 1 ] || { echo "$SYM not found in dex" >&2; exit 1; }
           done
-          echo "handleMessage not found in dex" >&2
-          exit 1
 
       - name: Verify release package
         # S28：发草稿前的 release 门——verify_release.sh 核对版本名/
