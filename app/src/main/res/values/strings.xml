@@ -1135,6 +1135,10 @@
     <string name="voice_model_not_ready">未下载，请先下载模型</string>
     <string name="voice_punct_model">标点模型</string>
     <string name="voice_punct_model_not_ready">未下载，请先下载模型（与语音共用同一份下载通道）</string>
+    <string name="voice_punct_delete">删除标点模型</string>
+    <string name="voice_punct_delete_title">删除标点模型？</string>
+    <string name="voice_punct_delete_text">将删除已下载的标点模型文件；自动标点与语音补标点需重新下载后才能使用。</string>
+    <string name="voice_punct_deleted">标点模型已删除</string>
     <string name="voice_model_download_failed">下载失败，请重试</string>
     <string name="voice_mic_grant">授予麦克风权限</string>
     <string name="voice_mic_on">麦克风权限已开启</string>
