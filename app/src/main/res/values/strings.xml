@@ -1158,6 +1158,8 @@
     <string name="external_voice_enable">允许外部应用调用语音识别</string>
     <string name="external_voice_enable_desc">开启后，其他应用可通过接口调用 Hime 语音识别；识别结果只发给调用方</string>
     <string name="voice_provider">识别服务商</string>
+    <string name="voice_backup_provider">备用识别服务商</string>
+    <string name="voice_backup_auto">自动选择</string>
     <string name="voice_provider_local">本地离线模型</string>
     <string name="voice_provider_rotated">语音模型：%1$s</string>
     <string name="voice_provider_plugin_ready">已安装</string>
