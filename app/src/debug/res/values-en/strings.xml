@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="addon_sample_name">Sample add-on</string>
+    <string name="addon_tool_book_title">Add book title marks</string>
+    <string name="addon_tool_uppercase">Convert to uppercase</string>
+    <string name="addon_voice_final">Sample voice recognition result</string>
+    <string name="addon_voice_partial">Sample voice</string>
+</resources>
