@@ -2146,4 +2146,15 @@
     <string name="commit_rollback_max">Max rollback per swipe</string>
     <string name="commit_rollback_max_format">%1$d code points</string>
     <string name="commit_rollback_note">Text committed from the clipboard can also be rolled back; when the ledger is empty you will see “%1$s”.</string>
+    <string name="split_layout_group">Floating and split</string>
+    <string name="split_activation">Split keyboard</string>
+    <string name="split_activation_auto">Automatic</string>
+    <string name="split_activation_on">On</string>
+    <string name="split_activation_off">Off</string>
+    <string name="one_hand_mode">One-handed mode</string>
+    <string name="one_hand_off">Off</string>
+    <string name="one_hand_left">Left</string>
+    <string name="one_hand_right">Right</string>
+    <string name="landscape_center">Center in landscape</string>
+    <string name="landscape_center_desc">On extra-wide screens, cap at 960dp and center</string>
 </resources>
