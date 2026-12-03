@@ -13,10 +13,12 @@ import com.jobeen.hime.skin.model.WhitelistAction
  * 两半的键仍走同一条行链、各自可点。
  *
  * 行内空格键在模型层剖半：左右各得一个半宽空格（宽权重减半），
- * 两边拇指都能按到空格；渲染侧暂不复制键定义（键注册表以键定义
- * 本体标识，复制会撞注册表），空格键整体落在左半，见
- * [SplitRow] 的注。模型层剖半与渲染侧整键落左半的差异是已知
- * 缺口，真机逐项验收时复核。
+ * 两边拇指都能按到空格；两半共用同一动作标识（同一 tap、同一
+ * stableId，不新增注册身份），渲染侧不复制键定义——行链只插分体
+ * 缺口占位格，空格键本体仍以一个注册身份进键注册表，剖半只发生在
+ * 模型层 [cut]/[splitRows] 的权重分配里。缺口宽由 [gap] 按行内键
+ * 最小宽度算，空格行另按每半不小于 [MIN_SPLIT_SPACE_HALF_DP]
+ * （44dp）留底，空格优先于中缝。
  *
  * 激活（[Activation]）：OFF 永不分；AUTOMATIC 只在宽面（默认
  * >600dp，如横屏手机/平板）上分；ALWAYS 任何宽度都分。
@@ -94,13 +96,16 @@ data class SplitConfiguration(
      * 该宽度下的缺口宽（dp），0 = 不分。自动缺口 = 宽面超出
      * 560dp 内容宽的部分（拇指可及上限）；手动缺口 = 宽度 ×
      * [gapFraction]。缺口不得挤占每键最小宽度与行内键距，
-     * 算出的缺口小于键距时返回 0。
+     * 算出的缺口小于键距时返回 0。空格行（[hasSpaceKey]）时空格
+     * 占两半、每半不小于 [MIN_SPLIT_SPACE_HALF_DP]：缺口房余量按
+     * 88dp 给空格留底，而不是按一枚普通键的最小宽算（空格优先于中缝）。
      */
     fun gap(
         widthDp: Double,
         keyCount: Int,
         spacingDp: Double = 4.0,
         minKeyWidthDp: Double = 28.0,
+        hasSpaceKey: Boolean = false,
     ): Double {
         if (!isActive(widthDp) || keyCount <= 1) return 0.0
         val keyFloor = if (automaticGap) {
@@ -108,7 +113,8 @@ data class SplitConfiguration(
         } else {
             minKeyWidthDp
         }
-        val room = maxOf(0.0, widthDp - keyCount * keyFloor - (keyCount - 1) * spacingDp)
+        val spaceFloor = if (hasSpaceKey) MIN_SPLIT_SPACE_HALF_DP * 2 else keyFloor
+        val room = maxOf(0.0, widthDp - (keyCount - 1) * keyFloor - spaceFloor - (keyCount - 1) * spacingDp)
         val maximumContentWidth = MAX_THUMB_HALF_WIDTH_DP * 2
         val requested = if (automaticGap) {
             maxOf(0.0, widthDp - maximumContentWidth)
@@ -121,9 +127,9 @@ data class SplitConfiguration(
 
     /** 该宽度下的缺口占行宽的比例（供行链占位格用），0 = 不分；
      * 生效比例另钳进 0–0.6（几何交叉核对的上限）。 */
-    fun gapFractionFor(widthDp: Double, keyCount: Int): Double {
+    fun gapFractionFor(widthDp: Double, keyCount: Int, hasSpaceKey: Boolean = false): Double {
         if (widthDp <= 0.0) return 0.0
-        return (gap(widthDp, keyCount) / widthDp).coerceIn(0.0, MAX_GAP_FRACTION)
+        return (gap(widthDp, keyCount, hasSpaceKey = hasSpaceKey) / widthDp).coerceIn(0.0, MAX_GAP_FRACTION)
     }
 
     /**
@@ -131,17 +137,31 @@ data class SplitConfiguration(
      * 下的（拆点列号，缺口占比），不分返回 null。拆点列号 = 其左侧
      * 的行内键数，与行链 spacer 的列号同口径。
      */
-    fun gapSpacer(row: Int, inRowCount: Int, widthDp: Double): Pair<Int, Float>? {
-        val fraction = gapFractionFor(widthDp, inRowCount)
+    fun gapSpacer(row: Int, inRowCount: Int, widthDp: Double, hasSpaceKey: Boolean = false): Pair<Int, Float>? {
+        val fraction = gapFractionFor(widthDp, inRowCount, hasSpaceKey)
         if (fraction <= 0.0) return null
         return breakIndex(row, inRowCount) to fraction.toFloat()
     }
+
+    /**
+     * 分体后每半空格的 dp 宽（两半等宽：半权重 ÷ 行总权重 × 行宽）。
+     * 与 [spaceHalvesMeetFloor] 同口径，供调用方在模型层核对兜底。
+     */
+    fun spaceHalfWidthDp(spaceWeight: Double, rowTotalWeight: Double, rowWidthDp: Double): Double {
+        if (spaceWeight <= 0.0 || rowTotalWeight <= 0.0 || rowWidthDp <= 0.0) return 0.0
+        return (spaceWeight / 2.0) / rowTotalWeight * rowWidthDp
+    }
+
+    /** 分体后两半空格是否都不小于最小宽度兜底（每半 ≥44dp）。 */
+    fun spaceHalvesMeetFloor(spaceWeight: Double, rowTotalWeight: Double, rowWidthDp: Double): Boolean =
+        spaceHalfWidthDp(spaceWeight, rowTotalWeight, rowWidthDp) >= MIN_SPLIT_SPACE_HALF_DP
 
     /** 各行按 [rowBreaks] 切开的排布；空格键剖半（见类注）。 */
     fun splitRows(rows: List<List<LayoutKeyModel>>): List<SplitRow> =
         rows.mapIndexed { index, keys -> cut(index, keys) }
 
-    /** 一行切开；行内有空格键时空格剖半、两边各得一半。 */
+    /** 一行切开；行内有空格键时空格剖半、两边各得一半（两半共用
+     * 同一 tap 动作与 stableId，不新增注册身份）。 */
     fun cut(row: Int, keys: List<LayoutKeyModel>): SplitRow {
         val spaceAt = keys.indexOfFirst { it.isSpaceKey() }
         if (spaceAt < 0) {
@@ -181,6 +201,9 @@ data class SplitConfiguration(
 
         /** 自动缺口永不把键压到的最小键宽（dp）。 */
         const val MIN_AUTOMATIC_KEY_WIDTH_DP: Double = 32.0
+
+        /** 分体后每半空格的最小宽度（dp）：半宽低于它点不到，缺口须让路。 */
+        const val MIN_SPLIT_SPACE_HALF_DP: Double = 44.0
 
         /** 生效缺口占比上限（几何交叉核对值）。 */
         const val MAX_GAP_FRACTION: Double = 0.6
