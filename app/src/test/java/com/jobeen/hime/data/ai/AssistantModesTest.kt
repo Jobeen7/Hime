@@ -20,7 +20,7 @@ class AssistantModesTest {
     }
 
     @Test
-    fun `来源仓-G nine modes keep their codes`() {
+    fun `nine modes keep their codes`() {
         assertEquals("default", AssistantModes.byCode("ai;")?.id)
         assertEquals("eng", AssistantModes.byCode("eg;")?.id)
         assertEquals("jp", AssistantModes.byCode("jp;")?.id)
