@@ -545,8 +545,8 @@ private fun UpdateInfoRow(
 /**
  * C14 更新镜像与 Hosts 区（方案更新页内）：
  * 镜像切换后下一次检查/下载即走新镜像；Hosts 映射下载失败时
- * 状态行原样展示失败原因，不谎报成功。镜像规则只改方案/数据
- * 更新地址，不碰应用自身版本更新（D07）。
+ * 状态行原样展示失败原因，不谎报成功。镜像规则改方案/数据
+ * 更新地址与模型下载地址（D13），不碰应用自身版本更新（D07）。
  */
 @Composable
 private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferences) {
