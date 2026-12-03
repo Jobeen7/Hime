@@ -158,7 +158,7 @@ class QwertyKeyboard(
                 ),
                 listOf(
                     // A 行：首尾键各 0.15、中间 7 键各 0.1，行和 1.0
-                    // （来源仓-I口径，与皮肤 26 键 A② 同款；旧实现 9 键各
+                    // （上游口径，与皮肤 26 键 A② 同款；旧实现 9 键各
                     // 0.1＝0.9，行内键被 spanScale 拉伸 11%，见 N4）。
                     letter("a", "~", id = KeyIds.Qwerty.KEY_A, percentWidth = 0.15f),
                     letter("s", "!", id = KeyIds.Qwerty.KEY_S),

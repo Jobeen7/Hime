@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.ai.edit
 
 /**
- * 语音指令编辑文本的用例（D06，移植对象见 来源仓-F 的 AiEditUseCase：
+ * 语音指令编辑文本的用例（D06，移植对象见上游开源实现的 AiEditUseCase：
  * 选区／上次语音／全文三路目标＋语音指令＋LLM 编辑＋回填；Hime
  * 原生命名，不碰 InputConnection——目标文本与指令文本由调用方
  * （F12 助手 UI／键盘侧）传入，编辑结果由调用方回填进编辑器，
