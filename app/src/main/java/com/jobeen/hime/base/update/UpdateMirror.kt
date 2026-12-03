@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.update
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import kotlinx.serialization.Serializable
@@ -16,12 +17,15 @@ import java.util.UUID
  * 更新镜像实现（规则模型 + 存储 + 应用 + 保存前校验），Hime
  * 原生命名；与 D07（应用自身版本自更新）分工：
  * 本项只管方案/数据更新地址，应用版本更新不在此。
+ * D13：同一套规则同时改写模型下载地址——语音/标点/编目模型与语法
+ * 模型在各自下载 URL 生成处过一遍选中规则（见 [selectedRuleForApp]
+ * 与各下载器的接线），未选规则时模型下载走原默认地址。
  *
  * 与既有硬编码 fallback（[com.jobeen.hime.base.util.mirrorDownloadUrl]，
  * 仅 gh-proxy.com 一家、只在主 URL 失败后对语法模型下载生效）
  * 的区别：本规则由用户在方案更新页自配、可多条、可切换，选中
  * 规则直接改写全部方案更新出站地址（方案包、语法模型、版本检查
- * API），而不是失败后才试一家写死的代理。
+ * API）与模型下载地址，而不是失败后才试一家写死的代理。
  *
  * 存储与万象更新偏好同文件（[WanxiangUpdateManager.PREFS_NAME]），
  * 与版本/指纹记录同进退；编解码为纯函数，供单测钉住。
@@ -98,6 +102,23 @@ object UpdateMirror {
         val id = loadSelectedId(prefs) ?: return null
         return loadRules(prefs).firstOrNull { it.id == id }
     }
+
+    /**
+     * 镜像规则偏好文件名：与方案更新偏好同文件，见
+     * [WanxiangUpdateManager.PREFS_NAME]；两处须同值（单测钉住），
+     * 否则模型下载器读不到用户在方案更新页选中的规则。
+     */
+    const val MIRROR_PREFS_NAME = "wanxiang_update"
+
+    /** 应用级入口：从共享偏好读当前选中的镜像规则（供模型下载器复用；未选即 null）。 */
+    fun selectedRuleForApp(context: Context): MirrorRule? {
+        val prefs = context.getSharedPreferences(MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
+        return selectedRule(prefs)
+    }
+
+    /** 应用级入口：对 [rawUrl] 应用当前选中的镜像规则（供模型下载器复用；未选即原样）。 */
+    fun applySelectedMirrorForApp(context: Context, rawUrl: String): String =
+        applyMirror(rawUrl, selectedRuleForApp(context))
 
     /** 对出站地址应用一条镜像规则；无规则时原样返回。 */
     fun applyMirror(rawUrl: String, rule: MirrorRule?): String {
