@@ -52,6 +52,11 @@ PRESERVE_PREFIXES = ["shared/opencc/wanxiang/Custom_"]
 
 
 def is_skipped(name: str) -> bool:
+    # shared/weasel.yaml is a desktop Rime config shipped inside the
+    # upstream package; Android never reads it, so keep it out of the
+    # repo manifest (and out of any future regeneration).
+    if name == "shared/weasel.yaml":
+        return True
     simple = name.rsplit("/", 1)[-1]
     if not simple or simple.startswith("._"):
         return True
