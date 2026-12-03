@@ -72,13 +72,23 @@ class ExternalSpeechSessionTest {
         gate: Boolean = true,
         permission: Boolean = true,
         fakes: MutableList<FakeEngine> = mutableListOf(),
+        callerUid: () -> Int = { OWNER_UID },
     ) = ExternalSpeechSessionManager(
         gateEnabled = { gate },
         recordPermissionGranted = { permission },
         engineFactory = { _, _, listener ->
             FakeEngine().also { it.listener = listener; fakes += it }
         },
+        callingUid = callerUid,
     )
+
+    companion object {
+        /** 建会话方 uid（单测注入的调用方）。 */
+        private const val OWNER_UID = 10123
+
+        /** 非建会话方 uid（猜到会话 id 的第三方应用）。 */
+        private const val OTHER_UID = 10456
+    }
 
     @Test fun mockSessionCompletesOneRecognition() {
         val m = manager()
@@ -315,6 +325,81 @@ class ExternalSpeechSessionTest {
         assertEquals(1, fakes.single().cancelCalls)
         assertEquals(0, m.sessionCount)
         assertTrue(sink.events.contains("done:1"))
+    }
+
+    @Test fun foreignUidCannotStopCancelWriteOrProbeSession() {
+        // S2：会话 id 可猜测，非建会话方猜到 id 也动不了别人的会话；
+        // finishPcm 在服务层即 stopSession，同走本校验。
+        var callerUid = OWNER_UID
+        val fakes = mutableListOf<FakeEngine>()
+        val m = manager(fakes = fakes, callerUid = { callerUid })
+        val sink = RecordingSink()
+        val ok = m.createSession(SpeechConfig(), sink, pushPcm = true)
+            as ExternalSpeechSessionManager.CreateResult.Ok
+        ok.session.start()
+        assertTrue(m.isRecording(ok.sessionId))
+
+        callerUid = OTHER_UID
+        m.stopSession(ok.sessionId)
+        assertEquals(0, fakes.single().stopCalls)
+        m.writePcm(ok.sessionId, byteArrayOf(1, 2, 3, 4), 16000, 1)
+        assertTrue(fakes.single().pcmFrames.isEmpty())
+        assertFalse(m.isRecording(ok.sessionId))
+        assertFalse(m.cancelSession(ok.sessionId))
+        assertEquals(1, m.sessionCount)
+
+        callerUid = OWNER_UID
+        assertTrue(m.isRecording(ok.sessionId))
+        assertTrue(m.cancelSession(ok.sessionId))
+        assertEquals(0, m.sessionCount)
+    }
+
+    @Test fun callbackDeathCancelsRegardlessOfCurrentCallerUid() {
+        // 死亡监听绑在建会话方的回调 binder 上，属内部生命周期，
+        // 不走归属校验：回调死亡时无论当前调用方是谁都须取消会话。
+        var callerUid = OWNER_UID
+        val fakes = mutableListOf<FakeEngine>()
+        val m = manager(fakes = fakes, callerUid = { callerUid })
+        val sink = RecordingSink()
+        val ok = m.createSession(SpeechConfig(), sink, pushPcm = false)
+            as ExternalSpeechSessionManager.CreateResult.Ok
+        ok.session.start()
+        callerUid = OTHER_UID
+        m.onCallbackDied(ok.sessionId)
+        assertEquals(1, fakes.single().cancelCalls)
+        assertEquals(0, m.sessionCount)
+    }
+
+    @Test fun sessionOwnerRecordsUidAndPackage() {
+        val m = manager()
+        val sink = RecordingSink()
+        val ok = m.createSession(
+            SpeechConfig(),
+            sink,
+            pushPcm = false,
+            callerPackage = "com.example.app",
+        ) as ExternalSpeechSessionManager.CreateResult.Ok
+        assertEquals(
+            ExternalSpeechSessionManager.SessionOwner(OWNER_UID, "com.example.app"),
+            m.ownerOf(ok.sessionId),
+        )
+        assertEquals(null, m.ownerOf(999))
+    }
+
+    @Test fun mockSessionIsOwnershipBoundToo() {
+        // mock 会话同样登记归属（可达性不动：仍可建、仍不录音）；
+        // 未 start 的 mock 会话留在登记里，正好验归属。
+        var callerUid = OWNER_UID
+        val m = manager(callerUid = { callerUid })
+        val sink = RecordingSink()
+        val ok = m.createSession(SpeechConfig(vendorId = "mock"), sink, pushPcm = false)
+            as ExternalSpeechSessionManager.CreateResult.Ok
+        callerUid = OTHER_UID
+        assertFalse(m.cancelSession(ok.sessionId))
+        assertEquals(1, m.sessionCount)
+        callerUid = OWNER_UID
+        assertTrue(m.cancelSession(ok.sessionId))
+        assertEquals(0, m.sessionCount)
     }
 
     @Test fun resolveVendor() {

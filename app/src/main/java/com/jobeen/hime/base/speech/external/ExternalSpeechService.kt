@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -30,6 +31,9 @@ import timber.log.Timber
  * 第三方应用显式 ComponentName 或 action
  * `com.jobeen.hime.action.EXTERNAL_SPEECH` 绑定；门控是 Hime
  * 设置页的外部语音开关（默认关）+ RECORD_AUDIO 授权。
+ * 归属：会话 id 从 1 顺序递增、可猜测，建会话时登记调用方 uid，
+ * stop/cancel/writePcm/finish/isRecording 一律先比对 uid，
+ * 非建会话方调用静默忽略（见 ExternalSpeechSessionManager）。
  * 隐私：识别文本只经本次传入的 [ISpeechCallback] 回给调用方，
  * 不广播、不落盘；日志只记 sessionId 与结果长度，绝不记文本。
  */
@@ -53,6 +57,7 @@ class ExternalSpeechService : Service() {
             engineFactory = { id, pushPcm, listener ->
                 SherpaExternalSpeechEngine(this, id, pushPcm, listener)
             },
+            callingUid = { Binder.getCallingUid() },
         )
     }
 
@@ -77,8 +82,9 @@ class ExternalSpeechService : Service() {
         }
 
         override fun cancelSession(sessionId: Int) {
-            unlinkCallbackDeath(sessionId)
-            manager.cancelSession(sessionId)
+            // 只有确实取消了一次归属会话才摘死亡监听：非归属方
+            // 猜 id 调 cancel 不得顺带摘掉受害会话的死亡监听。
+            if (manager.cancelSession(sessionId)) unlinkCallbackDeath(sessionId)
         }
 
         override fun isRecording(sessionId: Int): Boolean = manager.isRecording(sessionId)
@@ -110,7 +116,11 @@ class ExternalSpeechService : Service() {
     ): Int {
         if (callback == null) return ExternalSpeechContract.StartError.DISABLED_OR_PREPARE
         val sink = CallbackSink(callback)
-        val result = manager.createSession(config, sink, pushPcm)
+        val callerUid = Binder.getCallingUid()
+        val callerPackage =
+            runCatching { packageManager.getPackagesForUid(callerUid)?.firstOrNull() }
+                .getOrNull()
+        val result = manager.createSession(config, sink, pushPcm, callerPackage)
         val ok = result as? ExternalSpeechSessionManager.CreateResult.Ok
             ?: return (result as ExternalSpeechSessionManager.CreateResult.Err).code
         // 死亡监听必须在 start 投递之前挂好：否则调用方在回调到达
