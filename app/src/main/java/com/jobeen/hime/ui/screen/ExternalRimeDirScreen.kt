@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.engine.rime.data.ExternalRimeDirStore
 import java.io.File
@@ -47,6 +48,7 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
     val strFailed = stringResource(R.string.external_rime_dir_failed)
     val strUnresolvable = stringResource(R.string.external_rime_dir_unresolvable)
     val strSwitching = stringResource(R.string.external_rime_dir_switching)
+    val strUnavailable = stringResource(R.string.external_rime_dir_unavailable)
     val scope = rememberCoroutineScope()
     var configuredPath by remember { mutableStateOf<String?>(null) }
     var effectivePath by remember { mutableStateOf("") }
@@ -130,6 +132,15 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
         val externalUnavailable = configuredPath != null &&
             runCatching { File(configuredPath!!).canonicalPath }.getOrNull() !=
             runCatching { File(effectivePath).canonicalPath }.getOrNull()
+        // S27：回落显性提示——进页即 Toast 一次（每页一次），与下方
+        // 警告卡同文案；引擎侧回落另有 DiagLog 记账（每进程一次）。
+        var fallbackToastShown by remember { mutableStateOf(false) }
+        LaunchedEffect(externalUnavailable) {
+            if (externalUnavailable && !fallbackToastShown) {
+                fallbackToastShown = true
+                ToastUtil.showToast(context, strUnavailable)
+            }
+        }
         ScreenComponent.SettingsGroup(
             title = stringResource(R.string.external_rime_dir_current),
         ) {

@@ -35,6 +35,14 @@ object ExternalRimeDir {
     /** 离线构建是否关闭联网入口的判定（与 offline flavor 的 Manifest remove 对应）。 */
     fun offlineDisablesNetwork(): Boolean = true
 
+    /**
+     * S27 显性回落判定（纯函数）：已配外部根但当前不可用 → 生效根
+     * 回落内置。调用方（[ExternalRimeDirStore.effectiveRootFile]、
+     * 皮肤库根）据此记日志与提示，不再静默回落。
+     */
+    fun isFallbackToBuiltin(configuredRoot: File?, usable: Boolean): Boolean =
+        configuredRoot != null && !usable
+
     /** 目录名合法性：非空、非相对穿越。 */
     fun isNameValid(name: String): Boolean =
         name.isNotBlank() && !name.startsWith("/") && !name.contains("..")
