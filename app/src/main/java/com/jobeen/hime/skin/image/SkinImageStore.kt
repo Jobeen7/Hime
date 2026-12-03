@@ -21,11 +21,28 @@ internal object SkinImageStoreLogic {
 
     const val MAX_ASSET_ID_LENGTH = 200
 
-    /** 解码后的位图缓存总字节红线（8 MiB），超出按 LRU 淘汰。 */
-    const val MAX_CACHE_BYTES = 8 * 1024 * 1024
+    /**
+     * 解码后的位图缓存总字节红线（32 MiB LRU 上限）。
+     * 淘汰不 recycle（见 [SkinImageStore] 的 S10 结论），靠 GC + 本上限兜底。
+     */
+    const val MAX_CACHE_BYTES = 32 * 1024 * 1024
 
     /** 无请求尺寸时的解码最长边上限，避免超大图打爆内存。 */
     const val MAX_DECODE_DIMENSION = 1024
+
+    /**
+     * 解码层像素预算（2400 万像素）：bounds 乘积超限直接拒解，不读像素。
+     * 与导入校验层（[MAX_IMPORT_IMAGE_BYTES] / [MAX_IMPORT_IMAGE_SIDE_PX]）
+     * 分层：导入层拦文件，解码层拦像素，两层数字各司其职。
+     */
+    const val MAX_DECODE_PIXELS = 24_000_000L
+
+    /**
+     * 导入校验层上限（皮肤包图片落盘前检查，只读文件头/字节数，
+     * 绝不先解像素）：单文件 1 MiB，单边 4096 px。
+     */
+    const val MAX_IMPORT_IMAGE_BYTES = 1_048_576L
+    const val MAX_IMPORT_IMAGE_SIDE_PX = 4096
 
     val IMAGE_EXTENSIONS: List<String> = listOf("png", "jpg", "jpeg", "webp", "gif")
 
@@ -51,6 +68,8 @@ internal object SkinImageStoreLogic {
 
     /**
      * 降采样倍数（2 的幂）。reqW/reqH<=0 时按 [MAX_DECODE_DIMENSION] 封顶。
+     * cover 口径：倍数只在两边减半后仍不小于请求尺寸时才翻倍，解出图
+     * 在两边都不小于请求尺寸（源图本身小于请求尺寸时原样解出，不放大）。
      */
     fun sampleSizeFor(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
         if (srcW <= 0 || srcH <= 0) return 1
@@ -71,8 +90,20 @@ internal object SkinImageStoreLogic {
  * 皮肤图片资产供给（原生实现）：接回 v3 死壳删除后断掉的图片链。
  *
  * 供给优先级：皮肤库目录 skins/assets → 内置 assets（skin/native 优先）。
+ * 自定义路与内置路同一口径：同一缓存、同一采样、同一像素预算，
+ * 不分两路（快照背景图也走本供给，不再另起同步解码）。
  * 解码在专用后台单线程执行，回调切回主线程；失败一律回 null，
  * 调用方以颜色键面回落。解码不在按键热路径同步执行。
+ *
+ * S10 结论——淘汰/清空时不 recycle：回调出去的 Bitmap 会被调用方
+ * 挂成视图背景或画进 Drawable，正在绘制的帧仍可能引用它；此时
+ * recycle 会让绘制崩溃。淘汰只清缓存引用，靠 GC 回收 + 32 MiB
+ * LRU 上限兜底（与通用异步图片管线的通行做法一致；只有“转存后
+ * 源位图确定无人用”的点才可 recycle，本供给没有这种点）。
+ *
+ * 线程生命周期：解码线程是进程级守护单线程（`hime-skin-image`），
+ * 随应用进程走，无显式关闭；主题切换只靠 [invalidate] 的世代号
+ * 作废在途任务，不停线程、不重建线程。
  */
 object SkinImageStore {
 
@@ -82,21 +113,14 @@ object SkinImageStore {
 
     private val lock = Any()
     private val cachedBytes = AtomicInteger(0)
-    private val cache: LinkedHashMap<CacheKey, Bitmap> =
-        object : LinkedHashMap<CacheKey, Bitmap>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, Bitmap>?): Boolean {
-                if (cachedBytes.get() <= SkinImageStoreLogic.MAX_CACHE_BYTES) return false
-                if (eldest != null) {
-                    cachedBytes.addAndGet(
-                        -SkinImageStoreLogic.bitmapBytes(eldest.value.width, eldest.value.height),
-                    )
-                }
-                return true
-            }
-        }
+    private val cache = LinkedHashMap<CacheKey, Bitmap>(16, 0.75f, true)
+
+    /** 世代号：[invalidate] 时 +1，在途解码任务凭它判定是否已过期。 */
+    @Volatile
+    private var generation = 0
 
     private val decoder = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "hime-skin-image")
+        Thread(runnable, "hime-skin-image").apply { isDaemon = true }
     }
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -109,7 +133,8 @@ object SkinImageStore {
 
     /**
      * 异步请求位图：命中缓存直接主线程回调，未命中后台解码后再回调。
-     * 回调恒在主线程触发；失败回调 null。
+     * 回调恒在主线程触发；失败回调 null。请求时记下世代号，解完时
+     * 世代已变（主题已切换）则丢弃结果、不进缓存、回调 null。
      */
     fun request(
         context: Context,
@@ -127,6 +152,7 @@ object SkinImageStore {
             return
         }
         val appContext = context.applicationContext
+        val requestedGeneration = generation
         decoder.execute {
             val bitmap = try {
                 decode(appContext, assetId, reqW, reqH)
@@ -134,34 +160,60 @@ object SkinImageStore {
                 Log.w(TAG, "decode failed for $assetId", t)
                 null
             }
-            if (bitmap != null) {
+            if (bitmap != null && requestedGeneration == generation) {
                 synchronized(lock) {
-                    val old = cache.put(CacheKey(assetId, reqW, reqH), bitmap)
+                    val key = CacheKey(assetId, reqW, reqH)
+                    val old = cache.put(key, bitmap)
                     cachedBytes.addAndGet(
                         SkinImageStoreLogic.bitmapBytes(bitmap.width, bitmap.height) -
                             (old?.let { SkinImageStoreLogic.bitmapBytes(it.width, it.height) } ?: 0),
                     )
-                    // 触发淘汰检查
-                    cache.entries
+                    trimToBudgetLocked()
                 }
+                mainHandler.post { onBitmap(bitmap) }
+            } else {
+                // 世代已变或解码失败：不进缓存；过期结果回调 null，
+                // 调用方以颜色回落，不会把旧主题图贴到新主题上。
+                mainHandler.post { onBitmap(null) }
             }
-            mainHandler.post { onBitmap(bitmap) }
         }
     }
 
-    /** 清缓存（主题切换/皮肤更换时调用）。 */
-    fun clear() {
+    /** 按 LRU 淘汰到预算内（须持 [lock]；淘汰只清引用，不 recycle，见类注）。 */
+    private fun trimToBudgetLocked() {
+        while (cachedBytes.get() > SkinImageStoreLogic.MAX_CACHE_BYTES && cache.isNotEmpty()) {
+            val eldest = cache.entries.iterator().next()
+            cachedBytes.addAndGet(
+                -SkinImageStoreLogic.bitmapBytes(eldest.value.width, eldest.value.height),
+            )
+            cache.remove(eldest.key)
+        }
+    }
+
+    /**
+     * 世代失效：清缓存 + 世代号 +1，在途解码结果作废。
+     * 主题切换/皮肤更换时调用；不 recycle（见类注）。
+     */
+    fun invalidate() {
         synchronized(lock) {
             cache.clear()
             cachedBytes.set(0)
+            generation++
         }
     }
+
+    /** 清缓存（主题切换/皮肤更换时调用，与 [invalidate] 同义）。 */
+    fun clear() = invalidate()
 
     private fun decode(context: Context, assetId: String, reqW: Int, reqH: Int): Bitmap? {
         openStream(context, assetId)?.use { stream ->
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             if (BitmapFactory.decodeStream(stream, null, bounds) == null) return null
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
+                Log.w(TAG, "decode rejected over pixel budget for $assetId")
+                return null
+            }
             val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
             return openStream(context, assetId)?.use { again ->
                 val options = BitmapFactory.Options().apply {
