@@ -42,6 +42,39 @@ class JsToolbarRuntimeTest {
     }
 
     @Test
+    fun describeFields_returnsDeclaredFields() {
+        // G08：设置页读字段声明（describe() 的逐项声明，不只字段数）。
+        val fields = JsToolbarRuntime().describeFields(upperScript)
+        assertEquals(1, fields.size)
+        assertEquals("suffix", fields[0].key)
+        assertEquals(JsPluginField.KIND_TEXT, fields[0].kind)
+        assertEquals("后缀", fields[0].label)
+        assertEquals("!", fields[0].defaultValue)
+    }
+
+    @Test
+    fun describeFields_noDescribe_returnsEmpty() {
+        val fields = JsToolbarRuntime().describeFields(
+            "register({id: 'plain', name: 'Plain', version: '1.0.0', hosts: [], features: [], apps: [{id: 'go', label: 'Go', permissions: ['editor.commit']}]}); function run(t) { return t; }",
+        )
+        assertTrue(fields.isEmpty())
+    }
+
+    @Test
+    fun describeFields_brokenScript_returnsEmptyNotThrow() {
+        assertTrue(JsToolbarRuntime().describeFields("function broken( {").isEmpty())
+        val secretScript = """
+            register({id: 'keyed', name: 'Keyed', version: '1.0.0', hosts: [], features: [], apps: [{id: 'go', label: 'Go', permissions: ['editor.commit']}]});
+            function describe() { return [{key: 'apiKey', kind: 'secret', label: 'API Key', default: ''}]; }
+            function run(t) { return t; }
+        """.trimIndent()
+        val fields = JsToolbarRuntime().describeFields(secretScript)
+        assertEquals(1, fields.size)
+        assertTrue(fields[0].isSecret)
+        assertEquals("apiKey", fields[0].key)
+    }
+
+    @Test
     fun inspect_noRegister_isNoPlugin() {
         val result = JsToolbarRuntime().inspect("function run(t) { return t; }")
         assertEquals(

@@ -6,7 +6,6 @@
     <string name="scenery_theme_export">Export theme</string>
     <string name="scenery_theme_missing">Assets missing</string>
     <string name="scenery_theme_pages">Applies to all keyboard pages</string>
-    <string name="scenery_theme_section">Scenery backgrounds</string>
     <string name="scenery_theme_section_note">Built-in scenic image keyboard backgrounds</string>
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
     <string name="theme_pack_section">Built-in theme packs</string>
