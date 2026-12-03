@@ -41,6 +41,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import kotlin.math.roundToInt
 
 /** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
  * 参考分类拆为 6 类，先列分类、点进分类页；偏好键与回调一律不动。 */
@@ -156,6 +157,14 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     var spaceCursorDragEnabled by remember {
         mutableStateOf(MergeWiring.isSpaceCursorDragEnabled(context))
     }
+    // 上屏回退（E01，G09）：总开关默认开；单次最多回退默认 500 码点。
+    var commitRollbackEnabled by remember {
+        mutableStateOf(MergeWiring.isCommitRollbackEnabled(context))
+    }
+    var rollbackMax by remember {
+        mutableFloatStateOf(MergeWiring.commitRollbackMaxCodePoints(context).toFloat())
+    }
+    val rollbackMaxFormat = stringResource(R.string.commit_rollback_max_format)
     var hideSymbol by remember {
         mutableStateOf(KeyboardManager.Keyboard.Display.isHideSymbol(context))
     }
@@ -690,6 +699,47 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+            }
+            // 上屏回退（E01，G09）：手势分类下独立一组，总开关＋
+            // 单次最多回退滑杆＋说明行；滑杆拖动只改显示，确定才落盘。
+            if (open == KeyboardCategory.GESTURE) {
+                SettingsGroup(title = stringResource(R.string.commit_rollback_group)) {
+                    SwitchRow(
+                        title = stringResource(R.string.commit_rollback_enable),
+                        subtitle = stringResource(R.string.commit_rollback_enable_desc),
+                        checked = commitRollbackEnabled,
+                        onCheckedChange = {
+                            commitRollbackEnabled = it
+                            MergeWiring.setCommitRollbackEnabled(context, it)
+                        },
+                        showDivider = true,
+                    )
+                    SliderRow(
+                        title = stringResource(R.string.commit_rollback_max),
+                        value = rollbackMax,
+                        defaultValue = 500f,
+                        valueLabel = rollbackMaxFormat.format(rollbackMax.toInt()),
+                        range = 50f..1000f,
+                        steps = 18,
+                        enabled = commitRollbackEnabled,
+                        onValueChange = { rollbackMax = it },
+                        onValueChangeFinished = {
+                            val snapped = ((rollbackMax / 50f).roundToInt() * 50)
+                                .coerceIn(50, 1000)
+                            rollbackMax = snapped.toFloat()
+                            MergeWiring.setCommitRollbackMaxCodePoints(context, snapped)
+                        },
+                        showDivider = true,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.commit_rollback_note,
+                            stringResource(R.string.commit_rollback_empty),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
     }

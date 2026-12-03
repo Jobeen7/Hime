@@ -88,4 +88,38 @@ class JobCGroup1PrefsTest {
         MergeWiring.setSpaceCursorDragEnabled(ctx, true)
         assertTrue(MergeWiring.isSpaceCursorDragEnabled(ctx))
     }
+
+    // ---- G09 上屏回退 ----
+
+    @Test
+    fun commitRollback_defaultsOnAnd500() {
+        assertTrue(MergeWiring.isCommitRollbackEnabled(context()))
+        assertEquals(500, MergeWiring.commitRollbackMaxCodePoints(context()))
+        assertEquals("true", MergePrefs.defaultFor(MergePrefs.KEY_COMMIT_ROLLBACK))
+        assertEquals("500", MergePrefs.defaultFor(MergePrefs.KEY_COMMIT_ROLLBACK_MAX))
+    }
+
+    @Test
+    fun commitRollback_roundTrips() {
+        val ctx = context()
+        MergeWiring.setCommitRollbackEnabled(ctx, false)
+        assertFalse(MergeWiring.isCommitRollbackEnabled(ctx))
+        MergeWiring.setCommitRollbackEnabled(ctx, true)
+        assertTrue(MergeWiring.isCommitRollbackEnabled(ctx))
+        MergeWiring.setCommitRollbackMaxCodePoints(ctx, 750)
+        assertEquals(750, MergeWiring.commitRollbackMaxCodePoints(ctx))
+    }
+
+    @Test
+    fun commitRollback_maxIsClampedTo50To1000() {
+        val ctx = context()
+        MergeWiring.setCommitRollbackMaxCodePoints(ctx, 49)
+        assertEquals(50, MergeWiring.commitRollbackMaxCodePoints(ctx))
+        MergeWiring.setCommitRollbackMaxCodePoints(ctx, 1001)
+        assertEquals(1000, MergeWiring.commitRollbackMaxCodePoints(ctx))
+        MergeWiring.setCommitRollbackMaxCodePoints(ctx, 50)
+        assertEquals(50, MergeWiring.commitRollbackMaxCodePoints(ctx))
+        MergeWiring.setCommitRollbackMaxCodePoints(ctx, 1000)
+        assertEquals(1000, MergeWiring.commitRollbackMaxCodePoints(ctx))
+    }
 }

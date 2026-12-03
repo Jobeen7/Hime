@@ -9,6 +9,7 @@ import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
+import com.jobeen.hime.input.CommitRollback
 import com.jobeen.hime.input.hardware.HardwareKeyboardCandidateFollow
 import com.jobeen.hime.input.hardware.HardwareKeyboardOptions
 import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
@@ -423,6 +424,31 @@ object MergeWiring {
     fun setSpaceCursorDragEnabled(context: Context, on: Boolean) {
         runCatching {
             prefs(context).edit().putBoolean(MergePrefs.KEY_SPACE_CURSOR_DRAG, on).apply()
+        }
+    }
+
+    /** E01 上屏回退总开关（默认开，与现状行为一致）。 */
+    fun isCommitRollbackEnabled(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_COMMIT_ROLLBACK, true)
+    }.getOrDefault(true)
+
+    /** E01 上屏回退总开关写盘。 */
+    fun setCommitRollbackEnabled(context: Context, on: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_COMMIT_ROLLBACK, on).apply()
+        }
+    }
+
+    /** E01 上屏回退单次最多回退码点数（默认 500，钳在 50..1000）。 */
+    fun commitRollbackMaxCodePoints(context: Context): Int = runCatching {
+        prefs(context).getInt(MergePrefs.KEY_COMMIT_ROLLBACK_MAX, CommitRollback.DEFAULT_MAX_CODE_POINTS)
+    }.getOrDefault(CommitRollback.DEFAULT_MAX_CODE_POINTS).coerceIn(50, 1000)
+
+    /** E01 上屏回退单次最多回退码点数写盘（钳在 50..1000）。 */
+    fun setCommitRollbackMaxCodePoints(context: Context, max: Int) {
+        runCatching {
+            prefs(context).edit()
+                .putInt(MergePrefs.KEY_COMMIT_ROLLBACK_MAX, max.coerceIn(50, 1000)).apply()
         }
     }
 
