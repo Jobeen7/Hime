@@ -18,6 +18,7 @@ import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
+import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
 import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
@@ -58,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 class KawaiiPanel(
@@ -220,11 +222,29 @@ class KawaiiPanel(
             if (value is State.Menu) {
                 view.setExpanded(false)
             }
-            if (value is State.Clipboard) refreshClipGroups()
+            if (value is State.Clipboard) {
+                // D15：面板打开时缓存一次提取规则（loadRules 只读一次
+                // prefs + 解析一次 JSON），本次打开内的各次长按共用
+                // 这份缓存，不再每次长按重读。
+                cachedClipExtractRules = ClipExtractPrefs.loadRules(context)
+                refreshClipGroups()
+            }
             if (field == State.Idle) checkPendingCopy()
         }
 
     private var copyText: String? = null
+
+    /**
+     * D15：剪贴板面板本次打开内缓存的自定义提取规则（面板打开时
+     * [state] 置 Clipboard 的那一刻读一次；各次长按共用，不重读
+     * prefs + 解析 JSON；面板关闭后不复用，下次打开重读）。
+     */
+    private var cachedClipExtractRules: List<ClipExtractRule>? = null
+
+    /** 面板打开时已缓存则用缓存，否则读一次并缓存（防御性兜底）。 */
+    private fun clipExtractRules(): List<ClipExtractRule> =
+        cachedClipExtractRules ?: ClipExtractPrefs.loadRules(context)
+            .also { cachedClipExtractRules = it }
 
     /** 密码框内为 true：粘贴提示横幅禁用（复制过的密码不能明文弹在横幅上）。 */
     var suppressCopyBanner: Boolean = false
@@ -524,23 +544,17 @@ class KawaiiPanel(
         clipboardView.onItemLongClick = { entry, x, y ->
             Timber.d("clipboard longClick: cardX=$x cardY=$y")
             val summary = if (entry.text.length > 5) entry.text.take(5) + "..." else entry.text
-            val actions = mutableListOf<ConfirmOverlay.ActionItem>()
+            // D15：长按提取移出主线程——先同步拼好不依赖提取的动作，
+            // 提取在后台线程跑（整批超时兜底：超时则不带提取入口，
+            // 菜单照常弹出，不卡住长按）；规则用面板打开时缓存的一份。
+            val baseActions = mutableListOf<ConfirmOverlay.ActionItem>()
             // F13 长文本分块粘贴：超 2000 字时先出分块选择，按块上屏。
             if (entry.text.length > ClipboardChunker.DEFAULT_LIMIT) {
-                actions += ConfirmOverlay.ActionItem(
+                baseActions += ConfirmOverlay.ActionItem(
                     context.getString(R.string.clipboard_chunk_paste),
                 ) { showChunkPicker(entry) }
             }
-            // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
-            val extractMatches = ClipExtractEngine.extractAll(
-                entry.text, ClipExtractPrefs.loadRules(context),
-            )
-            if (extractMatches.isNotEmpty()) {
-                actions += ConfirmOverlay.ActionItem(
-                    context.getString(R.string.clipboard_extract_action),
-                ) { showExtractPicker(extractMatches) }
-            }
-            actions += listOf(
+            val tailActions = listOf(
                     ConfirmOverlay.ActionItem(
                         context.getString(
                             if (entry.pinned) R.string.clipboard_unpin else R.string.clipboard_pin
@@ -576,12 +590,29 @@ class KawaiiPanel(
                         }
                     },
                 )
-            confirmOverlay.actions(
-                message = context.getString(R.string.clipboard_item_actions),
-                items = actions,
-                cardX = Float.NaN,
-                cardY = 0f,
-            )
+            appScope.launch {
+                // appScope 是主线程作用域：提取在 Default 线程跑，
+                // 回到主线程再弹菜单（confirmOverlay 只能主线程操作）。
+                val extractMatches = withContext(Dispatchers.Default) {
+                    withTimeoutOrNull(ClipExtractEngine.MAX_EXTRACT_TOTAL_MILLIS) {
+                        ClipExtractEngine.extractAll(entry.text, clipExtractRules())
+                    } ?: emptyList()
+                }
+                val actions = baseActions.toMutableList()
+                // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
+                if (extractMatches.isNotEmpty()) {
+                    actions += ConfirmOverlay.ActionItem(
+                        context.getString(R.string.clipboard_extract_action),
+                    ) { showExtractPicker(extractMatches) }
+                }
+                actions += tailActions
+                confirmOverlay.actions(
+                    message = context.getString(R.string.clipboard_item_actions),
+                    items = actions,
+                    cardX = Float.NaN,
+                    cardY = 0f,
+                )
+            }
         }
 
         ClipboardManager.onNewEntry = clipNewEntryCallback
@@ -823,7 +854,13 @@ class KawaiiPanel(
         val service = context as? ImeInputMethodService ?: return
         if (matches.isEmpty()) return
         val labels = matches.map { match ->
-            "${match.kind}：${match.text.take(40).replace('\n', ' ')}"
+            // 自定义规则是匿名行：种类不再是规则名，统一显示“自定义规则”。
+            val kindLabel = if (match.kind == ClipExtractEngine.KIND_CUSTOM) {
+                context.getString(R.string.clipboard_extract_custom_kind)
+            } else {
+                match.kind
+            }
+            "$kindLabel：${match.text.take(40).replace('\n', ' ')}"
         }.toTypedArray()
         android.app.AlertDialog.Builder(service)
             .setTitle(R.string.clipboard_extract_title)

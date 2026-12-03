@@ -36,6 +36,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRulesJson
+import com.jobeen.hime.data.clipboard.sync.PatternProbe
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import java.text.SimpleDateFormat
@@ -44,17 +45,22 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * G02 F13 自定义提取规则管理页（新建页）。
  *
- * - 列表：每条规则一行 NavRow（规则名 + 正则原文等宽字体副标题 +
- *   行尾删除按钮）；点行进编辑对话框；空态行写清内置规则始终可用。
- * - 新增/编辑对话框：名称 + 正则两行文本输入，失焦校验
- *   Regex(pattern)，非法框下给具体错误；底部取消／删除（仅编辑时）
- *   ／保存；编辑时另有“用当前剪贴板文本试提取”预览行。
+ * - 列表：每条规则一行 NavRow（正则原文等宽字体标题＋行尾删除按钮）；
+ *   点行进编辑对话框；空态行写清内置规则始终可用。规则是匿名行，
+ *   没有名字字段——重名子项不存在，导入去重按正则原文判。
+ * - 新增/编辑对话框：只剩正则一行文本输入，失焦校验 Regex(pattern)，
+ *   非法框下给具体错误；点保存时再在后台线程对样本文本实跑一次
+ *   （编译＋限长＋计时），过慢的规则拒绝保存；底部取消／删除
+ *   （仅编辑时）／保存；编辑时另有“用当前剪贴板文本试提取”预览行
+ *   （预览也在后台线程跑，不占主线程）。
  * - 删除二次确认：确认按钮写动词“删除规则”。
- * - 导入/导出：顶栏动作，JSON 文件往返（与偏好同一格式）。
+ * - 导入/导出：顶栏动作，JSON 文件往返（与偏好同一格式，只写 pattern；
+ *   旧版带名文件读入时丢弃名字段）。
  * - 读写只调现成 ClipExtractPrefs.loadRules/saveRules；满额
  *   （MAX_RULES）时“新增”置灰 + 锁定原因行。
  */
@@ -89,25 +95,32 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                     ?.bufferedReader().use { it?.readText() }
             }.getOrNull()
             val decoded = text?.let { ClipExtractRulesJson.decode(it) }
+            // 导入同样过保存口径：可编译＋限长＋样本试跑不过慢，
+            // 不合格的条按跳过计入 skipped，不静默混入。试跑在 IO
+            // 线程做（单条最多等一个试跑时限），不在主线程。
+            val valid = decoded?.filter {
+                it.pattern.length <= ClipExtractEngine.MAX_PATTERN_CHARS &&
+                    it.compiled() != null &&
+                    ClipExtractEngine.probePattern(it.pattern) is PatternProbe.Ok
+            }
             withContext(Dispatchers.Main) {
                 if (decoded == null) {
                     message = importBadText
                     return@withContext
                 }
-                val valid = decoded.filter { it.compiled() != null }
-                if (valid.isEmpty()) {
+                if (valid.isNullOrEmpty()) {
                     message = importNoValidText
                     return@withContext
                 }
-                val existingNames = rules.map { it.name }.toSet()
-                val fresh = valid.filter { it.name !in existingNames }
+                val existingPatterns = rules.map { it.pattern }.toSet()
+                val fresh = valid.filter { it.pattern !in existingPatterns }
                 val merged = (rules + fresh).take(ClipExtractEngine.MAX_RULES)
                 val added = merged.size - rules.size
                 if (added <= 0) {
                     message = importNoneText
                     return@withContext
                 }
-                // 跳过数 = 文件里全部未导入的条数（无效正则＋同名＋超上限），
+                // 跳过数 = 文件里全部未导入的条数（无效正则＋重复＋过慢＋超上限），
                 // 不只算无效正则，否则超上限丢的条数会被瞒报。
                 val skipped = decoded.size - added
                 ClipExtractPrefs.saveRules(context, merged)
@@ -144,7 +157,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
         actions = {
             TextButton(
                 enabled = rules.size < ClipExtractEngine.MAX_RULES,
-                onClick = { editing = -1 to ClipExtractRule("", "") },
+                onClick = { editing = -1 to ClipExtractRule("") },
             ) {
                 Text(stringResource(R.string.clip_extract_rules_add))
             }
@@ -172,8 +185,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
             }
             rules.forEachIndexed { index, rule ->
                 NavRow(
-                    title = rule.name,
-                    subtitle = rule.pattern,
+                    title = rule.pattern,
                     subtitleFontFamily = FontFamily.Monospace,
                     onClick = { editing = index to rule },
                     trailing = {
@@ -242,7 +254,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(
                             R.string.clip_extract_rules_delete_confirm,
-                            target.name,
+                            target.pattern.take(40),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,10 +282,12 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
 }
 
 /**
- * G02：新增/编辑规则对话框。两行文本输入（标签在框上），失焦校验；
- * 非法时框下给具体错误，保存时再校验一次（未失焦直接点保存也拦得住）。
+ * G02：新增/编辑规则对话框。一行正则文本输入（标签在框上），失焦校验；
+ * 非法时框下给具体错误，保存时再校验一次（未失焦直接点保存也拦得住），
+ * 通过后再在后台线程对样本文本实跑一次并计时——过慢的规则拒绝保存。
  * 编辑时底部另有删除按钮（点后走删除二次确认）；预览行用当前剪贴板
- * 文本对草稿正则试提取（剪贴板为空时只给说明，不报错）。
+ * 文本对草稿正则试提取（剪贴板为空时只给说明，不报错；试提取在
+ * 后台线程跑，不占主线程）。
  */
 @Composable
 private fun RuleEditDialog(
@@ -284,24 +298,18 @@ private fun RuleEditDialog(
     onSave: (ClipExtractRule) -> Unit,
 ) {
     val context = LocalContext.current
-    var name by remember(initial) { mutableStateOf(initial.name) }
+    val scope = rememberCoroutineScope()
     var pattern by remember(initial) { mutableStateOf(initial.pattern) }
-    var nameError by remember { mutableStateOf<String?>(null) }
     var patternError by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
-    val nameRequiredText = stringResource(R.string.clip_extract_rules_name_required)
     val patternRequiredText = stringResource(R.string.clip_extract_rules_pattern_required)
     val patternTooLongText = stringResource(
         R.string.clip_extract_rules_pattern_too_long,
         ClipExtractEngine.MAX_PATTERN_CHARS,
     )
     val patternInvalidFormat = stringResource(R.string.clip_extract_rules_pattern_invalid)
-
-    fun validateName(): String? {
-        val err = if (name.isBlank()) nameRequiredText else null
-        nameError = err
-        return err
-    }
+    val patternTooSlowText = stringResource(R.string.clip_extract_rules_pattern_too_slow)
 
     fun validatePattern(): String? {
         val err = when {
@@ -328,6 +336,15 @@ private fun RuleEditDialog(
                 ?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
+    // 预览试提取在后台线程跑：草稿正则可能是灾难性回溯，绝不能在
+    // 组合期（主线程）直接 findAll。
+    var previewHits by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(pattern, clipboardText) {
+        previewHits = withContext(Dispatchers.Default) {
+            val text = clipboardText ?: return@withContext null
+            ClipExtractEngine.previewMatches(pattern, text)
+        }
+    }
 
     SettingsDialog(
         onDismissRequest = onDismiss,
@@ -336,25 +353,6 @@ private fun RuleEditDialog(
         ),
         body = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; nameError = null },
-                    label = { Text(stringResource(R.string.clip_extract_rules_name)) },
-                    isError = nameError != null,
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { if (!it.hasFocus) validateName() },
-                )
-                if (nameError != null) {
-                    Text(
-                        text = nameError!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = pattern,
                     onValueChange = { pattern = it; patternError = null },
@@ -379,17 +377,7 @@ private fun RuleEditDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val previewText = clipboardText
-                val hits: List<String>? = if (previewText == null) {
-                    null
-                } else {
-                    runCatching { Regex(pattern) }.getOrNull()
-                        ?.findAll(previewText)
-                        ?.map { it.value }
-                        ?.filter { it.isNotEmpty() }
-                        ?.distinct()
-                        ?.take(3)
-                        ?.toList()
-                }
+                val hits: List<String>? = previewHits
                 Text(
                     text = when {
                         previewText == null ->
@@ -426,8 +414,29 @@ private fun RuleEditDialog(
                 SettingsDialogAction(
                     text = stringResource(R.string.save),
                     onClick = {
-                        if (validateName() == null && validatePattern() == null) {
-                            onSave(ClipExtractRule(name.trim(), pattern))
+                        if (saving) return@SettingsDialogAction
+                        if (validatePattern() != null) return@SettingsDialogAction
+                        // 保存时样本试跑：后台线程实跑一次并计时，过慢拒绝保存。
+                        // 试跑本身有硬性等待上限，超时按过慢处理，不卡住对话框。
+                        saving = true
+                        scope.launch(Dispatchers.Default) {
+                            val probe = withTimeoutOrNull(
+                                ClipExtractEngine.MAX_PROBE_MILLIS + 750L,
+                            ) {
+                                ClipExtractEngine.probePattern(pattern)
+                            } ?: PatternProbe.TooSlow(ClipExtractEngine.MAX_PROBE_MILLIS)
+                            withContext(Dispatchers.Main) {
+                                saving = false
+                                when (probe) {
+                                    is PatternProbe.Ok -> onSave(ClipExtractRule(pattern))
+                                    is PatternProbe.TooSlow -> patternError = patternTooSlowText
+                                    is PatternProbe.Invalid -> patternError = String.format(
+                                        patternInvalidFormat,
+                                        probe.reason.ifEmpty { pattern },
+                                    )
+                                    PatternProbe.TooLong -> patternError = patternTooLongText
+                                }
+                            }
                         }
                     },
                 ),

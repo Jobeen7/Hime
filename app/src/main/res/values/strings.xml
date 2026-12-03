@@ -79,11 +79,8 @@
     <string name="clipboard_suggestion_timeout">提示条显示时长</string>
     <string name="clipboard_suggestion_timeout_value">%1$d 秒</string>
     <string name="clipboard_suggestion_timeout_off">关闭</string>
-    <!-- G03：永不超时档（−1） -->
-    <string name="clipboard_suggestion_timeout_never">永不超时</string>
-    <string name="clipboard_suggestion_timeout_never_sub">永不超时（相当于 −1），提示条不自动收起</string>
+    <string name="clipboard_suggestion_timeout_hint">0 关闭建议；滑到最左端（−1）为永不超时</string>
     <string name="clipboard_suggestion_timeout_never_value">永不超时</string>
-    <string name="clipboard_suggestion_timeout_never_locked">已设为永不超时</string>
     <string name="clipboard_banner_requires_listener">需先开启剪贴板监听。</string>
     <string name="clipboard_auto_extract_code">自动提取验证码</string>
     <string name="clipboard_auto_extract_code_requires_banner">需先开启剪贴板提示条。</string>
@@ -96,12 +93,11 @@
     <string name="clip_extract_rules_export">导出</string>
     <string name="clip_extract_rules_new">新建规则</string>
     <string name="clip_extract_rules_edit">编辑规则</string>
-    <string name="clip_extract_rules_name">名称</string>
     <string name="clip_extract_rules_pattern">正则表达式</string>
-    <string name="clip_extract_rules_name_required">名称不能为空</string>
     <string name="clip_extract_rules_pattern_required">正则表达式不能为空</string>
     <string name="clip_extract_rules_pattern_too_long">正则表达式不能超过 %1$d 个字符</string>
     <string name="clip_extract_rules_pattern_invalid">正则表达式无效：%1$s</string>
+    <string name="clip_extract_rules_pattern_too_slow">该正则在样本上运行过慢，可能导致卡顿，请简化。</string>
     <string name="clip_extract_rules_delete">删除规则</string>
     <string name="clip_extract_rules_delete_confirm">确定删除规则“%1$s”吗？</string>
     <string name="clip_extract_rules_full">规则已满（%1$d 条），删除一条后再新建</string>
@@ -112,7 +108,7 @@
     <string name="clip_extract_rules_import_ok">已导入 %1$d 条规则</string>
     <string name="clip_extract_rules_import_partial">已导入 %1$d 条规则，跳过 %2$d 条规则</string>
     <string name="clip_extract_rules_import_bad">导入文件无效，未导入任何规则。</string>
-    <string name="clip_extract_rules_import_none">没有可导入的新规则（同名规则已存在或规则已满）。</string>
+    <string name="clip_extract_rules_import_none">没有可导入的新规则（规则重复或规则已满）。</string>
     <string name="clip_extract_rules_import_no_valid">文件里没有可用的规则，未导入。</string>
     <string name="clip_extract_rules_export_ok">已导出 %1$d 条规则</string>
     <string name="clip_extract_rules_export_bad">导出失败，未写入文件。</string>
@@ -664,6 +660,7 @@
     <!-- F13 提取引擎（地址解析＋自定义正则） -->
     <string name="clipboard_extract_action">提取内容</string>
     <string name="clipboard_extract_title">提取到的内容</string>
+    <string name="clipboard_extract_custom_kind">自定义规则</string>
 
     <!-- Clipboard / Phrase capsule -->
     <string name="clipboard_tab">剪切板</string>
