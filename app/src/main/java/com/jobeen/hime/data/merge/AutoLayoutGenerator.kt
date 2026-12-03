@@ -50,6 +50,22 @@ object AutoLayoutGenerator {
 
     fun isGeneratedId(id: String): Boolean = id.startsWith(ID_PREFIX)
 
+    /**
+     * 一个预设可生成的全部布局 id（纯字符串拼接，不建 LayoutModel；
+     * 布局编辑器列表行“已添加”计数用：生成 id 由方案 id 唯一确定，
+     * 未生成的档位不可能已安装，故计数不需要调 optionsFor）。
+     */
+    fun generatedIdsForPreset(presetId: String): List<String> {
+        val schemaId = schemaIdForPreset(presetId) ?: return emptyList()
+        return listOf(
+            keys26Id(schemaId),
+            strokesId(schemaId),
+            foldedId(schemaId, 9),
+            foldedId(schemaId, 14),
+            foldedId(schemaId, 18),
+        )
+    }
+
     /** 内置 26 键板的三行字母（QWERTY 行序）。 */
     private val QWERTY_ROWS: List<String> = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
 
