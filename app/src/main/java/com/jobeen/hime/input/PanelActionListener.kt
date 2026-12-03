@@ -32,6 +32,7 @@ import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.KbScreenshot
 import com.jobeen.hime.data.merge.KbScreenshotPrefs
 import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.input.accessibility.ScreenshotCoordinator
 import com.jobeen.hime.input.accessibility.ScreenshotHolder
 import com.jobeen.hime.ui.KbScreenshotActivity
@@ -260,18 +261,49 @@ class PanelActionListener(
             val store = JsPluginStore(context.filesDir)
             val pluginId = action.pluginId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
             val record = store.get(pluginId) ?: run {
+                // S8：失败只 Toast 不留痕，导出诊断日志查不到原因——
+                // 失败路径同步写 DiagLog（ERROR 级进导出缓冲），只记
+                // 元数据（操作／阶段／插件 id／入口 id／失败类名），
+                // 绝不记输入文本、脚本与设置值。
+                DiagLog.e(
+                    "js-plugin", "run_failed",
+                    mapOf(
+                        "op" to "js_plugin_run",
+                        "stage" to "load-record",
+                        "pluginId" to pluginId,
+                        "appId" to action.appId,
+                    ),
+                )
                 withContext(Dispatchers.Main) {
                     service.keyboardWindow?.showToast("插件不存在或已卸载")
                 }
                 return@launch
             }
             if (record.meta.apps.none { it.id == action.appId }) {
+                DiagLog.e(
+                    "js-plugin", "run_failed",
+                    mapOf(
+                        "op" to "js_plugin_run",
+                        "stage" to "load-app",
+                        "pluginId" to pluginId,
+                        "appId" to action.appId,
+                    ),
+                )
                 withContext(Dispatchers.Main) {
                     service.keyboardWindow?.showToast("插件没有这个工具栏入口")
                 }
                 return@launch
             }
             val script = store.readScript(pluginId) ?: run {
+                DiagLog.e(
+                    "js-plugin", "run_failed",
+                    mapOf(
+                        "op" to "js_plugin_run",
+                        "stage" to "load-script",
+                        "pluginId" to pluginId,
+                        "appId" to action.appId,
+                    ),
+                )
                 withContext(Dispatchers.Main) {
                     service.keyboardWindow?.showToast("插件脚本丢失，请重新导入")
                 }
@@ -286,6 +318,32 @@ class PanelActionListener(
             val outcome = runCatching {
                 runtime.run(record.meta, script, input, values) { output -> toCommit = output }
             }.getOrElse { JsToolbarRuntime.RunOutcome.Failed(it.javaClass.simpleName, -1) }
+            // S8：运行失败／被拒只 Toast 不留痕——同上写 DiagLog；
+            // kind 只含异常类名与行号（运行时已保证不含源码与输入文本）。
+            when (outcome) {
+                is JsToolbarRuntime.RunOutcome.Denied -> DiagLog.w(
+                    "js-plugin", "run_failed",
+                    mapOf(
+                        "op" to "js_plugin_run",
+                        "stage" to "denied",
+                        "pluginId" to pluginId,
+                        "appId" to action.appId,
+                        "kind" to "denied",
+                    ),
+                )
+                is JsToolbarRuntime.RunOutcome.Failed -> DiagLog.e(
+                    "js-plugin", "run_failed",
+                    mapOf(
+                        "op" to "js_plugin_run",
+                        "stage" to "run",
+                        "pluginId" to pluginId,
+                        "appId" to action.appId,
+                        "kind" to outcome.kind,
+                        "line" to outcome.line,
+                    ),
+                )
+                else -> Unit
+            }
             withContext(Dispatchers.Main) {
                 when (outcome) {
                     is JsToolbarRuntime.RunOutcome.Success -> {
