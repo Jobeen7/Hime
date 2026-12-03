@@ -121,6 +121,13 @@ object SherpaSpeechClient {
     private const val DONE_TIMEOUT_BASE_MS = 3000L
     private const val DONE_TIMEOUT_PER_BLOCK_MS = 20L
     private const val DONE_TIMEOUT_MAX_MS = 10_000L
+
+    // 离线模型 DONE 超时（F11）：整句一次解码，收尾比流式慢——基础
+    // 10s、每块 100ms、上限 60s，否则长句的 FINAL 还没解完、客户端
+    // 已按 partial 强制结算（迟到的 FINAL 按代次丢弃）。
+    private const val DONE_TIMEOUT_OFFLINE_BASE_MS = 10_000L
+    private const val DONE_TIMEOUT_OFFLINE_PER_BLOCK_MS = 100L
+    private const val DONE_TIMEOUT_OFFLINE_MAX_MS = 60_000L
     private val doneTimeoutRunnable = Runnable {
         if (!awaitingDone.compareAndSet(true, false)) return@Runnable
         // 超时期间用户已开始新会话：这声超时属于旧会话，不得结算新会话
@@ -138,8 +145,13 @@ object SherpaSpeechClient {
 
     private fun doneTimeoutMs(): Long {
         val blocks = synchronized(audioSendLock) { sessionAudio.size }
-        return (DONE_TIMEOUT_BASE_MS + blocks * DONE_TIMEOUT_PER_BLOCK_MS)
-            .coerceAtMost(DONE_TIMEOUT_MAX_MS)
+        return if (activeOfflineModel) {
+            (DONE_TIMEOUT_OFFLINE_BASE_MS + blocks * DONE_TIMEOUT_OFFLINE_PER_BLOCK_MS)
+                .coerceAtMost(DONE_TIMEOUT_OFFLINE_MAX_MS)
+        } else {
+            (DONE_TIMEOUT_BASE_MS + blocks * DONE_TIMEOUT_PER_BLOCK_MS)
+                .coerceAtMost(DONE_TIMEOUT_MAX_MS)
+        }
     }
 
     private fun armDoneTimeout() {
@@ -198,6 +210,14 @@ object SherpaSpeechClient {
      */
     @Volatile
     private var activeVoiceToAi = false
+
+    /**
+     * 本代是否走离线识别器：与 activeGen 在 startHoldSession 同点
+     * 写入；DONE 超时按它放宽（见 doneTimeoutMs）。判定口径与
+     * 服务端一致（编目条目是否离线架构）；resetState 复位。
+     */
+    @Volatile
+    private var activeOfflineModel = false
 
     // 当前连接的原始 binder 与其死亡监听引用：binder 死亡即 :speech
     // 进程死亡，死亡回调里立即作废连接（不等下一次 send 失败才发现）；
@@ -1267,6 +1287,12 @@ object SherpaSpeechClient {
         activeGen = gen
         // E10：本代是否走语音发 AI，与代次同点写入
         activeVoiceToAi = voiceToAi
+        // 本代是否离线模型：与代次同点捕获，供 DONE 超时放宽
+        activeOfflineModel = runCatching {
+            AsrModelManager.forApp(service.applicationContext)
+                .activeModelEntry()
+                ?.let { OfflineAsrEngineFactory.isOfflineModel(it) } == true
+        }.getOrDefault(false)
         // 本会话的发起框纪元（F4）：与代次同点捕获。结算本会话
         // （finishSession）与日后接管结算本会话（下一会话开始时
         // 的 settlePreviousSession，其调用在本行所属流程的代次
@@ -1982,6 +2008,8 @@ object SherpaSpeechClient {
         sessionHasPartial = false
         // E10：语音发 AI 旗标随收尾复位
         activeVoiceToAi = false
+        // F11：离线旗标随收尾复位
+        activeOfflineModel = false
         // 显示快照同理随收尾作废：它只对紧接着的接管结算有意义
         lastDisplayedText = null
         lastDisplayedGen = 0

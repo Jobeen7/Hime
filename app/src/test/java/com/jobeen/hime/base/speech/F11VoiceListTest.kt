@@ -476,4 +476,117 @@ class F11VoiceListTest {
         assertTrue(described.supportedLanguages.contains(AsrLanguage.ENGLISH))
         assertNull(described.activeModelId)
     }
+
+    // 引擎工厂：8 编目模型各有分支
+
+    private fun built(id: String, dir: File, language: AsrLanguage? = null): EngineConfig? =
+        OfflineAsrEngineFactory.build(entry(id), dir, language)
+
+    @Test fun factoryBuildsTransducerOnline() {
+        val dir = tempDir().also { installTransducer(it) }
+        val online = built("zipformer-zh-14m", dir) as EngineConfig.Online
+        val model = online.config.modelConfig
+        assertEquals("greedy_search", online.config.decodingMethod)
+        assertTrue(model.transducer!!.encoder.endsWith("encoder.int8.onnx"))
+        assertTrue(model.transducer.decoder.endsWith("decoder.onnx"))
+        assertTrue(model.transducer.joiner.endsWith("joiner.int8.onnx"))
+        assertTrue(model.tokens.endsWith("tokens.txt"))
+        // 未启用家族为空配置（模型路径为空），不是 null。
+        assertTrue(model.paraformer.encoder.isEmpty() && model.paraformer.decoder.isEmpty())
+    }
+
+    @Test fun factoryBuildsStreamingParaformerOnline() {
+        val dir = tempDir().also { installParaformerStreaming(it) }
+        val online = built("paraformer-streaming-zh-en", dir) as EngineConfig.Online
+        val model = online.config.modelConfig
+        assertTrue(model.paraformer!!.encoder.endsWith("encoder.int8.onnx"))
+        assertTrue(model.paraformer.decoder.endsWith("decoder.int8.onnx"))
+        assertTrue(model.tokens.endsWith("tokens.txt"))
+        assertTrue(
+            model.transducer.encoder.isEmpty() &&
+                model.transducer.decoder.isEmpty() &&
+                model.transducer.joiner.isEmpty(),
+        )
+    }
+
+    @Test fun factoryBuildsSenseVoiceOffline() {
+        val dir = tempDir().also { installSenseVoice(it) }
+        val offline = built("sensevoice-small", dir) as EngineConfig.Offline
+        val model = offline.config.modelConfig
+        assertEquals("greedy_search", offline.config.decodingMethod)
+        assertTrue(model.senseVoice!!.model.endsWith("model.int8.onnx"))
+        assertEquals("auto", model.senseVoice.language)
+        assertTrue(model.senseVoice.useInverseTextNormalization)
+        assertTrue(model.tokens.endsWith("tokens.txt"))
+        // 指定语种时传该语种。
+        val zh = built("sensevoice-small", dir, AsrLanguage.CHINESE) as EngineConfig.Offline
+        assertEquals("zh", zh.config.modelConfig.senseVoice!!.language)
+    }
+
+    @Test fun factoryBuildsOfflineParaformer() {
+        val dir = tempDir().also { installParaformerOffline(it) }
+        val offline = built("paraformer-zh-small", dir) as EngineConfig.Offline
+        assertTrue(offline.config.modelConfig.paraformer!!.model.endsWith("model.int8.onnx"))
+        assertTrue(offline.config.modelConfig.tokens.endsWith("tokens.txt"))
+    }
+
+    @Test fun factoryBuildsFireRedCtcOffline() {
+        val dir = tempDir().also { installFireRed(it) }
+        val offline = built("firered2-ctc-zh-en", dir) as EngineConfig.Offline
+        assertTrue(offline.config.modelConfig.fireRedAsrCtc!!.model.endsWith("model.int8.onnx"))
+        assertTrue(offline.config.modelConfig.tokens.endsWith("tokens.txt"))
+    }
+
+    @Test fun factoryBuildsFunAsrNanoOffline() {
+        val dir = tempDir().also { installFunAsr(it) }
+        val offline = built("funasr-nano", dir) as EngineConfig.Offline
+        val model = offline.config.modelConfig
+        assertTrue(model.funasrNano!!.encoderAdaptor.endsWith("encoder_adaptor.int8.onnx"))
+        assertTrue(model.funasrNano.embedding.endsWith("embedding.int8.onnx"))
+        assertTrue(model.funasrNano.llm.endsWith("llm.int8.onnx"))
+        assertTrue(model.funasrNano.tokenizer.endsWith("Qwen3-0.6B"))
+        assertEquals("", model.funasrNano.language)
+        assertTrue(model.funasrNano.itn)
+        assertEquals("", model.tokens)
+    }
+
+    @Test fun factoryBuildsQwen3AsrOffline() {
+        val dir = tempDir().also { installQwen3(it) }
+        val offline = built("qwen3-asr-0-6b", dir) as EngineConfig.Offline
+        val model = offline.config.modelConfig
+        assertTrue(model.qwen3Asr!!.convFrontend.endsWith("conv_frontend.onnx"))
+        assertTrue(model.qwen3Asr.encoder.endsWith("encoder.int8.onnx"))
+        assertTrue(model.qwen3Asr.decoder.endsWith("decoder.int8.onnx"))
+        assertTrue(model.qwen3Asr.tokenizer.endsWith("tokenizer"))
+        assertEquals("", model.tokens)
+    }
+
+    @Test fun factoryIsOfflineModelMatchesBuild() {
+        assertFalse(OfflineAsrEngineFactory.isOfflineModel(entry("zipformer-bilingual")))
+        assertFalse(OfflineAsrEngineFactory.isOfflineModel(entry("paraformer-streaming-zh-en")))
+        assertTrue(OfflineAsrEngineFactory.isOfflineModel(entry("paraformer-zh-small")))
+        assertTrue(OfflineAsrEngineFactory.isOfflineModel(entry("sensevoice-small")))
+        assertTrue(OfflineAsrEngineFactory.isOfflineModel(entry("firered2-ctc-zh-en")))
+        assertTrue(OfflineAsrEngineFactory.isOfflineModel(entry("funasr-nano")))
+        assertTrue(OfflineAsrEngineFactory.isOfflineModel(entry("qwen3-asr-0-6b")))
+    }
+
+    @Test fun factoryReturnsNullWhenIncomplete() {
+        // SenseVoice 缺词表。
+        val noTokens = tempDir().also {
+            it.mkdirs()
+            File(it, "model.int8.onnx").writeBytes(byteArrayOf(1))
+        }
+        assertNull(built("sensevoice-small", noTokens))
+        // FunASR 缺分词目录。
+        val noTokenizer = tempDir().also {
+            it.mkdirs()
+            File(it, "encoder_adaptor.int8.onnx").writeBytes(byteArrayOf(1))
+            File(it, "embedding.int8.onnx").writeBytes(byteArrayOf(1))
+            File(it, "llm.int8.onnx").writeBytes(byteArrayOf(1))
+        }
+        assertNull(built("funasr-nano", noTokenizer))
+        // 空目录。
+        assertNull(built("qwen3-asr-0-6b", tempDir()))
+    }
 }
