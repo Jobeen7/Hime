@@ -262,7 +262,9 @@ class CloudVoiceSessionTest {
         val recorder = FakeRecorder()
         val watchdog = ManualScheduler()
         val timeout = AsrProcessingTimeout(watchdog.scheduler)
-        val script = baseScript("")
+        // 空操作 audio 桩：宿主要求脚本定义 audio 函数（缺失即 audio_missing
+        // 拒启动），本用例只验看门狗到时，不喂音频。
+        val script = baseScript("function audio(ctx) {}")
         val s = session(script, sink, listener, recorder, processing = timeout)
         s.start()
         assertTrue(listener.started.await(10, TimeUnit.SECONDS))
@@ -310,7 +312,9 @@ class CloudVoiceSessionTest {
         val recorder = FakeRecorder()
         val watchdog = ManualScheduler()
         val timeout = AsrProcessingTimeout(watchdog.scheduler)
-        val script = baseScript("")
+        // 空操作 audio 桩：宿主要求脚本定义 audio 函数（缺失即 audio_missing
+        // 拒启动），本用例只验停止即撤防，不喂音频。
+        val script = baseScript("function audio(ctx) {}")
         val s = session(script, sink, listener, recorder, processing = timeout)
         s.start()
         assertTrue(listener.started.await(10, TimeUnit.SECONDS))
