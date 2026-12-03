@@ -511,6 +511,9 @@
     <string name="clipboard_sync_quick">Quick sync</string>
     <string name="clipboard_sync_quick_hint">When on, newly copied content is synced automatically.</string>
     <string name="clipboard_sync_running">Syncing, please wait</string>
+    <string name="clipboard_sync_scope_clipcascade">Pull scope: real-time push only, no history pull; deletions are not synced.</string>
+    <string name="clipboard_sync_scope_oneclip">Pull scope: latest entry only; deletions are not synced.</string>
+    <string name="clipboard_sync_scope_syncclipboard">Pull scope: full history (paged); deletions are not synced, deleted entries are skipped.</string>
     <string name="clipboard_sync_server">Server</string>
     <string name="clipboard_sync_sub">Server profile, filter rules, and groups not synced</string>
     <string name="clipboard_sync_succeeded">Sync complete: pulled %1$d, pushed %2$d, filtered %3$d</string>
