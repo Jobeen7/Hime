@@ -80,6 +80,7 @@ object ClipSyncPrefs {
     private const val KEY_QUICK_SYNC = "quick_sync"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
     private const val KEY_LAST_REVISION = "last_revision"
+    private const val KEY_LAST_HISTORY_CURSOR = "last_history_cursor"
 
     private const val KEY_BLOCKED_EXT = "filter_blocked_extensions"
     private const val KEY_MAX_FILE_SIZE = "filter_max_file_size"
@@ -194,6 +195,21 @@ object ClipSyncPrefs {
     fun lastRevision(context: Context): String? =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_LAST_REVISION, null)
+
+    /**
+     * SyncClipboard 历史游标（B4）：上轮拉到的最大 lastModified，
+     * 下轮作 `modifiedAfter` 只拉更新部分；从未拉过历史时为 null（全量拉）。
+     */
+    fun lastHistoryCursor(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_HISTORY_CURSOR, null)
+
+    fun recordHistoryCursor(context: Context, cursor: String?) {
+        if (cursor.isNullOrBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_LAST_HISTORY_CURSOR, cursor)
+        }
+    }
 
     /** 条目类型推断（同步入库用）：链接正文识别为 LINK，其余按调用方给定类型。 */
     fun kindOf(text: String, hint: ClipKind = ClipKind.TEXT): ClipKind {

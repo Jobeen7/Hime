@@ -92,6 +92,38 @@ class ClipSyncWireTest {
     }
 
     @Test
+    fun mergeHistoryRecords_skipsDeletedDedupsAndTakesMaxModified() {
+        val records = listOf(
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "a1", text = "one", lastModified = "2026-12-03T10:00:00",
+            ),
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "a1", text = "one-dup", lastModified = "2026-12-03T11:00:00",
+            ),
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "b2", text = "gone", isDeleted = true,
+                lastModified = "2026-12-03T12:00:00",
+            ),
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "", text = "same", lastModified = "2026-12-03T09:00:00",
+            ),
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "", text = "same", lastModified = "2026-12-03T09:30:00",
+            ),
+        )
+        val merged = ClipSyncWire.mergeHistoryRecords(records)
+        assertEquals(listOf("a1", "same"), merged.records.map { it.hash.ifEmpty { it.text } })
+        assertEquals("2026-12-03T11:00:00", merged.maxLastModified)
+    }
+
+    @Test
+    fun mergeHistoryRecords_emptyStaysEmpty() {
+        val merged = ClipSyncWire.mergeHistoryRecords(emptyList())
+        assertTrue(merged.records.isEmpty())
+        assertNull(merged.maxLastModified)
+    }
+
+    @Test
     fun syncClipboardItemJson_roundTrip() {
         val item = ClipSyncWire.SyncClipboardItem(
             id = "1", type = "Text", text = "hi", hash = "abc",
