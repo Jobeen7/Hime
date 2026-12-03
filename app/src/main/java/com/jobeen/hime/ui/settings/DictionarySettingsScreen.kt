@@ -118,7 +118,7 @@ fun DictionarySettingsScreen(
                     onDelete = { deleteTarget = it },
                     onToggle = { entry, enabled ->
                         scope.launch(Dispatchers.IO) {
-                            DictRegistry.setEnabled(context, entry.id, enabled)
+                            DictRegistry.setEnabled(context, entry.source, entry.id, enabled)
                             withContext(Dispatchers.Main) {
                                 entries = entries?.map {
                                     if (it.id == entry.id && it.source == entry.source) it.copy(enabled = enabled) else it
@@ -198,6 +198,12 @@ private fun DictListTab(
             }
             else -> {
                 val listState = rememberLazyListState()
+                // D2：同一 id 出现在多个来源时是不同词典，标题只在碰撞时加来源后缀区分；不碰撞的行显示不变。
+                val collidingIds = remember(entries) {
+                    entries.groupBy { it.id }
+                        .filter { (_, group) -> group.map { it.source }.distinct().size > 1 }
+                        .keys
+                }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { it.source.name + "/" + it.id }) { entry ->
                         Row(
@@ -210,7 +216,8 @@ private fun DictListTab(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = entry.name,
+                                    text = entry.name +
+                                        if (entry.id in collidingIds) "（${sourceLabel(entry)}）" else "",
                                     style = MaterialTheme.typography.bodyLarge,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
