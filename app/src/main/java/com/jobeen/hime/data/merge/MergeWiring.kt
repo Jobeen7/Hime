@@ -855,15 +855,6 @@ object MergeWiring {
         prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, value.trim()).apply()
     }
 
-    /** 输入路径路由：提交文本决策的 Android 侧薄封装（门控现值由调用方传入）。 */
-    fun inputPathDecision(
-        text: String,
-        aiEnabled: Boolean,
-        externalEnabled: Boolean,
-        multilangEnabled: Boolean,
-    ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled)
-
     /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
     fun inputPathDecision(
         text: String,
@@ -873,13 +864,6 @@ object MergeWiring {
         scriptEnabled: Boolean,
     ): InputPathRouter.RouteDecision =
         InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, scriptEnabled)
-
-    /** 输入路径路由：键序决策的 Android 侧薄封装。 */
-    fun inputSequenceDecision(
-        sequence: String,
-        multilangEnabled: Boolean,
-    ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideSequence(sequence, multilangEnabled)
 
     /**
      * 输入路径路由：键序决策（带当前方案）。粤语方案激活且已安装时键序
