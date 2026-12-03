@@ -236,6 +236,57 @@ object SkinColorRoles {
             ),
         )
     }
+
+    /**
+     * 外观 JSON wire 角色 → 编辑器角色（S25 导入用，纯函数）：
+     * 按真机映射 `KeyboardColors.applySnapshotColors` 与本文件
+     * [schemeToRoleMap] 的复合取——wire 角色先落到方案字段，再落到
+     * 编辑器键。只翻“真机确实从该 wire 角色取值的槽”：
+     * - panel → 背景/面板/候选背景；key → 按键底色/拼音条背景；
+     * - pressed → 三档按压色 + 工具栏按压；border → 三档描边 +
+     *   候选分隔线 + 文字描边；control → 功能键底色；
+     * - accent → 强调键底色/工具栏激活；accentText → 强调键文字/
+     *   拼音条文字；text → 按键文字/候选文字/工具栏文字；
+     * - secondaryText → 功能键文字/副文字/候选序号/工具栏图标/
+     *   拼音条副文字。
+     * 不翻的（与真机一致，预览里走 base 回退）：`?:` 回退链上的
+     * 首选候选色/候选注释/候选按压、Toast 色、阴影色（wire 无阴影
+     * 角色，真机亦走 base）；`selected` 在真机映射里未用，不翻。
+     * [backgroundColor] 只在 panel 缺席时补背景/键盘背景（与真机
+     * `background = color("panel") ?: backgroundColor` 同口径）。
+     */
+    fun wireRolesToEditorRoles(
+        colors: Map<String, String>,
+        backgroundColor: String?,
+    ): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        fun put(wire: String, vararg editor: String) {
+            val value = colors[wire] ?: return
+            for (key in editor) out[key] = value
+        }
+        put("panel", BACK, KEYBOARD_BACK, PANEL_BACK, CANDIDATE_BACK)
+        put("key", KEY_BACK, PINNER_BACK)
+        put("pressed", KEY_PRESSED, SPECIAL_KEY_PRESSED, ACCENT_KEY_PRESSED, TOOLBAR_PRESSED)
+        put(
+            "border", KEY_BORDER, SPECIAL_KEY_BORDER, ACCENT_KEY_BORDER,
+            CANDIDATE_DIVIDER, BORDER,
+        )
+        put("control", SPECIAL_KEY_BACK)
+        put("accent", ACCENT_KEY_BACK, TOOLBAR_ACTIVE)
+        put("accentText", ACCENT_KEY_TEXT, PINNER_TEXT)
+        put("text", KEY_TEXT, TEXT, CANDIDATE_TEXT, TOOLBAR_TEXT)
+        put(
+            "secondaryText", SPECIAL_KEY_TEXT, ALT_TEXT, CANDIDATE_INDEX,
+            TOOLBAR_ICON, PINNER_SECONDARY_TEXT,
+        )
+        if (!out.containsKey(BACK)) {
+            backgroundColor?.let {
+                out[BACK] = it
+                out[KEYBOARD_BACK] = it
+            }
+        }
+        return out
+    }
 }
 
 /**
