@@ -419,11 +419,6 @@
       "path": "shared/wanxiang_t9i.schema.yaml",
       "size": 20549,
       "crc": "3bc99afb"
-    },
-    {
-      "path": "shared/weasel.yaml",
-      "size": 26646,
-      "crc": "89d66637"
     }
   ]
 }
