@@ -263,6 +263,15 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun catalogRows_scenerySection_isSkinRowAndFocusable() {
+        // G07：风景背景分组标题行进皮肤页索引，搜得到、定得到位
+        // （皮肤页用 SettingsPageScaffold，消费定位请求）。
+        val row = catalogRows().single { it.titleRes == R.string.scenery_theme_section }
+        assertEquals("skin", row.pageKey)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("skin"))
+    }
+
+    @Test
     fun directPageForGroup_singlePage_returnsEntry() {
         assertEquals("appearance", directPageForGroup(entries, MainSettingGroup.APPEARANCE)?.key)
         assertEquals("about", directPageForGroup(entries, MainSettingGroup.ADVANCED_ABOUT)?.key)

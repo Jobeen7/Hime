@@ -17,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +78,7 @@ import com.jobeen.hime.data.keyboard.theme.ThemeCode
 import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
@@ -152,6 +154,12 @@ fun BuiltinThemeScreen(
     var iconThemes by remember { mutableStateOf<List<IconThemePack>>(emptyList()) }
     var iconFailures by remember { mutableStateOf(ThemePackStore.iconFailures()) }
     var activeIconTheme by remember { mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context)) }
+    // G07 风景背景：素材缺失的背景 id（运行时逐张核对资产，缺失卡片置灰）。
+    var sceneryMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // G07 风景背景：长按菜单的目标主题（空＝未打开）；二维码对话框
+    // 的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
+    var sceneryMenuTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    var qrTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
     LaunchedEffect(Unit) {
         val report = withContext(Dispatchers.IO) { ThemePackStore.load(context) }
         packFamilies = report.families
@@ -159,6 +167,18 @@ fun BuiltinThemeScreen(
         val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
         iconThemes = icons.iconThemes
         iconFailures = icons.failures
+        // G07：风景背景资产逐张核对（6 张齐全由单测另行核对；运行时缺失
+        // 如实置灰，不写空主题）。
+        sceneryMissing = withContext(Dispatchers.IO) {
+            KeyboardThemePresets.SceneryThemes.mapNotNull { theme ->
+                val background =
+                    SceneryBackgrounds.byId(theme.id.removePrefix("scenery_")) ?: return@mapNotNull null
+                val exists = runCatching {
+                    context.assets.open(background.assetPath).use { it.read() != -1 }
+                }.getOrDefault(false)
+                if (exists) null else background.id
+            }.toSet()
+        }
     }
 
     fun toast(message: String) {
@@ -219,6 +239,17 @@ fun BuiltinThemeScreen(
     fun clearPackFamily() {
         SkinLibraryPrefs.setActivePackFamily(context, null)
         activePackFamily = null
+    }
+    // G07 风景背景激活（莫奈式单主题激活口：主题 id 经 setThemeId 直
+    // 接激活，风景 id 在 KeyboardThemePresets.ALL 内，byId 可解析，
+    // 无须走包家族口；生效包家族须先清，不留双生效。跟随系统模式
+    // 下生效 id 即主题本身；浅色／深色模式下生效槽位仍为默认对，
+    // 与莫奈卡同口径）。
+    fun activateSceneryTheme(theme: KeyboardTheme) {
+        clearPackFamily()
+        KeyboardManager.Keyboard.setThemeId(context, theme.id)
+        themeId = theme.id
+        switchCheck = theme.name
     }
     // 主题码二维码位图（简意 :~285 的派生逻辑；remember 无条件调用、
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
@@ -304,12 +335,11 @@ fun BuiltinThemeScreen(
     // ---- 当前主题的 ThemeCode 二维码分享（简意 :196-223 原样） ----
     // 简意的 qrCodeText 由导出选择器先置位，本页在点按时现算——故码作参数
     // 传，不读尚未重组的 qrCodeText state（否则读到旧值）。
-    fun shareCodeText(code: String): String {
-        val theme = currentTheme()
+    fun shareCodeText(code: String, theme: KeyboardTheme): String {
         return String.format(shareTextFormat, theme.name, code)
     }
 
-    fun shareTheme(code: String) {
+    fun shareTheme(code: String, theme: KeyboardTheme) {
         val file = File(File(context.cacheDir, "shared").apply { mkdirs() }, "theme_qr.png")
         FileOutputStream(file).use {
             ThemeCode.toBitmap(code).compress(Bitmap.CompressFormat.PNG, 90, it)
@@ -320,7 +350,7 @@ fun BuiltinThemeScreen(
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, shareCodeText(code))
+            putExtra(Intent.EXTRA_TEXT, shareCodeText(code, theme))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(
@@ -379,7 +409,8 @@ fun BuiltinThemeScreen(
                             showTopMenu = false
                             val code = ThemeCode.encode(currentTheme())
                             qrCodeText = code
-                            shareTheme(code)
+                            qrTheme = currentTheme()
+                            shareTheme(code, currentTheme())
                         },
                     )
                     // 3. 导出（简意导出选择器 :440-479 的作用是挑主题
@@ -390,6 +421,7 @@ fun BuiltinThemeScreen(
                         onClick = {
                             showTopMenu = false
                             qrCodeText = ThemeCode.encode(currentTheme())
+                            qrTheme = currentTheme()
                             showQrDialog = true
                         },
                     )
@@ -574,6 +606,56 @@ fun BuiltinThemeScreen(
                 }
             }
         }
+        // G07 风景背景（F10b，6 张）：主题包分组之后、图标主题分组之
+        // 前；与主题包卡同形（迷你预览＋名称，选中态绿框＋对勾），
+        // 点卡即激活（莫奈式单主题激活口）；每卡副标题写清覆盖范围
+        // （风景背景是整键盘窗口底图，适用于全部键盘页面——Hime
+        // 没有按主题分的页数数据，不编页数）；背景资产缺失时卡片
+        // 置灰并写“素材缺失”，不写空主题；长按开菜单给“导出主题”。
+        val scenerySectionTitle = stringResource(R.string.scenery_theme_section)
+        Text(
+            text = scenerySectionTitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .rowAnchor(scenerySectionTitle),
+        )
+        Text(
+            text = stringResource(R.string.scenery_theme_section_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for (row in KeyboardThemePresets.SceneryThemes.chunked(2)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (theme in row) {
+                    val backgroundId = theme.id.removePrefix("scenery_")
+                    val missing = backgroundId in sceneryMissing
+                    BuiltinThemeCard(
+                        theme = theme,
+                        label = theme.name,
+                        subtitle = if (missing) {
+                            stringResource(R.string.scenery_theme_missing)
+                        } else {
+                            stringResource(R.string.scenery_theme_pages)
+                        },
+                        isActive = activePackFamily == null && effectiveThemeId == theme.id,
+                        enabled = !missing,
+                        onClick = { activateSceneryTheme(theme) },
+                        onLongClick = { sceneryMenuTheme = theme },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (row.size == 1) {
+                    Box(modifier = Modifier.weight(1f))
+                }
+            }
+        }
         // F09b 图标主题（5 套登记）：只做登记与选择（渲染消费是 C25）；
         // 点行即选，选中态打勾；损坏的套数如实展示。
         if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
@@ -665,6 +747,36 @@ fun BuiltinThemeScreen(
             ),
         )
     }
+    // G07：风景背景卡长按菜单（只有“导出主题”一项；导出走本页现有
+    // ThemeCode 二维码对话框，与顶栏导出同一链路）。
+    sceneryMenuTheme?.let { theme ->
+        SettingsDialog(
+            onDismissRequest = { sceneryMenuTheme = null },
+            title = theme.name,
+            body = {
+                TextButton(
+                    onClick = {
+                        sceneryMenuTheme = null
+                        qrCodeText = ThemeCode.encode(theme)
+                        qrTheme = theme
+                        showQrDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.scenery_theme_export),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(R.string.cancel),
+                    onClick = { sceneryMenuTheme = null },
+                ),
+            ),
+        )
+    }
     // 扫码来源选择（简意 :525-549 原样：相机／相册两项＋取消；
     // 相机走现有 launchQrScan()，相册走图库选图＋解码）。
     if (showScanSourceDialog) {
@@ -721,7 +833,7 @@ fun BuiltinThemeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = currentTheme().name,
+                        text = (qrTheme ?: currentTheme()).name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -737,7 +849,7 @@ fun BuiltinThemeScreen(
             actions = listOf(
                 SettingsDialogAction(
                     text = stringResource(R.string.share),
-                    onClick = { qrCodeText?.let { shareTheme(it) } },
+                    onClick = { qrCodeText?.let { code -> shareTheme(code, qrTheme ?: currentTheme()) } },
                 ),
                 SettingsDialogAction(
                     text = stringResource(R.string.keyboard_theme_copy_code),
@@ -857,6 +969,10 @@ private fun BuiltinThemeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
+    /** 卡片副标题（风景背景卡写覆盖范围／素材缺失；其余卡不传）。 */
+    subtitle: String? = null,
+    /** 长按回调（风景背景卡开导出菜单；其余卡不传，即无长按）。 */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val borderColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     Box(
@@ -868,7 +984,17 @@ private fun BuiltinThemeCard(
                 color = borderColor,
                 shape = MaterialTheme.shapes.large,
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(enabled = enabled, onClick = onClick)
+                },
+            ),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box {
@@ -903,6 +1029,16 @@ private fun BuiltinThemeCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 }
