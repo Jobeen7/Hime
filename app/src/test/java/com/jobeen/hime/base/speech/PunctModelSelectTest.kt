@@ -118,4 +118,29 @@ class PunctModelSelectTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun delete_removesInstalledModelDirAndReportsInstalledFalse() {
+        val dir = Files.createTempDirectory("punct-test-").toFile()
+        try {
+            RandomAccessFile(File(dir, PunctModel.PRIMARY_FILE), "rw").use {
+                it.setLength(PunctModel.MODEL_BYTES)
+            }
+            assertTrue(PunctModel.isInstalled(dir))
+            assertTrue(PunctModel.delete(dir))
+            assertFalse(dir.exists())
+            assertFalse(PunctModel.isInstalled(dir))
+            assertEquals("未安装 · 约 72 MB", PunctModel.summary(dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun delete_missingDirReturnsTrue() {
+        val dir = Files.createTempDirectory("punct-test-").toFile()
+        dir.deleteRecursively()
+        assertFalse(dir.exists())
+        assertTrue(PunctModel.delete(dir))
+    }
 }

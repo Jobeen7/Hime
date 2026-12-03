@@ -131,6 +131,17 @@ object ModelDownloader {
         }
     }
 
+    /**
+     * 清掉本地标点清单标识（与 [PunctModel.delete] 配对：删文件时
+     * 同步清状态记录，“已安装”判定只剩磁盘实测，不留偏好记录
+     * 冒充已安装；误删后下次检查更新会重新登记基线，不丢功能）。
+     */
+    fun clearPunctManifestId(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            remove(KEY_PUNCT_MANIFEST_ID)
+        }
+    }
+
     private fun storeManifestId(context: Context, id: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_MANIFEST_ID, id)
