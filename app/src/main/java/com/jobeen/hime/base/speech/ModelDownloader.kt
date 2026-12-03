@@ -405,7 +405,7 @@ object ModelDownloader {
      *   钉死表——钉死表只有单模型资产，与编目资产无关）。
      * - 下载/校验复用 [ensureArchive]/[verifyArchiveSha256]；解压
      *   安装按条目架构的文件布局走 [extractAndInstallCatalog]
-     *   （transducer 四件套 / SenseVoice 两件 / Paraformer 三件；
+     *   （按条目取白名单文件，见 [CatalogModelFiles.shouldExtract]；
      *   布局未核对的架构调用方不得调本函数）。
      * - 归档缓存与单模型下载共用 [App.downloadDir]；并发下载由
      *   [downloadMutex] 互斥（与 download() 同锁）。
@@ -440,7 +440,7 @@ object ModelDownloader {
                 if (!verifyArchiveSha256(archiveFile, expectedSha, mismatchToast = shaMismatchToast(expectedSha))) {
                     return@withContext false
                 }
-                if (!extractAndInstallCatalog(archiveFile, stageDir, destDir, entry.arch, onExtract)) {
+                if (!extractAndInstallCatalog(archiveFile, stageDir, destDir, entry, onExtract)) {
                     return@withContext false
                 }
                 true
@@ -452,7 +452,7 @@ object ModelDownloader {
 
     /**
      * 编目模型的解压安装：只取 [CatalogModelFiles.shouldExtract]
-     * 白名单内的文件（tokens.txt + .onnx），按条目架构定位完整
+     * 白名单内的文件（按条目布局），按条目定位完整
      * 文件集后经 [installCatalogFiles] 原子换装进 [modelDir]。
      * 定位不到完整文件集即失败（不装半套）。
      */
@@ -460,17 +460,20 @@ object ModelDownloader {
         archiveFile: File,
         stageDir: File,
         modelDir: File,
-        arch: AsrModelArch,
+        entry: OfflineAsrModelEntry,
         onExtract: (Long, Long) -> Unit,
     ): Boolean {
         return runCatching {
             stageDir.deleteRecursively()
             check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
             Timber.i("Extracting catalog speech model: %s", archiveFile.name)
-            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, CatalogModelFiles::shouldExtract)
-            val files = CatalogModelFiles.locate(stageDir, arch)
+            TarBz2ExtractorUtil.extract(
+                archiveFile, stageDir, onExtract,
+                { name -> CatalogModelFiles.shouldExtract(name, entry) },
+            )
+            val files = CatalogModelFiles.locate(stageDir, entry)
                 ?: error("Catalog speech model is incomplete")
-            installCatalogFiles(files, modelDir, arch)
+            installCatalogFiles(files, modelDir, entry)
             stageDir.deleteRecursively()
             archiveFile.delete()
             true
@@ -485,7 +488,7 @@ object ModelDownloader {
      * 同父目录临时组装 → 在位校验 → [replaceModelDirectory] 换名；
      * 任一步失败抛 IOException，备份原地保留）。
      */
-    private fun installCatalogFiles(files: List<File>, modelDir: File, arch: AsrModelArch) {
+    private fun installCatalogFiles(files: List<File>, modelDir: File, entry: OfflineAsrModelEntry) {
         val parent = modelDir.parentFile
             ?: error("Model directory has no parent: ${modelDir.absolutePath}")
         parent.mkdirs()
@@ -493,7 +496,7 @@ object ModelDownloader {
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
         files.forEach { moveTo(staging, it) }
-        if (CatalogModelFiles.locate(staging, arch) == null) {
+        if (CatalogModelFiles.locate(staging, entry) == null) {
             staging.deleteRecursively()
             throw IOException("New catalog model is incomplete before installation")
         }
@@ -996,11 +999,17 @@ object ModelDownloader {
         Timber.i("Speech model installed: %s", modelDir.absolutePath)
     }
 
+    /** 文件直拷、目录递归拷：分词目录（tokenizer/Qwen3-0.6B）按目录整体搬。 */
     private fun moveTo(destination: File, source: File) {
         val target = File(destination, source.name)
-        if (target.exists()) target.delete()
-        source.copyTo(target, overwrite = true)
-        source.delete()
+        if (target.exists()) target.deleteRecursively()
+        if (source.isDirectory) {
+            source.copyRecursively(target, overwrite = true)
+            source.deleteRecursively()
+        } else {
+            source.copyTo(target, overwrite = true)
+            source.delete()
+        }
     }
 
     /**
