@@ -1330,10 +1330,10 @@
     <string name="dict_manage_wordlist_missing">补全词表未安装，单词补全不可用。</string>
     <string name="backup_restore">备份与还原</string>
     <string name="backup_title">备份与还原</string>
-    <string name="backup_intro">把设置、剪贴板历史、常用语、选词偏好、输入统计与布局主题打包成一个加密文件（.jbk）。不含：用户词库、已装方案文件（只备份当前方案选择）、语音模型、同步账号口令与 AI 服务商令牌；语音纠错与候选搭配学习记录也不在备份内。备份口令派生密钥后以 AES-256 加密，口令不保存在任何地方，丢失口令将无法还原。</string>
+    <string name="backup_intro">把设置、剪贴板历史、常用语、选词偏好、输入统计、布局主题与用户词库（逐库文本快照）打包成一个加密文件（.jbk）。不含：已装方案文件（只备份当前方案选择）、语音模型、同步账号口令与 AI 服务商令牌；语音纠错与候选搭配学习记录也不在备份内。备份口令派生密钥后以 AES-256 加密，口令不保存在任何地方，丢失口令将无法还原。</string>
     <string name="backup_create">创建加密备份</string>
     <string name="backup_restore_from_file">从备份文件还原</string>
-    <string name="backup_restore_warning">还原时设置回到备份时点（整表覆盖）；剪贴板、常用语与选词偏好按合并写回（当前内容优先，备份独有的补进来）；输入统计、AI 数据与布局主题按备份内容写回（主题只覆盖同路径文件）；完成后应用将重启使设置生效。</string>
+    <string name="backup_restore_warning">还原时设置回到备份时点（整表覆盖）；剪贴板、常用语与选词偏好按合并写回（当前内容优先，备份独有的补进来）；输入统计、AI 数据与布局主题按备份内容写回（主题只覆盖同路径文件）；用户词库按合并还原（新词条并入现有词库）；完成后应用将重启使设置生效。</string>
     <string name="backup_password">备份口令</string>
     <string name="backup_password_confirm">再次输入口令</string>
     <string name="backup_password_hint">至少 8 位</string>
@@ -2032,6 +2032,7 @@
     <string name="backup_rollback_partial">回滚未完全成功：%1$s未能恢复（还原前快照中没有），请重新导入备份文件</string>
     <string name="backup_section_input_stats">输入统计</string>
     <string name="backup_section_themes">布局主题</string>
+    <string name="backup_section_userdb">用户词库</string>
     <string name="backup_file_bad_format">备份文件格式不正确</string>
     <string name="backup_not_hime_file">不是 Hime 备份文件</string>
     <string name="backup_version_unsupported">备份版本不受支持</string>
@@ -2045,6 +2046,7 @@
     <string name="backup_prefs_write_failed">设置写入失败（%1$s），还原中止</string>
     <string name="backup_input_stats_write_failed">输入统计写入失败，还原中止</string>
     <string name="backup_themes_write_failed">布局主题写入失败，还原中止</string>
+    <string name="backup_userdb_write_failed">用户词库写入失败，还原中止</string>
     <string name="backup_read_db_failed">备份读取数据库失败：%1$s</string>
     <string name="backup_db_open_failed">无法打开数据库</string>
     <string name="backup_db_attach_failed">无法关联剪贴板库</string>

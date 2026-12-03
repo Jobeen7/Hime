@@ -25,4 +25,7 @@ class BackupManifestF14Test {
     @Test fun keysIncludeF14() {
         assertTrue(BackupManifest.MANIFEST_KEYS.containsAll(listOf("clipSyncConfigPresent", "voicePresetsPresent", "themesDirsPresent")))
     }
+    @Test fun keysIncludeUserDb() {
+        assertTrue(BackupManifest.MANIFEST_KEYS.contains("userdbDictCount"))
+    }
 }

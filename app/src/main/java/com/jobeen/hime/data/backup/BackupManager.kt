@@ -36,8 +36,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import com.jobeen.hime.data.merge.BackupGcm
+import com.jobeen.hime.engine.rime.daemon.RimeDaemon
+import com.jobeen.hime.engine.rime.data.userdict.UserDictManager
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
@@ -48,9 +51,17 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 备份与还原：本备份只含设置、剪贴板历史、常用语、选词偏好、
- * 输入统计与布局主题；不含用户词典、语音模型、同步账号口令与
+ * 备份与还原：本备份含设置、剪贴板历史、常用语、选词偏好、
+ * 输入统计、布局主题与用户词库（逐库文本快照，见下）；不含已装
+ * 方案文件（只备份当前方案选择）、语音模型、同步账号口令与
  * AI 服务商令牌。导出为单个口令加密文件（.jbk）。
+ *
+ * 用户词库段：备份时经引擎会话逐词库导出 `.userdb.txt` 文本快照
+ * （直读运行中词库，合并还原是引擎原生行为：导入只增不减、逐条
+ * 合并）；单库超 12MB、段合计超 32MB、导出失败或引擎未就绪时该
+ * 库跳过、不阻塞整包，跳过明细见备份完成报告。还原时逐库导入合
+ * 并；回滚不做词库反合并（导入只增不减，快照词库重导是无操作，
+ * 见 [applyPayload]）。
  *
  * 加密格式：文件 = 头部 JSONObject 的 UTF-8 字节 + '\n' + 密文。头部含
  * format/version/kdf/iterations/salt/iv，明文可见但不含任何数据；头部
@@ -102,6 +113,9 @@ object BackupManager {
     private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
     private const val WEBDAV_PREFS = "user_dict_sync"
+
+    /** 用户词库采集／还原的引擎会话等待上限：超时即整段跳过（采集）或失败（还原），不无限等引擎。 */
+    private const val USERDB_SESSION_TIMEOUT_MS = 60_000L
 
     /**
      * 设备本地状态偏好，不随备份还原回写：内容是本机状态而非用户
@@ -485,6 +499,12 @@ object BackupManager {
         val themesEncoded = collectThemeSection(guard, operation)
         if (themesEncoded != null) root.put(BackupListF14.THEMES_SECTION, themesEncoded)
 
+        // —— 用户词库段（B6 a）：逐库 `.userdb.txt` 文本快照；引擎
+        // 未就绪／导出失败／超限时只跳过该库、不阻塞整包（跳过明细
+        // 进完成报告）。引擎会话是独立会话，不扰动输入法会话。
+        val userDbResult = collectUserDbSection()
+        if (userDbResult.encoded != null) root.put(BackupListF14.USERDB_SECTION, userDbResult.encoded)
+
         // —— 结算重验（WO33 第 1 项，D-M1 残余窗口的缓解）——
         // 采集全部结束、清单附上之前，把本次读过的全部文件（prefs
         // 各表、Room 两库 db＋-wal、统计文件、皮肤库文件）
@@ -546,6 +566,7 @@ object BackupManager {
                 clipSyncConfigPresent = listFlags.clipSyncConfigPresent,
                 voicePresetsPresent = listFlags.voicePresetsPresent,
                 themesDirsPresent = listFlags.themesDirsPresent,
+                userdbDictCount = userDbResult.snapshots.size,
             ),
         )
         root.put("manifest", manifest.toJsonObject())
@@ -598,6 +619,104 @@ object BackupManager {
             files += BackupListF14.ThemeFile(rel, bytes)
         }
         return BackupListF14.encodeThemeFiles(files)
+    }
+
+    /**
+     * 用户词库采集结果：段字符串（引擎未就绪时为 null，即无段，还原
+     * 不碰现词库）＋已采快照＋逐库跳过明细。采集失败永不抛错（调用
+     * 方只记跳过），取消除外——取消必须原样上抛，不吞成跳过。
+     */
+    private data class UserDbCollectResult(
+        val encoded: String?,
+        val snapshots: List<BackupListF14.UserDbSnapshot>,
+        val skips: List<BackupListF14.UserDbSkip>,
+        val engineUnavailable: Boolean,
+    )
+
+    /**
+     * 逐词库导出 `.userdb.txt` 文本快照：独立引擎会话上逐库调 live
+     * 导出（直读运行中词库，无需停引擎）；每库先验文件大小再读，
+     * 单库超限／合计超限／导出失败只跳过该库。引擎未就绪或整步超时
+     * 时整段无段（不在包内留空段，还原按旧备份处理）。
+     */
+    private suspend fun collectUserDbSection(): UserDbCollectResult {
+        val unavailable =
+            UserDbCollectResult(null, emptyList(), emptyList(), engineUnavailable = true)
+        val sessionName = "backup-userdb"
+        return try {
+            withTimeoutOrNull(USERDB_SESSION_TIMEOUT_MS) {
+                val session = RimeDaemon.createSession(sessionName)
+                try {
+                    val names = session.runOnReady { getUserDictList() }
+                    val snapshots = ArrayList<BackupListF14.UserDbSnapshot>()
+                    val skips = ArrayList<BackupListF14.UserDbSkip>()
+                    var total = 0L
+                    for ((index, dict) in names.withIndex()) {
+                        if (!BackupListF14.isSafeUserDbDictName(dict)) {
+                            skips += BackupListF14.UserDbSkip(
+                                dict, BackupListF14.SectionSkipReason.EXPORT_FAILED,
+                            )
+                            continue
+                        }
+                        val tmp = File(appContext.cacheDir, "backup-userdb-$index.txt")
+                        try {
+                            val count = session.runOnReady {
+                                exportUserDictLive(dict, tmp.absolutePath)
+                            }
+                            if (count < 0 || !tmp.isFile) {
+                                skips += BackupListF14.UserDbSkip(
+                                    dict, BackupListF14.SectionSkipReason.EXPORT_FAILED,
+                                )
+                                continue
+                            }
+                            val bytes = tmp.length()
+                            if (bytes > BackupListF14.MAX_USERDB_DICT_BYTES) {
+                                skips += BackupListF14.UserDbSkip(
+                                    dict, BackupListF14.SectionSkipReason.OVER_LIMIT,
+                                    actualBytes = bytes,
+                                    limitBytes = BackupListF14.MAX_USERDB_DICT_BYTES.toLong(),
+                                )
+                                continue
+                            }
+                            if (total + bytes > BackupListF14.MAX_USERDB_TOTAL_BYTES) {
+                                skips += BackupListF14.UserDbSkip(
+                                    dict, BackupListF14.SectionSkipReason.OVER_LIMIT,
+                                    actualBytes = bytes,
+                                    limitBytes = BackupListF14.MAX_USERDB_TOTAL_BYTES.toLong(),
+                                )
+                                continue
+                            }
+                            total += bytes
+                            snapshots += BackupListF14.UserDbSnapshot(
+                                dict, tmp.readText(Charsets.UTF_8),
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "user dict export failed ($dict), skipped in backup")
+                            skips += BackupListF14.UserDbSkip(
+                                dict, BackupListF14.SectionSkipReason.EXPORT_FAILED,
+                            )
+                        } finally {
+                            runCatching { tmp.delete() }
+                        }
+                    }
+                    UserDbCollectResult(
+                        encoded = BackupListF14.encodeUserDbSnapshots(snapshots),
+                        snapshots = snapshots,
+                        skips = skips,
+                        engineUnavailable = false,
+                    )
+                } finally {
+                    runCatching { RimeDaemon.destroySession(sessionName) }
+                }
+            } ?: unavailable
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "user dict snapshot failed, skipped in backup")
+            unavailable
+        }
     }
 
     private fun encodePrefValue(value: Any): JSONObject {
@@ -656,6 +775,7 @@ object BackupManager {
             sortings = snapshot.sortings,
             inputStatsJson = snapshot.inputStatsJson,
             themes = snapshot.themes,
+            userdb = snapshot.userdb,
             ai = patched,
         )
     }
@@ -1062,6 +1182,7 @@ object BackupManager {
             entry.completedSections,
             snapshotHasInputStats = snapshotParsed.inputStatsJson != null,
             snapshotHasThemes = snapshotParsed.themes != null,
+            snapshotHasUserDb = snapshotParsed.userdb != null,
             inProgressSections = entry.inProgressSections,
         )
         // 失败还原新建的偏好文件：以当前 shared_prefs 目录为准（磁盘
@@ -1111,7 +1232,7 @@ object BackupManager {
     /**
      * 磁盘回滚覆盖判定（纯函数）：快照里缺段、且失败还原写过该段的，列入 uncovered。
      * Room 两库与 prefs 在快照里恒有（collectPayload 必写），永不缺段；
-     * 输入统计段与皮肤段是条件段，缺段且被写过即 uncovered。
+     * 输入统计段、皮肤段与用户词库段是条件段，缺段且被写过即 uncovered。
      * “写过”含两类（D-P1）：journal 已记的完成段（completedSections），
      * 与已开始未完成的段（inProgressSections）。
      * 其余段的原子性（输入统计单文件 tmp＋rename）
@@ -1121,6 +1242,7 @@ object BackupManager {
         completedSections: Set<String>,
         snapshotHasInputStats: Boolean,
         snapshotHasThemes: Boolean = false,
+        snapshotHasUserDb: Boolean = false,
         inProgressSections: Set<String> = emptySet(),
     ): List<String> {
         val uncovered = ArrayList<String>()
@@ -1135,6 +1257,11 @@ object BackupManager {
         if (touched(RestoreJournal.SECTION_THEMES) && !snapshotHasThemes) {
             uncovered += RestoreJournal.SECTION_THEMES
         }
+        // B6 a：用户词库段同理——快照无段（旧快照或采集时引擎未就
+        // 绪）且失败还原写过词库时，合并导入的词条回滚不回来。
+        if (touched(RestoreJournal.SECTION_USERDB) && !snapshotHasUserDb) {
+            uncovered += RestoreJournal.SECTION_USERDB
+        }
         return uncovered
     }
 
@@ -1142,6 +1269,7 @@ object BackupManager {
     private fun sectionDisplayName(section: String): String = when (section) {
         RestoreJournal.SECTION_INPUT_STATS -> backupString(R.string.backup_section_input_stats)
         RestoreJournal.SECTION_THEMES -> backupString(R.string.backup_section_themes)
+        RestoreJournal.SECTION_USERDB -> backupString(R.string.backup_section_userdb)
         else -> section
     }
 
@@ -1211,6 +1339,8 @@ object BackupManager {
         val inputStatsJson: String?,
         /** 布局主题目录文件（null = 旧备份无此段，还原时不碰现皮肤；空列表 = 备份时库为空，还原不写） */
         val themes: List<BackupListF14.ThemeFile>?,
+        /** 用户词库文本快照（null = 旧备份或引擎未就绪无段，还原不碰现词库；空列表 = 备份时无词库，还原不写） */
+        val userdb: List<BackupListF14.UserDbSnapshot>?,
         /** AI 七表（null = 旧备份无此段，还原不碰现 AI 表；有段即整表替换，见 applyPayload） */
         val ai: AiBackupData?,
     )
@@ -1549,6 +1679,19 @@ object BackupManager {
                     BackupListF14.decodeThemeFiles(raw)
                         ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
                 },
+                // 用户词库段：有段时逐项验词库名／字节数／校验和，
+                // 任一不符整包判失败（解析阶段拦截，不写脏数据）；
+                // 无段 = 旧备份或引擎未就绪，不碰现词库。
+                userdb = if (!root.has(BackupListF14.USERDB_SECTION)) {
+                    null
+                } else {
+                    val raw = root.opt(BackupListF14.USERDB_SECTION)
+                    if (raw !is String) {
+                        throw BackupException(backupString(R.string.backup_content_parse_failed))
+                    }
+                    BackupListF14.decodeUserDbSnapshots(raw)
+                        ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
+                },
                 ai = ai,
             )
         } catch (e: BackupException) {
@@ -1597,6 +1740,10 @@ object BackupManager {
             clipSyncConfigPresent = listFlags.clipSyncConfigPresent,
             voicePresetsPresent = listFlags.voicePresetsPresent,
             themesDirsPresent = listFlags.themesDirsPresent,
+            userdbDictCount = if (!root.has(BackupListF14.USERDB_SECTION)) 0
+            else BackupListF14.decodeUserDbSnapshots(
+                root.optString(BackupListF14.USERDB_SECTION),
+            )?.size ?: 0,
         )
     }
 
@@ -1678,6 +1825,9 @@ object BackupManager {
             // 布局主题目录（F14）：合并写回口径（只覆盖同路径文件），
             // 备份段原样透传；缺段（null）时下游 applyPayload 不碰现皮肤。
             themes = backup.themes,
+            // 用户词库（B6 a）：合并还原口径（导入只增不减），备份段
+            // 原样透传；缺段（null）时下游 applyPayload 不碰现词库。
+            userdb = backup.userdb,
             // AI 七表是整表替换口径（备份原样透传；缺段时
             // 为 null，下游 applyPayload 不碰现表）
             ai = backup.ai,
@@ -1974,7 +2124,67 @@ object BackupManager {
             }
         }
 
+        // —— 用户词库段（B6 a）：有段且非空时逐库导入合并（引擎原生
+        // 合并，只增不减；旧备份无段不碰现词库）。回滚不做反合并——
+        // 导入只增不减，快照词库重导是无操作，故 forRollback 时跳过
+        // 本段（失败还原已并入的词条回滚不回来，见 uncovered 判定）。
+        if (!forRollback) {
+            parsed.userdb?.let { snapshots ->
+                if (snapshots.isNotEmpty()) {
+                    applyUserDbSnapshots(snapshots)
+                    onSectionDone?.invoke(RestoreJournal.SECTION_USERDB)
+                }
+            }
+        }
+
         return skippedAiMessages
+    }
+
+    /**
+     * 用户词库段合并写回：逐库把快照文本落临时文件后调 live 导入
+     * （引擎原生合并，只增不减）；大库按行切块逐块导入（见
+     * [UserDictManager.importUserDictInChunks]）。任一库返回负数或
+     * 引擎会话超时即整段失败抛错（调用方整体回滚；已并入的词条
+     * 回滚不回来，见 applyPayload 的回滚注释）。取消原样上抛。
+     */
+    private suspend fun applyUserDbSnapshots(snapshots: List<BackupListF14.UserDbSnapshot>) {
+        val sessionName = "backup-userdb"
+        val ok = try {
+            withTimeoutOrNull(USERDB_SESSION_TIMEOUT_MS) {
+                val session = RimeDaemon.createSession(sessionName)
+                try {
+                    for ((index, snap) in snapshots.withIndex()) {
+                        val tmp = File(appContext.cacheDir, "backup-userdb-restore-$index.txt")
+                        try {
+                            tmp.writeText(snap.text, Charsets.UTF_8)
+                            val imported = UserDictManager.importUserDictInChunks(tmp) { file ->
+                                session.runOnReady {
+                                    importUserDictLive(snap.dictName, file.absolutePath)
+                                }
+                            }
+                            if (imported < 0) {
+                                throw BackupException(
+                                    backupString(R.string.backup_userdb_write_failed),
+                                )
+                            }
+                        } finally {
+                            runCatching { tmp.delete() }
+                        }
+                    }
+                    true
+                } finally {
+                    runCatching { RimeDaemon.destroySession(sessionName) }
+                }
+            } ?: false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "user dict restore failed")
+            false
+        }
+        if (!ok) throw BackupException(backupString(R.string.backup_userdb_write_failed))
     }
 
     /**
