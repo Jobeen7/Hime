@@ -128,7 +128,7 @@ object KeyboardStateManager {
 
     /**
      * 按类型切换键盘（多主槽一期唯一的类型切换入口；中英键、
-     * returnPrimary/returnLast 与后续接线轮皆经此函数，不直接
+     * returnPrimary/returnLast 皆经此函数，不直接
      * 调 switchToResolved）。目标经类型解析（含内置回退，永不
      * 空白）；factory 未注入致建键盘失败时类型状态不动，View
      * 建好后 onAttach 首挂分支会重走本函数。
@@ -512,7 +512,8 @@ object KeyboardStateManager {
 
     private fun switchToResolved(name: String) {
         // 按名直达（场景/工具键盘）：类型不动——名到类型的反查
-        // 属后续接线轮，本轮名路径只保证不破坏既有类型状态。
+        // 已有（LayoutTypeRouting.typeForLayoutName），此处暂不
+        // 调用，名路径只保证不破坏既有类型状态。
         switchToResolvedWithType(name, typeState.current)
     }
 
