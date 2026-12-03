@@ -1624,6 +1624,10 @@
     <string name="hardware_keyboard_fixed_bottom">固定在底部</string>
     <string name="hardware_keyboard_fixed_left">固定在左侧</string>
     <string name="hardware_keyboard_fixed_right">固定在右侧</string>
+    <string name="hardware_keyboard_edge_top">顶部</string>
+    <string name="hardware_keyboard_edge_bottom">底部</string>
+    <string name="hardware_keyboard_edge_left">左侧</string>
+    <string name="hardware_keyboard_edge_right">右侧</string>
     <string name="hardware_keyboard_follow_cursor">候选跟随光标</string>
     <string name="hardware_keyboard_follow_cursor_sub">候选条显示在光标旁边</string>
     <string name="hardware_keyboard_association_in_window">联想也显示在候选条</string>
@@ -1636,7 +1640,7 @@
     <string name="hardware_keyboard_bottom_bar_sub">停靠底边时候选栏铺满屏幕宽度</string>
     <string name="hardware_keyboard_lock_position">锁定浮窗位置</string>
     <string name="hardware_keyboard_lock_position_sub">工具条固定在当前位置</string>
-    <string name="hardware_keyboard_fixed_note">浮窗固定后，这项不起作用</string>
+    <string name="hardware_keyboard_fixed_note">浮窗固定在%1$s，这项不起作用</string>
     <string name="hardware_keyboard_drag_hint_locked">长按语言键选择语言。</string>
     <string name="hardware_keyboard_drag_hint">拖动浮条可移动位置；长按语言键选择语言。</string>
     <string name="hardware_keyboard_group_game">游戏</string>

@@ -122,6 +122,10 @@ class HardwareKeyboardCandidateFollowTest {
             HardwareKeyboardStatus(true, "万象拼音", true, false, true).statusText(),
         )
         assertEquals(
+            "万象拼音 · 英文 · 半角",
+            HardwareKeyboardStatus(true, "万象拼音", true, false, null).statusText(),
+        )
+        assertEquals(
             "输入法 · 中文 · 半角",
             HardwareKeyboardStatus(true, null, false, false, false).statusText(),
         )
