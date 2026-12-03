@@ -9,8 +9,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * 历史缓存音频重跑（D06，移植对象见 BiBi 的 AsrHistoryRerunCoordinator：
- * 缓存音频重跑识别／润色；Hime 原生命名）。
+ * 历史缓存音频重跑（D06：缓存音频重跑识别／润色；Hime 原生命名）。
  *
  * Hime 现状：没有 ASR 历史表，语音音频只在会话内保留
  * （SherpaSpeechClient.sessionAudio，结算即丢）。本批补最小闭环：
@@ -246,8 +245,8 @@ class AiEditRerunCoordinator(
     }
 
     /**
-     * 用缓存音频重跑识别，再按记录的提示词重新润色（BiBi 的
-     * reRecognize 同义）：识别失败不改记录；识别成功后更新原文，
+     * 用缓存音频重跑识别，再按记录的提示词重新润色：识别失败不改记录；
+     * 识别成功后更新原文，
      * 润色失败时文本回落为新识别原文（识别本身已成功，不丢结果）。
      */
     suspend fun reRecognize(recordId: String): AiEditRerunResult {

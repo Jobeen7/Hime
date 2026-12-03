@@ -14,9 +14,8 @@ import androidx.core.content.edit
 import java.util.Locale
 
 /**
- * 应用语言切换（C10）：Hime 原生实现，机制参照 boomker 的重绑模式
- * （选语言 → 存偏好 → 框架 locale / 包裹 context → 生效），名字与
- * 作用域全部按 Hime 来。
+ * 应用语言切换（C10）：Hime 原生实现，重绑模式（选语言 → 存偏好
+ * → 框架 locale / 包裹 context → 生效），名字与作用域全部按 Hime 来。
  *
  * 与来源的差异（Hime 无对应子系统，故不照搬）：
  * - Hime 用 ComponentActivity + Compose、无 appcompat 依赖，不用

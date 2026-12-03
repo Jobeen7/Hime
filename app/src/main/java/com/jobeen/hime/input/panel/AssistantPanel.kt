@@ -34,7 +34,7 @@ import com.jobeen.hime.data.ai.TranslationLanguages
 import com.jobeen.hime.data.ai.TranslationRouter
 
 /**
- * F12 助手面板（Compose，三页签；面板模式取自 TypeFree，代码为 Hime 自有实现）：
+ * F12 助手面板（Compose，三页签；代码为 Hime 自有实现）：
  * - 帮写：WRITE 类模式（润色／校对／扩写／回复／总结），零读屏——只处理面板输入框里的文字。
  * - 问 AI：ASK 类模式（默认问答／提问／聊天）。
  * - 翻译：在线 5 家／离线／AI 三路，源语言＋目标语言 chips。

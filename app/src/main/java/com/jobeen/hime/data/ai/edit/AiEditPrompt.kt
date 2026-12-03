@@ -6,8 +6,7 @@ import com.jobeen.hime.data.ai.AiChatMessage
 import kotlinx.serialization.Serializable
 
 /**
- * AI 编辑面板的润色提示词（D06，移植对象见 BiBi 的 PromptPreset／
- * PromptSelectionModels：预设＋“跳过润色”候选；Hime 原生命名）。
+ * AI 编辑面板的润色提示词（D06：预设＋“跳过润色”候选；Hime 原生命名）。
  *
  * 润色不另起联网通道：提示词只拼成 [AiChatMessage] 交现有
  * [AiEditPolisher]（底层是 data/ai 的 AiChatClient）发送；未配端点
@@ -22,7 +21,7 @@ data class AiEditPromptPreset(
     val builtin: Boolean = false,
 )
 
-/** “跳过润色”候选 id（BiBi 的 `candidate.skip_polish` 同义，Hime 原生命名）。 */
+/** “跳过润色”候选 id（Hime 原生命名）。 */
 const val SKIP_POLISH_ID = "skip_polish"
 
 /** 内置润色预设 id 前缀。 */

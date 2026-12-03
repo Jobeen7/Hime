@@ -5,8 +5,8 @@ package com.jobeen.hime.data.merge
 /**
  * F08 常用句学习（纯逻辑，可 JVM 单测；不依赖 Android）。
  *
- * 模式：trime-mie `AiTextRunner`——该 Runner 在源仓是 debug benchmark，
- * 不是学习存储本体，本地无源码可供逐行对照；学习存储按施工卡口径
+ * 模式：`AiTextRunner`——该 Runner 是 debug benchmark，不是学习存储本体；
+ * 学习存储按施工卡口径
  * 自研：“7 天 3 次”（见 docs/f08-candidate-gesture-spec.md §3）。
  * 门槛纯判定另见 `FloatingCandidatePolicy.shouldSuggestSentence`，
  * 本类是带时间戳的状态机：记录整句上屏，滚动窗口内满 3 次才建议。

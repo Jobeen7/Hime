@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 /**
  * F12 助手面板控制器：弹窗生命周期＋引擎调度＋结果回填。
  *
- * 挂载形态取自 trime-mie `AiTextController`：弹窗经
+ * 挂载形态：弹窗经
  * [ImeInputMethodService.showDialog] 挂在键盘窗口 token 上；
  * 只处理显式传入的文字（触发词上下文／选中文字／面板输入），
  * 绝不读剪贴板、绝不读周围正文。

@@ -31,10 +31,9 @@ import timber.log.Timber
  * - 换框丢弃：AI 结果回来时发起框已结束，整段丢弃（与
  *   SherpaSpeechClient 的编辑器纪元门同口径）。
  *
- * 与 BambooIME 的 VoiceAi 同构、Hime 原生命名；纠错提示词
- * 默认文案是 Hime 自拟（同义不同文）。另有一处有意偏离：
- * Bamboo 在 commitSource 开着时失败仍会再补一遍原文（原文会
- * 重复出现），Hime 只在原文尚未上屏时才补。
+ * 纠错提示词默认文案是 Hime 自拟。失败补原文的口径有意偏离
+ * 参照形态：参照形态在 commitSource 开着时失败仍会再补一遍原文
+ *（原文会重复出现），Hime 只在原文尚未上屏时才补。
  */
 object VoiceToAi {
 
@@ -58,7 +57,7 @@ object VoiceToAi {
 
     /**
      * 纯决策：要不要发、发给哪个模式、发多少字。
-     * 顺序与 Bamboo 的 dispatchVoiceText 一致：先问「要不要发」，
+     * 顺序固定：先问「要不要发」，
      * 再决定「要不要上屏」——顺序不能反，否则未进模式时会把
      * 原文吞掉。空文本返回 [Decision.CommitOnly]（调用方在
      * [handleFinal] 里先清组字，不走到这里）。
@@ -192,7 +191,7 @@ object VoiceToAi {
                         withContext(mainDispatcher) {
                             if (!isEditorCurrent()) return@withContext
                             // 失败补上屏：只在原文尚未上屏时补；原文已在
-                            // 屏上时再补会重复（与 Bamboo 的同款重复有意不同）。
+                            // 屏上时再补会重复。
                             if (settings.commitOnFail && !settings.commitSource) {
                                 commitAndRecord(ic, source)
                             }
