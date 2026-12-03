@@ -2220,4 +2220,10 @@
     <string name="contacts_not_loaded">未读入联系人</string>
     <string name="space_cursor_drag">空格滑行移光标</string>
     <string name="space_cursor_drag_desc">在空格键上左右滑行移动光标，松手停住；只动光标，不动候选。开时空格键划动不触发空格键上配的划动动作；关时恢复空格键划动动作</string>
+    <string name="commit_rollback_group">上屏回退</string>
+    <string name="commit_rollback_enable">上屏回退</string>
+    <string name="commit_rollback_enable_desc">退格键右滑，删掉最近一次上屏</string>
+    <string name="commit_rollback_max">单次最多回退</string>
+    <string name="commit_rollback_max_format">%1$d 个码点</string>
+    <string name="commit_rollback_note">剪贴板上屏的内容同样可回退；账本为空时提示“%1$s”。</string>
 </resources>
