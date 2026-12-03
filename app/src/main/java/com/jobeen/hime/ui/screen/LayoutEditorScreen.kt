@@ -37,12 +37,16 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.AutoLayoutTiers
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.SchemePresets
+import com.jobeen.hime.skin.compat.CrossDeviceJson
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.LayoutYamlCodec
 import com.jobeen.hime.skin.layout.ExtraLayouts
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
+import com.jobeen.hime.skin.layout.LayoutEditorValidator
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,6 +94,13 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     var extraMenu by remember { mutableStateOf<LayoutEntry?>(null) }
     // G06：按方案生成布局的“添加键盘”对话框目标方案（空＝未打开）。
     var generateScheme by remember { mutableStateOf<SchemePresets.Preset?>(null) }
+    // G11：跨端 JSON 导入暂存（解码成功后等确认对话框点保存才落盘）。
+    var pendingCrossDevice by remember { mutableStateOf<CrossDeviceJson.CrossDeviceLayout?>(null) }
+    // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用此 val）。
+    val msgCrossDeviceTypeMismatch =
+        stringResource(R.string.layout_editor_import_cross_device_type_mismatch)
+    val msgCrossDeviceSaveFailed =
+        stringResource(R.string.layout_editor_import_cross_device_save_failed)
     var notice by remember { mutableStateOf<EditorNotice?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     val noticeText = when (val n = notice) {
@@ -173,16 +184,32 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         entryMenu = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val decoded = CustomLayoutStore.loadModel(context, target.id)
-                        ?: return@runCatching "布局文件不存在或已损坏"
-                    val text = LayoutYamlCodec.encode(mapOf(target.id to decoded.model))
-                    context.contentResolver.openOutputStream(uri, "wt")?.use {
-                        it.write(text.toByteArray(Charsets.UTF_8))
-                    } ?: return@runCatching "无法写入所选文件"
-                    null
-                }.getOrElse { it.message ?: "导出失败" }
+            val result = writeLayoutExport(context, uri, target.id) { model ->
+                LayoutYamlCodec.encode(mapOf(target.id to model))
+            }
+            notice = if (result == null) EditorNotice.Exported(target.name)
+            else EditorNotice.ExportFailed(result)
+            noticeSeq++
+        }
+    }
+
+    // G11：导出跨端 JSON（与导出 YAML 并列的 CreateDocument 启动器，
+    // 内容改调 CrossDeviceJson 编码；schemaID 取现行方案映射）。
+    val crossDeviceExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        val target = entryMenu ?: return@rememberLauncherForActivityResult
+        entryMenu = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val schemaId = CrossDeviceImport.wireSchemaIdForScheme(
+                MergeWiring.currentScheme(context),
+            )
+            val result = writeLayoutExport(context, uri, target.id) { model ->
+                CrossDeviceJson.layoutFromModel(
+                    model,
+                    CrossDeviceJson.WireInput(schemaID = schemaId),
+                ).encode()
             }
             notice = if (result == null) EditorNotice.Exported(target.name)
             else EditorNotice.ExportFailed(result)
@@ -195,15 +222,40 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                runCatching { importLayoutFile(context, uri) }.getOrElse { e ->
-                    ImportOutcome(0, listOf(e.message ?: "导入失败"))
+            // G11：先按 CrossDeviceJson 解码（wire format），失败再走现有
+            // YAML/JSON 导入口；跨端布局解码成功只暂存，等确认对话框点
+            // 保存才落盘；类型不符（外观文档）给警告，不静默走 legacy。
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = readImportText(context, uri)
+                    when (val decision = CrossDeviceImport.decide(text)) {
+                        is CrossDeviceImport.Decision.CrossDevice ->
+                            LayoutImportResult.CrossDevice(decision.layout)
+                        CrossDeviceImport.Decision.AppearanceMismatch ->
+                            LayoutImportResult.AppearanceMismatch
+                        CrossDeviceImport.Decision.Legacy ->
+                            LayoutImportResult.Legacy(importLayoutText(context, uri, text))
+                    }
+                }.getOrElse { e ->
+                    LayoutImportResult.Legacy(ImportOutcome(0, listOf(e.message ?: "导入失败")))
                 }
             }
-            notice = if (outcome.imported > 0) EditorNotice.Imported(outcome.imported, outcome.issues)
-            else EditorNotice.ImportFailed(outcome.issues)
-            noticeSeq++
-            reload()
+            when (result) {
+                is LayoutImportResult.CrossDevice -> pendingCrossDevice = result.layout
+                LayoutImportResult.AppearanceMismatch -> {
+                    notice = EditorNotice.ImportFailed(listOf(msgCrossDeviceTypeMismatch))
+                    noticeSeq++
+                }
+                is LayoutImportResult.Legacy -> {
+                    notice = if (result.outcome.imported > 0) {
+                        EditorNotice.Imported(result.outcome.imported, result.outcome.issues)
+                    } else {
+                        EditorNotice.ImportFailed(result.outcome.issues)
+                    }
+                    noticeSeq++
+                    reload()
+                }
+            }
         }
     }
 
@@ -519,6 +571,107 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         )
     }
 
+    // G11：跨端布局导入确认（暂存语义）：展示解码出的布局名／行键数／
+    // 校验问题；同名或同 id 已存在时按钮写“覆盖导入”，点保存才落盘；
+    // wire id 撞内置预设 id 时改新 id（预设只读，不可遮蔽）。
+    pendingCrossDevice?.let { pending ->
+        val myEntriesNow = entries.filter { !it.isPreset }
+        val overwrites = myEntriesNow.any { it.id == pending.id || it.name == pending.name }
+        val conflictsPresetId = entries.any { it.isPreset && it.id == pending.id }
+        val pendingIssues = pending.issues.map {
+            it.detail.ifBlank { it.code }.ifBlank { it.path }
+        }.filter { it.isNotBlank() }
+        SettingsDialog(
+            onDismissRequest = { pendingCrossDevice = null },
+            title = stringResource(R.string.layout_editor_import_cross_device_title),
+            description = pending.name,
+            body = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.layout_editor_meta,
+                            pending.rows.size,
+                            pending.keyCount,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    pendingIssues.take(5).forEach { issue ->
+                        Text(
+                            text = "· $issue",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (overwrites) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.layout_editor_import_cross_device_overwrite,
+                                pending.name,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            actions = listOf(
+                SettingsDialogAction(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = { pendingCrossDevice = null },
+                ),
+                SettingsDialogAction(
+                    text = stringResource(
+                        if (overwrites) R.string.layout_editor_import_overwrite
+                        else R.string.layout_editor_import,
+                    ),
+                    onClick = {
+                        val layout = pending
+                        pendingCrossDevice = null
+                        scope.launch {
+                            val model = layout.toLayoutModel()
+                            val problems = LayoutEditorValidator.validate(model)
+                            if (problems.isNotEmpty()) {
+                                notice = EditorNotice.ImportFailed(problems.map { it.message })
+                                noticeSeq++
+                                return@launch
+                            }
+                            val saved = withContext(Dispatchers.IO) {
+                                val targetId = if (conflictsPresetId) {
+                                    "layout-" + UUID.randomUUID().toString()
+                                        .replace("-", "").take(8)
+                                } else {
+                                    layout.id
+                                }
+                                val target = model.copy(layoutId = targetId)
+                                if (overwrites && targetId == layout.id) {
+                                    myEntriesNow.filter {
+                                        it.name == layout.name && it.id != layout.id
+                                    }.forEach { CustomLayoutStore.delete(context, it.id) }
+                                }
+                                CustomLayoutStore.saveModel(
+                                    context,
+                                    target,
+                                    layout.sourceTree,
+                                )
+                            }
+                            if (saved) {
+                                notice = EditorNotice.Imported(1, pendingIssues)
+                                reload()
+                            } else {
+                                notice = EditorNotice.ImportFailed(
+                                    listOf(msgCrossDeviceSaveFailed),
+                                )
+                            }
+                            noticeSeq++
+                        }
+                    },
+                ),
+            ),
+        )
+    }
+
     entryMenu?.let { target ->
         val isActive = target.id == activeId
         AlertDialog(
@@ -563,6 +716,12 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             exportLauncher.launch("${target.name}.yaml")
                         }) {
                             Text(stringResource(R.string.layout_editor_export_yaml))
+                        }
+                        // G11：导出跨端 JSON（与导出 YAML 并列）。
+                        TextButton(onClick = {
+                            crossDeviceExportLauncher.launch("${target.name}.json")
+                        }) {
+                            Text(stringResource(R.string.layout_editor_export_cross_device))
                         }
                         TextButton(onClick = { renameTarget = target; entryMenu = null }) {
                             Text(stringResource(R.string.layout_editor_rename))
@@ -629,7 +788,32 @@ private data class LayoutEntry(
 
 private data class ImportOutcome(val imported: Int, val issues: List<String>)
 
-private fun importLayoutFile(context: android.content.Context, uri: Uri): ImportOutcome {
+/** G11：布局导出写盘（YAML 与跨端 JSON 共用）：读模型 → 编码 → 写所选文件。返回 null = 成功，否则为失败原因（沿用既有硬编码文案口径）。 */
+private suspend fun writeLayoutExport(
+    context: android.content.Context,
+    uri: Uri,
+    targetId: String,
+    encode: (LayoutModel) -> String,
+): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val decoded = CustomLayoutStore.loadModel(context, targetId)
+            ?: return@runCatching "布局文件不存在或已损坏"
+        val text = encode(decoded.model)
+        context.contentResolver.openOutputStream(uri, "wt")?.use {
+            it.write(text.toByteArray(Charsets.UTF_8))
+        } ?: return@runCatching "无法写入所选文件"
+        null
+    }.getOrElse { it.message ?: "导出失败" }
+}
+
+/** G11：顶部导入的分支结果（跨端布局只暂存，不直接落盘）。 */
+private sealed interface LayoutImportResult {
+    data class CrossDevice(val layout: CrossDeviceJson.CrossDeviceLayout) : LayoutImportResult
+    data object AppearanceMismatch : LayoutImportResult
+    data class Legacy(val outcome: ImportOutcome) : LayoutImportResult
+}
+
+private fun readImportText(context: android.content.Context, uri: Uri): String {
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(8192)
@@ -641,7 +825,10 @@ private fun importLayoutFile(context: android.content.Context, uri: Uri): Import
         }
         out.toByteArray()
     } ?: throw IllegalArgumentException("无法读取所选文件")
-    val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+    return bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+}
+
+private fun importLayoutText(context: android.content.Context, uri: Uri, text: String): ImportOutcome {
     val issues = mutableListOf<String>()
     var imported = 0
     if (text.trimStart().startsWith("{")) {

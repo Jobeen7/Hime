@@ -215,6 +215,12 @@
     <string name="app_logs">Runtime logs</string>
     <string name="appearance_editor_subtitle">Appearance presets and wallpaper colors</string>
     <string name="appearance_editor_title">Appearance editor</string>
+    <string name="appearance_export_cross_device">Export cross-device JSON</string>
+    <string name="appearance_export_cross_device_action">Export</string>
+    <string name="appearance_export_cross_device_empty">Pick a preset or extract wallpaper colors first, then export cross-device JSON</string>
+    <string name="appearance_export_cross_device_exported">Exported “%1$s”</string>
+    <string name="appearance_export_cross_device_failed">Export failed: %1$s</string>
+    <string name="appearance_export_cross_device_sub">Export the current appearance as cross-device JSON for import on another device</string>
     <string name="appearance_preset_applied">Applied</string>
     <string name="appearance_preset_group">Appearance presets</string>
     <string name="appearance_preset_moyun">Ink Rhyme</string>
@@ -1055,6 +1061,7 @@
     <string name="layout_editor_delete_row">Delete this row</string>
     <string name="layout_editor_edit">Edit</string>
     <string name="layout_editor_empty">No custom layouts yet; tap New below to create one.</string>
+    <string name="layout_editor_export_cross_device">Export cross-device JSON</string>
     <string name="layout_editor_export_yaml">Export YAML</string>
     <string name="layout_editor_exported">Exported \"%1$s\"</string>
     <string name="layout_editor_extra_hint">Extra layouts are built-in presets that cannot be edited, renamed, or deleted. Once set as the current layout, they are used the next time the keyboard opens.</string>
@@ -1066,7 +1073,12 @@
     <string name="layout_editor_height_not_number">Layout height must be a number</string>
     <string name="layout_editor_height_range">Layout height must be between 50 and 200</string>
     <string name="layout_editor_import">Import</string>
+    <string name="layout_editor_import_cross_device_overwrite">This will replace the existing layout “%1$s”</string>
+    <string name="layout_editor_import_cross_device_save_failed">Failed to save the layout. Check the remaining storage.</string>
+    <string name="layout_editor_import_cross_device_title">Import cross-device layout</string>
+    <string name="layout_editor_import_cross_device_type_mismatch">This is a cross-device appearance document; import it on the appearance page</string>
     <string name="layout_editor_import_failed">Import failed</string>
+    <string name="layout_editor_import_overwrite">Import and replace</string>
     <string name="layout_editor_imported">Imported %1$d layouts</string>
     <string name="layout_editor_in_use">In use</string>
     <string name="layout_editor_label">Label</string>
