@@ -639,6 +639,8 @@
     <string name="clipboard_sync_address_hint">例如 sync.example.com</string>
     <string name="clipboard_sync_username">用户名</string>
     <string name="clipboard_sync_password">密码</string>
+    <string name="clipboard_sync_oneclip_no_auth">OneClip 不使用账号口令鉴权：能连上该服务的人都能读写剪贴板，只在可信网络使用。</string>
+    <string name="clipboard_sync_http_warning">当前地址是 HTTP 明文传输：账号口令与剪贴板内容会被明文传输，只在可信网络使用。</string>
     <string name="clipboard_sync_not_configured">未配置服务端，不会联网。</string>
     <string name="clipboard_sync_test">连通性测试</string>
     <string name="clipboard_sync_test_ok">连接成功</string>
