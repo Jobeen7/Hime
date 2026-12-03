@@ -66,6 +66,40 @@ class DictRegistryTest {
         assertNull(entries[0].lastModifiedMs)
     }
 
+    @Test fun disabledKeyIsSourceQualified() {
+        assertEquals("BUILTIN/wanxiang", DictRegistry.disabledKey(DictRegistry.Source.BUILTIN, "wanxiang"))
+        assertEquals("IMPORTED/wanxiang", DictRegistry.disabledKey(DictRegistry.Source.IMPORTED, "wanxiang"))
+        assertEquals("USER/wanxiang", DictRegistry.disabledKey(DictRegistry.Source.USER, "wanxiang"))
+    }
+
+    @Test fun sameIdAcrossSourcesAreIndependentRows() {
+        // D2 回归：同 id 出现在内置 + 导入 + 用户三个来源时是三行（按 (source, id) 区分，不去重丢行）；
+        // 只停用其中一行（IMPORTED），其余两行状态不变。
+        File(dictsDir, "wanxiang.dict.yaml").writeText("---\n...\n你\tni\n", Charsets.UTF_8)
+        File(importDir, "wanxiang.txt").writeText("你好 100\n", Charsets.UTF_8)
+        val disabled = setOf(DictRegistry.disabledKey(DictRegistry.Source.IMPORTED, "wanxiang"))
+        val entries = DictRegistry.listBuiltins(dictsDir, disabled) +
+            DictRegistry.listImported(importDir, disabled) +
+            DictRegistry.listUser(listOf("wanxiang"), disabled)
+        assertEquals(3, entries.size)
+        assertEquals(3, entries.map { it.source to it.id }.distinct().size)
+        assertTrue(entries.first { it.source == DictRegistry.Source.BUILTIN }.enabled)
+        assertFalse(entries.first { it.source == DictRegistry.Source.IMPORTED }.enabled)
+        assertTrue(entries.first { it.source == DictRegistry.Source.USER }.enabled)
+    }
+
+    @Test fun qualifiedDisabledKeyDoesNotLeakAcrossSources() {
+        // 来源限定 key 只停用本来源同 id 行：BUILTIN 的 key 不影响 IMPORTED，反之亦然；USER 同理。
+        File(dictsDir, "wanxiang.dict.yaml").writeText("---\n...\n你\tni\n", Charsets.UTF_8)
+        File(importDir, "wanxiang.txt").writeText("你好 100\n", Charsets.UTF_8)
+        assertTrue(DictRegistry.listBuiltins(dictsDir, setOf("IMPORTED/wanxiang")).single().enabled)
+        assertTrue(DictRegistry.listImported(importDir, setOf("BUILTIN/wanxiang")).single().enabled)
+        assertFalse(DictRegistry.listImported(importDir, setOf("IMPORTED/wanxiang")).single().enabled)
+        assertFalse(DictRegistry.listBuiltins(dictsDir, setOf("BUILTIN/wanxiang")).single().enabled)
+        assertFalse(DictRegistry.listUser(listOf("wanxiang"), setOf("USER/wanxiang")).single().enabled)
+        assertTrue(DictRegistry.listUser(listOf("wanxiang"), setOf("IMPORTED/wanxiang")).single().enabled)
+    }
+
     @Test fun disabledIdsHideEntries() {
         File(dictsDir, "wanxiang_lite.dict.yaml").writeText("---\n...\n你\tni\n", Charsets.UTF_8)
         val entries = DictRegistry.listBuiltins(dictsDir, disabled = setOf("wanxiang_lite"))
