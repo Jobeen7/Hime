@@ -235,9 +235,14 @@ class F11VoiceListTest {
         installTransducer(s.modelDirFor("zipformer-bilingual"))
         assertEquals("zipformer-bilingual", manager.selectionForLanguage(AsrLanguage.CHINESE))
         assertEquals("zipformer-bilingual", manager.selectionForLanguage(AsrLanguage.ENGLISH))
-        // 日语今天没有可运行的编目模型：返回 null，不虚构可用。
+        // 日/粤/韩今天没有可运行的编目模型：返回 null，不虚构可用。
         assertNull(manager.selectionForLanguage(AsrLanguage.JAPANESE))
         assertNull(manager.selectionForLanguage(AsrLanguage.KOREAN))
+        // SenseVoice 装好后，日/粤/韩回退到它（编目里唯一支持这三语的模型）。
+        installSenseVoice(s.modelDirFor("sensevoice-small"))
+        assertEquals("sensevoice-small", manager.selectionForLanguage(AsrLanguage.JAPANESE))
+        assertEquals("sensevoice-small", manager.selectionForLanguage(AsrLanguage.CANTONESE))
+        assertEquals("sensevoice-small", manager.selectionForLanguage(AsrLanguage.KOREAN))
     }
 
     @Test fun managerSelectionPrefersReadyRunnablePreferred() {
@@ -252,7 +257,7 @@ class F11VoiceListTest {
         assertEquals("zipformer-bilingual", manager.selectionForLanguage(AsrLanguage.ENGLISH))
     }
 
-    @Test fun managerSetModelRejectsNotReadyAndNotRunnable() {
+    @Test fun managerSetModelRejectsNotReadyAndWrongLanguage() {
         val root = tempDir()
         val s = store(root)
         val manager = AsrModelManager(s)
@@ -262,15 +267,12 @@ class F11VoiceListTest {
             throw AssertionError("expected IllegalArgumentException")
         } catch (_: IllegalArgumentException) {
         }
-        // SenseVoice 已下载但引擎分支未接：拒绝选上。
+        // SenseVoice 已下载：引擎分支已接，可以选上。
         installSenseVoice(s.modelDirFor("sensevoice-small"))
         assertTrue(manager.isReady("sensevoice-small"))
-        assertFalse(manager.isRunnable("sensevoice-small"))
-        try {
-            manager.setModel("sensevoice-small", AsrLanguage.CHINESE)
-            throw AssertionError("expected IllegalArgumentException")
-        } catch (_: IllegalArgumentException) {
-        }
+        assertTrue(manager.isRunnable("sensevoice-small"))
+        manager.setModel("sensevoice-small", AsrLanguage.CHINESE)
+        assertEquals("sensevoice-small", manager.selectionForLanguage(AsrLanguage.CHINESE))
         // 语言不支持：拒绝。
         installTransducer(s.modelDirFor("zipformer-zh-14m"))
         try {
@@ -304,11 +306,21 @@ class F11VoiceListTest {
         val noFinalizer = manager.resolvePipeline("zipformer-bilingual", AsrLanguage.CHINESE, true)
         assertEquals("zipformer-bilingual", noFinalizer.finalizerModelId)
         assertTrue(noFinalizer.wholeSentence)
-        // SenseVoice 已下载：定稿模型为它，但它不可运行，管线不可执行。
+        // SenseVoice 已下载：定稿模型为它，分支已接，管线可执行。
         installSenseVoice(s.modelDirFor("sensevoice-small"))
         val gated = manager.resolvePipeline("zipformer-bilingual", AsrLanguage.CHINESE, true)
         assertEquals("sensevoice-small", gated.finalizerModelId)
-        assertFalse(gated.executable)
+        assertTrue(gated.executable)
+    }
+
+    @Test fun managerActiveModelEntry() {
+        val root = tempDir()
+        val s = store(root)
+        val manager = AsrModelManager(s)
+        assertNull(manager.activeModelEntry())
+        installSenseVoice(s.modelDirFor("sensevoice-small"))
+        manager.setModel("sensevoice-small", AsrLanguage.CHINESE)
+        assertEquals("sensevoice-small", manager.activeModelEntry()?.id)
     }
 
     @Test fun managerDownloadRejectsUnknownModel() {
