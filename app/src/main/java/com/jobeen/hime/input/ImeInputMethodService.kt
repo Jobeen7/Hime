@@ -34,6 +34,7 @@ import com.jobeen.hime.data.manager.KeyboardDeployTexts
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.SchemaManager
+import com.jobeen.hime.data.merge.ContactSuggestions
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
@@ -165,6 +166,9 @@ class ImeInputMethodService : InputMethodService() {
                     it,
                 )
             }
+        // C07：联系人联想冷启同步——开关开且已授权时读入内存索引；
+        // 未开或未授权时清表；失败也不得终止启用路径。
+        runCatching { ContactSuggestions.sync(this) }
         lastOrientation = resources.configuration.orientation
         // 已删除功能的残留清理：删掉旧版语音专名纠错学到的词对文件
         // （及其 tmp）；只删不建，文件不存在时为空操作，后续不再生成。
