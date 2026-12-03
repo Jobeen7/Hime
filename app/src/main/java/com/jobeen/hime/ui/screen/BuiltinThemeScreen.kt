@@ -77,6 +77,7 @@ import com.jobeen.hime.data.keyboard.theme.MonetPalette
 import com.jobeen.hime.data.keyboard.theme.ThemeCode
 import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -105,7 +106,8 @@ import kotlinx.coroutines.withContext
  * 导出／浅色／深色／跟随系统／重置内置。分享与导出走 ThemeCode 二维码
  * 链路（简意 shareTheme／QR 对话框原样，见下）；重置内置的确认框取原
  * 库页，动作等效于默认卡的切默认双槽（原 applier.revertToDefault 已随
- * 皮肤库删除，内置页无生效皮肤可清；颜色模式不动，与确认框文案一致）。
+ * 皮肤库删除；B3：重置时先停用导入皮肤，见 resetToDefault；颜色模式
+ * 不动，与确认框文案一致）。
  *
  * 原口径（库页注释）：暗夜＋素白合并为一张“默认”卡（浅素白／深暗夜
  * 双槽）；落日已删，不再出卡；卡片只选主题家族，深浅一律由颜色模式
@@ -151,6 +153,8 @@ fun BuiltinThemeScreen(
     var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
     var packFailures by remember { mutableStateOf(ThemePackStore.failures()) }
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
+    // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
+    var activeSkin by remember { mutableStateOf(MergeWiring.activeSkin()) }
     var iconThemes by remember { mutableStateOf<List<IconThemePack>>(emptyList()) }
     var iconFailures by remember { mutableStateOf(ThemePackStore.iconFailures()) }
     var activeIconTheme by remember { mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context)) }
@@ -200,6 +204,12 @@ fun BuiltinThemeScreen(
     val legacyImportedFormat = stringResource(R.string.skin_lib_legacy_imported)
     val cameraPermissionNeededText = stringResource(R.string.skin_lib_camera_permission_needed)
     val builtinThemeDefaultText = stringResource(R.string.builtin_theme_default)
+    // B3 停用入口文案（回调里调 stringResource 会被 lint 拦，组合期取全）。
+    val importedActiveFormat = stringResource(R.string.skin_lib_imported_active)
+    val deactivateImportedText = stringResource(R.string.skin_lib_deactivate_imported)
+    val importedDeactivatedText = stringResource(R.string.skin_lib_imported_deactivated)
+    val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
+    val resetDoneText = stringResource(R.string.skin_lib_reset_done)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
     // 会被 lint 拦，见原库页 :248-254 的做法）：分享文本格式串、复制
     // 成功 toast、分享面板标题（原库页 shareSkin 用 skin_lib_share_skin）。
@@ -230,8 +240,22 @@ fun BuiltinThemeScreen(
         }
         return KeyboardTheme.byId(effectiveThemeId)
     }
+    // B3 互斥：导入皮肤与内置主题包／风景／内置卡二选一。切内置侧之前
+    // 先停用导入皮肤（清激活态＋属于该皮肤的当前布局）；停用失败
+    // （写盘失败）时返回 false，调用方中止切换、不留双生效，并 toast
+    // 提示重试。无激活皮肤时直接返回 true。
+    fun deactivateImportedSkin(): Boolean {
+        if (!MergeWiring.deactivateSkin(context)) {
+            toast(deactivateFailedText)
+            return false
+        }
+        activeSkin = null
+        return true
+    }
     // F09b：包家族切换与清除（切内置卡／重置时清包，不留双生效）。
+    // B3：切包之前先停用导入皮肤，不留皮肤＋包双生效。
     fun activatePackFamily(family: ThemePackFamily) {
+        if (!deactivateImportedSkin()) return
         SkinLibraryPrefs.setActivePackFamily(context, family.familyId)
         activePackFamily = family.familyId
         switchCheck = family.displayName
@@ -243,13 +267,67 @@ fun BuiltinThemeScreen(
     // G07 风景背景激活（莫奈式单主题激活口：主题 id 经 setThemeId 直
     // 接激活，风景 id 在 KeyboardThemePresets.ALL 内，byId 可解析，
     // 无须走包家族口；生效包家族须先清，不留双生效。跟随系统模式
-    // 下生效 id 即主题本身；浅色／深色模式下生效槽位仍为默认对，
-    // 与莫奈卡同口径）。
+    // 下生效 id 即主题本身；浅色／深色模式下生效槽位仍为默认对）。
+    // B3：同样先停用导入皮肤。
     fun activateSceneryTheme(theme: KeyboardTheme) {
+        if (!deactivateImportedSkin()) return
         clearPackFamily()
         KeyboardManager.Keyboard.setThemeId(context, theme.id)
         themeId = theme.id
         switchCheck = theme.name
+    }
+    // 切默认双槽：先停用导入皮肤（B3），再清生效包家族（不留双生效），
+    // 最后把深色／浅色两个槽位都设为默认主题。
+    fun activateDefaultTheme() {
+        if (!deactivateImportedSkin()) return
+        clearPackFamily()
+        KeyboardManager.Keyboard.setThemeId(
+            context, KeyboardTheme.DARK_DEFAULT_ID,
+        )
+        KeyboardManager.Keyboard.setLightThemeId(
+            context, KeyboardTheme.LIGHT_DEFAULT_ID,
+        )
+        KeyboardManager.Keyboard.setDarkThemeId(
+            context, KeyboardTheme.DARK_DEFAULT_ID,
+        )
+        themeId = KeyboardTheme.DARK_DEFAULT_ID
+        themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
+        themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
+        switchCheck = builtinThemeDefaultText
+    }
+    // 切莫奈主题：先停用导入皮肤（B3），再清生效包家族（不留双生效）。
+    // 只置主题 id，深浅由颜色模式三项决定；
+    // 跟随系统下莫奈调色板自身按系统深浅分支。
+    fun activateMonetTheme(monetTheme: KeyboardTheme) {
+        if (!deactivateImportedSkin()) return
+        clearPackFamily()
+        KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
+        themeId = monetTheme.id
+        switchCheck = monetTheme.name
+    }
+    // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
+    // 两个槽位都设为默认主题；颜色模式不动。
+    fun resetToDefault() {
+        if (!deactivateImportedSkin()) return
+        clearPackFamily()
+        val previousThemeId = effectiveThemeId
+        KeyboardManager.Keyboard.setThemeId(
+            context, KeyboardTheme.DARK_DEFAULT_ID,
+        )
+        KeyboardManager.Keyboard.setLightThemeId(
+            context, KeyboardTheme.LIGHT_DEFAULT_ID,
+        )
+        KeyboardManager.Keyboard.setDarkThemeId(
+            context, KeyboardTheme.DARK_DEFAULT_ID,
+        )
+        themeId = KeyboardTheme.DARK_DEFAULT_ID
+        themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
+        themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
+        DiagLog.i(
+            "library", "builtin_reset",
+            mapOf("previousThemeId" to previousThemeId),
+        )
+        toast(resetDoneText)
     }
     // 主题码二维码位图（简意 :~285 的派生逻辑；remember 无条件调用、
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
@@ -478,6 +556,37 @@ fun BuiltinThemeScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
+        // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
+        // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
+        if (activeSkin != null) {
+            val skin = activeSkin!!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = String.format(importedActiveFormat, skin.name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (deactivateImportedSkin()) toast(importedDeactivatedText)
+                    },
+                ) {
+                    Text(text = deactivateImportedText)
+                }
+            }
+        }
         // 内置主题卡（原库页 853-935：主题设置页脱钩后，库页为内置主题
         // 唯一切换入口）：暗夜＋素白合并为一张“默认”卡（浅素白／深暗夜
         // 双槽）；落日已删，不再出卡；卡片只选主题家族，深浅一律由颜色
@@ -507,23 +616,7 @@ fun BuiltinThemeScreen(
                     KeyboardTheme.LIGHT_DEFAULT_ID,
                 ),
                 enabled = true,
-                onClick = {
-                    // 切默认双槽：清生效包家族（不留双生效），再按原口径置槽位。
-                    clearPackFamily()
-                    KeyboardManager.Keyboard.setThemeId(
-                        context, KeyboardTheme.DARK_DEFAULT_ID,
-                    )
-                    KeyboardManager.Keyboard.setLightThemeId(
-                        context, KeyboardTheme.LIGHT_DEFAULT_ID,
-                    )
-                    KeyboardManager.Keyboard.setDarkThemeId(
-                        context, KeyboardTheme.DARK_DEFAULT_ID,
-                    )
-                    themeId = KeyboardTheme.DARK_DEFAULT_ID
-                    themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
-                    themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
-                    switchCheck = builtinThemeDefaultText
-                },
+                onClick = { activateDefaultTheme() },
                 modifier = Modifier.weight(1f),
             )
             val monetTheme = KeyboardTheme.byId(MonetPalette.ID)
@@ -531,15 +624,7 @@ fun BuiltinThemeScreen(
                 theme = monetTheme,
                 isActive = activePackFamily == null && effectiveThemeId == MonetPalette.ID,
                 enabled = true,
-                onClick = {
-                    // 切莫奈主题：清生效包家族（不留双生效）。
-                    clearPackFamily()
-                    // 只置主题 id，深浅由颜色模式三项决定；
-                    // 跟随系统下莫奈调色板自身按系统深浅分支。
-                    KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
-                    themeId = monetTheme.id
-                    switchCheck = monetTheme.name
-                },
+                onClick = { activateMonetTheme(monetTheme) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -862,14 +947,10 @@ fun BuiltinThemeScreen(
             ),
         )
     }
-    // 重置内置确认框（原库页 :1390-1410 原样：标题／说明／确认字；
-    // onConfirm 的动作本体原是 applier.revertToDefault() 清生效皮肤，
-    // 已随皮肤库删除——内置页无生效皮肤可清，等效动作取默认卡的
-    // 切默认双槽（同页已恢复的原库页代码），颜色模式不动，与框内
-    // 文案“各项设置（包括颜色模式选择）不受影响”一致；DiagLog 沿用
-    // 原事件名 builtin_reset，键改 previousThemeId（无皮肤可记）。
+    // 重置内置确认框：标题／说明／确认字；确认后切回内置默认主题
+    // （见 resetToDefault），颜色模式不动；DiagLog 记 builtin_reset
+    // 事件，键为 previousThemeId。
     if (showResetConfirm) {
-        val resetDoneText = stringResource(R.string.skin_lib_reset_done)
         SettingsConfirmDialog(
             onDismissRequest = { showResetConfirm = false },
             title = stringResource(R.string.skin_lib_reset_builtin_title),
@@ -877,26 +958,7 @@ fun BuiltinThemeScreen(
             confirmText = stringResource(R.string.skin_lib_reset_confirm),
             onConfirm = {
                 showResetConfirm = false
-                // 重置内置：清生效包家族（与切默认双槽同口径）。
-                clearPackFamily()
-                val previousThemeId = effectiveThemeId
-                KeyboardManager.Keyboard.setThemeId(
-                    context, KeyboardTheme.DARK_DEFAULT_ID,
-                )
-                KeyboardManager.Keyboard.setLightThemeId(
-                    context, KeyboardTheme.LIGHT_DEFAULT_ID,
-                )
-                KeyboardManager.Keyboard.setDarkThemeId(
-                    context, KeyboardTheme.DARK_DEFAULT_ID,
-                )
-                themeId = KeyboardTheme.DARK_DEFAULT_ID
-                themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
-                themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
-                DiagLog.i(
-                    "library", "builtin_reset",
-                    mapOf("previousThemeId" to previousThemeId),
-                )
-                toast(resetDoneText)
+                resetToDefault()
             },
             dismissText = stringResource(R.string.cancel),
         )

@@ -1663,7 +1663,11 @@
     <string name="skin_lib_camera_permission_needed">Camera permission is needed to import by scanning</string>
     <string name="skin_lib_choose_theme_to_overwrite">Choose a custom theme to overwrite:</string>
     <string name="skin_lib_custom_theme_full">Custom themes are full</string>
+    <string name="skin_lib_deactivate_failed">Failed to deactivate, please try again</string>
+    <string name="skin_lib_deactivate_imported">Deactivate imported skin</string>
     <string name="skin_lib_export_skin">Export</string>
+    <string name="skin_lib_imported_active">Imported skin \"%1$s\" is active</string>
+    <string name="skin_lib_imported_deactivated">Imported skin deactivated</string>
     <string name="skin_lib_legacy_imported">Imported \"%1$s\" and set it as the current theme.</string>
     <string name="skin_lib_legacy_imported_title">Old theme imported</string>
     <string name="skin_lib_legacy_overwritten">Overwrote \"%1$s\" and set \"%2$s\" as the current theme.</string>
