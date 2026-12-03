@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.editor
 
-import android.content.Context
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.model.SkinSnapshot
 
@@ -9,8 +8,9 @@ import com.jobeen.hime.skin.model.SkinSnapshot
  * 皮肤渲染上下文（施工方案 §2.3 第 1 条）：
  * 把「取色/取图/取字体」从全局配色单例里抽出来的接口。
  *
- * - 真机侧 [LiveSkinRenderContext] 内部仍调 Hime 现有配色解析
- *   （[KeyboardColors.resolve]），真机行为零变化；
+ * - 真机侧直接调 Hime 现有配色解析（[KeyboardColors.resolve]），
+ *   真机行为零变化（旧 LiveSkinRenderContext 只包一层解析、无
+ *   调用点，已随精简删掉）；
  * - 编辑器侧 [DraftSkinRenderContext] 按「草稿配色 → 快照回退 →
  *   内置表」自己解析，缓存 key = `skinId + revision + schemeId`，
  *   永不触碰全局配色单例。
@@ -31,33 +31,6 @@ interface SkinRenderContext {
 
     /** 字体族名；null = 系统默认字体。 */
     fun typefaceFamily(): String?
-}
-
-/**
- * 真机渲染上下文：只包一层现有解析，不改任何行为。
- * [scheme] 即 [KeyboardColors.resolve] 的返回值原样；取色经
- * [SkinColorRoles.schemeToRoleMap] 的同一张角色表，与草稿侧同源。
- */
-class LiveSkinRenderContext(
-    private val context: Context,
-) : SkinRenderContext {
-    /** 与旧调用点完全一致的解析入口（供 KeyboardWindowView 直接取方案）。 */
-    fun scheme(): KeyboardColors.ColorScheme = schemeValue
-
-    private val schemeValue: KeyboardColors.ColorScheme by lazy { KeyboardColors.resolve(context) }
-    private val roleMap: Map<String, String> by lazy { SkinColorRoles.schemeToRoleMap(schemeValue) }
-    private val resolver: SkinColorResolver by lazy { SkinColorResolver(roleMap) }
-
-    override fun color(key: String): Int? = resolver.resolve(key)
-
-    override fun backgroundImageAsset(key: String): String? =
-        if (key == SkinColorRoles.BACK || key == SkinColorRoles.KEYBOARD_BACK) {
-            schemeValue.backgroundImageAsset
-        } else {
-            null
-        }
-
-    override fun typefaceFamily(): String? = null
 }
 
 /**
