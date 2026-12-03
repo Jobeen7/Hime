@@ -300,7 +300,13 @@ abstract class BaseKeyboard(
             val widthDp = (dm.widthPixels / dm.density).toDouble()
             layout.indices.map { rowIndex ->
                 val inRowCount = layout[rowIndex].count { it.appearance.rowSpan <= 1 }
-                cfg?.gapSpacer(rowIndex, inRowCount, widthDp)
+                // S13：空格行按每半 ≥44dp 留底（空格优先于中缝），其余行旧口径。
+                val hasSpaceKey = layout[rowIndex].any { def ->
+                    def.behaviors.any {
+                        it is KeyDef.Behavior.Press && it.action is KeyboardAction.SpaceAction
+                    }
+                }
+                cfg?.gapSpacer(rowIndex, inRowCount, widthDp, hasSpaceKey)
             }
         }.getOrDefault(List(layout.size) { null })
         val rowSpanScales = layout.indices.map { rowIndex ->
