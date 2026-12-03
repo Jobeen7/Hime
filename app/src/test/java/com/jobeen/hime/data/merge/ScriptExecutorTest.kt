@@ -10,6 +10,7 @@ class ScriptExecutorTest {
     @Test fun len() { val o = ScriptExecutor.exec(cmds, listOf("len"), mapOf("len" to "hello")); assertEquals("5", o.value) }
     @Test fun badManifestDenied() { val o = ScriptExecutor.exec(listOf(ScriptExtension.Command("echo", 99)), listOf("echo"), mapOf("echo" to "hi")); assertEquals(ScriptSandbox.Code.BAD_ARG, o.code) }
     @Test fun emptyManifestDenied() { val o = ScriptExecutor.exec(emptyList(), listOf("echo"), emptyMap()); assertEquals(ScriptSandbox.Code.BAD_ARG, o.code) }
+    @Test fun tooMany() { val o = ScriptExecutor.exec(cmds, List(65) { "echo" }, mapOf("echo" to "hi")); assertEquals(ScriptSandbox.Code.TOO_MANY, o.code) }
     @Test fun nowRealClock_fixedDate() {
         val cmdsNow = listOf(ScriptExtension.Command("now", 0))
         val o = ScriptExecutor.exec(cmdsNow, listOf("now"), emptyMap(), java.util.Date(0))
