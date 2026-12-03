@@ -298,7 +298,7 @@
     <string name="backup_illegal_prefs_name">Backup contains an invalid prefs name</string>
     <string name="backup_input_stats_not_json">Input statistics are not valid JSON</string>
     <string name="backup_input_stats_write_failed">Failed to write input statistics; restore aborted</string>
-    <string name="backup_intro">Settings, clipboard history, phrases, selection preferences, input statistics, and layout themes are packed into one encrypted file (.jbk). Not included: user dictionaries, installed scheme files (only the current scheme choice is backed up), voice models, sync account passwords, and AI provider tokens; voice-correction and candidate-pair learning records are not included either. The backup password derives a key for AES-256 encryption; the password is not stored anywhere, and a lost password cannot restore the backup.</string>
+    <string name="backup_intro">Settings, clipboard history, phrases, selection preferences, input statistics, layout themes, and user dictionaries (a text snapshot per dictionary) are packed into one encrypted file (.jbk). Not included: installed scheme files (only the current scheme choice is backed up), voice models, sync account passwords, and AI provider tokens; voice-correction and candidate-pair learning records are not included either. The backup password derives a key for AES-256 encryption; the password is not stored anywhere, and a lost password cannot restore the backup.</string>
     <string name="backup_kdf_unsupported">Backup encryption parameters are not supported</string>
     <string name="backup_manifest_corrupt">Backup manifest is corrupted</string>
     <string name="backup_manifest_mismatch">Backup manifest does not match its contents; create a new backup</string>
@@ -334,15 +334,17 @@
     <string name="backup_restore_interrupted_title">Last restore did not finish</string>
     <string name="backup_restore_prepare_journal_failed">Restore preparation failed: cannot write the restore record (%1$s)</string>
     <string name="backup_restore_prepare_snapshot_failed">Restore preparation failed: cannot save the pre-restore snapshot (%1$s)</string>
-    <string name="backup_restore_warning">Restoring returns settings to the backup point (whole tables replaced); clipboard, phrases, and selection preferences are merged back (current entries win, backup-only entries are added); input statistics, AI data, and layout themes are written back from the backup (themes only overwrite files at the same path). The app will restart afterward to apply the settings.</string>
+    <string name="backup_restore_warning">Restoring returns settings to the backup point (whole tables replaced); clipboard, phrases, and selection preferences are merged back (current entries win, backup-only entries are added); input statistics, AI data, and layout themes are written back from the backup (themes only overwrite files at the same path); user dictionaries are merged back (new entries join the existing dictionaries). The app will restart afterward to apply the settings.</string>
     <string name="backup_rollback_failed">Rollback failed: %1$s</string>
     <string name="backup_rollback_partial">Rollback did not fully succeed: %1$s could not be restored (not in the pre-restore snapshot). Please re-import the backup file.</string>
     <string name="backup_section_input_stats">Input statistics</string>
     <string name="backup_section_themes">Layout themes</string>
+    <string name="backup_section_userdb">User dictionaries</string>
     <string name="backup_snapshot_corrupt">Pre-restore snapshot is corrupted; cannot roll back: %1$s</string>
     <string name="backup_snapshot_missing">Pre-restore snapshot is lost; please re-import the backup file</string>
     <string name="backup_snapshot_parse_failed">Failed to parse the pre-restore snapshot; cannot roll back: %1$s</string>
     <string name="backup_themes_write_failed">Failed to write layout themes; restore aborted</string>
+    <string name="backup_userdb_write_failed">Failed to write user dictionaries; restore aborted</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_unknown_error">Unknown error</string>
     <string name="backup_version_unsupported">Backup version is not supported</string>

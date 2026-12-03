@@ -1174,9 +1174,9 @@ object MergeWiring {
 
     /**
      * F14：统一备份的生产全量出包——门控开启时经 [BackupManager]
-     * 采集设置／剪贴板／常用语／选词偏好／输入统计／布局主题并口令加密，返回完整备份
-     * 文件字节（头部＋GCM 密文）。此前 backup_unified 只有清单演示，
-     * 无生产调用；此函数把真系统接进登记路径。失败返回 null。
+     * 采集设置／剪贴板／常用语／选词偏好／输入统计／布局主题／用户词库
+     * （逐库文本快照）并口令加密，返回完整备份文件字节（头部＋GCM 密文）。
+     * 此前 backup_unified 只有清单演示，无生产调用；此函数把真系统接进登记路径。失败返回 null。
      */
     suspend fun backupFullCreate(password: CharArray): ByteArray? {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
