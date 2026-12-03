@@ -43,6 +43,8 @@ class BackupUiState {
     var busyText: String? by mutableStateOf(null)
     var showCreatePasswordDialog: Boolean by mutableStateOf(false)
     var showRestorePasswordDialog: Boolean by mutableStateOf(false)
+    /** S24：最近一次成功备份的完成报告行（四项是否在内＋超限明细）；未备份时为 null。 */
+    var backupReportLines: List<String>? by mutableStateOf(null)
     /** 启动对账检出的中断还原（D-S2）：非空时本页顶部显示提示横幅。 */
     var interruptedRestore: com.jobeen.hime.data.backup.BackupManager.InterruptedRestoreInfo? by mutableStateOf(null)
 }
@@ -179,6 +181,34 @@ fun BackupScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // S24：备份完成报告（四项是否在内＋超限原因与数值）。
+            state.backupReportLines?.let { lines ->
+                Spacer(Modifier.height(20.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = LocalMonetCardColor.current,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.backup_report_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        for (line in lines) {
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
 
             state.busyText?.let {
                 Spacer(Modifier.height(20.dp))

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
+import com.jobeen.hime.data.backup.BackupListF14
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.data.backup.readBackupBytes
@@ -105,6 +106,7 @@ class BackupActivity : ImeActivity() {
 
     private fun doCreateBackup(uri: Uri, password: CharArray) {
         uiState.busyText = getString(R.string.backup_working_create)
+        uiState.backupReportLines = null
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val backup = BackupManager.createBackup(password)
@@ -115,6 +117,10 @@ class BackupActivity : ImeActivity() {
                 } ?: false
                 withContext(Dispatchers.Main) {
                     uiState.busyText = null
+                    if (written) {
+                        uiState.backupReportLines =
+                            formatBackupReport(this@BackupActivity, backup.report)
+                    }
                     ToastUtil.showToast(
                         if (!written) getString(R.string.backup_write_failed)
                         else getString(R.string.backup_done)
@@ -163,6 +169,103 @@ class BackupActivity : ImeActivity() {
         private const val KEY_PENDING_PASSWORD = "pending_backup_password"
         private const val KEY_PENDING_RESTORE_URI = "pending_restore_uri"
     }
+
+/**
+ * S24：把完成报告格式化为备份页展示行（每行一段名＋是否在内／
+ * 超限原因与数值）。超限段明示实际字节与上限，不静默丢段。
+ */
+internal fun formatBackupReport(
+    context: android.content.Context,
+    report: BackupListF14.BackupSectionReport,
+): List<String> {
+    fun mb(bytes: Long): String =
+        String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+
+    fun name(resId: Int): String = context.getString(resId)
+    fun included(resId: Int): String =
+        context.getString(R.string.backup_report_included, name(resId))
+    fun notPresent(resId: Int): String =
+        context.getString(R.string.backup_report_not_present, name(resId))
+    fun sectionLine(
+        resId: Int,
+        isIncluded: Boolean,
+        skip: BackupListF14.SectionSkip?,
+    ): String {
+        if (isIncluded) return included(resId)
+        val reason = skip?.reason
+        if (reason == BackupListF14.SectionSkipReason.OVER_LIMIT &&
+            skip.actualBytes != null && skip.limitBytes != null
+        ) {
+            return context.getString(
+                R.string.backup_report_skipped_limit,
+                name(resId), mb(skip.actualBytes), mb(skip.limitBytes),
+            )
+        }
+        if (reason == BackupListF14.SectionSkipReason.EXPORT_FAILED) {
+            return context.getString(R.string.backup_report_skipped_failed, name(resId))
+        }
+        return notPresent(resId)
+    }
+
+    val lines = ArrayList<String>()
+    lines += if (report.clipSyncConfigIncluded) {
+        included(R.string.backup_section_clip_sync)
+    } else {
+        notPresent(R.string.backup_section_clip_sync)
+    }
+    lines += if (report.voicePresetsIncluded) {
+        included(R.string.backup_section_voice_presets)
+    } else {
+        notPresent(R.string.backup_section_voice_presets)
+    }
+    lines += sectionLine(
+        R.string.backup_section_input_stats,
+        report.inputStatsIncluded,
+        report.inputStatsSkip,
+    )
+    lines += sectionLine(
+        R.string.backup_section_themes,
+        report.themesIncluded,
+        report.themesSkip,
+    )
+    if (report.userDbEngineUnavailable) {
+        lines += context.getString(
+            R.string.backup_report_userdb_engine,
+            name(R.string.backup_section_userdb),
+        )
+    } else if (report.userDbSkips.isEmpty()) {
+        lines += if (report.userDbIncludedCount > 0) {
+            context.getString(
+                R.string.backup_report_userdb_included,
+                name(R.string.backup_section_userdb),
+                report.userDbIncludedCount,
+            )
+        } else {
+            notPresent(R.string.backup_section_userdb)
+        }
+    } else {
+        val summary = BackupListF14.userDbSkipSummary(report.userDbSkips)
+            .entries.sortedBy { it.key.ordinal }
+            .joinToString("、") { (reason, count) ->
+                when (reason) {
+                    BackupListF14.SectionSkipReason.OVER_LIMIT ->
+                        context.getString(R.string.backup_report_skip_over_limit, count)
+                    BackupListF14.SectionSkipReason.EXPORT_FAILED ->
+                        context.getString(R.string.backup_report_skip_export_failed, count)
+                    BackupListF14.SectionSkipReason.ENGINE_UNAVAILABLE ->
+                        context.getString(R.string.backup_report_skip_export_failed, count)
+                }
+            }
+        lines += context.getString(
+            R.string.backup_report_userdb_partial,
+            name(R.string.backup_section_userdb),
+            report.userDbIncludedCount,
+            report.userDbSkips.size,
+            summary,
+        )
+    }
+    return lines
+}
 
     /** 观察应用级还原状态：终态统一在这里提示/重启并消费掉。 */
     private fun observeRestoreState() {
