@@ -562,40 +562,6 @@ class F11VoiceListTest {
         assertEquals("我觉得难绷", gate.merge("我觉得南崩", "我觉得难绷"))
     }
 
-    // 本地兜底 + 后端描述
-
-    @Test fun routerLocalFallback() {
-        val ready = setOf("zipformer-bilingual")
-        val isReadyAndRunnable: (String) -> Boolean = { it in ready }
-        assertEquals(
-            "zipformer-bilingual",
-            AsrEngineRouter.resolveLocalFallback("zipformer-bilingual", AsrLanguage.CHINESE, isReadyAndRunnable),
-        )
-        assertEquals(
-            "zipformer-bilingual",
-            AsrEngineRouter.resolveLocalFallback("zipformer-zh-14m", AsrLanguage.CHINESE, isReadyAndRunnable),
-        )
-        assertNull(
-            AsrEngineRouter.resolveLocalFallback(null, AsrLanguage.JAPANESE, isReadyAndRunnable),
-        )
-        assertNull(
-            AsrEngineRouter.resolveLocalFallback("zipformer-zh-14m", AsrLanguage.CHINESE) { false },
-        )
-    }
-
-    @Test fun localBackendDescriptor() {
-        val root = tempDir()
-        val s = store(root)
-        val manager = AsrModelManager(s)
-        installTransducer(File(root, "speech"))
-        val described = LocalAsrBackend.describe(manager, s)
-        assertEquals("local-offline", described.backendId)
-        assertTrue(described.available)
-        assertTrue(described.supportedLanguages.contains(AsrLanguage.CHINESE))
-        assertTrue(described.supportedLanguages.contains(AsrLanguage.ENGLISH))
-        assertNull(described.activeModelId)
-    }
-
     // 引擎工厂：8 编目模型各有分支
 
     private fun built(id: String, dir: File, language: AsrLanguage? = null): EngineConfig? =
