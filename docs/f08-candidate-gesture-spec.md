@@ -4,11 +4,11 @@
 > 实现（`FloatingCandidateWindow` / `CandidateGestureExecutor` /
 > `SentenceLearner`）与单测均以本文件为准，冲突时以本文件为准。
 
-## 1. 浮动候选窗（地基：boomker `input/popup/`）
+## 1. 浮动候选窗（地基：弹窗模块 `input/popup/`）
 
-boomker 的弹窗是唯一弹窗模块，其结构直接对应 Hime 的浮动候选窗：
+参照弹窗模块是唯一弹窗模块，其结构直接对应 Hime 的浮动候选窗：
 
-| boomker `input/popup/` | Hime F08 对应 | 说明 |
+| 参照 `input/popup/` | Hime F08 对应 | 说明 |
 |---|---|---|
 | `PopupComponent`（show/dismiss、视图复用池 `freeEntryUi`、100ms 隐藏阈值 `hideThreshold`） | `FloatingCandidateWindow`（show/drag/dismiss、单窗复用、100ms 隐藏阈值） | Hime 只有一扇浮动候选窗，不做多窗池；状态机为纯逻辑，Android 视图宿主在 F07 悬浮窗组装时挂接 |
 | `PopupAction`（Preview/ShowKeyboard/ShowMenu/ChangeFocus/Trigger/Dismiss 密封动作） | `FloatingCandidateWindow.Action`（Show/Drag/Dismiss 密封动作） | 动作先于视图存在，视图只执行动作 |
@@ -21,8 +21,7 @@ boomker 的弹窗是唯一弹窗模块，其结构直接对应 Hime 的浮动候
   始终钳制进屏（左右留 8px 边距），不遮挡光标所在行。
 - 拖动：只在窗体手柄区起拖；位移 > 8px 即进入拖动（取消本次点击）；
   拖动中每步钳制进屏；松手即停，无惯性滑动。
-- 收起：上屏提交、点窗外、切输入框后 100ms 内收起（与 boomker
-  `hideThreshold = 100L` 同口径）。
+- 收起：上屏提交、点窗外、切输入框后 100ms 内收起（隐藏阈值 100ms）。
 - 门控：`FLOATING`，默认关；关时窗口不存在，不产生任何手势与学习。
 
 ## 2. 候选手势（自研：无任何一家有完整手势实现证据）
@@ -53,9 +52,9 @@ boomker 的弹窗是唯一弹窗模块，其结构直接对应 Hime 的浮动候
   同组内保持原相对顺序（稳定排序）。降权计数持久化（偏好键
   `merge_candidate_demoted`，见 §4），上限 512 项、单项 99 次。
 
-## 3. 常用句学习（模式：trime-mie `AiTextRunner`）
+## 3. 常用句学习（模式：`AiTextRunner`）
 
-说明：`AiTextRunner` 在 trime-mie 是 debug benchmark runner，不是学习存储
+说明：`AiTextRunner` 是 debug benchmark runner，不是学习存储
 本体；本地无该源码可供逐行对照，学习存储按本节口径自研，
 “7 天 3 次”口径以施工卡为准。
 

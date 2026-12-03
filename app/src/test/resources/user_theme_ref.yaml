@@ -1,8 +1,8 @@
 __build_info:
   rime_version: 1.17.0
   timestamps:
-    "同文夜澜听雨风_咩版.trime": 1784438581
-    "同文夜澜听雨风_咩版.trime.custom": 0
+    "同文夜澜听雨风_咩版": 1784438581
+    "同文夜澜听雨风_咩版.custom": 0
 author: "夜澜听雨（基础代码来自同文风主题）"
 colors:
   1: 0xff000000
@@ -966,11 +966,6 @@ preset_keys:
     functional: false
     label: "行首"
     send: Home
-  Homepage:
-    command: run
-    label: "同文主頁"
-    option: "https://github.com/osfans/trime"
-    send: function
   IME_last:
     label: "上一输入法"
     select: .last
@@ -1184,16 +1179,6 @@ preset_keys:
     command: date
     label: "時間"
     option: "HH:mm:ss"
-    send: function
-  TrimeApp:
-    command: run
-    label: "同文"
-    option: com.osfans.trime
-    send: function
-  TrimeCmp:
-    command: run
-    label: "同文組件"
-    option: "com.osfans.trime/.Pref"
     send: function
   Up:
     functional: false
