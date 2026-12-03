@@ -298,7 +298,7 @@
     <string name="backup_illegal_prefs_name">Backup contains an invalid prefs name</string>
     <string name="backup_input_stats_not_json">Input statistics are not valid JSON</string>
     <string name="backup_input_stats_write_failed">Failed to write input statistics; restore aborted</string>
-    <string name="backup_intro">All settings, clipboard history, phrases, selection preferences, and input statistics are packed into one encrypted file (.jbk). Voice correction and candidate-pair learning records are not included. The backup password is used to derive a key with 200,000 iterations and AES-256 encryption; the password is not stored anywhere, and a lost password cannot restore the backup.</string>
+    <string name="backup_intro">All settings, clipboard history, phrases, selection preferences, and input statistics are packed into one encrypted file (.jbk). Voice correction and candidate-pair learning records are not included. The backup password derives a key for AES-256 encryption; the password is not stored anywhere, and a lost password cannot restore the backup.</string>
     <string name="backup_kdf_unsupported">Backup encryption parameters are not supported</string>
     <string name="backup_manifest_corrupt">Backup manifest is corrupted</string>
     <string name="backup_manifest_mismatch">Backup manifest does not match its contents; create a new backup</string>
