@@ -53,8 +53,8 @@ object SkinSnapshotFactory {
 
     fun peekActive(): SkinSnapshot? {
         val root = configuredRoot ?: return null
-        val active = SkinCatalog.active(root) ?: return null
-        return peek(active.id)
+        val activeId = SkinCatalog.activeId(root) ?: return null
+        return peek(activeId)
     }
 
     fun invalidate(skinId: String) {
@@ -74,10 +74,10 @@ object SkinSnapshotFactory {
         lastDark = isDark
         if (prev == null || prev == isDark) return false
         val root = configuredRoot ?: return true
-        val active = SkinCatalog.active(root) ?: return true
-        val entry = SkinCatalog.get(root, active.id) ?: return true
+        val activeId = SkinCatalog.activeId(root) ?: return true
+        val entry = SkinCatalog.get(root, activeId) ?: return true
         SkinCatalog.upsert(root, entry.copy(generation = entry.generation + 1))
-        invalidate(active.id)
+        invalidate(activeId)
         return true
     }
 

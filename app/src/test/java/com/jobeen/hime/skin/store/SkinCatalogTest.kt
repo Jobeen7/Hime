@@ -150,4 +150,48 @@ class SkinCatalogTest {
             hash,
         )
     }
+
+    // ---- S12/S14：单一激活 id、内存缓存、激活去重 ----
+
+    private fun entry(id: String, activated: Boolean = false) = SkinCatalog.Entry(
+        id = id,
+        name = id,
+        source = "user-import",
+        hash = "h-$id",
+        activated = activated,
+        hasLayout = true,
+    )
+
+    @Test fun activeIdIsSingleAndFlips() {
+        val dir = tempDir()
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(listOf(entry("a"), entry("b")))))
+        assertEquals(null, SkinCatalog.activeId(dir))
+        assertTrue(SkinCatalog.setActivated(dir, "a"))
+        assertEquals("a", SkinCatalog.activeId(dir))
+        assertTrue(SkinCatalog.setActivated(dir, "b"))
+        assertEquals("b", SkinCatalog.activeId(dir))
+        assertEquals("b", SkinCatalog.active(dir)?.id)
+        assertEquals(1, SkinCatalog.load(dir).entries.count { it.activated })
+    }
+
+    @Test fun setActivatedSkipsRewriteWhenAlreadyActive() {
+        val dir = tempDir()
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(listOf(entry("a", activated = true)))))
+        val before = SkinCatalog.file(dir).readText(Charsets.UTF_8)
+        assertTrue(SkinCatalog.setActivated(dir, "a"))
+        assertEquals(before, SkinCatalog.file(dir).readText(Charsets.UTF_8))
+    }
+
+    @Test fun loadSeesExternalFileChange() {
+        val dir = tempDir()
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(listOf(entry("a")))))
+        assertEquals(listOf("a"), SkinCatalog.load(dir).entries.map { it.id })
+        // 绕过 save() 直接改盘上文件（更长的内容，stat 必然变化）：下次 load 必须看到新表。
+        SkinCatalog.file(dir).writeText(
+            "{\"entries\":[{\"id\":\"b\",\"name\":\"b\",\"source\":\"user-import\"," +
+                "\"hash\":\"h-b\",\"activated\":false,\"hasLayout\":true}]}",
+            Charsets.UTF_8,
+        )
+        assertEquals(listOf("b"), SkinCatalog.load(dir).entries.map { it.id })
+    }
 }
