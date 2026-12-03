@@ -276,14 +276,20 @@ object KeyboardManager {
         object Feedback {
             private const val PREFIX = "keyboard.feedback"
 
+            /** 按键音效开关（性能页 8 项之一；键名供“偏好全空”判定复用）。 */
+            const val KEY_SOUND = "$PREFIX.sound"
+
+            /** 按键振动开关（性能页 8 项之一；键名供“偏好全空”判定复用）。 */
+            const val KEY_VIBRATION = "$PREFIX.vibration"
+
             fun getVibrationEnabled(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.vibration", true)
+                    .getBoolean(KEY_VIBRATION, true)
             }
 
             fun setVibrationEnabled(context: Context, enabled: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.vibration", enabled)
+                    putBoolean(KEY_VIBRATION, enabled)
                 }
             }
 
@@ -316,12 +322,12 @@ object KeyboardManager {
 
             fun getSoundEnabled(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .getBoolean("$PREFIX.sound", true)
+                    .getBoolean(KEY_SOUND, true)
             }
 
             fun setSoundEnabled(context: Context, enabled: Boolean) {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                    putBoolean("$PREFIX.sound", enabled)
+                    putBoolean(KEY_SOUND, enabled)
                 }
             }
 
