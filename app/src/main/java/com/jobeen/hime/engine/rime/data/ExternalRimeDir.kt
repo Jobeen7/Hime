@@ -32,9 +32,6 @@ object ExternalRimeDir {
         }
     }
 
-    /** 离线构建是否关闭联网入口的判定（与 offline flavor 的 Manifest remove 对应）。 */
-    fun offlineDisablesNetwork(): Boolean = true
-
     /**
      * S27 显性回落判定（纯函数）：已配外部根但当前不可用 → 生效根
      * 回落内置。调用方（[ExternalRimeDirStore.effectiveRootFile]、
