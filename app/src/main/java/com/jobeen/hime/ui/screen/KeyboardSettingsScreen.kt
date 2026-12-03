@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
@@ -150,6 +151,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     }
     var slideStepChars by remember {
         mutableFloatStateOf(KeyboardManager.Keyboard.Gesture.getSlideStepChars(context).toFloat())
+    }
+    // 空格滑行移光标（C20，G10）：默认开，与现状行为一致。
+    var spaceCursorDragEnabled by remember {
+        mutableStateOf(MergeWiring.isSpaceCursorDragEnabled(context))
     }
     var hideSymbol by remember {
         mutableStateOf(KeyboardManager.Keyboard.Display.isHideSymbol(context))
@@ -463,6 +468,16 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 onValueChange = {
                                     slideStepChars = it
                                     KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, it.toInt())
+                                },
+                                showDivider = true,
+                            )
+                            SwitchRow(
+                                title = stringResource(R.string.space_cursor_drag),
+                                subtitle = stringResource(R.string.space_cursor_drag_desc),
+                                checked = spaceCursorDragEnabled,
+                                onCheckedChange = {
+                                    spaceCursorDragEnabled = it
+                                    MergeWiring.setSpaceCursorDragEnabled(context, it)
                                 },
                             )
                         }

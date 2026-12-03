@@ -414,6 +414,18 @@ object MergeWiring {
         }
     }
 
+    /** C20 空格滑行移光标开关（默认开，与现状行为一致）。 */
+    fun isSpaceCursorDragEnabled(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_SPACE_CURSOR_DRAG, true)
+    }.getOrDefault(true)
+
+    /** C20 空格滑行移光标开关写盘。 */
+    fun setSpaceCursorDragEnabled(context: Context, on: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_SPACE_CURSOR_DRAG, on).apply()
+        }
+    }
+
     // ── 轻量功能（无重依赖，随开关即用） ──
 
     /** 剪贴板长文本分块：开关关闭时整段返回（保持旧行为）。 */

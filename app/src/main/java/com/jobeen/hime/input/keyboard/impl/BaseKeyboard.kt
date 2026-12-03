@@ -788,7 +788,9 @@ abstract class BaseKeyboard(
                         // 24dp/字、快滑 12dp/字（带迟滞），只动光标、不动
                         // 候选。计步不走 countX（32dp 固定步进），走原始 x
                         // 的 SpaceCursorDrag；阈值两行只留给同键 Swipe 的
-                        // 计步与长按摘除，行为不变。
+                        // 计步与长按摘除，行为不变。门控在创建前读一次
+                        // （设置页“空格滑行移光标”，默认开）。
+                        val spaceCursorEnabled = MergeWiring.isSpaceCursorDragEnabled(context)
                         val cursorDrag = SpaceCursorDrag()
                         spaceCursorDrag = cursorDrag
                         gestureHandlers += { event ->
@@ -805,9 +807,10 @@ abstract class BaseKeyboard(
                                     val result = cursorDrag.onMove(
                                         event.x, event.y,
                                         SystemClock.uptimeMillis(),
-                                        // 空格滑行无独立开关，恒开（参数保留，
-                                        // 以后加开关时不用改核心）。
-                                        settingOn = true,
+                                        // 空格滑行开关：创建前读一次偏好，
+                                        // 关时不起步（同键 Swipe 计步与长按
+                                        // 行为不变）。
+                                        settingOn = spaceCursorEnabled,
                                         // 弹窗等覆盖层出现时不起步。
                                         isIdle = !keyboardPopup.isShowing(),
                                     )
