@@ -446,6 +446,11 @@
     <string name="clipboard_selected_count">%1$d selected</string>
     <string name="clipboard_suggestion_timeout">Banner display duration</string>
     <string name="clipboard_suggestion_timeout_off">Off</string>
+    <!-- G03: never-expire tier (-1) -->
+    <string name="clipboard_suggestion_timeout_never">Never expire</string>
+    <string name="clipboard_suggestion_timeout_never_sub">Never expire (equivalent to −1); the banner stays until you open it or copy something new</string>
+    <string name="clipboard_suggestion_timeout_never_value">Never expire</string>
+    <string name="clipboard_suggestion_timeout_never_locked">Set to never expire</string>
     <string name="clipboard_suggestion_timeout_value">%1$d seconds</string>
     <string name="clipboard_sync_action">Sync</string>
     <string name="clipboard_sync_address">Server address</string>

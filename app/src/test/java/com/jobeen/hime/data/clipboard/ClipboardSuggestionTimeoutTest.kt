@@ -19,6 +19,11 @@ class ClipboardSuggestionTimeoutTest {
     }
 
     @Test
+    fun neverTimeoutSentinelIsMinusOne() {
+        assertEquals(-1, ClipboardSuggestionTimeout.NEVER_TIMEOUT_SECONDS)
+    }
+
+    @Test
     fun keepsNegativeSentinelForNeverTimeout() {
         assertEquals(-1000L, ClipboardSuggestionTimeout.timeoutMillis(-1))
     }
