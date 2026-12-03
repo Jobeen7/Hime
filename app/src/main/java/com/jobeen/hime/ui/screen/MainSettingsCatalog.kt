@@ -170,6 +170,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.bottom_padding, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.ignore_system_insets, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.symbol_pairing, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
+    // 风景背景（G07）：皮肤页风景分组标题行，搜得到、定得到位。
+    CatalogRow(R.string.scenery_theme_section, "skin"),
     // 候选：内容组／窗口组。
     CatalogRow(R.string.model_prediction_enable, "candidates", R.string.candidate_content),
     CatalogRow(R.string.model_rerank_enable, "candidates", R.string.candidate_content),
@@ -296,7 +298,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",
-    "performance",
+    "performance", "skin",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */
