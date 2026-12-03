@@ -37,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import com.jobeen.hime.data.merge.BackupGcm
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
@@ -47,8 +48,9 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 整体备份与还原：设置（全部 SharedPreferences）+ 剪贴板历史 + 常用语 +
- * 选词偏好 + 候选排序 + 皮肤库文件，导出为单个口令加密文件（.jbk）。
+ * 备份与还原：本备份只含设置、剪贴板历史、常用语、选词偏好、
+ * 输入统计与布局主题；不含用户词典、语音模型、同步账号口令与
+ * AI 服务商令牌。导出为单个口令加密文件（.jbk）。
  *
  * 加密格式：文件 = 头部 JSONObject 的 UTF-8 字节 + '\n' + 密文。头部含
  * format/version/kdf/iterations/salt/iv，明文可见但不含任何数据；头部
@@ -89,11 +91,12 @@ object BackupManager {
     private const val FORMAT_VERSION = 1
     private const val KDF_SHA256 = "PBKDF2WithHmacSHA256"
     private const val KDF_SHA1 = "PBKDF2WithHmacSHA1"
-    // 新备份按 OWASP 对 PBKDF2-HMAC-SHA256 的建议取 600k；还原时迭代数读自文件头
-    // （区间 MIN..MAX 已覆盖），旧的 20 万次备份仍可还原
-    private const val ITERATIONS = 600_000
-    private const val MIN_ITERATIONS = 10_000
-    private const val MAX_ITERATIONS = 2_000_000
+    // 新备份的迭代数取口令派生默认值（唯一来源见 BackupGcm）；
+    // 还原时迭代数读自文件头（区间已覆盖），旧版本备份仍可还原。
+    // 迭代次数只活在常量与文件头里，界面文案不印该数字。
+    private const val ITERATIONS = BackupGcm.DEFAULT_ITERATIONS
+    private const val MIN_ITERATIONS = BackupGcm.MIN_ITERATIONS
+    private const val MAX_ITERATIONS = BackupGcm.MAX_ITERATIONS
     private const val SALT_BYTES = 32
     private const val IV_BYTES = 12
     private const val KEY_BITS = 256
@@ -666,7 +669,7 @@ object BackupManager {
         val parsed = parsePayload(payload)
         // 快照解析结构直接取自当前状态的采集结果——回滚回放是把我们
         // 自己的完整状态写回去；也不再对快照二次解密重解析（省掉一
-        // 轮 60 万次 PBKDF2）。采集本身可能因采集中途数据变了而失败
+        // 轮口令派生）。采集本身可能因采集中途数据变了而失败
         // （BackupDataChangedException），此时尚未写任何数据，直接失败。
         val snapshotJson = collectPayload("还原")
         val snapshotParsed = patchSnapshotTokens(parsePayload(snapshotJson.json))
