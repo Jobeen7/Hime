@@ -180,6 +180,12 @@
     <string name="layout_editor_import_failed">导入失败</string>
     <string name="layout_editor_exported">已导出“%1$s”</string>
     <string name="layout_editor_export_yaml">导出 YAML</string>
+    <string name="layout_editor_export_cross_device">导出跨端 JSON</string>
+    <string name="layout_editor_import_cross_device_title">导入跨端布局</string>
+    <string name="layout_editor_import_cross_device_type_mismatch">这是跨端外观文档，请在外观页导入</string>
+    <string name="layout_editor_import_cross_device_overwrite">将覆盖已有布局“%1$s”</string>
+    <string name="layout_editor_import_cross_device_save_failed">布局保存失败，请检查剩余存储空间</string>
+    <string name="layout_editor_import_overwrite">覆盖导入</string>
     <string name="layout_editor_edit">编辑</string>
     <string name="layout_editor_activate">设为当前布局</string>
     <string name="layout_editor_deactivate">取消使用</string>
@@ -1405,6 +1411,12 @@
     <string name="appearance_wallpaper_apply">应用壁纸配色</string>
     <string name="appearance_wallpaper_apply_title">应用壁纸配色</string>
     <string name="appearance_wallpaper_save_failed">壁纸配色保存失败，请重试</string>
+    <string name="appearance_export_cross_device">导出跨端 JSON</string>
+    <string name="appearance_export_cross_device_sub">导出当前外观为跨端 JSON，可在其他端导入</string>
+    <string name="appearance_export_cross_device_empty">先选一个预设或取壁纸色，再导出跨端 JSON</string>
+    <string name="appearance_export_cross_device_exported">已导出“%1$s”</string>
+    <string name="appearance_export_cross_device_failed">导出失败：%1$s</string>
+    <string name="appearance_export_cross_device_action">导出</string>
     <string name="appearance_reset_default">恢复默认外观</string>
     <string name="appearance_reset_default_sub">回到内置主题</string>
     <string name="keyboard_theme">键盘皮肤</string>

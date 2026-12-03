@@ -2,6 +2,9 @@
 
 package com.jobeen.hime.ui.screen
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ import com.jobeen.hime.skin.appearance.AppearancePresets
 import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.appearance.SkinOverlayStore
 import com.jobeen.hime.skin.appearance.WallpaperPalette
+import com.jobeen.hime.skin.compat.CrossDeviceJson
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -71,8 +75,12 @@ fun AppearanceEditorScreen() {
     var draft by remember { mutableStateOf<SkinStyle?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // G11：跨端导出成功提示（失败走 error 的 WarningCard）。
+    var exportNotice by remember { mutableStateOf<String?>(null) }
     // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用此 val）。
     val msgWallpaperSaveFailed = stringResource(R.string.appearance_wallpaper_save_failed)
+    val msgExportFailed = stringResource(R.string.appearance_export_cross_device_failed)
+    val msgExported = stringResource(R.string.appearance_export_cross_device_exported)
 
     // 激活样式在 IO 线程读（覆盖层文件约 1KB，只在激活变化时读一次）。
     LaunchedEffect(activeId) {
@@ -82,6 +90,13 @@ fun AppearanceEditorScreen() {
     }
 
     val previewStyle = draft ?: activeStyle
+
+    // G11：导出名（壁纸取色用行标题，预设用预设显示名；未激活时为 null）。
+    val exportName = when (val id = activeId) {
+        null -> null
+        AppearancePresets.WALLPAPER_ID -> stringResource(R.string.appearance_wallpaper_title)
+        else -> presetDisplayName(id)
+    }
 
     fun applyPreset(id: String) {
         error = null
@@ -145,6 +160,35 @@ fun AppearanceEditorScreen() {
         activeId = null
         draft = null
         error = null
+    }
+
+    // G11：导出跨端 JSON（CreateDocument 启动器，内容调 CrossDeviceJson
+    // 编码；无激活样式时按钮禁用，不写空外观）。
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        val style = activeStyle ?: return@rememberLauncherForActivityResult
+        val id = activeId ?: return@rememberLauncherForActivityResult
+        val name = exportName ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = CrossDeviceJson.appearanceFromStyle(style, id, name).encode()
+                    context.contentResolver.openOutputStream(uri, "wt")?.use {
+                        it.write(text.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("无法写入所选文件")
+                    null
+                }.getOrElse { it.message ?: "导出失败" }
+            }
+            if (result == null) {
+                exportNotice = String.format(msgExported, name)
+                error = null
+            } else {
+                error = String.format(msgExportFailed, result)
+                exportNotice = null
+            }
+        }
     }
 
     SettingsGroup(title = stringResource(R.string.appearance_preview_group)) {
@@ -216,6 +260,36 @@ fun AppearanceEditorScreen() {
                             Text(text = stringResource(R.string.appearance_wallpaper_apply))
                         }
                     },
+                )
+            }
+        }
+
+        // G11：导出跨端 JSON（一行 ActionRow；与壁纸组同款“组标题＝行标题”）。
+        SettingsGroup(title = stringResource(R.string.appearance_export_cross_device)) {
+            val style = activeStyle
+            ActionRow(
+                title = stringResource(R.string.appearance_export_cross_device),
+                subtitle = if (style == null) {
+                    stringResource(R.string.appearance_export_cross_device_empty)
+                } else {
+                    stringResource(R.string.appearance_export_cross_device_sub)
+                },
+                trailing = {
+                    Button(
+                        onClick = { exportLauncher.launch("${exportName ?: ""}.json") },
+                        enabled = style != null && exportName != null,
+                    ) {
+                        Text(text = stringResource(R.string.appearance_export_cross_device_action))
+                    }
+                },
+            )
+            val exported = exportNotice
+            if (exported != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = exported,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
