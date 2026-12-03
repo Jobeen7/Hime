@@ -31,14 +31,14 @@ class LayoutPackTest {
 
     /** 清单顺序即 BUNDLED_LAYOUTS 顺序；行／键／映射数按真实文件实测值钉死。 */
     private val expected = listOf(
-        PackExpect("layout_qm_zhaohua.json", "pack-qm-zhaohua", "QM-朝花", 5, 33, 32, 1),
+        PackExpect("layout_zhaohua.json", "pack-zhaohua", "朝花", 5, 33, 32, 1),
         PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 43, 3),
         PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
-        PackExpect("layout_datong.json", "pack-datong", "大同-9+18+26keys", 4, 36, 35, 1),
+        PackExpect("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键", 4, 36, 35, 1),
         PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 33, 3),
         PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 33, 4),
-        PackExpect("layout_xingzhi_26.json", "pack-xingzhi-26", "行之-26键", 4, 44, 35, 9),
-        PackExpect("layout_xingzhi_t9v2.json", "pack-xingzhi-t9v2", "行之-万象九键v2", 4, 35, 34, 1),
+        PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 35, 9),
+        PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 34, 1),
     )
 
     private data class PackExpect(
