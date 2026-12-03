@@ -2214,4 +2214,5 @@
     <string name="shuangpin_error_too_many_presets">More than 64 presets</string>
     <string name="shuangpin_error_duplicate_preset">Duplicate preset id: %1$s</string>
     <string name="shuangpin_error_missing_selection">Selected preset not found: %1$s</string>
+    <string name="commit_rollback_disabled_reason">Turn on commit rollback first</string>
 </resources>

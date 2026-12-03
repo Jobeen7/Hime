@@ -791,6 +791,13 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         },
                         showDivider = true,
                     )
+                    if (!commitRollbackEnabled) {
+                        Text(
+                            text = stringResource(R.string.commit_rollback_disabled_reason),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Text(
                         text = stringResource(
                             R.string.commit_rollback_note,
