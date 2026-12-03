@@ -30,9 +30,9 @@ class JsHostPolicyTest {
         assertTrue(toolbar.domainRule.isNotBlank())
         assertTrue(voice.domainRule.isNotBlank())
         assertTrue(toolbar.rhinoOwner != voice.rhinoOwner)
-        // 真实调用者只有云语音侧
+        // D6：工具栏侧已有生产调用者（旧断言“无生产调用”随旧文档过期）
         assertTrue(voice.liveCaller.contains("CloudVoiceSession"))
-        assertTrue(toolbar.liveCaller.contains("无生产调用"))
+        assertTrue(toolbar.liveCaller.contains("PanelActionListener"))
         assertEquals(JsHostPolicy.JS_MIN_TIMEOUT_MS.toLong(), toolbar.timeoutMinMs)
     }
 
