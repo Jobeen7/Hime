@@ -1545,6 +1545,37 @@
     <string name="t9_self_train_imported">模型已导入：%1$d 个词组 · %2$d 条搭配</string>
     <string name="t9_self_train_import_failed">导入失败：文件格式不正确</string>
     <string name="t9_self_train_cleared">已清除自训词组</string>
+    <!-- G04：双拼纠错与模糊音 -->
+    <string name="candidate_fuzzy_group">双拼纠错与模糊音</string>
+    <string name="candidate_neighbor_correct">邻近键纠错</string>
+    <string name="candidate_neighbor_correct_desc">打错邻近键时，按学习结果调整候选；重启后仍有效</string>
+    <string name="candidate_fuzzy_sound">模糊音</string>
+    <string name="candidate_fuzzy_sound_desc">九键模糊音，如 z/zh 不分也可打出</string>
+    <string name="candidate_fuzzy_groups">模糊音分组</string>
+    <string name="candidate_fuzzy_groups_all">全部 %1$d 组</string>
+    <string name="candidate_fuzzy_groups_locked">先开启模糊音</string>
+    <string name="fuzzy_group_z_zh">z/zh</string>
+    <string name="fuzzy_group_example_z_zh">在、站</string>
+    <string name="fuzzy_group_c_ch">c/ch</string>
+    <string name="fuzzy_group_example_c_ch">草、炒</string>
+    <string name="fuzzy_group_s_sh">s/sh</string>
+    <string name="fuzzy_group_example_s_sh">三、山</string>
+    <string name="fuzzy_group_n_l">n/l</string>
+    <string name="fuzzy_group_example_n_l">南、蓝</string>
+    <string name="fuzzy_group_f_h">f/h</string>
+    <string name="fuzzy_group_example_f_h">分、很</string>
+    <string name="fuzzy_group_r_l">r/l</string>
+    <string name="fuzzy_group_example_r_l">日、力</string>
+    <string name="fuzzy_group_an_ang">an/ang</string>
+    <string name="fuzzy_group_example_an_ang">安、昂</string>
+    <string name="fuzzy_group_en_eng">en/eng</string>
+    <string name="fuzzy_group_example_en_eng">本、朋</string>
+    <string name="fuzzy_group_in_ing">in/ing</string>
+    <string name="fuzzy_group_example_in_ing">心、星</string>
+    <string name="fuzzy_group_ian_iang">ian/iang</string>
+    <string name="fuzzy_group_example_ian_iang">间、江</string>
+    <string name="fuzzy_group_uan_uang">uan/uang</string>
+    <string name="fuzzy_group_example_uan_uang">关、光</string>
     <!-- 键盘菜单管理（WO52 12-⑨） -->
     <string name="keyboard_menu_title">键盘菜单设置</string>
     <string name="row_sub_keyboard_menu">键盘菜单选项自定义</string>
