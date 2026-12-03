@@ -443,6 +443,63 @@ class F11VoiceListTest {
         )
     }
 
+    // 二次校正把关：词模型文件
+
+    private fun wordLmText(): String = listOf(
+        "# 词模型",
+        "1\t你\t-1.0",
+        "1\t好\t-1.0",
+        "1\t世\t-1.0",
+        "1\t界\t-1.0",
+        "1\t世界\t-1.0",
+        "1\t我\t-1.0",
+        "1\t觉\t-1.0",
+        "1\t得\t-1.0",
+        "1\t觉得\t-1.0",
+        "1\t难\t-1.0",
+        "1\t绷\t-1.0",
+        "1\t难绷\t-1.0",
+        "1\t南\t-1.0",
+        "1\t崩\t-1.0",
+        "2\t你 好\t-1.0",
+        "2\t我 觉得\t-1.0",
+        "3\t你 好 世界\t-1.0",
+        "3\t我 觉得 难绷\t-1.0",
+        "3\t我 觉得 南\t-5.0",
+        "3\t觉得 南 崩\t-5.0",
+    ).joinToString("\n")
+
+    @Test fun forFilesReturnsNullWithoutWordModel() {
+        // 空目录、只有无关文件时均为未装（无把关）。
+        assertNull(SecondPassGate.forFiles(tempDir()))
+        val other = tempDir().also { File(it, "other.txt").writeText("x") }
+        assertNull(SecondPassGate.forFiles(other))
+    }
+
+    @Test fun forFilesReturnsNullOnMalformed() {
+        // 缺字段、坏数字、词数不符、空文件、只有注释：均不半载。
+        val badField = tempDir().also { File(it, "word-lm.txt").writeText("1\t你\n") }
+        assertNull(SecondPassGate.forFiles(badField))
+        val badNumber = tempDir().also { File(it, "word-lm.txt").writeText("1\t你\txx\n") }
+        assertNull(SecondPassGate.forFiles(badNumber))
+        val badCount = tempDir().also { File(it, "word-lm.txt").writeText("2\t你\t-1.0\n") }
+        assertNull(SecondPassGate.forFiles(badCount))
+        val empty = tempDir().also { File(it, "word-lm.txt").writeText("") }
+        assertNull(SecondPassGate.forFiles(empty))
+        val comments = tempDir().also { File(it, "word-lm.txt").writeText("# only\n\n") }
+        assertNull(SecondPassGate.forFiles(comments))
+    }
+
+    @Test fun forFilesLoadsWordModelAndGates() {
+        val dir = tempDir().also { File(it, "word-lm.txt").writeText(wordLmText()) }
+        val gate = SecondPassGate.forFiles(dir)
+        assertNotNull(gate)
+        // 第二遍把“世”改成未登录的“是”：否决，换回第一遍。
+        assertEquals("你好世界", gate!!.merge("你好世界", "你好是界"))
+        // 第二遍把“南崩”改成成词的“难绷”：接受。
+        assertEquals("我觉得难绷", gate.merge("我觉得南崩", "我觉得难绷"))
+    }
+
     // 本地兜底 + 后端描述
 
     @Test fun routerLocalFallback() {
