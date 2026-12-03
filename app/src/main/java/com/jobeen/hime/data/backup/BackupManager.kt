@@ -152,14 +152,16 @@ object BackupManager {
 
     // ---------------- 备份 ----------------
 
-    /** 备份出包结果：文件字节。 */
+    /** 备份出包结果：文件字节＋完成报告（四项是否在内＋超限明细，备份页展示）。 */
     data class CreatedBackup(
         val bytes: ByteArray,
+        val report: BackupListF14.BackupSectionReport,
     )
 
-    /** 采集结果：载荷 JSON。 */
+    /** 采集结果：载荷 JSON＋完成报告。 */
     private data class CollectedPayload(
         val json: JSONObject,
+        val report: BackupListF14.BackupSectionReport,
     )
 
     /** 采集当前数据并加密，返回完整备份文件字节（头部行 + 密文） */
@@ -167,6 +169,7 @@ object BackupManager {
         val collected = collectPayload("备份")
         return CreatedBackup(
             bytes = encryptPayload(collected.json, password),
+            report = collected.report,
         )
     }
 
@@ -476,15 +479,21 @@ object BackupManager {
         // 旧实现会无声地导出读到一半的 JSON）。旧实现直接 readBytes
         // 读整文件（统计文件只在写盘方写盘时可能被读到一半）。
         val statsFile = File(appContext.filesDir, "input_stats/stats.json")
+        var inputStatsSkip: BackupListF14.SectionSkip? = null
         if (statsFile.isFile) {
             val bytes = guard.guard(statsFile, operation) {
                 runCatching { statsFile.readBytes() }.getOrNull()
             }
             if (bytes != null) {
-                if (bytes.size <= 1_048_576) {
+                if (bytes.size <= BackupListF14.MAX_INPUT_STATS_BYTES) {
                     root.put("input_stats_json", String(bytes, Charsets.UTF_8))
                 } else {
                     Timber.w("input stats file too large, skipped in backup")
+                    inputStatsSkip = BackupListF14.SectionSkip(
+                        BackupListF14.SectionSkipReason.OVER_LIMIT,
+                        actualBytes = bytes.size.toLong(),
+                        limitBytes = BackupListF14.MAX_INPUT_STATS_BYTES.toLong(),
+                    )
                 }
             }
         }
@@ -496,8 +505,8 @@ object BackupManager {
         // 每文件经 BackupChangeGuard 读（采集中途被改即整包失败）；
         // 采集窗口内新建的主题文件不在结算重枚举内（prefs 有 D-L2
         // 重枚举，主题目录无），属已知残余窗口。
-        val themesEncoded = collectThemeSection(guard, operation)
-        if (themesEncoded != null) root.put(BackupListF14.THEMES_SECTION, themesEncoded)
+        val themesResult = collectThemeSection(guard, operation)
+        if (themesResult.encoded != null) root.put(BackupListF14.THEMES_SECTION, themesResult.encoded)
 
         // —— 用户词库段（B6 a）：逐库 `.userdb.txt` 文本快照；引擎
         // 未就绪／导出失败／超限时只跳过该库、不阻塞整包（跳过明细
@@ -569,8 +578,19 @@ object BackupManager {
                 userdbDictCount = userDbResult.snapshots.size,
             ),
         )
+        // —— 完成报告（S24）：四项清单标志是否在内＋超限明细，采集
+        // 侧按实际内容算出、随 CreatedBackup 交备份页展示；超限段
+        // 不再只记日志（静默丢段的反面参照见对照研究 S24）。
+        val report = BackupListF14.buildSectionReport(
+            flags = listFlags,
+            inputStatsSkip = inputStatsSkip,
+            themesSkip = themesResult.skip,
+            userDbIncludedCount = userDbResult.snapshots.size,
+            userDbSkips = userDbResult.skips,
+            userDbEngineUnavailable = userDbResult.engineUnavailable,
+        )
         root.put("manifest", manifest.toJsonObject())
-        return CollectedPayload(root)
+        return CollectedPayload(root, report)
     }
 
 
@@ -600,10 +620,17 @@ object BackupManager {
 
     /**
      * F14：采集两主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
-     * 返回 null（只记日志，不阻塞整包）。每文件经守卫读，采集中途
-     * 被改或消失即整包失败；读不到的单个文件同样按变了处理。
+     * 返回 null 编码＋超限明细（只记日志，不阻塞整包；明细进完成
+     * 报告）。每文件经守卫读，采集中途被改或消失即整包失败；
+     * 读不到的单个文件同样按变了处理。
      */
-    private fun collectThemeSection(guard: BackupChangeGuard, operation: String): String? {
+    private data class ThemeSectionResult(
+        val encoded: String?,
+        val totalBytes: Long,
+        val skip: BackupListF14.SectionSkip?,
+    )
+
+    private fun collectThemeSection(guard: BackupChangeGuard, operation: String): ThemeSectionResult {
         val files = ArrayList<BackupListF14.ThemeFile>()
         var total = 0L
         for ((rel, file) in listThemeFiles()) {
@@ -614,11 +641,28 @@ object BackupManager {
             total += bytes.size
             if (total > BackupListF14.MAX_THEMES_BYTES) {
                 Timber.w("theme section over 8MB, skipped in backup")
-                return null
+                return ThemeSectionResult(
+                    encoded = null,
+                    totalBytes = total,
+                    skip = BackupListF14.SectionSkip(
+                        BackupListF14.SectionSkipReason.OVER_LIMIT,
+                        actualBytes = total,
+                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    ),
+                )
             }
             files += BackupListF14.ThemeFile(rel, bytes)
         }
-        return BackupListF14.encodeThemeFiles(files)
+        val encoded = BackupListF14.encodeThemeFiles(files)
+        return ThemeSectionResult(
+            encoded = encoded,
+            totalBytes = total,
+            skip = if (encoded == null) {
+                BackupListF14.SectionSkip(BackupListF14.SectionSkipReason.EXPORT_FAILED)
+            } else {
+                null
+            },
+        )
     }
 
     /**

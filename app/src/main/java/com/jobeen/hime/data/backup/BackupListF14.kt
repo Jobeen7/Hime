@@ -243,6 +243,59 @@ object BackupListF14 {
         return out
     }
 
+    // ---------------- 备份完成报告（S24） ----------------
+
+    /** 输入统计文件上限（与 BackupManager 采集口径一致）：超限整段跳过。 */
+    const val MAX_INPUT_STATS_BYTES = 1_048_576
+
+    /** 单段超限跳过明细：原因＋实际字节＋上限（非超限原因无数值）。 */
+    data class SectionSkip(
+        val reason: SectionSkipReason,
+        val actualBytes: Long? = null,
+        val limitBytes: Long? = null,
+    )
+
+    /**
+     * 备份完成报告：四项清单标志是否在内＋超限明细＋用户词库逐库
+     * 明细。由采集侧按实际内容组装（见 [buildSectionReport]），
+     * 备份页完成卡展示，超限段明示原因与数值、不静默丢段。
+     */
+    data class BackupSectionReport(
+        val clipSyncConfigIncluded: Boolean,
+        val voicePresetsIncluded: Boolean,
+        val inputStatsIncluded: Boolean,
+        val inputStatsSkip: SectionSkip?,
+        val themesIncluded: Boolean,
+        val themesSkip: SectionSkip?,
+        val userDbIncludedCount: Int,
+        val userDbSkips: List<UserDbSkip>,
+        val userDbEngineUnavailable: Boolean,
+    )
+
+    /** 按采集实际内容组装完成报告（纯函数）：四项标志即是否在内，跳过明细原样带入。 */
+    fun buildSectionReport(
+        flags: BackupListFlags,
+        inputStatsSkip: SectionSkip?,
+        themesSkip: SectionSkip?,
+        userDbIncludedCount: Int,
+        userDbSkips: List<UserDbSkip>,
+        userDbEngineUnavailable: Boolean,
+    ): BackupSectionReport = BackupSectionReport(
+        clipSyncConfigIncluded = flags.clipSyncConfigPresent,
+        voicePresetsIncluded = flags.voicePresetsPresent,
+        inputStatsIncluded = flags.inputStatsPresent,
+        inputStatsSkip = inputStatsSkip,
+        themesIncluded = flags.themesDirsPresent,
+        themesSkip = themesSkip,
+        userDbIncludedCount = userDbIncludedCount,
+        userDbSkips = userDbSkips,
+        userDbEngineUnavailable = userDbEngineUnavailable,
+    )
+
+    /** 用户词库跳过按原因计数（完成卡“超限 N 个／导出失败 N 个”汇总用）。 */
+    fun userDbSkipSummary(skips: List<UserDbSkip>): Map<SectionSkipReason, Int> =
+        skips.groupingBy { it.reason }.eachCount()
+
     // ---------------- 纯 Kotlin base64（minSdk 24 无 java.util.Base64） ----------------
 
     private val B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
