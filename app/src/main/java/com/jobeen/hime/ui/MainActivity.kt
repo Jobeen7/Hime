@@ -198,6 +198,11 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ToolbarActivity::class.java)
                 )
             },
+            onOpenJsToolbarPlugins = {
+                startActivity(
+                    Intent(this@MainActivity, JsToolbarPluginsActivity::class.java)
+                )
+            },
             onOpenSymbolBar = {
                 startActivity(
                     Intent(this@MainActivity, SymbolBarSettingsActivity::class.java)

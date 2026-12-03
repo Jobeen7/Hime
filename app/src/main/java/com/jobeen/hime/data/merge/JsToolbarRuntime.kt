@@ -80,6 +80,30 @@ class JsToolbarRuntime(
 
     val undoStack = JsRuntimeHost.UndoStack()
 
+    /**
+     * 读插件的字段声明（F16 管理层，设置页用）：跑一遍脚本求 `describe()`，
+     * 解析失败／无 `describe` 返回空表，不抛异常、不拦设置页打开。
+     * 与 [inspect] 同款沙箱求值：只读声明，不执行插件入口；必须在
+     * 工作线程调用。
+     */
+    fun describeFields(script: String): List<JsPluginField> {
+        val session = sessionFactory()
+        return try {
+            installBridge(session, manifest = null, pluginId = "", console = mutableListOf())
+            runCatching { session.eval(script, "plugin", DEFAULT_TIMEOUT_MS.toLong()) }
+                .getOrElse { return emptyList() }
+            val described = runCatching {
+                session.evalToString(
+                    "JSON.stringify(typeof describe === 'function' ? describe() : [])",
+                    DEFAULT_TIMEOUT_MS.toLong(),
+                )
+            }.getOrNull() ?: return emptyList()
+            JsPluginFields.parse(described)
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+
     /** 导入识别：真的在引擎里跑一遍，而不是按关键字猜源码。 */
     fun inspect(
         script: String,
