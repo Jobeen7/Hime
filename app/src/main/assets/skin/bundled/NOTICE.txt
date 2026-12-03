@@ -1,14 +1,13 @@
 Bundled theme packs, icon themes and icon font shipped with Hime.
-Assets under themes/, icon_themes/ and fonts/ come from the
-SandyYuR/fcitx5-android project (Zhongzhou-Goose branch),
-licensed LGPL-2.1-or-later; see that project's LICENSE file.
-Hime itself is GPL-3.0-only. These asset files are data files
-used as bundled theme packs; no source code from that project
-is included in Hime.
+Assets under themes/, icon_themes/ and fonts/ are licensed
+LGPL-2.1-or-later. Hime itself is GPL-3.0-only. These asset files
+are data files used as bundled theme packs; no source code from
+other projects is included in Hime.
 
 Bundled keyboard layout packs shipped with Hime.
-Assets under layouts/ come from the same project and license
-(LGPL-2.1-or-later); the eight TextKeyboardLayout files and
-PopupPreset.json are data files used as bundled layout packs,
-renamed to ASCII file names only (display names and file bytes
-unchanged). No source code from that project is included in Hime.
+Assets under layouts/ are licensed LGPL-2.1-or-later; the eight
+TextKeyboardLayout files and PopupPreset.json are data files used
+as bundled layout packs. File names are ASCII; display names are
+the neutral names listed in the layout registry, and the macro
+key-reference field uses Hime's own name. No source code from
+other projects is included in Hime.
