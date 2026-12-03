@@ -11,6 +11,10 @@ import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 外观/布局 JSON 直读（kotlinx.serialization，字段子集，`ignoreUnknownKeys = true`）：
@@ -18,9 +22,21 @@ import kotlinx.serialization.json.Json
  * - 外观文档：`{formatVersion, id, name, appearance, skin, candidateBar}`；
  * - 皮肤文档：`{formatVersion, id, name, variants{light,dark}, typography, keycap, spacing}`。
  * 按内容嗅探识别，不以扩展名识别；布局与外观按 id 配对（外观先到则暂存样式，
- * 布局后到时合并；反之亦然）。字节预算：布局 1 MB；外观无图 256 KB、带图 2 MB。
- * 未知字段丢弃不报错；非法值（空 id、空行、宽 ≤0、颜色角色/取值非法、数值越界）
- * 拒绝整文件并记 issue，绝不静默回落。
+ * 布局后到时合并；反之亦然）。字节预算：布局 1 MB；外观无图 256 KB、带图 2 MB——
+ * “带图”按解析后的 `background.image` 节点判定（浅/深任一变体有非空 image 即
+ * 带图），不按 `"image"` 子串扫全文（子串会把键 label/作者名里的 image 也算成图）。
+ * 未知字段丢弃不报错，但记一条 `unknown_keys_dropped` issue（丢了哪些键可查）；
+ * 非法值（空 id、空行、宽 ≤0、颜色角色/取值非法、数值越界）拒绝整文件并记 issue，
+ * 绝不静默回落。
+ *
+ * 往返有损点（F10 直读口径，解码即丢、编码找不回；跨端往返见 [CrossDeviceJson]）：
+ * 1. 双语 literal 的 `asciiValue`：不消费（记 `ascii_value_ignored`）；
+ * 2. 合并键 `codes`：不消费，只用 action 的码（记 `merged_codes_skipped`）；
+ * 3. `candidateBar` 缺失：按默认候选栏（记 `candidate_bar_missing`）；存在时亦不消费；
+ * 4. 图片背景：只记引用，不解内嵌图数据（记 `image_background_unresolved`）；
+ * 5. 未知字段：丢弃并记 `unknown_keys_dropped`（本文件级）；跨端编解码器保留未知节点；
+ * 6. 无等价物的动作种（模式切换/假名等）：落空操作（记 `action_unsupported`）；
+ * 7. `keyStyles` 等 Hime 自有字段：wire 文档不带，跨端编码时丢弃（调用方 issue 说明）。
  */
 object AppearanceJsonReader {
 
@@ -159,42 +175,57 @@ object AppearanceJsonReader {
     fun sniff(text: String): Sniffed {
         val t = text.trimStart()
         if (!t.startsWith("{")) return Sniffed.OTHER
-        return try {
-            val tree = json.parseToJsonElement(t) as? kotlinx.serialization.json.JsonObject
-                ?: return Sniffed.OTHER
-            when {
-                "skin" in tree -> Sniffed.APPEARANCE
-                "rows" in tree && "input" in tree -> Sniffed.LAYOUT
-                "variants" in tree && "id" in tree -> Sniffed.SKIN
-                else -> Sniffed.OTHER
-            }
-        } catch (_: Exception) {
-            Sniffed.OTHER
-        }
+        val tree = runCatching { json.parseToJsonElement(t) as? JsonObject }
+            .getOrNull() ?: return Sniffed.OTHER
+        return sniff(tree)
     }
+
+    private fun sniff(tree: JsonObject): Sniffed = when {
+        "skin" in tree -> Sniffed.APPEARANCE
+        "rows" in tree && "input" in tree -> Sniffed.LAYOUT
+        "variants" in tree && "id" in tree -> Sniffed.SKIN
+        else -> Sniffed.OTHER
+    }
+
+    /**
+     * 解析后的 `background.image` 节点判定：外观/裸皮肤文档浅/深任一变体的
+     * background.image 非空即带图。只看该节点，不扫全文子串。
+     */
+    internal fun backgroundImagePresent(tree: JsonObject): Boolean {
+        val skin = (tree["skin"] as? JsonObject) ?: tree
+        val variants = skin["variants"] as? JsonObject ?: return false
+        for (key in listOf("light", "dark")) {
+            val bg = (variants[key] as? JsonObject)?.get("background") as? JsonObject
+                ?: continue
+            if (!bg["image"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()) return true
+        }
+        return false
+    }
+
+    private fun appearanceLimit(tree: JsonObject): Int =
+        if (backgroundImagePresent(tree)) MAX_APPEARANCE_BYTES_WITH_IMAGE else MAX_APPEARANCE_BYTES
 
     fun decode(text: String, skinIdHint: String? = null): Decoded? {
         val bytes = text.toByteArray(Charsets.UTF_8)
-        return when (sniff(text)) {
+        // 先解析成树：嗅探与上限判定都按树上节点做，不按全文子串。
+        val tree = runCatching { json.parseToJsonElement(text) as? JsonObject }
+            .getOrNull() ?: return null
+        return when (sniff(tree)) {
             Sniffed.LAYOUT -> {
                 if (bytes.size > MAX_LAYOUT_BYTES) return null
-                val doc = runCatching { json.decodeFromString<LayoutDoc>(text) }.getOrNull()
+                val doc = runCatching { json.decodeFromJsonElement<LayoutDoc>(tree) }.getOrNull()
                     ?: return null
-                decodeLayout(doc, skinIdHint)
+                decodeLayout(doc, skinIdHint)?.withUnknownKeys(tree, Sniffed.LAYOUT)
             }
             Sniffed.APPEARANCE -> {
-                val withImage = text.contains("\"image\"")
-                val limit = if (withImage) MAX_APPEARANCE_BYTES_WITH_IMAGE else MAX_APPEARANCE_BYTES
-                if (bytes.size > limit) return null
-                val doc = runCatching { json.decodeFromString<AppearanceDoc>(text) }.getOrNull()
+                if (bytes.size > appearanceLimit(tree)) return null
+                val doc = runCatching { json.decodeFromJsonElement<AppearanceDoc>(tree) }.getOrNull()
                     ?: return null
-                decodeAppearance(doc, skinIdHint)
+                decodeAppearance(doc, skinIdHint)?.withUnknownKeys(tree, Sniffed.APPEARANCE)
             }
             Sniffed.SKIN -> {
-                val withImage = text.contains("\"image\"")
-                val limit = if (withImage) MAX_APPEARANCE_BYTES_WITH_IMAGE else MAX_APPEARANCE_BYTES
-                if (bytes.size > limit) return null
-                val doc = runCatching { json.decodeFromString<SkinDoc>(text) }.getOrNull()
+                if (bytes.size > appearanceLimit(tree)) return null
+                val doc = runCatching { json.decodeFromJsonElement<SkinDoc>(tree) }.getOrNull()
                     ?: return null
                 val style = decodeSkin(doc) ?: return null
                 Decoded(
@@ -203,10 +234,102 @@ object AppearanceJsonReader {
                     layout = null,
                     style = style,
                     issues = emptyList(),
-                )
+                ).withUnknownKeys(tree, Sniffed.SKIN)
             }
             Sniffed.OTHER -> null
         }
+    }
+
+    // ---- 已知字段表（未知键丢弃时记 issue 用） ----
+
+    private val appearanceKeys = setOf(
+        "formatVersion", "id", "name", "author", "appearance", "skin", "candidateBar",
+    )
+    private val skinKeys = setOf(
+        "formatVersion", "id", "name", "author", "variants", "typography", "keycap", "spacing",
+    )
+    private val variantKeys = setOf("colors", "background")
+    private val backgroundKeys = setOf(
+        "type", "color", "from", "to", "direction", "colors", "image", "align",
+    )
+    private val typographyKeys = setOf("family", "weight", "keySize", "secondarySize", "candidateSize")
+    private val keycapKeys = setOf("cornerRadius", "borderWidth", "shadow")
+    private val spacingKeys = setOf("visualInsetX", "visualInsetY")
+    private val layoutKeys = setOf("id", "name", "input", "rows", "longPressDelay")
+    private val layoutInputKeys = setOf("schemaID", "builtinLayout")
+    private val rowKeys = setOf("keys")
+    private val layoutKeyKeys = setOf(
+        "label", "secondaryLabel", "width", "action", "longPress", "titleMode", "codes",
+    )
+    private val actionKeys = setOf("type", "value", "asciiValue")
+    private val optionKeys = setOf("label", "action")
+
+    /**
+     * 收集树上超出已知字段表的键（点分路径，如 `skin.variants.light.background.foo`）。
+     * 解码器 `ignoreUnknownKeys` 丢弃它们时，调用方凭此记一条可查的 issue。
+     */
+    fun collectUnknownKeys(tree: JsonObject, sniffed: Sniffed): List<String> {
+        val out = mutableListOf<String>()
+        fun check(obj: JsonObject, known: Set<String>, path: String) {
+            for (k in obj.keys) {
+                if (k !in known) out += if (path.isEmpty()) k else "$path.$k"
+            }
+        }
+        fun checkSkin(skin: JsonObject, path: String) {
+            check(skin, skinKeys, path)
+            val variants = skin["variants"] as? JsonObject ?: return
+            for ((name, node) in variants) {
+                val variant = node as? JsonObject ?: continue
+                val vPath = "$path.variants.$name"
+                check(variant, variantKeys, vPath)
+                (variant["background"] as? JsonObject)?.let { check(it, backgroundKeys, "$vPath.background") }
+            }
+            (skin["typography"] as? JsonObject)?.let { check(it, typographyKeys, "$path.typography") }
+            (skin["keycap"] as? JsonObject)?.let { check(it, keycapKeys, "$path.keycap") }
+            (skin["spacing"] as? JsonObject)?.let { check(it, spacingKeys, "$path.spacing") }
+        }
+        when (sniffed) {
+            Sniffed.APPEARANCE -> {
+                check(tree, appearanceKeys, "")
+                (tree["skin"] as? JsonObject)?.let { checkSkin(it, "skin") }
+            }
+            Sniffed.SKIN -> checkSkin(tree, "")
+            Sniffed.LAYOUT -> {
+                check(tree, layoutKeys, "")
+                (tree["input"] as? JsonObject)?.let { check(it, layoutInputKeys, "input") }
+                val rows = tree["rows"] as? JsonArray ?: return out
+                for ((rowIdx, rowNode) in rows.withIndex()) {
+                    val row = rowNode as? JsonObject ?: continue
+                    check(row, rowKeys, "rows[$rowIdx]")
+                    val keys = row["keys"] as? JsonArray ?: continue
+                    for ((colIdx, keyNode) in keys.withIndex()) {
+                        val key = keyNode as? JsonObject ?: continue
+                        val kPath = "rows[$rowIdx].keys[$colIdx]"
+                        check(key, layoutKeyKeys, kPath)
+                        (key["action"] as? JsonObject)?.let { check(it, actionKeys, "$kPath.action") }
+                        val longPress = key["longPress"] as? JsonArray ?: continue
+                        for ((optIdx, optNode) in longPress.withIndex()) {
+                            val opt = optNode as? JsonObject ?: continue
+                            val oPath = "$kPath.longPress[$optIdx]"
+                            check(opt, optionKeys, oPath)
+                            (opt["action"] as? JsonObject)?.let { check(it, actionKeys, "$oPath.action") }
+                        }
+                    }
+                }
+            }
+            Sniffed.OTHER -> Unit
+        }
+        return out
+    }
+
+    /** 未知键丢弃时补一条 issue（丢了哪些键写进 detail，可查；文件本身照常解码）。 */
+    private fun Decoded.withUnknownKeys(tree: JsonObject, sniffed: Sniffed): Decoded {
+        val unknown = collectUnknownKeys(tree, sniffed)
+        if (unknown.isEmpty()) return this
+        val shown = unknown.take(8).joinToString("、")
+        val detail = "未知字段已丢弃（解码不消费）：$shown" +
+            if (unknown.size > 8) " 等 ${unknown.size} 个" else ""
+        return copy(issues = issues + skinReadIssue("unknown_keys_dropped", detail, skinId))
     }
 
     private fun decodeLayout(doc: LayoutDoc, skinIdHint: String?): Decoded? {
