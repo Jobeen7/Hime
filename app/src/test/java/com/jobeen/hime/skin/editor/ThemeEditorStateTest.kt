@@ -153,8 +153,9 @@ class ThemeEditorStateTest {
                 "variants":{"light":{"colors":{"key":"#FF112233","text":"#FF445566"}}}}""",
         )
         assertEquals(null, reason)
-        assertEquals("#FF112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
-        assertEquals("#FF445566", s.draft.currentColors()[SkinColorRoles.KEY_TEXT])
+        // 解码器把颜色归一化为 6 位 #RRGGBB（variantColors 的 #%06X 口径）。
+        assertEquals("#112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        assertEquals("#445566", s.draft.currentColors()[SkinColorRoles.KEY_TEXT])
         assertTrue(s.isDirty)
         // 撤销回到导入前（导入前改过的绿色还在）。
         assertTrue(s.canUndo)
@@ -167,10 +168,10 @@ class ThemeEditorStateTest {
         val s = state()
         val reason = s.importAppearance(
             """{"formatVersion":1,"id":"imp","name":"Imp","futureField":1,
-                "variants":{"light":{"colors":{"key":"#FF112233"},"extra":{}},"unknownVariant":{}}}}""",
+                "variants":{"light":{"colors":{"key":"#FF112233"},"extra":{}},"unknownVariant":{}}}""",
         )
         assertEquals(null, reason)
-        assertEquals("#FF112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        assertEquals("#112233", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
     }
 
     @Test
@@ -222,12 +223,17 @@ class ThemeEditorStateTest {
 
     @Test
     fun importAppearance_invalidJson_rejectedAndKeepsDraft() {
+        val before = state().draft.currentColors()[SkinColorRoles.KEY_BACK]
         val s = state()
         s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
         assertEquals("invalid_appearance", s.importAppearance("{not json"))
         assertEquals("invalid_appearance", s.importAppearance("""{"formatVersion":99,"id":"imp","name":"Imp","variants":{}}"""))
         assertEquals("no_style", s.importAppearance("""{"formatVersion":1,"id":"x","name":"X","input":{"schemaID":"x"},"rows":[{"keys":[{"label":"a","action":{"type":"code","value":"a"}}]}]}"""))
         assertEquals("#FF00FF00", s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        // 拒收的导入不产生撤销点：栈里只有 setColor 的一次；撤销一次即回基线。
+        assertTrue(s.canUndo)
+        s.undo()
+        assertEquals(before, s.draft.currentColors()[SkinColorRoles.KEY_BACK])
         assertFalse(s.canUndo)
     }
 
