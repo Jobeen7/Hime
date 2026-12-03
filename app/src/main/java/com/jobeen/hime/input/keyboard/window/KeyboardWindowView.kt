@@ -991,7 +991,6 @@ class KeyboardWindowView(
     }
 
     fun onShowKeyboard(keyboard: IKeyboard) {
-        currentKeyboard = keyboard
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -1001,11 +1000,9 @@ class KeyboardWindowView(
 
     fun onHideKeyboard(keyboard: IKeyboard) {
         removeKeyboardView(keyboard)
-        if (currentKeyboard === keyboard) currentKeyboard = null
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
-        currentKeyboard = keyboard
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -2107,7 +2104,15 @@ class KeyboardWindowView(
 
     fun refreshLayout() = requestLayout()
 
-    private var currentKeyboard: IKeyboard? = null
+    /**
+     * D7：当前键盘只读派生值——唯一事实源是 KeyboardStateManager
+     * （全部切换入口汇入 switchToResolvedWithType 这一条漏斗）；
+     * 本窗口不再另存一份可写副本，杜绝多份状态漂移。回调时刻
+     * （onShow/onKeyboardChanged）管理器名已先置位，派生值即本次
+     * 键盘；收起后管理器名已清，派生值即 null。
+     */
+    private val currentKeyboard: IKeyboard?
+        get() = keyboardStateManager.currentKeyboard?.let { keyboardStateManager.get(it) }
 
     /** G1 动态文字运行时跟随：最新候选首项与组字串（无值 = null，刷新时回落静态文本）。 */
     private var lastCandidateFirst: String? = null
