@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,6 +199,10 @@ object ScreenComponent {
         subtitle: String? = null,
         // G04：禁用态（只置灰不隐藏；锁定原因由调用方另给一行）。
         enabled: Boolean = true,
+        // G02：副标题字体（规则页正则原文用等宽字体）与行尾附加控件
+        // （规则页行尾删除按钮）；默认与原来一致。
+        subtitleFontFamily: FontFamily? = null,
+        trailing: (@Composable () -> Unit)? = null,
     ) {
         Row(
             modifier = Modifier
@@ -233,11 +238,16 @@ object ScreenComponent {
                         text = subtitle,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
+                        fontFamily = subtitleFontFamily,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(12.dp))
+                trailing()
             }
         }
     }
