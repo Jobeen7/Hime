@@ -11,6 +11,11 @@ on:
     branches:
       - "dev/**"
       - "feat/**"
+  # D20：PR 触发双跑——PR 从 dev/**、feat/** 开出时，push 触发与
+  # pull_request 触发在同一 SHA 上各跑一次。pull_request 的 branches
+  # 过滤只看目标分支，拦不住 head 分支，故在 job 层过滤：PR 的 head
+  # 是 dev/**、feat/** 时跳过本 job（push 那一次已覆盖同一 SHA），
+  # 其他 head（fork、杂分支）的 PR 仍跑本 job。
   pull_request:
 
 permissions:
@@ -22,6 +27,8 @@ concurrency:
 
 jobs:
   fast-debug:
+    # D20 去重：PR head 为 dev/**、feat/** 时 push 触发已在同一 SHA 跑过，跳过。
+    if: ${{ github.event_name != 'pull_request' || (!startsWith(github.head_ref, 'dev/') && !startsWith(github.head_ref, 'feat/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
