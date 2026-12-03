@@ -7,8 +7,9 @@ import com.jobeen.hime.base.speech.SpeechUiBridge
 /**
  * AI 编辑面板的挂载契约（D06）。
  *
- * 背景：F12（助手 UI）正在由另一工人并行施工、尚未合入；本批不猜
- * F12 的实现形状、不在分支里复写一份助手 UI。面板做成独立组件
+ * 背景：F12（助手 UI）已合入；宿主待实现 [AiAssistantPanelHost]
+ * 并 register（按 N04 排期）。本批不猜 F12 的实现形状、不在
+ * 分支里复写一份助手 UI。面板做成独立组件
  * （ui/aiedit/AiEditPanel.kt＋本包的状态机／润色器／历史重跑），
  * 挂在 F12 的助手 UI 下，挂载点就是这里：
  *

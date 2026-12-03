@@ -159,8 +159,9 @@ object FeatureRegistry {
         // 指令编辑＋历史缓存音频重跑（AiEditPolisher／AiEditUseCase／
         // AiEditRerunCoordinator，单测通过）；面板挂在 F12 助手 UI 下，
         // 本批只提供独立组件＋挂载契约（AiAssistantPanelHost），F12
-        // 未合入前无宿主可挂、识别后不弹面板，真机逐项验收待 F12 合入
-        // 后走，核验通过后翻 READY。
+        // 已合入、宿主（实现 AiAssistantPanelHost 并 register）待实现
+        // （按 N04 排期）；未登记时识别后不弹面板，真机逐项验收待
+        // 宿主实现后走，核验通过后翻 READY。
         Entry("ai_edit_panel", Category.AI_PLUGIN, Status.PREVIEW),
         // F04 多语种：粤语目录 + 下载（HTTPS 校验）/安装（根级包校验 +
         // 既有导入事务）/切换（仅已安装可切）+ 释义种子查表已接通设置页
