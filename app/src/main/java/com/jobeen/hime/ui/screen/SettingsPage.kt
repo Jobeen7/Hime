@@ -79,15 +79,25 @@ fun Modifier.rowAnchor(title: String): Modifier = composed {
 /**
  * 跨页定位请求：搜索页设置后打开目标页，目标页脚手架首次组合时消费一次。
  * 尽力而为：进程重建、标题不在本页时静默放弃，不报错、不阻塞。
+ * 隐藏项的键也要消费掉：目标行被条件隐藏时不把键留给下一页，
+ * 否则下次进页会误滚（键消费规则）。
  */
 object PendingFocus {
     var title: String? = null
+
+    /** 目标行所在分段标题：目标行不显示时退而定位到分段；与 title 一起消费。 */
+    var sectionTitle: String? = null
+
+    /** 一次取走标题与分段（两者一起清掉，不残留）。 */
+    fun consume(): Pair<String?, String?> =
+        (title to sectionTitle).also { title = null; sectionTitle = null }
 }
 
 /**
  * 通用设置页脚手架：所有设置页共用同一结构，不再各写 Scaffold。
  * 顶栏＝返回＋标题＋可选操作；内容＝纵向滚动列，左右 16dp 页边距；
- * focusTitle（或 PendingFocus）命中时滚动定位到该标题行。
+ * focusTitle（或 PendingFocus）命中时滚动定位到该标题行；目标行
+ * 不显示（被条件隐藏）时退而定位到 focusSectionTitle 所在分段。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,14 +106,14 @@ fun SettingsPageScaffold(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
     focusTitle: String? = null,
+    focusSectionTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
     val registry = remember { RowAnchorRegistry() }
-    val pendingTitle = remember {
-        PendingFocus.title.also { PendingFocus.title = null }
-    }
+    val (pendingTitle, pendingSection) = remember { PendingFocus.consume() }
     val targetTitle = focusTitle ?: pendingTitle
+    val targetSection = focusSectionTitle ?: pendingSection
     Scaffold(
         topBar = {
             TopAppBar(
@@ -146,8 +156,15 @@ fun SettingsPageScaffold(
         }
         LaunchedEffect(targetTitle) {
             val wanted = targetTitle ?: return@LaunchedEffect
-            val absoluteY = withTimeoutOrNull(3000) {
+            val absoluteY = withTimeoutOrNull(2000) {
                 snapshotFlow { registry.offsets[wanted] }.filterNotNull().first()
+            } ?: run {
+                // 目标行不显示（被条件隐藏）：退而定位到所在分段；
+                // 分段标题与目标行同名时第一次等待已覆盖，不再等一次。
+                val section = targetSection?.takeIf { it != wanted } ?: return@LaunchedEffect
+                withTimeoutOrNull(1000) {
+                    snapshotFlow { registry.offsets[section] }.filterNotNull().first()
+                }
             } ?: return@LaunchedEffect
             val top = (absoluteY - registry.columnY).toInt().coerceAtLeast(0)
             scrollState.animateScrollTo(top)
