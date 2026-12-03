@@ -211,6 +211,68 @@ class F11VoiceListTest {
         assertTrue(s.isLegacyReady())
     }
 
+    @Test fun storeCheckModelDistinguishesMissingAndCorrupt() {
+        val root = tempDir()
+        val s = store(root)
+        // 未下载／未知 id／布局未核对：MISSING。
+        assertEquals(AsrModelCheck.MISSING, s.checkModel("zipformer-bilingual"))
+        assertEquals(AsrModelCheck.MISSING, s.checkModel("nope"))
+        assertEquals(AsrModelCheck.MISSING, s.checkModel("qwen3-asr-0-6b"))
+        // 完整：READY。
+        installTransducer(s.modelDirFor("zipformer-bilingual"))
+        assertEquals(AsrModelCheck.READY, s.checkModel("zipformer-bilingual"))
+        assertEquals(listOf("zipformer-bilingual"), s.installedIds())
+        // 任一应有文件为空（中断下载残留）：INTEGRITY_ERROR，
+        // 不再列为已安装、不可选。
+        File(s.modelDirFor("zipformer-bilingual"), "decoder.onnx").writeBytes(byteArrayOf())
+        assertEquals(AsrModelCheck.INTEGRITY_ERROR, s.checkModel("zipformer-bilingual"))
+        assertFalse(s.isReady("zipformer-bilingual"))
+        assertEquals(emptyList<String>(), s.installedIds())
+    }
+
+    @Test fun storeCorruptedMarkRoundTripAndUninstallClears() {
+        val root = tempDir()
+        val s = store(root)
+        installTransducer(s.modelDirFor("zipformer-bilingual"))
+        assertTrue(s.isReady("zipformer-bilingual"))
+        s.markModelCorrupted("zipformer-bilingual")
+        assertTrue(s.isMarkedCorrupted("zipformer-bilingual"))
+        assertEquals(listOf("zipformer-bilingual"), s.corruptedIds())
+        assertEquals(AsrModelCheck.INTEGRITY_ERROR, s.checkModel("zipformer-bilingual"))
+        assertFalse(s.isReady("zipformer-bilingual"))
+        assertEquals(emptyList<String>(), s.installedIds())
+        s.clearCorrupted("zipformer-bilingual")
+        assertFalse(s.isMarkedCorrupted("zipformer-bilingual"))
+        assertEquals(emptyList<String>(), s.corruptedIds())
+        assertTrue(s.isReady("zipformer-bilingual"))
+        // 卸载同时清标记。
+        s.markModelCorrupted("zipformer-bilingual")
+        assertTrue(s.uninstall("zipformer-bilingual"))
+        assertFalse(s.isMarkedCorrupted("zipformer-bilingual"))
+    }
+
+    @Test fun storeCleanupRemovesOrphansAndPartFilesKeepsKnown() {
+        val root = tempDir()
+        val s = store(root)
+        installTransducer(s.modelDirFor("zipformer-bilingual"))
+        val modelsRoot = File(root, AsrModelStore.STORE_DIR_NAME)
+        File(modelsRoot, "not-a-model").also { it.mkdirs() }
+        File(modelsRoot, "zipformer-bilingual.tmp").also { it.mkdirs() }
+        File(modelsRoot, "leftover.old").also { it.mkdirs() }
+        // 未知零散文件不动（只清目录与明确的临时项）。
+        File(modelsRoot, "notes.txt").writeText("keep")
+        val removed = s.cleanupOrphansAndPartFiles()
+        assertEquals(
+            listOf("leftover.old", "not-a-model", "zipformer-bilingual.tmp"),
+            removed.sorted(),
+        )
+        assertTrue(s.isReady("zipformer-bilingual"))
+        assertTrue(File(modelsRoot, "notes.txt").isFile)
+        assertFalse(File(modelsRoot, "not-a-model").exists())
+        // 空模型根／无孤儿时返回空，不抛错。
+        assertEquals(emptyList<String>(), s.cleanupOrphansAndPartFiles())
+    }
+
     @Test fun storeSelectionPersists() {
         val root = tempDir()
         val prefs = MapAsrPrefs()

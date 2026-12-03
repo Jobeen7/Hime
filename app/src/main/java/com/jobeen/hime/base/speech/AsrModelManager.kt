@@ -180,6 +180,8 @@ class AsrModelManager(private val store: AsrModelStore) {
             onProgress = onProgress,
             onExtract = onExtract,
         )
+        // 重下成功：损坏标记清掉，该模型重新参与就绪判定。
+        if (ok) store.clearCorrupted(id)
         return if (ok) DownloadResult.Downloaded else DownloadResult.Failed
     }
 

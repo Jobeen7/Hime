@@ -38,6 +38,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.AsrLanguage
+import com.jobeen.hime.base.speech.AsrModelArch
+import com.jobeen.hime.base.speech.AsrModelCheck
 import com.jobeen.hime.base.speech.AsrModelManager
 import com.jobeen.hime.base.speech.AsrModelStore
 import com.jobeen.hime.base.speech.AsrVendorKind
@@ -184,7 +186,15 @@ fun VoiceSettingsScreen(
     LaunchedEffect(catalogRefresh) {
         val store = AsrModelStore.forApp(context)
         catalogReadyIds = withContext(Dispatchers.IO) {
-            OfflineAsrModelCatalog.MODELS.map { it.id }.filter { store.isReady(it) }.toSet()
+            // D4 第二层：先清孤儿与残留临时项，再按 Check 模式验已装
+            // 模型——校验失败的记损坏标记，不再列为已安装。
+            store.cleanupOrphansAndPartFiles()
+            OfflineAsrModelCatalog.MODELS.forEach { entry ->
+                if (store.checkModel(entry.id) == AsrModelCheck.INTEGRITY_ERROR) {
+                    store.markModelCorrupted(entry.id)
+                }
+            }
+            store.installedIds().toSet()
         }
         catalogSelectedId = store.getSelectedModelId()
     }
