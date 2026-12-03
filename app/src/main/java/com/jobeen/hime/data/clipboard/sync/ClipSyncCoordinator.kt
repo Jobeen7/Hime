@@ -2,6 +2,8 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import android.content.Context
+import android.net.Uri
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.clipboard.sync.ClipKind
 import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
@@ -12,6 +14,9 @@ import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardRecord
 import com.jobeen.hime.data.manager.ClipboardManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,6 +39,8 @@ import java.util.concurrent.atomic.AtomicLong
  * 快捷同步（[maybeAutoSync]）：仅在用户开启 quick_sync 且已配置时，
  * 在新复制入库后触发一次 [syncNow]；5 秒内节流一次，避免连续复制
  * 打爆服务端。同步本身不在键盘热路径上跑（IO 线程＋显式触发）。
+ * OneClip 例外：同步成功后挂常驻 SSE 监听（[startOneClipLiveSync]），
+ * 服务端有更新即再拉一次；后端切走时停（[stopOneClipLiveSync]）。
  */
 object ClipSyncCoordinator {
 
@@ -52,6 +59,11 @@ object ClipSyncCoordinator {
     private const val AUTO_SYNC_MIN_INTERVAL_MS = 5_000L
     /** B4(a)：历史分页上限（服务端每页约 50 条，20 页即约 1000 条封顶，防失控循环）。 */
     private const val MAX_HISTORY_PAGES = 20
+
+    /** OneClip SSE 常驻监听（单例）：断开后 5 秒退避重连；后端切走或反配置时退出。 */
+    private val liveWatchLock = Any()
+    private var liveWatchJob: Job? = null
+    private var liveWatchClient: OneClipClient? = null
 
     fun isConfigured(context: Context): Boolean =
         ClipSyncPrefs.loadConfig(context.applicationContext).isConfigured
@@ -77,11 +89,60 @@ object ClipSyncCoordinator {
         val app = context.applicationContext
         val config = ClipSyncPrefs.loadConfig(app)
         if (!config.isConfigured) return SyncResult.NotConfigured
-        return syncMutex.withLock {
+        val result = syncMutex.withLock {
             runCatching { syncLocked(app, config) }.getOrElse { e ->
                 Timber.w(e, "clipboard sync failed")
                 SyncResult.Failed(e.message ?: e.javaClass.simpleName)
             }
+        }
+        // OneClip 同步成功后挂常驻 SSE 监听：服务端有新剪贴即拉一次；
+        // 其余后端不挂（SyncClipboard 靠轮询/手动，ClipCascade 靠会话订阅）。
+        if (result is SyncResult.Succeeded && config.backend == ClipSyncBackend.ONE_CLIP) {
+            startOneClipLiveSync(app)
+        }
+        return result
+    }
+
+    /**
+     * OneClip SSE 常驻监听（精简反向接通，原 [OneClipClient.watchEvents]
+     * 写好未调用）：`GET /api/events` 收到更新事件即 [syncNow] 拉一次；
+     * 服务端断开或异常后 5 秒退避重连；后端切走或反配置时循环退出。
+     * 已在跑时直接返回，不重复挂监听；[stopOneClipLiveSync] 可停。
+     */
+    fun startOneClipLiveSync(context: Context) {
+        val app = context.applicationContext
+        synchronized(liveWatchLock) {
+            if (liveWatchJob?.isActive == true) return
+            liveWatchJob = appScope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    val config = ClipSyncPrefs.loadConfig(app)
+                    if (!config.isConfigured || config.backend != ClipSyncBackend.ONE_CLIP) return@launch
+                    val client = OneClipClient(config)
+                    synchronized(liveWatchLock) { liveWatchClient = client }
+                    try {
+                        client.watchEvents {
+                            appScope.launch(Dispatchers.IO) { syncNow(app) }
+                        }
+                    } catch (e: Exception) {
+                        Timber.w(e, "oneclip live sync interrupted")
+                    } finally {
+                        synchronized(liveWatchLock) {
+                            if (liveWatchClient === client) liveWatchClient = null
+                        }
+                    }
+                    delay(5_000)
+                }
+            }
+        }
+    }
+
+    /** 停 OneClip SSE 常驻监听（后端切走时由设置页调用；下次同步成功再挂）。 */
+    fun stopOneClipLiveSync() {
+        synchronized(liveWatchLock) {
+            liveWatchJob?.cancel()
+            liveWatchJob = null
+            liveWatchClient?.stopEvents()
+            liveWatchClient = null
         }
     }
 
@@ -138,6 +199,13 @@ object ClipSyncCoordinator {
                         newCursor = merged.maxLastModified
                     }
                     for (record in merged.records) {
+                        // B5(a)：历史接口无文件引用，图片/文件行下不到本体，
+                        // 不展示（最新附件走 current，带 hasData/dataName）。
+                        if (record.type.equals("image", ignoreCase = true) ||
+                            record.type.equals("file", ignoreCase = true)
+                        ) {
+                            continue
+                        }
                         val item = ClipSyncItem(
                             id = record.hash.ifEmpty {
                                 "h" + ClipSyncWire.fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
@@ -153,18 +221,24 @@ object ClipSyncCoordinator {
                 if (historySupported == true) {
                     val current = runCatching { client.fetchCurrent(lastRevision) }.getOrNull()
                     val revision = current?.revision ?: lastRevision
-                    val merged = (historyItems + (current?.item?.let { listOf(it.toSyncItem()) }.orEmpty()))
-                        .distinctBy { it.id }
+                    val currentItems = current?.item?.let { item ->
+                        resolveCurrentAttachment(app, client, item)?.let { listOf(it) }
+                    }.orEmpty()
+                    val merged = (historyItems + currentItems).distinctBy { it.id }
                     return@withContext RemoteSnapshot(merged, revision, newCursor)
                 }
                 val current = client.fetchCurrent(lastRevision)
-                val items = current.item?.let { listOf(it.toSyncItem()) }.orEmpty()
+                val items = current.item?.let { item ->
+                    resolveCurrentAttachment(app, client, item)?.let { listOf(it) }
+                }.orEmpty()
                 RemoteSnapshot(items, current.revision)
             }
             ClipSyncBackend.ONE_CLIP -> {
                 val client = OneClipClient(config)
                 val current = client.fetchCurrent()
-                val items = current?.let { listOf(it.toSyncItem()) }.orEmpty()
+                val items = current?.let { item ->
+                    resolveOneClipCurrent(app, client, item)?.let { listOf(it) }
+                }.orEmpty()
                 RemoteSnapshot(items, current?.hash?.takeIf { it.isNotEmpty() })
             }
             ClipSyncBackend.CLIP_CASCADE -> {
@@ -245,6 +319,131 @@ object ClipSyncCoordinator {
                     client.close()
                 }
             }
+        }
+    }
+
+    /**
+     * B5(a) 附件推送（监听 uri 分支调用）：uri → 流式 staging（32 MiB 硬上限）
+     * → 按后端上传本体。SyncClipboard：PUT `file/<name>` ＋ PUT JSON 档案
+     * （type 按 MIME 分 Image/File，hasData=true，SHA-256 内容哈希）；
+     * OneClip：`POST /api/upload-image`（Base64；OneClip 不支持 file 类型，
+     * 文件行不推）；ClipCascade：STOMP 帧（image / file_eager）。
+     * 本地历史不存图片行：本函数只上传，不进 Room。
+     */
+    suspend fun pushAttachment(app: Context, uri: Uri): Boolean {
+        val context = app.applicationContext
+        val config = ClipSyncPrefs.loadConfig(context)
+        if (!config.isConfigured || !ClipSyncPrefs.isAttachmentSyncEnabled(context)) return false
+        return runCatching {
+            val staged = ClipAttachmentTransfer.stageContentUri(
+                context.contentResolver, uri, context.cacheDir,
+            ) ?: return false
+            // 用户过滤规则同样适用：禁用后缀、文件体积上限。
+            val rules = ClipSyncPrefs.loadFilterRules(context)
+            val ext = staged.fileName.substringAfterLast('.', "").lowercase()
+            if (ext in rules.blockedExtensions) return false
+            if (rules.maxFileSizeBytes != null && staged.sizeBytes > rules.maxFileSizeBytes) {
+                return false
+            }
+            when (config.backend) {
+                ClipSyncBackend.SYNC_CLIPBOARD -> {
+                    val client = SyncClipboardClient(config)
+                    client.uploadFile(
+                        staged.fileName, staged.file,
+                        staged.mimeType ?: "application/octet-stream",
+                    )
+                    client.putCurrent(
+                        ClipSyncWire.SyncClipboardItem(
+                            id = "f" + staged.sha256Hex,
+                            type = if (staged.kind == ClipKind.IMAGE) "Image" else "File",
+                            text = staged.fileName,
+                            hash = staged.sha256Hex,
+                            hasData = true,
+                            dataName = staged.fileName,
+                            size = staged.sizeBytes,
+                        ),
+                    )
+                }
+                ClipSyncBackend.ONE_CLIP -> {
+                    if (staged.kind != ClipKind.IMAGE) return false
+                    val client = OneClipClient(config)
+                    client.uploadImage(AndroidBase64Codec.encodeToString(staged.file.readBytes()))
+                }
+                ClipSyncBackend.CLIP_CASCADE -> {
+                    val client = ClipCascadeClient(config)
+                    try {
+                        client.connect { }
+                        val base64 = AndroidBase64Codec.encodeToString(staged.file.readBytes())
+                        client.sendClip(
+                            ClipSyncWire.ClipCascadePayload(
+                                payload = base64,
+                                type = if (staged.kind == ClipKind.IMAGE) "image" else "file_eager",
+                                filename = staged.fileName,
+                            ),
+                        )
+                    } finally {
+                        client.close()
+                    }
+                }
+            }
+            true
+        }.getOrElse { e ->
+            Timber.w(e, "clipboard attachment upload failed")
+            false
+        }
+    }
+
+    /**
+     * B5(a)：SyncClipboard 最新条带本体时下载落盘——先按声明 size 拒，
+     * 再流式落盘；SHA-256 声明为 64 位 hex 时验内容哈希。
+     * 下不到或校验不过的行直接丢弃，不展示点不开的远端图片行。
+     */
+    private suspend fun resolveCurrentAttachment(
+        app: Context,
+        client: SyncClipboardClient,
+        item: ClipSyncWire.SyncClipboardItem,
+    ): ClipSyncItem? {
+        val base = item.toSyncItem()
+        if (!item.hasData || item.dataName.isBlank()) return base
+        if (item.size > ClipSyncWire.MAX_TRANSFER_BYTES) return null
+        val dest = ClipAttachmentTransfer.attachmentFileForName(app.cacheDir, item.dataName)
+        return try {
+            client.downloadFile(item.dataName, dest, item.size)
+            if (ClipAttachmentTransfer.isSha256Hex(item.hash)) {
+                val actual = ClipAttachmentTransfer.sha256Hex(dest)
+                if (!actual.equals(item.hash, ignoreCase = true)) {
+                    dest.delete()
+                    return null
+                }
+            }
+            base.copy(localUri = dest.absolutePath)
+        } catch (e: Exception) {
+            Timber.w(e, "clipboard attachment download failed")
+            dest.delete()
+            null
+        }
+    }
+
+    /** B5(a)：OneClip 最新条带本体时经 `GET /api/image/{id}` 下载落盘；下不到则丢弃该条。 */
+    private suspend fun resolveOneClipCurrent(
+        app: Context,
+        client: OneClipClient,
+        item: ClipSyncWire.SyncClipboardItem,
+    ): ClipSyncItem? {
+        val base = item.toSyncItem()
+        if (!item.hasData || item.dataName.isBlank()) return base
+        val dest = ClipAttachmentTransfer.attachmentFileForName(app.cacheDir, item.dataName)
+        return try {
+            val bytes = client.downloadImage(item.dataName) ?: return null
+            dest.outputStream().use { it.write(bytes) }
+            base.copy(
+                text = base.text.ifBlank { item.dataName },
+                localUri = dest.absolutePath,
+            )
+        } catch (e: Exception) {
+            Timber.w(e, "OneClip image download failed")
+            dest.delete()
+            null
         }
     }
 

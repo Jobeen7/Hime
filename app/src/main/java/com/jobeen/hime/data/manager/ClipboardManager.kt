@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
+import com.jobeen.hime.data.clipboard.sync.ClipAttachmentTransfer
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
@@ -828,6 +829,10 @@ object ClipboardManager {
         if (clip.itemCount == 0) return false
         // 隐私：先判敏感标记——敏感内容连文本都不读，不进历史、不弹提示
         if (isSensitiveClip(clip)) return false
+        // B5(a)：uri 优先分支——图片/文件剪贴先走同步上传（只上传，
+        // 不进本地历史；本批本地历史不存图片行）。上传成败不影响
+        // 文本路径：带文本描述的图片剪贴仍按文本入库。
+        val attachmentPushed = maybePushAttachment(context, clip)
         // 采集侧先按与入库侧同一上限截断，再参与后续全部比对与哈希：
         // 超限文本全文与 addEntry 截断后入库的文本永远对不上（最新行比对、
         // 抑制哈希判定双双失效），且哈希入参自此不超过 MAX_TEXT_LENGTH
@@ -836,7 +841,7 @@ object ClipboardManager {
         // 当成新条目顶到最前。
         val text = ClearUrlsFilter.cleanForStorage(
             context,
-            (clipText(clip, context) ?: return false).take(MAX_TEXT_LENGTH),
+            (clipText(clip, context) ?: return attachmentPushed).take(MAX_TEXT_LENGTH),
         )
 
         val ts = clipTimestamp(clip)
@@ -858,7 +863,7 @@ object ClipboardManager {
 
         // 以下决策段（读最新行/判存在→判抑制→插入）过 intakeMutex
         // 串行化，见锁的注释
-        return intakeMutex.withLock {
+        val textChanged = intakeMutex.withLock {
             // 与“最新一条记录（含软删除）”比对：若仍与系统剪贴板内容一致，
             // 则视为没有新记录，避免重复插入。删除已改物理删，原墓碑行的
             // 作用由 prefs 里的防复活抑制集合接替（见 noteRemovedTexts）。
@@ -909,6 +914,22 @@ object ClipboardManager {
             if (!dedup) return@withLock addEntry(context, text, notify = true)
             false
         }
+        return textChanged || attachmentPushed
+    }
+
+    /**
+     * B5(a)：图片/文件剪贴的同步上传分支。只收 `content` scheme、
+     * 自家 FileProvider 的 uri 不回传；开关默认关、未配置不联网。
+     * 成功返回 true，失败返回 false（调用方落回文本路径）。
+     */
+    private suspend fun maybePushAttachment(context: Context, clip: ClipData): Boolean {
+        val item = clip.getItemAt(0) ?: return false
+        val uri = item.uri ?: return false
+        if (uri.scheme != "content") return false
+        if (ClipAttachmentTransfer.isOwnFileProviderUri(context, uri)) return false
+        if (!ClipSyncPrefs.isAttachmentSyncEnabled(context)) return false
+        if (!ClipSyncPrefs.loadConfig(context).isConfigured) return false
+        return ClipSyncCoordinator.pushAttachment(context, uri)
     }
 
     /**

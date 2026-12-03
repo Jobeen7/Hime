@@ -1,6 +1,7 @@
 package com.jobeen.hime.input
 
 import android.content.Intent
+import com.jobeen.hime.data.clipboard.sync.ClipAttachmentTransfer
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.manager.DeletedWordsStore
@@ -148,6 +149,15 @@ class PanelActionListener(
     }
 
     override fun onClipboardItemClick(entry: ClipboardManager.Entry) {
+        // B5(a)：远端图片/文件行点按时经 FileProvider 重发 ClipData.newUri
+        // 到系统剪贴板（目标应用粘贴得本体）；本地文件不在或非附件
+        // 目录时按旧行为提交文本。
+        if (ClipAttachmentTransfer.tryResendAttachment(service, entry)) {
+            service.keyboardWindow?.showToast(
+                service.getString(R.string.clipboard_sync_attachment_copied),
+            )
+            return
+        }
         service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(entry.text))
         // 粘贴后返回：收起剪贴板面板回键盘（默认关，不动旧行为）
         if (ClipboardManager.isReturnAfterPasteEnabled(service)) {

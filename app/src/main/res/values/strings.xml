@@ -650,6 +650,9 @@
     <string name="clipboard_sync_now_button">同步</string>
     <string name="clipboard_sync_quick">快捷同步</string>
     <string name="clipboard_sync_quick_hint">开启后，新复制的内容会自动同步一次。</string>
+    <string name="clipboard_sync_images">图片/文件同步</string>
+    <string name="clipboard_sync_images_hint">开启后，复制的图片/文件会同步到其他设备；默认关闭。本地历史不保存图片行。</string>
+    <string name="clipboard_sync_attachment_copied">图片已复制到系统剪贴板，去目标应用粘贴。</string>
     <string name="clipboard_sync_filter">过滤规则</string>
     <string name="clipboard_sync_blocked_ext">禁用后缀</string>
     <string name="clipboard_sync_blocked_ext_hint">例如 exe, apk，用逗号分隔</string>
