@@ -220,7 +220,8 @@ fun MergedScreen(onBack: () -> Unit) {
             OutlinedTextField(
                 value = aiEndpointInput,
                 onValueChange = { aiEndpointInput = it; endpointNotice = null },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .rowAnchor(stringResource(R.string.merged_ai_endpoint)),
                 label = { Text(stringResource(R.string.merged_ai_endpoint)) },
                 placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
             )
@@ -228,7 +229,8 @@ fun MergedScreen(onBack: () -> Unit) {
             OutlinedTextField(
                 value = externalEndpointInput,
                 onValueChange = { externalEndpointInput = it; endpointNotice = null },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .rowAnchor(stringResource(R.string.merged_external_endpoint)),
                 label = { Text(stringResource(R.string.merged_external_endpoint)) },
                 placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
             )
