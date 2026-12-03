@@ -9,8 +9,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * AI 编辑面板的偏好（D06）：选中润色提示词 id、用户自定义预设、
- * 是否默认取上次语音文本作编辑目标（上游实现的 aiEditDefaultToLastAsr
- * 同义）。存 SharedPreferences，与 AiPrefs 同风格；设置页入口由
+ * 是否默认取上次语音文本作编辑目标。存 SharedPreferences，与 AiPrefs
+ * 同风格；设置页入口由
  * F12 的助手 UI 提供（本批不另建设置页）。
  *
  * 编解码是纯函数（[encodeCustomPresets]／[decodeCustomPresets]），

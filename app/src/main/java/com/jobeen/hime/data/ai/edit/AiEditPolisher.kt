@@ -51,7 +51,7 @@ class AiEditPolisher(
     }
 
     /**
-     * 按语音指令编辑文本（上游实现 AiEditUseCase 的 editTextWithStatus 同义）：
+     * 按语音指令编辑文本：
      * [instruction] 是语音识别出的“怎么改”（如“改正式一点”），
      * [original] 是待改的目标文本。指令拼进 user 消息、原文附后，模型
      * 只输出编辑后的文本。

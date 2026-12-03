@@ -14,11 +14,11 @@ import androidx.core.content.edit
 import java.util.Locale
 
 /**
- * 应用语言切换（C10）：Hime 原生实现，机制参照上游开源实现的重绑模式
+ * 应用语言切换（C10）：Hime 原生实现，重绑模式
  * （选语言 → 存偏好 → 框架 locale / 包裹 context → 生效），名字与
  * 作用域全部按 Hime 来。
  *
- * 与来源的差异（Hime 无对应子系统，故不照搬）：
+ * 差异（Hime 无对应子系统）：
  * - Hime 用 ComponentActivity + Compose、无 appcompat 依赖，不用
  *   AppCompatDelegate；33+ 走框架 LocaleManager、33 以下走
  *   createConfigurationContext 包裹 + Activity 重建。
