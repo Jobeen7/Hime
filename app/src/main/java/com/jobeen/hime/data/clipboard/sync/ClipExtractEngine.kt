@@ -3,8 +3,12 @@ package com.jobeen.hime.data.clipboard.sync
 
 import android.content.Context
 import androidx.core.content.edit
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.jsonArray
 
 /**
  * F13 剪贴板提取引擎（纯函数＋偏好）：
@@ -102,6 +106,47 @@ object ClipExtractEngine {
     }
 }
 
+/** G02：自定义提取规则 JSON 文件往返（纯函数，供管理页导入/导出与偏好读写共用）。 */
+object ClipExtractRulesJson {
+    /** 编码：只取前 [ClipExtractEngine.MAX_RULES] 条，跳过名/正则为空的条。 */
+    fun encode(rules: List<ClipExtractRule>): String {
+        val arr = buildJsonArray {
+            for (rule in rules.take(ClipExtractEngine.MAX_RULES)) {
+                if (rule.name.isBlank() || rule.pattern.isBlank()) continue
+                addJsonObject {
+                    put("name", JsonPrimitive(rule.name))
+                    put("pattern", JsonPrimitive(rule.pattern))
+                }
+            }
+        }
+        return Json.encodeToString(arr)
+    }
+
+    /**
+     * 解码：顶层非数组或 JSON 损坏返回 null；单条名/正则为空时跳过
+     * 该条（不影响其余条）；最多取 [ClipExtractEngine.MAX_RULES] 条。
+     * 正则是否可编译不在此判（调用方按需过滤，与旧 loadRules 口径一致）。
+     *
+     * 用 kotlinx-serialization 而不用 org.json：后者在纯 JVM 单测里
+     * 是未 mock 的桩（JSONObject.put 直接抛异常），前者可测；写盘
+     * 格式仍是 `[{"name": ..., "pattern": ...}]`，与旧版存储互通。
+     */
+    fun decode(text: String): List<ClipExtractRule>? {
+        return runCatching {
+            val arr = Json.parseToJsonElement(text).jsonArray
+            buildList {
+                for (el in arr.take(ClipExtractEngine.MAX_RULES)) {
+                    val obj = el as? JsonObject ?: continue
+                    val name = (obj["name"] as? JsonPrimitive)?.content?.trim().orEmpty()
+                    val pattern = (obj["pattern"] as? JsonPrimitive)?.content.orEmpty()
+                    if (name.isEmpty() || pattern.isEmpty()) continue
+                    add(ClipExtractRule(name, pattern))
+                }
+            }
+        }.getOrNull()
+    }
+}
+
 /** 自定义提取规则的本机偏好（JSON 数组 `[{name, pattern}]`，只存本机）。 */
 object ClipExtractPrefs {
     private const val PREFS_NAME = "clipboard_extract"
@@ -110,27 +155,12 @@ object ClipExtractPrefs {
     fun loadRules(context: Context): List<ClipExtractRule> {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_RULES, null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until minOf(arr.length(), ClipExtractEngine.MAX_RULES)) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val name = obj.optString("name").trim()
-                    val pattern = obj.optString("pattern")
-                    if (name.isNotEmpty() && pattern.isNotEmpty()) add(ClipExtractRule(name, pattern))
-                }
-            }
-        }.getOrDefault(emptyList())
+        return ClipExtractRulesJson.decode(raw) ?: emptyList()
     }
 
     fun saveRules(context: Context, rules: List<ClipExtractRule>) {
-        val arr = JSONArray()
-        for (rule in rules.take(ClipExtractEngine.MAX_RULES)) {
-            if (rule.name.isBlank() || rule.pattern.isBlank()) continue
-            arr.put(JSONObject().put("name", rule.name).put("pattern", rule.pattern))
-        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-            putString(KEY_RULES, arr.toString())
+            putString(KEY_RULES, ClipExtractRulesJson.encode(rules))
         }
     }
 }

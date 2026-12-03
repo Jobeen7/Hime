@@ -227,6 +227,15 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun catalogRows_clipExtractRulesEntry_isOnClipboardPage() {
+        // G02：自定义提取规则入口行在剪贴板页规则分组；定位到该行本身。
+        val row = catalogRows().single { it.titleRes == R.string.clip_extract_rules_title }
+        assertEquals("clipboard", row.pageKey)
+        assertEquals(R.string.clipboard_rules, row.sectionRes)
+        assertNull(row.focusTitleRes)
+    }
+
+    @Test
     fun catalogRows_fuzzyGroup_isOnCandidatesPage() {
         // G04：邻近键纠错／模糊音／模糊音分组三行进候选页，分段即新分组标题。
         val rows = catalogRows().filter {
