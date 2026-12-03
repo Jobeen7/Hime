@@ -610,14 +610,19 @@ object CrossDeviceJson {
     /**
      * Wire 外观/裸皮肤文档 → [SkinStyle] + 源树；布局文档/其他返回 null。
      * 样式校验复用 [AppearanceJsonReader]（非法值拒收整文件）。
+     * 上限判定与直读同口径：先解析成树，按 `background.image` 节点定
+     * 256 KB / 2 MB，不按 `"image"` 子串扫全文。
      */
     fun decodeAppearance(text: String): CrossDeviceAppearance? {
         if (text.isBlank()) return null
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        val withImage = text.contains("\"image\"")
-        val limit = if (withImage) MAX_APPEARANCE_BYTES_WITH_IMAGE else MAX_APPEARANCE_BYTES
-        if (bytes.size > limit) return null
         val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val limit = if (AppearanceJsonReader.backgroundImagePresent(tree)) {
+            MAX_APPEARANCE_BYTES_WITH_IMAGE
+        } else {
+            MAX_APPEARANCE_BYTES
+        }
+        if (bytes.size > limit) return null
         val decoded = AppearanceJsonReader.decode(text) ?: return null
         if (decoded.style == null) return null
         val isAppearance = "skin" in tree
