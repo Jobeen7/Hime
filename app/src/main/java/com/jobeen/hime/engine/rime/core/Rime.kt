@@ -12,6 +12,7 @@ import com.jobeen.hime.base.util.isStorageAvailable
 import com.jobeen.hime.data.manager.isDeployWindow
 import com.jobeen.hime.engine.data.CommandSymbol
 import com.jobeen.hime.engine.data.EngineMessage
+import com.jobeen.hime.skin.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,30 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import timber.log.Timber
+
+/**
+ * S11：librime 通知队列容量（旧实现 UNLIMITED，通知风暴可无限堆积）。
+ * 正常深度个位数，256 只为异常生产者兜底；满时丢最新一条（保序，
+ * 旧消息先分发），丢弃计数并节流记日志，见 [NotificationDropTracker]。
+ */
+internal const val RIME_NOTIFICATION_QUEUE_CAPACITY = 256
+
+/**
+ * 通知队列丢弃计数与记日志节流（纯逻辑，可单测）：首条与每 100 条
+ * 记一次，风暴期间不刷日志。
+ */
+internal class NotificationDropTracker(private val logEvery: Long = 100L) {
+    private val dropped = AtomicLong(0)
+
+    fun recordDrop(): Long = dropped.incrementAndGet()
+
+    fun shouldLog(totalDropped: Long): Boolean =
+        totalDropped == 1L || (logEvery > 0 && totalDropped % logEvery == 0L)
+
+    val totalDropped: Long get() = dropped.get()
+}
 
 class Rime : RimeApi, RimeLifecycleOwner {
     private val lifecycleRegistry = RimeLifecycleRegistry()
@@ -759,8 +783,32 @@ class Rime : RimeApi, RimeLifecycleOwner {
          */
         private val notificationQueue =
             kotlinx.coroutines.channels.Channel<Pair<Int, Array<Any>>>(
-                kotlinx.coroutines.channels.Channel.UNLIMITED,
+                RIME_NOTIFICATION_QUEUE_CAPACITY,
             )
+
+        private val notificationDropTracker = NotificationDropTracker()
+
+        /**
+         * 通知入队（S11 有界）：满时丢最新一条（保序，旧消息先分发），
+         * 丢弃计数并节流记日志（Timber + DiagLog，导出诊断日志可见），
+         * 永不阻塞 JNI 回调线程。只记元数据（消息类型码与丢弃计数）。
+         */
+        private fun enqueueNotification(type: Int, params: Array<Any>) {
+            if (notificationQueue.trySend(type to params).isSuccess) return
+            val total = notificationDropTracker.recordDrop()
+            if (notificationDropTracker.shouldLog(total)) {
+                Timber.w("rime notification dropped: type=%d totalDropped=%d", type, total)
+                DiagLog.w(
+                    "rime", "notification_dropped",
+                    mapOf(
+                        "op" to "rime_notification",
+                        "stage" to "enqueue",
+                        "type" to type,
+                        "dropped" to total,
+                    ),
+                )
+            }
+        }
 
         init {
             System.loadLibrary("rime_jni")
@@ -924,7 +972,7 @@ class Rime : RimeApi, RimeLifecycleOwner {
          */
         @JvmStatic
         fun handleNativeNotification(type: Int, params: Array<Any>) {
-            notificationQueue.trySend(type to params)
+            enqueueNotification(type, params)
         }
 
         @JvmStatic
@@ -932,7 +980,7 @@ class Rime : RimeApi, RimeLifecycleOwner {
             // 引擎自产消息（按键响应等）与原生通知共用同一队列、同一单线程
             // 消费者分发，保证两类消息全局有序。旧实现由调用方线程（rime-main）
             // 同步直分发，与通知分发线程并发，顺序无法保证。
-            notificationQueue.trySend(type to params)
+            enqueueNotification(type, params)
         }
 
         /**
