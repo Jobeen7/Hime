@@ -724,7 +724,7 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
-            android:name=".ui.DictionarySettingsActivity"
+            android:name=".ui.DictImportActivity"
             android:exported="false"
             android:label="@string/dict_import_title"
             android:launchMode="singleTop"

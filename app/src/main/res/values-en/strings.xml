@@ -1203,7 +1203,6 @@
     <string name="merged_dict">Dictionary import (F01)</string>
     <string name="merged_dict_hint">Paste dictionary text (one per line: word weight) to import into the on-disk dictionary and the Rime dictionary</string>
     <string name="merged_dict_import">Import and write to disk</string>
-    <string name="merged_dict_note">Bad lines are skipped and counted during parsing. The result is merged with the existing on-disk dictionary and written atomically, then imported into the running dictionary with codes derived from pronunciation (words without a pronunciation skip the dictionary import and remain only as disk records).</string>
     <string name="merged_dict_open">Open dictionary import page</string>
     <string name="merged_empty_result">Parse result is empty (layout conversion not enabled, or invalid text)</string>
     <string name="merged_endpoint_invalid">Invalid format; not saved</string>

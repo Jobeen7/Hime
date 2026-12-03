@@ -66,8 +66,6 @@ fun MergedScreen(onBack: () -> Unit) {
     var bdsResult by remember { mutableStateOf("") }
     var skinResult by remember { mutableStateOf("") }
     var customLayoutName by remember { mutableStateOf(MergeWiring.currentCustomLayout(context)) }
-    var dictText by remember { mutableStateOf("") }
-    var dictResult by remember { mutableStateOf("") }
     val dictScope = rememberCoroutineScope()
     var checkResult by remember { mutableStateOf("") }
     var backupResult by remember { mutableStateOf("") }
@@ -614,44 +612,19 @@ fun MergedScreen(onBack: () -> Unit) {
             }
         }
 
-        // 词库导入（F01）
+        // 词库导入（F01）：单入口，只留链接进导入页（D3 去重，内联粘贴导入已删）。
         ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_dict)) {
-            OutlinedTextField(
-                value = dictText,
-                onValueChange = { dictText = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.merged_dict_hint)) },
-            )
-            Text(
-                text = stringResource(R.string.merged_dict_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        // 词库导入含磁盘 IO，须在 IO 线程执行，结果回主线程写状态；
-                        // 在主线程直调可被大词库卡住或触发 ANR。
-                        dictScope.launch {
-                            dictResult = withContext(Dispatchers.IO) {
-                                MergeWiring.importUserDictToDiskAndLive(context, dictText)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.merged_dict_import)) }
                 OutlinedButton(
                     onClick = {
                         context.startActivity(
                             android.content.Intent(
                                 context,
-                                com.jobeen.hime.ui.DictionarySettingsActivity::class.java,
+                                com.jobeen.hime.ui.DictImportActivity::class.java,
                             ),
                         )
                     },
                 ) { Text(stringResource(R.string.merged_dict_open)) }
-            }
-            if (dictResult.isNotEmpty()) {
-                Text(dictResult, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
