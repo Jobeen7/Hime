@@ -28,6 +28,7 @@ import com.jobeen.hime.skin.compat.CompatKey
 import com.jobeen.hime.skin.compat.CompatStyleSnapshot
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
@@ -1342,16 +1343,47 @@ object MergeWiring {
     /**
      * 皮肤激活：登记激活 + 开启布局转换门控（生产路径放行）+ 设当前布局。
      * 激活要求快照有布局；外观-only 登记返回 false。
+     * B3 互斥：导入皮肤与内置主题包二选一，激活皮肤时清生效包家族
+     * （SkinLibraryPrefs 的 active_pack_family），不留双生效。
      */
     fun activateSkin(context: Context, skinId: String): Boolean {
         val root = App.skinLibraryDir
         SkinSnapshotFactory.configure(root)
         val snapshot = SkinSnapshotFactory.peek(skinId) ?: return false
         if (!SkinCatalog.setActivated(root, skinId)) return false
+        SkinLibraryPrefs.setActivePackFamily(context, null)
         setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
         setCurrentCustomLayout(context, skinId)
         prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()
         return snapshot.layout.rows.isNotEmpty()
+    }
+
+    /** 当前激活的导入皮肤登记条目（无激活返回 null；B3 停用入口的展示源）。 */
+    fun activeSkin(): SkinCatalog.Entry? =
+        SkinCatalog.active(App.skinLibraryDir)
+
+    /**
+     * 停用导入皮肤（B3 停用入口）：清登记激活态 + 失效内存快照 +
+     * 清属于该皮肤的当前自定义布局与 BDS 记录。用户手制布局（当前
+     * 布局 id 不是该皮肤 id）不受影响；无激活皮肤时直接返回 true。
+     * 写盘失败返回 false（调用方提示重试，不谎报已停用）。
+     * 注意：布局转换门控（LAYOUT_CONVERT）不动——它是用户级功能
+     * 开关，停用皮肤不擅自关。
+     */
+    fun deactivateSkin(context: Context): Boolean {
+        val root = App.skinLibraryDir
+        val active = SkinCatalog.active(root)
+        if (!SkinCatalog.clearActivated(root)) return false
+        if (active != null) {
+            SkinSnapshotFactory.invalidate(active.id)
+            if (currentCustomLayout(context) == active.id) {
+                setCurrentCustomLayout(context, "")
+            }
+            if (currentBdsSkin(context) == active.id) {
+                prefs(context).edit().remove(MergePrefs.KEY_BDS_SKIN).apply()
+            }
+        }
+        return true
     }
 
     /** 当前激活皮肤的快照（只读缓存 peek；未激活返回 null）。 */

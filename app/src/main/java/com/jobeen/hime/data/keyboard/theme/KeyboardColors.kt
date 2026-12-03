@@ -131,6 +131,9 @@ object KeyboardColors {
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
         // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
+        // B3：激活层已互斥（导入皮肤与主题包二选一，见 MergeWiring.activateSkin /
+        // deactivateSkin），此分支仅作防线——双激活若因旧数据或旁路残留仍出现，
+        // 快照配色仍优先，不静默丢皮肤。
         // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
         runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
         SkinSnapshotFactory.noteDarkMode(isDark)

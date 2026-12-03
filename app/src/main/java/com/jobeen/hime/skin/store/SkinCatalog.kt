@@ -94,6 +94,18 @@ object SkinCatalog {
         return save(root, Catalog(next))
     }
 
+    /**
+     * 清全部激活态（B3 停用导入皮肤 / 切内置主题包·风景·内置卡时的互斥口）。
+     * 无激活条目时不写盘、直接返回 true；写盘失败返回 false。
+     * 只动 activated 位，其余字段与条目顺序原样保留。
+     */
+    fun clearActivated(root: File): Boolean {
+        val catalog = load(root)
+        if (catalog.entries.none { it.activated }) return true
+        val next = catalog.entries.map { it.copy(activated = false) }
+        return save(root, Catalog(next))
+    }
+
     fun list(root: File): List<Entry> = load(root).entries
 
     // ---- 内置主题包登记（F09b，F10 登记表口径） ----
