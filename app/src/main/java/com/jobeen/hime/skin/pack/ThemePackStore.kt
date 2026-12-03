@@ -36,7 +36,7 @@ object ThemePackStore {
         "braun-minimal-light.json" to "pack:braun-minimal-light",
         "github-dark-dim.json" to "pack:github-dark-dim",
         "industrial-orange-light.json" to "pack:industrial-orange-light",
-        "isGboard.json" to "pack:isgboard",
+        "classic-light.json" to "pack:classic-light",
         "sage-journey.json" to "pack:sage-journey",
         "wechat-light.json" to "pack:wechat-light",
         "senlinji-write.json" to "pack:senlinji-write",

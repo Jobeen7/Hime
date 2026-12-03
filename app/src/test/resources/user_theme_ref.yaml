@@ -1,9 +1,9 @@
 __build_info:
   rime_version: 1.17.0
   timestamps:
-    "同文夜澜听雨风_咩版.trime": 1784438581
-    "同文夜澜听雨风_咩版.trime.custom": 0
-author: "夜澜听雨（基础代码来自同文风主题）"
+    "夜澜听雨风_咩版.hime": 1784438581
+    "夜澜听雨风_咩版.hime.custom": 0
+author: "夜澜听雨"
 colors:
   1: 0xff000000
   2: 0xffffffff
@@ -517,7 +517,7 @@ liquid_keyboard:
     keys: ["a:", "ɔ:", "ɜː", "i:", "u:", "ʌ", "ɒ", "ə", "ɪ", "ʊ", e, "æ", "eɪ", "aɪ", "ɔɪ", "ɪə", "eə", "ʊə", "əʊ", "aʊ", p, t, k, f, "θ", s, b, d, g, v, "ð", z, "ʃ", h, ts, "tʃ", j, tr, "ʒ", r, dz, "dʒ", dr, w, m, n, "ŋ", l]
     name: "音标"
     type: SINGLE
-name: "同文夜澜听雨风_咩版"
+name: "夜澜听雨风_咩版"
 preedit:
   foreground:
     font_size: 16
@@ -968,8 +968,8 @@ preset_keys:
     send: Home
   Homepage:
     command: run
-    label: "同文主頁"
-    option: "https://github.com/osfans/trime"
+    label: "主頁"
+    option: "https://example.com/"
     send: function
   IME_last:
     label: "上一输入法"
@@ -1185,15 +1185,15 @@ preset_keys:
     label: "時間"
     option: "HH:mm:ss"
     send: function
-  TrimeApp:
+  AppEntry:
     command: run
-    label: "同文"
-    option: com.osfans.trime
+    label: "應用"
+    option: com.example.app
     send: function
-  TrimeCmp:
+  AppSettings:
     command: run
-    label: "同文組件"
-    option: "com.osfans.trime/.Pref"
+    label: "組件"
+    option: "com.example.app/.Pref"
     send: function
   Up:
     functional: false
