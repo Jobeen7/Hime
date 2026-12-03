@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
-
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire
 
-/** 备份文件 IO 与加密（纯抽象）：清单、摘要、AES-GCM 参数校验；Android 文件读写由调用方承载。 */
+/** 备份文件 IO（纯抽象）：清单、摘要；Android 文件读写由调用方承载。 */
 object BackupIo {
     const val MAX_BYTES = 8 * 1024 * 1024
     data class Blob(val path: String, val bytes: ByteArray)
@@ -28,6 +27,4 @@ object BackupIo {
         val entries = payload.toString(Charsets.UTF_8).lines().filter { it.isNotBlank() }.mapNotNull { line -> val p = line.split("|"); if (p.size != 3) null else UnifiedBackup.Entry(p[0], p[1].toLongOrNull() ?: -1, p[2]) }
         return UnifiedBackup.build(entries)
     }
-    /** 加密参数校验：AES-GCM 需 12 字节 IV 与 128 位 tag，密钥长度 16/24/32。 */
-    fun validCrypto(keyLen: Int, ivLen: Int, tagBits: Int): Boolean = (keyLen == 16 || keyLen == 24 || keyLen == 32) && ivLen == 12 && tagBits == 128
 }
