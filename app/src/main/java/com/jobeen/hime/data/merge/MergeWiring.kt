@@ -18,6 +18,9 @@ import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.input.panel.CandidateGestureExecutor
 import com.jobeen.hime.skin.layout.SplitConfiguration
+import com.jobeen.hime.skin.layout.ShuangpinHintException
+import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
+import com.jobeen.hime.skin.layout.ShuangpinHints
 import com.jobeen.hime.input.panel.FloatingCandidatePolicy
 import com.jobeen.hime.input.panel.FloatingCandidateWindow
 import com.jobeen.hime.skin.compat.CompatLayout
@@ -244,6 +247,31 @@ object MergeWiring {
         val editor = prefs(context).edit()
         if (text == null) editor.remove(MergePrefs.KEY_SHUANGPIN_HINTS) else editor.putString(MergePrefs.KEY_SHUANGPIN_HINTS, text)
         editor.apply()
+    }
+
+    /**
+     * 双拼提示快照（C19，G01）：已存文档解出快照；未存或损坏时
+     * 回默认快照（开启 + 内置预设），设置页只读此口，不自解 JSON。
+     */
+    fun shuangpinSnapshot(context: Context): ShuangpinHintSnapshot {
+        val doc = runCatching {
+            prefs(context).getString(MergePrefs.KEY_SHUANGPIN_HINTS, null)
+        }.getOrNull() ?: return ShuangpinHints.defaultSnapshot
+        return runCatching { ShuangpinHintSnapshot.decode(doc) }
+            .getOrDefault(ShuangpinHints.defaultSnapshot)
+    }
+
+    /**
+     * 双拼提示已存文档的解码错误（C19，G01）：无文档或解码成功
+     * 时 null；损坏时返回拒绝原因（问题 + 字段），供设置页顶
+     * 部错误行逐项提示。
+     */
+    fun shuangpinDocumentError(context: Context): ShuangpinHintException? {
+        val doc = runCatching {
+            prefs(context).getString(MergePrefs.KEY_SHUANGPIN_HINTS, null)
+        }.getOrNull() ?: return null
+        return runCatching { ShuangpinHintSnapshot.decode(doc) }
+            .exceptionOrNull() as? ShuangpinHintException
     }
 
     fun isClipboardChunkEnabled(context: Context): Boolean =
