@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.speech.SpeechIdlePrefs
 import com.jobeen.hime.data.merge.CpuBenchmark
 import com.jobeen.hime.data.merge.CpuMeasurement
 import com.jobeen.hime.data.merge.DeviceCapabilities
@@ -195,8 +196,9 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             PerformanceCosts.Item.RERANK -> settings.copy(rerank = on)
             PerformanceCosts.Item.TYPING_STATS -> settings.copy(typingStats = on)
             PerformanceCosts.Item.SPEECH_RESIDENT -> settings.copy(
-                // 常驻行开关切的是空闲释放：开＝“永不”释放（常驻），关＝改回 3 分钟后释放。
-                speechIdleMinutes = if (on) 0 else SpeechIdlePrefsDefaultMinutes,
+                // 常驻行开关切的是空闲释放：开＝“永不”释放（常驻），
+                // 关＝恢复关前的上一个非 0 值（未设过时默认 3 分钟）。
+                speechIdleMinutes = if (on) 0 else SpeechIdlePrefs.lastNonZeroMinutes(context),
             )
         }
         custom(next)
@@ -325,7 +327,8 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             )
             // 每项右边就是它的开关（和各自设置页同一个值），在这一页就能关掉最耗的，
             // 也能再打开；8 项全列，不只列开着的。
-            // 语音常驻不是开关：开＝空闲释放“永不”（常驻），关＝改回 3 分钟后释放。
+            // 语音常驻不是开关：开＝空闲释放“永不”（常驻），关＝恢复关前的上一个非 0 值
+            // （未设过时默认 3 分钟）。
             val onItems = PerformanceCosts.enabledItems(settings)
             PerformanceCosts.Item.entries.forEach { item ->
                 val cost = PerformanceCosts.costs.getValue(item)
@@ -345,9 +348,6 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
         )
     }
 }
-
-/** 性能页“语音常驻”行点按后改回的分钟数（= 改动前的写死值 3 分钟）。 */
-private const val SpeechIdlePrefsDefaultMinutes = 3
 
 @Composable
 private fun TierRow(
