@@ -213,19 +213,19 @@ object AppearanceJsonReader {
         return when (sniff(tree)) {
             Sniffed.LAYOUT -> {
                 if (bytes.size > MAX_LAYOUT_BYTES) return null
-                val doc = runCatching { json.decodeFromJsonElement<LayoutDoc>(tree) }.getOrNull()
+                val doc = runCatching { json.decodeFromJsonElement(LayoutDoc.serializer(), tree) }.getOrNull()
                     ?: return null
                 decodeLayout(doc, skinIdHint)?.withUnknownKeys(tree, Sniffed.LAYOUT)
             }
             Sniffed.APPEARANCE -> {
                 if (bytes.size > appearanceLimit(tree)) return null
-                val doc = runCatching { json.decodeFromJsonElement<AppearanceDoc>(tree) }.getOrNull()
+                val doc = runCatching { json.decodeFromJsonElement(AppearanceDoc.serializer(), tree) }.getOrNull()
                     ?: return null
                 decodeAppearance(doc, skinIdHint)?.withUnknownKeys(tree, Sniffed.APPEARANCE)
             }
             Sniffed.SKIN -> {
                 if (bytes.size > appearanceLimit(tree)) return null
-                val doc = runCatching { json.decodeFromJsonElement<SkinDoc>(tree) }.getOrNull()
+                val doc = runCatching { json.decodeFromJsonElement(SkinDoc.serializer(), tree) }.getOrNull()
                     ?: return null
                 val style = decodeSkin(doc) ?: return null
                 Decoded(
