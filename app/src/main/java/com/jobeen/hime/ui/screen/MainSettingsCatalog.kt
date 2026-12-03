@@ -91,6 +91,8 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("ids_lookup", R.string.ids_reverse_title, R.string.row_sub_ids_reverse, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("language_learning", R.string.language_learning_title, R.string.row_sub_language_learning, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("poetry", R.string.poetry_title, R.string.row_sub_poetry, MainSettingGroup.INPUT_CANDIDATE),
+    // C07：联系人联想页（独立开关 + 授权说明，候选组内 poetry 之后）。
+    CatalogPage("contacts", R.string.contacts_title, R.string.row_sub_contacts, MainSettingGroup.INPUT_CANDIDATE),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD),
@@ -185,6 +187,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 诗词提示（E03）：开关行与导入行都进诗词页。
     CatalogRow(R.string.poetry_enable, "poetry"),
     CatalogRow(R.string.poetry_import, "poetry"),
+    // 联系人联想（C07）：开关行与人名／手机号行都进联系人页。
+    CatalogRow(R.string.contacts_enable, "contacts"),
+    CatalogRow(R.string.contacts_show_names, "contacts"),
+    CatalogRow(R.string.contacts_show_phones, "contacts"),
     CatalogRow(R.string.candidate_full_display, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_inline_suggestion, "candidates", R.string.candidate_window),
     // 性能与省电（C15）：档位行与明细行都进索引，搜得到、定得到位。
@@ -269,7 +275,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "clipboard_sync",
     "ids_lookup",
     "keyboard", "keyboardMenu", "language_learning", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
-    "poetry", "kb_screenshot",
+    "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "word_creation", "external_dir",

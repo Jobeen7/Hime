@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 66 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项；E03 加 poetry_prompts 后为 65 项；E02 加 kb_screenshot 后为 66 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 67 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项；E03 加 poetry_prompts 后为 65 项；E02 加 kb_screenshot 后为 66 项；C07 加 contacts_permission 后为 67 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -102,6 +102,14 @@ package com.jobeen.hime.data.merge
  * 为纯函数（经 MergeWiring 暴露），真浮动候选视图与真浮动状态条
  * 待悬浮宿主合入后挂接；真机逐项（接外接键盘后各设置生效、光标
  * 跟随候选条）尚未验证，核验通过后翻 READY。
+ * contacts_permission（C07 联系人联想）：PREVIEW——独立开关（默认关）
+ * + 授权说明 + 系统通讯录权限门控（没问过弹框、拒绝过讲用途、
+ * 不再询问给系统设置入口）；开关开且已授权时打满人名拼音（或九键
+ * 数字）后人名／号码插到首选后面，点选只上屏、不学习；联系人只读进
+ * 内存（读音走自带字卡单字拼音表），关开关或收回权限即清表；密码框
+ * 与不做个性化学习的输入框不给；联系人名字／号码不进剪贴板历史、
+ * 不进自训学习。单测通过；真机逐项（开关联想、拒绝提示、收回权限
+ * 清表）尚未验证，核验通过后翻 READY。
  */
 object FeatureRegistry {
 
@@ -377,7 +385,13 @@ object FeatureRegistry {
         // 形态（FloatingSurface 层叠／宽度口径），无系统悬浮窗宿主；
         // 识字未做：本机无文字识别引擎。单测通过，真机逐项尚未验证，
         // 核验通过后翻 READY。
-        Entry("kb_screenshot", Category.FLOATING, Status.PREVIEW)
+        Entry("kb_screenshot", Category.FLOATING, Status.PREVIEW),
+        // C07 联系人联想：独立开关（默认关）+ 授权说明 + 通讯录权限
+        // 门控已接通设置页与候选管线（打满人名拼音或九键数字后插到
+        // 首选后面，点选只上屏、不学习；只读内存，关开关或收回权限
+        // 即清表；密码框与不做个性化学习的输入框不给），单测通过；
+        // 真机逐项尚未验证，核验通过后翻 READY。
+        Entry("contacts_permission", Category.INPUT_STYLE, Status.PREVIEW)
     )
 
     fun byCategory(category: Category): List<Entry> = entries.filter { it.category == category }
