@@ -13,8 +13,9 @@ package com.jobeen.hime.base.speech
  * downloadableModels 一律空集；绝不虚构可下载模型。下载源核对
  * 通过后逐项把对应条目标为已核对并填真实下载地址，不批量翻。
  *
- * 本目录不含 Hime 自有离线模型：zipformer-streaming 仍以
- * VoiceModelCatalog.DOWNLOADABLE_IDS 为唯一可信源。
+ * 本目录不含 Hime 自有离线模型：离线编目唯一事实源是
+ * [OfflineAsrModelCatalog]，可下载与否由 [AsrModelManager.download]
+ * 按“发布包布局已核对 + 发布摘要可得”逐项判定。
  */
 data class AsrLocalModelEntry(
     val vendorId: String,
