@@ -248,6 +248,24 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val msgImportIo = stringResource(R.string.schema_import_error_io)
     val msgImportCopy = stringResource(R.string.schema_import_error_copy)
     val msgHeaderNotSaved = stringResource(R.string.schema_download_header_not_saved)
+    val msgDeployBusy = stringResource(R.string.fab_deploy_busy)
+    val msgUpdateBusy = stringResource(R.string.schema_update_busy)
+    val msgDirEmptySchemes = stringResource(R.string.schema_dir_empty_schemes)
+    val msgImportZip = stringResource(R.string.schema_import_error_zip)
+    val msgImportNoSchema = stringResource(R.string.schema_import_error_no_schema)
+    val msgImportInvalidPackage = stringResource(R.string.schema_import_error_invalid_package)
+    val msgImportInstall = stringResource(R.string.schema_import_error_install)
+    // 导入失败种类 → toast 文案（部署失败/超时均已回滚指针，见 runImport），
+    // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
+    fun importFailureText(failure: ImportFailure): String = when (failure) {
+        ImportFailure.NOT_ZIP -> msgImportZip
+        ImportFailure.TOO_LARGE -> msgImportTooLarge
+        ImportFailure.NO_SCHEMA -> msgImportNoSchema
+        ImportFailure.BAD_PACKAGE -> msgImportInvalidPackage
+        ImportFailure.IO_ERROR -> msgImportIo
+        ImportFailure.DEPLOY_FAILED -> msgImportInstall
+        ImportFailure.DEPLOY_TIMEOUT -> msgManageDeployTimeout
+    }
 
     // 方案列表来自磁盘发现（当前目录根＋shared 根，绝不递归），不再读引擎实时表：
     // 部署中列表不变空；导入安装 / 部署完成后重调即刷新。
@@ -394,11 +412,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         if (targetDir == "build") return false
         if (dirSwitching || (targetDir == currentDir && !forceReload)) return false
         if (EngineDeployState.isRunning()) {
-            ToastUtil.showToast(context.getString(R.string.fab_deploy_busy))
+            ToastUtil.showToast(msgDeployBusy)
             return false
         }
         if (updateBusy()) {
-            ToastUtil.showToast(context.getString(R.string.schema_update_busy))
+            ToastUtil.showToast(msgUpdateBusy)
             return false
         }
         val prevDir = currentDir
@@ -417,7 +435,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     // 合并层（目录＋共享）皆空：无方案可部署，禁切，
                     // 指针不动；否则指针切过去、部署回落 .default、
                     // 选方案被跳过，界面滞留旧方案 id。
-                    ToastUtil.showToast(context.getString(R.string.schema_dir_empty_schemes))
+                    ToastUtil.showToast(msgDirEmptySchemes)
                     dirSwitching = false
                     return@launch
                 }
@@ -471,13 +489,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     SchemeEnabled.writeEnabledMirror(prefs, prevOrder)
                 }
                 ToastUtil.showToast(
-                    context.getString(
-                        if (deployTimedOut) {
-                            R.string.schema_deploy_timeout
-                        } else {
-                            R.string.schema_dir_switch_failed
-                        }
-                    )
+                    if (deployTimedOut) msgManageDeployTimeout else msgDirSwitchFailed
                 )
             }
             dirSwitching = false
@@ -494,17 +506,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     // runImportPick（SAF 复制）与 startDownload（下载完成）共用 runImport：
     // 解压→规划→事务换位→切指针→镜像→换位后注入→部署→选首位新方案；失败只 toast。
     // 导入中 importBusy 置位（等待页 + 顶栏返回禁用），跑完落主列表刷新。
-    /** 导入失败种类 → toast 文案（部署失败/超时均已回滚指针，见 runImport）。 */
-    fun importFailureString(failure: ImportFailure): Int = when (failure) {
-        ImportFailure.NOT_ZIP -> R.string.schema_import_error_zip
-        ImportFailure.TOO_LARGE -> R.string.schema_import_error_too_large
-        ImportFailure.NO_SCHEMA -> R.string.schema_import_error_no_schema
-        ImportFailure.BAD_PACKAGE -> R.string.schema_import_error_invalid_package
-        ImportFailure.IO_ERROR -> R.string.schema_import_error_io
-        ImportFailure.DEPLOY_FAILED -> R.string.schema_import_error_install
-        ImportFailure.DEPLOY_TIMEOUT -> R.string.schema_deploy_timeout
-    }
-
     /**
      * SAF / 下载共用的导入飞行（见 SchemePackageImport.importPackageTransaction）。
      * 成功与部署失败都落到主列表并刷新（部署失败时内容已回滚、超时时内容不动，
@@ -519,7 +520,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         // 状态：调用方的 importBusy 由其 finally 复位。
         val gateToken = UpdateImportGate.tryAcquire()
         if (gateToken == null) {
-            ToastUtil.showToast(context.getString(R.string.schema_update_busy))
+            ToastUtil.showToast(msgUpdateBusy)
             return
         }
         // 跨进程文件锁（B-X-1）：与交叉闸同进同出——闸只拦本进程，
@@ -527,12 +528,12 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         // 取锁异常按存储读写失败 toast（既有 IO_ERROR 文案，不新增串）。
         when (CrossProcessUserDataLock.tryAcquire(DataManager.userDataDir)) {
             CrossProcessUserDataLock.AcquireResult.BUSY -> {
-                ToastUtil.showToast(context.getString(R.string.schema_update_busy))
+                ToastUtil.showToast(msgUpdateBusy)
                 UpdateImportGate.release(gateToken)
                 return
             }
             CrossProcessUserDataLock.AcquireResult.FAILED -> {
-                ToastUtil.showToast(context.getString(R.string.schema_import_error_io))
+                ToastUtil.showToast(msgImportIo)
                 UpdateImportGate.release(gateToken)
                 return
             }
@@ -583,7 +584,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     SchemeEnabled.writeEnabledMirror(prefs, prevOrder)
                 }
             }
-            ToastUtil.showToast(context.getString(importFailureString(outcome.failure)))
+            ToastUtil.showToast(importFailureText(outcome.failure))
         }
         loadSchemas()
         } finally {

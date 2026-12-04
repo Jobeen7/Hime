@@ -68,6 +68,13 @@ fun RimeScreen(
     val scope = rememberCoroutineScope()
     // 回调内不可用 stringResource，提前在组合阶段解析
     val msgResetFailed = stringResource(R.string.about_reset_failed)
+    val msgCleanupEmpty = stringResource(R.string.rime_sync_cleanup_empty)
+    val msgFolderInvalid = stringResource(R.string.rime_sync_folder_invalid)
+    val msgPathInvalid = stringResource(R.string.rime_sync_path_invalid)
+    val msgPathServerChanged = stringResource(R.string.rime_sync_path_server_changed)
+    // 带参格式串：参数只在回调内才知道，先取格式串、回调内 String.format（P3-30）。
+    val fmtCleanupDone = stringResource(R.string.rime_sync_cleanup_done)
+    val fmtCleanupFailedCount = stringResource(R.string.rime_sync_cleanup_failed_count)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
     var noticeEnabled by remember { mutableStateOf(true) }
@@ -250,7 +257,7 @@ fun RimeScreen(
                                 result.onSuccess { entries ->
                                     if (entries.isEmpty()) {
                                         toast(
-                                            context.getString(R.string.rime_sync_cleanup_empty)
+                                            msgCleanupEmpty
                                         )
                                     } else {
                                         cleanupEntries = entries
@@ -310,7 +317,7 @@ fun RimeScreen(
                             refreshSyncDisplay()
                             uuidEdit = null
                         } else {
-                            toast(context.getString(R.string.rime_sync_folder_invalid))
+                            toast(msgFolderInvalid)
                         }
                     },
                 ),
@@ -347,10 +354,10 @@ fun RimeScreen(
                                 pathEdit = null
                             }
                             PathEditOutcome.INVALID -> {
-                                toast(context.getString(R.string.rime_sync_path_invalid))
+                                toast(msgPathInvalid)
                             }
                             PathEditOutcome.SERVER_CHANGED -> {
-                                toast(context.getString(R.string.rime_sync_path_server_changed))
+                                toast(msgPathServerChanged)
                             }
                         }
                     },
@@ -390,16 +397,9 @@ fun RimeScreen(
                             }
                         }
                         cleanupBusy = false
-                        var msg = context.getString(
-                            R.string.rime_sync_cleanup_done,
-                            deleted,
-                            dirCount,
-                        )
+                        var msg = String.format(fmtCleanupDone, deleted, dirCount)
                         if (failed > 0) {
-                            msg += context.getString(
-                                R.string.rime_sync_cleanup_failed_count,
-                                failed,
-                            )
+                            msg += String.format(fmtCleanupFailedCount, failed)
                         }
                         toast(msg)
                     }

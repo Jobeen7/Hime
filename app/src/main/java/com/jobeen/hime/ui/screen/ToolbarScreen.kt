@@ -2007,6 +2007,8 @@ private fun ToolbarToolbarFormDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
+    val msgToolbarNameEmpty = stringResource(R.string.toolbar_name_empty)
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var background by remember {
         mutableStateOf<ToolbarBackground>(
@@ -2115,7 +2117,7 @@ private fun ToolbarToolbarFormDialog(
                 text = stringResource(R.string.toolbar_save),
                 onClick = {
                     if (name.isBlank()) {
-                        errorText = context.getString(R.string.toolbar_name_empty)
+                        errorText = msgToolbarNameEmpty
                     } else {
                         errorText = null
                         val config = ToolbarCustomConfig(

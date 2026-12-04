@@ -123,6 +123,14 @@ fun CloudVoicePluginsScreen(
     targetPluginId: String? = null,
 ) {
     val context = LocalContext.current
+    // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
+    val msgLoadFailed = stringResource(R.string.cloud_voice_error_load_failed)
+    val msgTooLarge = stringResource(R.string.cloud_voice_error_too_large)
+    val msgImported = stringResource(R.string.cloud_voice_imported)
+    val msgUpgraded = stringResource(R.string.cloud_voice_upgraded)
+    val msgNeedKeys = stringResource(R.string.cloud_voice_need_keys)
+    val msgPreferredCleared = stringResource(R.string.cloud_voice_preferred_cleared)
+    val msgDeleted = stringResource(R.string.cloud_voice_deleted)
     val scope = rememberCoroutineScope()
 
     val prefs = remember { SharedPrefsStore(context, PluginStore.PREFS_NAME) }
@@ -269,24 +277,16 @@ fun CloudVoicePluginsScreen(
                 }.getOrNull()
             }
             if (bytes == null) {
-                showStatus(context.getString(R.string.cloud_voice_error_load_failed), error = true)
+                showStatus(msgLoadFailed, error = true)
                 return@launch
             }
             if (bytes.size > PluginContract.MAX_SCRIPT_BYTES) {
-                showStatus(context.getString(R.string.cloud_voice_error_too_large), error = true)
+                showStatus(msgTooLarge, error = true)
                 return@launch
             }
             when (val result = withContext(Dispatchers.IO) { store.importScript(bytes) }) {
                 is PluginStore.ImportResult.Installed -> {
-                    showStatus(
-                        context.getString(
-                            if (result.upgraded) {
-                                R.string.cloud_voice_upgraded
-                            } else {
-                                R.string.cloud_voice_imported
-                            },
-                        ),
-                    )
+                    showStatus(if (result.upgraded) msgUpgraded else msgImported)
                     refresh()
                 }
                 is PluginStore.ImportResult.NeedsConfirmation -> {
@@ -518,7 +518,7 @@ fun CloudVoicePluginsScreen(
                                 if (missingKeys) {
                                     keysTarget = detail
                                     showStatus(
-                                        context.getString(R.string.cloud_voice_need_keys),
+                                        msgNeedKeys,
                                         error = true,
                                     )
                                 } else {
@@ -534,7 +534,7 @@ fun CloudVoicePluginsScreen(
                             onClick = {
                                 store.setPreferred(null)
                                 showStatus(
-                                    context.getString(R.string.cloud_voice_preferred_cleared),
+                                    msgPreferredCleared,
                                 )
                                 refresh()
                             },
@@ -604,7 +604,7 @@ fun CloudVoicePluginsScreen(
                         } else {
                             stringResource(
                                 R.string.cloud_voice_import_failed,
-                                context.getString(R.string.cloud_voice_error_load_failed),
+                                msgLoadFailed,
                             )
                         }
                     } else {
@@ -797,7 +797,7 @@ fun CloudVoicePluginsScreen(
                                 pendingMeta = null
                                 pendingBytes = null
                                 pendingDiff = null
-                                showStatus(context.getString(R.string.cloud_voice_imported))
+                                showStatus(msgImported)
                                 refresh()
                             }
                         }
@@ -825,9 +825,9 @@ fun CloudVoicePluginsScreen(
                         if (detailPlugin?.id == toDelete.id) detailPlugin = null
                         showStatus(
                             if (wasPreferred) {
-                                context.getString(R.string.cloud_voice_preferred_cleared)
+                                msgPreferredCleared
                             } else {
-                                context.getString(R.string.cloud_voice_deleted)
+                                msgDeleted
                             },
                         )
                         refresh()
