@@ -8,7 +8,9 @@
 #   5. dex 名单         —— native 按名查找的方法/类被 R8 改名即闪退
 #                         （v1.0.986 教训）；已删符号残留说明删除未落盘
 #
-# 用法：tools/verify_release.sh <apk> <versionName> <versionCode>
+# 用法：tools/verify_release.sh <apk> <versionName> <versionCode> [buildTools] [javaHome]
+#   可选第 4、5 位参数覆盖工具路径；不传时依次看环境变量 BUILDTOOLS /
+#   JAVA_HOME，最后用下方默认值（仅作本地便利）。
 #   versionName/versionCode 必须显式传入（即本次要发布的版本），不许缺省：
 #   缺省时脚本会按当前 checkout 的 app/build.gradle.kts 取期望版本，
 #    checkout 与待验包版本不一致时，旧包会因“与旧 checkout 一致”
@@ -32,8 +34,8 @@ EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
 EXPECTED_SHERPA_CXXAPI=440744
 
-BUILDTOOLS="${BUILDTOOLS:-/home/hatch/android-build/android-sdk/build-tools/37.0.0}"
-JAVA_HOME="${JAVA_HOME:-/home/hatch/android-build/jdk21}"
+BUILDTOOLS="${4:-${BUILDTOOLS:-/home/hatch/android-build/android-sdk/build-tools/37.0.0}}"
+JAVA_HOME="${5:-${JAVA_HOME:-/home/hatch/android-build/jdk21}}"
 export PATH="$JAVA_HOME/bin:$PATH"
 AAPT="$BUILDTOOLS/aapt"
 APKSIGNER="$BUILDTOOLS/apksigner"

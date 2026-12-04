@@ -60,6 +60,14 @@ jobs:
       - name: Rebuild resource.zip
         run: bash tools/wanxiang-builtin/build-resource.sh
 
+      - name: Verify resource.zip hash
+        # P2-15：干净检出时 resource.zip 由上一步现打；成品 sha256 必须与
+        # tools/verify_release.sh 的 EXPECTED_RESOURCE_SHA256 一致，否则拦住。
+        run: |
+          EXPECTED=$(sed -n 's/^EXPECTED_RESOURCE_SHA256="\(.*\)"/\1/p' tools/verify_release.sh)
+          GOT=$(sha256sum app/src/main/assets/resource.zip | cut -d' ' -f1)
+          [ -n "$EXPECTED" ] && [ "$GOT" = "$EXPECTED" ] || { echo "resource.zip sha256 mismatch: got=$GOT expected=$EXPECTED" >&2; exit 1; }
+
       - name: Unit tests
         run: ./gradlew testFullDebugUnitTest
 
