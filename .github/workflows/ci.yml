@@ -63,6 +63,12 @@ jobs:
       - name: Unit tests
         run: ./gradlew testFullDebugUnitTest
 
+      # S32 教训：PR 门禁从不编译 androidTest，带病代码（ThemeEditorPixelTest
+      # :230 类型错）合入后才在手动触发的 android-test.yml 里暴露。本步只编译
+      # 不跑仪器测试，无模拟器成本，约多几分钟。
+      - name: Compile androidTest sources
+        run: ./gradlew compileFullDebugAndroidTestKotlin
+
       - name: Lint
         run: ./gradlew lint
 
