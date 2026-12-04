@@ -12,6 +12,13 @@
   - 其余网络访问（自更新、模型、语法模型、方案更新）全部是写死的 HTTPS 地址，
     对应的 OkHttpClient 均已 followSslRedirects(false)，不会被重定向降级到 HTTP。
 
+  P1-2 未闭合项：base-config 这里仍为 true，不可直接改 false——平台层
+  一关会同时杀掉“用户显式开启才放行的局域网 http WebDAV/剪贴板同步”
+  （OkHttp 也查 NetworkSecurityPolicy，应用层门控再也放行不了），
+  开关会变成摆设。默认拒绝由应用层门控执行（allowHttp 默认 false＋
+  开启前二次确认＋开启后界面常驻警示）；要彻底关明文，须先由产品决定
+  下线局域网 http 同步，再删开关、改此处为 false。
+
   新增任何访问用户可控地址的网络代码时，必须自行做同样的应用层限制。
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">

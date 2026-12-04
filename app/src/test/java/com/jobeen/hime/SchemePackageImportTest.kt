@@ -1298,4 +1298,43 @@ class SchemePackageImportTest {
             root.deleteRecursively()
         }
     }
+
+    // P1-4：zip 是否含 lua/ 脚本（导入前决定是否弹来源可信确认）。
+    private fun luaProbeZip(root: File, entries: List<String>): File {
+        val zip = File(root, "probe.zip")
+        ZipOutputStream(zip.outputStream()).use { out ->
+            for (name in entries) {
+                out.putNextEntry(ZipEntry(name))
+                out.write("x".toByteArray())
+                out.closeEntry()
+            }
+        }
+        return zip
+    }
+
+    @Test
+    fun zipHasLuaScripts_detectsLuaDir() {
+        val root = Files.createTempDirectory("lua-probe").toFile()
+        try {
+            assertTrue(
+                SchemePackageImport.zipHasLuaScripts(
+                    luaProbeZip(root, listOf("a.schema.yaml", "lua/date.lua")),
+                ),
+            )
+            assertFalse(
+                SchemePackageImport.zipHasLuaScripts(
+                    luaProbeZip(root, listOf("a.schema.yaml", "a.dict.yaml")),
+                ),
+            )
+            // 顶层包装目录剥掉后仍认 lua/；缺失文件按不含处理。
+            assertTrue(
+                SchemePackageImport.zipHasLuaScripts(
+                    luaProbeZip(root, listOf("pkg-main/a.schema.yaml", "pkg-main/lua/x.lua")),
+                ),
+            )
+            assertFalse(SchemePackageImport.zipHasLuaScripts(File(root, "missing.zip")))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

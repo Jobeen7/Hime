@@ -80,6 +80,15 @@ jobs:
       - name: Lint
         run: ./gradlew lint
 
+      # P1-2：新增明文 http:// 端点字面量即失败。合法存量只有两类：
+      # XML 解析特性开关（apache.org）与 ws://→http:// 协议映射；
+      # 其余 http:// 只允许出现在 startsWith scheme 校验、注释与报错
+      # 文案里（应用层门控本身），不得作为写死的请求地址出现。
+      - name: No hardcoded cleartext http:// endpoints
+        run: |
+          VIOLATIONS=$(grep -rn '"http://[A-Za-z0-9]' app/src/main/java --include='*.kt' | grep -v 'apache.org/xml/features' || true)
+          if [ -n "$VIOLATIONS" ]; then echo "$VIOLATIONS"; echo "new cleartext http:// URL literal found" >&2; exit 1; fi
+
       - name: Install native deps
         run: bash install-deps.sh
 

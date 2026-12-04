@@ -32,6 +32,8 @@ data class AssistantPanelState(
      * empty_result／empty_input／invalid_input／offline_pack_missing／local_engine_missing）。 */
     val errorCode: String? = null,
     val errorMessage: String = "",
+    /** 在线翻译一次性提示是否已展示过（面板创建时从偏好读入）。 */
+    val translateOnlineNoticeShown: Boolean = false,
     /** 焦点 token：创建面板时由调用方传入；上屏前复检。 */
     val focusToken: Long = 0L,
 ) {

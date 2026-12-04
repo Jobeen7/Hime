@@ -37,6 +37,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- P1-5 未闭合：largeHeap 自初版即有、无留存理由；抽查的同类开源
+         输入法当前清单均不设 largeHeap，且原生库（librime/sherpa/
+         foxlet）走 native 堆、不受此项影响。删除前须先在真机上实测
+         内存峰值（尤其大图全分辨率解码路径），无实测不得删。 -->
 
     <application
         android:name="com.jobeen.hime.ImeApplication"

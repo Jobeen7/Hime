@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import com.jobeen.hime.skin.diag.DiagLog
 
 /**
  * 外部引擎真实 Socket 通道：长度前缀帧（复用 ExternalEngine 编解码），默认超时 1500ms、
@@ -95,6 +96,8 @@ object EngineLink {
             try {
                 socket?.close()
             } catch (e: Exception) {
+                // P1-6：关闭失败也落盘（不再空 catch）。
+                DiagLog.w("engine-link", "socket_close_failed", mapOf("error" to e.javaClass.simpleName), e)
             }
         }
     }
@@ -126,6 +129,8 @@ object EngineLink {
             try {
                 socket?.close()
             } catch (e: Exception) {
+                // P1-6：关闭失败也落盘（不再空 catch）。
+                DiagLog.w("engine-link", "socket_close_failed", mapOf("error" to e.javaClass.simpleName), e)
             }
         }
     }

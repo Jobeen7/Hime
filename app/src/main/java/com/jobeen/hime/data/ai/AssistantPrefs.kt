@@ -17,6 +17,8 @@ object AssistantPrefs {
     private const val KEY_TRANSLATE_VENDOR = "translate_vendor"
     private const val KEY_TRANSLATE_SOURCE = "translate_source"
     private const val KEY_TRANSLATE_TARGET = "translate_target"
+    /** 在线翻译一次性提示是否已展示（P1-3）：展示过即不再打扰。 */
+    private const val KEY_TRANSLATE_ONLINE_NOTICE_SHOWN = "translate_online_notice_shown"
     private const val KEY_LAST_WRITE_MODE = "last_write_mode"
     private const val KEY_LAST_ASK_MODE = "last_ask_mode"
 
@@ -53,6 +55,14 @@ object AssistantPrefs {
 
     fun setTranslateVendor(context: Context, vendorId: String) {
         prefs(context).edit { putString(KEY_TRANSLATE_VENDOR, vendorId) }
+    }
+
+    /** 在线翻译一次性提示是否已展示过。 */
+    fun isTranslateOnlineNoticeShown(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_TRANSLATE_ONLINE_NOTICE_SHOWN, false)
+
+    fun setTranslateOnlineNoticeShown(context: Context) {
+        prefs(context).edit { putBoolean(KEY_TRANSLATE_ONLINE_NOTICE_SHOWN, true) }
     }
 
     fun getTranslateSource(context: Context): String =

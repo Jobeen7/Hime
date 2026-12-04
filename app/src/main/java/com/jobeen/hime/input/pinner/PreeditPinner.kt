@@ -8,6 +8,7 @@ import android.view.View
 import android.view.WindowManager
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.input.panel.panelColorScheme
+import com.jobeen.hime.skin.diag.DiagLog
 
 class PreeditPinner(context: Context) : IPinner {
 
@@ -189,7 +190,9 @@ class PreeditPinner(context: Context) : IPinner {
         if (!attached) return
         try {
             windowManager.removeView(view)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // P1-6：detach 时 removeView 失败也落盘（不再空 catch）。
+            DiagLog.w("pinner", "detach_remove_failed", mapOf("error" to e.javaClass.simpleName), e)
         }
         attached = false
         lastX = Int.MIN_VALUE

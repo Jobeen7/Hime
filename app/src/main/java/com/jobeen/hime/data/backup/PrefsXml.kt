@@ -5,6 +5,7 @@ package com.jobeen.hime.data.backup
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
+import com.jobeen.hime.skin.diag.DiagLog
 
 /**
  * SharedPreferences 磁盘文件解析（WO33 第 1 项，D-M1 残余窗口）：
@@ -39,6 +40,8 @@ internal object PrefsXml {
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         } catch (e: Exception) {
             // 本机解析器不支持该开关时不阻塞：文件是本应用自己写出的。
+            // P1-6：仍落盘记一条，免得静默（开关失效即 XXE 防护降级）。
+            DiagLog.w("backup", "prefs_xml_feature_unsupported", mapOf("error" to e.javaClass.simpleName), e)
         }
         factory.isNamespaceAware = false
         factory.isXIncludeAware = false
