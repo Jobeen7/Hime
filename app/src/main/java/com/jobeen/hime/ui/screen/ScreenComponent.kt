@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -543,6 +544,27 @@ object ScreenComponent {
                 },
                 dismissText = stringResource(R.string.cancel),
                 confirmColor = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+
+    /**
+     * 选中标记：圆底对勾（皮肤卡／图标行／下拉菜单共用同一标记，
+     * 不再各处拼 "✓ " 字符串或散放 Check 图标）。
+     */
+    @Composable
+    fun SelectedCheckBadge(modifier: Modifier = Modifier) {
+        Box(
+            modifier = modifier
+                .size(20.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp),
             )
         }
     }

@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.base.deeplink.DeepLinkRouter
 import com.jobeen.hime.base.util.appScope
@@ -23,6 +25,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.screen.BuiltinThemeScreen
 import com.jobeen.hime.ui.screen.MainScreen
 
 class MainActivity : ImeActivity() {
@@ -154,6 +157,20 @@ class MainActivity : ImeActivity() {
     override fun Content() {
         val deployRunning by EngineDeployState.running.collectAsStateWithLifecycle()
         val syncRunning by FabSyncState.running.collectAsStateWithLifecycle()
+        // 皮肤库页是应用内子页（分类迁移层级统一）：不再各立 Activity，
+        // 在此直接承托 BuiltinThemeScreen；编辑器已收进库页内。
+        var skinOpen by remember { mutableStateOf(false) }
+        if (skinOpen) {
+            BuiltinThemeScreen(
+                onBack = { skinOpen = false },
+                onOpenLayout = {
+                    startActivity(
+                        Intent(this@MainActivity, LayoutEditorActivity::class.java)
+                    )
+                },
+            )
+            return
+        }
         // 应用主题已删除：恒跟随系统（迁移见
         // KeyboardManager.Theme.migrateToSystem / getMode）。
         MainScreen(
@@ -195,9 +212,7 @@ class MainActivity : ImeActivity() {
                 )
             },
             onOpenKeyboardTheme = {
-                startActivity(
-                    Intent(this@MainActivity, KeyboardThemeActivity::class.java)
-                )
+                skinOpen = true
             },
             onOpenToolbar = {
                 startActivity(

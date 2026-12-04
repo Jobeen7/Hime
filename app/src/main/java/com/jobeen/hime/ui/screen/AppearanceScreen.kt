@@ -62,8 +62,6 @@ fun AppearanceScreen(
     launcherIcon: String,
     onLauncherIconChange: (String) -> Unit,
     onBack: () -> Unit,
-    /** C25：进图标主题编辑页；null = 不提供入口（旧调用方兼容）。 */
-    onIconThemeClick: (() -> Unit)? = null,
     /** C10：当前应用语言 tag（AppLanguage.supportedTags 之一）；null = 不提供入口。 */
     language: String = AppLanguage.FOLLOW_SYSTEM,
     onLanguageChange: ((String) -> Unit)? = null,
@@ -148,8 +146,7 @@ fun AppearanceScreen(
     }
 
     // 分类列表页（与键盘设置同构）：主页为分类行列表，点行进各详情页；
-    // 皮肤行直达皮肤库页，不另开详情页。顶栏标题仍为外观，子页标题在组内，
-    // 主页之下不再有标题为外观的长单页。
+    // 顶栏标题仍为外观，子页标题在组内，主页之下不再有标题为外观的长单页。
     var category by remember { mutableStateOf<AppearanceCategory?>(null) }
     BackHandler(enabled = category != null) { category = null }
 
@@ -231,13 +228,6 @@ fun AppearanceScreen(
                                     ).coerceAtLeast(0)
                                 ],
                                 onClick = { showLanguageDialog = true },
-                            )
-                        }
-                        // C25 图标主题编辑／二维码导入（桌面图标映射＋工具栏图标）。
-                        if (onIconThemeClick != null) {
-                            NavRow(
-                                title = stringResource(R.string.icon_theme_title),
-                                onClick = onIconThemeClick,
                             )
                         }
                     }

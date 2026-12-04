@@ -72,11 +72,6 @@ class AppearanceActivity : ComponentActivity() {
                             }
                         }
                     },
-                    onIconThemeClick = {
-                        startActivity(
-                            android.content.Intent(this, IconThemeActivity::class.java),
-                        )
-                    },
                 )
             }
         }
