@@ -208,4 +208,45 @@ class CrashBreakerTest {
         assertFalse(crashBreakerGated(journal, trip, now))
         assertEquals(100, journal.readLines().size)
     }
+
+    // ---- 保留期清理（P2-22） ----
+
+    @Test
+    fun prune_removesStaleKeepsFresh() {
+        val dir = tmp.newFolder("crash-prune")
+        val now = 5_000_000_000L
+        val stale = File(dir, "last_crash-com.jobeen.hime.txt").apply {
+            writeText("old")
+            setLastModified(now - CRASH_RETENTION_MS - 1)
+        }
+        val staleRotated = File(dir, "last_crash-com.jobeen.hime.1.txt").apply {
+            writeText("old rotated")
+            setLastModified(now - CRASH_RETENTION_MS - 1)
+        }
+        val fresh = File(dir, "last_crash-com.jobeen.hime_speech.txt").apply {
+            writeText("new")
+            setLastModified(now - 1_000)
+        }
+        assertEquals(2, pruneStaleCrashFiles(dir, now))
+        assertFalse(stale.exists())
+        assertFalse(staleRotated.exists())
+        assertTrue(fresh.exists())
+    }
+
+    @Test
+    fun prune_ignoresNonCrashFiles() {
+        val dir = tmp.newFolder("crash-prune-other")
+        val now = 5_000_000_000L
+        val journal = File(dir, JOURNAL_FILE_NAME).apply {
+            writeText("old journal")
+            setLastModified(now - CRASH_RETENTION_MS - 1)
+        }
+        assertEquals(0, pruneStaleCrashFiles(dir, now))
+        assertTrue(journal.exists())
+    }
+
+    @Test
+    fun prune_missingDir_returnsZero() {
+        assertEquals(0, pruneStaleCrashFiles(File(tmp.root, "no-such-dir"), 5_000_000_000L))
+    }
 }

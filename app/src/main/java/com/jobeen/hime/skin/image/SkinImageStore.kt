@@ -179,6 +179,34 @@ object SkinImageStore {
         }
     }
 
+    /**
+     * 异步请求已落盘字节解码（自创布局背景图，P2-12）：与 [request]
+     * 同一解码线程、同一像素预算、同一采样口径；回调恒在主线程，
+     * 失败回 null。字节无稳定资产 id，不进缓存——布局切换才建
+     * 键盘，低频，不值得按字节哈希建缓存键。
+     */
+    fun requestBytes(
+        bytes: ByteArray,
+        reqW: Int = 0,
+        reqH: Int = 0,
+        onBitmap: (Bitmap?) -> Unit,
+    ) {
+        val requestedGeneration = generation
+        decoder.execute {
+            val bitmap = try {
+                decodeBytes(bytes, reqW, reqH)
+            } catch (t: Throwable) {
+                Log.w(TAG, "decode bytes failed", t)
+                null
+            }
+            if (bitmap != null && requestedGeneration == generation) {
+                mainHandler.post { onBitmap(bitmap) }
+            } else {
+                mainHandler.post { onBitmap(null) }
+            }
+        }
+    }
+
     /** 按 LRU 淘汰到预算内（须持 [lock]；淘汰只清引用，不 recycle，见类注）。 */
     private fun trimToBudgetLocked() {
         while (cachedBytes.get() > SkinImageStoreLogic.MAX_CACHE_BYTES && cache.isNotEmpty()) {
@@ -224,6 +252,23 @@ object SkinImageStore {
             }
         }
         return null
+    }
+
+    /** 字节解码：先 bounds 取尺寸＋像素预算，再采样解码（与 [decode] 同口径）。 */
+    private fun decodeBytes(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
+            Log.w(TAG, "decode bytes rejected over pixel budget")
+            return null
+        }
+        val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {

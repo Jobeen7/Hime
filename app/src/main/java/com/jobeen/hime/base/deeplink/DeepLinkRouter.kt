@@ -19,6 +19,8 @@ import java.net.URLDecoder
  * - query 按 `&` 切、`=` 切键值，键 URLDecoder.decode(UTF-8)
  *   （`+` 先换成 `%2B`），值取 `=` 之后原文；空 query 得空 Map；
  * - 取 `action` 键供特例判断。
+ * - 参数白名单（P2-13）：只透传 `action`（三特例值）与 `id`
+ *   （数字），其余键一律丢弃，不进 Target。
  *
  * 路由优先级：① keyboardSettings＋numericSymbols/t9Symbols →
  * 键盘设置页；② clipboard＋phrase → 常用语页；③ dr.a 别名表
@@ -84,7 +86,7 @@ object DeepLinkRouter {
         if (!parsed.host.equals(HOST, ignoreCase = true)) return null
         val routeId = parsed.path.trimEnd('/').substringAfter('/', "")
         if (routeId.isEmpty()) return null
-        val params = parseQuery(parsed.query)
+        val params = allowedParams(parseQuery(parsed.query))
         val actionParam = params["action"]
         // 特例 1：键盘设置页的数字／九宫格符号入口 → 键盘设置页。
         if (routeId == "keyboardSettings" &&
@@ -99,6 +101,20 @@ object DeepLinkRouter {
         val pageKey = aliasToPageKey[routeId]
             ?: if (routeId in catalogPageKeys) routeId else return null
         return Target(pageKey, params)
+    }
+
+    /**
+     * 深链参数白名单（P2-13）：路由只消费 `action` 与 `id` 两键，
+     * 其余一律丢弃，不进 Target。`action` 只认路由特例的三
+     * 个值；`id` 只认数字（接收侧按 Long 取）。
+     */
+    private val allowedActions: Set<String> = setOf("numericSymbols", "t9Symbols", "phrase")
+
+    private fun allowedParams(raw: Map<String, String>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        raw["action"]?.takeIf { it in allowedActions }?.let { out["action"] = it }
+        raw["id"]?.takeIf { it.toLongOrNull() != null }?.let { out["id"] = it }
+        return out
     }
 
     private data class ParsedUri(val scheme: String, val host: String, val path: String, val query: String)

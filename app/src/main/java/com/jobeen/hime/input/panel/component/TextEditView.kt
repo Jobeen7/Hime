@@ -450,6 +450,9 @@ class TextEditingButton(
         }
         val layered = LayerDrawable(arrayOf(normalBg, pressedBg))
         pressedBg.alpha = pressedLayerAlpha
+        // 交叉淡化不变量（与 KeyView #176 同法）：按压中重建背景时
+        // 常态层须与按压层反向取值，否则重建瞬间双层全亮透出常态像素。
+        normalBg.alpha = 255 - pressedLayerAlpha
         background = layered
     }
 
@@ -467,12 +470,17 @@ class TextEditingButton(
 
         bgAnimator?.cancel()
         val pressedDrawable = bg.getDrawable(1) ?: return
+        // 交叉淡化（与 KeyView #176 同法）：按压层淡入的同时常态层
+        // 淡出，完全按下时只剩按压单层；半透明按压色不再在圆角抗锯
+        // 齿处透出常态像素。抬起时反向交叉淡回常态单层。
+        val normalDrawable = bg.getDrawable(0)
         fun anim(from: Int, to: Int, durationMs: Long) = ValueAnimator.ofInt(from, to).apply {
             duration = durationMs
             addUpdateListener {
                 val alpha = animatedValue as Int
                 pressedLayerAlpha = alpha
                 pressedDrawable.alpha = alpha
+                normalDrawable?.alpha = 255 - alpha
             }
         }
         bgAnimator = if (isPressed) {
@@ -511,6 +519,7 @@ class TextEditingButton(
             val bg = background
             if (bg is LayerDrawable && bg.numberOfLayers >= 2) {
                 bg.getDrawable(1)?.alpha = 0
+                bg.getDrawable(0)?.alpha = 255
             }
         }
         wasPressed = false

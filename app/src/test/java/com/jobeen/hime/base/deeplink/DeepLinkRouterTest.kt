@@ -52,30 +52,33 @@ class DeepLinkRouterTest {
     }
 
     @Test
-    fun `query key and value are both decoded`() {
+    fun `query values are decoded and unknown keys are dropped`() {
         val target = resolve("hime://com.jobeen.hime/phrase?id=42&name=a+b&x=%26")!!
         assertEquals("42", target.params["id"])
-        // 值与键同口径解码（2026-11-16 N9）：+ 先换 %2B 再解码，
-        // 故值里的 + 仍是字面加号；%26 解成 &。
-        assertEquals("a+b", target.params["name"])
-        assertEquals("&", target.params["x"])
-        // 值里的 %20 解成空格、中文 %XX 解成原文。
-        val target2 = resolve(
+        // 白名单（P2-13）：只透传 action/id，未知键丢弃。
+        assertNull(target.params["name"])
+        assertNull(target.params["x"])
+        // 值先解码再过白名单：%32 解成 2 后 id 仍是数字，透传。
+        val target2 = resolve("hime://com.jobeen.hime/phrase?id=4%32")!!
+        assertEquals("42", target2.params["id"])
+        // 中文 %XX 值在未知键上：键丢弃，不进 params。
+        val target3 = resolve(
             "hime://com.jobeen.hime/phrase?title=%E4%B8%AD%E6%96%87%20a",
         )!!
-        assertEquals("中文 a", target2.params["title"])
+        assertEquals(emptyMap<String, String>(), target3.params)
     }
 
     @Test
-    fun `query key plus stays plus per spec`() {
-        // 单子口径：键 URLDecoder.decode 前 + 先换成 %2B，
-        // 故键里的 + 解出来仍是 +，不是空格。
+    fun `non-whitelisted keys are dropped`() {
+        // 白名单（P2-13）：my+key 不是 action/id，丢弃；%20 解出的
+        // 空格键同样不在白名单内。
         val target = resolve("hime://com.jobeen.hime/phrase?my+key=v")!!
-        assertEquals("v", target.params["my+key"])
-        assertNull(target.params["my key"])
-        // %20 照常解成空格。
+        assertEquals(emptyMap<String, String>(), target.params)
         val target2 = resolve("hime://com.jobeen.hime/phrase?my%20key=v")!!
-        assertEquals("v", target2.params["my key"])
+        assertEquals(emptyMap<String, String>(), target2.params)
+        // 值里的 + 仍是字面加号（N9 口径）："1+2" 不是数字，id 丢弃。
+        val target3 = resolve("hime://com.jobeen.hime/phrase?id=1+2")!!
+        assertEquals(emptyMap<String, String>(), target3.params)
     }
 
     @Test
@@ -85,7 +88,8 @@ class DeepLinkRouterTest {
 
     @Test
     fun `key without value gives empty value`() {
-        assertEquals("", resolve("hime://com.jobeen.hime/rime?flag")!!.params["flag"])
+        // 白名单（P2-13）：flag 不是 action/id，丢弃。
+        assertEquals(emptyMap<String, String>(), resolve("hime://com.jobeen.hime/rime?flag")!!.params)
     }
 
     // ---- 2 特例 ----
@@ -205,5 +209,19 @@ class DeepLinkRouterTest {
         val target = resolve("hime://com.jobeen.hime/phrase?id=123")!!
         assertEquals("phrase", target.pageKey)
         assertEquals("123", target.params["id"])
+    }
+
+    @Test
+    fun `unknown action value is dropped but id survives`() {
+        val target = resolve("hime://com.jobeen.hime/clipboard?action=delete&id=7")!!
+        assertEquals("clipboard", target.pageKey)
+        assertNull(target.params["action"])
+        assertEquals("7", target.params["id"])
+    }
+
+    @Test
+    fun `non-numeric id is dropped`() {
+        assertEquals(emptyMap<String, String>(), resolve("hime://com.jobeen.hime/phrase?id=abc")!!.params)
+        assertEquals(emptyMap<String, String>(), resolve("hime://com.jobeen.hime/phrase?id=12x")!!.params)
     }
 }

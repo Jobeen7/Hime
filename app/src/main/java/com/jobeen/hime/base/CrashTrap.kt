@@ -112,6 +112,9 @@ object CrashTrap {
             }
             previous?.uncaughtException(thread, throwable)
         }
+        // P2-22：启动时顺带清理超期崩溃文件（保留期 30 天）；清理
+        // 本身 best-effort，失败不影响已装好的处理器。
+        runCatching { pruneStaleCrashFiles(crashDir(appContext.filesDir), System.currentTimeMillis()) }
     }
 
     /**

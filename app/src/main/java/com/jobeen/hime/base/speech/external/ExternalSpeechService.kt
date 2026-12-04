@@ -19,7 +19,7 @@ import java.io.File
 import timber.log.Timber
 
 /**
- * D05 外部语音输入服务（AIDL 薄适配层）：第三方应用经
+ * D05 外部语音输入服务（AIDL 薄适配层）：同签名应用经
  * [IExternalSpeechService] 调 Hime 语音识别。
  *
  * 判定全在 [ExternalSpeechSessionManager]（纯逻辑、可单测），
@@ -27,13 +27,14 @@ import timber.log.Timber
  * start 的下一转投递（保证 startSession 的返回值先于任何回调
  * 到达调用方）。
  *
- * 导出面：exported=true、无自定义权限（与参照实现同款）——
- * 第三方应用显式 ComponentName 或 action
- * `com.jobeen.hime.action.EXTERNAL_SPEECH` 绑定；门控是 Hime
- * 设置页的外部语音开关（默认关）+ RECORD_AUDIO 授权。
- * 归属：会话 id 从 1 顺序递增、可猜测，建会话时登记调用方 uid，
- * stop/cancel/writePcm/finish/isRecording 一律先比对 uid，
- * 非建会话方调用静默忽略（见 ExternalSpeechSessionManager）。
+ * 导出面：exported=true，自定义 signature 级权限
+ * `com.jobeen.hime.permission.EXTERNAL_SPEECH`（与 WO52 4.1 的
+ * EXTERNAL_ACTION 同款）：仅与 Hime 同签名的应用能绑定，
+ * 未授权调用方由系统直接拒绝；其余门控不变——设置页外部
+ * 语音开关（默认关）+ RECORD_AUDIO 授权。归属：会话 id 从 1
+ * 顺序递增、可猜测，建会话时登记调用方 uid，stop/cancel/
+ * writePcm/finish/isRecording 一律先比对 uid，非建会话方
+ * 调用静默忽略（见 ExternalSpeechSessionManager）。
  * 隐私：识别文本只经本次传入的 [ISpeechCallback] 回给调用方，
  * 不广播、不落盘；日志只记 sessionId 与结果长度，绝不记文本。
  */
