@@ -7,6 +7,7 @@ import android.util.Log
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import timber.log.Timber
 
 /**
  * 外语学习词库存储（E04）：随包内置英文 CC-CEDICT 词库（`.bge`）的
@@ -167,7 +168,7 @@ object GlossaryStore {
                         }
                         pack = p
                         loaded = true
-                        Log.i(TAG, "loaded pack: entries=${p.entryCount}")
+                        Timber.i("loaded pack: entries=${p.entryCount}")
                     }
                 }
             } catch (e: Exception) {

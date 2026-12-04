@@ -1131,7 +1131,7 @@
     <string name="voice_mic_on">麦克风权限已开启</string>
     <string name="voice_input_enable">启用语音输入（长按空格说话）</string>
     <string name="external_voice_enable">允许外部应用调用语音识别</string>
-    <string name="external_voice_enable_desc">开启后，其他应用可通过接口调用 Hime 语音识别；识别结果只发给调用方</string>
+    <string name="external_voice_enable_desc">开启后，与 Hime 同签名的应用可通过接口调用 Hime 语音识别；识别结果只发给调用方</string>
     <string name="voice_provider">识别服务商</string>
     <string name="voice_backup_provider">备用识别服务商</string>
     <string name="voice_backup_auto">自动选择</string>

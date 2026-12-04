@@ -84,6 +84,16 @@ class ClipSyncWireTest {
     }
 
     @Test
+    fun deriveKey_roundsBelowMin_clampedToMin() {
+        // P2-18：轮数下限收进函数内部（MIN_HASH_ROUNDS），不再只靠调用侧 clamp。
+        val low = ClipSyncWire.ClipCascadeCrypto.deriveKey("pw", "s", 1) as SecretKeySpec
+        val min = ClipSyncWire.ClipCascadeCrypto.deriveKey(
+            "pw", "s", ClipSyncWire.ClipCascadeCrypto.MIN_HASH_ROUNDS,
+        ) as SecretKeySpec
+        assertTrue(min.encoded.contentEquals(low.encoded))
+    }
+
+    @Test
     fun fnv1aHex_stable() {
         val h1 = ClipSyncWire.fnv1aHex("hello".toByteArray(Charsets.UTF_8))
         assertEquals(h1, ClipSyncWire.fnv1aHex("hello".toByteArray(Charsets.UTF_8)))

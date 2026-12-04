@@ -281,7 +281,7 @@ object ClipSyncWire {
         const val MAX_HASH_ROUNDS = 2_000_000
 
         fun deriveKey(password: String, salt: String, rounds: Int): SecretKeySpec {
-            val safeRounds = rounds.coerceIn(1, MAX_HASH_ROUNDS)
+            val safeRounds = rounds.coerceIn(MIN_HASH_ROUNDS, MAX_HASH_ROUNDS)
             val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
             val spec = PBEKeySpec(
                 password.toCharArray(),

@@ -37,6 +37,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import timber.log.Timber
 
 /**
  * Runs in the isolated `:speech` process. Owns sherpa-onnx recognition only:
@@ -373,10 +374,7 @@ class SpeechRecognitionService : Service() {
                         // 会话已建立：只置流结束标记，FINAL/DONE 由解码协程
                         // 排空队列后统一发出。队列余量是松手收尾耗时的
                         // 主要变量，随松手链时序打点一并记录备查
-                        Log.i(
-                            "SpeechSvc",
-                            "voice-stop: STOP gen=$stoppedClientGen queued=${session.queue.size}"
-                        )
+                        Timber.i("voice-stop: STOP gen=$stoppedClientGen queued=${session.queue.size}")
                         session.endOfStream = true
                     } else if (!wasActive) {
                         // 无会话（初始化也没在飞）：直接回 DONE 让客户端收尾
@@ -542,7 +540,7 @@ class SpeechRecognitionService : Service() {
                     is EngineConfig.Online -> {
                         return try {
                             recognizerRef.set(OnlineRecognizer(null, built.config))
-                            Log.i("SpeechSvc", "Creating OnlineRecognizer (catalog ${entry.id})")
+                            Timber.i("Creating OnlineRecognizer (catalog ${entry.id})")
                             true
                         } catch (t: Throwable) {
                             Log.e("SpeechSvc", "Sherpa recognizer initialization failed", t)
@@ -552,7 +550,7 @@ class SpeechRecognitionService : Service() {
                     is EngineConfig.Offline -> {
                         return try {
                             offlineRecognizerRef.set(OfflineRecognizer(null, built.config))
-                            Log.i("SpeechSvc", "Creating OfflineRecognizer (catalog ${entry.id})")
+                            Timber.i("Creating OfflineRecognizer (catalog ${entry.id})")
                             true
                         } catch (t: Throwable) {
                             Log.e("SpeechSvc", "Sherpa recognizer initialization failed", t)
@@ -601,7 +599,7 @@ class SpeechRecognitionService : Service() {
                     } else {
                         "standard"
                     }
-                Log.i("SpeechSvc", "Creating OnlineRecognizer: encoder=$encoderPath, variant=$engineVariant")
+                Timber.i("Creating OnlineRecognizer: encoder=$encoderPath, variant=$engineVariant")
                 true
             } catch (t: Throwable) {
                 Log.e("SpeechSvc", "Sherpa recognizer initialization failed", t)
@@ -655,7 +653,7 @@ class SpeechRecognitionService : Service() {
 
                 if (!session.cancelled && !destroying && isActive) {
                     // 松手链时序打点：解码队列已排空、进入收尾解码
-                    Log.i("SpeechSvc", "voice-stop: drained gen=$myClientGen, finalizing")
+                    Timber.i("voice-stop: drained gen=$myClientGen, finalizing")
                     // 收尾解码前必须复检身份：STOP 后新会话 START 会在锁内
                     // getAndSet 换流并 release 旧 stream，本协程若在那之后
                     // 才拿到锁，myStream 已是被释放的 native 对象，再调

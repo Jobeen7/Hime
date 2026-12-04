@@ -64,6 +64,10 @@ import kotlinx.serialization.json.put
  * - 总开关：偏好 input_stats.enabled（默认开），关时
  *   noteKeyPress/noteCommit 不记录，已有数据仍可看／导出／清除。
  */
+
+/** 按日键 `yyyyMMdd`：逐天解析循环内复用，不再每次构造（P2-21）。 */
+private val DAY_KEY_REGEX = Regex("\\d{8}")
+
 object InputStats {
 
     /** 动作类别（热力维度，按动作类型，不按字符值）。 */
@@ -740,7 +744,7 @@ object InputStats {
         val daysObj = tree["days"]?.jsonObject ?: return null
         val parsed = mutableMapOf<String, DayRecord>()
         for ((key, dayEl) in daysObj) {
-            if (!key.matches(Regex("\\d{8}"))) return null
+            if (!key.matches(DAY_KEY_REGEX)) return null
             val dayObj = dayEl.jsonObject
             fun longField(name: String): Long? =
                 dayObj[name]?.jsonPrimitive?.longOrNull

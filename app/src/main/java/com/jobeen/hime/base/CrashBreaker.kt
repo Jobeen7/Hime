@@ -50,6 +50,30 @@ private const val JOURNAL_TAIL_MAX_LINES = 1000
 /** 每进程崩溃文件保留份数（含当前文件）。 */
 internal const val ROTATION_KEEP = 3
 
+/** 崩溃文件保留期：30 天。轮转只管份数（最新 3 份），不管新旧——
+ * 久不崩溃时旧文件永久留存；超期文件由 [pruneStaleCrashFiles] 清理。 */
+internal const val CRASH_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+
+/**
+ * 清理超期崩溃文件（当前 + 轮转 .1/.2，含其他进程名；日志与熔断
+ * trip 文件不在此列：日志有行数上限且是熔断状态，trip 自带冷却过期）。
+ * 文件修改时间早于 [nowMs] - [retentionMs] 即删。启动时由
+ * CrashTrap.install 顺带调用一次；失败静默（best-effort，
+ * 不挡崩溃落盘与启动流程）。返回删除份数。
+ */
+internal fun pruneStaleCrashFiles(dir: File, nowMs: Long, retentionMs: Long = CRASH_RETENTION_MS): Int {
+    if (!dir.isDirectory) return 0
+    val cutoff = nowMs - retentionMs
+    var removed = 0
+    val files = dir.listFiles { f -> f.isFile && CrashTrap.isCrashFileName(f.name) }.orEmpty()
+    for (file in files) {
+        if (file.lastModified() < cutoff) {
+            if (runCatching { file.delete() }.getOrDefault(false)) removed++
+        }
+    }
+    return removed
+}
+
 /**
  * 按字素截断崩溃正文：未超上限原样返回；超长时截到上限并附截断标记
  * （标记本身不计入上限字素）。用 offsetByCodePoints 保证不断开代理对。

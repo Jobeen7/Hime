@@ -877,16 +877,17 @@ class KeyboardWindowView(
         val keyDefs = layout?.let { CustomLayoutStore.keyDefs(it) }
         if (layout != null && !keyDefs.isNullOrEmpty()) {
             val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
-            // 皮肤包背景：落盘字节解码后铺在键盘视图底层（有则渲染，无则沿用配色背景）。
+            // 皮肤包背景：与快照分支同口径走 SkinImageStore 异步采样
+            // 解码（P2-12：旧实现在主线程全分辨率 decodeByteArray，
+            // 1MB 文件可解出数十 MB 位图；此处先留颜色底，解完再挂图）。
             layout.style.backgroundPath?.let { bgName ->
                 val bgBytes = layoutId?.let { CustomLayoutStore.loadBackground(context, it) }
                 if (bgBytes != null) {
-                    runCatching {
-                        val bmp = android.graphics.BitmapFactory.decodeByteArray(bgBytes, 0, bgBytes.size)
-                        if (bmp != null) {
-                            (keyboard as android.view.View).setBackground(
-                                android.graphics.drawable.BitmapDrawable(resources, bmp),
-                            )
+                    val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
+                    SkinImageStore.requestBytes(bgBytes, reqW, 480) { bitmap ->
+                        if (bitmap != null) {
+                            (keyboard as android.view.View).background =
+                                android.graphics.drawable.BitmapDrawable(resources, bitmap)
                         }
                     }
                 }

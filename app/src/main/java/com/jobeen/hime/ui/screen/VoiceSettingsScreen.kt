@@ -123,7 +123,7 @@ fun VoiceSettingsScreen(
     }
     var voiceEnabled by remember { mutableStateOf(voiceSwitchStore.enabled) }
 
-    // D05 外部语音开关：默认关；开启后第三方应用才能经 AIDL
+    // D05 外部语音开关：默认关；开启后与 Hime 同签名的应用才能经 AIDL
     // 调用 Hime 语音识别（门控见 ExternalSpeechSessionManager）。
     val externalVoiceSwitchStore = remember {
         ExternalVoiceSwitchStore.shared(
@@ -403,7 +403,7 @@ fun VoiceSettingsScreen(
             },
         )
         Spacer(Modifier.height(12.dp))
-        // D05 外部语音开关（裸行同款）：默认关；开启后第三方应用
+        // D05 外部语音开关（裸行同款）：默认关；开启后与 Hime 同签名的应用
         // 才能经 AIDL 调用 Hime 语音识别，识别结果只发给调用方。
         SwitchRow(
             title = stringResource(R.string.external_voice_enable),

@@ -43,6 +43,9 @@ import com.jobeen.hime.skin.model.SnippetExpander
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** SCRIPT 动作分隔（空白或逗号）：每次 SCRIPT 动作复用，不再每次构造（P2-21）。 */
+private val SCRIPT_SPLIT_REGEX = Regex("\\s+|,")
+
 class KeyActionListener(
     private val service: InputMethodService,
 ) : KeyActionListener {
@@ -955,7 +958,7 @@ class KeyActionListener(
                     }
                 }
                 InputPathRouter.RouteAction.SCRIPT -> {
-                    val cmds = decision.payloadText.trim().split(Regex("\\s+|,")).map { it.trim() }.filter { it.isNotEmpty() }
+                    val cmds = decision.payloadText.trim().split(SCRIPT_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
                     val arg = cmds.getOrNull(1).orEmpty()
                     val outcome = runCatching { ScriptExecutor.runBuiltin(cmds, arg) }.getOrNull()
                     val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
