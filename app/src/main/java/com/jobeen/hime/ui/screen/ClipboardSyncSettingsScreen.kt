@@ -35,6 +35,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipSyncServerConfig
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardGroup
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
@@ -107,6 +108,8 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         SettingsGroup(title = stringResource(R.string.clipboard_sync_server)) {
+            // 剪贴板同步门控（原合并页分流）。
+            MergedGateRow(MergeFeatureGate.Feature.CLIPBOARD_SYNC)
             Spacer(Modifier.height(4.dp))
             for (backend in ClipSyncBackend.entries) {
                 Row(

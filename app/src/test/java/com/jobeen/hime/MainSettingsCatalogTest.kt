@@ -12,6 +12,7 @@ import com.jobeen.hime.ui.screen.FOCUS_CONSUMING_PAGE_KEYS
 import com.jobeen.hime.ui.screen.catalogPages
 import com.jobeen.hime.ui.screen.catalogRows
 import com.jobeen.hime.ui.screen.directPageForGroup
+import com.jobeen.hime.ui.screen.parentPageKey
 import com.jobeen.hime.ui.screen.searchCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,51 +161,102 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_thirtySevenKeysInOrder() {
-        // G08 加 JS 工具栏插件页（js_toolbar_plugins，键盘组内 toolbar 之后）。
-        // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
-        // 24 键：Emoji 设置入口、按键符号页、皮肤脚本页、皮肤编辑器页、
-        // LevelDB 页、皮肤库页、脚本页、Wi-Fi 传输页已删；
-        // 键盘皮肤页（skin）2026-11-18 恢复（内置选择＋扫码导入）；
-        // F06 加布局编辑器页（layout_editor，键盘组内 keyboardMenu 之后）；
-        // C18 加九宫格快捷符号页（t9_quick_symbols，键盘组内 symbol_bar 之后）；
-        // E07 加长句重排页（neural_rerank，键盘组内 hardware_keyboard 之后）；
-        // C11 加词库管理页（dict_manage，数据备份组内 userdict 之后、backup 之前）；
-        // E08 加部件反查页（ids_lookup，候选组内 candidates 之后）；
-        // E04 加外语学习页（language_learning，候选组内 ids_lookup 之后）；
-        // E03 加诗词提示页（poetry，候选组内 language_learning 之后）；
-        // E10 加语音发 AI 页（voice_ai，便利组内 voice 之后）；
-        // F13 加跨设备同步页（clipboard_sync，便利组内 clipboard 之后）；
-        // F21 加外部目录页（external_dir，数据备份组内 files 之后、about 之前）；
-        // C05 加硬件键盘设置页（hardware_keyboard，键盘组内 t9_quick_symbols 之后）；
-        // C15 加性能设置页（performance，键盘组内 t9_quick_symbols 之后、hardware_keyboard 之前）；
-        // C02 加智能预测页（smart_prediction，候选组内 candidates 之后）；
-        // C09 加扩展页（addon_api，便利组内 clipboard_sync 之后）；
-        // E02 加键盘内截图页（kb_screenshot，便利组内 clipboard_sync 之后、addon_api 之前）；
-        // C07 加联系人联想页（contacts，候选组内 poetry 之后）；
+    fun catalogPages_twentyTwoKeysInOrder() {
+        // 分类迁移（2026-12-04）：37 页 → 22 父页、6 组 → 7 组。
+        // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
+        // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
+        // 多语言；候选与预测页 ← smart_prediction／contacts；词库页 ←
+        // dict_manage／poetry；工具栏页 ← js_toolbar_plugins；符号栏页 ←
+        // t9_quick_symbols；剪贴板页 ← clipboard_sync；命令面板页 ←
+        // addon_api／neural_rerank／助手；文件页 ← external_dir；
+        // 合并功能页解散（merged 键删除）。
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
-                "schema", "scheme_update", "rime", "candidates", "smart_prediction", "ids_lookup", "language_learning", "poetry", "contacts", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "js_toolbar_plugins", "symbol_bar", "t9_quick_symbols", "performance", "hardware_keyboard", "neural_rerank", "appearance", "clipboard", "clipboard_sync", "kb_screenshot", "addon_api", "phrase", "ai", "merged", "voice", "voice_ai", "stats", "userdict", "dict_manage",
-                "backup", "files", "external_dir", "about",
+                "schema", "candidates", "userdict", "skin", "keyboard",
+                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "performance", "hardware_keyboard", "appearance", "voice", "voice_ai", "ai", "clipboard", "phrase", "stats", "kb_screenshot",
+                "backup", "files", "about",
             ),
             keys,
         )
     }
 
     @Test
-    fun catalogPages_kbScreenshotPage_isConvenienceAfterClipboardSync() {
-        // E02：截图页在便利组、clipboard_sync 之后；开关行进索引且可定位。
-        // 拼组合并后 addon_api（C09）也在 clipboard_sync 之后、phrase 之前，
-        // 故便利组前四键为 clipboard、clipboard_sync、kb_screenshot、addon_api。
+    fun catalogPages_sevenGroupsInOrder() {
+        // 7 组顺序：输入／键盘／外观／语音与智能／便捷／数据与备份／关于我们。
+        assertEquals(
+            listOf(
+                MainSettingGroup.INPUT_CANDIDATE,
+                MainSettingGroup.KEYBOARD,
+                MainSettingGroup.APPEARANCE,
+                MainSettingGroup.VOICE_SMART,
+                MainSettingGroup.CONVENIENCE,
+                MainSettingGroup.DATA_BACKUP,
+                MainSettingGroup.ADVANCED_ABOUT,
+            ),
+            catalogPages().map { it.group }.distinct(),
+        )
+        assertEquals(
+            listOf("schema", "candidates", "userdict"),
+            catalogPages().filter { it.group == MainSettingGroup.INPUT_CANDIDATE }.map { it.key },
+        )
+        assertEquals(
+            listOf("voice", "voice_ai", "ai"),
+            catalogPages().filter { it.group == MainSettingGroup.VOICE_SMART }.map { it.key },
+        )
+        assertEquals(
+            listOf("clipboard", "phrase", "stats", "kb_screenshot"),
+            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key },
+        )
+    }
+
+    @Test
+    fun parentPageKey_aliasesResolveToParentPages() {
+        // 分段别名都指回目录内的父页；父页键本身不变；未知键原样返回。
+        val parents = catalogPages().map { it.key }.toSet()
+        val aliases = mapOf(
+            "scheme_update" to "schema",
+            "rime" to "schema",
+            "ids_lookup" to "schema",
+            "language_learning" to "schema",
+            "multilang" to "schema",
+            "smart_prediction" to "candidates",
+            "contacts" to "candidates",
+            "dict_manage" to "userdict",
+            "poetry" to "userdict",
+            "js_toolbar_plugins" to "toolbar",
+            "t9_quick_symbols" to "symbol_bar",
+            "clipboard_sync" to "clipboard",
+            "addon_api" to "ai",
+            "neural_rerank" to "ai",
+            "assistant" to "ai",
+            "external_dir" to "files",
+        )
+        for ((alias, parent) in aliases) {
+            assertEquals(alias, parent, parentPageKey(alias))
+            assertTrue(parent, parents.contains(parent))
+        }
+        assertEquals("schema", parentPageKey("schema"))
+        assertEquals("noSuchPage", parentPageKey("noSuchPage"))
+        // 全部目录行都能解析到父页（行页键是父页键或别名键）。
+        val unresolved = catalogRows().map { it.pageKey }.toSet()
+            .filter { !parents.contains(it) && !aliases.containsKey(it) }
+        assertTrue(unresolved.isEmpty())
+        // merged 键已删除：目录与行里都不再出现。
+        assertFalse(catalogPages().any { it.key == "merged" })
+        assertFalse(catalogRows().any { it.pageKey == "merged" })
+    }
+
+    @Test
+    fun catalogPages_kbScreenshotPage_isConvenienceLast() {
+        // E02：截图页在便捷组末位（clipboard／phrase／stats 之后）；
+        // 开关行进索引且可定位。
         val page = catalogPages().single { it.key == "kb_screenshot" }
         assertEquals(MainSettingGroup.CONVENIENCE, page.group)
         assertEquals(
-            listOf("clipboard", "clipboard_sync", "kb_screenshot", "addon_api"),
-            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key }
-                .subList(0, 4),
+            listOf("clipboard", "phrase", "stats", "kb_screenshot"),
+            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key },
         )
         val row = catalogRows().single { it.titleRes == R.string.kb_screenshot_enable }
         assertEquals("kb_screenshot", row.pageKey)
@@ -213,11 +265,13 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogPages_contactsPage_isInputCandidateAfterPoetry() {
-        // C07：联系人页在候选组、poetry 之后；开关／人名／手机号三行进索引且可定位。
-        val page = catalogPages().single { it.key == "contacts" }
+        // C07：联系人页已并入候选与预测父页（分段别名 contacts → candidates）；
+        // 开关／人名／手机号三行仍进索引且可定位。
+        assertEquals("candidates", parentPageKey("contacts"))
+        val page = catalogPages().single { it.key == "candidates" }
         assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
-        assertEquals(R.string.contacts_title, page.titleRes)
-        assertEquals(R.string.row_sub_contacts, page.subtitleRes)
+        assertEquals(R.string.catalog_candidates_title, page.titleRes)
+        assertEquals(R.string.row_sub_candidates, page.subtitleRes)
         assertEquals(
             listOf(
                 R.string.contacts_enable,
@@ -275,23 +329,20 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_jsToolbarPluginsPage_afterToolbar_keyboardGroup() {
-        // G08：JS 工具栏插件页紧跟工具栏页，键盘组。
-        val pages = catalogPages()
-        val toolbarIdx = pages.indexOfFirst { it.key == "toolbar" }
-        val page = pages.single { it.key == "js_toolbar_plugins" }
+    fun catalogPages_jsToolbarPluginsPage_isToolbarSection() {
+        // G08：JS 工具栏插件页已并入工具栏父页（分段别名 js_toolbar_plugins → toolbar）。
+        assertEquals("toolbar", parentPageKey("js_toolbar_plugins"))
+        val page = catalogPages().single { it.key == "toolbar" }
         assertEquals(MainSettingGroup.KEYBOARD, page.group)
-        assertEquals(toolbarIdx + 1, pages.indexOf(page))
-        assertEquals(R.string.js_plugins_title, page.titleRes)
+        assertEquals(R.string.toolbar_title, page.titleRes)
     }
 
     @Test
     fun catalogRows_jsToolbarPluginsGateRow_isFocusable() {
-        // G08：脚本扩展开关行在新页也有索引（与合并页同名行并存），
+        // G08：脚本扩展开关行只剩 JS 插件页一行（合并页同名行已随页解散删除），
         // 搜得到、定得到位（新页用 SettingsPageScaffold，消费定位请求）。
         val rows = catalogRows().filter { it.titleRes == R.string.merged_script_title }
-        assertTrue(rows.any { it.pageKey == "js_toolbar_plugins" })
-        assertTrue(rows.any { it.pageKey == "merged" })
+        assertEquals(listOf("js_toolbar_plugins"), rows.map { it.pageKey })
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("js_toolbar_plugins"))
     }
 
@@ -363,10 +414,34 @@ class MainSettingsCatalogTest {
             rows.map { it.sectionRes },
         )
         assertTrue(rows.all { it.focusTitleRes == null })
-        val page = catalogPages().single { it.key == "smart_prediction" }
+        // 智能预测页已并入候选与预测父页（分段别名 smart_prediction → candidates）。
+        assertEquals("candidates", parentPageKey("smart_prediction"))
+        val page = catalogPages().single { it.key == "candidates" }
         assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
-        assertEquals(R.string.smart_prediction_title, page.titleRes)
+        assertEquals(R.string.catalog_candidates_title, page.titleRes)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("smart_prediction"))
+    }
+
+    @Test
+    fun catalogRows_mergedGateRows_rehomedToNewPages() {
+        // 原合并页 8 个门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
+        // 助手与 AI 端点行带 sectionKey＝assistant，点行直达命令面板助手分段。
+        val byTitle = catalogRows().associateBy { it.titleRes }
+        assertEquals("keyboard", byTitle.getValue(R.string.merged_floating_title).pageKey)
+        assertEquals("clipboard_sync", byTitle.getValue(R.string.merged_clipboard_title).pageKey)
+        assertEquals("ai", byTitle.getValue(R.string.merged_assistant_title).pageKey)
+        assertEquals("assistant", byTitle.getValue(R.string.merged_assistant_title).sectionKey)
+        assertEquals("multilang", byTitle.getValue(R.string.merged_multilang_title).pageKey)
+        assertEquals("rime", byTitle.getValue(R.string.merged_external_title).pageKey)
+        assertEquals("backup", byTitle.getValue(R.string.merged_backup_title).pageKey)
+        assertEquals("layout_editor", byTitle.getValue(R.string.merged_layoutconv_title).pageKey)
+        assertEquals("ai", byTitle.getValue(R.string.merged_ai_endpoint).pageKey)
+        assertEquals("assistant", byTitle.getValue(R.string.merged_ai_endpoint).sectionKey)
+        assertEquals("rime", byTitle.getValue(R.string.merged_external_endpoint).pageKey)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("multilang"))
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("assistant"))
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("layout_editor"))
+        assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))
     }
 
     // ── U-M3：语音行定位标题须是页内真实渲染的行 ──

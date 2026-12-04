@@ -215,6 +215,13 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
         )
+        // 整机性能（分类第 10 条）：以下设置按整机配置选档。
+        Text(
+            text = stringResource(R.string.performance_scope_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+        )
         SettingsGroup(title = stringResource(R.string.performance_group_tier)) {
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

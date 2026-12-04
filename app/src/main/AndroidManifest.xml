@@ -871,13 +871,6 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
-            android:name=".ui.MergedActivity"
-            android:exported="false"
-            android:label="@string/merged_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
-
-        <activity
             android:name=".ui.LayoutEditorActivity"
             android:exported="false"
             android:label="@string/layout_editor_title"
@@ -909,6 +902,13 @@
             android:name=".ui.DictionaryActivity"
             android:exported="false"
             android:label="@string/dict_manage"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Ime" />
+
+        <activity
+            android:name=".ui.FilesActivity"
+            android:exported="false"
+            android:label="@string/schema_files"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 

@@ -223,6 +223,40 @@ fun SettingsPageLazyScaffold(
 }
 
 /**
+ * 父页分类列表（分类迁移）：合并后的父页（输入方案／候选与预测／词库／
+ * 符号栏／工具栏／剪贴板／命令面板／文件）共用的一层列表——一组 GroupCard
+ * 内 NavRow，点行开子页；子页自带脚手架，返回即回列表。
+ * title 已是解析后的字符串（Activity 内 stringResource 取）。
+ */
+data class ParentSectionRow(
+    val title: String,
+    val subtitle: String? = null,
+    val onClick: () -> Unit,
+)
+
+@Composable
+fun ParentSectionList(
+    title: String,
+    onBack: () -> Unit,
+    rows: List<ParentSectionRow>,
+) {
+    SettingsPageScaffold(
+        title = title,
+        onBack = onBack,
+    ) {
+        ScreenComponent.GroupCard {
+            rows.forEach { row ->
+                ScreenComponent.NavRow(
+                    title = row.title,
+                    subtitle = row.subtitle,
+                    onClick = row.onClick,
+                )
+            }
+        }
+    }
+}
+
+/**
  * 对话框操作字：默认主题强调色；传 color 可覆盖（如错误色用于破坏性确认）。 */
 data class SettingsDialogAction(
     val text: String,

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Tune
@@ -120,7 +121,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 
 /**
  * 设置 home（Lee 2026-10-29 开工，分组重组）：顶栏（返回＋Hime＋
- * 键盘图标）＋搜索框＋“设置”区 6 组卡片（图标＋标题＋副标题），
+ * 键盘图标）＋搜索框＋“设置”区 7 组卡片（图标＋标题＋副标题），
  * 点组进分组子页（顶栏返回＋组标题，行＝标题＋副标题，返回回主页）；
  * 搜索按行标题＋副标题过滤，无匹配的组自动隐藏。
  * 应用外观（Lee 2026-10-29 定，2026-11-01 默认改跟随系统）：
@@ -133,8 +134,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 fun MainScreen(
     onOpenImeSetup: () -> Unit,
     onOpenSchemaSettings: () -> Unit,
-    onOpenSchemeUpdate: () -> Unit,
-    onOpenRime: () -> Unit = {},
     isImeConfigured: Boolean = true,
     onOpenImePicker: () -> Unit = {},
     onOpenKeyboardSettings: () -> Unit,
@@ -142,35 +141,27 @@ fun MainScreen(
     onOpenKeyboardMenu: () -> Unit = {},
     onOpenLayoutEditor: () -> Unit = {},
     onOpenToolbar: () -> Unit = {},
-    onOpenJsToolbarPlugins: () -> Unit = {},
     onOpenSymbolBar: () -> Unit = {},
-    onOpenT9QuickSymbols: () -> Unit = {},
     onOpenHardwareKeyboard: () -> Unit = {},
-    onOpenNeuralRerank: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     onOpenInputStats: () -> Unit = {},
+    onOpenKbScreenshot: () -> Unit = {},
     onOpenClipboard: () -> Unit,
-    onOpenClipboardSync: () -> Unit = {},
-    onOpenAddon: () -> Unit = {},
     onOpenPhrase: () -> Unit = {},
     onOpenAi: () -> Unit = {},
-    onOpenMerged: () -> Unit = {},
     onOpenModelSettings: () -> Unit,
-    onOpenSmartPrediction: () -> Unit = {},
-    onOpenIdsLookup: () -> Unit = {},
-    onOpenLanguageLearning: () -> Unit = {},
-    onOpenPoetry: () -> Unit = {},
-    onOpenContacts: () -> Unit = {},
-    onOpenKbScreenshot: () -> Unit = {},
     onOpenVoiceSettings: () -> Unit,
     onOpenVoiceAi: () -> Unit = {},
     onOpenPerformance: () -> Unit = {},
     onOpenUserDict: () -> Unit,
-    onOpenDictManage: () -> Unit = {},
     onOpenFiles: () -> Unit,
-    onOpenExternalDir: () -> Unit = {},
     onOpenBackup: () -> Unit,
     onOpenAbout: () -> Unit,
+    /**
+     * 父页内分段直达（分类迁移）：并掉的子页键与 sectionKey 行由此打开
+     * 父页指定分段（pageKey＝父页键，section＝分段键，与各父页 EXTRA_SECTION 同口径）。
+     */
+    onOpenSection: (pageKey: String, section: String) -> Unit,
     onDeploy: () -> Unit,
     onSync: () -> Unit,
     deployRunning: Boolean = false,
@@ -186,7 +177,7 @@ fun MainScreen(
     // 空白点按收起 FAB 的指示源（W14-1）：无指示、无涟漪。
     // 必须无条件 remember——不可放在条件分支里。
     val fabDismissInteraction = remember { MutableInteractionSource() }
-    // 分组重组：主页只列 6 组卡片，点组进子页；搜索按行标题＋副标题
+    // 分组重组：主页只列 7 组卡片，点组进子页；搜索按行标题＋副标题
     // 过滤，无匹配的组自动隐藏；子页只列本组过滤后的行。
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var openGroup by rememberSaveable { mutableStateOf<MainSettingGroup?>(null) }
@@ -206,7 +197,7 @@ fun MainScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // 独立搜索页：打开即聚焦输入框并调键盘；搜索页内不做主页过滤，
-    // 主页恒列全部 6 组（过滤只发生在搜索页结果里）。
+    // 主页恒列全部 7 组（过滤只发生在搜索页结果里）。
     val searchFocusRequester = remember { FocusRequester() }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
@@ -328,43 +319,45 @@ fun MainScreen(
     // 目录行：标题＋副标题＋组＋点击动作；入口与目的地与改版前完全一致，
     // 只改呈现（主页组卡片＋子页行），不改偏好键、不改回调、不碰键盘服务。
     // 行表唯一来源＝目录表 catalogPages（键、标题、副标题、组与之一致）。
+    // 并掉的子页键是分段别名：经 onOpenSection 打开父页指定分段。
     val rowClicks: Map<String, () -> Unit> = mapOf(
         "schema" to onOpenSchemaSettings,
-        "scheme_update" to onOpenSchemeUpdate,
-        "rime" to onOpenRime,
+        "scheme_update" to { onOpenSection("schema", "scheme_update") },
+        "rime" to { onOpenSection("schema", "rime") },
+        "ids_lookup" to { onOpenSection("schema", "ids_lookup") },
+        "language_learning" to { onOpenSection("schema", "language_learning") },
+        "multilang" to { onOpenSection("schema", "multilang") },
         "candidates" to onOpenModelSettings,
-        "smart_prediction" to onOpenSmartPrediction,
-        "ids_lookup" to onOpenIdsLookup,
-        "language_learning" to onOpenLanguageLearning,
-        "poetry" to onOpenPoetry,
-        "contacts" to onOpenContacts,
+        "smart_prediction" to { onOpenSection("candidates", "smart_prediction") },
+        "contacts" to { onOpenSection("candidates", "contacts") },
+        "userdict" to onOpenUserDict,
+        "dict_manage" to { onOpenSection("userdict", "dict_manage") },
+        "poetry" to { onOpenSection("userdict", "poetry") },
         "kb_screenshot" to onOpenKbScreenshot,
         "keyboard" to onOpenKeyboardSettings,
         "skin" to onOpenKeyboardTheme,
         "keyboardMenu" to onOpenKeyboardMenu,
         "layout_editor" to onOpenLayoutEditor,
         "toolbar" to onOpenToolbar,
-        "js_toolbar_plugins" to onOpenJsToolbarPlugins,
+        "js_toolbar_plugins" to { onOpenSection("toolbar", "js_toolbar_plugins") },
         "symbol_bar" to onOpenSymbolBar,
-        "t9_quick_symbols" to onOpenT9QuickSymbols,
+        "t9_quick_symbols" to { onOpenSection("symbol_bar", "t9_quick_symbols") },
         "hardware_keyboard" to onOpenHardwareKeyboard,
-        "neural_rerank" to onOpenNeuralRerank,
         "appearance" to onOpenAppearance,
         "clipboard" to onOpenClipboard,
-        "clipboard_sync" to onOpenClipboardSync,
-        "addon_api" to onOpenAddon,
+        "clipboard_sync" to { onOpenSection("clipboard", "clipboard_sync") },
         "phrase" to onOpenPhrase,
         "ai" to onOpenAi,
-        "merged" to onOpenMerged,
+        "assistant" to { onOpenSection("ai", "assistant") },
+        "addon_api" to { onOpenSection("ai", "addon_api") },
+        "neural_rerank" to { onOpenSection("ai", "neural_rerank") },
         "voice" to onOpenVoiceSettings,
         "voice_ai" to onOpenVoiceAi,
         "performance" to onOpenPerformance,
         "stats" to onOpenInputStats,
-        "userdict" to onOpenUserDict,
-        "dict_manage" to onOpenDictManage,
         "backup" to onOpenBackup,
         "files" to onOpenFiles,
-        "external_dir" to onOpenExternalDir,
+        "external_dir" to { onOpenSection("files", "external_dir") },
         "about" to onOpenAbout,
     )
     // deep link 导航（WO52 4.2）：页键到即走 rowClicks 的同一回调，
@@ -395,8 +388,11 @@ fun MainScreen(
             groupTitle(page.group),
         )
     }
-    val resolvedRows = catalogRows().map { row ->
-        val page = resolvedPages.first { it.key == row.pageKey }
+    val resolvedRows = catalogRows().mapNotNull { row ->
+        // 分段别名键不在目录页内：页名／组名按父页解析（见 parentPageKey）。
+        val page = resolvedPages.firstOrNull { it.key == row.pageKey }
+            ?: resolvedPages.firstOrNull { it.key == parentPageKey(row.pageKey) }
+            ?: return@mapNotNull null
         ResolvedRow(
             title = stringResource(row.titleRes),
             pageKey = row.pageKey,
@@ -404,6 +400,7 @@ fun MainScreen(
             groupTitle = page.groupTitle,
             sectionTitle = row.sectionRes?.let { stringResource(it) },
             focusTitle = row.focusTitleRes?.let { stringResource(it) },
+            sectionKey = row.sectionKey,
         )
     }
     val searchResults = searchCatalog(
@@ -552,7 +549,7 @@ fun MainScreen(
 
             // 搜索页：输入框＋跨目录结果（标题＋面包屑路径），点结果
             // 打开目标页并定位到项（键盘行定位到所在分类行）。
-            // 主页：搜索卡＋“设置”区一张卡含 6 组；子页：本组行。
+            // 主页：搜索卡＋“设置”区一张卡含 7 组；子页：本组行。
             // FAB 只在主页出现。
             if (searchOpen) {
                 OutlinedTextField(
@@ -624,7 +621,13 @@ fun MainScreen(
                                             PendingFocus.title = null
                                             PendingFocus.sectionTitle = null
                                         }
-                                        rowClicks.getValue(result.pageKey)()
+                                        // 分段行直达父页内分段（sectionKey），其余走行点击映射。
+                                        val section = result.sectionKey
+                                        if (section != null) {
+                                            onOpenSection(result.pageKey, section)
+                                        } else {
+                                            rowClicks.getValue(result.pageKey)()
+                                        }
                                     },
                                 )
                             }
@@ -675,7 +678,7 @@ fun MainScreen(
                         },
                     )
                 }
-                // “设置”区：一张卡含全部 6 组（分类行带图标、无箭头、
+                // “设置”区：一张卡含全部 7 组（分类行带图标、无箭头、
                 // 无分隔线）；组行点按走单页组直达通用规则（见组行 onClick）。
                 Text(
                     text = stringResource(R.string.main_settings_header),
@@ -1178,6 +1181,7 @@ private fun groupTitle(group: MainSettingGroup): String = when (group) {
     MainSettingGroup.INPUT_CANDIDATE -> stringResource(R.string.main_group_input_candidate)
     MainSettingGroup.KEYBOARD -> stringResource(R.string.main_group_keyboard)
     MainSettingGroup.APPEARANCE -> stringResource(R.string.main_group_appearance)
+    MainSettingGroup.VOICE_SMART -> stringResource(R.string.main_group_voice_smart)
     MainSettingGroup.CONVENIENCE -> stringResource(R.string.main_group_convenience)
     MainSettingGroup.DATA_BACKUP -> stringResource(R.string.main_group_data_backup)
     MainSettingGroup.ADVANCED_ABOUT -> stringResource(R.string.main_group_advanced_about)
@@ -1189,6 +1193,7 @@ private fun groupSubtitle(group: MainSettingGroup): String? = when (group) {
     MainSettingGroup.INPUT_CANDIDATE -> stringResource(R.string.main_group_input_candidate_desc)
     MainSettingGroup.KEYBOARD -> stringResource(R.string.main_group_keyboard_desc)
     MainSettingGroup.APPEARANCE -> stringResource(R.string.main_group_appearance_desc)
+    MainSettingGroup.VOICE_SMART -> stringResource(R.string.main_group_voice_smart_desc)
     MainSettingGroup.CONVENIENCE -> stringResource(R.string.main_group_convenience_desc)
     MainSettingGroup.DATA_BACKUP -> stringResource(R.string.main_group_data_backup_desc)
     MainSettingGroup.ADVANCED_ABOUT -> null
@@ -1199,6 +1204,7 @@ private fun groupIcon(group: MainSettingGroup): ImageVector = when (group) {
     MainSettingGroup.INPUT_CANDIDATE -> Icons.Filled.Tune
     MainSettingGroup.KEYBOARD -> Icons.Filled.Keyboard
     MainSettingGroup.APPEARANCE -> Icons.Filled.Style
+    MainSettingGroup.VOICE_SMART -> Icons.Filled.Mic
     MainSettingGroup.CONVENIENCE -> Icons.Filled.AutoAwesome
     MainSettingGroup.DATA_BACKUP -> Icons.Filled.Backup
     MainSettingGroup.ADVANCED_ABOUT -> Icons.Filled.Info

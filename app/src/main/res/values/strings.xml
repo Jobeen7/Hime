@@ -130,7 +130,8 @@
     <string name="layout_editor_move_up">上移</string>
     <string name="layout_editor_move_down">下移</string>
     <!-- F06 可视化布局编辑器 -->
-    <string name="layout_editor_title">自定义布局</string>
+    <string name="layout_editor_title">布局</string>
+    <string name="layout_import_title">布局导入</string>
     <string name="row_sub_layout_editor">新建、编辑、导入导出自定义键盘布局</string>
     <string name="layout_editor_my_layouts">我的布局</string>
     <string name="layout_editor_extra_layouts">附加布局</string>
@@ -257,22 +258,24 @@
     <string name="enter_settings">进入设置</string>
 
     <!-- Keyboard Settings -->
-    <string name="keyboard_settings">键盘布局</string>
+    <string name="keyboard_settings">键盘设置</string>
     <string name="horizontal_padding">两侧边距</string>
     <string name="bottom_padding">底部边距</string>
     <string name="ignore_system_insets">忽略系统边衬区</string>
 
     <!-- Main settings regrouping: search + group cards + subtitles -->
-    <string name="main_group_input_candidate">输入与候选</string>
+    <string name="main_group_input_candidate">输入</string>
     <string name="main_group_input_candidate_desc">方案、词库与候选显示</string>
     <string name="main_group_keyboard">键盘</string>
-    <string name="main_group_keyboard_desc">布局与皮肤</string>
+    <string name="main_group_keyboard_desc">键盘、布局与皮肤</string>
     <string name="main_group_appearance">外观</string>
     <string name="main_group_appearance_desc">字体与应用外观</string>
-    <string name="main_group_convenience">便捷功能</string>
-    <string name="main_group_convenience_desc">剪切板、语音与输入统计</string>
+    <string name="main_group_voice_smart">语音与智能</string>
+    <string name="main_group_voice_smart_desc">语音输入、语音发 AI 与命令面板</string>
+    <string name="main_group_convenience">便捷</string>
+    <string name="main_group_convenience_desc">剪切板、常用语、输入统计与截图</string>
     <string name="main_group_data_backup">数据与备份</string>
-    <string name="main_group_data_backup_desc">词典、备份与文件</string>
+    <string name="main_group_data_backup_desc">备份与文件</string>
     <string name="main_group_advanced_about">关于我们</string>
     <string name="main_search_hint">搜索设置</string>
     <string name="main_search_empty">没有匹配的设置</string>
@@ -408,6 +411,7 @@
     <string name="about_us">关于我们</string>
     <!-- 诊断与复位卡 -->
     <string name="about_diag_export">导出诊断日志</string>
+    <string name="about_selfcheck">模块自检</string>
     <string name="about_diag_share">导出诊断日志</string>
     <string name="about_diag_failed">导出失败，请重试</string>
     <string name="about_diag_empty">暂无日志可导出</string>
@@ -736,9 +740,6 @@
     <string name="translation_packs_source">原文语言</string>
     <string name="translation_packs_target">目标语言</string>
     <string name="translation_packs_pick_language">选择语言</string>
-    <string name="merged_title">合并功能</string>
-    <string name="row_sub_merged">合并功能开关与状态</string>
-    <string name="merged_status">功能状态</string>
     <string name="merged_layout">布局导入演示</string>
     <string name="merged_layout_hint">粘贴简版 YAML（label: value）或 INI（label=value）文本后解析</string>
     <string name="merged_layout_note">粘贴布局文本后可「解析」预览，或填布局名后「应用」到键盘（存为自定义布局）。皮肤包走下方选文件应用；纯图片键面无文本时诚实报无。</string>
@@ -759,10 +760,8 @@
     <string name="merged_skin_import">导入皮肤文件</string>
     <string name="merged_skin_ok">皮肤已导入并激活</string>
     <string name="merged_skin_fail">皮肤导入失败（格式不支持或文件非法）</string>
-    <string name="merged_dict">词库导入（F01）</string>
     <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库并进 Rime 词库</string>
     <string name="merged_dict_import">导入并写盘</string>
-    <string name="merged_dict_open">打开词库导入页</string>
     <string name="dict_import_title">词库导入</string>
     <string name="dict_import_file">从文件导入</string>
     <string name="dict_import_file_hint">支持「词 权重」与「词 编码 权重」两种文本格式；超大文件请分批导入。</string>
@@ -775,10 +774,7 @@
     <string name="dict_import_file_too_big">文件过大（超过 %1$d 字符），请分批导入</string>
     <string name="dict_import_file_unreadable">无法读取文件</string>
     <string name="merged_empty_result">解析结果为空（未开启布局转换或文本非法）</string>
-    <string name="merged_floating">悬浮键盘尺寸</string>
-    <string name="merged_selfcheck">模块自检（全部 18 个模块）</string>
     <string name="merged_selfcheck_run">运行自检</string>
-    <string name="merged_group_features">功能开关（重功能）</string>
     <string name="merged_floating_title">悬浮键盘</string>
     <string name="merged_floating_sub">重功能（默认关）。开启后键盘以悬浮卡形态显示，可拖动与缩放；关闭回普通全宽键盘。</string>
     <string name="merged_clipboard_title">剪贴板同步</string>
@@ -795,12 +791,6 @@
     <string name="merged_backup_sub">重功能，开启后备份打包可用</string>
     <string name="merged_layoutconv_title">布局转换</string>
     <string name="merged_layoutconv_sub">重功能，开启后布局导入/应用与皮肤包装配可用</string>
-    <string name="merged_group_scheme">方案</string>
-    <string name="merged_scheme_current">当前方案</string>
-    <string name="merged_scheme_resolved">对应 schema_id</string>
-    <string name="merged_scheme_selected">已选</string>
-    <string name="merged_scheme_hint">点选即保存；预览与启动共用磁盘已装池，未命中或读取失败将保持当前，不盲切</string>
-    <string name="merged_scheme_pool_failed">磁盘方案池读取失败，已保持当前方案，未自动切换</string>
     <string name="merged_group_assistant">智能助手演示</string>
     <string name="merged_intent_summarize">总结</string>
     <string name="merged_intent_translate">翻译</string>
@@ -854,7 +844,6 @@
     <string name="merged_endpoint_saved">已保存</string>
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
     <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。</string>
-    <string name="merged_floating_note">说明：悬浮卡可拖动、缩放，位置与尺寸按比例保存；窗口几何仍复用同一钳制。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>
@@ -946,7 +935,8 @@
     <string name="menu_cursor">编辑模式</string>
     <string name="menu_settings">设置</string>
     <string name="menu_schema">方案管理</string>
-    <string name="schema_files">文件管理</string>
+    <string name="schema_files">文件</string>
+    <string name="files_scheme_title">方案文件</string>
     <string name="schema_files_no_handler">没有可打开方案文件的应用</string>
     <string name="menu_theme">主题设置</string>
     <string name="menu_about">关于</string>
@@ -1019,10 +1009,13 @@
     <string name="menu_emoji_input">表情输入</string>
     <string name="menu_ascii_mode">英文输入</string>
     <string name="prediction_candidates">候选词</string>
+    <string name="catalog_candidates_title">候选与预测</string>
+    <string name="catalog_dict_title">词库</string>
     <string name="voice_settings">语音输入</string>
     <string name="voice_ai_title">语音发 AI</string>
     <string name="row_sub_voice_ai">识别结果直交 AI 模式</string>
     <string name="performance_title">性能与省电</string>
+    <string name="performance_scope_note">整机性能：以下设置按整机配置选档。</string>
     <string name="row_sub_performance">按本机配置选档，耗性能的开关集中调</string>
     <string name="performance_device">本机：%1$s</string>
     <string name="performance_group_tier">档位</string>
@@ -1641,7 +1634,7 @@
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
     <!-- 自定义符号栏（施工单 10 H2-5；2026-11-12 符号栏重做：删置顶） -->
-    <string name="symbol_bar_title">自定义符号栏</string>
+    <string name="symbol_bar_title">符号栏</string>
     <string name="row_sub_symbol_bar">常用符号</string>
     <string name="symbol_bar_add_hint">新增符号</string>
     <string name="symbol_bar_save">保存</string>
@@ -2140,7 +2133,6 @@
     <string name="backup_db_main">主库</string>
     <string name="backup_db_clipboard">剪贴板库</string>
     <string name="backup_disk_write_failed">写盘失败</string>
-    <string name="merged_status_wiring">接线状态（真反应）</string>
     <string name="merged_status_assistant">助手端点</string>
     <string name="merged_status_configured">已配置（命中触发词时联网）</string>
     <string name="merged_status_not_configured">未配置（不联网，命中仅回退原样）</string>
@@ -2149,17 +2141,13 @@
     <string name="merged_status_echo">编解码回显（未配置端点）</string>
     <string name="merged_status_multilang_note">多语言引擎：粤语拼音已接——安装后可切换，键序按当前方案路由；其余目录项未接入，点后只提示“未接入”。</string>
     <string name="merged_status_floating_note">悬浮键盘：候选栏按悬浮缩放收窄可见；整键盘真悬浮窗口（含拖动层）未接，仍为预览形态。</string>
-    <string name="merged_backup_io">备份操作</string>
     <string name="merged_backup_now">立即备份</string>
     <string name="merged_backup_restore">还原备份</string>
     <string name="merged_backup_result">备份结果</string>
     <string name="merged_backup_note">门控关闭时不写盘；备份对象为合并偏好清单（fnv1a 校验），还原逐条校验后写入。</string>
-    <string name="merged_script_demo">脚本白名单演示</string>
     <string name="merged_script_arg">参数</string>
     <string name="merged_script_run">运行脚本</string>
     <string name="merged_script_result">脚本结果</string>
-    <string name="merged_script_note">门控开启后执行白名单指令（echo/len/upper/now）；完整 JS 脚本引擎未接入，状态保持 OFFLINE。</string>
-    <string name="merged_clip_sync">剪贴板同步快照</string>
     <string name="merged_clip_sync_run">执行同步快照</string>
     <string name="merged_clip_sync_result">同步结果</string>
     <string name="merged_clip_sync_note">本地快照：落盘剪贴板条目并计数新增；跨设备传输未接入。</string>
