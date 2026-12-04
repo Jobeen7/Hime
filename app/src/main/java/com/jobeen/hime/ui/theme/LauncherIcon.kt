@@ -114,4 +114,18 @@ object LauncherIcon {
         val id = res.getIdentifier(name, "string", context.packageName)
         return if (id != 0) res.getString(id) else parse(slug)
     }
+
+    /** 图标图资源名（纯函数）：ic_<slug>，未知 slug 回落默认。 */
+    fun iconResName(slug: String): String = "ic_" + parse(slug)
+
+    /**
+     * 图标图资源 id（与 displayName 同款写法：mipmap/ic_<slug>，
+     * 查不到回落默认图；两者皆无时返回 0）。
+     */
+    fun iconRes(context: Context, slug: String = getSelected(context)): Int {
+        val res = context.resources
+        val id = res.getIdentifier(iconResName(slug), "mipmap", context.packageName)
+        if (id != 0) return id
+        return res.getIdentifier(iconResName(DEFAULT_SLUG), "mipmap", context.packageName)
+    }
 }

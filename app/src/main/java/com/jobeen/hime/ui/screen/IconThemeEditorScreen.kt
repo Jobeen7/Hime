@@ -55,7 +55,6 @@ import com.jobeen.hime.skin.icon.IconThemeQrImporter
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -364,9 +363,14 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
 
         if (showLauncherDialog) {
-            SingleChoiceDialog(
+            val pickerOptions = remember {
+                listOf<Pair<String?, String>>(
+                    null to launcherOptions[0],
+                ) + LauncherIcon.SLUGS.map { it to LauncherIcon.displayName(context, it) }
+            }
+            IconPickerDialog(
                 title = stringResource(R.string.icon_theme_launcher_icon),
-                options = launcherOptions,
+                options = pickerOptions,
                 selectedIndex = launcherIndex,
                 onSelect = { index ->
                     editing = draft.copy(
