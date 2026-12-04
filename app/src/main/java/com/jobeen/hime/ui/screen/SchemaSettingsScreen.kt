@@ -125,6 +125,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -184,7 +185,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             GramModelDownloader.isRunning.value ||
             DownloadGate.isBusy ||
             UpdateImportGate.isHeld
-    // ---- 导入：SAF 选 zip / 下载完成 → 直接导入新目录（无确认页） ----
+    // ---- 导入：SAF 选 zip / 下载完成 → 直接导入新目录（无确认页；
+    // 含 lua/ 脚本的包例外：先弹来源可信确认，见 runImportWithLuaCheck） ----
     // importBusy 时 Scaffold 内容切到等待页；失败只 toast，不留错误页。
     // 导入落盘目标是独立新目录（同名合并覆盖）；登记不再写入（只读
     // 旧登记用于列表来源显示）。
@@ -193,6 +195,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         mutableStateOf(SchemeDirs.migrationError(context))
     }
     var importBusy by remember { mutableStateOf(false) }
+    /** P1-4：含 lua/ 脚本的待确认导入（zip＋包名，等用户确认来源可信）。 */
+    var luaConfirmPending by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var luaConfirmDecision by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     val importPrefs = remember {
         context.getSharedPreferences(SchemePackageImport.PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -490,7 +495,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         return true
     }
 
-    // ---- 导入：SAF 选 zip / 下载完成 → 直接导入新目录（无确认页） ----
+    // ---- 导入：SAF 选 zip / 下载完成 → 直接导入新目录（无确认页；
+    // 含 lua/ 脚本的包例外：先经 runImportWithLuaCheck 弹来源可信确认） ----
     // runImportPick（SAF 复制）与 startDownload（下载完成）共用 runImport：
     // 解压→规划→事务换位→切指针→镜像→换位后注入→部署→选首位新方案；失败只 toast。
     // 导入中 importBusy 置位（等待页 + 顶栏返回禁用），跑完落主列表刷新。
@@ -593,6 +599,27 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     }
 
     /**
+     * P1-4：导入前查包内是否含 lua/ 脚本：含则弹来源可信确认框等用户
+     * 决定（确认才进 runImport，取消整单放弃），不含直接进 runImport。
+     * 确认框挂起期间 importBusy 保持置位，暂存 zip 不删。
+     */
+    suspend fun runImportWithLuaCheck(zipFile: File, fallbackName: String) {
+        val hasLua = withContext(Dispatchers.IO) {
+            SchemePackageImport.zipHasLuaScripts(zipFile)
+        }
+        if (!hasLua) {
+            runImport(zipFile, fallbackName)
+            return
+        }
+        val decision = CompletableDeferred<Boolean>()
+        luaConfirmPending = zipFile to fallbackName
+        luaConfirmDecision = decision
+        if (decision.await()) {
+            runImport(zipFile, fallbackName)
+        }
+    }
+
+    /**
      * SAF 选包后的导入：有界复制到临时 zip → 直接 runImport。
      * 复制 8KB 缓冲、每次写入前累计实际字节、超 256MiB 立即中止；
      * 每循环检查取消，CancellationException 必须重抛（不得被
@@ -669,7 +696,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     // （成功路径随后要拿它导入）。
                     partZip.delete()
                 }
-                runImport(tmpZip, SchemePackageImport.sanitizePackageName(displayName))
+                runImportWithLuaCheck(tmpZip, SchemePackageImport.sanitizePackageName(displayName))
             } finally {
                 importBusy = false
                 tmpZip.delete()
@@ -849,7 +876,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     is DownloadOutcome.Success -> {
                         importBusy = true
                         try {
-                            runImport(
+                            runImportWithLuaCheck(
                                 tmpZip,
                                 SchemePackageImport.sanitizePackageName(entryName),
                             )
@@ -1732,6 +1759,25 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             text = manageDeployError!!,
             confirmText = stringResource(R.string.schema_banner_close),
             onConfirm = { manageDeployError = null },
+        )
+    }
+    // P1-4：含 lua/ 脚本的方案包先确认来源可信再导入；取消即整单放弃。
+    if (luaConfirmPending != null) {
+        SettingsConfirmDialog(
+            onDismissRequest = {
+                luaConfirmDecision?.complete(false)
+                luaConfirmPending = null
+                luaConfirmDecision = null
+            },
+            title = stringResource(R.string.schema_import_lua_title),
+            text = stringResource(R.string.schema_import_lua_message),
+            confirmText = stringResource(R.string.schema_import_lua_confirm),
+            onConfirm = {
+                luaConfirmDecision?.complete(true)
+                luaConfirmPending = null
+                luaConfirmDecision = null
+            },
+            dismissText = stringResource(R.string.schema_import_lua_cancel),
         )
     }
 }

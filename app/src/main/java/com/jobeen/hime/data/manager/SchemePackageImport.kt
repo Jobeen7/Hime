@@ -355,6 +355,26 @@ object SchemePackageImport {
         }
     }
 
+    /**
+     * P1-4：方案包是否含 lua/ 脚本（导入前在 UI 层调用，决定是否先弹
+     * 来源可信提示）。只看条目名：剥掉顶层包装目录后任一条目以 lua/
+     * 开头即算含脚本，与 [classifyEntry] 的 SHARED 口径一致；
+     * 读 zip 失败按不含处理（后继导入流程自会报错，不在此处多报）。
+     */
+    fun zipHasLuaScripts(zipFile: File): Boolean {
+        if (!zipFile.isFile) return false
+        return try {
+            ZipFile(zipFile).use { zip ->
+                val names = zip.entries().asSequence().filter { !it.isDirectory }
+                    .map { it.name }.toList()
+                val prefix = stripTopDir(names)?.let { "$it/" }.orEmpty()
+                names.any { it.removePrefix(prefix).startsWith("lua/") }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** 跳过原因（界面文案据此映射，不直接拼字符串进规划结果）。 */
     enum class SkipReason {
         TRAVERSAL,

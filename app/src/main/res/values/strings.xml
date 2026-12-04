@@ -374,6 +374,10 @@
     <string name="schema_import_error_install">安装失败，请重试</string>
     <string name="schema_import_error_invalid_package">方案包内容无效，请检查后重试</string>
     <string name="schema_import_error_io">存储读写失败，请检查空间后重试</string>
+    <string name="schema_import_lua_title">此方案包含 Lua 脚本</string>
+    <string name="schema_import_lua_message">Lua 脚本会在输入法内执行，可读写文件、访问网络。请只导入你信任来源的方案包。</string>
+    <string name="schema_import_lua_confirm">来源可信，继续导入</string>
+    <string name="schema_import_lua_cancel">取消</string>
     <!-- 第三期远程下载：菜单 / 条目列表 / 表单 / 进度 / 错误 -->
     <string name="schema_download">下载方案</string>
     <string name="schema_download_empty">暂无已保存的下载条目，点右上角 + 新增</string>
@@ -906,6 +910,8 @@
     <string name="assistant_insert">上屏</string>
     <string name="assistant_discard">放弃</string>
     <string name="assistant_vendor_title">翻译服务</string>
+    <string name="assistant_translate_online_notice">在线翻译会把待翻译的文字发给所选服务商（仅待翻译的文字，不含其他输入内容）；离线翻译与 AI 翻译不走这条路。本提示只显示一次。</string>
+    <string name="assistant_translate_online_notice_ok">知道了</string>
     <string name="assistant_source_lang_title">原文语言</string>
     <string name="assistant_target_lang_title">目标语言</string>
     <string name="assistant_panel_unavailable">当前无法打开助手面板</string>
@@ -1372,6 +1378,7 @@
     <string name="user_dict_advanced">高级</string>
     <string name="user_dict_allow_http">允许明文 HTTP</string>
     <string name="user_dict_allow_http_desc">默认关闭，WebDAV 只允许 HTTPS。仅当服务器是局域网自建、没有 HTTPS 时才开启</string>
+    <string name="user_dict_allow_http_enabled_warning">明文 HTTP 已开启：账号密码与词典内容正在以明文传输，仅在可信局域网使用，不用时请关闭</string>
     <string name="user_dict_allow_http_confirm_title">开启明文 HTTP？</string>
     <string name="user_dict_allow_http_confirm_msg">明文 HTTP 不加密传输：同一网络中的其他人可能截获你的 WebDAV 账号密码和全部词典内容。仅在可信的局域网自建服务器上开启。</string>
     <string name="user_dict_allow_http_confirm_ok">我了解风险，开启</string>

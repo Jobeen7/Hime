@@ -65,7 +65,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
             info.versionName ?: "1.0"
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // P1-6：自家包信息读不到时回落 "1.0"，同时落盘（不再空 catch）。
+            Timber.w(e, "AboutScreen versionName fallback")
             "1.0"
         }
     }
@@ -78,7 +80,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 @Suppress("DEPRECATION")
                 info.versionCode.toLong()
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // P1-6：同上，回落 0L 并落盘。
+            Timber.w(e, "AboutScreen versionCode fallback")
             0L
         }
     }

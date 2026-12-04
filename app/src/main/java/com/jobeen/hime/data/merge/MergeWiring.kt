@@ -566,7 +566,12 @@ object MergeWiring {
             }
             "已导入 ${parsed.entries.size} 条（跳过 ${parsed.skipped} 行），磁盘词库共 ${merged.size} 条，已写盘 ${target.absolutePath}"
         } catch (e: Exception) {
-            try { if (tmp.exists()) tmp.delete() } catch (_: Exception) { }
+            try {
+                if (tmp.exists()) tmp.delete()
+            } catch (deleteError: Exception) {
+                // P1-6：失败路径的清理失败也落盘（不再空 catch）。
+                DiagLog.w("merge", "import_cleanup_delete_failed", mapOf("error" to deleteError.javaClass.simpleName), deleteError)
+            }
             "导入失败：${e.message}（磁盘词库未改动）"
         }
     }
@@ -1426,6 +1431,8 @@ object MergeWiring {
             if (!backupPack(entries, store)) return "快照清单打包失败（磁盘未改动）"
             "已保存快照 ${entries.size} 条合并偏好"
         } catch (ex: Exception) {
+            // P1-6：备份失败落盘记一条；结果文案同时回给调用方在界面显示。
+            DiagLog.w("merge", "backup_failed", mapOf("error" to ex.javaClass.simpleName), ex)
             "快照失败：${ex.javaClass.simpleName}（磁盘未改动）"
         }
     }
@@ -1464,6 +1471,8 @@ object MergeWiring {
             syncFromPrefs(context)
             "已从快照还原 $restored 条合并偏好"
         } catch (ex: Exception) {
+            // P1-6：还原失败落盘记一条；结果文案同时回给调用方在界面显示。
+            DiagLog.w("merge", "restore_failed", mapOf("error" to ex.javaClass.simpleName), ex)
             "还原失败：${ex.javaClass.simpleName}（偏好未改动）"
         }
     }
@@ -1496,6 +1505,8 @@ object MergeWiring {
             }
             "已快照 ${texts.size} 条，本轮新增 $added 条"
         } catch (ex: Exception) {
+            // P1-6：快照失败落盘记一条；结果文案同时回给调用方在界面显示。
+            DiagLog.w("merge", "clipboard_snapshot_failed", mapOf("error" to ex.javaClass.simpleName), ex)
             "同步快照失败：${ex.javaClass.simpleName}（未执行）"
         }
     }

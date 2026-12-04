@@ -127,7 +127,14 @@ class AssistantPanelController(
 
     private fun show(initial: AssistantPanelState) {
         cancel()
-        val holder = mutableStateOf(initial)
+        // P1-3：在线翻译一次性提示的已展示状态随面板创建读入。
+        val holder = mutableStateOf(
+            initial.copy(
+                translateOnlineNoticeShown = runCatching {
+                    AssistantPrefs.isTranslateOnlineNoticeShown(service)
+                }.getOrDefault(false),
+            ),
+        )
         stateHolder = holder
         val composeView = ComposeView(service).apply {
             setContent {
@@ -175,6 +182,11 @@ class AssistantPanelController(
                 runCatching {
                     AssistantPrefs.setTranslateVendor(service, stateHolder?.value?.vendorId.orEmpty())
                 }
+            }
+            AssistantPanelEvent.DismissTranslateNotice -> {
+                // P1-3：在线翻译一次性提示已读，记偏好后本面板即隐藏。
+                runCatching { AssistantPrefs.setTranslateOnlineNoticeShown(service) }
+                update { it.copy(translateOnlineNoticeShown = true) }
             }
             is AssistantPanelEvent.SelectLanguages -> {
                 update { AssistantPanelStateMachine.selectLanguages(it, event.source, event.target) }

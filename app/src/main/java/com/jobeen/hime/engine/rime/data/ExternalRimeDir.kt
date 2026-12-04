@@ -2,6 +2,7 @@
 package com.jobeen.hime.engine.rime.data
 
 import com.jobeen.hime.data.UserFiles
+import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
 
 /**
@@ -27,7 +28,12 @@ object ExternalRimeDir {
             if (!isUsableRoot(File(readCurrent() ?: ""))) throw IllegalStateException("verify")
             true
         } catch (e: Exception) {
-            try { writeNext(prev) } catch (_: Exception) { }
+            try {
+                writeNext(prev)
+            } catch (rollbackError: Exception) {
+                // P1-6：回滚失败也落盘（不再空 catch）；调用方仍按 false 处理。
+                DiagLog.w("rime-dir", "switch_rollback_failed", mapOf("error" to rollbackError.javaClass.simpleName), rollbackError)
+            }
             false
         }
     }

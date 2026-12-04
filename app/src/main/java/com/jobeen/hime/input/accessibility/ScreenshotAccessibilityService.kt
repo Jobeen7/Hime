@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import com.jobeen.hime.data.merge.KbScreenshot
+import com.jobeen.hime.skin.diag.DiagLog
 import java.util.concurrent.Executor
 
 /**
@@ -164,7 +165,9 @@ object ScreenshotCoordinator {
                         } finally {
                             try {
                                 buffer.close()
-                            } catch (_: Exception) {
+                            } catch (closeError: Exception) {
+                                // P1-6：buffer 关闭失败也落盘（不再空 catch）。
+                                DiagLog.w("screenshot", "buffer_close_failed", mapOf("error" to closeError.javaClass.simpleName), closeError)
                             }
                         }
                         if (bitmap == null || bitmap.isRecycled) {

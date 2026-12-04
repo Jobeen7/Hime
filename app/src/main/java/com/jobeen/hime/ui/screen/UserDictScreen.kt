@@ -326,6 +326,15 @@ fun UserDictScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            // P1-2：开启期间常驻警示（不只开关下方的小字说明），
+                            // 关掉开关即消失。
+                            if (state.webdavAllowHttp) {
+                                Text(
+                                    text = stringResource(R.string.user_dict_allow_http_enabled_warning),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                         NavRow(
                             title = stringResource(R.string.user_dict_upload),

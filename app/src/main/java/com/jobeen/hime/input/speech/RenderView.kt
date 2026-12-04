@@ -46,6 +46,8 @@ abstract class RenderView @JvmOverloads constructor(
         try {
             Thread.sleep(RENDER_FRAME_INTERVAL_MS)
         } catch (ignored: InterruptedException) {
+            // P1-6：中断即唤醒信号（非错误），不记日志——定帧等待每帧都可能
+            // 被唤醒，落盘会刷屏；与 awaitFrameTick 的处理一致。
         }
     }
 
@@ -162,7 +164,9 @@ abstract class RenderView @JvmOverloads constructor(
                 if (canvas != null) {
                     try {
                         holder.unlockCanvasAndPost(canvas)
-                    } catch (_: Throwable) {
+                    } catch (unlockError: Throwable) {
+                        // P1-6：绘制失败后的解锁失败也记一条（不再空 catch）。
+                        Timber.w(unlockError, "Render unlockCanvasAndPost failed")
                     }
                 }
             }
@@ -243,6 +247,8 @@ abstract class RenderView @JvmOverloads constructor(
             try {
                 if (rt.state == Thread.State.NEW) rt.start()
             } catch (ignored: Exception) {
+                // P1-6：线程已启动（重复 start）也记一条；不是启动失败。
+                Timber.w(ignored, "RenderThread already started")
             }
         }
     }

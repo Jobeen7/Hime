@@ -49,6 +49,7 @@ sealed interface AssistantPanelEvent {
     data class SetInput(val text: String) : AssistantPanelEvent
     data class SelectVendor(val vendorId: String) : AssistantPanelEvent
     data class SelectLanguages(val source: String, val target: String) : AssistantPanelEvent
+    data object DismissTranslateNotice : AssistantPanelEvent
     data object Run : AssistantPanelEvent
     data object ConfirmInsert : AssistantPanelEvent
     data object Cancel : AssistantPanelEvent
@@ -242,6 +243,21 @@ private fun TranslateOptions(
                 label = { Text(label) },
                 modifier = Modifier.padding(end = 8.dp),
             )
+        }
+    }
+    // P1-3：首次选在线翻译服务商时一次性提示（只发待翻译文字）；点
+    // “知道了”后记偏好不再显示，离线／AI 路不提示。
+    if (!state.translateOnlineNoticeShown &&
+        TranslationRouter.resolve(state.vendorId) == TranslationRouter.Route.ONLINE
+    ) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.assistant_translate_online_notice),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { onEvent(AssistantPanelEvent.DismissTranslateNotice) }) {
+            Text(stringResource(R.string.assistant_translate_online_notice_ok))
         }
     }
     Spacer(modifier = Modifier.height(8.dp))

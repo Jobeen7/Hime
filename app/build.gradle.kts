@@ -64,7 +64,10 @@ fun readBundledWanxiangVersionForStamp(): String {
         minSdk = 24
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 1
+        // P1-1：正式版线 versionCode 从 2 起——历史上 versionCode 恒为 1
+        //（初版 1.0.0 草稿与预览 v0.0.1.1 均用 1），已装机的预览版
+        //（versionCode 1）须能覆盖升级到正式版，故正式版必须高于 1。
+        versionCode = 2
         versionName = "0.0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -265,7 +268,16 @@ dependencies {
     // 重编版（已打 preload 补丁），jni 仅 arm64-v8a，与本工程 abiFilters 一致；
     // 其 minSdk 28 高于本工程 24，见 AndroidManifest 的 tools:overrideLibrary，
     // 运行时以 FoxletGate.supported() 门控，绝不在不支持的设备上初始化。
-    // sha256: 93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986
+    // 来源：上游 yinvoke/foxlet-translate v0.5.0（构建提交
+    // 0eff2a15032362115848a496ce1df8ed9fc68650），上游原版 AAR sha256:
+    // 5dbb384907d69c2aba129fd15dba30dda94ede0fa556dc6a167d041ee479ec0e。
+    // 补丁（相对上游原版，实测 diff）：仅 classes.jar 变化（456047 →
+    // 461923 字节），原生库与清单逐字节一致；新增 suspend fun
+    // Translator.preload(LocalModel)（NativeEngine.preload 支撑），
+    // 只加载模型、不翻译占位文本；其余类仅 Kotlin 重编导致的 lambda
+    // 编号漂移。重编脚本未入库，换版时须重新核对上游 sha 与补丁。
+    // 本仓 AAR sha256: 93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986
+    // （verify_release.sh 核对该值与 APK 内 libfoxlet.so 在位）。
     implementation(files("libs/foxlet-v0.5.0.aar"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.timber)

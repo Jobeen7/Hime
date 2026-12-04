@@ -33,6 +33,9 @@ EXPECTED_RESOURCE_SHA256="4cc687077aaf66905dfe0de62b74f72a408aad612232ecc68cf7dd
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
 EXPECTED_SHERPA_CXXAPI=440744
+# P1-7：仓内 Foxlet 重编版 AAR 的 SHA-256（上游原版 SHA 与补丁说明见
+# app/build.gradle.kts 与 THIRD_PARTY_NOTICES.md；换版须同步更新）。
+EXPECTED_FOXLET_AAR_SHA256="93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986"
 
 BUILDTOOLS="${4:-${BUILDTOOLS:-/home/hatch/android-build/android-sdk/build-tools/37.0.0}}"
 JAVA_HOME="${5:-${JAVA_HOME:-/home/hatch/android-build/jdk21}}"
@@ -187,6 +190,21 @@ PY
 else
     echo "[WARN] resource-manifest check skipped (manifest or resource.zip absent)"
 fi
+
+# 7. foxlet AAR 供应链（P1-7）：仓内重编版 AAR 的 SHA-256 须与常量一致
+#    （防误换／篡改），且 APK 内须含 libfoxlet.so（缺失即离线翻译回归）。
+#    只核对哈希与在位，不核字节数（无已发布 APK 实测值，不编造）。
+FOXLET_AAR="app/libs/foxlet-v0.5.0.aar"
+if [ -f "$FOXLET_AAR" ]; then
+    GOT_FOXLET_AAR="$(sha256sum "$FOXLET_AAR" | cut -d' ' -f1)"
+    [ "$GOT_FOXLET_AAR" = "$EXPECTED_FOXLET_AAR_SHA256" ]
+    check "foxlet AAR SHA-256" $? "got=$GOT_FOXLET_AAR"
+else
+    check "foxlet AAR SHA-256" 1 "$FOXLET_AAR not found"
+fi
+GOT_FOXLET_SO="$(lib_size libfoxlet.so)"
+[ -n "$GOT_FOXLET_SO" ] && [ "$GOT_FOXLET_SO" -gt 0 ]
+check "APK has libfoxlet.so" $? "bytes=$GOT_FOXLET_SO"
 
 if [ "$FAILURES" -eq 0 ]; then
     echo "VERDICT: ALL PASS"

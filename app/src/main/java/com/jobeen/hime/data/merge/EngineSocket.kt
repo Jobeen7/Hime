@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 import java.net.Socket
+import com.jobeen.hime.skin.diag.DiagLog
 /** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活。生产仅单帧回环；握手形态走 sendWithHandshake。 */
 object EngineSocket {
     interface Connection {
@@ -22,7 +23,14 @@ object EngineSocket {
             }
             return buf
         }
-        override fun close() { try { socket.close() } catch (e: Exception) {} }
+        override fun close() {
+            try {
+                socket.close()
+            } catch (e: Exception) {
+                // P1-6：关闭失败也落盘（不再空 catch）。
+                DiagLog.w("engine-link", "socket_close_failed", mapOf("error" to e.javaClass.simpleName), e)
+            }
+        }
         override fun isAlive(): Boolean = !socket.isClosed && socket.isConnected
     }
     interface Connector { fun connect(host: String, port: Int): Connection? }

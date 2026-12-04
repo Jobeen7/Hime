@@ -624,6 +624,8 @@ class ParticleWaveView @JvmOverloads constructor(
                 }
             }
         } catch (ignored: Exception) {
+            // P1-6：清屏绘制失败也记一条（不再空 catch）。
+            Timber.w(ignored, "ParticleWaveView.clearDraw failed")
         } finally {
             canvas?.let { holder?.unlockCanvasAndPost(it) }
         }
