@@ -5,12 +5,17 @@ package com.jobeen.hime.ui.screen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessMedium
@@ -28,8 +33,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -217,6 +224,23 @@ fun AppearanceScreen(
                             title = stringResource(R.string.launcher_icon_title),
                             subtitle = LauncherIcon.displayName(context, launcherIcon),
                             onClick = { showIconDialog = true },
+                            trailing = {
+                                Image(
+                                    painter = painterResource(
+                                        LauncherIcon.iconRes(context, launcherIcon),
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                            RoundedCornerShape(8.dp),
+                                        ),
+                                )
+                            },
                         )
                         // C10 应用语言：与应用外观同组；切后 Activity 重建即生效。
                         if (onLanguageChange != null) {
@@ -270,10 +294,12 @@ fun AppearanceScreen(
     }
 
     if (showIconDialog) {
-        val iconLabels = remember { LauncherIcon.SLUGS.map { LauncherIcon.displayName(context, it) } }
-        SingleChoiceDialog(
+        val iconOptions = remember {
+            LauncherIcon.SLUGS.map { it to LauncherIcon.displayName(context, it) }
+        }
+        IconPickerDialog(
             title = stringResource(R.string.launcher_icon_title),
-            options = iconLabels,
+            options = iconOptions,
             selectedIndex = LauncherIcon.SLUGS.indexOf(launcherIcon),
             onSelect = { index ->
                 onLauncherIconChange(LauncherIcon.SLUGS[index])
