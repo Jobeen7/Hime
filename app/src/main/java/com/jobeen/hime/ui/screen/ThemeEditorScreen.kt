@@ -3,6 +3,7 @@ package com.jobeen.hime.ui.screen
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,20 +27,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,10 +58,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.skin.editor.DraftSkinRenderContext
+import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.skin.editor.EditorKeyboards
 import com.jobeen.hime.skin.editor.EditorTabs
 import com.jobeen.hime.skin.editor.KeyFacePainter
@@ -71,6 +76,37 @@ import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.editor.ThemeEditorPreview
 import com.jobeen.hime.skin.editor.ThemeEditorState
 import com.jobeen.hime.skin.model.KeyStyleRole
+
+/**
+ * 主题样式编辑子页（原 ThemeEditorActivity 的状态构造移入本文件）：
+ * 编辑对象是当前生效主题的快照（有覆盖层时读覆盖层后的快照，否则读
+ * 内置主题快照）；宿主为皮肤库页，不再各立 Activity。
+ */
+@Composable
+fun ThemeEditorPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val themeId = remember {
+        KeyboardColors.effectiveBuiltinThemeId(
+            SkinLibraryPrefs.getColorMode(context),
+            KeyboardManager.Keyboard.getThemeId(context),
+            KeyboardManager.Keyboard.getLightThemeId(context),
+            KeyboardManager.Keyboard.getDarkThemeId(context),
+            systemDark,
+        )
+    }
+    val baseScheme = remember { KeyboardColors.resolve(context) }
+    val snapshot = remember {
+        SkinSnapshotStore.ensureLoaded(context, themeId)
+            ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
+    }
+    val editorState = remember(snapshot) { ThemeEditorState(snapshot) }
+    ThemeEditorScreen(
+        state = editorState,
+        baseScheme = baseScheme,
+        onBack = onBack,
+    )
+}
 
 /**
  * 主题样式编辑页（施工方案 §2.3 第 4 条，Hime 自有 Compose 实现）：
@@ -111,6 +147,17 @@ fun ThemeEditorScreen(
     var schemeMenuOpen by remember { mutableStateOf(false) }
     var exportContent by remember { mutableStateOf<String?>(null) }
 
+    val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
+    val importFailedTemplate = stringResource(R.string.theme_editor_import_failed)
+    // 回调里调 stringResource 会被 lint 拦，文案在组合期取全。
+    val patchExportedText = stringResource(R.string.theme_editor_patch_exported)
+    val exportFailedText = stringResource(R.string.theme_editor_export_failed)
+    val readFailedText = stringResource(R.string.theme_editor_read_failed)
+    val patchImportedText = stringResource(R.string.theme_editor_patch_imported)
+    val appliedText = stringResource(R.string.theme_editor_applied)
+    val applyFailedText = stringResource(R.string.theme_editor_apply_failed)
+    val factoryRestoredText = stringResource(R.string.theme_editor_factory_restored)
+    val factoryFailedText = stringResource(R.string.theme_editor_factory_failed)
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -121,7 +168,7 @@ fun ThemeEditorScreen(
                 it.write(content.toByteArray(Charsets.UTF_8))
             } != null
         }.getOrDefault(false)
-        toast(if (ok) "补丁已导出" else "导出失败")
+        toast(if (ok) patchExportedText else exportFailedText)
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -133,20 +180,18 @@ fun ThemeEditorScreen(
             }
         }.getOrNull()
         if (text.isNullOrBlank()) {
-            toast("读取失败")
+            toast(readFailedText)
             return@rememberLauncherForActivityResult
         }
         val reason = state.importPatch(context, text)
         if (reason == null) {
-            toast("已导入并应用")
+            toast(patchImportedText)
         } else {
-            toast("导入失败：$reason")
+            toast(importFailedTemplate.format(reason))
         }
         tick++
     }
 
-    val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
-    val importFailedTemplate = stringResource(R.string.theme_editor_import_failed)
     val importAppearanceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -157,7 +202,7 @@ fun ThemeEditorScreen(
             }
         }.getOrNull()
         if (text.isNullOrBlank()) {
-            toast("读取失败")
+            toast(readFailedText)
             return@rememberLauncherForActivityResult
         }
         val reason = state.importAppearance(text)
@@ -169,98 +214,66 @@ fun ThemeEditorScreen(
         tick++
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "主题样式 · ${state.draft.themeName}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
-                    }
-                },
-                actions = {
-                    TextButton(
-                        onClick = { mutate { state.undo() } },
-                        enabled = state.canUndo,
-                    ) { Text(text = "撤销") }
-                    TextButton(
+    // 22sp 标题脚手架（SettingsPageLazyScaffold：内容自身滚动）；
+    // 撤销／应用移出顶栏，改底部固定操作栏（见内容区末尾）。
+    SettingsPageLazyScaffold(
+        title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
+        onBack = onBack,
+        actions = {
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
                         onClick = {
-                            if (state.apply(context)) {
-                                toast("已应用到键盘")
-                                tick++
-                            } else {
-                                toast("应用失败")
-                            }
+                            showMoreMenu = false
+                            showResetFactoryDialog = true
                         },
-                        enabled = state.isDirty,
-                    ) { Text(text = "应用") }
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-                        }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(text = "恢复主题出厂样式") },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showResetFactoryDialog = true
-                                },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_export_patch)) },
+                        onClick = {
+                            showMoreMenu = false
+                            exportContent = state.exportPatch(
+                                runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
                             )
-                            DropdownMenuItem(
-                                text = { Text(text = "导出我的改动（补丁）") },
-                                onClick = {
-                                    showMoreMenu = false
-                                    exportContent = state.exportPatch(
-                                        runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
-                                    )
-                                    exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(text = "导入补丁") },
-                                onClick = {
-                                    showMoreMenu = false
-                                    importLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.theme_editor_import_appearance)) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                            )
-                        }
-                    }
-                },
-            )
+                            exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_import_patch)) },
+                        onClick = {
+                            showMoreMenu = false
+                            importLauncher.launch(arrayOf("application/json", "*/*"))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_import_appearance)) },
+                        onClick = {
+                            showMoreMenu = false
+                            importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
+                        },
+                    )
+                }
+            }
         },
-    ) { padding ->
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             // ---- 固定预览区（不随下方滚动） ----
+            // 预览区调试自证行已删；背景走主题色，不再硬编码深色值。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
-                    .background(Color(0xFF22262B)),
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                val scheme = state.previewScheme(baseScheme)
                 ThemeEditorPreview(
                     state = state,
                     baseScheme = baseScheme,
@@ -268,16 +281,6 @@ fun ThemeEditorScreen(
                     // 预览内部已调 state.selectKey；这里只涨 tick 触发
                     // 重组，让按键页显示新选中的键。
                     onKeyTapped = { tick++ },
-                )
-                // 自证行：配色槽 + 角色键数 + 关键色（空配色一眼可见）
-                val summary = remember(tick) { previewSummary(state, scheme) }
-                Text(
-                    text = summary,
-                    fontSize = 11.sp,
-                    color = Color(0xFFB9BEC7),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
                 )
             }
             // ---- 拖动条（96–420dp；点按复位） ----
@@ -313,7 +316,10 @@ fun ThemeEditorScreen(
             ) {
                 Box {
                     ChipButton(
-                        text = "键盘 · ${state.previewLayout.label}",
+                        text = stringResource(
+                            R.string.theme_editor_keyboard_chip,
+                            state.previewLayout.label,
+                        ),
                         onClick = { keyboardMenuOpen = true },
                     )
                     DropdownMenu(
@@ -322,11 +328,11 @@ fun ThemeEditorScreen(
                     ) {
                         for (layout in EditorKeyboards.ALL) {
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        (if (layout == state.previewLayout) "✓ " else "") +
-                                            layout.label,
-                                    )
+                                text = { Text(text = layout.label) },
+                                trailingIcon = {
+                                    if (layout == state.previewLayout) {
+                                        ScreenComponent.SelectedCheckBadge()
+                                    }
                                 },
                                 onClick = {
                                     keyboardMenuOpen = false
@@ -338,7 +344,14 @@ fun ThemeEditorScreen(
                 }
                 Box {
                     ChipButton(
-                        text = "配色 · ${if (state.draft.schemeId == ThemeDraft.DARK) "深色" else "浅色"}",
+                        text = stringResource(
+                            R.string.theme_editor_scheme_chip,
+                            if (state.draft.schemeId == ThemeDraft.DARK) {
+                                stringResource(R.string.color_mode_dark)
+                            } else {
+                                stringResource(R.string.color_mode_light)
+                            },
+                        ),
                         onClick = { schemeMenuOpen = true },
                     )
                     DropdownMenu(
@@ -346,11 +359,11 @@ fun ThemeEditorScreen(
                         onDismissRequest = { schemeMenuOpen = false },
                     ) {
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    (if (state.draft.schemeId == ThemeDraft.LIGHT) "✓ " else "") +
-                                        "浅色",
-                                )
+                            text = { Text(text = stringResource(R.string.color_mode_light)) },
+                            trailingIcon = {
+                                if (state.draft.schemeId == ThemeDraft.LIGHT) {
+                                    ScreenComponent.SelectedCheckBadge()
+                                }
                             },
                             onClick = {
                                 schemeMenuOpen = false
@@ -358,11 +371,11 @@ fun ThemeEditorScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = {
-                                Text(
-                                    (if (state.draft.schemeId == ThemeDraft.DARK) "✓ " else "") +
-                                        "深色",
-                                )
+                            text = { Text(text = stringResource(R.string.color_mode_dark)) },
+                            trailingIcon = {
+                                if (state.draft.schemeId == ThemeDraft.DARK) {
+                                    ScreenComponent.SelectedCheckBadge()
+                                }
                             },
                             onClick = {
                                 schemeMenuOpen = false
@@ -372,7 +385,11 @@ fun ThemeEditorScreen(
                     }
                 }
                 ChipButton(
-                    text = if (state.previewMode == PreviewMode.FIT) "等比" else "1:1",
+                    text = if (state.previewMode == PreviewMode.FIT) {
+                        stringResource(R.string.theme_editor_fit)
+                    } else {
+                        "1:1"
+                    },
                     onClick = {
                         mutate {
                             state.switchPreviewMode(
@@ -386,30 +403,22 @@ fun ThemeEditorScreen(
                     },
                 )
             }
-            // ---- 六个 tab ----
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp),
-            ) {
-                val titles = listOf("配色", "键盘", "字号", "候选栏", "阴影", "按键")
-                titles.forEachIndexed { index, title ->
-                    val on = index == state.tab
-                    TextButton(
+            // ---- 六个 tab（M3 TabRow） ----
+            val tabTitles = listOf(
+                stringResource(R.string.theme_editor_tab_colors),
+                stringResource(R.string.theme_editor_tab_keyboard),
+                stringResource(R.string.theme_editor_tab_font_size),
+                stringResource(R.string.theme_editor_tab_candidate),
+                stringResource(R.string.theme_editor_tab_shadow),
+                stringResource(R.string.theme_editor_tab_key),
+            )
+            TabRow(selectedTabIndex = state.tab) {
+                tabTitles.forEachIndexed { index, title ->
+                    Tab(
+                        selected = index == state.tab,
                         onClick = { mutate { state.switchTab(index) } },
-                    ) {
-                        Text(
-                            text = title,
-                            fontSize = 13.sp,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                            color = if (on) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
+                        text = { Text(text = title) },
+                    )
                 }
             }
             // ---- 内容区（独立滚动） ----
@@ -438,6 +447,31 @@ fun ThemeEditorScreen(
                     }) { tick++ }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
+            }
+            // ---- 底部固定操作栏（撤销／应用移出顶栏） ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { mutate { state.undo() } },
+                    enabled = state.canUndo,
+                    modifier = Modifier.weight(1f),
+                ) { Text(text = stringResource(R.string.theme_editor_undo)) }
+                Button(
+                    onClick = {
+                        if (state.apply(context)) {
+                            toast(appliedText)
+                            tick++
+                        } else {
+                            toast(applyFailedText)
+                        }
+                    },
+                    enabled = state.isDirty,
+                    modifier = Modifier.weight(1f),
+                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
             }
         }
     }
@@ -468,10 +502,13 @@ fun ThemeEditorScreen(
     if (showResetFactoryDialog) {
         AlertDialog(
             onDismissRequest = { showResetFactoryDialog = false },
-            title = { Text(text = "恢复主题出厂样式") },
+            title = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
             text = {
                 Text(
-                    text = "会删掉这个主题的所有自定义（${state.draft.themeName}），恢复成主题自带的样子。",
+                    text = stringResource(
+                        R.string.theme_editor_reset_factory_message,
+                        state.draft.themeName,
+                    ),
                 )
             },
             confirmButton = {
@@ -479,16 +516,18 @@ fun ThemeEditorScreen(
                     onClick = {
                         showResetFactoryDialog = false
                         if (state.resetFactory(context)) {
-                            toast("已恢复出厂样式")
+                            toast(factoryRestoredText)
                             tick++
                         } else {
-                            toast("恢复失败")
+                            toast(factoryFailedText)
                         }
                     },
-                ) { Text(text = "恢复") }
+                ) { Text(text = stringResource(R.string.theme_editor_reset_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetFactoryDialog = false }) { Text(text = "取消") }
+                TextButton(onClick = { showResetFactoryDialog = false }) {
+                    Text(text = stringResource(R.string.cancel))
+                }
             },
         )
     }
@@ -517,9 +556,9 @@ private sealed interface ColorTarget {
                 SkinColorRoles.parseHex(raw)?.let { return it }
                 state.draftContext().color(raw)?.let { return it }
             }
-            // 未覆盖：取该键当前面色
+            // 未覆盖：取该键当前面色（无键时回落主题按键底色，不硬编码）
             val defs = state.previewKeyDefs(state.previewScheme(base))
-            val def = defs.getOrNull(path.row)?.getOrNull(path.column) ?: return 0xFF33363B.toInt()
+            val def = defs.getOrNull(path.row)?.getOrNull(path.column) ?: return base.keyBackground
             val face = KeyFacePainter.resolveFace(state.previewScheme(base), def)
             return when (field) {
                 KeyStyleRole.FACE.jsonName -> face.fillColor
@@ -530,16 +569,6 @@ private sealed interface ColorTarget {
             }
         }
     }
-}
-
-private fun previewSummary(state: ThemeEditorState, scheme: KeyboardColors.ColorScheme): String {
-    val ctx: DraftSkinRenderContext = state.draftContext()
-    val back = ctx.colorOr(SkinColorRoles.BACK, 0)
-    val text = ctx.colorOr(SkinColorRoles.KEY_TEXT, 0)
-    val schemeName = if (state.draft.schemeId == ThemeDraft.DARK) "深色" else "浅色"
-    return "配色=$schemeName 角色=${ctx.colorCount()} " +
-        "背景=${SkinColorRoles.hexOf(back)} 文字=${SkinColorRoles.hexOf(text)} " +
-        "代次=${state.draft.revision}"
 }
 
 @Composable
@@ -561,7 +590,7 @@ private fun ChipButton(text: String, onClick: () -> Unit, selected: Boolean = fa
     }
 }
 
-/** 颜色行：44dp 行高 + #RRGGBB + 色块；点按取色；↺ 复位。 */
+/** 颜色行（NavRow 口径：16sp 标题／13sp 副标题与色值；点按取色；↺ 复位）。 */
 @Composable
 private fun ColorRow(
     title: String,
@@ -579,18 +608,19 @@ private fun ColorRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 13.sp)
+            Text(text = title, fontSize = 16.sp)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
-                    fontSize = 10.sp,
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Text(
-            text = argb?.let { SkinColorRoles.hexOf(it) } ?: "未设置",
-            fontSize = 11.sp,
+            text = argb?.let { SkinColorRoles.hexOf(it) }
+                ?: stringResource(R.string.theme_editor_color_unset),
+            fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -598,8 +628,14 @@ private fun ColorRow(
             modifier = Modifier
                 .size(30.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .background(argb?.let { Color(it) } ?: Color(0x33FFFFFF))
-                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(7.dp)),
+                .background(
+                    argb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant,
+                )
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(7.dp),
+                ),
         )
         if (onReset != null) {
             TextButton(onClick = onReset) { Text(text = "↺", fontSize = 15.sp) }
@@ -629,10 +665,10 @@ private fun SliderRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, fontSize = 13.sp)
+            Text(text = title, fontSize = 16.sp)
             Text(
                 text = format(value),
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -669,7 +705,7 @@ private fun MultiChipsRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        Text(text = title, fontSize = 13.sp)
+        Text(text = title, fontSize = 16.sp)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 6.dp),
@@ -689,59 +725,59 @@ private fun MultiChipsRow(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
     )
 }
 
-private data class ColorRowSpec(val roleKey: String, val label: String)
+private data class ColorRowSpec(val roleKey: String, @StringRes val labelRes: Int)
 
 private val KEY_COLOR_ROWS = listOf(
-    ColorRowSpec(SkinColorRoles.KEY_BACK, "按键底色"),
-    ColorRowSpec(SkinColorRoles.KEY_PRESSED, "按键按压"),
-    ColorRowSpec(SkinColorRoles.KEY_BORDER, "按键描边"),
-    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_BACK, "功能键底色"),
-    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_PRESSED, "功能键按压"),
-    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_BORDER, "功能键描边"),
-    ColorRowSpec(SkinColorRoles.ACCENT_KEY_BACK, "强调键底色"),
-    ColorRowSpec(SkinColorRoles.ACCENT_KEY_PRESSED, "强调键按压"),
-    ColorRowSpec(SkinColorRoles.ACCENT_KEY_BORDER, "强调键描边"),
-    ColorRowSpec(SkinColorRoles.KEY_TEXT, "按键文字"),
-    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_TEXT, "功能键文字"),
-    ColorRowSpec(SkinColorRoles.ACCENT_KEY_TEXT, "强调键文字"),
-    ColorRowSpec(SkinColorRoles.ALT_TEXT, "副文字"),
+    ColorRowSpec(SkinColorRoles.KEY_BACK, R.string.theme_editor_color_key_back),
+    ColorRowSpec(SkinColorRoles.KEY_PRESSED, R.string.theme_editor_color_key_pressed),
+    ColorRowSpec(SkinColorRoles.KEY_BORDER, R.string.theme_editor_color_key_border),
+    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_BACK, R.string.theme_editor_color_special_back),
+    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_PRESSED, R.string.theme_editor_color_special_pressed),
+    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_BORDER, R.string.theme_editor_color_special_border),
+    ColorRowSpec(SkinColorRoles.ACCENT_KEY_BACK, R.string.theme_editor_color_accent_back),
+    ColorRowSpec(SkinColorRoles.ACCENT_KEY_PRESSED, R.string.theme_editor_color_accent_pressed),
+    ColorRowSpec(SkinColorRoles.ACCENT_KEY_BORDER, R.string.theme_editor_color_accent_border),
+    ColorRowSpec(SkinColorRoles.KEY_TEXT, R.string.theme_editor_color_key_text),
+    ColorRowSpec(SkinColorRoles.SPECIAL_KEY_TEXT, R.string.theme_editor_color_special_text),
+    ColorRowSpec(SkinColorRoles.ACCENT_KEY_TEXT, R.string.theme_editor_color_accent_text),
+    ColorRowSpec(SkinColorRoles.ALT_TEXT, R.string.theme_editor_color_alt_text),
 )
 
 private val CANDIDATE_COLOR_ROWS = listOf(
-    ColorRowSpec(SkinColorRoles.CANDIDATE_BACK, "候选栏背景"),
-    ColorRowSpec(SkinColorRoles.CANDIDATE_TEXT, "候选文字"),
-    ColorRowSpec(SkinColorRoles.CANDIDATE_INDEX, "候选序号"),
-    ColorRowSpec(SkinColorRoles.CANDIDATE_DIVIDER, "候选分隔线"),
-    ColorRowSpec(SkinColorRoles.CANDIDATE_COMMENT, "候选注释"),
-    ColorRowSpec(SkinColorRoles.HILITED_CANDIDATE_BACK, "首选候选背景"),
-    ColorRowSpec(SkinColorRoles.HILITED_CANDIDATE_TEXT, "首选候选文字"),
+    ColorRowSpec(SkinColorRoles.CANDIDATE_BACK, R.string.theme_editor_color_candidate_back),
+    ColorRowSpec(SkinColorRoles.CANDIDATE_TEXT, R.string.theme_editor_color_candidate_text),
+    ColorRowSpec(SkinColorRoles.CANDIDATE_INDEX, R.string.theme_editor_color_candidate_index),
+    ColorRowSpec(SkinColorRoles.CANDIDATE_DIVIDER, R.string.theme_editor_color_candidate_divider),
+    ColorRowSpec(SkinColorRoles.CANDIDATE_COMMENT, R.string.theme_editor_color_candidate_comment),
+    ColorRowSpec(SkinColorRoles.HILITED_CANDIDATE_BACK, R.string.theme_editor_color_hilited_back),
+    ColorRowSpec(SkinColorRoles.HILITED_CANDIDATE_TEXT, R.string.theme_editor_color_hilited_text),
 )
 
 private val PANEL_COLOR_ROWS = listOf(
-    ColorRowSpec(SkinColorRoles.PANEL_BACK, "面板背景"),
-    ColorRowSpec(SkinColorRoles.TOOLBAR_TEXT, "工具栏文字"),
-    ColorRowSpec(SkinColorRoles.TOOLBAR_ACTIVE, "工具栏激活"),
-    ColorRowSpec(SkinColorRoles.TOOLBAR_ICON, "工具栏图标"),
-    ColorRowSpec(SkinColorRoles.TOOLBAR_PRESSED, "工具栏按压"),
+    ColorRowSpec(SkinColorRoles.PANEL_BACK, R.string.theme_editor_color_panel_back),
+    ColorRowSpec(SkinColorRoles.TOOLBAR_TEXT, R.string.theme_editor_color_toolbar_text),
+    ColorRowSpec(SkinColorRoles.TOOLBAR_ACTIVE, R.string.theme_editor_color_toolbar_active),
+    ColorRowSpec(SkinColorRoles.TOOLBAR_ICON, R.string.theme_editor_color_toolbar_icon),
+    ColorRowSpec(SkinColorRoles.TOOLBAR_PRESSED, R.string.theme_editor_color_toolbar_pressed),
 )
 
 private val OTHER_COLOR_ROWS = listOf(
-    ColorRowSpec(SkinColorRoles.BACK, "键盘背景"),
-    ColorRowSpec(SkinColorRoles.BORDER, "描边"),
-    ColorRowSpec(SkinColorRoles.SHADOW, "阴影颜色"),
-    ColorRowSpec(SkinColorRoles.TEXT, "文字"),
-    ColorRowSpec(SkinColorRoles.PINNER_BACK, "拼音条背景"),
-    ColorRowSpec(SkinColorRoles.PINNER_TEXT, "拼音条文字"),
-    ColorRowSpec(SkinColorRoles.PINNER_SECONDARY_TEXT, "拼音条副文字"),
-    ColorRowSpec(SkinColorRoles.TOAST_BACK, "提示背景"),
-    ColorRowSpec(SkinColorRoles.TOAST_TEXT, "提示文字"),
+    ColorRowSpec(SkinColorRoles.BACK, R.string.theme_editor_color_back),
+    ColorRowSpec(SkinColorRoles.BORDER, R.string.theme_editor_color_border),
+    ColorRowSpec(SkinColorRoles.SHADOW, R.string.theme_editor_color_shadow),
+    ColorRowSpec(SkinColorRoles.TEXT, R.string.theme_editor_color_text),
+    ColorRowSpec(SkinColorRoles.PINNER_BACK, R.string.theme_editor_color_pinner_back),
+    ColorRowSpec(SkinColorRoles.PINNER_TEXT, R.string.theme_editor_color_pinner_text),
+    ColorRowSpec(SkinColorRoles.PINNER_SECONDARY_TEXT, R.string.theme_editor_color_pinner_secondary),
+    ColorRowSpec(SkinColorRoles.TOAST_BACK, R.string.theme_editor_color_toast_back),
+    ColorRowSpec(SkinColorRoles.TOAST_TEXT, R.string.theme_editor_color_toast_text),
 )
 
 @Composable
@@ -762,16 +798,21 @@ private fun ColorRowsGroup(
     for (spec in specs) {
         val resolved = ctx.color(spec.roleKey)
         val changed = currentColors[spec.roleKey] != baseCtxColors[spec.roleKey]
+        val label = stringResource(spec.labelRes)
         ColorRow(
-            title = spec.label,
-            subtitle = if (resolved == null) "未设置（走回退链）" else null,
+            title = label,
+            subtitle = if (resolved == null) {
+                stringResource(R.string.theme_editor_color_unset_fallback)
+            } else {
+                null
+            },
             argb = resolved,
             onReset = if (changed) {
                 { onReset(spec.roleKey) }
             } else {
                 null
             },
-            onPick = { onPick(ColorTarget.RoleColor(spec.roleKey, spec.label)) },
+            onPick = { onPick(ColorTarget.RoleColor(spec.roleKey, label)) },
         )
     }
 }
@@ -783,13 +824,13 @@ private fun ColorsTab(
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
 ) {
-    SectionTitle(text = "按键")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_keys))
     ColorRowsGroup(KEY_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = "候选栏")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = "面板与工具栏")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_panel))
     ColorRowsGroup(PANEL_COLOR_ROWS, state, baseScheme, onPick, onReset)
-    SectionTitle(text = "其他")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_other))
     ColorRowsGroup(OTHER_COLOR_ROWS, state, baseScheme, onPick, onReset)
 }
 
@@ -801,9 +842,9 @@ private fun KeyboardTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = "键盘")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_keyboard))
     SliderRow(
-        title = "圆角",
+        title = stringResource(R.string.theme_editor_slider_corner),
         value = style.keycap.cornerRadius?.toFloat() ?: 5f,
         range = 0f..16f,
         step = 1f,
@@ -816,7 +857,7 @@ private fun KeyboardTab(
         onDragEnd = {},
     )
     SliderRow(
-        title = "描边宽",
+        title = stringResource(R.string.theme_editor_slider_border_width),
         value = style.keycap.borderWidth?.toFloat() ?: 1f,
         range = 0f..4f,
         step = 0.5f,
@@ -829,7 +870,7 @@ private fun KeyboardTab(
         onDragEnd = {},
     )
     SliderRow(
-        title = "横向间距",
+        title = stringResource(R.string.theme_editor_slider_inset_x),
         value = style.spacing.visualInsetX?.toFloat() ?: 3f,
         range = 0f..8f,
         step = 1f,
@@ -842,7 +883,7 @@ private fun KeyboardTab(
         onDragEnd = {},
     )
     SliderRow(
-        title = "纵向间距",
+        title = stringResource(R.string.theme_editor_slider_inset_y),
         value = style.spacing.visualInsetY?.toFloat() ?: 4f,
         range = 0f..8f,
         step = 1f,
@@ -854,14 +895,15 @@ private fun KeyboardTab(
         },
         onDragEnd = {},
     )
-    SectionTitle(text = "背景")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_background))
     val ctx = state.draftContext()
+    val keyboardBackLabel = stringResource(R.string.theme_editor_color_back)
     ColorRow(
-        title = "键盘背景",
+        title = keyboardBackLabel,
         subtitle = null,
         argb = ctx.color(SkinColorRoles.BACK),
         onReset = null,
-        onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.BACK, "键盘背景")) },
+        onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.BACK, keyboardBackLabel)) },
     )
 }
 
@@ -872,10 +914,14 @@ private fun FontSizeTab(
     onChanged: () -> Unit,
 ) {
     val size = state.draft.style.typography.keySize?.toFloat() ?: 22f
-    SectionTitle(text = "字号")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_font_size))
     MultiChipsRow(
-        title = "档位",
-        options = listOf("小", "标准", "大"),
+        title = stringResource(R.string.theme_editor_font_size_tier),
+        options = listOf(
+            stringResource(R.string.theme_editor_font_size_small),
+            stringResource(R.string.theme_editor_font_size_standard),
+            stringResource(R.string.theme_editor_font_size_large),
+        ),
         selected = when (size) {
             18f -> 0
             26f -> 2
@@ -891,12 +937,15 @@ private fun FontSizeTab(
             onChanged()
         },
     )
+    val fontScaleTemplate = stringResource(R.string.theme_editor_font_scale)
     SliderRow(
-        title = "按键字号",
+        title = stringResource(R.string.theme_editor_slider_key_size),
         value = size,
         range = 12f..32f,
         step = 1f,
-        format = { "${it.toInt()}sp（缩放 ${String.format("%.0f%%", it / 22f * 100)}）" },
+        format = {
+            "${it.toInt()}sp（" + fontScaleTemplate.format(String.format("%.0f%%", it / 22f * 100)) + "）"
+        },
         onDragStart = onDragStart,
         onValueChange = { v ->
             state.updateStyleDirect { it.copy(typography = it.typography.copy(keySize = v.toDouble())) }
@@ -913,7 +962,7 @@ private fun CandidateTab(
     onPick: (ColorTarget) -> Unit,
     onReset: (String) -> Unit,
 ) {
-    SectionTitle(text = "候选栏")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_candidate))
     ColorRowsGroup(CANDIDATE_COLOR_ROWS, state, baseScheme, onPick, onReset)
 }
 
@@ -926,7 +975,7 @@ private fun ShadowTab(
     onChanged: () -> Unit,
 ) {
     val style = state.draft.style
-    SectionTitle(text = "阴影")
+    SectionTitle(text = stringResource(R.string.theme_editor_section_shadow))
     val ctx = state.draftContext()
     val baseShadow = if (state.draft.schemeId == ThemeDraft.DARK) {
         state.draft.baseStyle.darkColors[SkinColorRoles.SHADOW]
@@ -934,23 +983,29 @@ private fun ShadowTab(
         state.draft.baseStyle.colors[SkinColorRoles.SHADOW]
     }
     val currentShadow = state.draft.currentColors()[SkinColorRoles.SHADOW]
+    val shadowColorLabel = stringResource(R.string.theme_editor_color_shadow)
+    val offText = stringResource(R.string.theme_editor_off)
     ColorRow(
-        title = "阴影颜色",
-        subtitle = if ((style.keycap.shadowDp?.toFloat() ?: 0f) <= 0f) "阴影大小为 0，当前不显示" else null,
+        title = shadowColorLabel,
+        subtitle = if ((style.keycap.shadowDp?.toFloat() ?: 0f) <= 0f) {
+            stringResource(R.string.theme_editor_shadow_zero_hint)
+        } else {
+            null
+        },
         argb = ctx.color(SkinColorRoles.SHADOW),
         onReset = if (currentShadow != baseShadow) {
             { onReset(SkinColorRoles.SHADOW) }
         } else {
             null
         },
-        onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.SHADOW, "阴影颜色")) },
+        onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.SHADOW, shadowColorLabel)) },
     )
     SliderRow(
-        title = "阴影大小",
+        title = stringResource(R.string.theme_editor_slider_shadow_size),
         value = style.keycap.shadowDp?.toFloat() ?: 0f,
         range = 0f..8f,
         step = 1f,
-        format = { if (it <= 0f) "关闭" else "${it.toInt()}dp" },
+        format = { if (it <= 0f) offText else "${it.toInt()}dp" },
         onDragStart = onDragStart,
         onValueChange = { v ->
             state.updateStyleDirect { it.copy(keycap = it.keycap.copy(shadowDp = v.toDouble())) }
@@ -959,7 +1014,7 @@ private fun ShadowTab(
         onDragEnd = {},
     )
     SliderRow(
-        title = "阴影下移",
+        title = stringResource(R.string.theme_editor_slider_shadow_dy),
         value = style.keycap.shadowDyDp?.toFloat() ?: 0f,
         range = 0f..4f,
         step = 1f,
@@ -983,7 +1038,7 @@ private fun KeyTab(
     val path = state.selectedKey
     if (path == null) {
         Text(
-            text = "点一下预览里的键，这里显示它的全部配置项。",
+            text = stringResource(R.string.theme_editor_key_hint),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp),
@@ -993,21 +1048,46 @@ private fun KeyTab(
     val scheme = state.previewScheme(baseScheme)
     val defs = state.previewKeyDefs(scheme)
     val def = defs.getOrNull(path.row)?.getOrNull(path.column)
-    SectionTitle(text = "按键 · ${def?.let { KeyFacePainter.labelOf(it) }.orEmpty()}（${path.row + 1}行${path.column + 1}列）")
+    SectionTitle(
+        text = stringResource(
+            R.string.theme_editor_key_title,
+            def?.let { KeyFacePainter.labelOf(it) }.orEmpty(),
+            path.row + 1,
+            path.column + 1,
+        ),
+    )
     if (def == null) {
         Text(
-            text = "该键不在当前键盘里。",
+            text = stringResource(R.string.theme_editor_key_missing),
             fontSize = 13.sp,
             modifier = Modifier.padding(16.dp),
         )
         return
     }
     val face = KeyFacePainter.resolveFace(scheme, def)
+    val inheritText = stringResource(R.string.theme_editor_key_inherit)
+    val refTemplate = stringResource(R.string.theme_editor_key_ref)
     val fields = listOf(
-        Triple(KeyStyleRole.FACE.jsonName, "键面颜色", face.fillColor),
-        Triple(KeyStyleRole.PRESSED.jsonName, "按压颜色", face.pressedColor),
-        Triple(KeyStyleRole.TEXT.jsonName, "文字颜色", face.textColor),
-        Triple(KeyStyleRole.BORDER.jsonName, "描边颜色", face.strokeColor),
+        Triple(
+            KeyStyleRole.FACE.jsonName,
+            stringResource(R.string.theme_editor_key_face),
+            face.fillColor,
+        ),
+        Triple(
+            KeyStyleRole.PRESSED.jsonName,
+            stringResource(R.string.theme_editor_key_pressed_color),
+            face.pressedColor,
+        ),
+        Triple(
+            KeyStyleRole.TEXT.jsonName,
+            stringResource(R.string.theme_editor_key_text_color),
+            face.textColor,
+        ),
+        Triple(
+            KeyStyleRole.BORDER.jsonName,
+            stringResource(R.string.theme_editor_key_border_color),
+            face.strokeColor,
+        ),
     )
     for ((field, label, inherited) in fields) {
         val raw = state.draft.keyField(path, field)
@@ -1016,7 +1096,13 @@ private fun KeyTab(
             ?: inherited
         ColorRow(
             title = label,
-            subtitle = if (raw == null) "继承整套配色" else if (raw.let { SkinColorRoles.parseHex(it) } == null) "引用：$raw" else null,
+            subtitle = if (raw == null) {
+                inheritText
+            } else if (raw.let { SkinColorRoles.parseHex(it) } == null) {
+                refTemplate.format(raw)
+            } else {
+                null
+            },
             argb = argb,
             onReset = if (state.draft.hasKeyField(path, field)) {
                 {
@@ -1035,5 +1121,5 @@ private fun KeyTab(
             onChanged()
         },
         modifier = Modifier.padding(start = 8.dp),
-    ) { Text(text = "清除本键全部改动") }
+    ) { Text(text = stringResource(R.string.theme_editor_key_clear)) }
 }

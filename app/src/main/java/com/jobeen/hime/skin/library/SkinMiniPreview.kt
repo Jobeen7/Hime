@@ -106,6 +106,20 @@ enum class BuiltinPreviewLayout(val label: String) {
     NUMBER("数字"),
 }
 
+/**
+ * 方案 layout 名 → 内置预览布局（纯函数，可单测；未知／空名 → null，
+ * 调用方退化为通用示意行，不伪造布局几何）。
+ */
+fun previewLayoutForName(name: String): BuiltinPreviewLayout? = when (name) {
+    T9Keyboard.NAME -> BuiltinPreviewLayout.T9
+    QwertyKeyboard.NAME -> BuiltinPreviewLayout.QWERTY
+    T14Keyboard.NAME -> BuiltinPreviewLayout.T14
+    T15Keyboard.NAME -> BuiltinPreviewLayout.T15
+    T18Keyboard.NAME -> BuiltinPreviewLayout.T18
+    NumberKeyboard.NAME -> BuiltinPreviewLayout.NUMBER
+    else -> null
+}
+
 fun builtinPreviewRows(layout: BuiltinPreviewLayout): List<List<MiniPreviewKey>>? {
     val base = when (layout) {
         BuiltinPreviewLayout.T9 -> T9Keyboard.buildLayout(Variant.Normal)

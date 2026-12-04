@@ -11,13 +11,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,28 +36,28 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -71,6 +70,8 @@ import com.google.zxing.common.HybridBinarizer
 import com.jobeen.hime.R
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.engine.EngineFactory
+import com.jobeen.hime.engine.rime.core.IRimeJob
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets
 import com.jobeen.hime.data.keyboard.theme.MonetPalette
@@ -78,23 +79,29 @@ import com.jobeen.hime.data.keyboard.theme.ThemeCode
 import com.jobeen.hime.data.keyboard.theme.ThemeImport
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.image.SceneryBackgrounds
+import com.jobeen.hime.skin.library.MiniPreviewKey
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.library.SkinMiniPreview
+import com.jobeen.hime.skin.library.builtinPreviewRows
+import com.jobeen.hime.skin.library.genericPreviewRows
+import com.jobeen.hime.skin.library.layoutPreviewRows
+import com.jobeen.hime.skin.library.miniPreviewPalette
+import com.jobeen.hime.skin.library.previewLayoutForName
 import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.toKeyboardTheme
-import com.jobeen.hime.skin.library.genericPreviewRows
-import com.jobeen.hime.skin.library.miniPreviewPalette
-import com.jobeen.hime.ui.ThemeEditorActivity
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -102,8 +109,8 @@ import kotlinx.coroutines.withContext
  * 内置主题卡那段，`54211a5e^`；自定义皮肤随 11-16 删除令与库页一起删，
  * 本页只取内置主题卡选中态＋卡片切换＋旧主题扫码导入，不取皮肤卡、
  * 快照、扫码建皮肤、多选等自定义皮肤部分）。
- * 顶栏 ⋮ 菜单 7 项（2026-11-18 Jobeen 定，顺序固定）：扫码导入／分享／
- * 导出／浅色／深色／跟随系统／重置内置。分享与导出走 ThemeCode 二维码
+ * 顶栏 ⋮ 菜单 4 项（2026-11-18 Jobeen 定扫码导入／分享／导出／重置
+ * 内置；颜色模式三项已移出菜单，改页面顶部三段式选择器）。分享与导出走 ThemeCode 二维码
  * 链路（简意 shareTheme／QR 对话框原样，见下）；重置内置的确认框取原
  * 库页，动作等效于默认卡的切默认双槽（原 applier.revertToDefault 已随
  * 皮肤库删除；B3：重置时先停用导入皮肤，见 resetToDefault；颜色模式
@@ -117,9 +124,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BuiltinThemeScreen(
     onBack: () -> Unit,
-    // 颜色模式点选后由宿主重建 Activity 使本页主题生效（原库页
-    // SkinLibraryScreen :247，宿主传 recreate()）；缺省空操作。
-    onColorModeChanged: () -> Unit = {},
+    /** 皮肤库页内“布局”交叉入口（进布局页）。 */
+    onOpenLayout: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // 内置主题卡选中态（原库页 305-315：偏好在本地镜像，点卡/扫码导入
@@ -146,8 +152,6 @@ fun BuiltinThemeScreen(
     var showQrDialog by remember { mutableStateOf(false) }
     // 重置内置确认框态（原库页 showResetConfirm）。
     var showResetConfirm by remember { mutableStateOf(false) }
-    // 切换成功绿勾（2026-11-02 用户定：切换文案改为绿勾图；非空 = 正显示的皮肤名，仅作无障碍描述）。
-    var switchCheck by remember { mutableStateOf<String?>(null) }
     // F09b 内置主题包：启动步已加载一次；本页再确认一次（进程内缓存，
     // 重复调用不重复解析），失败套数如实展示，不静默跳过。
     var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
@@ -160,10 +164,13 @@ fun BuiltinThemeScreen(
     var activeIconTheme by remember { mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context)) }
     // G07 风景背景：素材缺失的背景 id（运行时逐张核对资产，缺失卡片置灰）。
     var sceneryMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // G07 风景背景：长按菜单的目标主题（空＝未打开）；二维码对话框
-    // 的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
-    var sceneryMenuTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // 二维码对话框的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
     var qrTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // 应用内子页：图标主题编辑与主题样式编辑收进皮肤库页内，不再各立 Activity。
+    var showIconEditor by remember { mutableStateOf(false) }
+    var showThemeEditor by remember { mutableStateOf(false) }
+    // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
+    var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {
         val report = withContext(Dispatchers.IO) { ThemePackStore.load(context) }
         packFamilies = report.families
@@ -183,18 +190,30 @@ fun BuiltinThemeScreen(
                 if (exists) null else background.id
             }.toSet()
         }
+        // 布局感知预览：自创布局优先（取其真实行键结构），否则按当前方案
+        // layout 名取内置布局真实行；引擎取不到／名未知时留通用示意行。
+        previewRows = withContext(Dispatchers.IO) {
+            val customId = KeyboardManager.Keyboard.getActiveCustomLayoutId(context)
+            if (customId.isNotBlank()) {
+                val keyDefs = runCatching {
+                    CustomLayoutStore.load(context, customId)?.let { CustomLayoutStore.keyDefs(it) }
+                }.getOrNull()
+                val rows = keyDefs?.let { layoutPreviewRows(it) }
+                if (rows != null) return@withContext rows
+            }
+            val layoutName = runCatching {
+                (EngineFactory.current() as? IRimeJob)?.awaitJob<String?>(null) {
+                    val currentId = selectedSchemaId()
+                    selectedSchemata().firstOrNull { it.id == currentId }?.layout
+                }
+            }.getOrNull()
+            layoutName?.let { previewLayoutForName(it) }?.let { builtinPreviewRows(it) }
+                ?: genericPreviewRows()
+        }
     }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
-    // 切换成功绿勾 500ms 后自动消失（原库页 LaunchedEffect）。
-    LaunchedEffect(switchCheck) {
-        if (switchCheck != null) {
-            delay(500)
-            switchCheck = null
-        }
     }
 
     val scanPromptText = stringResource(R.string.skin_lib_scan_prompt)
@@ -210,6 +229,8 @@ fun BuiltinThemeScreen(
     val importedDeactivatedText = stringResource(R.string.skin_lib_imported_deactivated)
     val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
+    // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
+    val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
     // 会被 lint 拦，见原库页 :248-254 的做法）：分享文本格式串、复制
     // 成功 toast、分享面板标题（原库页 shareSkin 用 skin_lib_share_skin）。
@@ -258,7 +279,7 @@ fun BuiltinThemeScreen(
         if (!deactivateImportedSkin()) return
         SkinLibraryPrefs.setActivePackFamily(context, family.familyId)
         activePackFamily = family.familyId
-        switchCheck = family.displayName
+        toast(String.format(skinSwitchedFormat, family.displayName))
     }
     fun clearPackFamily() {
         SkinLibraryPrefs.setActivePackFamily(context, null)
@@ -274,7 +295,7 @@ fun BuiltinThemeScreen(
         clearPackFamily()
         KeyboardManager.Keyboard.setThemeId(context, theme.id)
         themeId = theme.id
-        switchCheck = theme.name
+        toast(String.format(skinSwitchedFormat, theme.name))
     }
     // 切默认双槽：先停用导入皮肤（B3），再清生效包家族（不留双生效），
     // 最后把深色／浅色两个槽位都设为默认主题。
@@ -293,7 +314,7 @@ fun BuiltinThemeScreen(
         themeId = KeyboardTheme.DARK_DEFAULT_ID
         themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
         themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
-        switchCheck = builtinThemeDefaultText
+        toast(String.format(skinSwitchedFormat, builtinThemeDefaultText))
     }
     // 切莫奈主题：先停用导入皮肤（B3），再清生效包家族（不留双生效）。
     // 只置主题 id，深浅由颜色模式三项决定；
@@ -303,7 +324,7 @@ fun BuiltinThemeScreen(
         clearPackFamily()
         KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
         themeId = monetTheme.id
-        switchCheck = monetTheme.name
+        toast(String.format(skinSwitchedFormat, monetTheme.name))
     }
     // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
     // 两个槽位都设为默认主题；颜色模式不动。
@@ -382,17 +403,21 @@ fun BuiltinThemeScreen(
     }
     // 相册扫码（简意 galleryLauncher 原样：GetContent 选图→解码图中
     // 二维码→与相机扫码同一导入处理；uri 空＝取消不提示，图中无码＝
-    // 无效码对话框）。
+    // 无效码对话框）。解码在后台线程做采样解码（P2-12：全分辨率 12MP
+    // 照片约 48MB 位图 + 48MB 像素数组，绝不在主线程整图解码）。
+    val scope = rememberCoroutineScope()
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val contents = decodeQrFromImage(context, uri)
-        if (contents.isNullOrBlank()) {
-            dialogText = legacyQrInvalidTitleText to legacyQrInvalidBodyText
-            return@rememberLauncherForActivityResult
+        scope.launch {
+            val contents = withContext(Dispatchers.Default) { decodeQrFromImage(context, uri) }
+            if (contents.isNullOrBlank()) {
+                dialogText = legacyQrInvalidTitleText to legacyQrInvalidBodyText
+                return@launch
+            }
+            handleScannedQrText(contents)
         }
-        handleScannedQrText(contents)
     }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -448,16 +473,31 @@ fun BuiltinThemeScreen(
         toast(themeCodeCopiedText)
     }
 
+    // 应用内子页（图标主题编辑／主题样式编辑收进皮肤库页内）：
+    // 子页打开时不渲染库页脚手架，返回即回库页。
+    BackHandler(enabled = showIconEditor || showThemeEditor) {
+        if (showIconEditor) showIconEditor = false
+        if (showThemeEditor) showThemeEditor = false
+    }
+    if (showIconEditor) {
+        IconThemeEditorScreen(onBack = { showIconEditor = false })
+        return
+    }
+    if (showThemeEditor) {
+        ThemeEditorPage(onBack = { showThemeEditor = false })
+        return
+    }
+
     SettingsPageScaffold(
         title = stringResource(R.string.keyboard_theme),
         onBack = onBack,
         actions = {
             // 顶栏 ⋮ 菜单（原库页 :636-641 写法：Box 包 IconButton＋
             // DropdownMenu，挂在 actions 的 RowScope 内对齐右上角）。
-            // 7 项固定顺序（2026-11-18 Jobeen 定，一个不多一个不少）：
-            // 扫码导入／分享／导出／浅色／深色／跟随系统／重置内置。
-            // 导入皮肤／创建空白皮肤／复制内置主题／批量删除／开发模式
-            // 开关是已删的自定义皮肤功能，一律不加。
+            // 4 项固定顺序（2026-11-18 Jobeen 定）：扫码导入／分享／
+            // 导出／重置内置；颜色模式三项已移出菜单，改页面顶部
+            // 三段式选择器。导入皮肤／创建空白皮肤／复制内置主题／
+            // 批量删除／开发模式开关是已删的自定义皮肤功能，一律不加。
             Box {
                 IconButton(onClick = { showTopMenu = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
@@ -507,37 +547,7 @@ fun BuiltinThemeScreen(
                             showQrDialog = true
                         },
                     )
-                    // 4-6. 颜色模式（三项直列，当前项打勾；顺序 LIGHT／
-                    // DARK／SYSTEM，即浅色／深色／跟随系统，跟随系统紧贴
-                    // 重置内置——2026-11-18 Jobeen 定，不用 entries 的
-                    // SYSTEM／LIGHT／DARK 定义顺序；原库页 :759-774
-                    // 照原样：持久化后本地置 mode、记一笔、调
-                    // onColorModeChanged() 让 Activity 重建使本页主题生效）。
-                    for (mode in listOf(SkinColorMode.LIGHT, SkinColorMode.DARK, SkinColorMode.SYSTEM)) {
-                        val label = when (mode) {
-                            SkinColorMode.SYSTEM -> stringResource(R.string.keyboard_theme_follow_system)
-                            SkinColorMode.LIGHT -> stringResource(R.string.color_mode_light)
-                            SkinColorMode.DARK -> stringResource(R.string.color_mode_dark)
-                        }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    (if (mode == colorMode) "✓ " else "") + label,
-                                )
-                            },
-                            onClick = {
-                                showTopMenu = false
-                                SkinLibraryPrefs.setColorMode(context, mode)
-                                colorMode = mode
-                                DiagLog.i(
-                                    "library", "color_mode_changed",
-                                    mapOf("mode" to mode.stored),
-                                )
-                                onColorModeChanged()
-                            },
-                        )
-                    }
-                    // 7. 重置内置（原库页 :805-813：红字项，点按只弹确认框，
+                    // 4. 重置内置（原库页 :805-813：红字项，点按只弹确认框，
                     // 确认逻辑见下方 showResetConfirm 对话框）。
                     DropdownMenuItem(
                         text = {
@@ -555,142 +565,159 @@ fun BuiltinThemeScreen(
             }
         },
     ) {
-        Text(
-            text = stringResource(R.string.builtin_theme_bds_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // 颜色模式（三段式选择器，移出 ⋮ 菜单；浅色／深色／跟随系统，
+        // 顺序 LIGHT／DARK／SYSTEM，2026-11-18 定，不用 entries 顺序）。
+        val colorModeOptions = listOf(
+            SkinColorMode.LIGHT to stringResource(R.string.color_mode_light),
+            SkinColorMode.DARK to stringResource(R.string.color_mode_dark),
+            SkinColorMode.SYSTEM to stringResource(R.string.keyboard_theme_follow_system),
         )
-        // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
-        // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
-        // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
-        if (activeSkin != null) {
-            val skin = activeSkin!!
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = String.format(importedActiveFormat, skin.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((mode, label) in colorModeOptions) {
+                val selected = mode == colorMode
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 8.dp),
-                )
-                OutlinedButton(
-                    onClick = {
-                        if (deactivateImportedSkin()) toast(importedDeactivatedText)
-                    },
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        .clickable {
+                            SkinLibraryPrefs.setColorMode(context, mode)
+                            colorMode = mode
+                            DiagLog.i(
+                                "library", "color_mode_changed",
+                                mapOf("mode" to mode.stored),
+                            )
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = deactivateImportedText)
+                    Text(
+                        text = label,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-        // 内置主题卡（原库页 853-935：主题设置页脱钩后，库页为内置主题
+        // 内置主题（原库页 853-935：主题设置页脱钩后，库页为内置主题
         // 唯一切换入口）：暗夜＋素白合并为一张“默认”卡（浅素白／深暗夜
         // 双槽）；落日已删，不再出卡；卡片只选主题家族，深浅一律由颜色
         // 模式三项决定，点卡不再翻跟随开关。选中态与皮肤卡一致（绿框＋
         // 对勾）。v3 自定义皮肤已删，无生效皮肤、无多选、无忙态，故
         // revert/ busy/ multiSelect/ skinActive 四个守卫一并去掉。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val defaultTheme = KeyboardTheme.byId(
-                when (colorMode) {
-                    SkinColorMode.DARK -> KeyboardTheme.DARK_DEFAULT_ID
-                    SkinColorMode.LIGHT -> KeyboardTheme.LIGHT_DEFAULT_ID
-                    SkinColorMode.SYSTEM -> if (systemDark) {
-                        KeyboardTheme.DARK_DEFAULT_ID
-                    } else {
-                        KeyboardTheme.LIGHT_DEFAULT_ID
-                    }
-                },
-            )
-            BuiltinThemeCard(
-                theme = defaultTheme,
-                label = stringResource(R.string.builtin_theme_default),
-                isActive = activePackFamily == null && effectiveThemeId in setOf(
-                    KeyboardTheme.DARK_DEFAULT_ID,
-                    KeyboardTheme.LIGHT_DEFAULT_ID,
-                ),
-                enabled = true,
-                onClick = { activateDefaultTheme() },
-                modifier = Modifier.weight(1f),
-            )
-            val monetTheme = KeyboardTheme.byId(MonetPalette.ID)
-            BuiltinThemeCard(
-                theme = monetTheme,
-                isActive = activePackFamily == null && effectiveThemeId == MonetPalette.ID,
-                enabled = true,
-                onClick = { activateMonetTheme(monetTheme) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        // 编辑入口（只新增入口，不改选择页结构与 ⋮ 菜单）：
-        // 点卡下方按钮进主题样式编辑页，编辑当前生效主题。
-        OutlinedButton(
-            onClick = {
-                context.startActivity(
-                    Intent(context, ThemeEditorActivity::class.java),
+        SettingsGroup(title = stringResource(R.string.skin_builtin_section)) {
+            // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
+            // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
+            // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
+            if (activeSkin != null) {
+                val skin = activeSkin!!
+                NavRow(
+                    title = String.format(importedActiveFormat, skin.name),
+                    subtitle = deactivateImportedText,
+                    onClick = {
+                        if (deactivateImportedSkin()) toast(importedDeactivatedText)
+                    },
                 )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-        ) {
-            Text(text = "编辑当前主题")
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val defaultTheme = KeyboardTheme.byId(
+                    when (colorMode) {
+                        SkinColorMode.DARK -> KeyboardTheme.DARK_DEFAULT_ID
+                        SkinColorMode.LIGHT -> KeyboardTheme.LIGHT_DEFAULT_ID
+                        SkinColorMode.SYSTEM -> if (systemDark) {
+                            KeyboardTheme.DARK_DEFAULT_ID
+                        } else {
+                            KeyboardTheme.LIGHT_DEFAULT_ID
+                        }
+                    },
+                )
+                BuiltinThemeCard(
+                    theme = defaultTheme,
+                    label = stringResource(R.string.builtin_theme_default),
+                    isActive = activePackFamily == null && effectiveThemeId in setOf(
+                        KeyboardTheme.DARK_DEFAULT_ID,
+                        KeyboardTheme.LIGHT_DEFAULT_ID,
+                    ),
+                    enabled = true,
+                    onClick = { activateDefaultTheme() },
+                    layoutRows = previewRows,
+                    modifier = Modifier.weight(1f),
+                )
+                val monetTheme = KeyboardTheme.byId(MonetPalette.ID)
+                BuiltinThemeCard(
+                    theme = monetTheme,
+                    isActive = activePackFamily == null && effectiveThemeId == MonetPalette.ID,
+                    enabled = true,
+                    onClick = { activateMonetTheme(monetTheme) },
+                    layoutRows = previewRows,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
+            // 主题样式编辑子页（不再各立 Activity）。
+            NavRow(
+                title = stringResource(R.string.skin_edit_current_theme),
+                subtitle = currentTheme().name,
+                onClick = { showThemeEditor = true },
+            )
+            // 布局交叉入口：点行进布局页。
+            NavRow(
+                title = stringResource(R.string.layout_editor_title),
+                subtitle = stringResource(R.string.row_sub_layout_editor),
+                onClick = onOpenLayout,
+            )
         }
         // F09b 内置主题包（11 个家族，14 套）：与内置卡同形（迷你预览＋
         // 名称，选中态绿框＋对勾）；点卡即切该家族，深浅由颜色模式决定
-        // （双变体家族跟随切换，单变体家族保持原样，不伪造变体）。
-        // 损坏的包不进列表，失败数如实展示（见诊断日志），不静默跳过。
+        // （双变体家族跟随切换，单变体家族保持原样，不伪造变体，卡片
+        // 副标题标“仅一侧”）。损坏的包不进列表，失败数如实展示
+        // （见诊断日志），不静默跳过。
         if (packFamilies.isNotEmpty() || packFailures.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.theme_pack_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            Text(
-                text = stringResource(R.string.theme_pack_section_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (packFailures.isNotEmpty()) {
-                Text(
-                    text = String.format(
-                        stringResource(R.string.theme_pack_failed),
-                        packFailures.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            for (row in packFamilies.chunked(2)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    for (family in row) {
-                        BuiltinThemeCard(
-                            theme = family.packFor(effectiveDark).toKeyboardTheme(),
-                            label = family.displayName,
-                            isActive = activePackFamily == family.familyId,
-                            enabled = true,
-                            onClick = { activatePackFamily(family) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (row.size == 1) {
-                        Box(modifier = Modifier.weight(1f))
+            SettingsGroup(title = stringResource(R.string.theme_pack_section)) {
+                if (packFailures.isNotEmpty()) {
+                    Text(
+                        text = String.format(
+                            stringResource(R.string.theme_pack_failed),
+                            packFailures.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (row in packFamilies.chunked(2)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (family in row) {
+                                BuiltinThemeCard(
+                                    theme = family.packFor(effectiveDark).toKeyboardTheme(),
+                                    label = family.displayName,
+                                    subtitle = if (family.hasBothVariants) null
+                                    else stringResource(R.string.theme_pack_single_variant),
+                                    isActive = activePackFamily == family.familyId,
+                                    enabled = true,
+                                    onClick = { activatePackFamily(family) },
+                                    layoutRows = previewRows,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (row.size == 1) {
+                                Box(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -700,129 +727,91 @@ fun BuiltinThemeScreen(
         // 点卡即激活（莫奈式单主题激活口）；每卡副标题写清覆盖范围
         // （风景背景是整键盘窗口底图，适用于全部键盘页面——Hime
         // 没有按主题分的页数数据，不编页数）；背景资产缺失时卡片
-        // 置灰并写“素材缺失”，不写空主题；长按开菜单给“导出主题”。
-        val scenerySectionTitle = stringResource(R.string.scenery_theme_section)
-        Text(
-            text = scenerySectionTitle,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .padding(top = 16.dp)
-                .rowAnchor(scenerySectionTitle),
-        )
-        Text(
-            text = stringResource(R.string.scenery_theme_section_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        for (row in KeyboardThemePresets.SceneryThemes.chunked(2)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (theme in row) {
-                    val backgroundId = theme.id.removePrefix("scenery_")
-                    val missing = backgroundId in sceneryMissing
-                    BuiltinThemeCard(
-                        theme = theme,
-                        label = theme.name,
-                        subtitle = if (missing) {
-                            stringResource(R.string.scenery_theme_missing)
-                        } else {
-                            stringResource(R.string.scenery_theme_pages)
-                        },
-                        isActive = activePackFamily == null && effectiveThemeId == theme.id,
-                        enabled = !missing,
-                        onClick = { activateSceneryTheme(theme) },
-                        onLongClick = { sceneryMenuTheme = theme },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (row.size == 1) {
-                    Box(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-        // F09b 图标主题（5 套登记）：只做登记与选择（渲染消费是 C25）；
-        // 点行即选，选中态打勾；损坏的套数如实展示。
-        if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.icon_theme_section),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            if (iconFailures.isNotEmpty()) {
-                Text(
-                    text = String.format(
-                        stringResource(R.string.icon_theme_failed),
-                        iconFailures.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (iconTheme in iconThemes) {
+        // 置灰并写“素材缺失”，不写空主题；卡片右上 ⋮ 菜单给“导出主题”
+        // （长按唯一入口已取消）；有背景图的卡在预览右下叠背景缩略图。
+        SettingsGroup(title = stringResource(R.string.scenery_theme_section)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (row in KeyboardThemePresets.SceneryThemes.chunked(2)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                SkinLibraryPrefs.setActiveIconTheme(
-                                    context, iconTheme.iconThemeId,
-                                )
-                                activeIconTheme = iconTheme.iconThemeId
-                            }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = iconTheme.name,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = String.format(
-                                    stringResource(R.string.icon_theme_count),
-                                    iconTheme.iconCount,
-                                ),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        for (theme in row) {
+                            val backgroundId = theme.id.removePrefix("scenery_")
+                            val missing = backgroundId in sceneryMissing
+                            BuiltinThemeCard(
+                                theme = theme,
+                                label = theme.name,
+                                subtitle = if (missing) {
+                                    stringResource(R.string.scenery_theme_missing)
+                                } else {
+                                    stringResource(R.string.scenery_theme_pages)
+                                },
+                                isActive = activePackFamily == null && effectiveThemeId == theme.id,
+                                enabled = !missing,
+                                onClick = { activateSceneryTheme(theme) },
+                                layoutRows = previewRows,
+                                backgroundAsset = SceneryBackgrounds.byId(backgroundId)?.assetPath,
+                                onExportClick = {
+                                    qrCodeText = ThemeCode.encode(theme)
+                                    qrTheme = theme
+                                    showQrDialog = true
+                                },
+                                modifier = Modifier.weight(1f),
                             )
-                            if (activeIconTheme == iconTheme.iconThemeId) {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = stringResource(R.string.skin_lib_active),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                        }
+                        if (row.size == 1) {
+                            Box(modifier = Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
+        // F09b 图标主题（5 套登记）：只做登记与选择（渲染消费是 C25）；
+        // 点行即选，选中态圆底对勾；损坏的套数如实展示。编辑收进本页
+        // 子页（组末“编辑图标主题”行）。
+        if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
+            SettingsGroup(title = stringResource(R.string.icon_theme_section)) {
+                if (iconFailures.isNotEmpty()) {
+                    Text(
+                        text = String.format(
+                            stringResource(R.string.icon_theme_failed),
+                            iconFailures.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                for (iconTheme in iconThemes) {
+                    NavRow(
+                        title = iconTheme.name,
+                        subtitle = String.format(
+                            stringResource(R.string.icon_theme_count),
+                            iconTheme.iconCount,
+                        ),
+                        onClick = {
+                            SkinLibraryPrefs.setActiveIconTheme(
+                                context, iconTheme.iconThemeId,
+                            )
+                            activeIconTheme = iconTheme.iconThemeId
+                        },
+                        trailing = {
+                            if (activeIconTheme == iconTheme.iconThemeId) {
+                                ScreenComponent.SelectedCheckBadge()
+                            }
+                        },
+                    )
+                }
+                NavRow(
+                    title = stringResource(R.string.icon_theme_edit),
+                    onClick = { showIconEditor = true },
+                )
+            }
+        }
     }
 
     // ---- 对话框组（原库页 1158-1172） ----
-    switchCheck?.let { name ->
-        Dialog(
-            onDismissRequest = { switchCheck = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.skin_switch_check),
-                contentDescription = name,
-                modifier = Modifier.size(72.dp),
-            )
-        }
-    }
+    // 切换成功反馈已改 Toast，全屏对勾 Dialog 删除。
     dialogText?.let { (title, body) ->
         SettingsDialog(
             onDismissRequest = { dialogText = null },
@@ -832,36 +821,6 @@ fun BuiltinThemeScreen(
                 SettingsDialogAction(
                     text = stringResource(R.string.cancel),
                     onClick = { dialogText = null },
-                ),
-            ),
-        )
-    }
-    // G07：风景背景卡长按菜单（只有“导出主题”一项；导出走本页现有
-    // ThemeCode 二维码对话框，与顶栏导出同一链路）。
-    sceneryMenuTheme?.let { theme ->
-        SettingsDialog(
-            onDismissRequest = { sceneryMenuTheme = null },
-            title = theme.name,
-            body = {
-                TextButton(
-                    onClick = {
-                        sceneryMenuTheme = null
-                        qrCodeText = ThemeCode.encode(theme)
-                        qrTheme = theme
-                        showQrDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.scenery_theme_export),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            actions = listOf(
-                SettingsDialogAction(
-                    text = stringResource(R.string.cancel),
-                    onClick = { sceneryMenuTheme = null },
                 ),
             ),
         )
@@ -1039,12 +998,17 @@ private fun BuiltinThemeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    /** 卡片副标题（风景背景卡写覆盖范围／素材缺失；其余卡不传）。 */
+    /** 卡片副标题（风景背景卡写覆盖范围／素材缺失；单变体家族写“仅一侧”）。 */
     subtitle: String? = null,
-    /** 长按回调（风景背景卡开导出菜单；其余卡不传，即无长按）。 */
-    onLongClick: (() -> Unit)? = null,
+    /** 布局感知预览行（null = 通用示意行；调用方按当前布局传入真实行键结构）。 */
+    layoutRows: List<List<MiniPreviewKey>>? = null,
+    /** 风景背景资产路径（非空时在预览右下叠背景缩略图）。 */
+    backgroundAsset: String? = null,
+    /** 卡片 ⋮ 菜单动作（非空时渲染 ⋮ 按钮；风景卡为“导出主题”）。 */
+    onExportClick: (() -> Unit)? = null,
 ) {
     val borderColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    var showMenu by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
@@ -1054,38 +1018,59 @@ private fun BuiltinThemeCard(
                 color = borderColor,
                 shape = MaterialTheme.shapes.large,
             )
-            .then(
-                if (onLongClick != null) {
-                    Modifier.combinedClickable(
-                        enabled = enabled,
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                    )
-                } else {
-                    Modifier.clickable(enabled = enabled, onClick = onClick)
-                },
-            ),
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box {
                 SkinMiniPreview(
                     palette = miniPreviewPalette(theme.colors),
-                    layoutRows = genericPreviewRows(),
+                    layoutRows = layoutRows ?: genericPreviewRows(),
                 )
                 if (isActive) {
-                    Box(
+                    ScreenComponent.SelectedCheckBadge(
                         modifier = Modifier
                             .align(Alignment.TopStart)
+                            .padding(4.dp),
+                    )
+                }
+                if (backgroundAsset != null) {
+                    SceneryThumbnail(
+                        assetPath = backgroundAsset,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp),
+                    )
+                }
+                if (onExportClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .size(20.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                            )
+                            .clickable { showMenu = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Filled.Check,
-                            contentDescription = stringResource(R.string.skin_lib_active),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp),
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.more),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.scenery_theme_export)) },
+                            onClick = {
+                                showMenu = false
+                                onExportClick()
+                            },
                         )
                     }
                 }
@@ -1113,22 +1098,87 @@ private fun BuiltinThemeCard(
     }
 }
 
-// 从图库图片解码二维码文本（简意 decodeQrFromImage 原样）。
+/**
+ * 风景背景缩略图（小图采样解码，长边 ≤256；失败时不画，不崩）。
+ * SkinMiniPreview 刻意不画背景图（快照只记引用）；此处叠加的是卡片
+ * 角落的小缩略图，非全幅背景解码，不碰“当前皮肤 1 份位图”上限。
+ */
+@Composable
+private fun SceneryThumbnail(assetPath: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, assetPath) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, bounds) }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = qrDecodeSampleSize(bounds.outWidth, bounds.outHeight, 256)
+                }
+                context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, options) }
+            }.getOrNull()
+        }
+    }
+    DisposableEffect(bitmap) {
+        onDispose { bitmap?.recycle() }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(width = 64.dp, height = 40.dp)
+                .clip(MaterialTheme.shapes.small)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.shapes.small,
+                ),
+        )
+    }
+}
+
+/**
+ * 相册图采样倍率（纯函数）：取最小的 2 的幂，使长边 ≤ maxDimension。
+ * 12MP 照片（4032×3024）→ 2 倍采样（2016×1512），位图约 12MB。
+ */
+internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 2048): Int {
+    var sampleSize = 1
+    while (maxOf(width, height) / sampleSize > maxDimension) sampleSize *= 2
+    return sampleSize
+}
+
+// 从图库图片解码二维码文本（简意 decodeQrFromImage 原样，改采样解码：
+// 先读尺寸再按 qrDecodeSampleSize 降采样；调用方须在后台线程调用）。
 private fun decodeQrFromImage(context: Context, uri: Uri): String? {
-    val bitmap = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-    }.getOrNull() ?: return null
-    val width = bitmap.width
-    val height = bitmap.height
-    if (width <= 0 || height <= 0) return null
-    val pixels = IntArray(width * height)
-    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-    val binaryBitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(width, height, pixels)))
-    val hints = mapOf(
-        DecodeHintType.TRY_HARDER to true,
-        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-    )
-    return runCatching {
-        MultiFormatReader().apply { setHints(hints) }.decode(binaryBitmap).text
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     }.getOrNull()
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    if (width <= 0 || height <= 0) return null
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = qrDecodeSampleSize(width, height)
+    }
+    val bitmap = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }.getOrNull() ?: return null
+    try {
+        val bitmapWidth = bitmap.width
+        val bitmapHeight = bitmap.height
+        if (bitmapWidth <= 0 || bitmapHeight <= 0) return null
+        val pixels = IntArray(bitmapWidth * bitmapHeight)
+        bitmap.getPixels(pixels, 0, bitmapWidth, 0, 0, bitmapWidth, bitmapHeight)
+        val binaryBitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(bitmapWidth, bitmapHeight, pixels)))
+        val hints = mapOf(
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+        )
+        return runCatching {
+            MultiFormatReader().apply { setHints(hints) }.decode(binaryBitmap).text
+        }.getOrNull()
+    } finally {
+        bitmap.recycle()
+    }
 }

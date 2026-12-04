@@ -9,5 +9,9 @@
     <string name="scenery_theme_section_note">Built-in scenic image keyboard backgrounds</string>
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
     <string name="theme_pack_section">Built-in theme packs</string>
+    <string name="theme_pack_single_variant">One side only</string>
+    <string name="skin_builtin_section">Built-in themes</string>
+    <string name="skin_edit_current_theme">Edit current theme</string>
+    <string name="icon_theme_edit">Edit icon theme</string>
     <string name="theme_pack_section_note">Tap to switch. Families with light and dark variants follow the color mode; single-variant themes have only one side.</string>
 </resources>

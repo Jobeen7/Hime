@@ -14,4 +14,8 @@
     <string name="icon_theme_section">图标主题</string>
     <string name="icon_theme_count">%1$d 个图标</string>
     <string name="icon_theme_failed">%1$d 套图标主题损坏，未加载（见诊断日志）</string>
+    <string name="theme_pack_single_variant">仅一侧</string>
+    <string name="skin_builtin_section">内置主题</string>
+    <string name="skin_edit_current_theme">编辑当前主题</string>
+    <string name="icon_theme_edit">编辑图标主题</string>
 </resources>
