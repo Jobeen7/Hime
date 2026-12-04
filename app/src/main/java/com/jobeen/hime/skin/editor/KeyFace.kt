@@ -113,12 +113,14 @@ object KeyFacePainter {
         }
         val hasShape = (bordered && a.border != KeyDef.Appearance.Border.Off) ||
             a.border == KeyDef.Appearance.Border.On
-        // 样式几何面（渐变/阴影/描边/圆角/下边缘任一指定）→ 样式键面；
+        // 样式几何面（渐变/阴影/内阴影/描边/圆角/下边缘任一指定）→ 样式键面；
         // 全无时与原逻辑逐字节一致（旧形）。全局阴影开启时同样走
         // 样式键面（StyledKeyDrawable 画阴影），无阴影时恒为旧形。
+        // 内阴影须进样式面，否则 resolveFace 只记决议、stateDrawable
+        // 仍走旧形，两路都不画内阴影（D12 内阴影验收即成空断言）。
         val globalShadowActive = colors.keyShadowColor != null && colors.keyShadowDp > 0f
         val styled = a.skinGradient != null || a.skinPressedGradient != null ||
-            a.skinShadow != null || a.skinBorderWidthDp != null ||
+            a.skinShadow != null || a.skinInnerShadow != null || a.skinBorderWidthDp != null ||
             a.skinPressedBorderColor != null || a.skinLowerEdgeColor != null ||
             a.skinPressedLowerEdgeColor != null ||
             a.skinCornerRadiusDp != null || a.skinCornerCurve != null ||
