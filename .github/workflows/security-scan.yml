@@ -1,0 +1,52 @@
+# P3-25：SBOM 与漏洞扫描（Trivy）。报告口径，不阻塞 PR。
+# - Trivy fs 扫描不读 Gradle 解析图：无 gradle.lockfile 时 Java 依赖
+#   不进扫描范围（Trivy 官方语言覆盖表：fs 目标只认 pom.xml /
+#   gradle.lockfile）；准确的依赖 SBOM 与漏洞覆盖是后续项
+#   （CycloneDX Gradle 插件或 Gradle 依赖锁定），不在本文件里硬凑。
+# - 故本步 exit-code 恒为 0：先跑起来、攒基线，待覆盖补齐并分流存量
+#   发现后再翻为 1。不要在没分流前把它改成门禁。
+# - 2026-03 Trivy Action 标签曾遭投毒式强制推送（75/76 个标签），
+#   本文件一律按 commit SHA 钉死，不用版本标签。
+name: Security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run Trivy vulnerability scanner (fs)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: '.'
+          format: table
+          severity: 'HIGH,CRITICAL'
+          exit-code: '0'
+
+      - name: Generate SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: '.'
+          format: cyclonedx
+          output: trivy-sbom.cyclonedx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-sbom-${{ github.sha }}
+          path: trivy-sbom.cyclonedx.json
+          if-no-files-found: error
