@@ -682,10 +682,17 @@ abstract class KeyView(
 
     // 按压动画器池（见 drawableStateChanged）：三个动画器终身复用
     private var animTarget: Drawable? = null
+    /** 交叉淡化的常态层目标：与 animTarget（按压层）反向淡化。 */
+    private var normalTarget: Drawable? = null
     private val alphaUpdateListener = ValueAnimator.AnimatorUpdateListener { animator ->
         val alpha = animator.animatedValue as Int
         pressedLayerAlpha = alpha
         animTarget?.alpha = alpha
+        // 交叉淡化：按压层淡入的同时常态层淡出；完全按下时只剩按压
+        // 单层，与预览的按压单层逐像素一致（双层叠加时按压面半透明
+        // 处——阴影晕、圆角抗锯齿——会透出常态像素，像素比对差一圈
+        // 边缘约 496 处）。抬起时反向交叉淡回常态单层。
+        normalTarget?.alpha = 255 - alpha
     }
     private val pressFadeAnim = ValueAnimator.ofInt(0, 255).apply {
         addUpdateListener(alphaUpdateListener)
@@ -783,8 +790,10 @@ abstract class KeyView(
         pressedLayerAlpha = 0
         appearanceView.background = layered
         // 样式阴影用模糊画笔，须软件层（只在有阴影时设置；
-        // 无阴影键不碰图层类型，保持既有渲染路径）。
-        if (face.hasShadow || def.skinShadow != null) {
+        // 无阴影键不碰图层类型，保持既有渲染路径）。内阴影同样
+        // 用 BlurMaskFilter，也须软件层，否则硬件画布上直接
+        // 忽略模糊、只剩硬边描边。
+        if (face.hasShadow || def.skinShadow != null || def.skinInnerShadow != null) {
             appearanceView.setLayerType(
                 android.view.View.LAYER_TYPE_SOFTWARE, null,
             )
@@ -1141,6 +1150,7 @@ abstract class KeyView(
         // Animator（高频打字时持续分配）；三个动画器各建一次反复复用，
         // 监听统一走 animTarget 指向当前按压层
         animTarget = pressedDrawable
+        normalTarget = bg.getDrawable(0)
         bgAnimator = if (pressed) {
             pressFadeAnim.setIntValues(pressedLayerAlpha, 255)
             pressFadeAnim.duration = 220
@@ -1180,9 +1190,11 @@ abstract class KeyView(
         if (pressedLayerAlpha != 0) {
             pressedLayerAlpha = 0
             animTarget?.alpha = 0
+            normalTarget?.alpha = 255
             val bg = appearanceView.background
             if (bg is LayerDrawable && bg.numberOfLayers >= 2) {
                 bg.getDrawable(1)?.alpha = 0
+                bg.getDrawable(0)?.alpha = 255
             }
         }
         // 按压态图片层同理复位（脱窗时按压信号不再送达，防残影）。
