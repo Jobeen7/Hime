@@ -158,9 +158,12 @@ try:
     # 清单生成时排除的提取器跳过项（见 gen_resource_manifest.py）
     # 不在 want 里：只报 want/got 的双向差集，跳过项不在差集内
     # 才算一致——此处直接比对会把跳过项算成 got 多余，故先减去
-    # 生成器同款跳过规则的条目。
+    # 生成器同款跳过规则的条目。shared/weasel.yaml 与生成器
+    # is_skipped 同款排除：上游包自带、Android 不读，不出清单。
     skip_segs = {"__MACOSX", ".DS_Store", "PaxHeader"}
     def skipped(name):
+        if name == "shared/weasel.yaml":
+            return True
         simple = name.rsplit("/", 1)[-1]
         return (not simple) or simple.startswith("._") or \
             any(seg in skip_segs for seg in name.split("/"))
