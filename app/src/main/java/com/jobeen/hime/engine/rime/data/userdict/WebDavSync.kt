@@ -1,5 +1,7 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.net.WebDavHttpException
+import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.engine.rime.daemon.RimeSession
@@ -12,9 +14,7 @@ import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -55,6 +55,12 @@ object WebDavSync {
         .followSslRedirects(false)
         .build()
 
+    /**
+     * WebDAV 传输层（PUT/GET/MKCOL/认证/错误映射，与剪贴板同步共用
+     * 同一份实现；凭据每次调用现取，配置改后即生效）。
+     */
+    private val transport = WebDavTransport(client) { authHeader() }
+
     private val textPlain = "text/plain; charset=utf-8".toMediaType()
 
     /**
@@ -93,54 +99,13 @@ object WebDavSync {
         require(UserDictPrefs.password.isNotEmpty()) { "请填写密码" }
     }
 
-    /** 携带 HTTP 状态码的 WebDAV 错误，便于调用方按状态码分支处理 */
-    class WebDavHttpException(val httpCode: Int, message: String) : IllegalStateException(message)
-
-    /**
-     * 把错误响应的正文（去空白、截断到 400 字）拼进错误信息，
-     * 坚果云等会在正文里写明 403 的具体原因，只看状态码定位不到。
-     */
-    /** 错误正文只读前 16KB：异常大的错误体不整段进内存。 */
-    private const val MAX_ERROR_BODY_BYTES = 16L * 1024
-
-    private fun errorDetail(response: Response): String {
-        val body = runCatching {
-            val responseBody = response.body ?: return@runCatching ""
-            val charset = responseBody.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-            responseBody.source().use { source ->
-                source.request(MAX_ERROR_BODY_BYTES)
-                val bytes = source.buffer.readByteArray(minOf(source.buffer.size, MAX_ERROR_BODY_BYTES))
-                String(bytes, charset)
-            }
-        }.getOrDefault("")
-        if (body.isEmpty()) return ""
-        return body.trim().replace(Regex("\\s+"), " ").take(400)
-    }
-
-    private fun httpError(action: String, code: Int, detail: String, url: String = ""): WebDavHttpException {
-        val base = if (detail.isEmpty()) "${action}失败：HTTP $code" else "${action}失败：HTTP $code（$detail）"
-        val msg = if (url.isEmpty()) base else "$base：$url"
-        return WebDavHttpException(code, msg)
-    }
-
     /**
      * 确保同步目录存在（MKCOL）。同步路径为空（根目录）时跳过。
      * 目录已存在时返回 405 属正常；其他失败不抛错，后续 PUT 会报出真实原因。
      */
     private fun ensureSyncDir() {
         if (UserDictPrefs.normalizedSyncPath().isEmpty()) return
-        val request = Request.Builder()
-            .url(UserDictPrefs.syncDirUrl())
-            .header("Authorization", authHeader())
-            .method("MKCOL", "".toRequestBody(null))
-            .build()
-        runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful && response.code != 405) {
-                    Timber.w("MKCOL ${UserDictPrefs.syncDirUrl()} -> HTTP ${response.code}")
-                }
-            }
-        }.onFailure { Timber.w(it, "MKCOL sync dir failed") }
+        transport.mkcolQuiet(UserDictPrefs.syncDirUrl())
     }
 
     // 同步口径（清点 S1 定论施工）：ETag 状态机整套退场——不再
@@ -319,15 +284,13 @@ object WebDavSync {
      * 404 返回 null；其余失败抛错；超限拒绝哈希。
      */
     private fun fetchRemoteUrlHash(url: String, maxBytes: Long): String? {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader())
+        val request = transport.request(url)
             .header("Accept-Encoding", "identity")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
+        transport.execute(request).use { response ->
             if (response.code == 404) return null
-            if (!response.isSuccessful) throw httpError("复读远端", response.code, errorDetail(response))
+            transport.requireSuccess(response, "复读远端")
             val body = response.body ?: throw IllegalStateException("复读远端内容为空")
             if (body.contentLength() > maxBytes) {
                 throw IllegalStateException("远端文件过大，拒绝复读")
@@ -477,10 +440,6 @@ object WebDavSync {
                                     "本次上传已中止，未覆盖远端",
                             )
                         }
-                        val builder = Request.Builder()
-                            .url(remoteUrl(fileName))
-                            .header("Authorization", authHeader())
-                            .put(tempFile.asRequestBody(textPlain))
                         // 无条件裸 PUT，不带任何前置条件（第二十批终局
                         // 形态，Jobeen 口径：上传就是要成功）：第十八批
                         // 「有什么发什么」的 If-Match、弱 ETag 置
@@ -490,13 +449,9 @@ object WebDavSync {
                         // 新的词已先并进本地、随这份合并结果一起写回，不
                         // 靠前置条件。412 若仍出现（服务器自身原因）走下
                         // 方通用失败口径，不再有专属话术。
-                        client.newCall(builder.build()).execute().use { response ->
-                            if (!response.isSuccessful) {
-                                throw httpError("上传", response.code, errorDetail(response))
-                            }
-                            // 成功即完成：不再读响应 ETag、不再补查记基准
-                            // （按既定决策，ETag 状态机整套退场）。
-                        }
+                        // 成功即完成：不再读响应 ETag、不再补查记基准
+                        // （按既定决策，ETag 状态机整套退场）。
+                        transport.putFile(remoteUrl(fileName), tempFile, textPlain)
                     },
                 )
                 // PUT 2xx 后的轻复核（14）：只认“写到了该地址且长度一致”。
@@ -504,12 +459,8 @@ object WebDavSync {
                 // 器禁 HEAD）；长度明确不一致时视为未写成功，不记上传
                 // 时间、不报成功，调用方按失败处理。
                 try {
-                    val head = Request.Builder()
-                        .url(remoteUrl(fileName))
-                        .header("Authorization", authHeader())
-                        .head()
-                        .build()
-                    client.newCall(head).execute().use { response ->
+                    val head = transport.request(remoteUrl(fileName)).head().build()
+                    transport.execute(head).use { response ->
                         if (response.isSuccessful) {
                             val declared = response.header("Content-Length")?.toLongOrNull()
                             if (declared != null && declared != tempFile.length()) {
@@ -548,13 +499,11 @@ object WebDavSync {
             <?xml version="1.0" encoding="utf-8"?>
             <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>
         """.trimIndent().toRequestBody("application/xml; charset=utf-8".toMediaType())
-        val request = Request.Builder()
-            .url("${UserDictPrefs.syncDirUrl()}/")
-            .header("Authorization", authHeader())
+        val request = transport.request("${UserDictPrefs.syncDirUrl()}/")
             .header("Depth", "1")
             .method("PROPFIND", body)
             .build()
-        client.newCall(request).execute().use { response ->
+        transport.execute(request).use { response ->
             when {
                 response.isSuccessful -> response.body?.string().orEmpty()
                 response.code == 404 ->
@@ -563,9 +512,9 @@ object WebDavSync {
                     throw WebDavHttpException(
                         403,
                         "无权访问同步目录（HTTP 403），请检查同步路径是否存在、账号是否有权限" +
-                            errorDetail(response).takeIf { it.isNotEmpty() }?.let { "：$it" }.orEmpty(),
+                            transport.errorDetail(response).takeIf { it.isNotEmpty() }?.let { "：$it" }.orEmpty(),
                     )
-                else -> throw httpError("列出服务器文件", response.code, errorDetail(response))
+                else -> throw transport.httpException(response, "列出服务器文件")
             }
         }
     }
@@ -848,21 +797,19 @@ object WebDavSync {
             // 本身的错误口径报出。
             val tempFile = File(appContext.cacheDir, "webdav-download-${dictName}-${System.nanoTime()}.txt")
             try {
-                val request = Request.Builder()
-                    .url(remoteUrl(remoteFile))
-                    .header("Authorization", authHeader())
+                val request = transport.request(remoteUrl(remoteFile))
                     // 显式声明不接受压缩：与 OkHttp 默认的透明 gzip
                     // 解压口径保持一致的裸字节落盘，避免个别服务器
                     // 对 gzip 请求回不同的内容表示
                     .header("Accept-Encoding", "identity")
                     .get()
                     .build()
-                client.newCall(request).execute().use { response ->
+                transport.execute(request).use { response ->
                     if (response.code == 404) {
                         throw WebDavHttpException(404, "同步目录下没有该备份文件")
                     }
                     if (!response.isSuccessful) {
-                        throw httpError("下载", response.code, errorDetail(response))
+                        throw transport.httpException(response, "下载")
                     }
                     val body = response.body ?: throw IllegalStateException("下载内容为空")
                     if (body.contentLength() == 0L) {
@@ -971,18 +918,16 @@ object WebDavSync {
         val store = com.jobeen.hime.data.manager.DeletedWordsStore
         var remoteExists = false
         val remote = mutableMapOf<String, com.jobeen.hime.data.manager.DeletedWordEntry>()
-        val getRequest = Request.Builder()
-            .url(remoteUrl(DELETED_WORDS_FILE))
-            .header("Authorization", authHeader())
+        val getRequest = transport.request(remoteUrl(DELETED_WORDS_FILE))
             // 同 downloadLocked：不接受压缩，保证裸字节落盘口径一致
             .header("Accept-Encoding", "identity")
             .get()
             .build()
-        client.newCall(getRequest).execute().use { response ->
+        transport.execute(getRequest).use { response ->
             when {
                 response.code == 404 -> Unit // 远端还没有这份文件，按空集处理
                 !response.isSuccessful ->
-                    throw httpError("下载删除词表", response.code, errorDetail(response))
+                    throw transport.httpException(response, "下载删除词表")
                 else -> {
                     remoteExists = true
                     // 本链 PUT 自第二十批收尾起无条件裸发，不再捕获
@@ -1012,9 +957,7 @@ object WebDavSync {
                     com.jobeen.hime.data.manager.encodeDeletedWordEntry(word, entry)
                 }
                 .joinToString("\n", postfix = "\n")
-            val putBuilder = Request.Builder()
-                .url(remoteUrl(DELETED_WORDS_FILE))
-                .header("Authorization", authHeader())
+            val putBuilder = transport.request(remoteUrl(DELETED_WORDS_FILE))
                 .put(content.toRequestBody(textPlain))
             // 无条件裸 PUT，不带任何前置条件（与词典上传同口
             // 径，第二十批收尾）：原「无 If-Match 即中止本次
@@ -1029,14 +972,14 @@ object WebDavSync {
                 // 设备同时首同步时后写者无条件覆盖先写者的结果
                 putBuilder.header("If-None-Match", "*")
             }
-            client.newCall(putBuilder.build()).execute().use { response ->
+            transport.execute(putBuilder.build()).use { response ->
                 if (response.code == 412 && !retried) {
                     // 远端刚被其他设备改动（或抢先创建）：重走一次合并即收敛
                     syncDeletedWords(retried = true)
                     return
                 }
                 if (!response.isSuccessful) {
-                    throw httpError("上传删除词表", response.code, errorDetail(response))
+                    throw transport.httpException(response, "上传删除词表")
                 }
             }
         }
@@ -1077,7 +1020,7 @@ object WebDavSync {
                 .head()
                 .build()
             try {
-                client.newCall(headRequest).execute().use { /* 响应本身即证明 */ }
+                transport.execute(headRequest).use { /* 响应本身即证明 */ }
             } catch (e: SSLException) {
                 return@withContext ConnectionTestResult(
                     reachable = true, tlsOk = false, authOk = false, rootOk = false,
@@ -1233,18 +1176,16 @@ object WebDavSync {
                 <?xml version="1.0" encoding="utf-8"?>
                 <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:getlastmodified/></d:prop></d:propfind>
             """.trimIndent().toRequestBody("application/xml; charset=utf-8".toMediaType())
-            val request = Request.Builder()
-                .url(if (dirUrl.endsWith("/")) dirUrl else "$dirUrl/")
-                .header("Authorization", authHeader())
+            val request = transport.request(if (dirUrl.endsWith("/")) dirUrl else "$dirUrl/")
                 .header("Depth", "1")
                 .method("PROPFIND", body)
                 .build()
-            val xml = client.newCall(request).execute().use { response ->
+            val xml = transport.execute(request).use { response ->
                 when {
                     response.isSuccessful -> response.body?.string().orEmpty()
                     // UUID 文件夹尚不存在 = 首次同步，视为空远端（后续 MKCOL/PUT 会建）
                     response.code == 404 -> return@withContext emptyList()
-                    else -> throw httpError("列出远端目录", response.code, errorDetail(response))
+                    else -> throw transport.httpException(response, "列出远端目录")
                 }
             }
             val dirPath = runCatching { decodeHref(URI(dirUrl).path) }
@@ -1264,22 +1205,6 @@ object WebDavSync {
                 DirEntry(name, isCollection, mtime)
             }.distinct().toList()
         }
-
-    /** MKCOL（失败只记日志：目录已存在回 405 属正常，后续 PUT 会报真实原因）。 */
-    private fun mkcolQuiet(url: String) {
-        runCatching {
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", authHeader())
-                .method("MKCOL", "".toRequestBody(null))
-                .build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful && response.code != 405) {
-                    Timber.w("MKCOL $url -> HTTP ${response.code}")
-                }
-            }
-        }.onFailure { Timber.w(it, "MKCOL failed: $url") }
-    }
 
     /** 下载结果三态：OK 成功落盘；NOT_FOUND 远端无此文件；FAILED 真失败。 */
     internal enum class HttpGetResult { OK, NOT_FOUND, FAILED, EMPTY }
@@ -1352,23 +1277,14 @@ object WebDavSync {
     private fun ensureRemoteParentDirs(fullRel: String, ensured: MutableSet<String>) {
         for (prefix in remoteParentDirRels(fullRel)) {
             if (ensured.add(prefix)) {
-                mkcolQuiet(remoteUrl(prefix))
+                transport.mkcolQuiet(remoteUrl(prefix))
             }
         }
     }
 
     private fun httpPutFile(url: String, file: File) {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader())
-            .put(file.asRequestBody("application/octet-stream".toMediaType()))
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                // 报错带上失败文件的 URL：此前只有状态码，定不了是哪一级父目录缺失。
-                throw httpError("上传", response.code, errorDetail(response), url)
-            }
-        }
+        // 报错带上失败文件的 URL：此前只有状态码，定不了是哪一级父目录缺失。
+        transport.putFile(url, file, "application/octet-stream".toMediaType())
     }
 
     /**
@@ -1379,18 +1295,16 @@ object WebDavSync {
      * 调用方按三态记账），404 返回 NOT_FOUND。
      */
     private fun httpGetToFile(url: String, target: File): HttpGetResult {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", authHeader())
+        val request = transport.request(url)
             .header("Accept-Encoding", "identity")
             .get()
             .build()
         return runCatching {
-            client.newCall(request).execute().use { response ->
+            transport.execute(request).use { response ->
                 when {
                     response.code == 404 -> HttpGetResult.NOT_FOUND
                     !response.isSuccessful ->
-                        throw httpError("下载", response.code, errorDetail(response))
+                        throw transport.httpException(response, "下载")
                     else -> {
                         val body = response.body
                             ?: throw IllegalStateException("下载内容为空")
@@ -1439,7 +1353,7 @@ object WebDavSync {
 
     private fun ensureSchemesDir() {
         ensureSyncDir()
-        mkcolQuiet(schemesUrl())
+        transport.mkcolQuiet(schemesUrl())
     }
 
     // 受保护条目（.6 口径＋ .5 排除规则续留）：build 段、.userdb 段、
@@ -1789,12 +1703,8 @@ object WebDavSync {
     suspend fun deleteRemoteFile(url: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             checkConfigured()
-            val request = Request.Builder()
-                .url(url)
-                .header("Authorization", authHeader())
-                .delete()
-                .build()
-            client.newCall(request).execute().use { response ->
+            val request = transport.request(url).delete().build()
+            transport.execute(request).use { response ->
                 response.isSuccessful || response.code == 404
             }
         }.getOrDefault(false)
@@ -1873,8 +1783,8 @@ object WebDavSync {
                 val uuidBase = "${UserDictPrefs.syncDirUrl()}/$uuid"
                 val base = "$uuidBase/${URLEncoder.encode(dir, Charsets.UTF_8.name()).replace("+", "%20")}"
                 ensureSyncDir()
-                mkcolQuiet(uuidBase)
-                mkcolQuiet(base)
+                transport.mkcolQuiet(uuidBase)
+                transport.mkcolQuiet(base)
                 val failed = mutableListOf<String>()
                 // 本轮上传配额（512 MiB，SYNC_RUN_MAX_BYTES）：本轮所有词典
                 // 的 PUT 共享，超限的词典记 failed、其余词典继续（与本函数
