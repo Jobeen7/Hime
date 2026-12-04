@@ -58,8 +58,8 @@ sealed interface ApkDownloadState {
  * - 进度通知带取消动作；完成通知点按即安装（缺“安装未知应用”
  *   授权时点按先进系统设置页）；失败通知诚实报失败，不静默；
  * - 一次性任务，被系统杀掉后不重启重下（START_NOT_STICKY）；
- * - 下载失败/取消时半成品由 [AppUpdateManager] 清理，本服务
- *   只清通知与共享状态。
+ * - 下载失败/取消时半成品与检查点保留在更新目录暂存区内，
+ *   下次下载断点续传（见 [AppUpdateManager]）；本服务只清通知与共享状态。
  */
 class ApkDownloadService : Service() {
 

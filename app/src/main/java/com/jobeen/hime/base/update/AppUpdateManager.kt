@@ -6,16 +6,12 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import com.jobeen.hime.base.util.DigestUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -71,8 +67,16 @@ object AppUpdateManager {
     /**
      * 下载 APK 到目标文件。[onProgress] 回调 (已下载字节, 总字节)，
      * 总字节未知时为发布资产声明的 [expectedSize]。
-     * 成功返回文件；失败/取消返回 null（取消会抛 CancellationException 由协程处理，
-     * 这里统一清理半成品后返回 null，调用方按协程取消状态区分）。
+     * 成功返回文件；失败返回 null；协程取消以 CancellationException
+     * 穿透，由调用方按取消处理。
+     *
+     * 下载走唯一实现 [ResumableDownload]（强 ETag + 检查点 + Range
+     * 续传 + 完成 SHA）：此前无续传、断点即重下；现半成品与检查点
+     * 留在更新目录的 `<目标名>.resume/` 暂存区内供下次续传，失败/
+     * 取消不再删半成品。大小双关卡（B-M5：服务端 Content-Length
+     * 与资产 expectedSize 任一对不上即拒）与登记 SHA-256 校验由
+     * 共享实现承担；摘要格式非法时直接拒收（旧口径：失配即拒，
+     * 不降级放行）。互斥、HTTPS 门、取消仍在本函数。
      */
     suspend fun downloadApk(
         context: Context,
@@ -88,7 +92,6 @@ object AppUpdateManager {
             return@withContext null
         }
         val target = targetFile(context, apkName)
-        val partial = File(target.parentFile, target.name + ".part")
         var call: Call? = null
         var locked = false
         try {
@@ -98,83 +101,14 @@ object AppUpdateManager {
                 return@withContext null
             }
             locked = true
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "Hime-Updater")
-                .get()
-                .build()
-            call = client.newCall(request)
-            activeCall = call
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    Timber.w("App update download HTTP %d", response.code)
-                    return@withContext null
-                }
-                val body = response.body ?: return@withContext null
-                val contentLength = body.contentLength()
-                val total = contentLength.takeIf { it > 0 } ?: expectedSize
-                var downloaded = 0L
-                val digest = if (expectedSha256.isNotBlank()) {
-                    DigestUtil.newSha256Digest()
-                } else {
-                    null
-                }
-                body.byteStream().use { input ->
-                    partial.outputStream().use { out ->
-                        val buffer = ByteArray(256 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            out.write(buffer, 0, read)
-                            digest?.update(buffer, 0, read)
-                            downloaded += read
-                            onProgress(downloaded, total)
-                        }
-                    }
-                }
-                // 大小对不上（截断/多传）视为下载失败，不进入安装。
-                // 两道关（B-M5）：Content-Length 是服务端实收口径，
-                // expectedSize 是资产元数据口径；任一道对不上即拒。
-                // 此前只验 expectedSize，元数据缺失（apkSize=0）且
-                // 登记 SHA 为空时，截断包无任何长度关卡即进安装器。
-                if (!sizeCheckPassed(downloaded, contentLength, expectedSize)) {
-                    Timber.w(
-                        "App update size mismatch: got %d, contentLength=%d expectedSize=%d",
-                        downloaded, contentLength, expectedSize,
-                    )
-                    partial.delete()
-                    return@withContext null
-                }
-                // 完整性校验：GitHub 提供了资产 SHA-256 时必须逐字节一致，
-                // 只验大小挡不住同长度的内容替换/损坏
-                if (digest != null) {
-                    val actual = DigestUtil.hexDigest(digest)
-                    if (!actual.equals(expectedSha256, ignoreCase = true)) {
-                        Timber.w("App update SHA-256 mismatch")
-                        partial.delete()
-                        return@withContext null
-                    }
-                }
-                // 先删旧目标再 rename 的时序窗口：rename 失败时不能把「已删旧
-                // 包 + 只有 .part」当成功返回——走 copyTo 兜底并显式校验目标
-                if (target.exists()) target.delete()
-                if (!partial.renameTo(target)) {
-                    partial.copyTo(target, overwrite = true)
-                    partial.delete()
-                }
-                if (!target.exists() || target.length() != downloaded) {
-                    Timber.w("App update finalize failed: target missing or size changed")
-                    return@withContext null
-                }
-                target
-            }
+            downloadApkTo(
+                target, url, expectedSize, expectedSha256, onProgress,
+                onCall = { call = it; activeCall = it },
+            )
         } catch (e: CancellationException) {
-            partial.delete()
             throw e
         } catch (e: Exception) {
             Timber.w(e, "App update download failed")
-            partial.delete()
             null
         } finally {
             // 只清自己的 call（B-M4 的另一半：无条件置空会清掉后一路
@@ -185,16 +119,65 @@ object AppUpdateManager {
     }
 
     /**
-     * 下载大小校验（纯函数，供单测）：实收字节必须同时对上服务端
-     * 声明的 Content-Length（>0 时）与资产元数据的 expectedSize
-     * （>0 时）；任一口径缺失（<=0）时只验另一道，不因此放行
-     * （B-M5：expectedSize==0 时 Content-Length 仍是有效关卡）。
+     * APK 下载的传输一步（供单测注入伪造服务端；生产经 [downloadApk]）：
+     * 唯一实现 [ResumableDownload] 下载到暂存区，成功后改名落盘到
+     * [target]。失败返回 null；取消以 CancellationException 穿透。
+     * 半成品与检查点保留供下次续传，不再像旧实现那样失败即删；
+     * 旧格式 `<目标名>.part` 已无读取方，入口处顺手清掉。
      */
-    internal fun sizeCheckPassed(downloaded: Long, contentLength: Long, expectedSize: Long): Boolean {
-        if (contentLength > 0 && downloaded != contentLength) return false
-        if (expectedSize > 0 && downloaded != expectedSize) return false
-        return true
+    internal suspend fun downloadApkTo(
+        target: File,
+        url: String,
+        expectedSize: Long,
+        expectedSha256: String = "",
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+        client: OkHttpClient = this.client,
+        onCall: (Call) -> Unit = {},
+    ): File? {
+        // expectedSize <= 0 视为缺失（旧 sizeCheckPassed 同口径：只验 >0 的一道）。
+        val size = expectedSize.takeIf { it > 0 } ?: 0L
+        val expected = expectedSha256.trim().lowercase()
+        if (expected.isNotEmpty() && !expected.matches(Regex("[0-9a-f]{64}"))) {
+            Timber.w("App update SHA-256 malformed, refusing download")
+            return null
+        }
+        val stagingRoot = target.parentFile ?: return null
+        val files = ResumableDownload.ResumableFiles(
+            stagingRoot,
+            "${ResumableDownload.stableIdFor(target)}.resume",
+        )
+        File(target.path + ".part").delete()
+        return try {
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            ResumableDownload.run(
+                client,
+                url,
+                ResumableAsset(target.name, size, expected.ifEmpty { null }),
+                files,
+                onProgress = { progress -> onProgress(progress.bytes, progress.total) },
+                onCall = onCall,
+            )
+            val downloaded = files.part.length()
+            // 先删旧目标再 rename 的时序窗口：rename 失败时不能把「已删旧
+            // 包 + 只有暂存件」当成功返回——走 copyTo 兜底并显式校验目标
+            if (target.exists()) target.delete()
+            if (!files.part.renameTo(target)) {
+                files.part.copyTo(target, overwrite = true)
+            }
+            files.removeStaging()
+            if (!target.exists() || target.length() != downloaded) {
+                Timber.w("App update finalize failed: target missing or size changed")
+                return null
+            }
+            target
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "App update download failed")
+            null
+        }
     }
+
 
     // 安装前不再本地读包验签（Q12 已拆）：下载环节已做大小＋登记
     // 摘要校验，系统安装器对签名不一致的覆盖安装本身就拒绝，这道
