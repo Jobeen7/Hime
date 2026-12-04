@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.DigestUtil
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
 
 /**
  * 用户导入的 JS 工具栏插件的宿主侧存储（F16 管理层）。
@@ -45,7 +45,7 @@ class JsPluginStore(private val filesDir: File) {
                 return@forEach
             }
             if (record.scriptDigest != null &&
-                digest(script.readBytes()) != record.scriptDigest
+                DigestUtil.sha256Hex(script.readBytes()) != record.scriptDigest
             ) {
                 runCatching { pluginDir.deleteRecursively() }
                 return@forEach
@@ -84,7 +84,7 @@ class JsPluginStore(private val filesDir: File) {
         if (bytes.size > JsPluginMeta.MAX_SCRIPT_BYTES) return false
         val dir = pluginDir(id)
         if (!dir.isDirectory && !dir.mkdirs()) return false
-        val stored = record.copy(scriptDigest = digest(bytes))
+        val stored = record.copy(scriptDigest = DigestUtil.sha256Hex(bytes))
         val target = scriptFile(id, stored.scriptDigest)
         return runCatching {
             val staged = File.createTempFile("import-", ".tmp", dir)
@@ -122,8 +122,5 @@ class JsPluginStore(private val filesDir: File) {
         const val DIR_NAME = "js_toolbar_plugins"
         const val META_NAME = "meta.json"
         const val LEGACY_SCRIPT_NAME = "plugin.js"
-
-        fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-            .digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

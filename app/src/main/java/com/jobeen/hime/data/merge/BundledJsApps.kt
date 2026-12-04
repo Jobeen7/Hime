@@ -2,10 +2,10 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import org.mozilla.javascript.Context as RhinoContext
 
 /**
@@ -212,11 +212,8 @@ object BundledJsApps {
     private fun containsIdLiteral(scriptText: String, id: String): Boolean =
         scriptText.contains("\"$id\"") || scriptText.contains("'$id'")
 
-    /** 脚本字节的 SHA-256（小写 hex），作记录的 content-addressed 摘要。 */
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+    /** 脚本字节的 SHA-256（小写 hex），作记录的 content-addressed 摘要；唯一实现见 [DigestUtil.sha256Hex]。 */
+    fun sha256Hex(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     /**
      * 加载 3 个内置预设（进程内一次；重复调用返回缓存报告）。

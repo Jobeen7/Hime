@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.data.clipboard.sync.ClipSyncWire
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -187,14 +188,12 @@ class PoetryPack private constructor(
             )
         }.getOrNull()
 
-        /** 与 `tools/poetry_pack.py` 的 fnv1a32 一致。 */
-        fun fnv1a32(text: String): Int {
-            var hash = -0x7EE3623B // 0x811C9DC5
-            for (byte in text.toByteArray(Charsets.UTF_8)) {
-                hash = hash xor (byte.toInt() and 0xFF)
-                hash *= 0x01000193
-            }
-            return hash
-        }
+        /**
+         * 与 `tools/poetry_pack.py` 的 fnv1a32 一致；唯一实现见
+         * [ClipSyncWire.fnv1aHex]（UTF-8 字节域），此处只把 hex 转回
+         * Int（位恒等，槽位计算不变，见 fnv1a32_matchesCompiler）。
+         */
+        fun fnv1a32(text: String): Int =
+            ClipSyncWire.fnv1aHex(text.toByteArray(Charsets.UTF_8)).toUInt(16).toInt()
     }
 }

@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.base.util.DigestUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -12,7 +13,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -121,7 +121,7 @@ object ResumableDownload {
     fun digest(file: File): String = file.inputStream().use { digest(it, MAX_BYTES) }
 
     fun digest(input: java.io.InputStream, max: Long): String {
-        val md = MessageDigest.getInstance("SHA-256")
+        val md = DigestUtil.newSha256Digest()
         val bytes = ByteArray(32 * 1024)
         var total = 0L
         while (true) {
@@ -131,7 +131,7 @@ object ResumableDownload {
             if (total > max) throw IOException("Download exceeds limit")
             md.update(bytes, 0, n)
         }
-        return md.digest().joinToString("") { "%02x".format(it) }
+        return DigestUtil.toHex(md.digest())
     }
 
     private fun strongEtag(value: String?) = value?.takeIf {

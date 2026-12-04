@@ -5,6 +5,7 @@ package com.jobeen.hime.data.keyboard.theme
 import android.content.Context
 import android.graphics.Typeface
 import androidx.core.content.edit
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.ui.theme.AppAppearance
 import java.io.File
@@ -299,10 +300,7 @@ object GlobalFonts {
     }
 
 
-    private fun sha12(bytes: ByteArray): String {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        return digest.digest(bytes).joinToString("") { "%02x".format(it) }.take(12)
-    }
+    private fun sha12(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes).take(12)
 
     private fun systemTypeface(family: String, style: Int): Typeface? {
         return try {
