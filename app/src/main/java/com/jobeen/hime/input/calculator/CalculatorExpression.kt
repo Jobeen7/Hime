@@ -22,6 +22,9 @@ object CalculatorExpression {
         val s = input.trim().trimEnd('=')
         if (s.isEmpty() || s.length > MAX_INPUT_LEN) return false
         if (s.none { it.isDigit() }) return false
+        // 裸数字不是算式：九键原始输入恒为数字串，无运算符的输入
+        // 不应被当作表达式求值拼到候选首。
+        if (s.none { it == '+' || it == '-' || it == '*' || it == '/' }) return false
         return s.all { it.isDigit() || it == '.' || it == '+' || it == '-' || it == '*' || it == '/' || it == '(' || it == ')' || it.isWhitespace() }
     }
 

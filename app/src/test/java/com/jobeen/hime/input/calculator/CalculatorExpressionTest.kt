@@ -17,4 +17,14 @@ class CalculatorExpressionTest {
     @Test fun candidateFormat() { assertEquals("80", CalculatorExpression.resolveCandidate("12+34*2=")); assertEquals("2.5", CalculatorExpression.resolveCandidate("10/4")) }
     @Test fun likely() { assertTrue(CalculatorExpression.isLikelyExpression("12+34*2=")); assertTrue(!CalculatorExpression.isLikelyExpression("hello")) }
     @Test fun candidateBarAlias() { assertEquals("80", CalculatorExpression.candidateForCandidateBar("12+34*2=")); assertNull(CalculatorExpression.candidateForCandidateBar("abc")) }
+    @Test fun bareNumberIsNotExpression() {
+        // P0 打字卡住其二：九键原始输入恒为数字串，裸数字不是算式，
+        // 不应被求值拼到候选首；真算式不受影响。
+        assertTrue(!CalculatorExpression.isLikelyExpression("4"))
+        assertTrue(!CalculatorExpression.isLikelyExpression("4826"))
+        assertNull(CalculatorExpression.evaluate("4826"))
+        assertNull(CalculatorExpression.resolveCandidate("4"))
+        assertNull(CalculatorExpression.candidateForCandidateBar("4826"))
+        assertEquals(46.0, CalculatorExpression.evaluate("12+34")!!, 1e-9)
+    }
 }
