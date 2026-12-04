@@ -227,7 +227,7 @@ class ThemeEditorPixelTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val baseScheme = scheme()
         val shadowScheme = baseScheme.copy(
-            keyShadowColor = 0x88000000,
+            keyShadowColor = 0x88000000.toInt(),
             keyShadowDp = 4f,
             keyShadowDyDp = 2f,
         )
