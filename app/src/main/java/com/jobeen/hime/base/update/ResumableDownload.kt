@@ -118,7 +118,8 @@ object ResumableDownload {
         }
     }
 
-    fun digest(file: File): String = file.inputStream().use { digest(it, MAX_BYTES) }
+    fun digest(file: File, max: Long = MAX_BYTES): String =
+        file.inputStream().use { digest(it, max) }
 
     fun digest(input: java.io.InputStream, max: Long): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -143,7 +144,8 @@ object ResumableDownload {
      * 下载 [url] 到 [files] 的 content.part，成功返回（调用方自行
      * 改名落盘）；失败抛 [IOException]/[InvalidDownload]，
      * 半成品与检查点保留供下次续传；取消以 [CancellationException]
-     * 穿透，不吞成失败。
+     * 穿透，不吞成失败。[onCall] 在请求发出前交出在途调用，
+     * 供调用方从外部取消（如应用更新的取消按钮）。
      */
     suspend fun run(
         client: OkHttpClient,
@@ -151,6 +153,7 @@ object ResumableDownload {
         asset: ResumableAsset,
         files: ResumableFiles,
         maxBytes: Long = MAX_BYTES,
+        onCall: (okhttp3.Call) -> Unit = {},
         onProgress: (ResumeProgress) -> Unit = {},
     ) {
         require(asset.sizeBytes in 0..maxBytes) { "Asset exceeds download limit" }
@@ -161,13 +164,13 @@ object ResumableDownload {
         var state = files.read()
         if (state.verified && files.part.isFile && files.part.length() == state.total &&
             (asset.sizeBytes == 0L || files.part.length() == asset.sizeBytes) &&
-            digest(files.part) == state.actualSha256 &&
+            digest(files.part, maxBytes) == state.actualSha256 &&
             (expectedHash == null || state.actualSha256 == expectedHash)
         ) {
             return
         }
         if (files.part.isFile && expectedHash != null && files.part.length() == asset.sizeBytes &&
-            digest(files.part) == expectedHash
+            digest(files.part, maxBytes) == expectedHash
         ) {
             files.write(state.copy(verified = true, total = files.part.length(), actualSha256 = expectedHash))
             return
@@ -186,7 +189,9 @@ object ResumableDownload {
                     header("If-Range", validator!!)
                 }
             }.build()
-        client.newCall(request).execute().use { reply ->
+        val call = client.newCall(request)
+        onCall(call)
+        call.execute().use { reply ->
             if (reply.code == 416) {
                 files.part.delete()
                 files.write(state.copy(etag = null, verified = false, actualSha256 = null))
@@ -283,7 +288,7 @@ object ResumableDownload {
                 throw IOException("Incomplete download")
             }
             files.requireSpace(downloaded)
-            val actualDigest = digest(files.part)
+            val actualDigest = digest(files.part, maxBytes)
             if (expectedHash != null && actualDigest != expectedHash) {
                 // 摘要对不上说明半成品内容已坏（非续传可修复）：清掉，
                 // 下次从头下；否则每次续传都会在同一位置再次校验失败。
