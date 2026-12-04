@@ -751,7 +751,7 @@
     <string name="external_rime_dir_unavailable">External directory is currently unavailable; temporarily fell back to the built-in directory</string>
     <string name="external_rime_dir_unresolvable">This directory cannot be resolved to a local path; choose a directory under on-device storage</string>
     <string name="external_voice_enable">Allow external apps to call voice recognition</string>
-    <string name="external_voice_enable_desc">When enabled, apps signed with the same key as Hime can call Hime voice recognition through the API; results are only sent to the caller</string>
+    <string name="external_voice_enable_desc">When enabled, other apps can call Hime voice recognition through the API; results are only sent to the caller</string>
     <string name="fab_deploy">Deploy</string>
     <string name="fab_deploy_busy">Deployment in progress; try again later</string>
     <string name="fab_deploy_done">Deployed</string>
@@ -1186,11 +1186,11 @@
     <string name="merged_assistant_prompt">Generate prompt</string>
     <string name="merged_assistant_sub">Heavy feature; prompt generation is available once enabled</string>
     <string name="merged_assistant_title">Smart assistant</string>
-    <string name="merged_backup_io">Backup operations</string>
-    <string name="merged_backup_note">No disk writes while the gate is off. The backup target is the merged preference list (fnv1a checksum); restore verifies each entry before writing.</string>
-    <string name="merged_backup_now">Back up now</string>
-    <string name="merged_backup_restore">Restore backup</string>
-    <string name="merged_backup_result">Backup result</string>
+    <string name="merged_backup_io">Merge preference snapshot</string>
+    <string name="merged_backup_note">No disk writes while the gate is off. The snapshot covers only the merged preference list (fnv1a checksum), not a full backup; restore verifies each entry before writing.</string>
+    <string name="merged_backup_now">Save snapshot</string>
+    <string name="merged_backup_restore">Restore snapshot</string>
+    <string name="merged_backup_result">Snapshot result</string>
     <string name="merged_backup_sub">Heavy feature; backup packaging is available once enabled</string>
     <string name="merged_backup_title">Backup</string>
     <string name="merged_bds_fail">Skin pack failed to apply (no usable layout or invalid file)</string>
