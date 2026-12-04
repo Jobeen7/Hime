@@ -122,6 +122,8 @@ object AsrVendorRegistry {
         ),
         AsrVendorDescriptor(
             id = "sensevoice", label = "SenseVoice", kind = AsrVendorKind.LOCAL, order = 14,
+            // 本地 7 项只存 vendorId → localModelId 映射（见 AsrLocalModelCatalog），
+            // 不另存模型条目；模型事实唯一事实源是 OfflineAsrModelCatalog。
             localModelId = "sensevoice", capabilities = localOnly,
         ),
         AsrVendorDescriptor(
