@@ -261,6 +261,13 @@ class StyledKeyDrawable(
         fillPaint.shader = fillShader
         if (gradient == null) {
             fillPaint.color = solidColor
+            // Paint.setColor 会整体替换颜色（含 alpha）：setAlpha 只是
+            // setColor 的 helper（只改颜色的 alpha 位），draw 里每帧重设
+            // 颜色会把 setAlpha(0) 顶回 255——按压层在常态下仍以不透明
+            // 填充盖住常态面（像素比对整面 15552 处差即此漏）。重设颜色
+            // 后须把 drawable 透明度再补一次；其余画笔的颜色只在 init
+            // 设一次，不受此影响。
+            fillPaint.alpha = drawableAlpha
         }
         canvas.drawPath(path, fillPaint)
         if (lowerEdgeColor != null && lowerEdgeHeightPx > 0) {

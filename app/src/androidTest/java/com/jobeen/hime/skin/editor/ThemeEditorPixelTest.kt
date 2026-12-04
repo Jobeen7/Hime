@@ -163,7 +163,17 @@ class ThemeEditorPixelTest {
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val bg = view.backgroundForTest() as? LayerDrawable
             ?: error("KeyView 未建背景")
-        if (pressed) bg.getDrawable(1).alpha = 255
+        // 稳态模拟须与生产交叉淡化的终态一致：按下时常态层已淡出
+        // （alpha 0）、按压层全显；抬起时反之。只置按压层 alpha 会
+        // 把双层叠加当成按下态，与预览的按压单层逐像素不等——断言
+        // 口径（0 像素差）本身未动，改的只是稳态模拟与生产一致。
+        if (pressed) {
+            bg.getDrawable(0).alpha = 0
+            bg.getDrawable(1).alpha = 255
+        } else {
+            bg.getDrawable(0).alpha = 255
+            bg.getDrawable(1).alpha = 0
+        }
         bg.setBounds(0, 0, widthPx, heightPx)
         bg.draw(Canvas(bitmap))
         return bitmap
