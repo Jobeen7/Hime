@@ -1,5 +1,6 @@
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.data.clipboard.sync.ClipSyncWire
 import com.jobeen.hime.data.database.AppDatabase
 import com.jobeen.hime.data.database.CandidateSorting
 import com.jobeen.hime.data.database.CandidateSortingDao
@@ -95,6 +96,12 @@ internal fun candidateSortingKey(preedit: String, schemaId: String): String =
  * 32 位哈希碰撞概率可忽略；真碰撞时也只是该两条相对顺序按原序
  * 落位，不会错套到无关词上（见 applySavedCandidateOrder 的分桶
  * 消费）。
+ *
+ * 域差异（有意保留，不与 [ClipSyncWire.fnv1aHex] 统一）：此处按
+ * UTF-16 Char 迭代，[ClipSyncWire.fnv1aHex] 按 UTF-8 字节迭代，
+ * 两处同文本的哈希值不可互比。Char 域必须保留——已存排序记录
+ * （Room candidate_sorting_v2 的 candidateIds）以该口径落盘，
+ * 改域会使旧记录全部失效。
  */
 internal fun candidateTextHash(text: String): Int {
     var hash = -2128831035 // FNV-1a 32 位 offset basis 0x811C9DC5

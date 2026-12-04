@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -12,7 +13,6 @@ import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.SkinAction
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * 皮肤包直读（BDS → [SkinSnapshot]）：读 Info/页面/变体/KEY 几何/图层/切图/背景。
@@ -45,9 +45,8 @@ object BdsSkinParser {
     private const val MIN_PANEL_SIZE = 100f
     private const val MAX_PANEL_SIZE = 4096f
 
-    fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+    /** 唯一实现见 [DigestUtil.sha256Hex]，此处只转发，不另起口径。 */
+    fun sha256(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     fun parse(
         archiveFile: File,

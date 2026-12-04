@@ -1,5 +1,6 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.engine.rime.daemon.RimeSession
@@ -25,7 +26,6 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.net.URI
 import java.net.URLEncoder
-import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -291,7 +291,7 @@ object WebDavSync {
      * 不关闭输入流，调用方负责关闭（用 use 包住）。
      */
     private fun sha256Stream(input: InputStream, maxBytes: Long): String {
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = DigestUtil.newSha256Digest()
         var total = 0L
         val buffer = ByteArray(8192)
         while (true) {
@@ -301,7 +301,7 @@ object WebDavSync {
             if (total > maxBytes) throw IllegalStateException("内容超限，拒绝哈希")
             digest.update(buffer, 0, n)
         }
-        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        return DigestUtil.toHex(digest.digest())
     }
 
     /**

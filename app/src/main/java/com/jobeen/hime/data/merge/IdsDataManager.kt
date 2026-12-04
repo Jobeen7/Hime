@@ -2,8 +2,8 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.DigestUtil
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * IDS 数据文件管理（文件 IO，不联网、不依赖 Android Context）。
@@ -51,9 +51,8 @@ object IdsDataManager {
         data class Corrupt(val reason: String) : DataStatus()
     }
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+    /** 唯一实现见 [DigestUtil.sha256Hex]，此处只转发，不另起口径。 */
+    fun sha256Hex(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     /**
      * 读回校验：大小 → SHA-256（配置了才验）→ UTF-8 解码 →
