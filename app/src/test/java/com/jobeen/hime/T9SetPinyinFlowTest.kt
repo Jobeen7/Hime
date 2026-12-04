@@ -1,5 +1,6 @@
 package com.jobeen.hime
 
+import com.jobeen.hime.data.merge.FuzzySound
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.rime.behavior.InputString
 import com.jobeen.hime.engine.rime.behavior.SelectPinYin
@@ -8,6 +9,7 @@ import com.jobeen.hime.engine.rime.core.RimeApi
 import com.jobeen.hime.engine.rime.host.BehaviorHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -132,5 +134,17 @@ class T9SetPinyinFlowTest {
         assertEquals("g'", host.select("g"))
         host.flowed(InputString("5"))
         assertEquals("g'5", host.build())
+    }
+
+    @Test
+    fun fuzzyNearReadingLongerThanDigitsDoesNotCrash() {
+        // P0 打字卡住：九键 "4826"（4 码）遇模糊近音 "huang"（5 字符）
+        // 时 toCandidatePinYins 的 substring(0, 5) 越界，异常杀死
+        // actions 循环致输入停滞。超长近音宁可漏、不可错：直接跳过，不崩。
+        val host = BehaviorHost(FakeJob())
+        "4826".forEach { host.flowed(InputString(it.toString())) }
+        val options = host.possiblePinYin("T9PinYin", host.build(), 0, FuzzySound.GROUP_IDS.toSet())
+        assertTrue(options.none { it.pinYin.length > 4 })
+        assertTrue(options.none { it.pinYin == "huang" })
     }
 }

@@ -354,7 +354,10 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
     private fun toCandidatePinYins(
         sequence: String, position: Int, pinYins: Array<String>
     ): List<CandidatePinYin> {
-        return pinYins.map { pinYin ->
+        return pinYins.mapNotNull { pinYin ->
+            // 模糊近音可长于九键数字串（如 "huang" 对 "4826"）：无队列
+            // 坐标可配对，宁可漏、不可错，直接跳过，防 substring 越界。
+            if (pinYin.length > sequence.length) return@mapNotNull null
             var raw = sequence.substring(0, pinYin.length)
             // 如果候选拼音以分词标记结束，必须把分词标记加入 raw
             if (segmentKeyChar == sequence.getOrNull(pinYin.length)) {

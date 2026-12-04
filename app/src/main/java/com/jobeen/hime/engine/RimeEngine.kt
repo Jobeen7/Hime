@@ -856,7 +856,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         behaviorHosted = BehaviorHost(this)
 
         scope.launch {
-            for (action in actions) reduce(action)
+            for (action in actions) {
+                try {
+                    reduce(action)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // 单个 action 失败（如候选计算抛异常）只丢这一个
+                    // action 并记日志，不能让异常杀掉整个 actions 消费
+                    // 循环、堵死后续全部输入（与 jobs 循环同口径）。
+                    Timber.w(e, "Rime action failed")
+                }
+            }
         }
 
         //observe engine Messages at first.
