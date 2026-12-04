@@ -2,22 +2,18 @@ package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpUtil
+import com.jobeen.hime.base.update.ResumableAsset
+import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
-import com.jobeen.hime.base.util.availableBytes
-import com.jobeen.hime.base.util.DigestUtil
-import com.jobeen.hime.base.util.hasEnoughSpace
 import com.jobeen.hime.base.util.mirrorDownloadUrl
 import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.error.DeepErrorMapper
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -130,8 +126,6 @@ data class DownloadRecord(
 )
 
 object GramModelDownloader {
-    private const val BUFFER_SIZE = 32 * 1024
-    private const val REPORT_STEP = 256 * 1024L
     // Grammar models are currently about 400 MB. Keep headroom for upstream
     // growth while refusing unbounded or obviously invalid responses.
     private const val MAX_MODEL_BYTES = 600L * 1024 * 1024
@@ -377,113 +371,99 @@ object GramModelDownloader {
      * 逻辑——单次尝试、大小上限与 SHA 校验都在 [downloadFile] 内
      * 原样走；取消以 CancellationException 穿透，不会走到镜像
      * 尝试；无镜像候选（manifest 链接非 GitHub 形态）时直接返回失败。
+     * [client] 仅供单测注入伪造服务端，生产走本对象 [client]。
      */
-    private suspend fun downloadFileWithMirror(
+    internal suspend fun downloadFileWithMirror(
         url: String,
         target: File,
         expectedSha256: String,
         onProgress: (Long, Long) -> Unit,
+        client: OkHttpClient = this.client,
     ): Boolean {
-        if (downloadFile(url, target, expectedSha256, onProgress)) return true
+        if (downloadFile(url, target, expectedSha256, onProgress, client)) return true
         val mirror = mirrorDownloadUrl(url) ?: return false
         Timber.w("Ngram model download failed on primary URL, retrying via mirror")
-        return downloadFile(mirror, target, expectedSha256, onProgress)
+        return downloadFile(mirror, target, expectedSha256, onProgress, client)
     }
 
-    private suspend fun downloadFile(
+    /**
+     * 下载到 [target]（断点续传 + 完成全量 SHA）：唯一下载实现
+     * [ResumableDownload] 的薄封装——强 ETag + 检查点 + Range
+     * 续传 + 完成 SHA 全在共享实现内；本函数只做落盘（暂存
+     * content.part 改名到目标）与失败提示映射，不再自研全量
+     * 重下。失败时暂存区保留供下次续传（调用方只删目标文件，
+     * 不动暂存区）；取消以 CancellationException 穿透。
+     * 大小上限（600MB）与余量守卫（待下体积＋等体积预留＋32MB
+     * 底线）由共享实现承担，与旧实现同口径、只严不松；摘要为
+     * 空时只走大小/长度校验放行（旧口径不变）。
+     */
+    internal suspend fun downloadFile(
         url: String,
         target: File,
         expectedSha256: String,
         onProgress: (Long, Long) -> Unit,
+        client: OkHttpClient = this.client,
     ): Boolean {
-        // 取消必须以 CancellationException 穿透（B-S2）：循环内的
-        // isActive 检查若只 return false，runCatching 会把它吞成
-        // “下载失败”，lastResult 记失败、界面报失败而非静默取消。
+        val expected = expectedSha256.trim().lowercase()
+        if (expected.isNotEmpty() && !expected.matches(Regex("[0-9a-f]{64}"))) {
+            Timber.w("Ngram model manifest contains an invalid SHA-256")
+            return false
+        }
+        val stagingRoot = target.parentFile ?: return false
+        val files = ResumableDownload.ResumableFiles(
+            stagingRoot,
+            "${ResumableDownload.stableIdFor(target)}.resume",
+        )
         return try {
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Timber.w("Ngram model download failed: HTTP %d", response.code)
-                    HttpUtil.showToast(appContext.getString(R.string.gram_download_failed_http, response.code))
-                    return false
-                }
-                val body = response.body ?: return false
-                val total = body.contentLength()
-                val expected = expectedSha256.trim().lowercase()
-                if (expected.isNotEmpty() && !expected.matches(Regex("[0-9a-f]{64}"))) {
-                    Timber.w("Ngram model manifest contains an invalid SHA-256")
-                    return false
-                }
-                if (total > MAX_MODEL_BYTES) {
-                    Timber.w("Ngram model exceeds size limit: %d > %d", total, MAX_MODEL_BYTES)
-                    return false
-                }
-                // 存储守卫（E2）：落第一个字节前核对目标目录余量。
-                // 预算＝待下体积＋等体积预留（旧 .gram 在 rename 前
-                // 仍在盘，需一份整包量级的空间）；总量未知或余量未知
-                // 时不拦（见 hasEnoughSpace）。余量不足按原有失败口
-                // 径报（日志＋toast），不写半个文件。
-                val available = availableBytes(target.parentFile)
-                if (!hasEnoughSpace(available, total, total)) {
-                    Timber.w(
-                        "Ngram model download refused: insufficient space (available=%d need=%d reserve=%d)",
-                        available, total, total,
-                    )
-                    HttpUtil.showToast(appContext.getString(R.string.gram_download_failed, "存储空间不足"))
-                    return false
-                }
-                body.byteStream().use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        var downloaded = 0L
-                        var reported = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) continue
-                            if (downloaded + count > MAX_MODEL_BYTES) {
-                                Timber.w("Ngram model exceeded size limit while streaming")
-                                return false
-                            }
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                            if (downloaded - reported >= REPORT_STEP ||
-                                (total > 0 && downloaded >= total)
-                            ) {
-                                onProgress(downloaded, total)
-                                reported = downloaded
-                            }
-                        }
-                        // 写完先 fsync 文件本体再走校验与 rename：只靠
-                        // close 落盘，断电时内容可能还没真正上盘
-                        output.fd.sync()
-                        if (downloaded == 0L || (total >= 0L && downloaded != total)) {
-                            Timber.w("Ngram model length mismatch: expected=%d actual=%d", total, downloaded)
-                            return false
-                        }
-                        onProgress(downloaded, total)
-                    }
-                }
-                if (expected.isNotEmpty()) {
-                    val actual = DigestUtil.sha256Hex(target)
-                    if (actual != expected) {
-                        // 校验不一致要让用户明确知道是「被拒绝」而不是
-                        // 普通下载失败：文件可能已被替换/篡改
-                        Timber.w("Ngram model SHA-256 mismatch")
-                        HttpUtil.showToast(appContext.getString(R.string.gram_download_failed_checksum))
-                        return false
-                    }
-                }
-                true
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            ResumableDownload.run(
+                client,
+                url,
+                ResumableAsset(target.name, 0L, expected.ifEmpty { null }),
+                files,
+                MAX_MODEL_BYTES,
+            ) { progress ->
+                onProgress(progress.bytes, progress.total)
             }
+            if (!files.part.renameTo(target)) {
+                Timber.w("Ngram model download: rename staged download failed")
+                return false
+            }
+            files.removeStaging()
+            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             Timber.e(e, "Ngram model download failed")
-            HttpUtil.showToast(appContext.getString(R.string.gram_download_failed, DeepErrorMapper.userMessage(appContext, e)))
+            // 提示失败不得打断下载结果判定（主机单测亦无 Application 可取提示文案）。
+            runCatching {
+                val httpCode = downloadHttpCode(e)
+                if (httpCode != null) {
+                    HttpUtil.showToast(appContext.getString(R.string.gram_download_failed_http, httpCode))
+                } else if (e.message.orEmpty().contains("checksum mismatch")) {
+                    HttpUtil.showToast(appContext.getString(R.string.gram_download_failed_checksum))
+                } else if (e.message.orEmpty().contains("Insufficient storage")) {
+                    HttpUtil.showToast(appContext.getString(R.string.gram_download_failed, "存储空间不足"))
+                } else {
+                    HttpUtil.showToast(
+                        appContext.getString(
+                            R.string.gram_download_failed,
+                            DeepErrorMapper.userMessage(appContext, e),
+                        ),
+                    )
+                }
+            }
             false
         }
     }
+
+    /** 共享下载抛错里的 HTTP 状态码（无则 null，供失败提示分流）。 */
+    private fun downloadHttpCode(e: Exception): Int? {
+        val message = e.message ?: return null
+        if (!message.startsWith("Download HTTP ")) return null
+        return message.removePrefix("Download HTTP ").trim().toIntOrNull()
+    }
+
 
 }
 
