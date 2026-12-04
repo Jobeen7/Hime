@@ -2,6 +2,8 @@
 package com.jobeen.hime.data.merge
 /** 模型下载/解包守卫（纯函数）：URL白名单、大小上限、zip路径防穿越；不联网不写文件。 */
 object ModelFetch {
+    /** 单个模型文件大小上限（P3-28：随模型注册表删除迁入此处）。 */
+    const val MAX_MODEL_BYTES = 256 * 1024 * 1024
     val ALLOWED_HOSTS = listOf("github.com", "objects.githubusercontent.com", "raw.githubusercontent.com")
 
     /**
@@ -38,7 +40,7 @@ object ModelFetch {
     private fun urlHost(url: String): String =
         url.removePrefix("https://").substringBefore("/").substringBefore(":").lowercase()
 
-    fun sizeAllowed(bytes: Long): Boolean = bytes in 1..ModelLoader.MAX_MODEL_BYTES
+    fun sizeAllowed(bytes: Long): Boolean = bytes in 1..MAX_MODEL_BYTES
     fun entrySafe(name: String): Boolean {
         if (name.isBlank()) return false
         val n = name.replace('\\', '/')

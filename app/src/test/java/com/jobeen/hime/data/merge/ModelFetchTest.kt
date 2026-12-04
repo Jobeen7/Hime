@@ -19,7 +19,7 @@ class ModelFetchTest {
         assertEquals("SOURCE_NOT_HTTPS", ModelFetch.blockedReason("http://cdn.example.com/x"))
         assertEquals("SOURCE_NOT_WHITELISTED", ModelFetch.blockedReason("https://cdn.example.com/x"))
     }
-    @Test fun size() { assertTrue(ModelFetch.sizeAllowed(1000L)); assertFalse(ModelFetch.sizeAllowed(0L)) }
+    @Test fun size() { assertTrue(ModelFetch.sizeAllowed(1000L)); assertFalse(ModelFetch.sizeAllowed(0L)); assertTrue(ModelFetch.sizeAllowed(ModelFetch.MAX_MODEL_BYTES.toLong())); assertFalse(ModelFetch.sizeAllowed(ModelFetch.MAX_MODEL_BYTES.toLong() + 1L)) }
     @Test fun zipSlip() { assertFalse(ModelFetch.entrySafe("../evil")); assertTrue(ModelFetch.entrySafe("a/b.tflite")) }
     @Test fun dest() { assertEquals("models/a/b.tflite", ModelFetch.destFor("a/b.tflite")); assertNull(ModelFetch.destFor("../x")) }
 }
