@@ -1405,12 +1405,13 @@ object MergeWiring {
     }
 
     /**
-     * 备份合并偏好（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
+     * 合并偏好快照（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
      * 清单经 [backupPack] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
+     * 只含合并偏好，不是整机备份；唯一全量备份入口是 [BackupManager] 的 .jbk 包。
      * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
      */
-    fun backupNow(context: Context): String {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未写盘）"
+    fun snapshotMergePrefsNow(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "快照未开启（未写盘）"
         return try {
             val p = prefs(context)
             val all = p.all
@@ -1420,27 +1421,27 @@ object MergeWiring {
             val store = mergeBackupStore(context)
             val content = encoded.entries.joinToString("\n") { (k, v) -> "$k=$v" }
             if (!store.write("merge_prefs.txt", content.toByteArray(Charsets.UTF_8))) {
-                return "备份写盘失败（磁盘未改动）"
+                return "快照写盘失败（磁盘未改动）"
             }
-            if (!backupPack(entries, store)) return "备份清单打包失败（磁盘未改动）"
-            "已备份 ${entries.size} 条合并偏好"
+            if (!backupPack(entries, store)) return "快照清单打包失败（磁盘未改动）"
+            "已保存快照 ${entries.size} 条合并偏好"
         } catch (ex: Exception) {
-            "备份失败：${ex.javaClass.simpleName}（磁盘未改动）"
+            "快照失败：${ex.javaClass.simpleName}（磁盘未改动）"
         }
     }
 
     /**
-     * 还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
+     * 从快照还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
      * 校验 fnv1a 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
-     * 须在 IO 线程调用；门控关或无备份返回说明。
+     * 须在 IO 线程调用；门控关或无快照返回说明。
      */
-    fun backupRestore(context: Context): String {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "备份未开启（未还原）"
+    fun restoreMergePrefsSnapshot(context: Context): String {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "快照未开启（未还原）"
         return try {
             val store = mergeBackupStore(context)
-            val manifest = backupUnpack(store) ?: return "无可用备份（未还原）"
+            val manifest = backupUnpack(store) ?: return "无可用快照（未还原）"
             val content = store.read("merge_prefs.txt")?.toString(Charsets.UTF_8)
-                ?: return "无可用备份（未还原）"
+                ?: return "无可用快照（未还原）"
             val byPath = content.lineSequence().mapNotNull { line ->
                 val eq = line.indexOf('=')
                 if (eq <= 0) null else line.substring(0, eq) to line.substring(eq + 1)
@@ -1458,10 +1459,10 @@ object MergeWiring {
                 }
                 restored++
             }
-            if (restored == 0) return "备份内容与清单不一致（未还原）"
+            if (restored == 0) return "快照内容与清单不一致（未还原）"
             editor.apply()
             syncFromPrefs(context)
-            "已还原 $restored 条合并偏好"
+            "已从快照还原 $restored 条合并偏好"
         } catch (ex: Exception) {
             "还原失败：${ex.javaClass.simpleName}（偏好未改动）"
         }

@@ -668,7 +668,7 @@ fun MergedScreen(onBack: () -> Unit) {
             )
         }
 
-        // 备份操作（门控 BACKUP：真落盘与还原）
+        // 合并偏好快照（门控 BACKUP：真落盘与还原；只含合并偏好，不是整机备份）
         ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_backup_io)) {
             Text(
                 text = stringResource(R.string.merged_backup_note),
@@ -680,7 +680,7 @@ fun MergedScreen(onBack: () -> Unit) {
                     onClick = {
                         dictScope.launch {
                             backupResult = withContext(Dispatchers.IO) {
-                                MergeWiring.backupNow(context)
+                                MergeWiring.snapshotMergePrefsNow(context)
                             }
                         }
                     },
@@ -689,7 +689,7 @@ fun MergedScreen(onBack: () -> Unit) {
                     onClick = {
                         dictScope.launch {
                             backupResult = withContext(Dispatchers.IO) {
-                                MergeWiring.backupRestore(context)
+                                MergeWiring.restoreMergePrefsSnapshot(context)
                             }
                         }
                     },

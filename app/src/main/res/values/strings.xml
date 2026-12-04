@@ -2049,11 +2049,11 @@
     <string name="merged_status_echo">编解码回显（未配置端点）</string>
     <string name="merged_status_multilang_note">多语言引擎：粤语拼音已接——安装后可切换，键序按当前方案路由；其余目录项未接入，点后只提示“未接入”。</string>
     <string name="merged_status_floating_note">悬浮键盘：候选栏按悬浮缩放收窄可见；整键盘真悬浮窗口（含拖动层）未接，仍为预览形态。</string>
-    <string name="merged_backup_io">备份操作</string>
-    <string name="merged_backup_now">立即备份</string>
-    <string name="merged_backup_restore">还原备份</string>
-    <string name="merged_backup_result">备份结果</string>
-    <string name="merged_backup_note">门控关闭时不写盘；备份对象为合并偏好清单（fnv1a 校验），还原逐条校验后写入。</string>
+    <string name="merged_backup_io">合并偏好快照</string>
+    <string name="merged_backup_now">保存快照</string>
+    <string name="merged_backup_restore">还原快照</string>
+    <string name="merged_backup_result">快照结果</string>
+    <string name="merged_backup_note">门控关闭时不写盘；快照对象仅为合并偏好清单（fnv1a 校验），不是整机备份；还原逐条校验后写入。</string>
     <string name="merged_script_demo">脚本白名单演示</string>
     <string name="merged_script_arg">参数</string>
     <string name="merged_script_run">运行脚本</string>
