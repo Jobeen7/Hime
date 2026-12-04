@@ -5,16 +5,17 @@ import androidx.core.content.edit
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.MirrorRule
+import com.jobeen.hime.base.update.ResumableAsset
+import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.App
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.TarBz2ExtractorUtil
-import com.jobeen.hime.base.util.availableBytes
-import com.jobeen.hime.base.util.hasEnoughSpace
 import com.jobeen.hime.base.util.mirrorDownloadUrl
 import com.jobeen.hime.error.DeepErrorMapper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -22,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -31,8 +31,6 @@ import java.util.concurrent.TimeUnit
 
 object ModelDownloader {
     private const val STAGE_DIR = ".extract-stage"
-    private const val BUFFER_SIZE = 32768
-    private const val REPORT_STEP = 256 * 1024L
     private const val CONNECT_TIMEOUT_SECONDS = 30L
     private const val READ_TIMEOUT_SECONDS = 60L
     private const val TOKENS_FILE = "tokens.txt"
@@ -762,14 +760,18 @@ object ModelDownloader {
             return true
         }
         if (archiveFile.exists()) archiveFile.delete()
+        // 旧实现断点续传用的 `<归档名>.part` 已无任何读取方（新实现
+        // 的半成品在 `<目标名>.resume/content.part`）：顺手清掉，
+        // 否则上百 MB 的旧半成品永久占着下载目录。
+        File(archiveFile.path + ".part").delete()
         Timber.i("Speech model download start: %s", url)
-        // downloadFile 本身不算摘要：完整性由 download() 随后以目
-        // 标 SHA-256 统一校验
-        val ok = downloadWithMirror(url, archiveFile) { read, total ->
+        // 下载内已按目标 SHA-256 做完成校验（见 downloadFile），
+        // 完整性仍由 download() 随后以同一摘要统一校验（第二道）。
+        val ok = downloadWithMirror(url, archiveFile, expectedSha.value, onRead = { read, total ->
             onProgress(
                 Progress(DOWNLOAD_FILE_INDEX, DOWNLOAD_FILE_COUNT, archiveFile.name, read, total)
             )
-        }
+        })
         if (!ok) {
             archiveFile.delete()
             return false
@@ -1065,126 +1067,102 @@ object ModelDownloader {
      * 逻辑——单次尝试、断点续传与 SHA 校验都在 [downloadFile] 内
      * 原样走；取消以 CancellationException 穿透，不会走到镜像
      * 尝试；无镜像候选（非 GitHub 形态）时直接返回失败。
+     * [client] 仅供单测注入伪造服务端，生产走本对象 [client]。
      */
-    private suspend fun downloadWithMirror(
+    internal suspend fun downloadWithMirror(
         url: String,
         archiveFile: File,
+        expectedSha256: String,
         onRead: (Long, Long) -> Unit,
+        client: OkHttpClient = this.client,
     ): Boolean {
-        if (downloadFile(url, archiveFile, onRead)) return true
+        if (downloadFile(url, archiveFile, expectedSha256, onRead, client)) return true
         val mirror = mirrorDownloadUrl(url) ?: return false
         Timber.w("Speech model download failed on primary URL, retrying via mirror")
-        return downloadFile(mirror, archiveFile, onRead)
+        return downloadFile(mirror, archiveFile, expectedSha256, onRead, client)
     }
 
     /**
-     * 下载到 `target.part` 临时文件，支持断点续传：中断（取消/失败）保留
-     * 已下部分，下次请求带 Range 续传；服务器不支持 Range（回 200）时
-     * 自动从零重下。完整下完后才 rename 到 target；返回是否成功。
-     * 本函数不算任何摘要，完整性由调用方以目标 SHA-256 统一校验。
+     * 下载到 [target]（断点续传 + 完成全量 SHA）：唯一下载实现
+     * [ResumableDownload] 的薄封装——强 ETag + 检查点 + Range
+     * 续传 + 完成 SHA 全在共享实现内（见该类注释）；本函数只做
+     * 落盘（暂存 content.part 改名到目标）与失败提示映射，不再
+     * 自研 Range/`.part`/Content-Range 校验。半成品与检查点留在
+     * `<目标名>.resume/` 暂存目录内供下次续传；取消以
+     * CancellationException 穿透。
+     * 余量守卫由共享实现内 [ResumableDownload.ResumableFiles.requireSpace]
+     * 承担（待下体积＋等体积预留＋32MB 底线），与旧实现同预算、
+     * 只严不松。完整性仍由调用方随后以目标 SHA-256 统一校验
+     * （[verifyArchiveSha256]），此处是下载内的第一道。
      */
-    private suspend fun downloadFile(
+    internal suspend fun downloadFile(
         url: String,
         target: File,
+        expectedSha256: String,
         onRead: (Long, Long) -> Unit,
+        client: OkHttpClient = this.client,
     ): Boolean {
-        val part = File(target.path + ".part")
-        val resumeFrom = if (part.isFile) part.length() else 0L
-        val requestBuilder = Request.Builder().url(url)
-        if (resumeFrom > 0) {
-            requestBuilder.header("Range", "bytes=$resumeFrom-")
-        }
+        val stagingRoot = target.parentFile ?: return false
+        val files = ResumableDownload.ResumableFiles(
+            stagingRoot,
+            "${ResumableDownload.stableIdFor(target)}.resume",
+        )
         return try {
-            client.newCall(requestBuilder.build()).execute().use { response ->
-                if (response.code == 416 && resumeFrom > 0) {
-                    // 416 Range Not Satisfiable：本地 .part 已不小于远端文件
-                    // （远端换过更小的文件等），续传永远撞 416。删掉 .part
-                    // 后不带 Range 全量重下一次（重入时 resumeFrom=0，不会循环）
-                    Timber.w("Model download: HTTP 416, dropping .part and retrying full download")
-                    part.delete()
-                    return downloadFile(url, target, onRead)
-                }
-                if (!response.isSuccessful) {
-                    Timber.w("Model download failed: HTTP %d", response.code)
-                    HttpUtil.showToast(appContext.getString(R.string.voice_model_download_failed_http, response.code))
-                    return false
-                }
-                val body = response.body ?: return false
-                val append = response.code == 206 && resumeFrom > 0
-                if (append) {
-                    // 206 只证明服务器支持续传，不证明它给的正是我们要的
-                    // 区间：Content-Range 起点必须与续传点一致，缺失或
-                    // 对不上时把这段内容追加进 .part 只会拼出损坏文件。
-                    // 弃用本次响应、删 .part 全量重下（重入时 resumeFrom
-                    // 为 0，不会再进本分支）
-                    val rangeStart = parseContentRangeStart(
-                        response.header("Content-Range")
-                    )
-                    if (rangeStart != resumeFrom) {
-                        Timber.w(
-                            "Model download: Content-Range start %s != resume point %d, restarting full download",
-                            rangeStart, resumeFrom,
-                        )
-                        part.delete()
-                        return downloadFile(url, target, onRead)
-                    }
-                }
-                val startAt = if (append) resumeFrom else 0L
-                val total = if (append) startAt + body.contentLength() else body.contentLength()
-                // 存储守卫（E2）：落第一个字节前核对目标目录余量。
-                // 预算＝剩余待下体积＋等体积预留（解压＋换装 staging
-                // 各需一份整包量级的空间）；总量未知（分块传输）或余
-                // 量未知（StatFs 失败）时不拦——判不出就别把可下的
-                // 也拒了。余量不足按原有失败口径报（日志＋toast），
-                // 不写半个文件。
-                val available = availableBytes(target.parentFile)
-                if (!hasEnoughSpace(available, total - startAt, total)) {
-                    Timber.w(
-                        "Speech model download refused: insufficient space (available=%d need=%d reserve=%d)",
-                        available, total - startAt, total,
-                    )
-                    HttpUtil.showToast(appContext.getString(R.string.voice_model_download_failed_detail, "存储空间不足"))
-                    return false
-                }
-                java.io.FileOutputStream(part, append).use { output ->
-                    body.byteStream().use { input ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        var downloaded = startAt
-                        var lastReported = 0L
-                        while (true) {
-                            // 取消抛 CancellationException 穿透（B-S2），
-                            // 不再 return false 把取消写成失败。
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                            val finished = total > 0 && downloaded >= total
-                            if (downloaded - lastReported >= REPORT_STEP || finished) {
-                                onRead(downloaded, total)
-                                lastReported = downloaded
-                            }
-                            if (finished) break
-                        }
-                    }
-                    // 写完先 fsync 文件本体再 rename：只靠 close 落盘，
-                    // 断电时 .part 内容可能还没真正上盘，rename 后的
-                    // 归档会是残缺的（后续 SHA 校验能拦住安装，但会
-                    // 白下一整包）
-                    output.fd.sync()
-                }
-                if (!part.renameTo(target)) {
-                    Timber.w("Model download: rename .part failed")
-                    return false
-                }
-                true
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            val expected = expectedSha256.trim().lowercase()
+                .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            ResumableDownload.run(
+                client,
+                url,
+                ResumableAsset(target.name, 0L, expected),
+                files,
+            ) { progress ->
+                onRead(progress.bytes, progress.total)
             }
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (!files.part.renameTo(target)) {
+                Timber.w("Model download: rename staged download failed")
+                return false
+            }
+            files.removeStaging()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Timber.e(e, "Speech model download failed")
-            HttpUtil.showToast(appContext.getString(R.string.voice_model_download_failed_detail, DeepErrorMapper.userMessage(appContext, e)))
+            // 提示失败不得打断下载结果判定（主机单测亦无 Application 可取提示文案）。
+            runCatching {
+                val httpCode = downloadHttpCode(e)
+                if (httpCode != null) {
+                    HttpUtil.showToast(
+                        appContext.getString(R.string.voice_model_download_failed_http, httpCode),
+                    )
+                } else {
+                    HttpUtil.showToast(
+                        appContext.getString(
+                            R.string.voice_model_download_failed_detail,
+                            downloadFailureDetail(e),
+                        ),
+                    )
+                }
+            }
             false
         }
+    }
+
+    /** 共享下载抛错里的 HTTP 状态码（无则 null，供失败提示分流）。 */
+    private fun downloadHttpCode(e: Exception): Int? {
+        val message = e.message ?: return null
+        if (!message.startsWith("Download HTTP ")) return null
+        return message.removePrefix("Download HTTP ").trim().toIntOrNull()
+    }
+
+    /**
+     * 下载失败提示文案映射（旧 downloadFile 口径原样保留）：
+     * 余量不足报“存储空间不足”，其余按异常映射用户文案。
+     */
+    private fun downloadFailureDetail(e: Exception): String {
+        if (e.message.orEmpty().contains("Insufficient storage")) return "存储空间不足"
+        return DeepErrorMapper.userMessage(appContext, e)
     }
 
 }
