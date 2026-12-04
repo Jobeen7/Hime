@@ -13,6 +13,7 @@ import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyView
+import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.model.KeyPerStyleShadow
@@ -126,7 +127,9 @@ class ThemeEditorPixelTest {
         assertBitmapsEqual(a, b)
     }
 
-    /** 按外观建真 KeyView（AltText 是 Text 的子类，走 TextKeyView；背景构造与子类无关）。 */
+    /** 按外观建真 KeyView（AltText 是 Text 的子类，走 TextKeyView；背景构造与子类无关）。
+     *  SidePannel 走生产同口径 SidePanelKeyView（BaseKeyboard.createKeyView），
+     *  其背景同样由 KeyView.setupBackgroundWithPress 建，与预览同源比对。 */
     private fun keyViewFor(
         ctx: Context,
         scheme: KeyboardColors.ColorScheme,
@@ -134,8 +137,8 @@ class ThemeEditorPixelTest {
     ): KeyView = when (val a = def.appearance) {
         is KeyDef.Appearance.ImageText -> ImageTextKeyView(ctx, scheme, a)
         is KeyDef.Appearance.Image -> ImageKeyView(ctx, scheme, a)
+        is KeyDef.Appearance.SidePannel -> SidePanelKeyView(ctx, scheme, a)
         is KeyDef.Appearance.Text -> TextKeyView(ctx, scheme, a)
-        else -> error("未覆盖的外观：$a")
     }
 
     /** 预览画一键：矩形预先内缩键间距（与真机 LayerDrawable 的层内缩同一口径）。 */
