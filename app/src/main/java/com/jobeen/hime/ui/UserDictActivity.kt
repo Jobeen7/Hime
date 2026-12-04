@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
@@ -547,7 +548,7 @@ class UserDictActivity : ImeActivity() {
                         setIdle()
                         return@onFailure
                     }
-                    val code = (e as? WebDavSync.WebDavHttpException)?.httpCode
+                    val code = (e as? WebDavHttpException)?.httpCode
                     if (code == 403 || code == 404) {
                         // 同步目录本身不可用，此时再去 GET 同名文件注定也是 403/404，
                         // 直接把目录问题告诉用户，不做无意义的回退

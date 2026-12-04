@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeCrypto
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeEncryptedPayload
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadePayload
@@ -101,16 +102,17 @@ object ClipSyncTransport {
         private val baseUrl: String get() = ClipSyncWire.syncClipboardBaseUrl(config.serverAddress)
         private val credential: String get() = Credentials.basic(config.username, config.password)
 
+        /** WebDAV 传输层（PUT/GET/MKCOL/认证，与用户词典同步共用同一份实现；其余协议语义保留在本类）。 */
+        private val transport = WebDavTransport(client) { credential }
+
         suspend fun fetchCurrent(lastRevision: String?): FetchResult = withContext(Dispatchers.IO) {
             val previousEtag = lastRevision
                 ?.takeIf { it.startsWith(REVISION_ETAG_PREFIX) }
                 ?.removePrefix(REVISION_ETAG_PREFIX)
-            val builder = Request.Builder()
-                .url(jsonUrl)
-                .header("Authorization", credential)
+            val builder = transport.request(jsonUrl)
                 .get()
             if (!previousEtag.isNullOrEmpty()) builder.header("If-None-Match", previousEtag)
-            client.newCall(builder.build()).execute().use { response ->
+            transport.execute(builder.build()).use { response ->
                 if (response.code == 304) {
                     return@withContext FetchResult(null, response.header("ETag")?.let { REVISION_ETAG_PREFIX + it } ?: lastRevision)
                 }
@@ -125,12 +127,8 @@ object ClipSyncTransport {
 
         suspend fun putCurrent(item: SyncClipboardItem) = withContext(Dispatchers.IO) {
             val body = ClipSyncWire.json.encodeToString(item).toRequestBody(JSON_MEDIA_TYPE)
-            val request = Request.Builder()
-                .url(jsonUrl)
-                .header("Authorization", credential)
-                .put(body)
-                .build()
-            client.newCall(request).execute().use { response ->
+            val request = transport.request(jsonUrl).put(body).build()
+            transport.execute(request).use { response ->
                 if (!response.isSuccessful) throw IOException("SyncClipboard upload failed: ${response.code}")
             }
         }
@@ -144,20 +142,11 @@ object ClipSyncTransport {
         suspend fun uploadFile(fileName: String, file: File, contentType: String) =
             withContext(Dispatchers.IO) {
                 val dirUrl = "${baseUrl}file/"
-                runCatching {
-                    val mkcol = Request.Builder()
-                        .url(dirUrl)
-                        .header("Authorization", credential)
-                        .method("MKCOL", null)
-                        .build()
-                    client.newCall(mkcol).execute().use { }
-                }
-                val request = Request.Builder()
-                    .url("${dirUrl}${fileName}")
-                    .header("Authorization", credential)
+                transport.mkcolQuiet(dirUrl)
+                val request = transport.request("${dirUrl}${fileName}")
                     .put(file.asRequestBody(contentType.toMediaType()))
                     .build()
-                client.newCall(request).execute().use { response ->
+                transport.execute(request).use { response ->
                     if (!response.isSuccessful) {
                         throw IOException("SyncClipboard file upload failed: ${response.code}")
                     }
@@ -175,12 +164,8 @@ object ClipSyncTransport {
                     throw IOException("SyncClipboard file too large: $declaredSize")
                 }
                 val safeName = dataName.substringAfterLast('/').substringAfterLast('\\')
-                val request = Request.Builder()
-                    .url("${baseUrl}file/$safeName")
-                    .header("Authorization", credential)
-                    .get()
-                    .build()
-                client.newCall(request).execute().use { response ->
+                val request = transport.request("${baseUrl}file/$safeName").get().build()
+                transport.execute(request).use { response ->
                     if (!response.isSuccessful) {
                         throw IOException("SyncClipboard file download failed: ${response.code}")
                     }
@@ -219,12 +204,10 @@ object ClipSyncTransport {
                 .add("page", page.toString())
                 .apply { if (!modifiedAfter.isNullOrBlank()) add("modifiedAfter", modifiedAfter) }
                 .build()
-            val request = Request.Builder()
-                .url("${baseUrl}api/history/query")
-                .header("Authorization", credential)
+            val request = transport.request("${baseUrl}api/history/query")
                 .post(form)
                 .build()
-            client.newCall(request).execute().use { response ->
+            transport.execute(request).use { response ->
                 if (response.code == 404 || response.code == 405) return@withContext null
                 if (!response.isSuccessful) throw IOException("SyncClipboard history query failed: ${response.code}")
                 ClipSyncWire.json.decodeFromString(response.bodyStringAtMost())
@@ -233,12 +216,8 @@ object ClipSyncTransport {
 
         suspend fun testConnection(): Boolean = withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder()
-                    .url(jsonUrl)
-                    .header("Authorization", credential)
-                    .get()
-                    .build()
-                client.newCall(request).execute().use { it.isSuccessful }
+                val request = transport.request(jsonUrl).get().build()
+                transport.execute(request).use { it.isSuccessful }
             }.getOrDefault(false)
         }
 
