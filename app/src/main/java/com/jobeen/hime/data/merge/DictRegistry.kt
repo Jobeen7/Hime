@@ -120,11 +120,13 @@ object DictRegistry {
     fun disabledKey(source: Source, id: String): String = "${source.name}/$id"
 
     /**
-     * 该 (source, id) 是否停用。限定 key 命中即停用；裸 id 命中也算停用——
-     * 兼容旧版存量（旧版只存裸 id）与直接传裸 id 集合的调用方；新写入一律用限定 key。
+     * 该 (source, id) 是否停用：只认来源限定 key（`SOURCE/id`）。
+     * 裸 id 不再命中——旧版存的裸 id 由 [disabledIds] 在读时迁移为三来源
+     * 限定 key 并写回，此后不再联动停用全部同 id 来源行；直接传集合的
+     * 调用方须传限定 key（见 [disabledIds] 的返回值）。
      */
     fun isDisabled(disabled: Set<String>, source: Source, id: String): Boolean =
-        disabledKey(source, id) in disabled || id in disabled
+        disabledKey(source, id) in disabled
 
     /** 仅 (source, id) 这一行是否启用；同 id 其他来源行不受影响。 */
     fun isEnabled(context: Context, source: Source, id: String): Boolean =

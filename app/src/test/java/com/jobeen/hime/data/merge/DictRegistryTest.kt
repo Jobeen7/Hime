@@ -100,11 +100,14 @@ class DictRegistryTest {
         assertTrue(DictRegistry.listUser(listOf("wanxiang"), setOf("IMPORTED/wanxiang")).single().enabled)
     }
 
-    @Test fun disabledIdsHideEntries() {
+    @Test fun bareIdAloneDisablesNothing() {
+        // D2 残留收敛：裸 id 不再命中（旧裸 id 由 disabledIds 在读时迁移为
+        // 三来源限定 key 并写回）；直接传集合时只有 SOURCE/id 限定 key 才停用。
         File(dictsDir, "wanxiang_lite.dict.yaml").writeText("---\n...\n你\tni\n", Charsets.UTF_8)
         val entries = DictRegistry.listBuiltins(dictsDir, disabled = setOf("wanxiang_lite"))
         assertEquals(1, entries.size)
-        assertFalse(entries[0].enabled)
+        assertTrue(entries[0].enabled)
+        assertFalse(DictRegistry.listBuiltins(dictsDir, setOf("BUILTIN/wanxiang_lite")).single().enabled)
     }
 
     @Test fun removeImportedOnlyDeletesTxtAndRejectsTraversal() {
