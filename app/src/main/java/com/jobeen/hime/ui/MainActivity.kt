@@ -4,10 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,7 +19,6 @@ import com.jobeen.hime.data.manager.EngineDeployState
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.daemon.RimeSession
 import com.jobeen.hime.ImeApplication
-import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.data.merge.MergeWiring
@@ -184,16 +181,6 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, SchemaSettingsActivity::class.java)
                 )
             },
-            onOpenSchemeUpdate = {
-                startActivity(
-                    Intent(this@MainActivity, SchemeUpdateActivity::class.java)
-                )
-            },
-            onOpenRime = {
-                startActivity(
-                    Intent(this@MainActivity, RimeActivity::class.java)
-                )
-            },
             isImeConfigured = imeConfiguredState.value,
             onOpenImePicker = { showImePicker() },
             onOpenKeyboardSettings = {
@@ -219,29 +206,14 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ToolbarActivity::class.java)
                 )
             },
-            onOpenJsToolbarPlugins = {
-                startActivity(
-                    Intent(this@MainActivity, JsToolbarPluginsActivity::class.java)
-                )
-            },
             onOpenSymbolBar = {
                 startActivity(
                     Intent(this@MainActivity, SymbolBarSettingsActivity::class.java)
                 )
             },
-            onOpenT9QuickSymbols = {
-                startActivity(
-                    Intent(this@MainActivity, T9QuickSymbolsActivity::class.java)
-                )
-            },
             onOpenHardwareKeyboard = {
                 startActivity(
                     Intent(this@MainActivity, HardwareKeyboardSettingsActivity::class.java)
-                )
-            },
-            onOpenNeuralRerank = {
-                startActivity(
-                    Intent(this@MainActivity, NeuralRerankSettingsActivity::class.java)
                 )
             },
             onOpenInputStats = {
@@ -259,16 +231,6 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ClipboardActivity::class.java)
                 )
             },
-            onOpenClipboardSync = {
-                startActivity(
-                    Intent(this@MainActivity, ClipboardSyncSettingsActivity::class.java)
-                )
-            },
-            onOpenAddon = {
-                startActivity(
-                    Intent(this@MainActivity, AddonSettingsActivity::class.java)
-                )
-            },
             onOpenPhrase = {
                 startActivity(
                     Intent(this@MainActivity, PhraseActivity::class.java)
@@ -279,39 +241,9 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, AiActivity::class.java)
                 )
             },
-            onOpenMerged = {
-                startActivity(
-                    Intent(this@MainActivity, MergedActivity::class.java)
-                )
-            },
             onOpenModelSettings = {
                 startActivity(
                     Intent(this@MainActivity, PredictionSettingsActivity::class.java)
-                )
-            },
-            onOpenSmartPrediction = {
-                startActivity(
-                    Intent(this@MainActivity, SmartPredictionSettingsActivity::class.java)
-                )
-            },
-            onOpenIdsLookup = {
-                startActivity(
-                    Intent(this@MainActivity, IdsReverseActivity::class.java)
-                )
-            },
-            onOpenLanguageLearning = {
-                startActivity(
-                    Intent(this@MainActivity, LanguageLearningActivity::class.java)
-                )
-            },
-            onOpenPoetry = {
-                startActivity(
-                    Intent(this@MainActivity, PoetryActivity::class.java)
-                )
-            },
-            onOpenContacts = {
-                startActivity(
-                    Intent(this@MainActivity, ContactsSettingsActivity::class.java)
                 )
             },
             onOpenKbScreenshot = {
@@ -339,53 +271,40 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, UserDictActivity::class.java)
                 )
             },
-            onOpenDictManage = {
-                startActivity(
-                    Intent(this@MainActivity, DictionaryActivity::class.java)
-                )
-            },
             onOpenBackup = {
                 startActivity(
                     Intent(this@MainActivity, BackupActivity::class.java)
                 )
             },
             onOpenFiles = {
-                // 方案文件入口：浏览目录根（不是选单个文件），
-                // GetContent/OpenDocument 语义不符，故保留隐式 Intent；
-                // 无处理方（无 DocumentsUI 的设备）时不抛异常，改为 Toast。
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    DocumentsContract.buildRootUri(
-                        AppFilesDocumentsProvider.AUTHORITY,
-                        AppFilesDocumentsProvider.ROOT_ID,
-                    ),
-                )
-                if (intent.resolveActivity(packageManager) == null) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        R.string.schema_files_no_handler,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    runCatching { startActivity(intent) }.onFailure {
-                        Toast.makeText(
-                            this@MainActivity,
-                            R.string.schema_files_no_handler,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
-            },
-            // F21：外部目录页。
-            onOpenExternalDir = {
                 startActivity(
-                    Intent(this@MainActivity, ExternalRimeDirActivity::class.java)
+                    Intent(this@MainActivity, FilesActivity::class.java)
                 )
             },
             onOpenAbout = {
                 startActivity(
                     Intent(this@MainActivity, AboutActivity::class.java)
                 )
+            },
+            // 父页内分段直达：各父页 EXTRA_SECTION 同为 "section"，
+            // 故此处只按父页键选 Activity、统一带 section 直达分段。
+            onOpenSection = { pageKey, section ->
+                val target = when (pageKey) {
+                    "schema" -> SchemaSettingsActivity::class.java
+                    "candidates" -> PredictionSettingsActivity::class.java
+                    "userdict" -> UserDictActivity::class.java
+                    "toolbar" -> ToolbarActivity::class.java
+                    "symbol_bar" -> SymbolBarSettingsActivity::class.java
+                    "clipboard" -> ClipboardActivity::class.java
+                    "ai" -> AiActivity::class.java
+                    "files" -> FilesActivity::class.java
+                    else -> null
+                }
+                if (target != null) {
+                    startActivity(
+                        Intent(this@MainActivity, target).putExtra("section", section)
+                    )
+                }
             },
             onDeploy = { FabActions.deploy(this@MainActivity, appScope) },
             onSync = {

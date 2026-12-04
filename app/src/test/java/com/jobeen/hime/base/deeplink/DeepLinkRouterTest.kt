@@ -183,13 +183,18 @@ class DeepLinkRouterTest {
             "schema", "scheme_update", "rime", "candidates", "skin", "scripts",
             "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
             "skin_editor", "appearance", "clipboard", "phrase",
-            "ai", "merged", "voice", "stats", "userdict", "backup", "files",
-            "about",
+            "ai", "voice", "stats", "userdict", "backup", "files",
+            "about", "multilang", "assistant",
         )
-        assertEquals(23, keys.size)
+        assertEquals(24, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
+    }
+
+    @Test
+    fun `dissolved merged page does not navigate`() {
+        assertNull(pageOf("hime://com.jobeen.hime/merged"))
     }
 
     @Test

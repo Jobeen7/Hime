@@ -26,6 +26,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.data.merge.MergeFeatureGate
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 
 /**
  * 中断还原横幅主文案是否提回滚（D-L1，WO36）：回滚入口禁用时
@@ -139,6 +141,13 @@ fun BackupScreen(
 
                 Spacer(Modifier.height(20.dp))
             }
+
+            // 备份门控（原合并页分流）：关时备份构建返回空，不落盘。
+            GroupCard {
+                MergedGateRow(MergeFeatureGate.Feature.BACKUP)
+            }
+
+            Spacer(Modifier.height(20.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),

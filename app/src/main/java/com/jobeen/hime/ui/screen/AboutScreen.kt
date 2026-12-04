@@ -110,6 +110,8 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
+    // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
+    var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) {
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -449,11 +451,15 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
 
             Spacer(Modifier.height(8.dp))
 
-            // 平铺列表（不分组）：一张卡内依次为导出诊断日志、
+            // 平铺列表（不分组）：一张卡内依次为运行日志、导出诊断日志、
             // 重置应用设置、开源许可。重置行无副文、页底无脚注；
             // 点击后弹出的二次确认警告保留（ResetConfirmDialogs）。
-            // 运行日志组已按 B 删掉，只留导出诊断日志。
+            // 运行日志入口（分类迁移）与导出诊断日志并列。
             GroupCard {
+                NavRow(
+                    title = stringResource(R.string.app_logs),
+                    onClick = onOpenLogs,
+                )
                 NavRow(
                     title = stringResource(R.string.about_diag_export),
                     onClick = { scope.launch { exportDiag() } },
@@ -475,6 +481,23 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
+            }
+
+            // 模块自检（原合并页分流）：逐项调用 18 个模块，结果只展示。
+            Spacer(Modifier.height(20.dp))
+            GroupCard {
+                NavRow(
+                    title = stringResource(R.string.about_selfcheck),
+                    onClick = { selfCheckResult = runMergedSelfCheck(context) },
+                )
+                if (selfCheckResult != null) {
+                    Text(
+                        text = selfCheckResult!!,
+                        fontSize = rowSubFontSize,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
             }
 
     }

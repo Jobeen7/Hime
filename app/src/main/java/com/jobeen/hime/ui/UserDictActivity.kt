@@ -3,9 +3,15 @@ package com.jobeen.hime.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
@@ -25,7 +31,11 @@ import com.jobeen.hime.engine.rime.data.userdict.PeriodicSyncPrefs
 import com.jobeen.hime.engine.rime.data.userdict.PeriodicSyncScheduler
 import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
 import com.jobeen.hime.error.DeepErrorMapper
+import com.jobeen.hime.ui.screen.ParentSectionList
+import com.jobeen.hime.ui.screen.ParentSectionRow
+import com.jobeen.hime.ui.screen.PoetryScreen
 import com.jobeen.hime.ui.screen.UserDictScreen
+import com.jobeen.hime.ui.settings.DictionarySettingsScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -148,9 +158,58 @@ class UserDictActivity : ImeActivity() {
 
     @Composable
     override fun Content() {
+        var section by rememberSaveable {
+            mutableStateOf(intent.getStringExtra(EXTRA_SECTION))
+        }
+        BackHandler(enabled = section != null) { section = null }
+        when (section) {
+            // 词库管理：复用本页已加载的用户词典名（与 DictionaryActivity 同口径）。
+            "dict_manage" -> DictionarySettingsScreen(
+                onBack = { section = null },
+                userDictNames = uiState.dicts ?: emptyList(),
+            )
+            "poetry" -> PoetryScreen(onBack = { section = null })
+            "userdict" -> userDictScreen(onBack = { section = null })
+            else -> ParentSectionList(
+                title = stringResource(R.string.catalog_dict_title),
+                onBack = { finish() },
+                rows = listOf(
+                    ParentSectionRow(
+                        title = stringResource(R.string.user_dict),
+                        subtitle = stringResource(R.string.row_sub_userdict),
+                        onClick = { section = "userdict" },
+                    ),
+                    ParentSectionRow(
+                        title = stringResource(R.string.dict_manage),
+                        subtitle = stringResource(R.string.row_sub_dict_manage),
+                        onClick = { section = "dict_manage" },
+                    ),
+                    ParentSectionRow(
+                        title = stringResource(R.string.poetry_title),
+                        subtitle = stringResource(R.string.row_sub_poetry),
+                        onClick = { section = "poetry" },
+                    ),
+                    // 词库导入行（原合并页词库组）：仍走 DictImportActivity。
+                    ParentSectionRow(
+                        title = stringResource(R.string.dict_import_title),
+                        subtitle = stringResource(R.string.dict_import_file_hint),
+                        onClick = {
+                            startActivity(
+                                Intent(this@UserDictActivity, DictImportActivity::class.java)
+                            )
+                        },
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** 用户词典屏（原 Content 直出内容；分段内返回回父页列表）。 */
+    @Composable
+    private fun userDictScreen(onBack: () -> Unit) {
         UserDictScreen(
             state = uiState,
-            onBack = { finish() },
+            onBack = onBack,
             onExport = { doExport() },
             onImport = { importLauncher.launch(arrayOf("*/*")) },
             onSaveWebDav = { server, username, password, syncPath ->
@@ -651,5 +710,6 @@ class UserDictActivity : ImeActivity() {
 
     companion object {
         private const val SESSION_NAME = "userdict"
+        const val EXTRA_SECTION = "section"
     }
 }

@@ -377,6 +377,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.layout_editor_active_hint))
+        // 布局导入（原合并页分流）：门控＋YAML/INI 解析与应用＋BDS／皮肤导入＋模糊音补丁。
+        MergedLayoutImportSection()
     }
 
     if (showCreate) {

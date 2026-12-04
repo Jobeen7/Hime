@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
@@ -779,11 +780,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            // 悬浮与分体（F07，G05）：布局分类下独立一组，分体三档／
-            // 单手三档／横屏居中开关；点下立即生效，行副标题同步当前档。
-            // 悬浮总开关仍在 MergedScreen 门控行，不动。
+            // 悬浮与分体（F07，G05）：布局分类下独立一组，悬浮总开关＋
+            // 分体三档／单手三档／横屏居中开关；点下立即生效，行副标题同步当前档。
             if (open == KeyboardCategory.LAYOUT) {
                 SettingsGroup(title = stringResource(R.string.split_layout_group)) {
+                    // 悬浮总开关（原合并页分流）。
+                    MergedGateRow(MergeFeatureGate.Feature.FLOATING)
                     NavRow(
                         title = stringResource(R.string.split_activation),
                         subtitle = splitOptions[splitValues.indexOf(splitActivation)],

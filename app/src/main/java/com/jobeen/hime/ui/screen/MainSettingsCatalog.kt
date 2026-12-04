@@ -13,6 +13,7 @@ enum class MainSettingGroup(val key: String) {
     INPUT_CANDIDATE("input_candidate"),
     KEYBOARD("keyboard"),
     APPEARANCE("appearance"),
+    VOICE_SMART("voice_smart"),
     CONVENIENCE("convenience"),
     DATA_BACKUP("data_backup"),
     ADVANCED_ABOUT("advanced_about"),
@@ -78,51 +79,63 @@ data class CatalogRow(
     val pageKey: String,
     val sectionRes: Int? = null,
     val focusTitleRes: Int? = null,
+    /**
+     * 父页内分段（仅页键为父页键时用）：搜索点行后直接打开该分段，
+     * 不停在父页列表。缺省 null＝打开页本身（或旧分段别名键走 rowClicks）。
+     */
+    val sectionKey: String? = null,
 )
 
-/** 入口页：与主页行一一对应，键与主页行键一致。 */
+/** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
+ * （22 页、7 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
+    // 输入：输入方案／候选与预测／词库。
     CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("scheme_update", R.string.schema_update_title, R.string.row_sub_scheme_update, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("rime", R.string.rime_title, R.string.row_sub_rime, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("candidates", R.string.prediction_candidates, R.string.row_sub_candidates, MainSettingGroup.INPUT_CANDIDATE),
-    // C02：智能预测页（预测开关＋模型管理＋学习数据，候选组内 candidates 之后）。
-    CatalogPage("smart_prediction", R.string.smart_prediction_title, R.string.row_sub_smart_prediction, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("ids_lookup", R.string.ids_reverse_title, R.string.row_sub_ids_reverse, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("language_learning", R.string.language_learning_title, R.string.row_sub_language_learning, MainSettingGroup.INPUT_CANDIDATE),
-    CatalogPage("poetry", R.string.poetry_title, R.string.row_sub_poetry, MainSettingGroup.INPUT_CANDIDATE),
-    // C07：联系人联想页（独立开关 + 授权说明，候选组内 poetry 之后）。
-    CatalogPage("contacts", R.string.contacts_title, R.string.row_sub_contacts, MainSettingGroup.INPUT_CANDIDATE),
+    CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.INPUT_CANDIDATE),
+    CatalogPage("userdict", R.string.catalog_dict_title, R.string.row_sub_userdict, MainSettingGroup.INPUT_CANDIDATE),
+    // 键盘：键盘皮肤／键盘设置／键盘菜单／布局／工具栏／符号栏／性能／硬件键盘。
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD),
     CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.KEYBOARD),
     CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.KEYBOARD),
-    CatalogPage("js_toolbar_plugins", R.string.js_plugins_title, R.string.row_sub_js_toolbar_plugins, MainSettingGroup.KEYBOARD),
     CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.KEYBOARD),
-    CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.KEYBOARD),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD),
     CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.KEYBOARD),
-    CatalogPage("neural_rerank", R.string.neural_rerank_title, R.string.row_sub_neural_rerank, MainSettingGroup.KEYBOARD),
+    // 外观：应用外观（字体／应用外观／皮肤编辑是页内分类行）。
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE),
+    // 语音与智能：语音输入／语音发 AI／命令面板。
+    CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.VOICE_SMART),
+    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.VOICE_SMART),
+    CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.VOICE_SMART),
+    // 便捷：剪贴板／常用语／输入统计／键盘内截图。
     CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE),
-    CatalogPage("clipboard_sync", R.string.clipboard_sync_title, R.string.clipboard_sync_sub, MainSettingGroup.CONVENIENCE),
-    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.CONVENIENCE),
-    CatalogPage("addon_api", R.string.addon_title, R.string.row_sub_addon, MainSettingGroup.CONVENIENCE),
     CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.CONVENIENCE),
-    CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.CONVENIENCE),
-    CatalogPage("merged", R.string.merged_title, R.string.row_sub_merged, MainSettingGroup.CONVENIENCE),
-    CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.CONVENIENCE),
-    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.CONVENIENCE),
     CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.CONVENIENCE),
-    CatalogPage("userdict", R.string.user_dict, R.string.row_sub_userdict, MainSettingGroup.DATA_BACKUP),
-    CatalogPage("dict_manage", R.string.dict_manage, R.string.row_sub_dict_manage, MainSettingGroup.DATA_BACKUP),
+    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.CONVENIENCE),
+    // 数据与备份：备份与还原／文件。
     CatalogPage("backup", R.string.backup_restore, R.string.row_sub_backup, MainSettingGroup.DATA_BACKUP),
     CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.DATA_BACKUP),
-    // F21：外部目录页（自选外部 Rime 工作目录）。
-    CatalogPage("external_dir", R.string.external_rime_dir_title, R.string.row_sub_external_rime_dir, MainSettingGroup.DATA_BACKUP),
+    // 关于：关于我们。
     CatalogPage("about", R.string.about_us, R.string.row_sub_about, MainSettingGroup.ADVANCED_ABOUT),
 )
+
+/**
+ * 分段别名：并掉的子页键 → 所属父页键。主页与搜索只列父页，
+ * 旧键仍可达：深链／搜索行点按走 rowClicks 的同一别名回调，
+ * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
+ */
+fun parentPageKey(key: String): String = when (key) {
+    "scheme_update", "rime", "ids_lookup", "language_learning", "multilang" -> "schema"
+    "smart_prediction", "contacts" -> "candidates"
+    "dict_manage", "poetry" -> "userdict"
+    "js_toolbar_plugins" -> "toolbar"
+    "t9_quick_symbols" -> "symbol_bar"
+    "clipboard_sync" -> "clipboard"
+    "addon_api", "neural_rerank", "assistant" -> "ai"
+    "external_dir" -> "files"
+    else -> key
+}
 
 /** 页内静态行：仅含行标题稳定的页；工具页（备份、方案文件等）只出页结果。 */
 fun catalogRows(): List<CatalogRow> = listOf(
@@ -241,19 +254,21 @@ fun catalogRows(): List<CatalogRow> = listOf(
         R.string.voice_recognition_model, "voice", R.string.voice_model_group,
         R.string.voice_local_model,
     ),
-    // 合并功能：开关/端点行（标题即 MergedScreen 内实渲染文本）。
-    CatalogRow(R.string.merged_floating_title, "merged"),
-    CatalogRow(R.string.merged_clipboard_title, "merged"),
-    CatalogRow(R.string.merged_assistant_title, "merged"),
-    CatalogRow(R.string.merged_multilang_title, "merged"),
-    CatalogRow(R.string.merged_external_title, "merged"),
-    CatalogRow(R.string.merged_script_title, "merged"),
+    // 原合并页开关/端点行（标题即新归属页内实渲染文本；merged 页已解散）。
+    // 悬浮门控在键盘设置页、剪贴板同步门控在跨设备同步分段、助手与 AI 端点
+    // 在命令面板助手分段、多语言在输入方案多语言分段、外部引擎在 RIME 分段、
+    // 备份门控在备份页、布局转换门控在布局页；脚本扩展只留 JS 插件页一行。
+    CatalogRow(R.string.merged_floating_title, "keyboard"),
+    CatalogRow(R.string.merged_clipboard_title, "clipboard_sync"),
+    CatalogRow(R.string.merged_assistant_title, "ai", sectionKey = "assistant"),
+    CatalogRow(R.string.merged_multilang_title, "multilang"),
+    CatalogRow(R.string.merged_external_title, "rime"),
     // G08：JS 工具栏插件页也有同名开关行（脚本扩展总开关），搜得到、定得到位。
     CatalogRow(R.string.merged_script_title, "js_toolbar_plugins"),
-    CatalogRow(R.string.merged_backup_title, "merged"),
-    CatalogRow(R.string.merged_layoutconv_title, "merged"),
-    CatalogRow(R.string.merged_ai_endpoint, "merged"),
-    CatalogRow(R.string.merged_external_endpoint, "merged"),
+    CatalogRow(R.string.merged_backup_title, "backup"),
+    CatalogRow(R.string.merged_layoutconv_title, "layout_editor"),
+    CatalogRow(R.string.merged_ai_endpoint, "ai", sectionKey = "assistant"),
+    CatalogRow(R.string.merged_external_endpoint, "rime"),
     // U-M3：语音页打开插件入口的实渲染行标题是“JS语音插件”
     // （VoiceSettingsScreen 的 NavRow），“云端语音插件”只是副标题
     // 里的词；定位标题须是实渲染的行标题，否则永不到达。
@@ -306,12 +321,14 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "language_learning", "merged", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
+    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "performance", "skin", "js_toolbar_plugins",
+    // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
+    "multilang", "assistant", "layout_editor",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */
@@ -322,7 +339,7 @@ data class ResolvedPage(
     val groupTitle: String,
 )
 
-/** 解析后的行：focusTitle 缺省为行标题本身。 */
+/** 解析后的行：focusTitle 缺省为行标题本身。sectionKey 非空时点行后直达父页内该分段。 */
 data class ResolvedRow(
     val title: String,
     val pageKey: String,
@@ -330,15 +347,17 @@ data class ResolvedRow(
     val groupTitle: String,
     val sectionTitle: String?,
     val focusTitle: String?,
+    val sectionKey: String? = null,
 )
 
-/** 搜索结果：标题＋面包屑路径＋目标页键＋定位标题（页结果无定位）＋所在分段（目标行隐藏时退而定位到分段）。 */
+/** 搜索结果：标题＋面包屑路径＋目标页键＋定位标题（页结果无定位）＋所在分段（目标行隐藏时退而定位到分段）。sectionKey 非空时点结果直达父页内该分段。 */
 data class SearchResult(
     val title: String,
     val path: String,
     val pageKey: String,
     val focusTitle: String?,
     val sectionTitle: String? = null,
+    val sectionKey: String? = null,
 )
 
 /**
@@ -430,6 +449,7 @@ fun searchCatalog(
             pageKey = it.pageKey,
             focusTitle = it.focusTitle ?: it.title,
             sectionTitle = it.sectionTitle,
+            sectionKey = it.sectionKey,
         )
     }
     val fuzzyRowResults = restRows.filter { fuzzy(it.title) }.map {
@@ -439,6 +459,7 @@ fun searchCatalog(
             pageKey = it.pageKey,
             focusTitle = it.focusTitle ?: it.title,
             sectionTitle = it.sectionTitle,
+            sectionKey = it.sectionKey,
         )
     }
     return pageResults + rowResults + fuzzyPageResults + fuzzyRowResults
