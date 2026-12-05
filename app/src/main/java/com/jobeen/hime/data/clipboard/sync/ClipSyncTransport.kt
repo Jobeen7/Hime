@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeCrypto
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeEncryptedPayload
@@ -66,7 +67,7 @@ object ClipSyncTransport {
         }
     }
 
-    fun newClient(): OkHttpClient = OkHttpClient.Builder()
+    fun newClient(): OkHttpClient = HttpClientFactory.builder()
         .addNetworkInterceptor(NoDowngradeInterceptor)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

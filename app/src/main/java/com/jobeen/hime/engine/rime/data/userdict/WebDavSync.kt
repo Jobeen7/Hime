@@ -1,5 +1,6 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.base.util.DigestUtil
@@ -13,7 +14,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import timber.log.Timber
@@ -45,14 +45,10 @@ import com.jobeen.hime.skin.diag.DiagLog
  */
 object WebDavSync {
 
-    private val client = OkHttpClient.Builder()
+    private val client = HttpClientFactory.noSslDowngrade()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
-        // 禁止跨协议跳转：HTTPS 同步地址被服务器（被攻破/误配置时）
-        // 301 到 HTTP 时，同步口令与词库内容会在那一跳走明文。与其余
-        // 固定服务客户端口径一致；https→https 的正常跳转不受影响
-        .followSslRedirects(false)
         .build()
 
     /**

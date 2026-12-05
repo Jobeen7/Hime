@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.ngram.UpdateImportGate
 import com.jobeen.hime.data.manager.DeployAwaitResult
 import com.jobeen.hime.data.manager.ImportFailure
@@ -55,9 +56,7 @@ object MultilangDownloadRunner {
     private const val TMP_ZIP_NAME = "multilang-jyutping.zip"
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .followRedirects(true)
-            .followSslRedirects(false)
+        HttpClientFactory.noSslDowngrade()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(300, TimeUnit.SECONDS)

@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.speech.cloud
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -164,7 +165,7 @@ class OkHttpNetworkTransport(
          * 守卫（见 [SsrfGuardDns]，HTTP 与 WebSocket 共用此客户端，
          * 故两路同受守卫）。
          */
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(): OkHttpClient = HttpClientFactory.noRedirects()
             .cookieJar(okhttp3.CookieJar.NO_COOKIES)
             .cache(null)
             .dns(SsrfGuardDns())

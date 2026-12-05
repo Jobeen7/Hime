@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.GramModelDownloader
 import com.jobeen.hime.base.ngram.UpdateImportGate
@@ -143,7 +144,6 @@ import com.jobeen.hime.base.update.DownloadTooLargeException
 import com.jobeen.hime.base.update.ResumableAsset
 import com.jobeen.hime.base.update.ResumableDownload
 import okhttp3.Call
-import okhttp3.OkHttpClient
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -251,9 +251,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     // 封顶整条调用（含重定向）：须大于单次 read 超时口径，300 秒取整；
     // https→http 降级禁跟随。慢速涓流超过 300s 即按超时失败，不再无限拖长。
     val downloadClient = remember {
-        OkHttpClient.Builder()
-            .followRedirects(true)
-            .followSslRedirects(false)
+        HttpClientFactory.noSslDowngrade()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(300, TimeUnit.SECONDS)

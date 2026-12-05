@@ -3,6 +3,7 @@ package com.jobeen.hime.base.speech
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.MirrorRule
 import com.jobeen.hime.base.update.ResumableAsset
@@ -49,7 +50,7 @@ object ModelDownloader {
     // 这些客户端只访问写死的 HTTPS 地址：禁止 https↔http 重定向，
     // 避免全局放开明文后被降级（明文仅供 WebDAV 在用户显式开启后使用）
     private val client =
-        OkHttpClient.Builder().followSslRedirects(false)
+        HttpClientFactory.noSslDowngrade()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 

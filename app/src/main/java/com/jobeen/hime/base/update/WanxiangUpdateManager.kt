@@ -2,6 +2,7 @@ package com.jobeen.hime.base.update
 
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.DownloadRecord
 import com.jobeen.hime.base.ngram.DownloadResult
@@ -250,8 +251,7 @@ object WanxiangUpdateManager {
     // 避免全局放开明文后被降级（明文仅供 WebDAV 在用户显式开启后使用）
     // 本 client 只用于检查类短请求（Release 查询）；整包下载走
     // [downloadClient]，见其注释
-    private val client = OkHttpClient.Builder()
-        .followSslRedirects(false)
+    private val client = HttpClientFactory.noSslDowngrade()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         // 总时长上限：readTimeout 只约束两次读之间的间隔，慢速涓流

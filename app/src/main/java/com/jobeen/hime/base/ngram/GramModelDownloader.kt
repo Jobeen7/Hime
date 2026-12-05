@@ -1,6 +1,7 @@
 package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.ResumableAsset
 import com.jobeen.hime.base.update.ResumableDownload
@@ -144,8 +145,7 @@ object GramModelDownloader {
 
     // 这些客户端只访问写死的 HTTPS 地址：禁止 https↔http 重定向，
     // 避免全局放开明文后被降级（明文仅供 WebDAV 在用户显式开启后使用）
-    private val client = OkHttpClient.Builder()
-        .followSslRedirects(false)
+    private val client = HttpClientFactory.noSslDowngrade()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
