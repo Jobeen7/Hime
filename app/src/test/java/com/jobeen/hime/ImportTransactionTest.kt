@@ -234,7 +234,6 @@ class ImportTransactionTest {
             assertNull(cap.deployTimeoutMs)
             assertNull(cap.selected)
             assertFalse(File(roots, "newdir").exists())
-            assertFalse(File(shared, "lua/foo.lua").exists())
             noLeftovers(roots, cache)
 
             val (okOutcome, okCap) = runTx(
@@ -244,7 +243,9 @@ class ImportTransactionTest {
             assertEquals("newdir", success.dirName)
             assertEquals(listOf("c"), success.newSchemaIds)
             assertEquals("c", okCap.selected)
-            assertTrue(File(shared, "lua/foo.lua").isFile)
+            // 共享文件随事务落盘进方案目录（installTransaction 全量拷
+            // 进候选目录再换位，sharedDir 只用于发现、不作落盘目标）。
+            assertTrue(File(File(roots, "newdir"), "lua/foo.lua").isFile)
             noLeftovers(roots, cache)
         } finally {
             root.deleteRecursively()
