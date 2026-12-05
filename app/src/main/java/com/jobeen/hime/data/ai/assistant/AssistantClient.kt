@@ -1,0 +1,176 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+
+package com.jobeen.hime.data.ai.assistant
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** 对话的一条消息（role：user／assistant；system 只在请求里拼）。 */
+data class AssistantMessage(val role: String, val text: String)
+
+/** 已关闭或被取代的请求永远不能再发布提案、也不能再应用它。 */
+class AssistantRequestGate {
+    private val serial = java.util.concurrent.atomic.AtomicLong()
+    private val closed = java.util.concurrent.atomic.AtomicBoolean()
+    fun begin(): Long {
+        check(!closed.get())
+        return serial.incrementAndGet()
+    }
+    fun current(ticket: Long) = !closed.get() && serial.get() == ticket
+    fun invalidate() {
+        serial.incrementAndGet()
+    }
+    fun close() {
+        closed.set(true)
+        invalidate()
+    }
+}
+
+/** 助手请求失败：reason 是稳定码（面板据此映射文案），displayText 只放已完成的非结构化正文，绝不是可应用的回复或提案。 */
+class AssistantFailure(
+    val reason: String,
+    val status: Int? = null,
+    val displayText: String? = null,
+) : Exception(reason)
+
+/**
+ * 助手流式客户端（来源：配置助手移植 S1）。
+ *
+ * 去重：传输只用 Hime 已有的 OkHttp（与 F12 的 OkHttpAiChatClient
+ * 同一栈），不另起 HTTP 栈；协议解析在 [AssistantProtocol]／
+ * [AssistantStreamDecoder]（与 AiChatClient 同一客户端层）。
+ * 与 F12 客户端的分工：F12 的 AiChatClient 只走 OpenAI Chat、返回
+ * 自由文本；这里走 chat／responses／anthropic 三协议、返回经严格
+ * 校验的 JSON 回复（message／read／operations 三态），是另一份
+ * 契约，不是同一件事的两套实现。
+ *
+ * 安全：请求前与每段增量后都复核 [authorized]——连接被换、密钥
+ * 被清、主机授权被撤时立刻停；密钥只进 Authorization 头，不进
+ * 提示词、不进日志。
+ */
+class AssistantClient(
+    private val okHttp: OkHttpClient = OkHttpClient(),
+    private val secret: () -> String?,
+    private val authorized: (AssistantConnection) -> Boolean,
+) {
+    /**
+     * 一次助手请求：流式读完，返回经严格校验的 JSON 回复
+     * （message／read／operations 三态，见 [AssistantProtocol.reply]）。
+     * 每解出一段新文本即调一次 [onDelta]（面板用它推流式预览），
+     * 授权在每段后复核——连接被换、密钥被清、主机授权被撤时立刻停。
+     */
+    suspend fun complete(
+        connection: AssistantConnection,
+        system: String,
+        messages: List<AssistantMessage>,
+        onDelta: suspend (String) -> Unit,
+    ): JsonObject = try {
+        withTimeout(180_000) {
+            val destination = AssistantProtocol.endpoint(connection)
+            if (!authorized(connection)) throw AssistantFailure("connection_changed")
+            val key = secret()?.takeIf { it.isNotBlank() } ?: throw AssistantFailure("key")
+            val body = AssistantProtocol.request(connection, system, messages).toString()
+            val request = Request.Builder()
+                .url(destination)
+                .header("Accept", "text/event-stream")
+                .header("Content-Type", "application/json")
+                .header(
+                    if (connection.protocol == "anthropic") "x-api-key" else "Authorization",
+                    if (connection.protocol == "anthropic") key else "Bearer $key",
+                )
+                .apply {
+                    if (connection.protocol == "anthropic") header("anthropic-version", "2023-06-01")
+                }
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val client = okHttp.newBuilder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(180, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+            val call = client.newCall(request)
+            currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            val decoder = AssistantStreamDecoder(connection.protocol)
+            try {
+                val response = call.execute()
+                response.use { resp ->
+                    if (!resp.isSuccessful) throw AssistantFailure("http", resp.code)
+                    val source = resp.body?.source() ?: throw AssistantFailure("response_incomplete")
+                    val streaming = resp.header("Content-Type")?.contains("text/event-stream") == true
+                    if (!streaming) {
+                        // 非流式 JSON 整包：逐行喂给解码器的 body 缓冲。
+                        while (currentCoroutineContext().isActive) {
+                            val line = source.readUtf8Line() ?: break
+                            decoder.accept("line", line)
+                        }
+                        currentCoroutineContext().ensureActive()
+                        return@withTimeout AssistantProtocol.reply(decoder.finish())
+                    }
+                    var event = "message"
+                    val data = StringBuilder()
+                    var hasData = false
+                    suspend fun dispatch() {
+                        if (!hasData) return
+                        decoder.accept(event, data.toString())
+                        if (!authorized(connection)) throw AssistantFailure("connection_changed")
+                        onDelta(AssistantProtocol.messagePreview(decoder.text))
+                        if (!authorized(connection)) throw AssistantFailure("connection_changed")
+                        event = "message"
+                        data.setLength(0)
+                        hasData = false
+                    }
+                    while (currentCoroutineContext().isActive) {
+                        val line = try {
+                            source.readUtf8Line() ?: break
+                        } catch (e: IOException) {
+                            throw AssistantFailure("network")
+                        }
+                        if (line.isEmpty()) {
+                            dispatch()
+                            if (decoder.completed) {
+                                return@withTimeout AssistantProtocol.reply(decoder.text)
+                            }
+                            continue
+                        }
+                        when {
+                            line.startsWith("event:") -> event = line.removePrefix("event:").trim()
+                            line.startsWith("data:") -> {
+                                if (hasData) data.append('\n')
+                                data.append(line.removePrefix("data:").trimStart())
+                                hasData = true
+                            }
+                            // 其余 SSE 行（id:／retry:／注释）忽略。
+                        }
+                    }
+                    // 流在完成事件前断了：按未完成处理，不把半截当回复。
+                    currentCoroutineContext().ensureActive()
+                    dispatch()
+                    if (!decoder.completed) throw AssistantFailure("response_incomplete")
+                    AssistantProtocol.reply(decoder.text)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AssistantFailure) {
+                throw e
+            } catch (e: IOException) {
+                if (currentCoroutineContext().isActive) throw AssistantFailure("network") else throw e
+            }
+        }
+    } catch (timeout: TimeoutCancellationException) {
+        throw AssistantFailure("timeout")
+    }
+}

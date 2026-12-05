@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+import groovy.json.JsonSlurper
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 /**
@@ -216,8 +221,75 @@ val syncLicenses = tasks.register<Copy>("syncLicenses") {
     }
     into(layout.buildDirectory.dir("generated/licensesAssets"))
 }
+// 助手资源校验（来源：配置助手移植 S1，Groovy JsonSlurper＋MessageDigest，标准库）：
+// 只校验已入仓的资源；构建绝不依赖维护者的本地 skill 目录。
+// S1 尚无 assistants/ 资源（S4 入），此时只记一行跳过、不拦构建；
+// S4 入资源后同一任务自动校验 layout＋rime 两份 manifest（SHA-256、
+// LF 规范化口径与 .gitattributes 一致）。
+val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
+    group = "verification"
+    description = "Verify bundled assistant skill manifests (layout + rime)"
+    val assistantRoot = layout.projectDirectory.dir("src/main/assets/assistants")
+    // 不声明 inputs.dir：S1 尚未打包任何助手资产，目录不存在时
+    // Gradle 会在校验输入阶段直接失败，doLast 里的“缺失即跳过”
+    // 根本跑不到；S4 资产落地后再补输入声明。
+    doLast {
+        fun verify(kind: String, manifestName: String, canonicalLf: Boolean) {
+            val root = assistantRoot.dir(kind).asFile
+            val manifestFile = root.resolve(manifestName)
+            if (!manifestFile.isFile) {
+                logger.lifecycle("No $kind assistant manifest bundled, skipping")
+                return
+            }
+            val manifest = JsonSlurper().parse(manifestFile) as? Map<*, *>
+                ?: error("Invalid $kind assistant manifest")
+            require(manifest["version"].toString() == "1") { "Unsupported $kind assistant manifest" }
+            val rawFiles = manifest["files"] as? Map<*, *>
+                ?: error("Missing $kind assistant manifest files")
+            require(rawFiles.isNotEmpty()) { "Empty $kind assistant manifest" }
+            val files = rawFiles.entries.associate { (path, hash) ->
+                require(path is String && path.isNotBlank() && !path.startsWith("/") &&
+                    !path.contains('\\') && path.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+                    "Invalid $kind assistant asset path: $path"
+                }
+                require(hash is String && hash.matches(Regex("[0-9a-f]{64}"))) {
+                    "Invalid $kind assistant asset hash: $path"
+                }
+                path to hash
+            }
+            val contentRoot = if (kind == "rime") root.resolve("rime-knowledge") else root
+            val actual = fileTree(contentRoot).files.filter { it.isFile }.map {
+                it.relativeTo(root).invariantSeparatorsPath
+            }.filterNot { kind == "layout" && it in setOf("system.md", manifestName) }.toSet()
+            require(files.keys == actual) {
+                "$kind assistant manifest differs from bundled files: missing=${actual - files.keys}, extra=${files.keys - actual}"
+            }
+            files.forEach { (path, expected) ->
+                val file = root.resolve(path)
+                require(file.canonicalFile.toPath().startsWith(root.canonicalFile.toPath())) {
+                    "$kind assistant asset escapes its bundle: $path"
+                }
+                val bytes = file.readBytes().let {
+                    if (!canonicalLf) it else StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(it)).toString().replace("\r\n", "\n")
+                        .toByteArray(StandardCharsets.UTF_8)
+                }
+                val actualHash = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                require(actualHash == expected) { "$kind assistant asset changed: $path" }
+            }
+            logger.lifecycle("Verified $kind assistant assets: ${files.size} files")
+        }
+        verify("layout", "skill-manifest.json", canonicalLf = true)
+        verify("rime", "source-manifest.json", canonicalLf = false)
+    }
+}
+
 tasks.named("preBuild") {
     dependsOn(syncLicenses)
+    dependsOn(verifyAssistantAssets)
 }
 
 // release 构建 fail-fast：HIME 持久签名未配置时，release 的 signingConfig
