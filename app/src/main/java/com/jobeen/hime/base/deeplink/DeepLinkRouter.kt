@@ -52,7 +52,7 @@ object DeepLinkRouter {
         "finder" to "files",
         "keyboardSettings" to "keyboard",
         "inputBehavior" to "keyboard",
-        "feedback" to "keyboard",
+        "feedback" to "about", // 反馈落点：关于页有运行日志＋导出诊断日志（反馈凭据），键盘页无反馈入口。
         "fonts" to "appearance",
         "keyboardSkins" to "skin",
         "toolbar" to "toolbar",
@@ -69,9 +69,11 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（27 个；与目录页＋重定向映射逐键对过：目录页 22 键全在内，
-     * 另 scheme_update／rime／multilang／assistant／t9_quick_symbols 五键走
-     * 重定向映射进父页分段；scripts／skin_editor 无对应页，已删，不再路由）。 */
+    /** 目录页键直配（38 个；目录页 22 键全在内，另 scheme_update／rime／
+     * multilang／assistant／t9_quick_symbols 五键走重定向映射进父页分段，
+     * 再加 11 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
+     * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
+     * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
         "schema", "scheme_update", "rime", "candidates", "skin",
         "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
@@ -79,6 +81,10 @@ object DeepLinkRouter {
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "multilang", "assistant",
         "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
+        // 父页分段键（P2-1）：内跳可达，外链此前死链。
+        "ids_lookup", "language_learning", "smart_prediction", "contacts",
+        "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
+        "addon_api", "neural_rerank", "external_dir",
     )
 
     fun resolve(action: String?, dataString: String?): Target? {

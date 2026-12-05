@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** WO52 4.2：deep link 路由逐项单测（17 别名＋2 特例＋回落 27 入口＋解析口径）。 */
+/** WO52 4.2：deep link 路由逐项单测（17 别名＋2 特例＋回落 38 入口＋解析口径）。 */
 class DeepLinkRouterTest {
 
     private fun resolve(uri: String) =
@@ -139,7 +139,7 @@ class DeepLinkRouterTest {
             "finder" to "files",
             "keyboardSettings" to "keyboard",
             "inputBehavior" to "keyboard",
-            "feedback" to "keyboard",
+            "feedback" to "about",
             "fonts" to "appearance",
             "keyboardSkins" to "skin",
             "toolbar" to "toolbar",
@@ -186,8 +186,28 @@ class DeepLinkRouterTest {
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
             "about", "multilang", "assistant",
             "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
+            // 父页分段键（P2-1）：路由值即自身，MainActivity 交 rowClicks
+            // 的同一别名回调进父页分段。
+            "ids_lookup", "language_learning", "smart_prediction", "contacts",
+            "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
+            "addon_api", "neural_rerank", "external_dir",
         )
-        assertEquals(27, keys.size)
+        assertEquals(38, keys.size)
+        for (key in keys) {
+            assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
+        }
+    }
+
+    @Test
+    fun `eleven section keys resolve to themselves`() {
+        // P2-1：11 个分段键此前 resolve() 返回 null（死链），现逐个
+        // 可达；落点与内跳一致由 rowClicks 同一回调保证（见 MainScreen）。
+        val keys = listOf(
+            "addon_api", "clipboard_sync", "contacts", "dict_manage",
+            "external_dir", "ids_lookup", "js_toolbar_plugins",
+            "language_learning", "neural_rerank", "poetry", "smart_prediction",
+        )
+        assertEquals(11, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }

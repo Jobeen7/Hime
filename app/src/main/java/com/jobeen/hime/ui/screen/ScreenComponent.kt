@@ -164,6 +164,10 @@ object ScreenComponent {
      * 卡片即“一页中的一组”；卡内横向 16dp、纵向 8dp 留白由卡片统一提供，
      * 行自身不再加横向边距（此前各行各自加边距、有的加有的不加，是外观页
      * 内容贴屏边的根因之一）。
+     * 例外（P3-10，已定）：主页“设置”组卡（MainScreen）不用 GroupCard，
+     * 仍用 RoundedCornerShape(20.dp) 手造卡——其 CategoryRow 自带 16dp
+     * 横向留白，套 GroupCard 会再叠 16dp；圆角 20dp 与 shapes.large
+     * 的差异随该卡保留，不再逐处对齐。
      */
     @Composable
     fun GroupCard(
