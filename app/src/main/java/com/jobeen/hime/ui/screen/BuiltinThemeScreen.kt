@@ -23,10 +23,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -55,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -783,22 +787,14 @@ fun BuiltinThemeScreen(
                     )
                 }
                 for (iconTheme in iconThemes) {
-                    NavRow(
-                        title = iconTheme.name,
-                        subtitle = String.format(
-                            stringResource(R.string.icon_theme_count),
-                            iconTheme.iconCount,
-                        ),
+                    IconThemeRow(
+                        iconTheme = iconTheme,
+                        isActive = activeIconTheme == iconTheme.iconThemeId,
                         onClick = {
                             SkinLibraryPrefs.setActiveIconTheme(
                                 context, iconTheme.iconThemeId,
                             )
                             activeIconTheme = iconTheme.iconThemeId
-                        },
-                        trailing = {
-                            if (activeIconTheme == iconTheme.iconThemeId) {
-                                ScreenComponent.SelectedCheckBadge()
-                            }
                         },
                     )
                 }
@@ -981,6 +977,75 @@ fun BuiltinThemeScreen(
                 ),
             ),
         )
+    }
+}
+
+/**
+ * 图标主题行：NavRow 同形（纵向 14dp、标题 16sp 加粗、副标题 13sp、
+ * 行尾选中对勾），leading 加 32dp 圆角首字块。
+ * 首字块不是图标预览：图标包里的图是内联 SVG 字符串，应用内没有
+ * SVG 渲染器（IconThemePack 只带键名与资产路径，svgFor 无生产调用），
+ * 本页拿不到可画的预览图；副标题如实写“无预览图”，不拿默认图标
+ * 或首字块冒充主题预览。真预览图需先接 SVG 渲染再读 thumbnail_svg。
+ * shortcut: “无预览图”文案未进 strings.xml（本次范围不碰资源文件），
+ * 后续抽资源或接 SVG 渲染时一并移走。
+ */
+@Composable
+private fun IconThemeRow(
+    iconTheme: IconThemePack,
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = iconTheme.name,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = String.format(
+                    stringResource(R.string.icon_theme_count),
+                    iconTheme.iconCount,
+                ) + " · 无预览图",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isActive) {
+            Spacer(Modifier.width(12.dp))
+            ScreenComponent.SelectedCheckBadge()
+        }
     }
 }
 
