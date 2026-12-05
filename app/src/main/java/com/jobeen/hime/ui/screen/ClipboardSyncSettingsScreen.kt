@@ -63,6 +63,8 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
     // 见 BuiltinThemeScreen :183-187 的做法）。
     var testPassed by remember { mutableStateOf<Boolean?>(null) }
     var lastSync by remember { mutableStateOf<ClipSyncCoordinator.SyncResult?>(null) }
+    // 明文开关开启须先弹风险确认（与 WebDAV 的允许明文 HTTP 同款）；关闭直接生效。
+    var showPlaintextConfirm by remember { mutableStateOf(false) }
     val testResultText = testPassed?.let {
         stringResource(
             if (it) R.string.clipboard_sync_test_ok else R.string.clipboard_sync_test_fail,
@@ -159,13 +161,35 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             // S22：HTTP 明文警示——地址写明 http:// 时明说凭据与剪贴板内容走明文，
-            // 只在可信网络用；默认裸 host 走 https，不另加开关。
+            // 只在可信网络用；默认裸 host 走 https；显式 http:// 须开下方明文开关。
             if (config.serverAddress.trim().startsWith("http://", ignoreCase = true)) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.clipboard_sync_http_warning),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 明文同步开关（与 WebDAV 的允许明文 HTTP 同款）：默认关闭，
+            // 关时 http:// / ws:// 地址直接拒绝同步；开启须先弹风险确认。
+            SwitchRow(
+                title = stringResource(R.string.clipboard_sync_allow_plaintext),
+                checked = config.allowPlaintext,
+                onCheckedChange = { wantOn ->
+                    if (wantOn) showPlaintextConfirm = true
+                    else saveConfig(config.copy(allowPlaintext = false))
+                },
+            )
+            Text(
+                text = stringResource(R.string.clipboard_sync_allow_plaintext_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (config.allowPlaintext) {
+                Text(
+                    text = stringResource(R.string.clipboard_sync_allow_plaintext_enabled_warning),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -354,5 +378,19 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (showPlaintextConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { showPlaintextConfirm = false },
+            title = stringResource(R.string.clipboard_sync_allow_plaintext_confirm_title),
+            text = stringResource(R.string.clipboard_sync_allow_plaintext_confirm_msg),
+            confirmText = stringResource(R.string.clipboard_sync_allow_plaintext_confirm_ok),
+            onConfirm = {
+                showPlaintextConfirm = false
+                saveConfig(config.copy(allowPlaintext = true))
+            },
+            dismissText = stringResource(R.string.user_dict_cancel),
+        )
     }
 }

@@ -41,6 +41,12 @@ data class ClipSyncServerConfig(
     val serverAddress: String = "",
     val username: String = "",
     val password: String = "",
+    /**
+     * 是否允许明文同步（显式 http:// / ws://，默认不允许）：
+     * 与 WebDAV 的 allowHttp 同口径，开关在剪贴板同步设置页，开启须二次确认。
+     * 关时明文地址在地址规范化一步即被拒绝，不发起任何网络调用。
+     */
+    val allowPlaintext: Boolean = false,
 ) {
     val isConfigured: Boolean get() = serverAddress.isNotBlank()
 }
@@ -77,6 +83,7 @@ object ClipSyncPrefs {
     private const val KEY_ADDRESS = "server_address"
     private const val KEY_USERNAME = "username"
     private const val KEY_PASSWORD = "password"
+    private const val KEY_ALLOW_PLAINTEXT = "allow_plaintext"
     private const val KEY_QUICK_SYNC = "quick_sync"
     private const val KEY_ATTACHMENT_SYNC = "sync_images_files"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
@@ -106,6 +113,7 @@ object ClipSyncPrefs {
             serverAddress = prefs.getString(KEY_ADDRESS, "").orEmpty().trim(),
             username = prefs.getString(KEY_USERNAME, "").orEmpty(),
             password = prefs.getString(KEY_PASSWORD, "").orEmpty(),
+            allowPlaintext = prefs.getBoolean(KEY_ALLOW_PLAINTEXT, false),
         )
     }
 
@@ -115,6 +123,7 @@ object ClipSyncPrefs {
             putString(KEY_ADDRESS, config.serverAddress.trim())
             putString(KEY_USERNAME, config.username)
             putString(KEY_PASSWORD, config.password)
+            putBoolean(KEY_ALLOW_PLAINTEXT, config.allowPlaintext)
         }
     }
 

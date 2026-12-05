@@ -647,6 +647,12 @@
     <string name="clipboard_sync_password">密码</string>
     <string name="clipboard_sync_oneclip_no_auth">OneClip 不使用账号口令鉴权：能连上该服务的人都能读写剪贴板，只在可信网络使用。</string>
     <string name="clipboard_sync_http_warning">当前地址是 HTTP 明文传输：账号口令与剪贴板内容会被明文传输，只在可信网络使用。</string>
+    <string name="clipboard_sync_allow_plaintext">允许明文同步</string>
+    <string name="clipboard_sync_allow_plaintext_desc">默认关闭，剪贴板同步只允许加密连接。仅当服务器是局域网自建、没有加密时才开启</string>
+    <string name="clipboard_sync_allow_plaintext_enabled_warning">明文同步已开启：账号口令与剪贴板内容正在以明文传输，仅在可信局域网使用，不用时请关闭</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_title">开启明文同步？</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_msg">明文传输不加密：同一网络上的其他人可能截获你的账号口令与全部剪贴板内容。仅在可信的局域网自建服务器上开启。</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_ok">我了解风险，开启</string>
     <string name="clipboard_sync_not_configured">未配置服务端，不会联网。</string>
     <string name="clipboard_sync_test">连通性测试</string>
     <string name="clipboard_sync_test_ok">连接成功</string>

@@ -29,10 +29,12 @@ import org.junit.Test
  */
 class SyncClipboardClientTransportTest {
 
+    // 本地拦截器伪造服务端：地址是明文 http，须显式放行（与设置页开关同口径）。
     private val config = ClipSyncServerConfig(
         serverAddress = "http://127.0.0.1",
         username = "user",
         password = "pass",
+        allowPlaintext = true,
     )
 
     private fun responseFor(request: Request, code: Int, body: String = ""): Response =
@@ -198,5 +200,30 @@ class SyncClipboardClientTransportTest {
         assertTrue(okClient.testConnection())
         val badClient = clientFor({ request -> responseFor(request, 500) })
         assertFalse(badClient.testConnection())
+    }
+
+    @Test
+    fun plaintextHttp_rejectedBeforeAnyRequest_whenSwitchOff() = runBlocking {
+        // 开关默认关：明文地址在规范化一步即拒绝，不发出任何请求。
+        val plainConfig = ClipSyncServerConfig(
+            serverAddress = "http://127.0.0.1",
+            username = "user",
+            password = "pass",
+        )
+        assertFalse(plainConfig.allowPlaintext)
+        val seen = mutableListOf<Request>()
+        val client = SyncClipboardClient(plainConfig, OkHttpClient.Builder().addInterceptor { chain ->
+            seen += chain.request()
+            responseFor(chain.request(), 200, itemJson)
+        }.build())
+        try {
+            client.fetchCurrent(null)
+            fail("明文地址且开关关闭时必须抛错")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("Plaintext"))
+        }
+        assertTrue(seen.isEmpty())
+        assertFalse(client.testConnection())
+        assertTrue(seen.isEmpty())
     }
 }

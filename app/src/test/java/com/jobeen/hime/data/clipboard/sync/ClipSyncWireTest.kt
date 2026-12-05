@@ -6,8 +6,10 @@ import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,8 +20,61 @@ class ClipSyncWireTest {
     fun normalizeServerAddress() {
         assertEquals("https://example.com", ClipSyncWire.normalizeServerAddress("example.com"))
         assertEquals("https://example.com:8443/x", ClipSyncWire.normalizeServerAddress("https://example.com:8443/x/"))
-        assertEquals("http://example.com", ClipSyncWire.normalizeServerAddress("ws://example.com"))
         assertEquals("https://example.com", ClipSyncWire.normalizeServerAddress("wss://example.com"))
+        // 明文默认拒绝：ws:// 须显式放行才折成 http://。
+        assertThrows(java.io.IOException::class.java) {
+            ClipSyncWire.normalizeServerAddress("ws://example.com")
+        }
+        assertEquals(
+            "http://example.com",
+            ClipSyncWire.normalizeServerAddress("ws://example.com", allowPlaintext = true),
+        )
+    }
+
+    @Test
+    fun plaintextAddresses_rejectedByDefault_allowedWithOptIn() {
+        // 判定：显式 http:// / ws://（大小写不敏感）是明文；https / wss / 裸 host 不是。
+        assertTrue(ClipSyncWire.isPlaintextServerAddress("http://example.com"))
+        assertTrue(ClipSyncWire.isPlaintextServerAddress("HTTP://example.com"))
+        assertTrue(ClipSyncWire.isPlaintextServerAddress("ws://example.com"))
+        assertTrue(ClipSyncWire.isPlaintextServerAddress("WS://example.com"))
+        assertFalse(ClipSyncWire.isPlaintextServerAddress("https://example.com"))
+        assertFalse(ClipSyncWire.isPlaintextServerAddress("wss://example.com"))
+        assertFalse(ClipSyncWire.isPlaintextServerAddress("example.com"))
+        // 默认拒绝：三后端地址入口都不放行明文。
+        assertThrows(java.io.IOException::class.java) {
+            ClipSyncWire.normalizeServerAddress("http://example.com")
+        }
+        assertThrows(java.io.IOException::class.java) {
+            ClipSyncWire.syncClipboardJsonUrl("http://example.com")
+        }
+        assertThrows(java.io.IOException::class.java) {
+            ClipSyncWire.oneClipUrl("ws://example.com", "/api/current")
+        }
+        assertThrows(java.io.IOException::class.java) {
+            ClipSyncWire.clipCascadeWsUrl("http://example.com")
+        }
+        // 显式放行后三后端地址入口恢复原口径；加密地址不受开关影响。
+        assertEquals(
+            "http://example.com/SyncClipboard.json",
+            ClipSyncWire.syncClipboardJsonUrl("http://example.com", allowPlaintext = true),
+        )
+        assertEquals(
+            "http://example.com/api/current",
+            ClipSyncWire.oneClipUrl("ws://example.com", "/api/current", allowPlaintext = true),
+        )
+        assertEquals(
+            "ws://example.com/clipsocket",
+            ClipSyncWire.clipCascadeWsUrl("http://example.com", allowPlaintext = true),
+        )
+        assertEquals(
+            "https://example.com/SyncClipboard.json",
+            ClipSyncWire.syncClipboardJsonUrl("https://example.com"),
+        )
+        assertEquals(
+            "wss://example.com/clipsocket",
+            ClipSyncWire.clipCascadeWsUrl("wss://example.com"),
+        )
     }
 
     @Test
@@ -35,7 +90,10 @@ class ClipSyncWireTest {
         assertEquals("https://example.com/sub/", ClipSyncWire.syncClipboardBaseUrl("example.com/sub"))
         assertEquals("https://example.com/api/current", ClipSyncWire.oneClipUrl("example.com", "/api/current"))
         assertEquals("wss://example.com/clipsocket", ClipSyncWire.clipCascadeWsUrl("example.com"))
-        assertEquals("ws://example.com/clipsocket", ClipSyncWire.clipCascadeWsUrl("http://example.com"))
+        assertEquals(
+            "ws://example.com/clipsocket",
+            ClipSyncWire.clipCascadeWsUrl("http://example.com", allowPlaintext = true),
+        )
     }
 
     @Test

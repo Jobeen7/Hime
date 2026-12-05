@@ -55,4 +55,16 @@ class ClipSyncConfigTest {
         assertFalse(ClipSyncServerConfig(serverAddress = "   ").isConfigured)
         assertTrue(ClipSyncServerConfig(serverAddress = "example.com").isConfigured)
     }
+
+    @Test
+    fun serverConfig_allowPlaintext_defaultsOff() {
+        assertFalse(ClipSyncServerConfig().allowPlaintext)
+        assertFalse(ClipSyncServerConfig(serverAddress = "http://example.com").allowPlaintext)
+        val optedIn = ClipSyncServerConfig(
+            serverAddress = "http://example.com",
+            allowPlaintext = true,
+        )
+        assertTrue(optedIn.allowPlaintext)
+        assertTrue(optedIn.isConfigured)
+    }
 }

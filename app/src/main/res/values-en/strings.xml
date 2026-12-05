@@ -492,6 +492,12 @@
     <string name="clipboard_sync_action">Sync</string>
     <string name="clipboard_sync_address">Server address</string>
     <string name="clipboard_sync_address_hint">e.g. sync.example.com</string>
+    <string name="clipboard_sync_allow_plaintext">Allow plain-text sync</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_msg">Plain-text transfer is unencrypted: others on the same network may intercept your account, password, and all clipboard contents. Enable only on a trusted self-hosted LAN server.</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_ok">I understand the risk; enable</string>
+    <string name="clipboard_sync_allow_plaintext_confirm_title">Enable plain-text sync?</string>
+    <string name="clipboard_sync_allow_plaintext_desc">Off by default; clipboard sync allows encrypted connections only. Enable only when the server is self-hosted on the LAN without encryption.</string>
+    <string name="clipboard_sync_allow_plaintext_enabled_warning">Plain-text sync is enabled: your account, password, and clipboard contents are being transmitted unencrypted. Use only on a trusted LAN, and turn it off when not needed.</string>
     <string name="clipboard_sync_attachment_copied">Image copied to the system clipboard; paste it in the target app.</string>
     <string name="clipboard_sync_backend_clipcascade">ClipCascade</string>
     <string name="clipboard_sync_backend_oneclip">OneClip</string>
