@@ -45,9 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.jobeen.hime.R
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -55,11 +57,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * 行定位注册表：通用渲染器的搜索定位用。
  * 行组件在布局时把标题→根坐标 Y 登记进来；页脚手架按标题滚动到该行。
- * 标题重复时后登记的覆盖先登记的；标题不在本页时定位静默放弃。
+ * 标题重复时取最靠上的一行（最小 Y，即同页第一行）：每行布局变化
+ * （如滚动）都会重登记，只比大小、不比先后，故滚动时仍跟住第一行；
+ * 标题不在本页时定位静默放弃。
  */
 class RowAnchorRegistry {
     val offsets = mutableStateMapOf<String, Float>()
     var columnY by mutableStateOf(0f)
+
+    /** 登记一行：同标题只留最小 Y（第一行），后登记的重名行不覆盖。 */
+    fun record(title: String, y: Float) {
+        val prev = offsets[title]
+        if (prev == null || y < prev) offsets[title] = y
+    }
 }
 
 val LocalRowAnchors = compositionLocalOf<RowAnchorRegistry?> { null }
@@ -71,7 +81,7 @@ fun Modifier.rowAnchor(title: String): Modifier = composed {
         this
     } else {
         onGloballyPositioned { coords: LayoutCoordinates ->
-            registry.offsets[title] = coords.positionInRoot().y
+            registry.record(title, coords.positionInRoot().y)
         }
     }
 }
@@ -128,7 +138,7 @@ fun SettingsPageScaffold(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.back),
                         )
                     }
                 },
@@ -199,7 +209,7 @@ fun SettingsPageLazyScaffold(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.back),
                         )
                     }
                 },

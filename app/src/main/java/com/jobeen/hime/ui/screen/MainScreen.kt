@@ -85,7 +85,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -419,7 +418,7 @@ fun MainScreen(
                         Text(
                             text = stringResource(R.string.main_search_hint),
                             fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                     },
                     navigationIcon = {
@@ -427,8 +426,6 @@ fun MainScreen(
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.back),
-                                modifier = Modifier.scale(0.8f),
-                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     },
@@ -439,7 +436,7 @@ fun MainScreen(
                         Text(
                             text = stringResource(R.string.hero_app_name),
                             fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                     },
                     navigationIcon = {
@@ -447,8 +444,6 @@ fun MainScreen(
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.ime_setup_title),
-                                modifier = Modifier.scale(0.8f),
-                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     },
@@ -474,7 +469,7 @@ fun MainScreen(
                         Text(
                             text = groupTitle(open),
                             fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                     },
                     navigationIcon = {
@@ -482,8 +477,6 @@ fun MainScreen(
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.back),
-                                modifier = Modifier.scale(0.8f),
-                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     },
@@ -570,7 +563,7 @@ fun MainScreen(
                             IconButton(onClick = { searchQuery = "" }) {
                                 Icon(
                                     Icons.Filled.Clear,
-                                    contentDescription = stringResource(R.string.cancel),
+                                    contentDescription = stringResource(R.string.clear_search),
                                 )
                             }
                         }
@@ -687,6 +680,8 @@ fun MainScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
                 )
+                // 主页“设置”组卡圆角 20dp 为已定例外（见 GroupCard 注释）：
+                // CategoryRow 自带 16dp 横向留白，套 GroupCard 会再叠 16dp。
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
