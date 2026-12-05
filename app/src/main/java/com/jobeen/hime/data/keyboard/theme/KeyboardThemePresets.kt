@@ -109,52 +109,6 @@ object KeyboardThemePresets {
         ),
     )
 
-    val Sunset = KeyboardTheme(
-        id = "sunset",
-        name = "落日",
-        colors = KeyboardColors.ColorScheme(
-            keyBackground = Color.rgb(245, 238, 230),
-            keyPressed = Color.rgb(230, 215, 200),
-            // 2026-11-05：内置描边全部去掉（含回车强调键），三项描边透明。
-            keyBorderStroke = Color.argb(0, 0, 0, 0),
-            specialKeyBackground = Color.rgb(245, 238, 230),
-            specialKeyPressed = Color.rgb(230, 215, 200),
-            specialKeyBorderStroke = Color.argb(0, 0, 0, 0),
-            accentKeyBackground = Color.rgb(242, 100, 25),
-            accentKeyPressed = Color.rgb(220, 85, 15),
-            accentKeyBorderStroke = Color.argb(0, 0, 0, 0),
-            keyText = Color.rgb(50, 40, 35),
-            specialKeyText = Color.rgb(120, 100, 90),
-            accentKeyText = Color.rgb(255, 255, 255),
-            altText = Color.rgb(140, 120, 110),
-            background = Color.rgb(250, 245, 240),
-            surfaceStyle = KeyboardColors.SurfaceStyle.Raised,
-            panel = KeyboardColors.ColorScheme.PanelColors(
-                background = Color.rgb(242, 235, 228),
-                toolbarText = Color.rgb(50, 40, 35),
-                toolbarActived = Color.rgb(10, 132, 255), // #0A84FF，与长按弹窗高亮同值（BaseKeyboard 的 LONG_PRESS_HIGHLIGHT_BLUE）
-                toolbarIcon = Color.rgb(120, 100, 90),
-                candidateBackground = Color.rgb(255, 255, 255),
-                candidateText = Color.rgb(50, 40, 35),
-                candidateIndex = Color.rgb(140, 120, 110),
-                candidateDivider = Color.argb(100, 220, 200, 185),
-                selectedCandidateText = Color.rgb(35, 200, 145),
-                // 同上：原值与面板底 242,235,228 几乎同色（混合后约
-                // 1.1:1）；墨色取正文 keyText 50,40,35、峰值 alpha 160，
-                // 混合后约 4.1:1（暖灰 120,100,90 在 alpha 120 时只有
-                // 约 1.9:1，低于 3:1）
-                toolbarPressed = Color.rgb(50, 40, 35),
-            ),
-            pinner = KeyboardColors.ColorScheme.PinnerColors(
-                background = Color.rgb(245, 238, 230),
-                textColor = Color.rgb(50, 40, 35),
-                secondaryTextColor = Color.rgb(120, 100, 90),
-            ),
-            toastBackground = Color.rgb(60, 50, 45),
-            toastText = Color.rgb(255, 255, 255),
-        ),
-    )
-
     // 键盘莫奈色：与应用外观的“莫奈色”同名但不是同一东西——
     // 这边是键盘调色板（随壁纸取色，只管键盘），那边是设置页
     // 动态取色模式（只管设置页）；名字加“（键盘）”限定以区分。
@@ -375,7 +329,6 @@ object KeyboardThemePresets {
         get() = listOf(
             Amoled,
             Light,
-            Sunset,
             Monet,
             Scenic,
             Glass,

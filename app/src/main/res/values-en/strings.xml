@@ -1824,7 +1824,11 @@
     <string name="t9_quick_symbols_invalid">Invalid symbols: 1–12 unique single-character symbols; no whitespace, control characters, or emoji.</string>
     <string name="t9_quick_symbols_note">Changes take effect immediately; the new list is used the next time the period key is tapped. In half-width punctuation mode they are converted to half-width symbols automatically.</string>
     <string name="t9_quick_symbols_reset">Restore defaults</string>
+    <string name="t9_quick_symbols_reset_done">Defaults restored</string>
+    <string name="t9_quick_symbols_reset_message">This clears your custom symbols and restores the default 6 symbols (，。？！、…).</string>
+    <string name="t9_quick_symbols_reset_title">Restore defaults?</string>
     <string name="t9_quick_symbols_save">Save</string>
+    <string name="t9_quick_symbols_saved">Saved</string>
     <string name="t9_quick_symbols_title">T9 quick symbols</string>
     <string name="t9_self_train_clear">Clear learned phrases</string>
     <string name="t9_self_train_cleared">Learned phrases cleared</string>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,11 +42,15 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
     var snapshot by remember { mutableStateOf(T9QuickSymbolPrefs.load(context)) }
     var draft by remember { mutableStateOf(snapshot.symbols) }
     var invalid by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     fun saveDraft() {
         runCatching {
             val (updated, changed) = T9QuickSymbolStore.replaceSymbolsResult(snapshot, draft)
-            if (changed) T9QuickSymbolPrefs.save(context, updated)
+            if (changed) {
+                T9QuickSymbolPrefs.save(context, updated)
+                Toast.makeText(context, R.string.t9_quick_symbols_saved, Toast.LENGTH_SHORT).show()
+            }
             snapshot = updated
             invalid = false
         }.onFailure {
@@ -61,6 +66,7 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
         snapshot = updated
         draft = updated.symbols
         invalid = false
+        Toast.makeText(context, R.string.t9_quick_symbols_reset_done, Toast.LENGTH_SHORT).show()
     }
 
     SettingsPageScaffold(
@@ -113,7 +119,7 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(onClick = { resetToDefault() }) {
+        TextButton(onClick = { showResetConfirm = true }) {
             Text(stringResource(R.string.t9_quick_symbols_reset))
         }
         Text(
@@ -123,5 +129,19 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
         Spacer(Modifier.height(20.dp))
+    }
+    // 恢复默认一步确认：文案写明将清空自定义符号、恢复默认 6 个符号。
+    if (showResetConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = stringResource(R.string.t9_quick_symbols_reset_title),
+            text = stringResource(R.string.t9_quick_symbols_reset_message),
+            confirmText = stringResource(R.string.t9_quick_symbols_reset),
+            onConfirm = {
+                showResetConfirm = false
+                resetToDefault()
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
     }
 }
