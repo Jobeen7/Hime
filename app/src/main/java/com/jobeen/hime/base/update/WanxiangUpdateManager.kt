@@ -26,7 +26,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
+import java.util.zip.CRC32
 import java.util.zip.ZipFile
 import kotlin.concurrent.withLock
 
@@ -58,6 +60,8 @@ import kotlin.concurrent.withLock
  * 4. 全部网络与文件 IO 在 Dispatchers.IO，绝不阻塞主线程；下载为流式，
  *    不把整个文件载入内存（语法模型约 400MB）。
  * 5. 词库与语法模型紧耦合（上游 RIME-LMDG 说明），必须配套更新，不单独更新其中之一。
+ *    换位前先落最小意图记录（目标版本＋两侧新内容指纹，见 [SwapIntent]），
+ *    启动时按记录调和只换一侧的中断态（见 [reconcileSwapIntent]）。
  * 6. 版本与词库指纹记录按目标分键：共享目标沿用旧裸键（存量直接沿用，
  *    无需迁移）；目录目标用 `dir:<目录名>:<键>` 前缀，App 升版清理
  *    （[ensureVersionHousekeeping]）只清共享侧裸键，不动目录记录
@@ -209,11 +213,16 @@ object WanxiangUpdateManager {
     private const val UPDATE_TXN_FILE = "wanxiang-update.pending"
     private const val UPDATE_TXN_COMMITTED_FILE = "wanxiang-update.committed"
     private const val GRAM_BACKUP_FILE = "$GRAM_FILE_NAME.update-backup"
+    /** 换位意图记录文件名（换位前落盘，成功后删除；见 [SwapIntent]） */
+    internal const val UPDATE_INTENT_FILE = "wanxiang-update.intent"
+    private const val UPDATE_INTENT_TMP = "$UPDATE_INTENT_FILE.tmp"
     private const val BUFFER_SIZE = 32 * 1024
 
     /**
-     * 出站地址应用当前选中的更新镜像（C14）：方案包、语法模型、
-     * 版本检查 API 的地址都经此改写；未选镜像时原样返回。
+     * 出站地址应用当前选中的更新镜像（C14）：方案包、语法模型的
+     * 地址经此改写；未选镜像时原样返回。版本检查 API 不经此改写，
+     * 直连源站（见 [fetchRelease]）：镜像改写元数据后，内嵌摘要
+     * 可被改写，下载侧的 SHA 校验即被架空。
      * 镜像规则与 Hosts 配置都存在本管理器的偏好文件里。
      */
     private fun mirroredUrl(rawUrl: String): String {
@@ -279,7 +288,7 @@ object WanxiangUpdateManager {
         val name: String = "",
         val browser_download_url: String = "",
         val size: Long = 0L,
-        /** GitHub 登记的官方摘要（"sha256:..."），查到时下载后据此校验，查不到降级放行（S2） */
+        /** GitHub 登记的官方摘要（"sha256:..."）；缺失时版本检查失败关闭，不放行 */
         val digest: String = "",
     )
 
@@ -303,7 +312,7 @@ object WanxiangUpdateManager {
         val dictRemoteFingerprint: String?,
         /** 远端模型内容指纹（下载时计算并存储；null=尚未下载该版本） */
         val gramRemoteFingerprint: String?,
-        /** 方案包在 GitHub 登记的官方 SHA-256（查到则下载后强校验，缺失降级放行，S2） */
+        /** 方案包在 GitHub 登记的官方 SHA-256（缺失时检查失败关闭，不安装） */
         val schemaZipSha256: String = "",
         /** 语法模型在 GitHub 登记的官方 SHA-256（同上） */
         val gramSha256: String = "",
@@ -611,13 +620,13 @@ object WanxiangUpdateManager {
 
     /**
      * 更新残留清理（启动路径，函数名为兼容 AppStartup 的步骤引用
-     * 沿用旧名）：更新是手动触发、可重来的操作，不再有事务日志/
-     * 回滚（S11 已拆）——切换靠 staging 整目录 rename 本身原子，
-     * 中断后的坏状态按盘上实际状态收尾即可：
+     * 沿用旧名）：先按换位意图记录调和（[reconcileSwapIntent]，
+     * 只换一侧即补装或回滚），再按盘上状态收尾残留：
      * - dicts 缺位而 trash 在 → 把旧词库 rename 回位；两者都在 →
      *   trash 是已切换后的旧副本，删；
      * - gram 缺位而备份在 → 备份 rename 回位；在 → 备份删；
      * - staging 残留与旧版事务日志文件一律清掉。
+     * 调和必须在按状态的清理之前：后者会删掉回滚用的旧词库。
      * 本函数绝不能抛错堵住键盘启动：异常只记日志。
      */
     fun recoverInterruptedUpdate() {
@@ -631,14 +640,26 @@ object WanxiangUpdateManager {
     }
 
     private fun recoverInterruptedUpdateInternal() {
-        // 词库切换残留：共享根 + 全部方案目录根（B-M3：此前只扫共享根
+        // 先枚举全部根：调和与按状态清理都按根跑（B-M3：此前只扫共享根
         // 与当前目录，已切走的目录中断在两次 rename 之间时，trash 里
         // 的旧词库无人恢复、dicts 持续缺位，直到切回该目录才自愈）。
         // 模型残留只在共享根（模型全局共享）。
-        recoverDictsRoot(DataManager.sharedDataDir)
         val schemeDirs = runCatching { SchemeDirs.listDirs(DataManager.schemeDirsRoot) }
             .onFailure { Timber.w(it, "Failed to list scheme dirs for interrupted-update recovery") }
             .getOrDefault(emptyList())
+        // 意图调和先行（见函数文档）：按记录判定两侧是否配套。
+        val prefs = com.jobeen.hime.base.util.appContext
+            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        for (root in listOf(DataManager.sharedDataDir) + schemeDirs) {
+            val target = if (root == DataManager.sharedDataDir) {
+                UpdateTarget.Shared
+            } else {
+                UpdateTarget.Dir(root.name)
+            }
+            runCatching { reconcileSwapIntent(root, DataManager.sharedDataDir, prefs, target) }
+                .onFailure { Timber.e(it, "Swap-intent recovery failed for $root") }
+        }
+        recoverDictsRoot(DataManager.sharedDataDir)
         for (dirFile in schemeDirs) {
             recoverDictsRoot(dirFile)
         }
@@ -654,6 +675,9 @@ object WanxiangUpdateManager {
 
     /** 按状态修复某根目录下的词库切换残留（不碰模型文件）。internal 供单测。 */
     internal fun recoverDictsRoot(root: File) {
+        // 意图记录在时由 reconcileSwapIntent 按指纹判定两侧是否配套，
+        // 此处不动 trash/staging，免得删掉回滚用的旧词库或补装用的新词库
+        if (File(root, UPDATE_INTENT_FILE).exists()) return
         val dicts = File(root, "dicts")
         val trash = File(root, DICTS_TRASH_DIR)
 
@@ -670,6 +694,205 @@ object WanxiangUpdateManager {
             trash.deleteRecursivelyNoFollow()
         }
         File(root, DICTS_STAGING_DIR).deleteRecursivelyNoFollow()
+    }
+
+    /**
+     * 换位意图（最小记录）：目标版本＋两侧新内容指纹。指纹为空串
+     * 表示该侧本次不换。纯文本行格式，启动恢复时无依赖可解析；
+     * 换位前 tmp＋fsync＋rename 落盘，换位成功写完记录后删除。
+     */
+    internal data class SwapIntent(
+        val version: String,
+        val dictFp: String = "",
+        val gramFp: String = "",
+        val gramPublishedAt: String = "",
+    )
+
+    /** 换位意图落盘（tmp＋fsync＋rename）。internal 供单测。 */
+    internal fun writeSwapIntent(root: File, intent: SwapIntent) {
+        val text = buildString {
+            append("version=").append(intent.version).append('\n')
+            append("dictFp=").append(intent.dictFp).append('\n')
+            append("gramFp=").append(intent.gramFp).append('\n')
+            append("gramPublishedAt=").append(intent.gramPublishedAt).append('\n')
+        }
+        val tmp = File(root, UPDATE_INTENT_TMP)
+        FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        check(tmp.renameTo(File(root, UPDATE_INTENT_FILE))) { "换位意图落盘失败" }
+    }
+
+    /** 读换位意图：缺失或格式非法返回 null。internal 供单测。 */
+    internal fun readSwapIntent(root: File): SwapIntent? = runCatching {
+        val file = File(root, UPDATE_INTENT_FILE)
+        if (!file.isFile) return null
+        val fields = mutableMapOf<String, String>()
+        file.readLines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) fields[line.substring(0, idx)] = line.substring(idx + 1)
+        }
+        val version = fields["version"].orEmpty()
+        if (version.isBlank()) return null
+        SwapIntent(
+            version = version,
+            dictFp = fields["dictFp"].orEmpty(),
+            gramFp = fields["gramFp"].orEmpty(),
+            gramPublishedAt = fields["gramPublishedAt"].orEmpty(),
+        )
+    }.getOrNull()
+
+    /**
+     * 启动恢复用的同步版词库指纹：口径与 [dictsContentFingerprint]
+     * 一致（恢复路径不在协程里）。internal 供单测。
+     */
+    internal fun dictsContentFingerprintBlocking(dictsDir: File): String {
+        val parts = mutableListOf<String>()
+        dictsDir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(ALLOWED_SUFFIX) }
+            .forEach {
+                val crc = CRC32()
+                it.inputStream().buffered().use { input ->
+                    val buf = ByteArray(BUFFER_SIZE)
+                    var n: Int
+                    while (input.read(buf).also { n = it } != -1) crc.update(buf, 0, n)
+                }
+                parts.add(
+                    DictFingerprint.entryPart(
+                        it.relativeTo(dictsDir).path,
+                        it.length(),
+                        crc.value,
+                    )
+                )
+            }
+        if (parts.isEmpty()) return ""
+        parts.sort()
+        return DictFingerprint.combine(parts)
+    }
+
+    /** 按意图记录调和的判定结果（internal 供单测）。 */
+    internal enum class SwapRecovery {
+        NO_INTENT, COMPLETED, ABORTED, DICTS_ROLLED_BACK, GRAM_COMPLETED, DICTS_COMPLETED, UNREPAIRED
+    }
+
+    /**
+     * 按意图记录调和换位中断后的状态（启动路径；root＝词库所在根，
+     * gramRoot＝模型所在共享根，target＝该根对应的更新目标；prefs
+     * 为 null 时不写记录，单测用）。
+     * 判定只信两侧内容指纹与意图记录的比对：两侧都已是新内容→收尾
+     * （删 trash、按意图写记录、删意图）；两侧都还是旧内容→放弃
+     * （dicts 缺位时 trash 回位、清 staging／模型半成品、删意图）；
+     * 只换了一侧→能补装就补装（新模型半成品还在即落盘；新词库
+     * staging 还在即换位），补不上的回滚旧词库（trash 回位），
+     * 两者皆无则记错、删意图，下次检查重提更新（记录仍是旧版）。
+     * 关键 rename 失败时抛错、意图保留，下次启动重试，绝不在
+     * 半截状态下把意图删掉。
+     */
+    internal fun reconcileSwapIntent(
+        root: File,
+        gramRoot: File,
+        prefs: android.content.SharedPreferences?,
+        target: UpdateTarget,
+    ): SwapRecovery {
+        val intent = readSwapIntent(root) ?: run {
+            File(root, UPDATE_INTENT_TMP).delete()
+            return SwapRecovery.NO_INTENT
+        }
+        val dictsDir = File(root, "dicts")
+        val trashDir = File(root, DICTS_TRASH_DIR)
+        val stagingDir = File(root, DICTS_STAGING_DIR)
+        val gramFile = File(gramRoot, GRAM_FILE_NAME)
+        val gramPartial = File(gramRoot, GRAM_FILE_NAME + GRAM_PART_SUFFIX)
+        val dictsChanging = intent.dictFp.isNotEmpty()
+        val gramChanging = intent.gramFp.isNotEmpty()
+        val dictsNew = dictsChanging &&
+            runCatching { dictsContentFingerprintBlocking(dictsDir) }.getOrNull() == intent.dictFp
+        val gramNew = gramChanging && gramFile.isFile &&
+            runCatching { DigestUtil.sha256Hex(gramFile) }.getOrNull() == intent.gramFp
+        val dictsDone = !dictsChanging || dictsNew
+        val gramDone = !gramChanging || gramNew
+        val deleteIntent = { File(root, UPDATE_INTENT_FILE).delete() }
+        return when {
+            dictsDone && gramDone -> {
+                trashDir.deleteRecursivelyNoFollow()
+                writeSwapRecords(prefs, target, intent)
+                deleteIntent()
+                SwapRecovery.COMPLETED
+            }
+            !dictsNew && !gramNew -> {
+                if (!dictsDir.exists() && trashDir.exists()) {
+                    check(trashDir.renameTo(dictsDir)) { "旧词库回位失败" }
+                } else {
+                    trashDir.deleteRecursivelyNoFollow()
+                }
+                stagingDir.deleteRecursivelyNoFollow()
+                gramPartial.delete()
+                deleteIntent()
+                SwapRecovery.ABORTED
+            }
+            dictsNew && !gramDone -> {
+                if (gramPartial.isFile) {
+                    check(gramPartial.renameTo(gramFile)) { "新模型补装失败" }
+                    trashDir.deleteRecursivelyNoFollow()
+                    writeSwapRecords(prefs, target, intent)
+                    deleteIntent()
+                    SwapRecovery.GRAM_COMPLETED
+                } else if (trashDir.exists()) {
+                    dictsDir.deleteRecursivelyNoFollow()
+                    check(trashDir.renameTo(dictsDir)) { "旧词库回滚失败" }
+                    deleteIntent()
+                    SwapRecovery.DICTS_ROLLED_BACK
+                } else {
+                    Timber.e("只换了词库一侧且无旧词库可回滚、无模型半成品可补装，删意图待下次检查重提")
+                    deleteIntent()
+                    SwapRecovery.UNREPAIRED
+                }
+            }
+            gramNew && !dictsDone -> {
+                if (stagingDir.isDirectory && stagingDir.listFiles()?.isNotEmpty() == true) {
+                    if (trashDir.exists()) trashDir.deleteRecursivelyNoFollow()
+                    if (dictsDir.exists()) {
+                        check(dictsDir.renameTo(trashDir)) { "旧词库移开失败" }
+                    }
+                    check(stagingDir.renameTo(dictsDir)) { "新词库补装失败" }
+                    trashDir.deleteRecursivelyNoFollow()
+                    writeSwapRecords(prefs, target, intent)
+                    deleteIntent()
+                    SwapRecovery.DICTS_COMPLETED
+                } else {
+                    Timber.e("只换了模型一侧且新词库 staging 已失，删意图待下次检查重提")
+                    deleteIntent()
+                    SwapRecovery.UNREPAIRED
+                }
+            }
+            else -> {
+                Timber.e("换位意图无法判定，删意图待下次检查重提")
+                deleteIntent()
+                SwapRecovery.UNREPAIRED
+            }
+        }
+    }
+
+    /** 按意图把换位结果写进版本／指纹记录（prefs 为 null 时跳过）。 */
+    private fun writeSwapRecords(
+        prefs: android.content.SharedPreferences?,
+        target: UpdateTarget,
+        intent: SwapIntent,
+    ) {
+        if (prefs == null) return
+        prefs.edit {
+            if (intent.dictFp.isNotEmpty()) {
+                putString(scopedKey(target, KEY_SCHEMA_VERSION), intent.version)
+                putString(scopedKey(target, KEY_DICT_REMOTE_FP), intent.dictFp)
+                putString(scopedKey(target, KEY_DICT_REMOTE_FP_VER), intent.version)
+            }
+            if (intent.gramFp.isNotEmpty()) {
+                putString(KEY_GRAM_PUBLISHED_AT, intent.gramPublishedAt)
+                putString(KEY_GRAM_REMOTE_FP, intent.gramFp)
+                putString(KEY_GRAM_REMOTE_FP_PUB, intent.gramPublishedAt)
+            }
+        }
     }
 
     /** 按状态修复共享根下的模型残留。 */
@@ -888,15 +1111,18 @@ object WanxiangUpdateManager {
             if (gramRelease.published_at.isBlank()) error("远端模型版本无效")
 
             // 登记摘要只用 Release 对象内嵌的 digest（它就是 GitHub
-            // 登记值本身）；内嵌缺项时为空，下载侧按「查到强校验、
-            // 查不到降级放行＋自算哈希存记录」处理，不再走分页端点
-            // 补查、更不许因缺摘要拒绝更新（S2）
+            // 登记值本身）；内嵌缺项时为空，检查失败关闭（缺摘要不放行：
+            // 无摘要可校验时静默安装即把校验交给镜像／中间人），不再走
+            // 分页端点补查
             val gramSha256 = resolveRegisteredDigest(
                 gramRelease.assets.firstOrNull { it.name == GRAM_FILE_NAME }?.digest,
             )
             val schemaZipSha256 = resolveRegisteredDigest(
                 schemaRelease.assets.firstOrNull { it.name == source.assetName }?.digest,
             )
+            if (schemaZipSha256.isBlank() || gramSha256.isBlank()) {
+                error("远端登记摘要缺失，拒绝本次版本检查")
+            }
             // 模型内容兜底：记录为空/过期时以本地文件真实指纹为准。指纹
             // 走文件状态缓存（cachedFileFingerprint），文件未变时不重哈希
             // 这约 400MB 的文件；算不出（无文件/摘要缺失）退回记录判定
@@ -1037,17 +1263,22 @@ object WanxiangUpdateManager {
     /**
      * 资产登记摘要：只用 Release 对象内嵌的 [embeddedDigest]（归一
      * 化后合法即用，它就是 GitHub 登记值本身）。内嵌缺项返回空
-     * 串，下载侧降级放行（S2），不再走资产分页端点补查。
+     * 串，调用方失败关闭，不再走资产分页端点补查。
      */
     private fun resolveRegisteredDigest(embeddedDigest: String?): String =
         com.jobeen.hime.base.ngram.normalizeSha256(embeddedDigest)
 
+    /**
+     * 版本检查元数据直连源站取：不用 [mirroredUrl]、不用 Hosts
+     * 覆盖的 client——镜像改写元数据后内嵌摘要可被改写，下载侧
+     * 的 SHA 校验即被镜像架空。只用写死的 HTTPS 源站地址。
+     */
     private fun fetchRelease(apiPath: String): GhRelease {
         val request = Request.Builder()
-            .url(mirroredUrl("https://api.github.com/repos/$apiPath"))
+            .url("https://api.github.com/repos/$apiPath")
             .header("Accept", "application/vnd.github+json")
             .build()
-        updateHttpClient().newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("版本检查失败：HTTP ${response.code}")
             val body = response.body?.string() ?: error("版本检查返回为空")
             return json.decodeFromString<GhRelease>(body)
@@ -1164,6 +1395,14 @@ object WanxiangUpdateManager {
         }
     }
 
+    /**
+     * 需安装的每一侧都有登记摘要（缺一即不得安装；internal 供单测）。
+     * 不需安装的一侧不要求摘要。
+     */
+    internal fun hasRequiredDigests(info: UpdateInfo): Boolean =
+        (!info.schemaUpdateAvailable || info.schemaZipSha256.isNotBlank()) &&
+            (!info.gramUpdateAvailable || info.gramSha256.isNotBlank())
+
     private suspend fun downloadAndApplyLocked(
         prefs: android.content.SharedPreferences,
         info: UpdateInfo,
@@ -1171,6 +1410,12 @@ object WanxiangUpdateManager {
         onProgress: (UpdateProgress) -> Unit = {},
     ): Boolean = withContext(Dispatchers.IO) {
         recoverInterruptedUpdate()
+        // 摘要缺失不放行（与 checkForUpdates 的失败关闭同口径）：
+        // 直接拿缺摘要的 UpdateInfo 调本函数也不得静默安装未校验内容
+        if (!hasRequiredDigests(info)) {
+            Timber.w("登记摘要缺失，拒绝本次更新")
+            return@withContext false
+        }
         val workDir = File(cacheDir, "wanxiang_update").apply { mkdirs() }
         // 本次下载的内容指纹（下载成功后存入 prefs，供本地/远端比对）
         var newDictFp: String? = null
@@ -1197,9 +1442,8 @@ object WanxiangUpdateManager {
                 val finalZip = File(workDir, info.assetName)
                 finalZip.delete()
                 check(zipFile.renameTo(finalZip)) { "方案包落盘失败" }
-                // 校验口径（S2）：GitHub 登记摘要非空才比对、不一致
-                // 放弃更新；摘要为空（内嵌缺项）降级放行——自算哈
-                // 希仅记日志，后续词库内容指纹已覆盖内容层比对
+                // 校验口径：登记摘要由检查侧保证非空（缺失即失败关闭），
+                // 此处比对、不一致放弃更新；自算哈希只记日志
                 val actualSchemaSha = sha256File(finalZip)
                 if (info.schemaZipSha256.isNotBlank() &&
                     !actualSchemaSha.equals(info.schemaZipSha256, ignoreCase = true)
@@ -1207,9 +1451,6 @@ object WanxiangUpdateManager {
                     Timber.w("方案包 SHA-256 与 GitHub 登记不一致，放弃更新")
                     finalZip.delete()
                     return@withContext false
-                }
-                if (info.schemaZipSha256.isBlank()) {
-                    Timber.i("方案包无 GitHub 登记摘要，降级放行（自算 SHA-256=%s）", actualSchemaSha)
                 }
 
                 // 2. 解压词库到 staging 目录并校验（暂不切换，等模型也下载
@@ -1261,8 +1502,8 @@ object WanxiangUpdateManager {
                     return@withContext false
                 }
                 // 计算下载模型的内容指纹（流式）：写入记录供更新后
-                // 比对；GitHub 登记摘要非空时同时作强校验，对不上
-                // 放弃更新；摘要为空降级放行、自算值直接作记录（S2）
+                // 比对；登记摘要由检查侧保证非空（缺失即失败关闭），
+                // 此处强校验，对不上放弃更新
                 newGramFp = try {
                     sha256File(partial)
                 } catch (e: CancellationException) {
@@ -1288,10 +1529,9 @@ object WanxiangUpdateManager {
             // 被杀 Rime 会加载到半套词库；整目录 rename 后现用目录
             // 要么是旧版完整词库、要么是新版完整词库。上游删掉/改名
             // 的词库文件随旧目录整份进 trash，不再需要单独清残留。
-            // 事务日志/掉电回滚已按 S11 拆除：切换中断在两个 rename
-            // 之间时，启动清理（recoverInterruptedUpdate）按盘上状
-            // 态把 trash 回位；用户重跑一次更新即可，不再为一个手动
-            // 操作养回滚体系
+            // 两次 rename 之间被杀即新词库＋旧模型混合态：换位前先
+            // 落意图记录（目标版本＋两侧指纹），启动时按记录调和
+            // （[reconcileSwapIntent]：只换一侧即补装或回滚）。
             val dictsDir = targetDictsDir(info.target)
             val trashDir = File(targetRootDir(info.target), DICTS_TRASH_DIR)
             val changedDicts = extractDir != null
@@ -1319,6 +1559,27 @@ object WanxiangUpdateManager {
                 Timber.w("部署进行中，放弃本次词库切换")
                 deployAborted = true
             } else {
+            // 换位前落意图记录：目标版本＋两侧新内容指纹（tmp＋fsync＋rename）。
+            // 某侧指纹算不出时不换位——没记录的换位中断后无法判定哪侧已换。
+            if (changedDicts && newDictFp == null) {
+                Timber.w("下载词库指纹缺失，放弃本次切换")
+                return@withContext false
+            }
+            if (changedGram && newGramFp == null) {
+                Timber.w("下载模型指纹缺失，放弃本次切换")
+                return@withContext false
+            }
+            if (changedDicts || changedGram) {
+                writeSwapIntent(
+                    targetRootDir(info.target),
+                    SwapIntent(
+                        info.schemaRemoteVersion,
+                        newDictFp ?: "",
+                        newGramFp ?: "",
+                        info.gramRemotePublishedAt,
+                    ),
+                )
+            }
             extractDir?.let { staging ->
                 // 上一轮残留 trash 不得挡住本次切换：切换已完成时它
                 // 只是旧副本，就此作废
@@ -1359,6 +1620,8 @@ object WanxiangUpdateManager {
                     }
                 }
             }.apply()
+            // 换位与记录都已落盘，意图记录作废
+            File(targetRootDir(info.target), UPDATE_INTENT_FILE).delete()
             }
             } finally {
                 gramFileInstallLock.unlock()
