@@ -91,6 +91,7 @@ class ImportTransactionTest {
         cacheDir: File,
         deployResult: DeployAwaitResult = DeployAwaitResult.COMPLETED,
         deploy: (suspend (Long) -> DeployAwaitResult)? = null,
+        luaScriptsDisabled: Boolean = false,
     ): Pair<ImportOutcome, TxCaptures> {
         val cap = TxCaptures()
         val outcome = runBlocking {
@@ -107,6 +108,7 @@ class ImportTransactionTest {
                     deployResult
                 },
                 selectSchema = { cap.selected = it },
+                luaScriptsDisabled = luaScriptsDisabled,
             )
         }
         return outcome to cap
@@ -200,6 +202,50 @@ class ImportTransactionTest {
                 ?.singleOrNull { it.name.endsWith(".journal") }
             assertTrue(journal?.isFile == true)
             assertTrue(journal!!.readText().contains("stage=SWAPPED"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun luaPackage_rejectedWhenDisabled_nothingLandsOrDeploys() {
+        // P2-A/P2-6：开关开启时含 lua/ 的包在事务内整单拒绝——落盘
+        // 与部署之前返回；开关关闭时同一包照常导入（对照组）。
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf(
+                    "c.schema.yaml" to schemaText("C").toByteArray(),
+                    "lua/foo.lua" to "-- script".toByteArray(),
+                ),
+            )
+            val (outcome, cap) = runTx(
+                zip, "newdir", roots, shared, cache, luaScriptsDisabled = true,
+            )
+            val failed = outcome as ImportOutcome.Failed
+            assertEquals(ImportFailure.LUA_DISABLED, failed.failure)
+            assertNull(cap.currentDir)
+            assertNull(cap.mirror)
+            assertNull(cap.deployTimeoutMs)
+            assertNull(cap.selected)
+            assertFalse(File(roots, "newdir").exists())
+            assertFalse(File(shared, "lua/foo.lua").exists())
+            noLeftovers(roots, cache)
+
+            val (okOutcome, okCap) = runTx(
+                zip, "newdir", roots, shared, cache, luaScriptsDisabled = false,
+            )
+            val success = okOutcome as ImportOutcome.Success
+            assertEquals("newdir", success.dirName)
+            assertEquals(listOf("c"), success.newSchemaIds)
+            assertEquals("c", okCap.selected)
+            assertTrue(File(shared, "lua/foo.lua").isFile)
+            noLeftovers(roots, cache)
         } finally {
             root.deleteRecursively()
         }
