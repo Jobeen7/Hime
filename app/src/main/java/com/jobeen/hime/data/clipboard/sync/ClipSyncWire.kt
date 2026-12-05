@@ -174,10 +174,35 @@ object ClipSyncWire {
 
     // ── 地址规范化 ──
 
-    /** 与参考实现同口径：裸 host 默认 https；ws(s):// 先折成 http(s):// 再拼路径。 */
-    fun normalizeServerAddress(value: String, defaultScheme: String = "https"): String {
+    /**
+     * 明文地址判定：显式 http:// 与 ws://（ws:// 折成 http:// 后同按明文计）；
+     * 裸 host 默认 https，不算明文；wss:// / https:// 不算明文。
+     */
+    fun isPlaintextServerAddress(value: String): Boolean {
+        val raw = value.trim()
+        return raw.startsWith("ws://", ignoreCase = true) ||
+            raw.startsWith("http://", ignoreCase = true)
+    }
+
+    /**
+     * 与参考实现同口径：裸 host 默认 https；ws(s):// 先折成 http(s):// 再拼路径。
+     * 默认拒绝明文：显式 http:// / ws:// 须用户在设置页开启明文开关并确认风险
+     * 后才放行（与 WebDAV 的 allowHttp 同口径，见 UserDictPrefs/WebDavSync）；
+     * 开关关闭时直接抛错，不发起任何网络调用。
+     */
+    fun normalizeServerAddress(
+        value: String,
+        defaultScheme: String = "https",
+        allowPlaintext: Boolean = false,
+    ): String {
         val raw = value.trim()
         if (raw.isEmpty()) throw IOException("Server address is empty")
+        if (!allowPlaintext && isPlaintextServerAddress(raw)) {
+            throw IOException(
+                "Plaintext clipboard sync requires explicit opt-in: " +
+                    "enable plaintext sync in settings and confirm the risk first",
+            )
+        }
         val withScheme = when {
             raw.startsWith("wss://", ignoreCase = true) -> "https://" + raw.substring(6)
             raw.startsWith("ws://", ignoreCase = true) -> "http://" + raw.substring(5)
@@ -190,25 +215,25 @@ object ClipSyncWire {
     }
 
     /** SyncClipboard 的 JSON 文档地址：已含文件名时原样用，否则补 `SyncClipboard.json`。 */
-    fun syncClipboardJsonUrl(serverUrl: String): String {
-        val url = normalizeServerAddress(serverUrl)
+    fun syncClipboardJsonUrl(serverUrl: String, allowPlaintext: Boolean = false): String {
+        val url = normalizeServerAddress(serverUrl, allowPlaintext = allowPlaintext)
         if (url.endsWith("SyncClipboard.json", ignoreCase = true)) return url
         return "$url/SyncClipboard.json"
     }
 
-    fun syncClipboardBaseUrl(serverUrl: String): String {
-        val jsonUrl = syncClipboardJsonUrl(serverUrl)
+    fun syncClipboardBaseUrl(serverUrl: String, allowPlaintext: Boolean = false): String {
+        val jsonUrl = syncClipboardJsonUrl(serverUrl, allowPlaintext)
         return jsonUrl.substringBeforeLast("SyncClipboard.json")
     }
 
-    fun oneClipUrl(serverUrl: String, path: String): String {
-        val base = normalizeServerAddress(serverUrl)
+    fun oneClipUrl(serverUrl: String, path: String, allowPlaintext: Boolean = false): String {
+        val base = normalizeServerAddress(serverUrl, allowPlaintext = allowPlaintext)
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
         return base + normalizedPath
     }
 
-    fun clipCascadeWsUrl(serverUrl: String): String {
-        val http = normalizeServerAddress(serverUrl)
+    fun clipCascadeWsUrl(serverUrl: String, allowPlaintext: Boolean = false): String {
+        val http = normalizeServerAddress(serverUrl, allowPlaintext = allowPlaintext)
         return (if (http.startsWith("https://")) "wss://" + http.substring(8)
         else "ws://" + http.substring(7)) + "/clipsocket"
     }

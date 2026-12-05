@@ -98,8 +98,8 @@ object ClipSyncTransport {
     ) {
         data class FetchResult(val item: SyncClipboardItem?, val revision: String?)
 
-        private val jsonUrl: String get() = ClipSyncWire.syncClipboardJsonUrl(config.serverAddress)
-        private val baseUrl: String get() = ClipSyncWire.syncClipboardBaseUrl(config.serverAddress)
+        private val jsonUrl: String get() = ClipSyncWire.syncClipboardJsonUrl(config.serverAddress, config.allowPlaintext)
+        private val baseUrl: String get() = ClipSyncWire.syncClipboardBaseUrl(config.serverAddress, config.allowPlaintext)
         private val credential: String get() = Credentials.basic(config.username, config.password)
 
         /** WebDAV 传输层（PUT/GET/MKCOL/认证，与用户词典同步共用同一份实现；其余协议语义保留在本类）。 */
@@ -242,7 +242,8 @@ object ClipSyncTransport {
         @Volatile
         private var activeEventsCall: Call? = null
 
-        private fun url(path: String): String = ClipSyncWire.oneClipUrl(config.serverAddress, path)
+        private fun url(path: String): String =
+            ClipSyncWire.oneClipUrl(config.serverAddress, path, config.allowPlaintext)
 
         suspend fun fetchCurrent(): SyncClipboardItem? = withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url("/api/current")).get().build()
@@ -374,7 +375,10 @@ object ClipSyncTransport {
         private val closeSignal = CompletableDeferred<Throwable?>()
 
         private fun url(path: String): String =
-            ClipSyncWire.normalizeServerAddress(config.serverAddress) + path
+            ClipSyncWire.normalizeServerAddress(
+                config.serverAddress,
+                allowPlaintext = config.allowPlaintext,
+            ) + path
 
         suspend fun login(): Boolean = withContext(Dispatchers.IO) {
             val form = FormBody.Builder()
@@ -425,7 +429,7 @@ object ClipSyncTransport {
             key = ClipCascadeCrypto.deriveKey(config.password, info.salt, rounds)
             withContext(Dispatchers.IO) {
                 val request = Request.Builder()
-                    .url(ClipSyncWire.clipCascadeWsUrl(config.serverAddress))
+                    .url(ClipSyncWire.clipCascadeWsUrl(config.serverAddress, config.allowPlaintext))
                     .build()
                 webSocket = wsClient.newWebSocket(request, object : WebSocketListener() {
                     override fun onOpen(socket: WebSocket, response: Response) {
