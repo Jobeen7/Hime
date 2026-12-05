@@ -8,11 +8,23 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import com.jobeen.hime.data.ai.AssistantEngineSelector
+import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.data.ai.AssistantModes
 import com.jobeen.hime.data.ai.AssistantPanelState
 import com.jobeen.hime.data.ai.AssistantPanelStateMachine
 import com.jobeen.hime.data.ai.AssistantPrefs
 import com.jobeen.hime.data.ai.AssistantTab
+import com.jobeen.hime.data.ai.assistant.AssistantConversationState
+import com.jobeen.hime.data.ai.assistant.AssistantGeneralWorkspace
+import com.jobeen.hime.data.ai.edit.AiAssistantPanelHost
+import com.jobeen.hime.data.ai.edit.AiEditPanelFlow
+import com.jobeen.hime.data.ai.edit.AiEditPanelRegistry
+import com.jobeen.hime.data.ai.edit.AiEditPhase
+import com.jobeen.hime.data.ai.edit.AiEditPolisher
+import com.jobeen.hime.data.ai.edit.AiEditPrefs
+import com.jobeen.hime.data.ai.edit.AiEditSession
+import com.jobeen.hime.data.ai.edit.BUILTIN_POLISH_PRESETS
+import com.jobeen.hime.ui.aiedit.AiEditPanel
 import com.jobeen.hime.data.ai.ByokCloudEngine
 import com.jobeen.hime.data.ai.EngineResult
 import com.jobeen.hime.data.ai.LegacyEndpointEngine
@@ -24,6 +36,7 @@ import com.jobeen.hime.data.ai.TranslationResult
 import com.jobeen.hime.data.ai.TranslationRouter
 import com.jobeen.hime.data.ai.AiDataSource
 import com.jobeen.hime.data.merge.Assistant
+import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.input.panel.AssistantPanelContent
 import com.jobeen.hime.input.panel.AssistantPanelEvent
 import com.jobeen.hime.skin.diag.DiagLog
@@ -60,10 +73,28 @@ class AssistantPanelController(
     /** 结果／原文回填（触发词路径走 KeyActionListener.commitOrPair，选中路径走面板 listener）。 */
     private val commitText: (String) -> Unit,
     private val onlineTranslator: OnlineTranslator = OnlineTranslator(OkHttpTranslationHttp()),
-) {
+) : AiAssistantPanelHost {
     private var dialog: AlertDialog? = null
     private var runJob: Job? = null
     private var stateHolder: MutableState<AssistantPanelState>? = null
+
+    /** 多轮对话持有者（按 kind 分：ask／write／translate），控制器存活期常驻，历史随之常驻。 */
+    private val conversationStates = mutableMapOf<String, AssistantConversationState>()
+    /** 切进多轮对话前最后一次 F12 面板状态，用于“返回”。 */
+    private var lastF12State: AssistantPanelState? = null
+
+    /** 语音编辑面板（D06 宿主实现）：会话持有者与弹窗。 */
+    private var editSessionHolder: MutableState<AiEditSession>? = null
+    private var editDialog: AlertDialog? = null
+    private var editPolishJob: Job? = null
+
+    init {
+        // D06：面板可用时才注册为语音编辑宿主；最后一次注册胜出。
+        // 控制器无 destroy 钩子——服务存活期即注册期。
+        if (AiEditPrefs.isPanelEnabled(service)) {
+            AiEditPanelRegistry.register(this)
+        }
+    }
 
     /** 触发词上下文（确认上屏时复检纪元用）；选中路径为空。 */
     private var triggerOriginal: String? = null
@@ -123,6 +154,129 @@ class AssistantPanelController(
         dialog = null
         stateHolder = null
         old?.dismiss()
+    }
+
+    /** 切进多轮对话：F12 面板状态留着，同一弹窗换内容，返回即恢复。 */
+    fun showConversation() {
+        val current = stateHolder?.value ?: return
+        lastF12State = current
+        val mode = when (current.tab) {
+            AssistantTab.HELP_WRITE ->
+                AssistantModes.byId(current.writeModeId)
+                    ?: AssistantModes.byId(AssistantModes.HELP_WRITE_DEFAULT_MODE_ID)!!
+            AssistantTab.ASK_AI ->
+                AssistantModes.byId(current.askModeId)
+                    ?: AssistantModes.byId(AssistantModes.DEFAULT_MODE_ID)!!
+            AssistantTab.TRANSLATE -> AssistantModes.aiTranslateModeFor(current.targetLang)
+        }
+        val workspace = AssistantGeneralWorkspace(mode)
+        val holder = conversationStates.getOrPut(workspace.kind) {
+            AssistantConversationState.create(service, scope, workspace)
+        }
+        cancel()
+        val composeView = ComposeView(service).apply {
+            setContent {
+                MaterialTheme {
+                    AssistantConversationPanel(holder, onBack = { backToAssistant() })
+                }
+            }
+        }
+        val created = AlertDialog.Builder(service).setView(composeView).setCancelable(true).create()
+        dialog = created
+        service.showDialog(created, onDismiss = { if (dialog === created) cancel() })
+    }
+
+    private fun backToAssistant() {
+        val state = lastF12State ?: return
+        cancel()
+        show(state)
+    }
+
+    // ---- D06 语音编辑宿主（AiAssistantPanelHost）----
+
+    override fun showAiEditPanel(session: AiEditSession) {
+        if (!canShow()) return
+        editPolishJob?.cancel()
+        val holder = mutableStateOf(session)
+        editSessionHolder = holder
+        val flow = AiEditPanelFlow(AiEditPolisher(repository))
+        val composeView = ComposeView(service).apply {
+            setContent {
+                MaterialTheme {
+                    AiEditPanel(
+                        session = holder.value,
+                        presets = BUILTIN_POLISH_PRESETS,
+                        onPresetSelected = { id -> holder.value = holder.value.selectPreset(id) },
+                        onPolish = {
+                            val started = holder.value.startPolishing()
+                            holder.value = started
+                            editPolishJob?.cancel()
+                            editPolishJob = scope.launch {
+                                holder.value = flow.polishSelected(started, BUILTIN_POLISH_PRESETS)
+                            }
+                        },
+                        onApply = { text -> applyEditResult(holder.value, text) },
+                        onDismiss = { hideAiEditPanel() },
+                    )
+                }
+            }
+        }
+        val created = AlertDialog.Builder(service).setView(composeView).setCancelable(true).create()
+        editDialog = created
+        service.showDialog(created, onDismiss = {
+            if (editDialog === created) {
+                editDialog = null
+                editSessionHolder = null
+            }
+        })
+    }
+
+    override fun hideAiEditPanel() {
+        editPolishJob?.cancel()
+        editPolishJob = null
+        val old = editDialog
+        editDialog = null
+        editSessionHolder = null
+        old?.dismiss()
+    }
+
+    /**
+     * 语音编辑回填（守卫替换）：先核对目标文本仍在原处再替换，
+     * 目标移位／选区已变时不动编辑器；成功后记入撤销账本。
+     */
+    private fun applyEditResult(session: AiEditSession, text: String) {
+        if (session.phase == AiEditPhase.Failed) return
+        val original = session.originalText
+        val ic = service.currentInputConnection
+        val selected = try {
+            ic?.getSelectedText(0)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        val before = try {
+            ic?.getTextBeforeCursor(original.length, 0)?.toString()
+        } catch (_: Exception) {
+            null
+        }
+        val replaced = when {
+            ic == null -> false
+            selected != null && selected == original -> {
+                // 选区目标：commitText 直接替换选区。
+                commitText(text)
+                true
+            }
+            before == original -> {
+                ic.deleteSurroundingText(original.length, 0)
+                commitText(text)
+                true
+            }
+            else -> false
+        }
+        if (replaced) {
+            VoiceUndoLedger.recordCommittedSegment(text)
+            editSessionHolder?.value = session.applied()
+        }
+        hideAiEditPanel()
     }
 
     private fun show(initial: AssistantPanelState) {
@@ -200,6 +354,7 @@ class AssistantPanelController(
                 run(state, preferLegacyFirst = false)
             }
             AssistantPanelEvent.ConfirmInsert -> confirmInsert()
+            AssistantPanelEvent.OpenConversation -> showConversation()
             AssistantPanelEvent.Cancel -> cancelWithFallback()
         }
     }

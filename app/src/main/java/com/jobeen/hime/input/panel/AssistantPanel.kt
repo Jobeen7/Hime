@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +53,7 @@ sealed interface AssistantPanelEvent {
     data object DismissTranslateNotice : AssistantPanelEvent
     data object Run : AssistantPanelEvent
     data object ConfirmInsert : AssistantPanelEvent
+    data object OpenConversation : AssistantPanelEvent
     data object Cancel : AssistantPanelEvent
 }
 
@@ -143,6 +145,13 @@ fun AssistantPanelContent(
                 enabled = state.phase != AssistantPhase.WORKING && state.input.isNotBlank(),
             ) {
                 Text(stringResource(R.string.assistant_run))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = { onEvent(AssistantPanelEvent.OpenConversation) },
+                enabled = state.phase != AssistantPhase.WORKING,
+            ) {
+                Text(stringResource(R.string.assistant_conversation_title))
             }
             Spacer(modifier = Modifier.weight(1f))
             TextButton(onClick = { onEvent(AssistantPanelEvent.Cancel) }) {
