@@ -320,6 +320,7 @@ class LayoutAssistantWorkspaceTest {
     fun earlierSlowCatalogCaptureCannotReplaceANewerSnapshot() = runBlocking {
         val h = Harness()
         val first = h.workspace.capture()
+        h.current = h.current.copy(selectedKey = 1 to 0)
         val second = h.workspace.capture()
         assertTrue(runCatching { h.workspace.propose(response(), first) }.isFailure)
         assertNotNull(h.workspace.propose(response(), second))

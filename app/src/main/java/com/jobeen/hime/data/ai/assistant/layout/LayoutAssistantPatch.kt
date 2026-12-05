@@ -66,6 +66,8 @@ object LayoutAssistantPatch {
         "styleRef", "spanCol", "spanColEnd", "alignSpanEnd", "rowSpan",
     )
 
+    private fun fail(message: String): Nothing = throw IllegalArgumentException(message)
+
     fun apply(base: LayoutModel, operations: JsonArray): Result {
         require(operations.size in 1..64) { "Expected 1–64 operations" }
         require(operations.toString().length <= 256 * 1024) { "Proposal is too large" }
@@ -73,7 +75,7 @@ object LayoutAssistantPatch {
         var heightPercent = base.heightPercent
         val changes = mutableListOf<String>()
         operations.forEachIndexed { index, element ->
-            val op = element as? JsonObject ?: error("Operation $index must be an object")
+            val op = element as? JsonObject ?: fail("Operation $index must be an object")
             fun allowed(vararg names: String) =
                 require(op.keys.all { it in names || it == "type" }) { "Unknown operation field" }
             fun row(name: String = "row", insert: Boolean = false): Int =
@@ -90,7 +92,8 @@ object LayoutAssistantPatch {
                     val r = row()
                     val c = column(r)
                     val old = rows[r][c]
-                    val set = op["set"] as? JsonObject ?: error("set must be an object")
+                    require(op["set"] == null || op["set"] is JsonObject) { "set must be an object" }
+                    val set = (op["set"] as? JsonObject) ?: JsonObject(emptyMap())
                     require(set.keys.all { it in fields }) { "Unknown key field in set" }
                     val remove = (op["remove"] as? JsonArray)?.map { string(it, "remove") }.orEmpty()
                     require(op["remove"] == null || op["remove"] is JsonArray) { "remove must be an array" }
@@ -133,7 +136,7 @@ object LayoutAssistantPatch {
                 "replace_row", "insert_row" -> {
                     allowed("row", "keys")
                     val r = row(insert = type == "insert_row")
-                    val keys = op["keys"] as? JsonArray ?: error("keys must be an array")
+                    val keys = op["keys"] as? JsonArray ?: fail("keys must be an array")
                     require(keys.size in 1..64) { "A row needs 1–64 keys" }
                     val previous = if (type == "replace_row") rows[r] else emptyList()
                     val built = keys.mapIndexed { c, value -> newKey(value, previous.getOrNull(c)) }
@@ -150,10 +153,10 @@ object LayoutAssistantPatch {
                 }
                 "replace_rows" -> {
                     allowed("rows")
-                    val supplied = op["rows"] as? JsonArray ?: error("rows must be an array")
+                    val supplied = op["rows"] as? JsonArray ?: fail("rows must be an array")
                     require(supplied.size in 1..64) { "Expected 1–64 rows" }
                     val next = supplied.mapIndexed { r, value ->
-                        val keys = value as? JsonArray ?: error("Each row must be an array")
+                        val keys = value as? JsonArray ?: fail("Each row must be an array")
                         require(keys.size in 1..64) { "A row needs 1–64 keys" }
                         val built = keys.mapIndexed { c, key ->
                             newKey(key, rows.getOrNull(r)?.getOrNull(c))
@@ -179,11 +182,11 @@ object LayoutAssistantPatch {
                             require(it in LayoutEditorValidator.MIN_HEIGHT_PERCENT..LayoutEditorValidator.MAX_HEIGHT_PERCENT) {
                                 "Height must be 50–200"
                             }
-                        } ?: error("value must be a number")
+                        } ?: fail("value must be a number")
                     }
                     changes += "set_height: portrait = $value"
                 }
-                else -> error("Unknown layout operation: $type")
+                else -> fail("Unknown layout operation: $type")
             }
             require(rows.isNotEmpty() && rows.all { it.isNotEmpty() }) { "The result cannot have empty rows" }
             require(rows.size <= 64 && rows.all { it.size <= 64 } && rows.sumOf { it.size } <= 1024) {
@@ -211,7 +214,7 @@ object LayoutAssistantPatch {
     // （左右滑、预编辑动作、样式覆盖）随旧键保留，不因一次
     // 替换改写键身份；全新键才现场生成 stableId。
     private fun newKey(value: JsonElement?, old: LayoutKeyModel?): BuiltKey {
-        val obj = value as? JsonObject ?: error("A key must be an object")
+        val obj = value as? JsonObject ?: fail("A key must be an object")
         require(obj.keys.all { it in fields }) { "Unknown key field" }
         var next = old ?: LayoutEditorDraft.newKey(label = "", tap = null)
         var explicitWidth = old != null
@@ -222,7 +225,7 @@ object LayoutAssistantPatch {
         if (old == null && next.tap == null) {
             // 新键无点按时沿用编辑器对话框口径：标签非空即默认输入标签文字。
             next = if (next.label.isNotBlank()) next.copy(tap = SkinAction.Text(next.label))
-            else error("A new key needs tap or a label")
+            else fail("A new key needs tap or a label")
         }
         validateKey(next)
         return BuiltKey(next, explicitWidth)
@@ -254,12 +257,12 @@ object LayoutAssistantPatch {
             }
             "longPress" -> {
                 if (value == JsonNull) return key.copy(longPress = null)
-                val items = (value as? JsonArray ?: error("longPress must be an array"))
+                val items = (value as? JsonArray ?: fail("longPress must be an array"))
                     .map { decodeAction(it, "longPress") }
                 require(items.size <= 1) { "longPress holds at most one action" }
                 key.copy(longPress = items.ifEmpty { null })
             }
-            else -> error("Unknown key field: $name")
+            else -> fail("Unknown key field: $name")
         }
     }
 
@@ -274,7 +277,7 @@ object LayoutAssistantPatch {
         "spanColEnd" -> key.copy(spanColEnd = null)
         "alignSpanEnd" -> key.copy(alignSpanEnd = false)
         "rowSpan" -> key.copy(rowSpan = 1)
-        else -> error("Field cannot be removed: $name")
+        else -> fail("Field cannot be removed: $name")
     }
 
     private fun validateKey(key: LayoutKeyModel) {
@@ -331,12 +334,12 @@ object LayoutAssistantPatch {
                 action.keys.forEach { require(it.keyCode in 1..304) { "Invalid key code" } }
             }
             is SkinAction.SendKeyEvent -> require(action.keyCode in 1..304) { "Invalid key code" }
-            SkinAction.SequencePlaceholder -> error("Unsupported action")
+            SkinAction.SequencePlaceholder -> fail("Unsupported action")
         }
     }
 
     private fun decodeAction(value: JsonElement, name: String): SkinAction =
-        LayoutActionJson.decode(value) ?: error("Invalid action in $name")
+        LayoutActionJson.decode(value) ?: fail("Invalid action in $name")
 
     /** 行内均分（编辑器 withEqualWidths 口径：末键吸收余数，行和精确为 1.0）。 */
     private fun equalize(row: MutableList<LayoutKeyModel>) {
@@ -349,20 +352,20 @@ object LayoutAssistantPatch {
     }
 
     private fun number(value: JsonElement, name: String, min: Double, max: Double, exclusiveMin: Boolean = false): Double {
-        val n = (value as? JsonPrimitive)?.doubleOrNull ?: error("$name must be numeric")
+        val n = (value as? JsonPrimitive)?.doubleOrNull ?: fail("$name must be numeric")
         require(n.isFinite() && (if (exclusiveMin) n > min else n >= min) && n <= max) { "$name is outside its range" }
         return n
     }
 
     private fun integer(value: JsonElement?, name: String): Int =
-        (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: error("$name must be an integer")
+        (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: fail("$name must be an integer")
 
     private fun boolean(value: JsonElement, name: String): Boolean =
-        (value as? JsonPrimitive)?.booleanOrNull ?: error("$name must be boolean")
+        (value as? JsonPrimitive)?.booleanOrNull ?: fail("$name must be boolean")
 
     private fun string(value: JsonElement?, name: String): String =
-        (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("$name must be text")
+        (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: fail("$name must be text")
 
     private fun text(value: JsonElement, name: String): String =
-        (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: error("$name must be text")
+        (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: fail("$name must be text")
 }

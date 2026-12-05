@@ -40,9 +40,10 @@ class LayoutAssistantStateTest {
 
     @Test
     fun fullDocumentAndAllEditingContextParticipateInTheSourceAndFingerprint() {
-        val base = state()
-        val renamed = state(model = twoRowModel().copy(name = "Renamed"))
-        val reselected = state(selected = 1 to 0)
+        val model = twoRowModel()
+        val base = state(model = model)
+        val renamed = state(model = model.copy(name = "Renamed"))
+        val reselected = state(model = model, selected = 1 to 0)
         val retargeted = state(layoutId = "other-layout")
         assertFalse(base.sameSource(renamed))
         assertFalse(base.sameSource(reselected))
@@ -57,6 +58,7 @@ class LayoutAssistantStateTest {
         )
         // sourceTree 未知节点进指纹。
         val withTree = state(
+            model = model,
             sourceTree = JsonObject(mapOf("custom" to JsonObject(mapOf("x" to JsonPrimitive(1))))),
         )
         assertFalse(base.sameSource(withTree))
