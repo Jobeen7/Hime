@@ -141,30 +141,30 @@ object AppUpdateManager {
             Timber.w("App update SHA-256 malformed, refusing download")
             return null
         }
-        val stagingRoot = target.parentFile ?: return null
-        val files = ResumableDownload.ResumableFiles(
-            stagingRoot,
-            "${ResumableDownload.stableIdFor(target)}.resume",
-        )
         File(target.path + ".part").delete()
         return try {
-            ResumableDownload.pruneStaleStaging(stagingRoot)
-            ResumableDownload.run(
+            var downloaded = 0L
+            val ok = DownloadToFile.download(
                 client,
                 url,
-                ResumableAsset(target.name, size, expected.ifEmpty { null }),
-                files,
-                onProgress = { progress -> onProgress(progress.bytes, progress.total) },
+                target,
+                assetSize = size,
+                expectedSha256 = expected.ifEmpty { null },
+                onProgress = { downloadedBytes, total -> onProgress(downloadedBytes, total) },
                 onCall = onCall,
+                // 先删旧目标再 rename 的时序窗口：rename 失败时不能把「已删旧
+                // 包 + 只有暂存件」当成功返回——走 copyTo 兜底并显式校验目标
+                // 长度（校验仍在调用方，见下）。
+                finalize = { part, file ->
+                    downloaded = part.length()
+                    if (file.exists()) file.delete()
+                    if (!part.renameTo(file)) {
+                        part.copyTo(file, overwrite = true)
+                    }
+                    true
+                },
             )
-            val downloaded = files.part.length()
-            // 先删旧目标再 rename 的时序窗口：rename 失败时不能把「已删旧
-            // 包 + 只有暂存件」当成功返回——走 copyTo 兜底并显式校验目标
-            if (target.exists()) target.delete()
-            if (!files.part.renameTo(target)) {
-                files.part.copyTo(target, overwrite = true)
-            }
-            files.removeStaging()
+            if (!ok) return null
             if (!target.exists() || target.length() != downloaded) {
                 Timber.w("App update finalize failed: target missing or size changed")
                 return null
