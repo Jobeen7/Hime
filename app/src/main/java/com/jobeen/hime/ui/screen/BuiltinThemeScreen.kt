@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +86,9 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.icon.IconThemeManager
+import com.jobeen.hime.skin.icon.IconThemeStore as EditorIconThemeStore
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.library.MiniPreviewKey
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -101,6 +105,7 @@ import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -182,6 +187,17 @@ fun BuiltinThemeScreen(
         val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
         iconThemes = icons.iconThemes
         iconFailures = icons.failures
+        // P1-2 升级对齐：旧版点行只写了包 id，未建编辑器侧主题；若
+        // 编辑器侧活动名与已选包名不一致，该选择从未真正应用，清掉
+        // 皮肤页的包 id，避免行上挂着未生效的选中态。
+        val selectedPack =
+            icons.iconThemes.firstOrNull { it.iconThemeId == activeIconTheme }
+        if (activeIconTheme != null &&
+            selectedPack?.name != EditorIconThemeStore.getActiveName(context)
+        ) {
+            SkinLibraryPrefs.setActiveIconTheme(context, null)
+            activeIconTheme = null
+        }
         // G07：风景背景资产逐张核对（6 张齐全由单测另行核对；运行时缺失
         // 如实置灰，不写空主题）。
         sceneryMissing = withContext(Dispatchers.IO) {
@@ -475,6 +491,39 @@ fun BuiltinThemeScreen(
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("keyboard_theme", qrCodeText.orEmpty()))
         toast(themeCodeCopiedText)
+    }
+
+    // P1-2：皮肤页选图标主题必须走 C25 应用入口。旧代码只写
+    // SkinLibraryPrefs 的包 id，没有任何渲染消费这份 id（工具栏只读
+    // IconThemeManager.activeTheme），故点了也无效。改为按包名建成
+    // 编辑器侧主题并经 applyTheme 应用：保存文件＋记活动名＋刷新缓存；
+    // 包无桌面 slug，桌面图标不动。包图标是内联 SVG，编辑器校验不接受
+    // SVG 值，故应用的主题暂不带图标覆盖（工具栏仍显示默认图标）；
+    // 工具栏图标真正随包变，需先接 SVG 渲染（后续项）。
+    // shortcut: 失败提示文案未进 strings.xml（本次范围不碰资源文件），
+    // 后续抽资源时一并移走。
+    fun applyPackIconTheme(pack: IconThemePack) {
+        scope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) {
+                    IconThemeManager.applyTheme(
+                        context,
+                        HimeIconTheme(
+                            name = pack.name,
+                            author = pack.author,
+                            version = pack.version,
+                        ),
+                    )
+                }
+            }.isSuccess
+            if (ok) {
+                SkinLibraryPrefs.setActiveIconTheme(context, pack.iconThemeId)
+                activeIconTheme = pack.iconThemeId
+            } else {
+                DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
+                toast("图标主题应用失败，请重试")
+            }
+        }
     }
 
     // 应用内子页（图标主题编辑／主题样式编辑收进皮肤库页内）：
@@ -771,9 +820,11 @@ fun BuiltinThemeScreen(
                 }
             }
         }
-        // F09b 图标主题（5 套登记）：只做登记与选择（渲染消费是 C25）；
-        // 点行即选，选中态圆底对勾；损坏的套数如实展示。编辑收进本页
-        // 子页（组末“编辑图标主题”行）。
+        // F09b 图标主题（5 套登记）：点行即选即应用（P1-2：按包名建成
+        // 编辑器侧主题，经 IconThemeManager.applyTheme 走 C25 应用入口，
+        // 不再只写包 id）；选中态圆底对勾；损坏的套数如实展示。首行
+        // “系统默认”是不选入口（P3-7：清活动主题，桌面图标回默认）。
+        // 编辑收进本页子页（组末“编辑图标主题”行）。
         if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
             SettingsGroup(title = stringResource(R.string.icon_theme_section)) {
                 if (iconFailures.isNotEmpty()) {
@@ -786,15 +837,53 @@ fun BuiltinThemeScreen(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                // P3-7：不选入口。leading 用默认桌面图标（真实图）；
+                // shortcut: “系统默认／默认图标”文案未进 strings.xml
+                // （本次范围不碰资源文件），后续抽资源时一并移走。
+                IconThemeRow(
+                    title = "系统默认",
+                    subtitle = "默认图标",
+                    isActive = activeIconTheme == null,
+                    onClick = {
+                        IconThemeManager.clearActive(context)
+                        SkinLibraryPrefs.setActiveIconTheme(context, null)
+                        activeIconTheme = null
+                    },
+                    leading = {
+                        Image(
+                            painter = painterResource(
+                                LauncherIcon.iconRes(context, LauncherIcon.DEFAULT_SLUG),
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    },
+                )
                 for (iconTheme in iconThemes) {
                     IconThemeRow(
-                        iconTheme = iconTheme,
+                        title = iconTheme.name,
+                        subtitle = String.format(
+                            stringResource(R.string.icon_theme_count),
+                            iconTheme.iconCount,
+                        ) + " · 无预览图",
                         isActive = activeIconTheme == iconTheme.iconThemeId,
-                        onClick = {
-                            SkinLibraryPrefs.setActiveIconTheme(
-                                context, iconTheme.iconThemeId,
-                            )
-                            activeIconTheme = iconTheme.iconThemeId
+                        onClick = { applyPackIconTheme(iconTheme) },
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         },
                     )
                 }
@@ -982,7 +1071,8 @@ fun BuiltinThemeScreen(
 
 /**
  * 图标主题行：NavRow 同形（纵向 14dp、标题 16sp 加粗、副标题 13sp、
- * 行尾选中对勾），leading 加 32dp 圆角首字块。
+ * 行尾选中对勾），leading 为 32dp 图块（调用方给内容：包行是首字块，
+ * “系统默认”行是默认桌面图标真图）。行高与其它带副标题行一致。
  * 首字块不是图标预览：图标包里的图是内联 SVG 字符串，应用内没有
  * SVG 渲染器（IconThemePack 只带键名与资产路径，svgFor 无生产调用），
  * 本页拿不到可画的预览图；副标题如实写“无预览图”，不拿默认图标
@@ -992,9 +1082,11 @@ fun BuiltinThemeScreen(
  */
 @Composable
 private fun IconThemeRow(
-    iconTheme: IconThemePack,
+    title: String,
+    subtitle: String,
     isActive: Boolean,
     onClick: () -> Unit,
+    leading: @Composable () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1004,24 +1096,15 @@ private fun IconThemeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.size(32.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            leading()
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = iconTheme.name,
+                text = title,
                 fontSize = 16.sp,
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.Bold,
@@ -1031,10 +1114,7 @@ private fun IconThemeRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = String.format(
-                    stringResource(R.string.icon_theme_count),
-                    iconTheme.iconCount,
-                ) + " · 无预览图",
+                text = subtitle,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
