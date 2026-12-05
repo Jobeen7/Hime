@@ -2,12 +2,14 @@
 <resources>
     <string name="icon_theme_count">%1$d icons</string>
     <string name="icon_theme_failed">%1$d icon theme sets are damaged and were not loaded (see diagnostic logs)</string>
+    <string name="icon_theme_failed_names">Damaged icon themes: %1$s</string>
     <string name="icon_theme_section">Icon themes</string>
     <string name="scenery_theme_export">Export theme</string>
     <string name="scenery_theme_missing">Assets missing</string>
     <string name="scenery_theme_pages">Applies to all keyboard pages</string>
     <string name="scenery_theme_section_note">Built-in scenic image keyboard backgrounds</string>
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
+    <string name="theme_pack_failed_names">Damaged packs: %1$s</string>
     <string name="theme_pack_section">Built-in theme packs</string>
     <string name="theme_pack_single_variant">One side only</string>
     <string name="skin_builtin_section">Built-in themes</string>

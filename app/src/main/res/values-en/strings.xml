@@ -1680,7 +1680,7 @@
     <string name="skin_lib_legacy_qr_invalid_title">Invalid old-theme QR code</string>
     <string name="skin_lib_no_theme_to_overwrite">No custom theme to overwrite.</string>
     <string name="skin_lib_reset_builtin">Reset built-in</string>
-    <string name="skin_lib_reset_builtin_message">Only switches the active skin back to the built-in default theme. Your skins, layouts, and settings (including the color mode choice) are unaffected; no user skins or data are deleted.</string>
+    <string name="skin_lib_reset_builtin_message">Only switches the active skin back to the built-in default theme. Your skins, layouts, and settings (including the color mode choice) are unaffected; no user skins or data are deleted. Any active imported skin will be deactivated.</string>
     <string name="skin_lib_reset_builtin_title">Reset built-in keyboard?</string>
     <string name="skin_lib_reset_confirm">Reset</string>
     <string name="skin_lib_reset_done">Restored the built-in default theme</string>
