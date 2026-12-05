@@ -26,8 +26,10 @@ Hime 是一款简洁、高效的智能拼音输入法，支持多种输入方案
 ```sh
 ./install-deps.sh        # 拉取并锁定原生依赖（进 app/src/main/cpp/deps）
 bash tools/wanxiang-builtin/build-resource.sh  # 打内置方案包 app/src/main/assets/resource.zip
-./gradlew assembleDebug  # 打 debug 包（full 风味；offline 风味用 assembleOfflineDebug）
+./gradlew clean assembleFullDebug  # 打 full 风味 debug 包（offline 风味用 assembleOfflineDebug）
 ```
+
+先跑 `./gradlew clean` 再构建，避免增量残留；发版前用 `tools/verify_release.sh <apk> <versionName> <versionCode>` 验包（见下「签名」一节）。
 
 `app/src/main/assets/resource.zip` 不入版本库（.gitignore 排除）：干净检出时
 该文件不存在，构建本身仍能通过，但内置方案版本回落为哨兵 `v0.0.0-unknown`，

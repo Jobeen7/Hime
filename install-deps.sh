@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# 严格模式：遇到错误立即停止
-set -e
+# 严格模式：遇到错误立即停止；未定义变量与管道失败同样立即停止
+set -euo pipefail
 
 # --- 配置区域 ---
 DEPS_DIR="app/src/main/cpp/deps"
@@ -40,6 +40,13 @@ RIME_DEPS=(
 # 构建时 CMake 会重新应用补丁）。
 sync_dep() {
     local path="$1" url="$2" branch="$3" commit="$4"
+
+    # 路径存在但不是 git 仓库（如残留解压目录/空目录）：rev-parse 会
+    # 直接 abort 且无提示，先明说并退出，不让它走到克隆/重置分支。
+    if [ -e "$path" ] && [ ! -d "$path/.git" ]; then
+        echo "错误: $path 已存在但不是 git 仓库，无法同步到 $commit；请手动删掉该目录后重跑" >&2
+        exit 1
+    fi
 
     if [ ! -d "$path/.git" ]; then
         echo ">>> 克隆: $path"
@@ -83,8 +90,9 @@ done
 echo ">>> 开始同步 Boost 依赖..."
 if [ ! -d "$BOOST_DIR" ]; then
     echo ">>> 下载 Boost ${BOOST_VERSION}..."
-    # 使用 curl 下载
-    curl -L "$BOOST_URL" -o "boost.tar.xz"
+    # -f：HTTP 错误即失败（不把错误页存成 tarball 再由 sha256 兜底）；
+    # --retry 3：与 build-resource.sh 同口径
+    curl -fL --retry 3 "$BOOST_URL" -o "boost.tar.xz"
 
     # 校验哈希
     if command -v sha256sum &> /dev/null; then

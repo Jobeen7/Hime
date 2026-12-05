@@ -7,10 +7,12 @@
 
 ## 现状（基线 762e1ceb，`wc -l` 实测）
 
+> 行数为 f414bef 基线时实测（RimeEngine.kt 4300、KeyboardWindowView.kt 3074），后续以 `wc -l` 为准。
+
 | 文件 | 行数 | 形态 | 本轮后 |
 | --- | --- | --- | --- |
-| `engine/RimeEngine.kt` | 4289 | 单类，90 个成员函数（引擎核心） | 不动 |
-| `input/keyboard/window/KeyboardWindowView.kt` | 3073 | 单 View（布局/触摸/背景/面板） | 不动 |
+| `engine/RimeEngine.kt` | 4300 | 单类，90 个成员函数（引擎核心） | 不动 |
+| `input/keyboard/window/KeyboardWindowView.kt` | 3074 | 单 View（布局/触摸/背景/面板） | 不动 |
 | `data/Symbol.kt` | 2418 | 纯数据表（符号表 + 表情表） | 已拆：表情表 → `data/EmojiData.kt`，本文件 635 行，API 不变 |
 | `data/backup/BackupManager.kt` | 2359 | 单例（备份/还原/加密） | 不动 |
 | `ui/screen/SchemaSettingsScreen.kt` | 2303 | 单 `@Composable` + 私有子组件 | 不动 |
@@ -45,7 +47,7 @@
    触摸、布局、绘制互相咬合，先只抽与 View 生命周期无关的纯计算
    （尺寸/坐标/颜色换算）；`onMeasure/onLayout/dispatchTouchEvent`
    所在的主干不动。
-5. **引擎核心最后拆**：`RimeEngine`（4289 行，90 个成员函数）只抽
+5. **引擎核心最后拆**：`RimeEngine`（4300 行，90 个成员函数）只抽
    D8 式的纯逻辑（候选前缀/计算类），`sendJob`、部署、生命周期、
    `BehaviorHost` 动作循环一律不动——打字卡住故障（P0 诊断）正出在
    该循环，动它先有真机回归方案再说。
