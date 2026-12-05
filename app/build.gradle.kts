@@ -157,7 +157,7 @@ fun readBundledWanxiangVersionForStamp(): String {
             if (ksPath != null && file(ksPath).exists()) {
                 signingConfig = signingConfigs.getByName("himeStable")
             }
-            // R8 第二步：2026-10-01 开启 isShrinkResources（资源均为静态引用，无动态 getIdentifier）
+            // R8 第二步：2026-10-01 开启 isShrinkResources（LauncherIcon 用 getIdentifier 动态查表 hime_icon_* 与 mipmap/ic_*，靠 res/values/keep.xml 保留）
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
