@@ -1587,6 +1587,7 @@
     <string name="schema_grammar_model_failed">Download failed. Please try again.</string>
     <string name="schema_grammar_model_ready">Ready</string>
     <string name="schema_grammar_model_unavailable">The current scheme has no grammar model configured</string>
+    <string name="schema_grammar_model_unverified">Installed (unverified)</string>
     <string name="schema_import">Import scheme</string>
     <string name="schema_import_error_copy">Failed to read the file. Please try again.</string>
     <string name="schema_import_error_install">Installation failed. Please try again.</string>
@@ -1639,6 +1640,7 @@
     <string name="schema_update_remote_gram">Remote model</string>
     <string name="schema_update_remote_info">Remote info</string>
     <string name="schema_update_remote_schema">Remote scheme</string>
+    <string name="schema_update_stale_recheck">The scheme target has changed. Please check again.</string>
     <string name="schema_update_start">Start update</string>
     <string name="schema_update_success">Update complete; redeployed</string>
     <string name="schema_update_title">Scheme updates</string>
