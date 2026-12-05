@@ -2105,7 +2105,7 @@
     <string name="update_package_size">Package %1$s</string>
     <string name="user_dict">User dictionary</string>
     <string name="user_dict_advanced">Advanced</string>
-    <string name="user_dict_allow_http">Allow plain HTTP</string>
+    <string name="user_dict_allow_http">Allow HTTP cleartext (trusted networks only)</string>
     <string name="user_dict_allow_http_confirm_msg">Plain HTTP transmits unencrypted: others on the same network may intercept your WebDAV account, password, and all dictionary contents. Enable only on a trusted self-hosted LAN server.</string>
     <string name="user_dict_allow_http_confirm_ok">I understand the risk; enable</string>
     <string name="user_dict_allow_http_confirm_title">Enable plain HTTP?</string>
