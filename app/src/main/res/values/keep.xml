@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P1-4：hime_icon_* 中文名与 mipmap/ic_* 图标图只被
+     LauncherIcon.displayName/iconRes 用 Resources.getIdentifier
+     动态查表，全仓无静态引用；isShrinkResources 默认会把
+     两者全部剥掉。显式保留，缺一即图标名回落 slug、图标图回落默认图。 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/hime_icon_*,@mipmap/ic_*">
+</resources>
