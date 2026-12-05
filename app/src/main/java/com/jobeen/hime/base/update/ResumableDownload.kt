@@ -33,7 +33,7 @@ import java.util.UUID
  *   改名到目标位置、再清暂存目录；失败时暂存目录保留，下次
  *   同一目标复用同一 id 继续续传。
  */
-class InvalidDownload(message: String) : IOException(message)
+open class InvalidDownload(message: String) : IOException(message)
 
 /** run() 的 HTTP 失败：带状态码（消息沿用 "Download HTTP <码>"，既有按消息取码的调用方不受影响）。 */
 class DownloadHttpException(val code: Int) : IOException("Download HTTP $code")
