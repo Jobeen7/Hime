@@ -268,12 +268,15 @@ object KeyboardStateManager {
         // 的强制键盘时不走类型解析（密码框＋自定义 alphabetic 绑定
         // 时类型解析目标是自创布局，会把 Qwerty 切走）；其余走
         // decideReattach（非主类型重显、主类型按类型切）。
+        // currentKeyboardName 在本函数上文已判空返回（:199 行），
+        // 此处取局部量后判空再用；空时直接返回（无可重挂的键盘）。
+        val currentName = currentKeyboardName ?: return
         val reattachAction =
-            if (isForcedKeyboardReshow(forcedKeyboardName, currentKeyboardName)) {
+            if (isForcedKeyboardReshow(forcedKeyboardName, currentName)) {
                 ReattachAction.Reshow
             } else {
                 decideReattach(
-                    currentKeyboardName!!, typeState.current, targetLayout,
+                    currentName, typeState.current, targetLayout,
                 )
             }
         when (val action = reattachAction) {

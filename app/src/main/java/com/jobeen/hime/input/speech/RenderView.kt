@@ -185,8 +185,10 @@ abstract class RenderView @JvmOverloads constructor(
 
     fun onResume() {
         surfaceLock.withLock {
-            if (renderThread != null) {
-                renderThread!!.isPause = false
+            // renderThread 是可变属性，取局部量后判空再用。
+            val rt = renderThread
+            if (rt != null) {
+                rt.isPause = false
                 surfaceCondition.signalAll()
             }
         }
@@ -194,7 +196,7 @@ abstract class RenderView @JvmOverloads constructor(
 
     fun onPause() {
         surfaceLock.withLock {
-            if (renderThread != null) renderThread!!.isPause = true
+            renderThread?.isPause = true
         }
     }
 
@@ -202,10 +204,11 @@ abstract class RenderView @JvmOverloads constructor(
 
     override fun surfaceDestroyed(p0: SurfaceHolder) {
         surfaceLock.withLock {
-            if (renderThread != null) {
-                renderThread!!.setRun(false)
-                renderThread!!.destroyed = true
-                renderThread!!.isPause = false
+            val rt = renderThread
+            if (rt != null) {
+                rt.setRun(false)
+                rt.destroyed = true
+                rt.isPause = false
                 surfaceCondition.signalAll()
             }
         }
@@ -255,13 +258,14 @@ abstract class RenderView @JvmOverloads constructor(
 
     open fun stopAnim() {
         isStartAnim = false
-        if (renderThread != null && renderThread!!.running) {
-            renderThread!!.setRun(false)
+        val rt = renderThread
+        if (rt != null && rt.running) {
+            rt.setRun(false)
         }
     }
 
     val isRunning: Boolean
-        get() = renderThread != null && renderThread!!.running
+        get() = renderThread?.running == true
 
     /**
      * 绘制链诊断（语音波形偶发不动钉根因用，2026-11-02 修复批）：
@@ -285,9 +289,10 @@ abstract class RenderView @JvmOverloads constructor(
     open fun release() {
         stopAnim()
         surfaceLock.withLock {
-            if (renderThread != null) {
-                renderThread!!.destroyed = true
-                renderThread!!.isPause = false
+            val rt = renderThread
+            if (rt != null) {
+                rt.destroyed = true
+                rt.isPause = false
                 surfaceCondition.signalAll()
             }
         }

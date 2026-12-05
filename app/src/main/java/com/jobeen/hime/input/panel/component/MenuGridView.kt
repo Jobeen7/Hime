@@ -350,8 +350,8 @@ class MenuGridView(
                     for (childIndex in 0 until item.childCount) {
                         when (val child = item.getChildAt(childIndex)) {
                             is ImageView -> {
-                                if (isToggleAction(action)) {
-                                    child.setImageResource(toggleIcon(action!!))
+                                if (action != null && isToggleAction(action)) {
+                                    child.setImageResource(toggleIcon(action))
                                 }
                                 child.imageTintList = ColorStateList.valueOf(itemIconColor(action))
                             }
@@ -419,10 +419,10 @@ class MenuGridView(
     private fun itemIconColor(item: MenuItem): Int = itemIconColor(item.action)
 
     private fun itemIconColor(action: PanelAction?): Int =
-        if (isToggleAction(action) && isEnabled(action!!)) colors.panel.toolbarActived else colors.panel.toolbarIcon
+        if (action != null && isToggleAction(action) && isEnabled(action)) colors.panel.toolbarActived else colors.panel.toolbarIcon
 
     private fun itemTextColor(item: MenuItem): Int = itemTextColor(item.action)
 
     private fun itemTextColor(action: PanelAction?): Int =
-        if (isToggleAction(action) && isEnabled(action!!)) colors.panel.toolbarActived else colors.panel.toolbarText
+        if (action != null && isToggleAction(action) && isEnabled(action)) colors.panel.toolbarActived else colors.panel.toolbarText
 }

@@ -1909,8 +1909,9 @@ class KeyboardWindowView(
             if (!floatingOn) setBackgroundColor(baseColor)
             return
         }
-        if (assetId == windowBackgroundAsset && windowBackgroundBitmap != null) {
-            applyBackgroundBitmap(windowBackgroundBitmap!!, glass, scheme.backgroundImageMode, baseColor)
+        val cachedBitmap = windowBackgroundBitmap
+        if (assetId == windowBackgroundAsset && cachedBitmap != null) {
+            applyBackgroundBitmap(cachedBitmap, glass, scheme.backgroundImageMode, baseColor)
             return
         }
         windowBackgroundAsset = assetId

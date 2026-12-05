@@ -278,7 +278,12 @@ class AssistantPanelController(
     ): RunOutcome {
         return when (state.tab) {
             AssistantTab.HELP_WRITE, AssistantTab.ASK_AI -> {
-                val mode = state.currentMode() ?: AssistantModes.byId(AssistantModes.DEFAULT_MODE_ID)!!
+                // 默认模式 id 在注册表内必存在；万一查无则走与引擎
+                // 缺失同一条失败回落，不崩溃。
+                val mode = state.currentMode() ?: AssistantModes.byId(AssistantModes.DEFAULT_MODE_ID)
+                    ?: return RunOutcome.Engine(
+                        EngineResult.Fail(unavailableCode(), ""),
+                    )
                 val engine = selectEngine(preferLegacyFirst) ?: return RunOutcome.Engine(
                     EngineResult.Fail(unavailableCode(), ""),
                 )

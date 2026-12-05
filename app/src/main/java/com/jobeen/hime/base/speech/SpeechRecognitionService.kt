@@ -272,7 +272,14 @@ class SpeechRecognitionService : Service() {
                         } else {
                             var newStream: OnlineStream? = null
                             synchronized(audioLock) {
-                                newStream = onlineEngine!!.createStream()
+                                // 双空已在上方返回，且本分支 offlineEngine
+                                // 为空，故 onlineEngine 必非空；此处用显
+                                // 式报错代替强制解包，万一成立则进外层 catch
+                                // 记日志并发 MSG_ERROR，不崩溃。
+                                val engine = checkNotNull(onlineEngine) {
+                                    "在线引擎为空（离线引擎亦为空）"
+                                }
+                                newStream = engine.createStream()
                                 if (gen != sessionGen) {
                                     // 锁内代次复检：等锁期间（旧会话收尾解码
                                     // 占用）已被新一代顶替——刚建的流就地
@@ -300,7 +307,10 @@ class SpeechRecognitionService : Service() {
                                 return@launch
                             }
                             holding.set(true)
-                            startDecodeSession(session, newStream!!, clientGen, gen)
+                            // newStream 是锁内闭包赋值的局部量，取局部
+                            // 量后判空再用（上文已判空返回）。
+                            val stream = newStream ?: return@launch
+                            startDecodeSession(session, stream, clientGen, gen)
                             // 推流就绪信号：队列与解码协程已就位，客户端可以开始
                             // 推音频（语义已变：不再等服务端开录，录音归客户端）
                             sendClient(SpeechIpc.MSG_RECORDING_STARTED, gen = clientGen)

@@ -382,13 +382,14 @@ class KawaiiPanelView(context: Context) : View(context) {
         syncToolbarHiddenToRenderer()
         // 用户自定义栏背景（工具栏编辑轮）优先于渐变底；透明＝不画底。
         val userBg = userBarBackground
+        val userBitmap = userBarBitmap
         if (userBg is ToolbarBackground.Transparent) {
             // 不画底，窗口背景直接透出。
         } else if (userBg is ToolbarBackground.Color) {
             userBarColorPaint.color = userBg.argb
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), userBarColorPaint)
-        } else if (userBg is ToolbarBackground.Image && userBarBitmap != null) {
-            val bitmap = userBarBitmap!!
+        } else if (userBg is ToolbarBackground.Image && userBitmap != null) {
+            val bitmap = userBitmap
             val scale = max(
                 width.toFloat() / bitmap.width,
                 height.toFloat() / bitmap.height,
