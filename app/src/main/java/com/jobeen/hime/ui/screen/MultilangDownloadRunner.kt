@@ -178,6 +178,15 @@ object MultilangDownloadRunner {
             SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
             SchemePackageImport.DEFAULT_DISABLE_LUA_SCRIPTS,
         )
+        // P2-10 接线：粤语包经 URL 下载，登记来源记 URL；读出已持久化
+        // 的登记传入版本门控，成功后回传的登记写回同一偏好。
+        val importPrefs = appContext.getSharedPreferences(
+            SchemePackageImport.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val registry = SchemePackageImport.decodeRegistry(
+            importPrefs.getString(SchemePackageImport.KEY_PACKAGE_REGISTRY, null),
+        )
         val prevDir = runCatching { SchemeDirs.currentDirName(appContext) }.getOrNull()
         val prevOrder = runCatching {
             prefs.getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
@@ -199,6 +208,16 @@ object MultilangDownloadRunner {
                 },
                 selectSchema = { id -> EngineFactory.current()?.selectSchema(id) },
                 luaScriptsDisabled = luaScriptsDisabled,
+                registry = registry,
+                packageSource = SchemePackageImport.PackageSource.URL,
+                onRegistryUpdated = { updated ->
+                    importPrefs.edit()
+                        .putString(
+                            SchemePackageImport.KEY_PACKAGE_REGISTRY,
+                            SchemePackageImport.encodeRegistry(updated),
+                        )
+                        .apply()
+                },
             )
             return when (outcome) {
                 is ImportOutcome.Success -> MultilangDownloadOutcome.Success(
