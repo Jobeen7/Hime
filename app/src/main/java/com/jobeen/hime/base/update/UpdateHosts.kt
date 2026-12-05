@@ -15,6 +15,7 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -96,24 +97,87 @@ object UpdateHosts {
         saveConfig(prefs, config.copy(enabled = enabled, sourceUrl = newSource))
     }
 
+    /** Hosts 源文件上限 1MB：源站失控或被投毒时不无界入内存。 */
+    internal const val MAX_HOSTS_BYTES = 1L * 1024 * 1024
+
+    /** 映射域名条数上限：1MB 源文件也装不下无限多域名。 */
+    internal const val MAX_HOSTS_ENTRIES = 10_000
+
     /**
      * Hosts 文本解析（纯函数）：每行 `IP 域名 [域名...]`，`#` 后为
      * 注释；空行与不足两段的行跳过；同一域名多 IP 去重保留。
+     * 首段必须是 IPv4/IPv6 字面量，非字面量整行丢弃——否则
+     * 落盘的值会在 DNS 查询时被当成主机名再解析一次。
      */
     fun parseHostsMapping(content: String): Map<String, List<String>> {
         val map = linkedMapOf<String, MutableList<String>>()
+        var droppedNonIp = 0
         content.lineSequence().forEach { line ->
             val stripped = line.substringBefore('#').trim()
             if (stripped.isBlank()) return@forEach
             val parts = stripped.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (parts.size < 2) return@forEach
             val ip = parts[0]
+            if (!isIpLiteral(ip)) {
+                droppedNonIp++
+                return@forEach
+            }
             parts.drop(1).forEach { host ->
+                if (map.size >= MAX_HOSTS_ENTRIES && host !in map) return@forEach
                 val list = map.getOrPut(host) { mutableListOf() }
                 if (ip !in list) list += ip
             }
         }
+        if (droppedNonIp > 0) {
+            Timber.w("Hosts 映射丢弃 %d 行非 IP 字面量首段", droppedNonIp)
+        }
         return map
+    }
+
+    /** 纯语法校验，绝不走 DNS：字面量才算 IP，主机名一律不算。 */
+    internal fun isIpLiteral(value: String): Boolean =
+        if (':' in value) isIpv6Literal(value) else isIpv4Literal(value)
+
+    private fun isIpv4Literal(value: String): Boolean {
+        val parts = value.split('.')
+        if (parts.size != 4) return false
+        return parts.all { p ->
+            p.isNotEmpty() && p.length <= 3 && p.all { it in '0'..'9' } &&
+                // 前导 0 会被解析器当八进制，"01.2.3.4" 不是十进制 IP
+                (p.length == 1 || p[0] != '0') && p.toInt() <= 255
+        }
+    }
+
+    private fun isIpv6Literal(value: String): Boolean {
+        // 区域标识（%eth0）不参与校验
+        val s = value.substringBefore('%')
+        if (s.isEmpty() || s.count { it == ':' } == 0) return false
+        // 末段内嵌 IPv4（如 ::ffff:1.2.3.4）占两组
+        var v4Groups = 0
+        var body = s
+        if ('.' in s) {
+            val lastColon = s.lastIndexOf(':')
+            if (lastColon < 0 || !isIpv4Literal(s.substring(lastColon + 1))) return false
+            v4Groups = 2
+            body = s.substring(0, lastColon)
+            if (body.isEmpty()) return false
+        }
+        val doubleColon = body.indexOf("::")
+        if (doubleColon >= 0 && body.indexOf("::", doubleColon + 2) >= 0) return false
+        fun groups(part: String): List<String>? {
+            if (part.isEmpty()) return emptyList()
+            val g = part.split(':')
+            if (g.any { it.isEmpty() || it.length > 4 || !it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' } }) {
+                return null
+            }
+            return g
+        }
+        val head = if (doubleColon >= 0) body.substring(0, doubleColon) else body
+        val tail = if (doubleColon >= 0) body.substring(doubleColon + 2) else null
+        val headGroups = groups(head) ?: return false
+        val tailGroups = if (tail == null) emptyList() else groups(tail) ?: return false
+        val total = headGroups.size + tailGroups.size + v4Groups
+        return if (doubleColon >= 0) total <= 7 else total == 8
     }
 
     /**
@@ -154,15 +218,41 @@ object UpdateHosts {
             if (!response.isSuccessful) {
                 throw IOException("Hosts 源请求失败：HTTP ${response.code}")
             }
-            val body = response.body?.string()
-                ?: throw IOException("Hosts 源响应体为空")
-            val mapping = parseHostsMapping(body)
+            val body = response.body ?: throw IOException("Hosts 源响应体为空")
+            val text = readBoundedBody(body)
+            val mapping = parseHostsMapping(text)
+            // 落盘前再验一次：解析层已拦非字面量，这里是最后一道关，
+            // 旧版已落盘的脏映射也进不了新配置。
+            val clean = mapping.mapValues { (_, ips) -> ips.filter(::isIpLiteral) }
+                .filterValues { it.isNotEmpty() }
             saveConfig(
                 prefs,
-                config.copy(mapping = mapping, updatedAt = System.currentTimeMillis()),
+                config.copy(mapping = clean, updatedAt = System.currentTimeMillis()),
             )
-            mapping.size
+            clean.size
         }
+    }
+
+    /** 流式有界读：超 [MAX_HOSTS_BYTES] 即抛错，不整包无界入内存。 */
+    private fun readBoundedBody(body: okhttp3.ResponseBody): String {
+        if (body.contentLength() > MAX_HOSTS_BYTES) {
+            throw IOException("Hosts 源文件过大：超过 1MB 上限")
+        }
+        val out = ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            val buf = ByteArray(8 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > MAX_HOSTS_BYTES) {
+                    throw IOException("Hosts 源文件过大：超过 1MB 上限")
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     /** 映射为空时直接复用原 client，不为此重建连接池与调度器。 */
@@ -182,11 +272,16 @@ object UpdateHosts {
         private val mapping: Map<String, List<String>>,
     ) : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val configured = mapping[hostname].orEmpty()
+            // 只认 IP 字面量：旧配置里残留的主机名不得再走系统 DNS，
+            // 无有效字面量时直接回落系统解析。
+            val configured = mapping[hostname].orEmpty().filter(UpdateHosts::isIpLiteral)
             if (configured.isEmpty()) {
                 return Dns.SYSTEM.lookup(hostname)
             }
-            return configured.map { ip -> InetAddress.getByName(ip) }
+            val resolved = configured.mapNotNull { ip ->
+                runCatching { InetAddress.getByName(ip) }.getOrNull()
+            }
+            return resolved.ifEmpty { Dns.SYSTEM.lookup(hostname) }
         }
     }
 }
