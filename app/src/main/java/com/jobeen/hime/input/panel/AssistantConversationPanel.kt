@@ -24,7 +24,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
@@ -55,6 +57,7 @@ fun AssistantConversationPanel(
     modifier: Modifier = Modifier,
 ) {
     val state by holder.state.collectAsState()
+    var confirmClearHistory by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val style = remember(scheme) {
         AssistantMarkdownStyle(
@@ -80,7 +83,7 @@ fun AssistantConversationPanel(
             ) { Text(stringResource(R.string.assistant_connection)) }
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
-                onClick = { holder.clearHistory() },
+                onClick = { confirmClearHistory = true },
                 enabled = !state.busy,
             ) { Text(stringResource(R.string.assistant_clear_history)) }
         }
@@ -232,6 +235,24 @@ fun AssistantConversationPanel(
             }
         }
     }
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            title = { Text(stringResource(R.string.assistant_clear_history)) },
+            text = { Text(stringResource(R.string.assistant_clear_history_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearHistory = false
+                    holder.clearHistory()
+                }) { Text(stringResource(R.string.assistant_clear_history)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearHistory = false }) {
+                    Text(stringResource(R.string.assistant_cancel))
+                }
+            },
+        )
+    }
     state.hostApproval?.let { approval ->
         AlertDialog(
             onDismissRequest = { holder.declineHost() },
@@ -258,6 +279,7 @@ private fun ConversationConfig(
     holder: AssistantConversationState,
     state: com.jobeen.hime.data.ai.assistant.ConversationUiState,
 ) {
+    var confirmClearKey by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.assistant_connection_shared),
@@ -314,10 +336,28 @@ private fun ConversationConfig(
             ) { Text(stringResource(R.string.assistant_save_connection)) }
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
-                onClick = { holder.clearKey() },
+                onClick = { confirmClearKey = true },
                 enabled = !state.busy,
             ) { Text(stringResource(R.string.assistant_clear_key)) }
         }
+    }
+    if (confirmClearKey) {
+        AlertDialog(
+            onDismissRequest = { confirmClearKey = false },
+            title = { Text(stringResource(R.string.assistant_clear_key)) },
+            text = { Text(stringResource(R.string.assistant_clear_key_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearKey = false
+                    holder.clearKey()
+                }) { Text(stringResource(R.string.assistant_clear_key)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearKey = false }) {
+                    Text(stringResource(R.string.assistant_cancel))
+                }
+            },
+        )
     }
 }
 
