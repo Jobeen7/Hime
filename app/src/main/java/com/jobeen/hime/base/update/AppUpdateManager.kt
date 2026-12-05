@@ -76,7 +76,9 @@ object AppUpdateManager {
      * 取消不再删半成品。大小双关卡（B-M5：服务端 Content-Length
      * 与资产 expectedSize 任一对不上即拒）与登记 SHA-256 校验由
      * 共享实现承担；摘要格式非法时直接拒收（旧口径：失配即拒，
-     * 不降级放行）。互斥、HTTPS 门、取消仍在本函数。
+     * 不降级放行）。登记摘要或登记大小任一缺失即拒应用内下载
+     * （P2-3：只剩一道关卡时不把包送进安装器，调用方退回打开
+     * Release 页）。互斥、HTTPS 门、取消仍在本函数。
      */
     suspend fun downloadApk(
         context: Context,
@@ -141,6 +143,12 @@ object AppUpdateManager {
             Timber.w("App update SHA-256 malformed, refusing download")
             return null
         }
+        // P2-3：登记摘要或登记大小任一缺失即拒应用内下载——
+        // 只有大小校验或只有摘要校验时不把包送进安装器。
+        if (expected.isEmpty() || size <= 0L) {
+            Timber.w("App update refused: missing registered SHA-256 or size")
+            return null
+        }
         val stagingRoot = target.parentFile ?: return null
         val files = ResumableDownload.ResumableFiles(
             stagingRoot,
@@ -152,10 +160,12 @@ object AppUpdateManager {
             ResumableDownload.run(
                 client,
                 url,
-                ResumableAsset(target.name, size, expected.ifEmpty { null }),
+                ResumableAsset(target.name, size, expected),
                 files,
                 onProgress = { progress -> onProgress(progress.bytes, progress.total) },
                 onCall = onCall,
+                // 落盘 rename 失败后走 copyTo 兜底，预留须含等体积发布量。
+                publishByCopy = true,
             )
             val downloaded = files.part.length()
             // 先删旧目标再 rename 的时序窗口：rename 失败时不能把「已删旧

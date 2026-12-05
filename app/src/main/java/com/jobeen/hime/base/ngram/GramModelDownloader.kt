@@ -23,6 +23,8 @@ import kotlin.concurrent.withLock
 data class GramModelManifest(
     val link: String = "",
     val sha256: String = "",
+    /** 清单登记的模型大小（字节；P2-1 第二锚。服务端未提供时为 0，仅按 Content-Length 自洽校验） */
+    val size: Long = 0L,
 )
 
 /**
@@ -174,6 +176,16 @@ object GramModelDownloader {
     /** 最近一次下载的完成记录（成功/失败与完成时间）；未跑过为 null */
     val lastResult: kotlinx.coroutines.flow.StateFlow<DownloadRecord?> = lastResultState
 
+    private val lastVerifiedState =
+        kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+
+    /**
+     * 最近一次成功安装的语法模型是否经过登记摘要校验（P2-2）：
+     * true=摘要校验通过；false=两路摘要皆无、只走了大小校验，
+     * 界面须如实标“未校验”；null=本进程内尚未经本下载器成功安装过。
+     */
+    val lastVerified: kotlinx.coroutines.flow.StateFlow<Boolean?> = lastVerifiedState
+
     /**
      * 下载语法模型。入口第一行抢跨下载器共用的 [DownloadGate]（与
      * 方案更新共用一把，见该类注释），持有到整个函数结束：没有它时
@@ -296,7 +308,14 @@ object GramModelDownloader {
         if (manifestSha.isNotEmpty() && manifestSha != expectedSha) {
             Timber.w("Ngram manifest sha256 differs from GitHub registry, trusting GitHub")
         }
-        if (!downloadFileWithMirror(link, partial, expectedSha, onProgress)) {
+        // P2-2：两路摘要皆无时只剩大小校验——记可查日志、界面标
+        // “未校验”（见 lastVerified）；不恢复 fail-closed 拒绝
+        // （S2：钉死值会过期、网络抖动不应升级成装不上），但清
+        // 单登记大小须作第二锚传入下载（P2-1）。
+        if (expectedSha.isEmpty()) {
+            Timber.w("Ngram model has no registered SHA-256, installing with size check only: %s", language)
+        }
+        if (!downloadFileWithMirror(link, partial, expectedSha, onProgress, expectedSize = manifest.size)) {
             partial.delete()
             return@withContext false
         }
@@ -331,7 +350,10 @@ object GramModelDownloader {
             partial.delete()
             return@withContext false
         }
-        target.isFile && target.length() > 0L
+        val installed = target.isFile && target.length() > 0L
+        // P2-2：只在成功安装时记本次是否经过摘要校验，供界面标“未校验”。
+        if (installed) lastVerifiedState.value = expectedSha.isNotEmpty()
+        installed
     }
 
     /**
@@ -379,11 +401,12 @@ object GramModelDownloader {
         expectedSha256: String,
         onProgress: (Long, Long) -> Unit,
         client: OkHttpClient = this.client,
+        expectedSize: Long = 0L,
     ): Boolean {
-        if (downloadFile(url, target, expectedSha256, onProgress, client)) return true
+        if (downloadFile(url, target, expectedSha256, onProgress, client, expectedSize)) return true
         val mirror = mirrorDownloadUrl(url) ?: return false
         Timber.w("Ngram model download failed on primary URL, retrying via mirror")
-        return downloadFile(mirror, target, expectedSha256, onProgress, client)
+        return downloadFile(mirror, target, expectedSha256, onProgress, client, expectedSize)
     }
 
     /**
@@ -403,11 +426,17 @@ object GramModelDownloader {
         expectedSha256: String,
         onProgress: (Long, Long) -> Unit,
         client: OkHttpClient = this.client,
+        expectedSize: Long = 0L,
     ): Boolean {
         val expected = expectedSha256.trim().lowercase()
         if (expected.isNotEmpty() && !expected.matches(Regex("[0-9a-f]{64}"))) {
             Timber.w("Ngram model manifest contains an invalid SHA-256")
             return false
+        }
+        // P2-1：登记大小作第二锚（与 Content-Length 交叉比对）；
+        // 清单未给登记大小时只记日志，不拒下载（S2 口径）。
+        if (expectedSize <= 0L) {
+            Timber.w("Ngram model download has no registered size, size check skipped: %s", target.name)
         }
         val stagingRoot = target.parentFile ?: return false
         val files = ResumableDownload.ResumableFiles(
@@ -419,7 +448,7 @@ object GramModelDownloader {
             ResumableDownload.run(
                 client,
                 url,
-                ResumableAsset(target.name, 0L, expected.ifEmpty { null }),
+                ResumableAsset(target.name, expectedSize.takeIf { it > 0 } ?: 0L, expected.ifEmpty { null }),
                 files,
                 MAX_MODEL_BYTES,
             ) { progress ->

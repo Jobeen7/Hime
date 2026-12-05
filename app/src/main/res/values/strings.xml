@@ -503,6 +503,7 @@
     <string name="schema_model_grammar">语法模型</string>
     <string name="schema_grammar_model_desc">启用语法模型以提升整句输入准确率</string>
     <string name="schema_grammar_model_ready">已就绪</string>
+    <string name="schema_grammar_model_unverified">已安装（未校验）</string>
     <string name="schema_grammar_model_failed">下载失败，请重试</string>
     <string name="schema_grammar_model_unavailable">当前方案未配置语法模型</string>
     <string name="schema_update_title">方案更新</string>
@@ -525,6 +526,7 @@
     <string name="schema_update_available">发现新版本</string>
     <string name="schema_update_gram_only">语法模型有新版本</string>
     <string name="schema_update_start">开始更新</string>
+    <string name="schema_update_stale_recheck">方案目标已切换，请重新检查</string>
     <string name="schema_update_downloading_schema">正在下载方案包…</string>
     <string name="schema_update_extracting">正在更新词库…</string>
     <string name="schema_update_downloading_gram">正在下载语法模型…</string>

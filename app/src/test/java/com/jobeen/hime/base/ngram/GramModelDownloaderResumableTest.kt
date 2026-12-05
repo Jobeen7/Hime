@@ -173,6 +173,36 @@ class GramModelDownloaderResumableTest {
     }
 
     @Test
+    fun registeredSizeMismatch_returnsFalse() = runBlocking {
+        runWithTempDir { root ->
+            // P2-1：清单登记大小与实收总量对不上即拒（第二锚）。
+            val partial = File(root, "zh.gram.gmdl.part")
+            val ok = GramModelDownloader.downloadFileWithMirror(
+                "https://example.invalid/zh.gram",
+                partial, sha256, { _, _ -> }, rangeClient(),
+                expectedSize = content.size + 1L,
+            )
+            assertFalse(ok)
+            assertFalse(partial.exists())
+        }
+    }
+
+    @Test
+    fun registeredSizeMatch_downloads() = runBlocking {
+        runWithTempDir { root ->
+            // P2-1：清单登记大小与实收一致即放行。
+            val partial = File(root, "zh.gram.gmdl.part")
+            val ok = GramModelDownloader.downloadFileWithMirror(
+                "https://example.invalid/zh.gram",
+                partial, sha256, { _, _ -> }, rangeClient(),
+                expectedSize = content.size.toLong(),
+            )
+            assertTrue(ok)
+            assertEquals("firstsecond", partial.readText())
+        }
+    }
+
+    @Test
     fun mirrorFallback_primaryFails_mirrorSucceeds() = runBlocking {
         runWithTempDir { root ->
             val partial = File(root, "zh.gram.gmdl.part")

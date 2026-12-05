@@ -29,8 +29,9 @@ sealed interface UpdateCheckResult {
     data object Failed : UpdateCheckResult
 
     /**
-     * 有新正式版。[apkUrl] 为空表示该发行版没有 APK 资产，
-     * 调用方退回打开 [pageUrl] 的旧流程。
+     * 有新正式版。[apkUrl] 为空表示该发行版没有 APK 资产，或登记
+     * 摘要/登记大小缺失而不走应用内下载，调用方退回打开 [pageUrl]
+     * 的旧流程。
      */
     data class Available(
         val version: String,
@@ -38,7 +39,7 @@ sealed interface UpdateCheckResult {
         val apkUrl: String,
         val apkSize: Long,
         val pageUrl: String,
-        /** 资产 SHA-256（hex）；GitHub 未提供时为空，此时下载环节仅做大小校验，签名不一致由系统安装器拒绝 */
+        /** 资产 SHA-256（hex）；GitHub 未提供时为空，此时不走应用内下载（P2-3），只剩大小校验不足以把包送进安装器 */
         val apkSha256: String = "",
     ) : UpdateCheckResult
 }
@@ -67,19 +68,36 @@ object VersionChecker {
             latest.assets.filter { it.browser_download_url.isNotBlank() }.map { it.name },
         )
         val apk = latest.assets.firstOrNull { it.name == apkName }
+        val apkSha256 = apk?.digest
+            ?.substringAfter("sha256:", "")
+            ?.trim()
+            ?.takeIf { it.length == 64 }?.lowercase()
+            .orEmpty()
+        val apkSize = apk?.size ?: 0L
+        // P2-3：登记摘要或登记大小任一缺失即不走应用内下载——
+        // 只剩一道关卡时不把包送进安装器，apkUrl 留空、调用方退回
+        // 打开 Release 页（与无 APK 资产同口径）。
+        val apkUrl = if (hasDownloadAnchors(apkSha256, apkSize)) {
+            apk?.browser_download_url.orEmpty()
+        } else {
+            ""
+        }
         return UpdateCheckResult.Available(
             version = version,
             apkName = apk?.name.orEmpty(),
-            apkUrl = apk?.browser_download_url.orEmpty(),
-            apkSize = apk?.size ?: 0L,
+            apkUrl = apkUrl,
+            apkSize = apkSize,
             pageUrl = latest.html_url.trim(),
-            apkSha256 = apk?.digest
-                ?.substringAfter("sha256:", "")
-                ?.trim()
-                ?.takeIf { it.length == 64 }?.lowercase()
-                .orEmpty(),
+            apkSha256 = apkSha256,
         )
     }
+
+    /**
+     * 应用内下载的校验锚是否齐全（P2-3，供单测）：登记摘要与
+     * 登记大小须同时非空，缺一即不走应用内下载。
+     */
+    internal fun hasDownloadAnchors(sha256: String, size: Long): Boolean =
+        sha256.isNotEmpty() && size > 0L
 
     /** "v1.0.11-Hime" -> "1.0.11" */
     private fun normalizeVersion(tag: String): String {
