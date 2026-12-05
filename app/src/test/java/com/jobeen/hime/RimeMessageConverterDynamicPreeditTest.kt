@@ -98,6 +98,24 @@ class RimeMessageConverterDynamicPreeditTest {
     }
 
     @Test
+    fun multiSyllable_digitSpellingWithSegmentSymbol_takesWholePreeditBranch() {
+        // P2-2 回归钉：分段处带用户分词符的多段纯数字（生产原生形态：
+        // 首段 rawInput 带尾随 '），拼写全数字时走整串分支，不逐段拆。
+        // joinToString 用默认分隔符 ", " 时拼出串 "77, 7" 恒不全数字，
+        // 会误落逐音节路径（每段多出分隔符项）。
+        val items = convert(
+            CompositionProto(
+                preedit = "77'7",
+                syllables = arrayOf(
+                    SyllableProto(rawInput = "77'", spelling = "77"),
+                    SyllableProto(rawInput = "7", spelling = "7"),
+                ),
+            )
+        )
+        assertEquals(listOf(normal("77'7")), items)
+    }
+
+    @Test
     fun multiSyllable_letterSpelling_staysOnPerSyllablePath() {
         // 对照：任一段 spelling 含字母即不进整串分支。逐音节路径下
         // （全拼切分器）第一段出拼写＋系统分隔符，第二段 spelling 为空
