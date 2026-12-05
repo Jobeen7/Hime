@@ -37,6 +37,11 @@ Usage (from the repo root):
   python3 tools/gen_resource_manifest.py [resource.zip] [resource-manifest.json]
 Defaults are app/src/main/assets/resource.zip and
 app/src/main/assets/resource-manifest.json.
+
+  python3 tools/gen_resource_manifest.py --check [resource.zip] [resource-manifest.json]
+Verify the manifest against the zip without writing anything; exit 0
+when they match, 1 otherwise. tools/verify_release.sh (item 6) calls
+this mode, so the skip rule (is_skipped) lives in exactly one place.
 """
 
 import hashlib
@@ -63,8 +68,51 @@ def is_skipped(name: str) -> bool:
     return any(seg in SKIP_SEGMENTS for seg in name.split("/"))
 
 
+def zip_entries(zip_path: Path) -> set[tuple[str, int, str]]:
+    with zipfile.ZipFile(zip_path) as zf:
+        return {
+            (i.filename, i.file_size, "%08x" % (i.CRC & 0xFFFFFFFF))
+            for i in zf.infolist()
+            if not i.is_dir() and not is_skipped(i.filename)
+        }
+
+
+def check_manifest(zip_path: Path, manifest_path: Path) -> tuple[bool, str]:
+    """Compare manifest against zip; return (ok, one-line report)."""
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return False, "manifest unreadable: %s" % exc.__class__.__name__
+    try:
+        zip_sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    except Exception as exc:
+        return False, "zip unreadable: %s" % exc.__class__.__name__
+    if manifest.get("zipSha256") != zip_sha:
+        return False, "zipSha256 mismatch"
+    want = {
+        (e["path"], e["size"], e["crc"])
+        for e in manifest.get("entries", [])
+    }
+    try:
+        got = zip_entries(zip_path)
+    except Exception as exc:
+        return False, "zip unreadable: %s" % exc.__class__.__name__
+    if want != got:
+        return False, "entries differ: manifest-only=%d zip-only=%d" % (
+            len(want - got), len(got - want))
+    return True, "OK"
+
+
 def main(argv: list[str]) -> int:
     repo_root = Path(__file__).resolve().parent.parent
+    if len(argv) > 1 and argv[1] == "--check":
+        zip_path = Path(argv[2]) if len(argv) > 2 else \
+            repo_root / "app/src/main/assets/resource.zip"
+        manifest_path = Path(argv[3]) if len(argv) > 3 else \
+            repo_root / "app/src/main/assets/resource-manifest.json"
+        ok, report = check_manifest(zip_path, manifest_path)
+        print(report)
+        return 0 if ok else 1
     zip_path = Path(argv[1]) if len(argv) > 1 else \
         repo_root / "app/src/main/assets/resource.zip"
     out_path = Path(argv[2]) if len(argv) > 2 else \
