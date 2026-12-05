@@ -655,7 +655,12 @@ object WanxiangUpdateManager {
         val prefs = com.jobeen.hime.base.util.appContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
         for (root in listOf(DataManager.sharedDataDir) + schemeDirs) {
-            runCatching { reconcileSwapIntent(root, DataManager.sharedDataDir, prefs) }
+            val target = if (root == DataManager.sharedDataDir) {
+                UpdateTarget.Shared
+            } else {
+                UpdateTarget.Dir(root.name)
+            }
+            runCatching { reconcileSwapIntent(root, DataManager.sharedDataDir, prefs, target) }
                 .onFailure { Timber.e(it, "Swap-intent recovery failed for $root") }
         }
         recoverDictsRoot(DataManager.sharedDataDir)
@@ -777,7 +782,8 @@ object WanxiangUpdateManager {
 
     /**
      * 按意图记录调和换位中断后的状态（启动路径；root＝词库所在根，
-     * gramRoot＝模型所在共享根；prefs 为 null 时不写记录，单测用）。
+     * gramRoot＝模型所在共享根，target＝该根对应的更新目标；prefs
+     * 为 null 时不写记录，单测用）。
      * 判定只信两侧内容指纹与意图记录的比对：两侧都已是新内容→收尾
      * （删 trash、按意图写记录、删意图）；两侧都还是旧内容→放弃
      * （dicts 缺位时 trash 回位、清 staging／模型半成品、删意图）；
@@ -791,6 +797,7 @@ object WanxiangUpdateManager {
         root: File,
         gramRoot: File,
         prefs: android.content.SharedPreferences?,
+        target: UpdateTarget,
     ): SwapRecovery {
         val intent = readSwapIntent(root) ?: run {
             File(root, UPDATE_INTENT_TMP).delete()
@@ -813,7 +820,7 @@ object WanxiangUpdateManager {
         return when {
             dictsDone && gramDone -> {
                 trashDir.deleteRecursivelyNoFollow()
-                writeSwapRecords(prefs, root, intent)
+                writeSwapRecords(prefs, target, intent)
                 deleteIntent()
                 SwapRecovery.COMPLETED
             }
@@ -832,7 +839,7 @@ object WanxiangUpdateManager {
                 if (gramPartial.isFile) {
                     check(gramPartial.renameTo(gramFile)) { "新模型补装失败" }
                     trashDir.deleteRecursivelyNoFollow()
-                    writeSwapRecords(prefs, root, intent)
+                    writeSwapRecords(prefs, target, intent)
                     deleteIntent()
                     SwapRecovery.GRAM_COMPLETED
                 } else if (trashDir.exists()) {
@@ -854,7 +861,7 @@ object WanxiangUpdateManager {
                     }
                     check(stagingDir.renameTo(dictsDir)) { "新词库补装失败" }
                     trashDir.deleteRecursivelyNoFollow()
-                    writeSwapRecords(prefs, root, intent)
+                    writeSwapRecords(prefs, target, intent)
                     deleteIntent()
                     SwapRecovery.DICTS_COMPLETED
                 } else {
@@ -874,15 +881,10 @@ object WanxiangUpdateManager {
     /** 按意图把换位结果写进版本／指纹记录（prefs 为 null 时跳过）。 */
     private fun writeSwapRecords(
         prefs: android.content.SharedPreferences?,
-        root: File,
+        target: UpdateTarget,
         intent: SwapIntent,
     ) {
         if (prefs == null) return
-        val target = if (root == DataManager.sharedDataDir) {
-            UpdateTarget.Shared
-        } else {
-            UpdateTarget.Dir(root.name)
-        }
         prefs.edit {
             if (intent.dictFp.isNotEmpty()) {
                 putString(scopedKey(target, KEY_SCHEMA_VERSION), intent.version)
