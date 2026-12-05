@@ -1167,6 +1167,7 @@
     <string name="main_search_empty">No matching settings</string>
     <string name="main_search_empty_hint">Try different keywords</string>
     <string name="main_search_hint">Search settings</string>
+    <string name="clear_search">Clear search</string>
     <string name="main_settings_header">Settings</string>
     <string name="menu_about">About</string>
     <string name="menu_ascii_mode">English input</string>

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -29,9 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,7 +52,6 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.data.manager.takeCodePoints
-import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,16 +85,12 @@ fun LogScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_logs), fontSize = barFontSize, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
-                actions = {
+    // 顶栏走懒列脚手架（P2-9）：标题字重／底色／返回键与各设置页统一；
+    // 内容为 LazyColumn，用懒列脚手架（自身不滚动、不提供行定位）。
+    SettingsPageLazyScaffold(
+        title = stringResource(R.string.app_logs),
+        onBack = onBack,
+        actions = {
                     val crash = pendingCrash
                     if (crash != null) {
                         val copiedLabel = stringResource(R.string.crash_copied)
@@ -181,16 +172,11 @@ fun LogScreen(onBack: () -> Unit) {
                     ) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.clear_logs))
                     }
-                },
-                
-            )
         },
-    ) { padding ->
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(8.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             // 最近崩溃的发生时间：记录只读不删，没有时间用户无从判断

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,16 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +60,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
-import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -308,41 +302,19 @@ fun CloudVoicePluginsScreen(
         detailPlugin = null
     }
 
-    Scaffold(
-        topBar = {
-            val detail = detailPlugin
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (detail != null) {
-                            val displayNameRes = builtinDisplayName(detail.id)
-                            if (displayNameRes != null) {
-                                stringResource(displayNameRes)
-                            } else {
-                                detail.id
-                            }
-                        } else {
-                            stringResource(R.string.cloud_voice_plugins)
-                        },
-                        fontSize = barFontSize,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (detailPlugin != null) detailPlugin = null else onBack()
-                    }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                            modifier = Modifier.scale(0.8f),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
+    // 顶栏走通用脚手架（P2-9）：标题字重／底色／返回键与各设置页统一；
+    // 详情页标题随 detailPlugin 变，返回先回列表、不直接退出。
+    val detailForTitle = detailPlugin
+    val scaffoldTitle = if (detailForTitle != null) {
+        val displayNameRes = builtinDisplayName(detailForTitle.id)
+        if (displayNameRes != null) stringResource(displayNameRes) else detailForTitle.id
+    } else {
+        stringResource(R.string.cloud_voice_plugins)
+    }
+    SettingsPageScaffold(
+        title = scaffoldTitle,
+        onBack = { if (detailPlugin != null) detailPlugin = null else onBack() },
+    ) {
         val detail = detailPlugin
         if (detail != null) {
             val isPreferred = preferred == detail.id
@@ -350,11 +322,8 @@ fun CloudVoicePluginsScreen(
             val authFields = detail.authHeaders.map { it.field }.toSet()
             val missingKeys = authFields.any { !secrets.has(detail.id, it) }
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp)
-                    .verticalScroll(rememberScrollState()),
+                // 内层只做内容容器：滚动与 16dp 页边距由脚手架提供。
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Spacer(Modifier.height(4.dp))
@@ -560,11 +529,8 @@ fun CloudVoicePluginsScreen(
             }
         } else {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+            // 内层只做内容容器：滚动与 16dp 页边距由脚手架提供。
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Spacer(Modifier.height(4.dp))

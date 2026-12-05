@@ -59,6 +59,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1039,7 +1040,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             },
                         ),
                         fontSize = barFontSize,
-                        fontWeight = FontWeight.Bold,
+                        // 顶栏标题字重与通用脚手架统一取 Medium（P2-9）。
+                        fontWeight = FontWeight.Medium,
                     )
                 },
                 navigationIcon = {
@@ -1067,14 +1069,18 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         },
                         enabled = !importBusy && !dirSwitching,
                     ) {
+                        // 返回键与脚手架一致：无缩放、无 tint、标签为 R.string.back。
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
-                            modifier = Modifier.scale(0.8f),
-                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },
+                // 顶栏底色与脚手架统一取 background（P2-9）；默认 surface
+                // 会把顶栏和内容切成两块。
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
                 actions = {
                     // 下载列表页右上角 ＋：新增下载条目（表单页 / 进行中 /
                     // 错误页不给，防流程中途切走）。
