@@ -37,6 +37,7 @@ import com.jobeen.hime.input.panel.toolbar.ToolbarRendererResources
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -131,6 +132,33 @@ class KawaiiPanelView(context: Context) : View(context) {
     private val userBarColorPaint = Paint()
 
     /**
+     * 工具栏图片异步解码 + 缓存（G4 P2-4）：状态切换每次重压用户
+     * 覆盖层时，旧实现在主线程同步解码全部自定义钮图／图标覆盖／
+     * 栏背景图。改为后台单线程解码 + 按文件指纹缓存：切换时只取
+     * 缓存，未命中先留空（按钮回落默认图标、栏背景回落渐变底），
+     * 解出后回主线程重压一次补上。栏背景图不进缓存——入口处既有
+     * recycle（闪退修复范围，不动）会回收刚取出的缓存图，只走异
+     * 步解码；按钮图／图标覆盖才进缓存。缓存淘汰不 recycle（与
+     * SkinImageStore S10 同理：渲染器可能仍在画它，靠 GC 回收）。
+     */
+    private val toolbarImageCache = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Bitmap>,
+        ): Boolean = size > 8
+    }
+    private val toolbarImageInFlight = HashSet<String>()
+    private var toolbarImageGeneration = 0
+
+    companion object {
+        // 进程级守护单线程：工具栏图片解码专用（与皮肤图
+        // SkinImageStore 的 hime-skin-image 线程同口径：单线程串行、
+        // 守护线程、随进程走，无显式关闭）。
+        private val toolbarImageExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "hime-toolbar-image").apply { isDaemon = true }
+        }
+    }
+
+    /**
      * 自定义按钮手势机（工具栏编辑轮，仅自定义钮生效，池钮
      * 走既有点击路、行为零变化）：
      * - DOWN 命中自定义钮 → 记钮＋ 500ms 长按待发；
@@ -200,6 +228,8 @@ class KawaiiPanelView(context: Context) : View(context) {
         userBarBitmap?.recycle()
         userBarBitmap = null
         userBarBackground = null
+        // 新一次压层：进行中的栏背景解码以此代次为准，过期即丢弃。
+        toolbarImageGeneration++
         val skinId = ToolbarUserStore.BUILTIN_SKIN_KEY
         val file = File(context.filesDir, ToolbarUserStore.FILE_NAME)
         val loaded = ToolbarUserStore.load(file)
@@ -222,7 +252,7 @@ class KawaiiPanelView(context: Context) : View(context) {
                     val def = button.def
                     val bitmap = if (def.kind == CustomDisplayKind.IMAGE) {
                         val name = ToolbarUserStore.sanitizeImageFile(def.imageFile)
-                        if (name == null) null else decodeToolbarImage(File(imageDir, name), def.id)
+                        if (name == null) null else toolbarImage(File(imageDir, name), def.id)
                     } else null
                     ToolbarRenderer.UserCenterItem.Custom(def, bitmap)
                 }
@@ -242,7 +272,7 @@ class KawaiiPanelView(context: Context) : View(context) {
                 val name = ToolbarUserStore.sanitizeImageFile(
                     iconId.removePrefix(ToolbarUserStore.IMAGE_ICON_PREFIX),
                 )
-                val bitmap = if (name == null) null else decodeToolbarImage(
+                val bitmap = if (name == null) null else toolbarImage(
                     File(imageDir, name), id,
                 )
                 if (bitmap != null) {
@@ -256,10 +286,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         userBarBackground = resolved.background
         val bg = resolved.background
         if (bg is ToolbarBackground.Image) {
+            // 栏背景图只走异步解码（不进缓存，见 toolbarImageCache 注释）：
+            // 解出前 userBarBitmap 为 null，onDraw 回落渐变底，永不空白。
             val name = ToolbarUserStore.sanitizeImageFile(bg.file)
-            userBarBitmap = if (name == null) null else decodeToolbarImage(
-                File(imageDir, name), "background",
-            )
+            if (name != null) decodeToolbarBackgroundAsync(File(imageDir, name))
         }
         invalidate()
     }
@@ -274,6 +304,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         (currentRenderer as? ToolbarRenderer)?.let { applyUserToolbar(it) }
     }
 
+    /**
+     * 同步解码一幅工具栏图（最长边 256px；失败记日志回 null）。
+     * 只在后台解码线程上调用，主线程永不直接调它（G4 P2-4）。
+     */
     private fun decodeToolbarImage(file: File, id: String): Bitmap? {
         return runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -289,6 +323,48 @@ class KawaiiPanelView(context: Context) : View(context) {
                 mapOf("id" to id, "errorClass" to error.javaClass.simpleName),
             )
         }.getOrNull()
+    }
+
+    /**
+     * 取缓存的工具栏图（自定义钮图／图标覆盖用）：命中即回，未命中
+     * 后台解码一次、解出后回主线程重压一次补上；解码中重复取不重
+     * 发。重压读的是最新用户配置，过期解码结果只进缓存、不错挂。
+     */
+    private fun toolbarImage(file: File, id: String): Bitmap? {
+        val key = toolbarImageCacheKey(file)
+        toolbarImageCache[key]?.let { return it }
+        if (!toolbarImageInFlight.add(key)) return null
+        toolbarImageExecutor.execute {
+            val bitmap = decodeToolbarImage(file, id)
+            longPressHandler.post {
+                toolbarImageInFlight.remove(key)
+                if (bitmap != null) toolbarImageCache[key] = bitmap
+                if (bitmap != null) {
+                    (currentRenderer as? ToolbarRenderer)?.let { applyUserToolbar(it) }
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * 栏背景图异步解码：只在仍是本次压层时挂上（期间已有新压层
+     * 进入即丢弃，旧图由该次压层入口处回收）。解出前栏背景回落
+     * 渐变底。
+     */
+    private fun decodeToolbarBackgroundAsync(file: File) {
+        val generation = toolbarImageGeneration
+        toolbarImageExecutor.execute {
+            val bitmap = decodeToolbarImage(file, "background")
+            longPressHandler.post {
+                if (bitmap != null &&
+                    shouldApplyDeferredCandidates(generation, toolbarImageGeneration)
+                ) {
+                    userBarBitmap = bitmap
+                    invalidate()
+                }
+            }
+        }
     }
     private var lastTouchX = 0f
     private var lastTouchY = 0f
@@ -716,3 +792,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         }
     }
 }
+
+/**
+ * 工具栏图片缓存键（纯函数，可单测；G4 P2-4）：文件路径 + 大小 +
+ * 修改时间；文件被改写／替换即失效，下次压层重新解码。
+ */
+internal fun toolbarImageCacheKey(file: File): String =
+    "${file.absolutePath}|${file.length()}|${file.lastModified()}"
