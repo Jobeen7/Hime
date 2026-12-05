@@ -59,6 +59,21 @@ object SchemePackageImport {
     /** 包登记键：整表一行一记录的编码字符串（见 encodeRegistry）。 */
     const val KEY_PACKAGE_REGISTRY = "package_registry"
 
+    /**
+     * P1-2 carryover：禁用方案脚本开关偏好键（存于 [PREFS_NAME]）。
+     * 默认关＝允许脚本，与开关引入前现状一致。
+     */
+    const val KEY_DISABLE_LUA_SCRIPTS = "disable_lua_scripts"
+    const val DEFAULT_DISABLE_LUA_SCRIPTS = false
+
+    /**
+     * P1-2 carryover：含脚本的方案包是否应被拒绝导入（纯函数）。
+     * 仅当包内含 lua/ 且开关开启时拒绝；拒绝是整单放弃，绝不静默
+     * 跳过脚本文件（调用方须给明确提示，见 SchemaSettingsScreen）。
+     */
+    fun shouldRejectLuaPackage(hasLuaScripts: Boolean, luaScriptsDisabled: Boolean): Boolean =
+        hasLuaScripts && luaScriptsDisabled
+
     /** 暂存条目：相对路径（已归一化）与解压后字节数。 */
     data class StagedEntry(
         val relPath: String,

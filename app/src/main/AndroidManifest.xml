@@ -31,6 +31,10 @@
     <permission
         android:name="com.jobeen.hime.permission.EXTERNAL_ACTION"
         android:protectionLevel="signature" />
+    <!-- D05 外部语音输入接口：仅与 Hime 同签名的应用可绑定 ExternalSpeechService -->
+    <permission
+        android:name="com.jobeen.hime.permission.EXTERNAL_SPEECH"
+        android:protectionLevel="signature" />
     <!-- 后台定期同步：跨重启持久化任务需此权限（JobScheduler setPersisted） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 通知渠道（WO52 13.1）：前台服务声明＋Android 13+ 通知运行时权限 -->
@@ -1006,10 +1010,12 @@
             android:process=":speech" />
 
         <!-- D05 外部语音输入接口：第三方应用调 Hime 语音识别；门控是
-             设置页外部语音开关（默认关）+ RECORD_AUDIO 授权。 -->
+             signature 级自定义权限（仅同签名应用可绑定）+ 设置页外部
+             语音开关（默认关）+ RECORD_AUDIO 授权。 -->
         <service
             android:name=".base.speech.external.ExternalSpeechService"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.jobeen.hime.permission.EXTERNAL_SPEECH">
             <intent-filter>
                 <action android:name="com.jobeen.hime.action.EXTERNAL_SPEECH" />
             </intent-filter>

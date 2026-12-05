@@ -121,6 +121,7 @@ import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.rime.core.SchemaItem
 import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
@@ -206,6 +207,17 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val importPrefs = remember {
         context.getSharedPreferences(SchemePackageImport.PREFS_NAME, Context.MODE_PRIVATE)
     }
+    /** P1-2 carryover：禁用方案脚本开关（默认关＝允许脚本，与现状一致）。 */
+    var luaScriptsDisabled by remember {
+        mutableStateOf(
+            importPrefs.getBoolean(
+                SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
+                SchemePackageImport.DEFAULT_DISABLE_LUA_SCRIPTS,
+            ),
+        )
+    }
+    /** P1-2 carryover：开关开启时含脚本包被拒，弹明确提示（不静默跳过）。 */
+    var luaDisabledNotice by remember { mutableStateOf(false) }
     // ---- 第三期远程下载：条目列表 / 新增表单 / 下载进度 / 下载错误 ----
     // 下载条目只存方案名 + URL（SchemeDownload 偏好）；Header 随条目加密
     // 保存（per-entry 键，SecretStore AES-GCM），Keystore 不可用时不回退
@@ -612,6 +624,13 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     suspend fun runImportWithLuaCheck(zipFile: File, fallbackName: String) {
         val hasLua = withContext(Dispatchers.IO) {
             SchemePackageImport.zipHasLuaScripts(zipFile)
+        }
+        // P1-2 carryover：开关开启时含脚本包整单拒绝、弹明确提示
+        // （不走确认框、不静默跳过脚本文件）；暂存 zip 由调用方
+        // finally 删，importBusy 由调用方 finally 复位。
+        if (SchemePackageImport.shouldRejectLuaPackage(hasLua, luaScriptsDisabled)) {
+            luaDisabledNotice = true
+            return
         }
         if (!hasLua) {
             runImport(zipFile, fallbackName)
@@ -1565,6 +1584,35 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // P1-2 carryover：禁用方案脚本开关——开则含 lua/ 的包整单
+            // 拒绝导入（不静默跳过脚本文件）；默认关，与现状一致。
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = LocalMonetCardColor.current,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    SwitchRow(
+                        title = stringResource(R.string.schema_import_lua_disable_title),
+                        subtitle = stringResource(
+                            R.string.schema_import_lua_disable_subtitle,
+                        ),
+                        checked = luaScriptsDisabled,
+                        onCheckedChange = {
+                            luaScriptsDisabled = it
+                            importPrefs.edit {
+                                putBoolean(
+                                    SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
+                                    it,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
             if (editMode) {
                 // 管理页：已选卡（勾选 + 拖拽合一）+ 全部方案区；草稿只在
                 // 保存时提交，返回放弃。保存 = 写启用表（custom＋镜像）后走
@@ -1780,6 +1828,17 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 luaConfirmDecision = null
             },
             dismissText = stringResource(R.string.schema_import_lua_cancel),
+        )
+    }
+    // P1-2 carryover：开关开启时含脚本包被拒的明确提示（与上面
+    // 确认框同一口径，单确认钮；导入已整单放弃，不删用户原包）。
+    if (luaDisabledNotice) {
+        SettingsConfirmDialog(
+            onDismissRequest = { luaDisabledNotice = false },
+            title = stringResource(R.string.schema_import_lua_disabled_title),
+            text = stringResource(R.string.schema_import_lua_disabled_message),
+            confirmText = stringResource(R.string.schema_banner_close),
+            onConfirm = { luaDisabledNotice = false },
         )
     }
 }
