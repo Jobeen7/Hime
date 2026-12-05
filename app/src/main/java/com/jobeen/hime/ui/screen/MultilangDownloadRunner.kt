@@ -164,6 +164,15 @@ object MultilangDownloadRunner {
             SchemaManager.PREFS_NAME,
             Context.MODE_PRIVATE,
         )
+        // P2-6：多语言下载与手动导入同一检查——开关在部署/运行期直接
+        // 读偏好（不走设置页 UI 态），经事务内硬检查整单拒绝含脚本包。
+        val luaScriptsDisabled = appContext.getSharedPreferences(
+            SchemePackageImport.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        ).getBoolean(
+            SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
+            SchemePackageImport.DEFAULT_DISABLE_LUA_SCRIPTS,
+        )
         val prevDir = runCatching { SchemeDirs.currentDirName(appContext) }.getOrNull()
         val prevOrder = runCatching {
             prefs.getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
@@ -184,6 +193,7 @@ object MultilangDownloadRunner {
                         ?: DeployAwaitResult.FAILED
                 },
                 selectSchema = { id -> EngineFactory.current()?.selectSchema(id) },
+                luaScriptsDisabled = luaScriptsDisabled,
             )
             return when (outcome) {
                 is ImportOutcome.Success -> MultilangDownloadOutcome.Success(
@@ -209,6 +219,7 @@ object MultilangDownloadRunner {
                             ImportFailure.IO_ERROR -> "io_error"
                             ImportFailure.DEPLOY_FAILED -> "deploy_failed"
                             ImportFailure.DEPLOY_TIMEOUT -> "deploy_timeout"
+                            ImportFailure.LUA_DISABLED -> "lua_disabled"
                         },
                     )
                 }
