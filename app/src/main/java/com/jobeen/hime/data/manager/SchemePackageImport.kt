@@ -509,8 +509,11 @@ object SchemePackageImport {
         registry: SchemePackageRegistry,
         dir: String? = null,
         /**
-         * 共享文件强制覆盖：直接导入口径（今天行为）——共享文件无条件覆盖，
-         * 绕过版本门控。DESIGN P3 仍不写登记；门控仅在确认页流程（默认 false）生效。
+         * P2-10：共享文件强制覆盖（默认 false = 走版本门控：低版本不覆盖
+         * 高版本，版本未知时保留现有，见文件头 KDoc）。直接导入
+         * （[importPackageTransaction]）旧行为是传 true、无条件覆盖，
+         * 旧版包可静默降级共享模型与脚本；现默认 false，调用方须有
+         * 明确理由才传 true。
          */
         forceSharedOverwrite: Boolean = false,
     ): PlanResult {
@@ -1799,6 +1802,19 @@ object SchemePackageImport {
          * 导入路的唯一部署入口，开关在此处生效才关得住绕过的路。
          */
         luaScriptsDisabled: Boolean = false,
+        /** P2-10：版本门控用的真实包登记（默认空登记：版本未知时保留现有）。 */
+        registry: SchemePackageRegistry = SchemePackageRegistry(emptyList()),
+        /** P2-10：默认 false = 共享文件走版本门控，不无条件覆盖。 */
+        forceSharedOverwrite: Boolean = false,
+        /** P2-10：新登记记录的包来源（默认本地导入）。 */
+        packageSource: PackageSource = PackageSource.LOCAL,
+        /**
+         * P2-10：导入成功后回传更新后的登记（含本次新记录；同包同目录
+         * 旧记录已替换）。调用方须持久化（如写 scheme_import 偏好），
+         * 否则下次导入仍查不到版本、门控退化为“未知保留现有”。
+         * 为空时不回传（DESIGN P3 登记持久化未接线前的旧行为）。
+         */
+        onRegistryUpdated: ((SchemePackageRegistry) -> Unit)? = null,
     ): ImportOutcome {
         try {
             if (!zipFile.isFile) return ImportOutcome.Failed(ImportFailure.IO_ERROR)
@@ -1842,9 +1858,9 @@ object SchemePackageImport {
                     preSkipped = preSkipped,
                     existingUserFiles = existingUserFiles,
                     existingSharedSchemeIds = existingSharedSchemeIds,
-                    registry = SchemePackageRegistry(emptyList()),
+                    registry = registry,
                     dir = dirName,
-                    forceSharedOverwrite = true,
+                    forceSharedOverwrite = forceSharedOverwrite,
                 )
                 if (planResult is PlanResult.Failed) {
                     return ImportOutcome.Failed(mapPlanFailure(planResult.reason))
@@ -1943,6 +1959,25 @@ object SchemePackageImport {
                 cleanupBackup(transaction.backupDir)
                 cleanupSwappedBackupsForDir(schemeDirsRoot, dirName)
                 selectSchema(newSchemaIds[0])
+                // P2-10：成功才登记本次包（同包同目录旧记录替换掉），
+                // 供下次导入的版本门控查既有版本；调用方负责持久化。
+                onRegistryUpdated?.invoke(
+                    SchemePackageRegistry(
+                        registry.records.filterNot { record ->
+                            record.packageName == plan.packageName &&
+                                (record.dir == dirName ||
+                                    (record.dir.isEmpty() &&
+                                        dirName == SchemeDirs.INITIAL_DIR))
+                        } + SchemePackageRecord(
+                            packageName = plan.packageName,
+                            version = plan.packageVersion,
+                            schemeIds = plan.schemes.map { it.id },
+                            files = plan.installFiles,
+                            source = packageSource,
+                            dir = dirName,
+                        ),
+                    ),
+                )
                 return ImportOutcome.Success(
                     dirName,
                     newSchemaIds,
