@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -62,13 +61,14 @@ fun BackupScreen(
     onRollbackInterruptedRestore: () -> Unit = {},
     onDismissInterruptedRestore: () -> Unit = {},
 ) {
-    val barFontSize = 18.sp
     val locale = LocalConfiguration.current.locales[0]
     SettingsPageScaffold(
         title = stringResource(R.string.backup_title),
         onBack = onBack,
     ) {
             // 中断还原提示（D-S2）：上次还原被进程杀死中断，journal 仍在。
+            // 中断还原提示用 errorContainer，本色即语义，不走 GroupCard
+            // （莫奈色会丢掉错误含义）。
             state.interruptedRestore?.let { info ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -149,17 +149,11 @@ fun BackupScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = LocalMonetCardColor.current,
-                ),
-            ) {
+            GroupCard {
                 Text(
                     text = stringResource(R.string.backup_intro),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
 
@@ -194,15 +188,9 @@ fun BackupScreen(
             // S24：备份完成报告（四项是否在内＋超限原因与数值）。
             state.backupReportLines?.let { lines ->
                 Spacer(Modifier.height(20.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(

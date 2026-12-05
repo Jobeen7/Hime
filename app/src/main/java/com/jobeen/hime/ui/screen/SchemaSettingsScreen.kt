@@ -120,6 +120,7 @@ import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.rime.core.SchemaItem
 import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
@@ -1194,15 +1195,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Spacer(Modifier.height(4.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                GroupCard {
+                    Column(Modifier.padding(vertical = 4.dp)) {
                         InCardTextField(
                             label = stringResource(R.string.schema_download_name),
                             value = downloadFormName,
@@ -1222,15 +1216,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                GroupCard {
+                    Column(Modifier.padding(vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.schema_download_header),
@@ -1426,21 +1413,14 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     // 下载列表：一张分组卡片，行 = 名 + 中间截断 URL +
                     // 蓝色下载圆钮；行点按与圆钮同义（打开预填表单，
                     // Header 已加密随条目保存，缺省空行直接下载）。
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = LocalMonetCardColor.current,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
+                    GroupCard {
                         Column {
                             downloadEntries.forEachIndexed { index, entry ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { openDownloadForm(entry) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f)) {
@@ -1538,6 +1518,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             // ensureMigrated 后刷新显示；成功时偏好里的原因已被清除，
             // 卡片随之消失）。最小 UI，不另起页面。
             val migrationError = migrationErrorText
+            // 迁移失败卡用 errorContainer，本色即语义，不走 GroupCard
+            // （莫奈色会丢掉错误含义）。
             if (migrationError != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1586,16 +1568,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             }
             // P1-2 carryover：禁用方案脚本开关——开则含 lua/ 的包整单
             // 拒绝导入（不静默跳过脚本文件）；默认关，与现状一致。
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = LocalMonetCardColor.current,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    SwitchRow(
+            GroupCard {
+                SwitchRow(
                         title = stringResource(R.string.schema_import_lua_disable_title),
                         subtitle = stringResource(
                             R.string.schema_import_lua_disable_subtitle,
@@ -1611,7 +1585,6 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             }
                         },
                     )
-                }
             }
             if (editMode) {
                 // 管理页：已选卡（勾选 + 拖拽合一）+ 全部方案区；草稿只在
@@ -1718,14 +1691,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 // 列表编辑页确认。当前方案排首位（loadSchemas 已把
                 // 当前方案移到首位），无障碍状态描述标明，不用底色
                 // 高亮区分。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                GroupCard {
                     Column {
                         enabledSchemas.forEachIndexed { index, schema ->
                             val isCurrentRow = index == 0
@@ -1738,7 +1704,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             stateDescription = schemaCurrentText
                                         }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -1922,14 +1888,7 @@ private fun SchemaManageContent(
             }
         }
         Spacer(Modifier.height(4.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = LocalMonetCardColor.current,
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
+        GroupCard {
             ManageEnabledList(
                 items = draftEnabled,
                 onUncheck = { item -> draftEnabled.removeAll { it.id == item.id } },
@@ -1945,21 +1904,14 @@ private fun SchemaManageContent(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = LocalMonetCardColor.current,
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
+        GroupCard {
             Column {
                 draftAvailable.forEachIndexed { index, item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { draftEnabled.add(item) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -2072,7 +2024,7 @@ private fun ManageEnabledList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -2255,14 +2207,7 @@ private fun SchemeDirBrowserContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = LocalMonetCardColor.current,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
+                    GroupCard {
                         Column {
                             dirs.forEachIndexed { index, dir ->
                                 val name = dir.name
@@ -2271,7 +2216,7 @@ private fun SchemeDirBrowserContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onOpenDetail(name) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
@@ -2339,14 +2284,7 @@ private fun SchemeDirBrowserContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = LocalMonetCardColor.current,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
+                    GroupCard {
                         Column {
                             schemes.forEachIndexed { index, id ->
                                 Text(
@@ -2358,7 +2296,7 @@ private fun SchemeDirBrowserContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(vertical = 12.dp),
                                 )
                                 if (index < schemes.lastIndex) {
                                     GroupDivider()
