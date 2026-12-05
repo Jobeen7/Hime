@@ -266,13 +266,49 @@ class ResumableDownloadTest {
     fun pruneStaleStagingRemovesOnlyOldDirs() {
         runWithTempDir { root ->
             val old = File(root, "old.resume").apply { mkdirs() }
-            File(old, "content.part").writeText("x")
-            old.setLastModified(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000)
+            // 陈旧按 content.part 的 mtime 判（目录 mtime 不随写入更新）：
+            // part 与目录都置 8 天前才算旧。
+            val oldPart = File(old, "content.part").apply { writeText("x") }
+            val oldTime = System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000
+            oldPart.setLastModified(oldTime)
+            old.setLastModified(oldTime)
             val fresh = File(root, "fresh.resume").apply { mkdirs() }
             File(fresh, "content.part").writeText("y")
             ResumableDownload.pruneStaleStaging(root)
             assertFalse(old.exists())
             assertTrue(fresh.exists())
+        }
+    }
+
+    @Test
+    fun pruneStaleStagingKeepsDirWithRecentCheckpoint() {
+        runWithTempDir { root ->
+            val dir = File(root, "busy.resume").apply { mkdirs() }
+            // part 8 天未动，但检查点 1 小时内写过：长下载进行中不被另一路入口误删。
+            val oldTime = System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000
+            File(dir, "content.part").apply {
+                writeText("x")
+                setLastModified(oldTime)
+            }
+            dir.setLastModified(oldTime)
+            File(dir, "checkpoint.json").apply {
+                writeText("{}")
+                setLastModified(System.currentTimeMillis())
+            }
+            ResumableDownload.pruneStaleStaging(root)
+            assertTrue(dir.exists())
+        }
+    }
+
+    @Test
+    fun pruneStaleStagingKeepsDirWithRecentlyWrittenPart() {
+        runWithTempDir { root ->
+            val dir = File(root, "active.resume").apply { mkdirs() }
+            // 目录 mtime 8 天前（创建后未增删文件），但 part 刚写过：不删。
+            File(dir, "content.part").writeText("x")
+            dir.setLastModified(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000)
+            ResumableDownload.pruneStaleStaging(root)
+            assertTrue(dir.exists())
         }
     }
 }

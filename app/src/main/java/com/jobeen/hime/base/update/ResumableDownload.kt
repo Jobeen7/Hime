@@ -64,6 +64,9 @@ object ResumableDownload {
 
     const val MAX_BYTES = 512L * 1024 * 1024
 
+    /** 检查点“最近写过”的窗口：1 小时内写过检查点的暂存目录不被清扫。 */
+    const val CHECKPOINT_RECENT_MILLIS: Long = 60L * 60 * 1000
+
     /** 暂存目录名的稳定 id：同一目标文件跨次运行复用同一目录才能续传。 */
     fun stableIdFor(target: File): String =
         UUID.nameUUIDFromBytes(target.absolutePath.toByteArray(Charsets.UTF_8)).toString()
@@ -101,6 +104,10 @@ object ResumableDownload {
             if (!tmp.renameTo(checkpoint)) throw IOException("Cannot persist download checkpoint")
         }
 
+        /** 最近一次检查点写入时间（0＝无检查点），供 pruneStaleStaging 判活跃度。 */
+        fun checkpointLastModified(): Long =
+            checkpoint.takeIf { it.isFile }?.lastModified() ?: 0L
+
         fun requireSpace(additional: Long, available: Long = directory.usableSpace) {
             if (additional < 0 || available - additional < 32L * 1024 * 1024) {
                 throw InvalidDownload("Insufficient storage for download and publication")
@@ -119,10 +126,20 @@ object ResumableDownload {
     fun pruneStaleStaging(root: File, maxAgeMillis: Long = 7L * 24 * 60 * 60 * 1000) {
         val now = System.currentTimeMillis()
         root.listFiles()?.forEach { dir ->
-            if (dir.isDirectory && dir.name.endsWith(".resume") &&
-                now - dir.lastModified() > maxAgeMillis
-            ) {
-                ResumableFiles(root, dir.name).removeStaging()
+            if (dir.isDirectory && dir.name.endsWith(".resume")) {
+                // 活跃度按内容／检查点文件的 mtime 判，不按目录 mtime：目录 mtime
+                // 不随文件写入更新，超长下载进行中也可能被另一路入口误删。
+                // 1 小时内写过检查点的目录一律跳过（不管 maxAge 多小）。
+                val files = ResumableFiles(root, dir.name)
+                if (now - files.checkpointLastModified() < CHECKPOINT_RECENT_MILLIS) return@forEach
+                val lastActivity = maxOf(
+                    files.part.lastModified(),
+                    files.checkpointLastModified(),
+                    dir.lastModified(),
+                )
+                if (now - lastActivity > maxAgeMillis) {
+                    files.removeStaging()
+                }
             }
         }
     }

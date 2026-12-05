@@ -207,4 +207,46 @@ class RestoreJournalTest {
         }
         assertTrue(RestoreJournal.snapshotExists(dir, e))
     }
+
+    @Test
+    fun isValidSnapshotFileName_acceptsOwnShapeRejectsTraversal() {
+        assertTrue(
+            RestoreJournal.isValidSnapshotFileName("restore-snapshot-abc-123.json"),
+        )
+        assertFalse(RestoreJournal.isValidSnapshotFileName("../outside.json"))
+        assertFalse(RestoreJournal.isValidSnapshotFileName("restore-snapshot-../x.json"))
+        assertFalse(RestoreJournal.isValidSnapshotFileName("restore-snapshot-.json"))
+        assertFalse(RestoreJournal.isValidSnapshotFileName("other.json"))
+        assertFalse(RestoreJournal.isValidSnapshotFileName(""))
+    }
+
+    @Test
+    fun readOversized_returnsNull() {
+        val dir = tempDir()
+        RestoreJournal.journalFile(dir).apply {
+            parentFile?.mkdirs()
+            writeText("token=" + "x".repeat(70 * 1024))
+        }
+        assertNull(RestoreJournal.read(dir))
+    }
+
+    @Test
+    fun clear_rejectsTraversalSnapshotName() {
+        val dir = tempDir()
+        val parent = dir.parentFile!!
+        val outside = File(parent, "outside-keep.json").apply { writeText("{}") }
+        val e = entry().copy(snapshotFile = "../outside-keep.json")
+        RestoreJournal.write(dir, e)
+        RestoreJournal.clear(dir, e)
+        assertFalse(RestoreJournal.journalFile(dir).exists())
+        assertTrue(outside.exists())
+        outside.delete()
+    }
+
+    @Test
+    fun snapshotExists_rejectsTraversalName() {
+        val dir = tempDir()
+        val e = entry().copy(snapshotFile = "../outside.json")
+        assertFalse(RestoreJournal.snapshotExists(dir, e))
+    }
 }

@@ -192,6 +192,34 @@ class ClipSyncWireTest {
     }
 
     @Test
+    fun compareModified_mixedFormatsCompareByTimestamp() {
+        // ISO 09:00 与 epoch 秒 10:00：字符串比会判 epoch 串更小（'1' < '2'），
+        // 时间戳比才是 ISO 更小。1796292000 ＝ 2026-12-03T10:00:00Z。
+        val isoNine = "2026-12-03T09:00:00Z"
+        val epochTenSeconds = "1796292000"
+        assertTrue(ClipSyncWire.compareModified(isoNine, epochTenSeconds) < 0)
+        assertTrue(ClipSyncWire.compareModified(epochTenSeconds, isoNine) > 0)
+        assertEquals(0, ClipSyncWire.compareModified(isoNine, isoNine))
+        // 两边都解析不出时回落字符串比。
+        assertTrue(ClipSyncWire.compareModified("b", "a") > 0)
+    }
+
+    @Test
+    fun mergeHistoryRecords_mixedFormatsTakeLatestByTimestamp() {
+        val records = listOf(
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "a1", text = "old", lastModified = "2026-12-03T09:00:00Z",
+            ),
+            ClipSyncWire.SyncClipboardHistoryRecord(
+                hash = "b2", text = "new", lastModified = "1796295600000",
+            ),
+        )
+        val merged = ClipSyncWire.mergeHistoryRecords(records)
+        // 1796295600000 ＝ 2026-12-03T11:00:00Z，比 ISO 09:00 晚；字符串比会误判反向。
+        assertEquals("1796295600000", merged.maxLastModified)
+    }
+
+    @Test
     fun syncClipboardItemJson_roundTrip() {
         val item = ClipSyncWire.SyncClipboardItem(
             id = "1", type = "Text", text = "hi", hash = "abc",

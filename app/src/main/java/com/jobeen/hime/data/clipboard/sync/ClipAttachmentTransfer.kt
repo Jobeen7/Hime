@@ -5,6 +5,8 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.manager.ClipboardManager
 import java.io.File
@@ -30,6 +32,9 @@ object ClipAttachmentTransfer {
     const val MAX_CACHED_BYTES: Long = 200L * 1024 * 1024
 
     private const val ATTACHMENT_SUBDIR = "shared/clipboard_sync"
+
+    /** Base64 分块大小：57 KiB（3 的倍数，编码后 76 KiB／块）。 */
+    const val BASE64_CHUNK_BYTES = 57 * 1024
 
     data class StagedAttachment(
         val file: File,
@@ -65,6 +70,54 @@ object ClipAttachmentTransfer {
 
     fun isSha256Hex(value: String): Boolean =
         value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
+    /**
+     * 分块 Base64 编码：每次读满 [BASE64_CHUNK_BYTES]（57 KiB，3 的倍数）
+     * 再编码，[emit] 逐段收编码文本；不整读文件进内存（峰值约 76 KiB／块）。
+     * 末块不足 57 KiB 时由编码器正常补 `=`，中间块恒为 3 的倍数、不补位。
+     * minSdk 24 无 java.util.Base64，编解码必经 [Base64Codec]（见其 KDoc）。
+     */
+    fun encodeBase64Chunked(
+        file: File,
+        codec: Base64Codec = AndroidBase64Codec,
+        emit: (String) -> Unit,
+    ) {
+        file.inputStream().buffered().use { input ->
+            val buf = ByteArray(BASE64_CHUNK_BYTES)
+            var filled = 0
+            while (true) {
+                val n = input.read(buf, filled, buf.size - filled)
+                if (n < 0) break
+                filled += n
+                if (filled == buf.size) {
+                    emit(codec.encodeToString(buf))
+                    filled = 0
+                }
+            }
+            if (filled > 0) emit(codec.encodeToString(buf.copyOf(filled)))
+        }
+    }
+
+    /** 文件 → Base64 字符串（分块流式编码，不整读文件；结果串本身不可免）。 */
+    fun base64EncodeFile(file: File, codec: Base64Codec = AndroidBase64Codec): String {
+        val out = StringBuilder(((file.length() + 2) / 3 * 4).toInt().coerceAtLeast(0))
+        encodeBase64Chunked(file, codec) { out.append(it) }
+        return out.toString()
+    }
+
+    /**
+     * 接收侧按内容哈希命名（与上传侧 [fileNameFor] 同口径，扩展名取服务端
+     * 原名）：两份不同附件同名时不再互相覆盖，旧历史行的 localUri 不会
+     * 指向新文件内容；同内容重复下载落同一文件、可去重。
+     */
+    fun receivedFileForName(cacheDir: File, dataName: String, sha256Hex: String): File {
+        val ext = dataName.substringAfterLast('/').substringAfterLast('\\')
+            .substringAfterLast('.', "")
+            .lowercase()
+            .takeIf { it.isNotEmpty() && it.length <= 10 && it.all { c -> c.isLetterOrDigit() } }
+            ?: "bin"
+        return File(attachmentDir(cacheDir).apply { mkdirs() }, "$sha256Hex.$ext")
+    }
 
     /** 有界流式复制：超 [maxBytes] 即抛错，不让失控内容撑爆进程。 */
     @Throws(IOException::class)

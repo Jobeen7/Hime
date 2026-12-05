@@ -75,7 +75,14 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         ClipSyncCoordinator.SyncResult.NotConfigured ->
             stringResource(R.string.clipboard_sync_not_configured)
         is ClipSyncCoordinator.SyncResult.Succeeded ->
-            stringResource(R.string.clipboard_sync_done, r.pulled, r.pushed, r.rejected)
+            if (r.unverifiedAttachments > 0) {
+                stringResource(
+                    R.string.clipboard_sync_done_unverified,
+                    r.pulled, r.pushed, r.rejected, r.unverifiedAttachments,
+                )
+            } else {
+                stringResource(R.string.clipboard_sync_done, r.pulled, r.pushed, r.rejected)
+            }
         is ClipSyncCoordinator.SyncResult.Failed ->
             stringResource(R.string.clipboard_sync_failed, r.reason)
     }

@@ -75,11 +75,36 @@ private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray {
 
 @Throws(IOException::class)
 private fun fetchCappedBytes(url: String, cap: Int): ByteArray {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    connection.connectTimeout = 10_000
-    connection.readTimeout = 10_000
-    connection.connect()
-    connection.inputStream.use { return readCappedBytes(it, cap) }
+    // 只接受 2xx：404 错误页也会被当提示文档读入。重定向手动跟（最多 5 跳），
+    // https→http 跳变直接拒绝（HttpURLConnection 默认跟随重定向且不验状态码）。
+    var current = URL(url)
+    var remainingRedirects = 5
+    while (true) {
+        val connection = current.openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.connect()
+        val code = connection.responseCode
+        if (code in 300..399) {
+            val location = connection.getHeaderField("Location")
+            connection.disconnect()
+            if (remainingRedirects-- <= 0 || location.isNullOrBlank()) {
+                throw IOException("Too many redirects or missing Location")
+            }
+            val next = URL(current, location)
+            if (current.protocol == "https" && next.protocol == "http") {
+                throw IOException("Refusing an HTTPS to HTTP redirect")
+            }
+            current = next
+            continue
+        }
+        if (code !in 200..299) {
+            connection.disconnect()
+            throw IOException("HTTP $code")
+        }
+        return connection.inputStream.use { readCappedBytes(it, cap) }
+    }
 }
 
 /**

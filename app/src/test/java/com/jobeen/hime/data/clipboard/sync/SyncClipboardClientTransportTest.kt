@@ -226,4 +226,19 @@ class SyncClipboardClientTransportTest {
         assertFalse(client.testConnection())
         assertTrue(seen.isEmpty())
     }
+
+    @Test
+    fun buildRevision_usesSha256First16() {
+        val client = clientFor({ request -> responseFor(request, 200, itemJson) })
+        val item = ClipSyncWire.SyncClipboardItem(id = "a", text = "hello", hash = "")
+        val revision = client.buildRevision(item)
+        assertTrue(revision.startsWith("hash:"))
+        val token = revision.removePrefix("hash:")
+        assertEquals(16, token.length)
+        assertTrue(token.matches(Regex("[0-9a-f]{16}")))
+        // SHA-256("hello") 前 16 字符，与旧 32 位 FNV-1a（8 字符）不同口径。
+        assertEquals("2cf24dba5fb0a30e", token)
+        assertEquals(revision, client.buildRevision(item))
+        assertTrue(client.buildRevision(item.copy(text = "world")) != revision)
+    }
 }

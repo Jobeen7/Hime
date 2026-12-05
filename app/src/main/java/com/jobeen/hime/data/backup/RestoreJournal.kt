@@ -39,6 +39,18 @@ internal object RestoreJournal {
     const val SNAPSHOT_FILE_PREFIX = "restore-snapshot-"
     const val SNAPSHOT_FILE_SUFFIX = ".json"
 
+    /** journal 读取上限：七行 `key=value` 文本，64 KiB 绰绰有余；超限按损坏处理（快照保留、不清扫）。 */
+    const val MAX_JOURNAL_BYTES: Long = 64 * 1024
+
+    /** 快照名合法性：单段文件名、须为 `restore-snapshot-<token>.json` 形，不含分隔符、不含 `..`。 */
+    fun isValidSnapshotFileName(name: String): Boolean {
+        if (name.isEmpty()) return false
+        if (name.contains('/') || name.contains('\\')) return false
+        if (!name.startsWith(SNAPSHOT_FILE_PREFIX) || !name.endsWith(SNAPSHOT_FILE_SUFFIX)) return false
+        val token = name.removePrefix(SNAPSHOT_FILE_PREFIX).removeSuffix(SNAPSHOT_FILE_SUFFIX)
+        return token.isNotEmpty() && token != "." && token != ".."
+    }
+
     /** applyPayload 的写盘段（journal 里按此记录完成进度）。 */
     const val SECTION_CLIPBOARD = "clipboard"
     const val SECTION_APPDB = "appdb"
@@ -132,9 +144,11 @@ internal object RestoreJournal {
      * 于提示，只是回滚入口不可用。
      */
     fun read(dir: File): Entry? {
+        val file = journalFile(dir)
+        if (!file.isFile || file.length() > MAX_JOURNAL_BYTES) return null
         val values = mutableMapOf<String, String>()
         runCatching {
-            journalFile(dir).readLines().forEach { line ->
+            file.readLines().forEach { line ->
                 val idx = line.indexOf('=')
                 if (idx > 0) values[line.substring(0, idx)] = line.substring(idx + 1)
             }
@@ -165,7 +179,11 @@ internal object RestoreJournal {
             }
         }
         if (entry.snapshotFile.isNotEmpty()) {
-            runCatching {
+            // 快照名须为单段合法名：journal 里的 `../` 会让 File(dir, name)
+            // 穿出 journal 目录误删别处文件，不合法即不删、只记日志。
+            if (!isValidSnapshotFileName(entry.snapshotFile)) {
+                Timber.w("restore snapshot name rejected: ${entry.snapshotFile}")
+            } else runCatching {
                 val snapshot = File(dir, entry.snapshotFile)
                 if (!snapshot.delete() && snapshot.exists()) {
                     Timber.w("restore snapshot delete failed")
@@ -195,7 +213,9 @@ internal object RestoreJournal {
     }
 
     fun snapshotExists(dir: File, entry: Entry): Boolean =
-        entry.snapshotFile.isNotEmpty() && File(dir, entry.snapshotFile).isFile
+        entry.snapshotFile.isNotEmpty() &&
+            isValidSnapshotFileName(entry.snapshotFile) &&
+            File(dir, entry.snapshotFile).isFile
 
     /**
      * 启动对账决策（纯函数）：

@@ -9,7 +9,6 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadePayload
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeSessionValidationResponse
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeUserInfoResponse
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.OneClipEventData
-import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.OneClipUploadImageRequest
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.OneClipUploadResponse
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.OneClipUploadTextRequest
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.SyncClipboardHistoryRecord
@@ -36,6 +35,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import com.jobeen.hime.base.util.DigestUtil
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -245,11 +245,11 @@ object ClipSyncTransport {
             }.getOrDefault(false)
         }
 
-        /** 无 ETag 时的修订令牌：内容哈希，避免每次全量比对都当新版本。 */
+        /** 无 ETag 时的修订令牌：内容 SHA-256 前 16 字符，避免 32 位 FNV-1a 碰撞漏判远端变化。 */
         fun buildRevision(item: SyncClipboardItem): String =
-            REVISION_HASH_PREFIX + ClipSyncWire.fnv1aHex(
-                (item.hash.ifEmpty { item.text }).toByteArray(Charsets.UTF_8),
-            )
+            REVISION_HASH_PREFIX + DigestUtil.sha256Hex(
+                item.hash.ifEmpty { item.text }.toByteArray(Charsets.UTF_8),
+            ).take(16)
 
         companion object {
             const val REVISION_ETAG_PREFIX = "etag:"
@@ -268,6 +268,15 @@ object ClipSyncTransport {
 
         private fun url(path: String): String =
             ClipSyncWire.oneClipUrl(config.serverAddress, path, config.allowPlaintext)
+
+        companion object {
+            /** uploadImageFile 的 JSON 信封两半（纯 ASCII，字符数即字节数）。 */
+            private const val IMAGE_JSON_PREFIX = "{\"image\":\""
+            private const val IMAGE_JSON_SUFFIX = "\"}"
+
+            /** SSE 单行上限 1 MiB 字符；单事件 data 累积上限见 [ClipSyncWire.MAX_TRANSFER_BYTES]（32 MiB）。 */
+            const val MAX_SSE_LINE_CHARS = 1 * 1024 * 1024
+        }
 
         suspend fun fetchCurrent(): SyncClipboardItem? = withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url("/api/current")).get().build()
@@ -292,9 +301,29 @@ object ClipSyncTransport {
             }
         }
 
-        suspend fun uploadImage(base64Image: String) = withContext(Dispatchers.IO) {
-            val body = ClipSyncWire.json.encodeToString(OneClipUploadImageRequest(base64Image))
-                .toRequestBody(JSON_MEDIA_TYPE)
+        /**
+         * B5(a) 附件本体上传：流式 Base64 分块编码后以 JSON 发出——文件按
+         * 57 KiB（3 的倍数）读满再编码，不整读进内存、不拼 43 MiB 大串；
+         * Base64 长度可算，Content-Length 精确给出，不走 chunked。
+         * 与 [OneClipUploadImageRequest] 的 kotlinx 序列化口径一致
+         * （`{"image":"..."}`，无空格）。
+         */
+        suspend fun uploadImageFile(file: File) = withContext(Dispatchers.IO) {
+            val body = object : okhttp3.RequestBody() {
+                override fun contentType() = JSON_MEDIA_TYPE
+                override fun contentLength(): Long {
+                    val base64Len = (file.length() + 2) / 3 * 4
+                    return IMAGE_JSON_PREFIX.length + base64Len + IMAGE_JSON_SUFFIX.length
+                }
+
+                override fun writeTo(sink: okio.BufferedSink) {
+                    sink.writeUtf8(IMAGE_JSON_PREFIX)
+                    ClipAttachmentTransfer.encodeBase64Chunked(file) { chunk ->
+                        sink.writeUtf8(chunk)
+                    }
+                    sink.writeUtf8(IMAGE_JSON_SUFFIX)
+                }
+            }
             val request = Request.Builder().url(url("/api/upload-image")).post(body).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("OneClip image upload failed: ${response.code}")
@@ -407,11 +436,6 @@ object ClipSyncTransport {
             }
             return line.toString()
         }
-
-        companion object {
-            /** SSE 单行上限 1 MiB 字符；单事件 data 累积上限见 [ClipSyncWire.MAX_TRANSFER_BYTES]（32 MiB）。 */
-            const val MAX_SSE_LINE_CHARS = 1 * 1024 * 1024
-        }
     }
 
     // ── ClipCascade（HTTP 登录＋STOMP over WebSocket，AES-256-GCM） ──
@@ -419,8 +443,8 @@ object ClipSyncTransport {
     class ClipCascadeClient(
         private val config: ClipSyncServerConfig,
         baseClient: OkHttpClient = newClient(),
+        private val cookieJar: CookieJar = MemoryCookieJar(),
     ) {
-        private val cookieJar = MemoryCookieJar()
         private val httpClient: OkHttpClient = baseClient.newBuilder()
             .cookieJar(cookieJar)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -454,8 +478,10 @@ object ClipSyncTransport {
             val request = Request.Builder().url(url("/login")).post(form).build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext false
-                // 服务端以 Set-Cookie 会话为准；正文只作辅助判定，不依赖固定字段。
-                true
+                // 服务端以 Set-Cookie 会话为准：任意 2xx 即判成功会把非目标
+                // 服务的 200 垃圾正文也当登录成功，失败延后到取用户信息才暴露。
+                // 登录成功须确认 CookieJar 里已种下会话 Cookie。
+                cookieJar.loadForRequest(request.url).isNotEmpty()
             }
         }
 
@@ -467,7 +493,7 @@ object ClipSyncTransport {
                     ClipSyncWire.json.decodeFromString<ClipCascadeSessionValidationResponse>(
                         response.bodyStringSmall(),
                     ).valid
-                }.getOrDefault(true)
+                }.getOrDefault(false)
             }
         }
 

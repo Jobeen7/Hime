@@ -1116,7 +1116,7 @@ object MergeWiring {
     suspend fun backupFullRestore(bytes: ByteArray, password: CharArray): Int? {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
         return try {
-            BackupManager.restoreBackup(bytes, password)
+            BackupManager.restoreBackup(bytes, password).skippedAiMessages
         } catch (_: Exception) {
             null
         }

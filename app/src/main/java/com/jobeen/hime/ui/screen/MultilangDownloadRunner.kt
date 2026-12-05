@@ -26,6 +26,8 @@ import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.DownloadTooLargeException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -52,17 +54,29 @@ sealed interface MultilangDownloadOutcome {
  * 不预设 URL、不做一键下载：地址由用户在设置页输入。
  */
 object MultilangDownloadRunner {
-    private const val TMP_ZIP_NAME = "multilang-jyutping.zip"
+    private const val TMP_ZIP_PREFIX = "multilang-jyutping-"
+    private const val TMP_ZIP_SUFFIX = ".zip"
+
+    /** runner 内互斥：页面级布尔守门在切页／重组即失效，两路并发会共写同一暂存。 */
+    private val downloadMutex = Mutex()
 
     private val client: OkHttpClient by lazy {
         HttpClientFactory.noSslDowngrade()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
-            .callTimeout(300, TimeUnit.SECONDS)
+            // 无 callTimeout：256 MiB 慢速下载可能超 300 秒被掐断（方案更新侧
+            // 已为整包下载去掉总时长上限）；单次读停滞仍由 readTimeout 兜底。
             .build()
     }
 
     suspend fun downloadAndInstall(
+        context: Context,
+        url: String,
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
+    ): MultilangDownloadOutcome =
+        downloadMutex.withLock { downloadAndInstallLocked(context, url, onProgress) }
+
+    private suspend fun downloadAndInstallLocked(
         context: Context,
         url: String,
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
@@ -76,7 +90,8 @@ object MultilangDownloadRunner {
         }
         val ready = plan as MultilangInstall.DownloadPlan.Ready
         val appContext = context.applicationContext
-        val tmpZip = File(appContext.cacheDir, TMP_ZIP_NAME)
+        // 每次唯一暂存名：固定名下两路并发会共写同一 content.part。
+        val tmpZip = File(appContext.cacheDir, "$TMP_ZIP_PREFIX${System.nanoTime()}$TMP_ZIP_SUFFIX")
         try {
             val downloadError = withContext(Dispatchers.IO) {
                 downloadToFile(ready.url, tmpZip, onProgress)
