@@ -6,7 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
-import java.security.MessageDigest
+import com.jobeen.hime.base.util.DigestUtil
 
 /** 一个声称为调用方的包的事实，由 [AddonCallers.facts] 采集。 */
 public data class CallerPackageFacts(
@@ -101,13 +101,6 @@ public object AddonCallers {
         return CallerFacts(uid = callingUid, packages = packages, addonDebuggable = isAddonDebuggable(context))
     }
 
-    /** 一份签名证书的 SHA-256 小写 hex。 */
-    public fun sha256Hex(certificate: ByteArray): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(certificate)
-            .joinToString("") { byte -> "%02x".format(byte) }
-
     @Suppress("DEPRECATION")
     private fun signerDigests(
         packageManager: PackageManager,
@@ -127,7 +120,7 @@ public object AddonCallers {
                 } else {
                     packageInfo.signatures
                 }
-            signatures?.map { sha256Hex(it.toByteArray()) } ?: emptyList()
+            signatures?.map { DigestUtil.sha256Hex(it.toByteArray()) } ?: emptyList()
         } catch (failure: PackageManager.NameNotFoundException) {
             emptyList()
         } catch (failure: RuntimeException) {

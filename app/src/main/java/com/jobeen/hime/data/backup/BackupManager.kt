@@ -2291,13 +2291,14 @@ object BackupManager {
 
     // ---------------- 加密原语 ----------------
 
-    private fun deriveKey(
+    // 迭代下限收进函数内：低于 MIN_ITERATIONS 按下限算，不只靠调用侧钳制。
+    internal fun deriveKey(
         password: CharArray,
         salt: ByteArray,
         iterations: Int,
         kdf: String,
     ): SecretKeySpec {
-        val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
+        val spec = PBEKeySpec(password, salt, iterations.coerceAtLeast(MIN_ITERATIONS), KEY_BITS)
         val factory = SecretKeyFactory.getInstance(kdf)
         return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
     }
