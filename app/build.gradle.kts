@@ -150,7 +150,9 @@ fun readBundledWanxiangVersionForStamp(): String {
             }
         }
         release {
-            // 与已发布版本同一把 key，保证覆盖升级；无配置时回退默认 debug 签名
+            // 与已发布版本同一把 key，保证覆盖升级；未配 HIME_STORE_FILE 时
+            // 不赋值 signingConfig（不回退 debug 签名），且请求 release
+            // 产物任务时由文件末尾的 taskGraph 拦截直接抛错（见下）。
             val ksPath = project.findProperty("HIME_STORE_FILE") as String?
             if (ksPath != null && file(ksPath).exists()) {
                 signingConfig = signingConfigs.getByName("himeStable")
