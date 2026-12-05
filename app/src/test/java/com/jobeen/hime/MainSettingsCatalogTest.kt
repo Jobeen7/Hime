@@ -312,11 +312,30 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogPages_toolbarPage_isPageLevelOnly() {
-        // 工具栏页行全为动态列表（按钮列／自定义栏），不进静态行索引，
-        // 只出页结果（与备份／方案文件等工具页同口径）。
+        // P2-2：工具栏页补 4 行静态行（当前栏／自定义栏两组）；
+        // 按钮列本身是动态列表，不进索引。行只出页结果，点按只开页。
         val page = catalogPages().single { it.key == "toolbar" }
         assertEquals(MainSettingGroup.KEYBOARD, page.group)
-        assertTrue(catalogRows().none { it.pageKey == "toolbar" })
+        val rows = catalogRows().filter { it.pageKey == "toolbar" }
+        assertEquals(
+            listOf(
+                R.string.toolbar_edit_buttons,
+                R.string.toolbar_hide_toolbar,
+                R.string.toolbar_custom_toolbars,
+                R.string.toolbar_new_toolbar,
+            ),
+            rows.map { it.titleRes },
+        )
+        assertEquals(
+            listOf(
+                R.string.toolbar_current,
+                R.string.toolbar_current,
+                R.string.toolbar_custom_toolbars,
+                R.string.toolbar_custom_toolbars,
+            ),
+            rows.map { it.sectionRes },
+        )
+        assertTrue(rows.all { it.focusTitleRes == null })
     }
 
     @Test
@@ -375,15 +394,40 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_appearanceRows_focusToCategoryRow() {
-        // 外观页两行：应用外观行 + 应用语言行（C10 加）；
-        // 应用外观行本身就在主页层，对焦默认行标题即分类行标题，不设显式对焦；
-        // 应用语言行对焦到自身标题。
+        // 外观页四行：应用外观行 + 应用语言行（C10 加）+ 字体／外观编辑
+        // 两行分类组标题行（P2-2 补）；应用外观行本身就在主页层，对焦默认
+        // 行标题即分类行标题，不设显式对焦；应用语言行对焦到自身标题；
+        // 两行分类组标题行分段即外观页分类列表分组标题（P2-8）。
         val rows = catalogRows().filter { it.pageKey == "appearance" }
-        assertEquals(2, rows.size)
+        assertEquals(4, rows.size)
+        assertEquals(
+            listOf(
+                R.string.app_appearance,
+                R.string.app_language,
+                R.string.fonts_title,
+                R.string.appearance_editor_title,
+            ),
+            rows.map { it.titleRes },
+        )
+        assertEquals(
+            listOf(
+                R.string.app_appearance,
+                R.string.app_appearance,
+                R.string.appearance_title,
+                R.string.appearance_title,
+            ),
+            rows.map { it.sectionRes },
+        )
         val app = rows.single { it.titleRes == R.string.app_appearance }
         assertEquals(null, app.focusTitleRes)
         val lang = rows.single { it.titleRes == R.string.app_language }
         assertEquals(R.string.app_language, lang.focusTitleRes)
+        assertTrue(
+            rows.filter {
+                it.titleRes == R.string.fonts_title ||
+                    it.titleRes == R.string.appearance_editor_title
+            }.all { it.focusTitleRes == null },
+        )
     }
 
     @Test
@@ -503,8 +547,11 @@ class MainSettingsCatalogTest {
     @Test
     fun focusConsumingPages_coverEveryRowTarget() {
         // 全部目录行的目标页都消费定位请求；否则标题残留到下一个设置页。
+        // 例外（P2-2）：schema／files／stats 三页按设计不消费定位——
+        // 无脚手架（schema／files）或 Lazy 脚手架不消费（stats），
+        // 其行只出页结果，点按只开页；见 focusConsumingPages_excludeNonScaffoldPages。
         val uncovered = catalogRows().map { it.pageKey }.toSet() - FOCUS_CONSUMING_PAGE_KEYS
-        assertTrue(uncovered.isEmpty())
+        assertEquals(setOf("schema", "files", "stats"), uncovered)
     }
 
     @Test
