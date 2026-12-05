@@ -141,16 +141,30 @@ class AppUpdateManagerTest {
     }
 
     @Test
-    fun downloadApkTo_missingExpectedSize_stillDownloads() = runBlocking {
+    fun downloadApkTo_missingExpectedSize_returnsNull() = runBlocking {
         runWithTempDir { root ->
-            // expectedSize 缺失（0）时 Content-Length 仍是有效关卡，不误拒。
+            // P2-3：登记大小缺失即拒应用内下载，不再只靠 Content-Length 放行。
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
                 target, "https://example.invalid/hime.apk",
                 0L, sha256, client = rangeClient(),
             )
-            assertEquals(target, file)
-            assertEquals("firstsecond", target.readText())
+            assertNull(file)
+            assertFalse(target.exists())
+        }
+    }
+
+    @Test
+    fun downloadApkTo_missingExpectedSha_returnsNull() = runBlocking {
+        runWithTempDir { root ->
+            // P2-3：登记摘要缺失即拒应用内下载。
+            val target = File(root, "hime-update.apk")
+            val file = AppUpdateManager.downloadApkTo(
+                target, "https://example.invalid/hime.apk",
+                content.size.toLong(), "", client = rangeClient(),
+            )
+            assertNull(file)
+            assertFalse(target.exists())
         }
     }
 

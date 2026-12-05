@@ -481,7 +481,7 @@ object ModelDownloader {
                         "/releases/download/$ASR_MODELS_TAG/${entry.archiveName}",
                 )
                 currentCoroutineContext().ensureActive()
-                if (!ensureArchive(link, archiveFile, expectedSha, onProgress)) return@withContext false
+                if (!ensureArchive(link, archiveFile, expectedSha, onProgress, entry.sizeBytes)) return@withContext false
                 currentCoroutineContext().ensureActive()
                 if (!verifyArchiveSha256(archiveFile, expectedSha, mismatchToast = shaMismatchToast(expectedSha))) {
                     return@withContext false
@@ -749,6 +749,7 @@ object ModelDownloader {
         archiveFile: File,
         expectedSha: ExpectedSha256,
         onProgress: (Progress) -> Unit,
+        expectedSize: Long = 0L,
     ): Boolean {
         // 复用只认内容：缓存归档的真实 SHA-256 与可信期望摘要一致才
         // 复用。旧口径靠清单服务器的 MD5，新路径已无清单 MD5；只看
@@ -768,11 +769,13 @@ object ModelDownloader {
         Timber.i("Speech model download start: %s", url)
         // 下载内已按目标 SHA-256 做完成校验（见 downloadFile），
         // 完整性仍由 download() 随后以同一摘要统一校验（第二道）。
+        // P2-1：有登记大小时一并传入作第二锚（编目模型取条目登记
+        // 大小；单模型/标点目标无登记大小字段，传 0 仅记日志）。
         val ok = downloadWithMirror(url, archiveFile, expectedSha.value, onRead = { read, total ->
             onProgress(
                 Progress(DOWNLOAD_FILE_INDEX, DOWNLOAD_FILE_COUNT, archiveFile.name, read, total)
             )
-        })
+        }, expectedSize = expectedSize)
         if (!ok) {
             archiveFile.delete()
             return false
@@ -1076,11 +1079,12 @@ object ModelDownloader {
         expectedSha256: String,
         onRead: (Long, Long) -> Unit,
         client: OkHttpClient = this.client,
+        expectedSize: Long = 0L,
     ): Boolean {
-        if (downloadFile(url, archiveFile, expectedSha256, onRead, client)) return true
+        if (downloadFile(url, archiveFile, expectedSha256, onRead, client, expectedSize)) return true
         val mirror = mirrorDownloadUrl(url) ?: return false
         Timber.w("Speech model download failed on primary URL, retrying via mirror")
-        return downloadFile(mirror, archiveFile, expectedSha256, onRead, client)
+        return downloadFile(mirror, archiveFile, expectedSha256, onRead, client, expectedSize)
     }
 
     /**
@@ -1092,8 +1096,9 @@ object ModelDownloader {
      * `<目标名>.resume/` 暂存目录内供下次续传；取消以
      * CancellationException 穿透。
      * 余量守卫由共享实现内 [ResumableDownload.ResumableFiles.requireSpace]
-     * 承担（待下体积＋等体积预留＋32MB 底线），与旧实现同预算、
-     * 只严不松。完整性仍由调用方随后以目标 SHA-256 统一校验
+     * 承担（改名落盘只预留待下体积＋32MB 底线；仅 copyTo 兜底另
+     * 加等体积预留，见 [ResumableDownload.run] 的 publishByCopy）。
+     * 完整性仍由调用方随后以目标 SHA-256 统一校验
      * （[verifyArchiveSha256]），此处是下载内的第一道。
      */
     internal suspend fun downloadFile(
@@ -1102,6 +1107,7 @@ object ModelDownloader {
         expectedSha256: String,
         onRead: (Long, Long) -> Unit,
         client: OkHttpClient = this.client,
+        expectedSize: Long = 0L,
     ): Boolean {
         val stagingRoot = target.parentFile ?: return false
         val files = ResumableDownload.ResumableFiles(
@@ -1112,10 +1118,15 @@ object ModelDownloader {
             ResumableDownload.pruneStaleStaging(stagingRoot)
             val expected = expectedSha256.trim().lowercase()
                 .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            // P2-1：登记大小作第二锚（与 Content-Length 交叉比对）；
+            // 调用方未给登记大小时只记日志，不拒下载。
+            if (expectedSize <= 0L) {
+                Timber.w("Speech model download has no registered size, size check skipped: %s", target.name)
+            }
             ResumableDownload.run(
                 client,
                 url,
-                ResumableAsset(target.name, 0L, expected),
+                ResumableAsset(target.name, expectedSize.takeIf { it > 0 } ?: 0L, expected),
                 files,
             ) { progress ->
                 onRead(progress.bytes, progress.total)

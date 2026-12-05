@@ -157,6 +157,10 @@ object ResumableDownload {
      * 供调用方从外部取消（如应用更新的取消按钮）。[headers] 为
      * 调用方自定义请求头（如方案下载的鉴权头），在默认头之后、
      * 续传头之前写入。进度在开始/每 256KB/完成时回调。
+     * [publishByCopy]：落盘走 copyTo 兜底（如应用更新 rename
+     * 失败后复制）时为 true，预留须含等体积发布量；只改名落盘
+     * 时为 false，只预留待下体积——改名不占额外空间，等体积
+     * 预留会在近满存储上误拒续传（P2-8）。
      */
     suspend fun run(
         client: OkHttpClient,
@@ -166,6 +170,10 @@ object ResumableDownload {
         maxBytes: Long = MAX_BYTES,
         headers: List<Pair<String, String>> = emptyList(),
         onCall: (okhttp3.Call) -> Unit = {},
+        publishByCopy: Boolean = false,
+        // onProgress 必须在最后：调用方多用尾随 lambda 传进度；
+        // publishByCopy 在它之后时尾随 lambda 会绑到 Boolean 参数上编译失败
+        //（#218 CI：compileFullDebugKotlin，5 处调用点同错）。
         onProgress: (ResumeProgress) -> Unit = {},
     ) {
         require(asset.sizeBytes in 0..maxBytes) { "Asset exceeds download limit" }
@@ -257,7 +265,11 @@ object ResumableDownload {
             ) {
                 throw InvalidDownload("Download size differs from release metadata")
             }
-            files.requireSpace((total - start).coerceAtLeast(0) + total)
+            // 改名落盘不占额外空间，只预留待下体积；仅 copyTo
+            // 兜底的调用方另需等体积发布量（见 publishByCopy）。
+            files.requireSpace(
+                (total - start).coerceAtLeast(0) + if (publishByCopy) total else 0L,
+            )
             state = state.copy(
                 etag = etag ?: if (start > 0) validator else null,
                 total = total.takeIf { it > 0 },
@@ -293,7 +305,13 @@ object ResumableDownload {
                             reported = downloaded
                         }
                         if (downloaded - spaceCheckedAt >= 1024 * 1024) {
-                            files.requireSpace(if (total > 0) total - downloaded + total else downloaded)
+                            files.requireSpace(
+                                if (total > 0) {
+                                    total - downloaded + if (publishByCopy) total else 0L
+                                } else {
+                                    downloaded
+                                },
+                            )
                             spaceCheckedAt = downloaded
                         }
                         val now = System.nanoTime()
@@ -311,7 +329,9 @@ object ResumableDownload {
             ) {
                 throw DownloadIncompleteException("Incomplete download")
             }
-            files.requireSpace(downloaded)
+            // 落盘前的最后一次余量检查：只为 copyTo 兜底预留等体积；
+            // 改名落盘不占额外空间，不再以此误拒近满存储上的下载。
+            if (publishByCopy) files.requireSpace(downloaded)
             val actualDigest = digest(files.part, maxBytes)
             if (expectedHash != null && actualDigest != expectedHash) {
                 // 摘要对不上说明半成品内容已坏（非续传可修复）：清掉，
