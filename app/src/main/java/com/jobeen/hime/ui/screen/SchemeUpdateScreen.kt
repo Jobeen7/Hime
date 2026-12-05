@@ -85,6 +85,9 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
     val grammarDownloading by GramModelDownloader.isRunning.collectAsStateWithLifecycle()
     val grammarProgress by GramModelDownloader.progress.collectAsStateWithLifecycle()
     val grammarResult by GramModelDownloader.lastResult.collectAsStateWithLifecycle()
+    // 最近一次独立下载的模型是否经过登记摘要校验（P2-2）：false
+    // 时界面如实标“未校验”；null=本进程内尚未经独立下载成功安装过。
+    val grammarVerified by GramModelDownloader.lastVerified.collectAsStateWithLifecycle()
     var grammarResultSeenAtMs by remember { mutableLongStateOf(0L) }
     val shownGrammarResult = grammarResult?.takeIf { it.finishedAtMs > grammarResultSeenAtMs }
     val grammarFailed = !grammarReady && !grammarDownloading &&
@@ -108,6 +111,9 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
     val updateFailed = shownUpdateResult?.result == DownloadResult.FAILED
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateCheckFailed by remember { mutableStateOf(false) }
+    // P2-9：下载前重算目标与检查时的 info.target 不一致时置位，
+    // 拒绝下载并提示重新检查；下次检查开始时复位。
+    var updateStale by remember { mutableStateOf(false) }
     var updatePending by remember { mutableStateOf(false) }
     var localInfo by remember { mutableStateOf<WanxiangUpdateManager.LocalInfo?>(null) }
     var currentSchemaName by remember { mutableStateOf("") }
@@ -167,6 +173,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
         checkingUpdate = true
         updateResultSeenAtMs = System.currentTimeMillis()
         updateCheckFailed = false
+        updateStale = false
         scope.launch {
             val result = WanxiangUpdateManager.checkForUpdates(
                 updatePrefs, updateTarget, wanxiangSource,
@@ -184,6 +191,13 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
         if (updatePending || grammarPending) return
         if (WanxiangUpdateManager.isRunning.value || GramModelDownloader.isRunning.value) return
         if (EngineDeployState.isRunning() || EngineDeployState.isOrphanRunning()) return
+        // P2-9：下载前重算目标并与检查时的 info.target 比对——
+        // 切目录后回页（页面留栈、入页解析不重跑）时 info 仍是旧
+        // 目录的，继续下载会把更新落到旧目录。不一致即拒并提示重查。
+        if (WanxiangUpdateManager.resolveUpdateTarget(context) != info.target) {
+            updateStale = true
+            return
+        }
         updatePending = true
         updateResultSeenAtMs = System.currentTimeMillis()
         updateCheckFailed = false
@@ -305,6 +319,8 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                             when {
                                 grammarLanguage == null ->
                                     stringResource(R.string.schema_grammar_model_unavailable)
+                                grammarReady && grammarVerified == false ->
+                                    stringResource(R.string.schema_grammar_model_unverified)
                                 grammarReady ->
                                     stringResource(R.string.schema_grammar_model_ready)
                                 grammarFailed ->
@@ -427,6 +443,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                         stringResource(R.string.schema_update_deploying)
                     }
                     updateCheckFailed -> stringResource(R.string.schema_update_check_failed)
+                    updateStale -> stringResource(R.string.schema_update_stale_recheck)
                     updatePending && updateDone -> stageDeploying
                     updateDone -> stringResource(R.string.schema_update_success)
                     updateFailed -> stringResource(R.string.schema_update_failed)
@@ -482,6 +499,16 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             stringResource(R.string.schema_update_checking),
+                            fontSize = rowSubFontSize,
+                            maxLines = 1,
+                        )
+                    }
+                    info?.hasUpdate == true && updateStale -> Button(
+                        onClick = { checkWanxiangUpdate() },
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Text(
+                            stringResource(R.string.schema_update_check),
                             fontSize = rowSubFontSize,
                             maxLines = 1,
                         )

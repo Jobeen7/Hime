@@ -305,8 +305,12 @@ object WanxiangUpdateManager {
         val gramRemoteFingerprint: String?,
         /** 方案包在 GitHub 登记的官方 SHA-256（查到则下载后强校验，缺失降级放行，S2） */
         val schemaZipSha256: String = "",
+        /** 方案包在 GitHub 登记的官方大小（字节；本次检查响应所取，下载时作第二锚，P2-1；0=检查未拿到） */
+        val schemaZipSize: Long = 0L,
         /** 语法模型在 GitHub 登记的官方 SHA-256（同上） */
         val gramSha256: String = "",
+        /** 语法模型在 GitHub 登记的官方大小（字节；同上，0=检查未拿到） */
+        val gramSize: Long = 0L,
         /** 本次检查/更新对应的目标（共享或目录），下载时据此落盘 */
         val target: UpdateTarget = UpdateTarget.Shared,
         /** 本次检查/更新对应的官方包名（Lite/Base/Pure） */
@@ -1016,6 +1020,10 @@ object WanxiangUpdateManager {
                 ?: prefs.getString(KEY_GRAM_REMOTE_FP, null)
                     .takeIf { prefs.getString(KEY_GRAM_REMOTE_FP_PUB, null) == gramRelease.published_at }
 
+            // 语法模型登记大小取自本次 Release 响应（GhAsset.size），
+            // 与方案包同口径：下载时作第二锚（P2-1）。
+            val gramSize = gramRelease.assets
+                .firstOrNull { it.name == GRAM_FILE_NAME }?.size ?: 0L
             UpdateInfo(
                 schemaRemoteVersion = schemaRelease.tag_name,
                 schemaLocalVersion = localSchemaVersion,
@@ -1024,7 +1032,9 @@ object WanxiangUpdateManager {
                 dictRemoteFingerprint = dictRemoteFp,
                 gramRemoteFingerprint = gramRemoteFp,
                 schemaZipSha256 = schemaZipSha256,
+                schemaZipSize = schemaZipSize,
                 gramSha256 = gramSha256,
+                gramSize = gramSize,
                 gramUpdateAvailable = gramDecision.updateAvailable,
                 target = target,
                 assetName = source.assetName,
@@ -1190,6 +1200,7 @@ object WanxiangUpdateManager {
                     zipFile,
                     MAX_SCHEMA_BYTES,
                     info.schemaZipSha256,
+                    info.schemaZipSize,
                 ) { d, t ->
                     onProgress(UpdateProgress(UpdateProgress.Stage.SCHEMA_DOWNLOAD, d, t))
                 }
@@ -1248,6 +1259,7 @@ object WanxiangUpdateManager {
                     partial,
                     MAX_MODEL_BYTES,
                     info.gramSha256,
+                    info.gramSize,
                 ) { d, t ->
                     onProgress(UpdateProgress(UpdateProgress.Stage.GRAM_DOWNLOAD, d, t))
                 }
@@ -1573,7 +1585,9 @@ object WanxiangUpdateManager {
      *
      * [expectedSha256] 是 GitHub 登记摘要（S2 口径）：非空时续传
      * 完成即强校验，对不上拒收；为空时不校验，后续的自算哈希
-     * 记录流程不变。取消必须以 CancellationException 穿透
+     * 记录流程不变。[expectedSize] 是检查响应里拿到的登记大小
+     * （P2-1）：大于 0 时与 Content-Length 交叉比对；为 0 时
+     * 只记日志，不拒下载。取消必须以 CancellationException 穿透
      * （B-S2）：吞成 false 会让调用方记失败态、界面报失败而非
      * 静默取消。
      */
@@ -1582,6 +1596,7 @@ object WanxiangUpdateManager {
         target: File,
         maxBytes: Long,
         expectedSha256: String = "",
+        expectedSize: Long = 0L,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): Boolean {
         return try {
@@ -1595,10 +1610,15 @@ object WanxiangUpdateManager {
             )
             val expected = expectedSha256.trim().lowercase()
                 .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+            // P2-1：登记大小作第二锚（与 Content-Length 交叉比对）；
+            // 检查未拿到登记大小时只记日志，不拒下载（S2 口径）。
+            if (expectedSize <= 0L) {
+                Timber.w("方案更新下载无登记大小，仅按 Content-Length 自洽校验：%s", target.name)
+            }
             ResumableDownload.run(
                 updateDownloadClient(),
                 url,
-                ResumableAsset(target.name, 0L, expected),
+                ResumableAsset(target.name, expectedSize.takeIf { it > 0 } ?: 0L, expected),
                 files,
                 maxBytes,
             ) { progress ->

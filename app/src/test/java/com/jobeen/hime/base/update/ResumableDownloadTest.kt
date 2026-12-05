@@ -226,6 +226,34 @@ class ResumableDownloadTest {
     }
 
     @Test
+    fun requireSpace_renamePathReservesOnlyRemaining() {
+        runWithTempDir { root ->
+            // P2-8：400MB 模型已下 350MB、剩余 50MB，可用空间 100MB：
+            // 改名落盘只预留待下体积＋32MB 底线（100-50=50MB≥32MB）即放行；
+            // 旧口径（剩余＋等体积）要 450MB，会误拒。
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            files.prepare()
+            val remaining = 50L * 1024 * 1024
+            val total = 400L * 1024 * 1024
+            val available = 100L * 1024 * 1024
+            files.requireSpace(remaining, available)
+            try {
+                files.requireSpace(remaining + total, available)
+                fail("等体积预留应被 100MB 可用空间拒绝")
+            } catch (e: InvalidDownload) {
+                assertTrue(e.message!!.contains("Insufficient storage"))
+            }
+            // copyTo 兜底仍须等体积预留：400MB 发布量在 100MB 可用空间下照常拒。
+            try {
+                files.requireSpace(total, available)
+                fail("copyTo 发布预留应被 100MB 可用空间拒绝")
+            } catch (e: InvalidDownload) {
+                assertTrue(e.message!!.contains("Insufficient storage"))
+            }
+        }
+    }
+
+    @Test
     fun stableIdIsDeterministicPerTarget() {
         val target = File("/tmp/cache/wanxiang_update/x.zip.part")
         assertEquals(

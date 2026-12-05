@@ -1,11 +1,21 @@
 package com.jobeen.hime.base.net
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** B-L4：版本比较把非数字段当 0 的旧口径——预发布须小于正式版。 */
 class VersionCheckerTest {
+
+    @Test
+    fun hasDownloadAnchors_requiresBothShaAndSize() {
+        val sha = "a".repeat(64)
+        assertTrue(VersionChecker.hasDownloadAnchors(sha, 100L))
+        assertFalse(VersionChecker.hasDownloadAnchors("", 100L))
+        assertFalse(VersionChecker.hasDownloadAnchors(sha, 0L))
+        assertFalse(VersionChecker.hasDownloadAnchors("", 0L))
+    }
 
     @Test
     fun prerelease_isLessThanRelease() {

@@ -160,6 +160,21 @@ class ModelDownloaderResumableTest {
     }
 
     @Test
+    fun registeredSizeMismatch_returnsFalseWithoutArchive() = runBlocking {
+        runWithTempDir { root ->
+            // P2-1：登记大小与实收总量对不上即拒（第二锚）。
+            val archive = File(root, "model.tar.bz2")
+            val ok = ModelDownloader.downloadWithMirror(
+                "https://example.invalid/model.tar.bz2",
+                archive, sha256, { _, _ -> }, rangeClient(),
+                expectedSize = content.size + 1L,
+            )
+            assertFalse(ok)
+            assertFalse(archive.exists())
+        }
+    }
+
+    @Test
     fun mirrorFallback_primaryFails_mirrorSucceeds() = runBlocking {
         runWithTempDir { root ->
             val archive = File(root, "model.tar.bz2")
