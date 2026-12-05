@@ -142,9 +142,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadIncompleteException
+import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.DownloadTooLargeException
-import com.jobeen.hime.base.update.ResumableAsset
-import com.jobeen.hime.base.update.ResumableDownload
 import okhttp3.Call
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -804,7 +803,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     }
 
     /**
-     * 断点续传下载到目标文件（见 [ResumableDownload]，与方案更新同口径）：
+     * 断点续传下载到目标文件（见 [DownloadToFile]，与方案更新同口径）：
      * 声明长度超限直接拒，chunked 无长度时靠共享实现的累计字节数兜底；
      * 声明长度与实际不符按不完整处理。取消经 run 的 onCall 接线：
      * 调用方以 Call.cancel() 中断读流，共享实现另以协程取消检查兜底；
@@ -818,39 +817,29 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         target: File,
         onProgress: (Long, Long) -> Unit,
     ): DownloadOutcome {
-        val stagingRoot = target.parentFile
-            ?: return DownloadOutcome.Failed(
-                SchemeDownload.DownloadErrorKind.NETWORK,
-                0,
-            )
         return try {
-            ResumableDownload.pruneStaleStaging(stagingRoot)
-            val files = ResumableDownload.ResumableFiles(
-                stagingRoot,
-                "${ResumableDownload.stableIdFor(target)}.resume",
-            )
-            ResumableDownload.run(
+            val ok = DownloadToFile.download(
                 downloadClient,
                 url,
-                ResumableAsset(target.name, 0L, null),
-                files,
-                MAX_IMPORT_ZIP_BYTES,
+                target,
+                maxBytes = MAX_IMPORT_ZIP_BYTES,
                 headers = headers,
                 onCall = { downloadCall = it },
-            ) { progress ->
-                // 进度节流（256KB 一报 + 完成时一报）在共享实现内做，
-                // 此处只转发；IO 线程直接写快照态（线程安全），避免频繁重组。
-                onProgress(progress.bytes, progress.total)
-            }
+                onProgress = { bytes, total ->
+                    // 进度节流（256KB 一报 + 完成时一报）在共享实现内做，
+                    // 此处只转发；IO 线程直接写快照态（线程安全），避免频繁重组。
+                    onProgress(bytes, total)
+                },
+            )
             // content.part 与 target 同目录，rename 即原子落位。
-            if (!files.part.renameTo(target)) {
-                return DownloadOutcome.Failed(
+            if (ok) {
+                DownloadOutcome.Success
+            } else {
+                DownloadOutcome.Failed(
                     SchemeDownload.DownloadErrorKind.NETWORK,
                     0,
                 )
             }
-            files.removeStaging()
-            DownloadOutcome.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: DownloadHttpException) {
