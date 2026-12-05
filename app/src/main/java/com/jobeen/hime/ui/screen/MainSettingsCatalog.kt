@@ -137,7 +137,10 @@ fun parentPageKey(key: String): String = when (key) {
     else -> key
 }
 
-/** 页内静态行：仅含行标题稳定的页；工具页（备份、方案文件等）只出页结果。 */
+/** 页内静态行：每页至少一行静态标题行；动态标题的行（字体角色、已选词典、
+ * 带版本号的更新行）不进索引：标题不稳定，搜不到也定不了位。
+ * 无脚手架页（schema／files／stats）的行只出页结果：点按只开页，
+ * 不定位（MainScreen 只给 FOCUS_CONSUMING_PAGE_KEYS 里的页写定位标题）。 */
 fun catalogRows(): List<CatalogRow> = listOf(
     // 键盘：按分类；定位目标＝分类行。
     CatalogRow(R.string.key_sound, "keyboard", R.string.kb_cat_sound, R.string.kb_cat_sound),
@@ -309,6 +312,55 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 外观：应用外观、应用语言（C10）。
     CatalogRow(R.string.app_appearance, "appearance", R.string.app_appearance),
     CatalogRow(R.string.app_language, "appearance", R.string.app_appearance, R.string.app_language),
+    // 外观分类行（P2-2）：字体／外观编辑是外观页分类列表的静态行，
+    // 分段即分类列表分组标题（P2-8 补的 SettingsGroup 标题）。
+    CatalogRow(R.string.fonts_title, "appearance", R.string.appearance_title),
+    CatalogRow(R.string.appearance_editor_title, "appearance", R.string.appearance_title),
+    // P2-2：8 个零行目录页补静态行（标题稳定的开关／入口行），每页至少一行。
+    // 输入方案父页：父页列表的 4 个子页入口行（方案管理本身是动态方案列表，
+    // 不进索引；多语言入口行已在 multilang 别名下）。
+    CatalogRow(R.string.schema_update_title, "schema"),
+    CatalogRow(R.string.rime_title, "schema"),
+    CatalogRow(R.string.ids_reverse_title, "schema"),
+    CatalogRow(R.string.language_learning_title, "schema"),
+    // 键盘菜单页：列表是用户自选菜单（动态），页内唯一静态操作标题是
+    // 底部“恢复默认”按钮（TextButton，无行锚点，点按只开页）。
+    CatalogRow(R.string.reset_default, "keyboardMenu"),
+    // 工具栏页：当前栏／自定义栏两组静态行（按钮列本身是动态列表，不进索引）。
+    CatalogRow(R.string.toolbar_edit_buttons, "toolbar", R.string.toolbar_current),
+    CatalogRow(R.string.toolbar_hide_toolbar, "toolbar", R.string.toolbar_current),
+    CatalogRow(R.string.toolbar_custom_toolbars, "toolbar", R.string.toolbar_custom_toolbars),
+    CatalogRow(R.string.toolbar_new_toolbar, "toolbar", R.string.toolbar_custom_toolbars),
+    // 符号栏页：列表是用户自定义符号（动态），页内唯一静态操作标题是
+    // 输入框尾部“保存”按钮（无行锚点，点按只开页）。
+    CatalogRow(R.string.symbol_bar_save, "symbol_bar"),
+    // 硬件键盘页：各分组开关／复选行都进索引（条件显示的底部栏行不进：
+    // 只在靠边停靠／固定到底边时才渲染，搜到也定不了位）。
+    CatalogRow(R.string.hardware_keyboard_ctrl_space, "hardware_keyboard", R.string.hardware_keyboard_group_language),
+    CatalogRow(R.string.hardware_keyboard_shift_tap, "hardware_keyboard", R.string.hardware_keyboard_group_language),
+    CatalogRow(R.string.hardware_keyboard_tool_shortcuts, "hardware_keyboard", R.string.hardware_keyboard_group_tools),
+    CatalogRow(R.string.hardware_keyboard_page_minus_equals, "hardware_keyboard", R.string.hardware_keyboard_group_page),
+    CatalogRow(R.string.hardware_keyboard_page_brackets, "hardware_keyboard", R.string.hardware_keyboard_group_page),
+    CatalogRow(R.string.hardware_keyboard_page_comma_period, "hardware_keyboard", R.string.hardware_keyboard_group_page),
+    CatalogRow(R.string.hardware_keyboard_follow_cursor, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
+    CatalogRow(R.string.hardware_keyboard_association_in_window, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
+    CatalogRow(R.string.hardware_keyboard_avoid_editor, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
+    CatalogRow(R.string.hardware_keyboard_dock_edge, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
+    CatalogRow(R.string.hardware_keyboard_lock_position, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
+    CatalogRow(R.string.hardware_keyboard_game_passthrough, "hardware_keyboard", R.string.hardware_keyboard_group_game),
+    // 常用语页：顶部两开关行（短语列表本身是动态数据，不进索引）。
+    CatalogRow(R.string.phrase_shortcut_title, "phrase"),
+    CatalogRow(R.string.phrase_auto_sort_title, "phrase"),
+    // 输入统计页：顶部 ⋮ 菜单的三项静态入口（页用 Lazy 脚手架不消费定位，
+    // 点按只开页；菜单须手动点开）。
+    CatalogRow(R.string.stats_clear_data, "stats"),
+    CatalogRow(R.string.stats_clear_fastest, "stats"),
+    CatalogRow(R.string.stats_backup_restore, "stats"),
+    // 文件页：父页列表的方案文件入口行（外部目录行已在 external_dir 别名下）。
+    CatalogRow(R.string.files_scheme_title, "files"),
+    // 皮肤页“编辑当前主题”行（P2-2）：BuiltinThemeScreen 内已渲染的 NavRow，
+    // 此处只补索引登记（行本体属 W-g3-skin-ui 的文件范围）。
+    CatalogRow(R.string.skin_edit_current_theme, "skin"),
 )
 
 /**
