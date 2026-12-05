@@ -35,6 +35,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -79,11 +80,14 @@ object ClipSyncTransport {
         .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
-    /** 有界读正文：超 [ClipSyncWire.MAX_TRANSFER_BYTES] 即抛错。 */
+    /** 有界读正文：流式读、超 [ClipSyncWire.MAX_TRANSFER_BYTES] 即抛错（先比大小再分配，不整读进内存）。 */
     fun Response.bodyStringAtMost(maxBytes: Long = ClipSyncWire.MAX_TRANSFER_BYTES): String {
-        val bytes = body?.bytes() ?: ByteArray(0)
-        if (bytes.size > maxBytes) throw IOException("Response body exceeds limit: ${bytes.size}")
-        return String(bytes, Charsets.UTF_8)
+        val body = body ?: return ""
+        val out = ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            ClipAttachmentTransfer.copyBounded(input, out, maxBytes)
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
     }
 
     /** 有界读小文档正文（登录/会话校验类，1 MiB）。 */
@@ -319,22 +323,7 @@ object ClipSyncTransport {
                         if (!response.isSuccessful) throw IOException("OneClip events failed: ${response.code}")
                         val reader = response.body?.charStream()?.buffered()
                             ?: return@withContext
-                        val data = StringBuilder()
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val line = reader.readLine() ?: break
-                            when {
-                                line.startsWith("data:") -> data.append(line.removePrefix("data:").trimStart())
-                                line.isBlank() -> {
-                                    if (data.isNotEmpty()) {
-                                        runCatching {
-                                            ClipSyncWire.json.decodeFromString<OneClipEventData>(data.toString())
-                                        }.onSuccess { onEvent(it) }
-                                        data.clear()
-                                    }
-                                }
-                            }
-                        }
+                        readSseEvents(reader, onEvent)
                     }
                 } finally {
                     activeEventsCall = null
@@ -344,6 +333,63 @@ object ClipSyncTransport {
 
         fun stopEvents() {
             activeEventsCall?.cancel()
+        }
+
+        /**
+         * SSE 事件循环（供单测直接喂行）：单行超 [maxLineChars] 或单事件
+         * data 累积超 [maxEventBytes] 即抛错断开，由调用方按同步失败计。
+         */
+        internal suspend fun readSseEvents(
+            reader: BufferedReader,
+            onEvent: (OneClipEventData) -> Unit,
+            maxLineChars: Int = MAX_SSE_LINE_CHARS,
+            maxEventBytes: Long = ClipSyncWire.MAX_TRANSFER_BYTES,
+        ) {
+            val data = StringBuilder()
+            while (true) {
+                coroutineContext.ensureActive()
+                val line = readBoundedLine(reader, maxLineChars) ?: break
+                when {
+                    line.startsWith("data:") -> {
+                        val chunk = line.removePrefix("data:").trimStart()
+                        if (data.length.toLong() + chunk.toByteArray(Charsets.UTF_8).size > maxEventBytes) {
+                            throw IOException("OneClip SSE event exceeds limit: $maxEventBytes")
+                        }
+                        data.append(chunk)
+                    }
+                    line.isBlank() -> {
+                        if (data.isNotEmpty()) {
+                            runCatching {
+                                ClipSyncWire.json.decodeFromString<OneClipEventData>(data.toString())
+                            }.onSuccess { onEvent(it) }
+                            data.clear()
+                        }
+                    }
+                }
+            }
+        }
+
+        /** 有界读一行：超 [maxChars] 即抛错；行尾口径与 readLine 一致（\n、\r\n、\r）。 */
+        private fun readBoundedLine(reader: BufferedReader, maxChars: Int): String? {
+            val line = StringBuilder()
+            while (true) {
+                val c = reader.read()
+                if (c < 0) return if (line.isEmpty()) null else line.toString()
+                if (c == '\n'.code) break
+                if (c == '\r'.code) {
+                    reader.mark(1)
+                    if (reader.read() != '\n'.code) reader.reset()
+                    break
+                }
+                line.append(c.toChar())
+                if (line.length > maxChars) throw IOException("OneClip SSE line exceeds limit: $maxChars")
+            }
+            return line.toString()
+        }
+
+        companion object {
+            /** SSE 单行上限 1 MiB 字符；单事件 data 累积上限见 [ClipSyncWire.MAX_TRANSFER_BYTES]（32 MiB）。 */
+            const val MAX_SSE_LINE_CHARS = 1 * 1024 * 1024
         }
     }
 
