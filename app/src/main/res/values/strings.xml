@@ -381,6 +381,11 @@
     <string name="schema_import_lua_message">Lua 脚本会在输入法内执行，可读写文件、访问网络。请只导入你信任来源的方案包。</string>
     <string name="schema_import_lua_confirm">来源可信，继续导入</string>
     <string name="schema_import_lua_cancel">取消</string>
+    <!-- P1-2 carryover：禁用方案脚本开关与拒绝导入提示 -->
+    <string name="schema_import_lua_disable_title">禁用方案脚本</string>
+    <string name="schema_import_lua_disable_subtitle">开启后，包含 Lua 脚本的方案包将无法导入</string>
+    <string name="schema_import_lua_disabled_title">已禁用方案脚本</string>
+    <string name="schema_import_lua_disabled_message">此方案包包含 Lua 脚本，已按“禁用方案脚本”设置拒绝导入。如需导入，请先关闭该开关。</string>
     <!-- 第三期远程下载：菜单 / 条目列表 / 表单 / 进度 / 错误 -->
     <string name="schema_download">下载方案</string>
     <string name="schema_download_empty">暂无已保存的下载条目，点右上角 + 新增</string>
