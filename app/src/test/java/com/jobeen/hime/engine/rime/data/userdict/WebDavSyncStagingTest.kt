@@ -6,6 +6,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -136,6 +137,62 @@ class WebDavSyncStagingTest {
         assertFalse(File(staging, "d1/installation.yaml").exists())
         assertFalse(File(staging, "d2/a/b/c/d/e/f/g.yaml").exists())
         assertFalse(File(staging, "loose.yaml").exists())
+    }
+
+    @Test
+    fun buildStaging_quotaExceeded_throws() {
+        val root = createTempDir()
+        touch(root, "d1/a.yaml", "a".repeat(100))
+        touch(root, "d1/b.yaml", "b".repeat(100))
+        val staging = createTempDir()
+        try {
+            WebDavSync.buildSchemeStagingTree(root, staging, maxBytes = 150)
+            fail("超配额必须抛错")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("超限"))
+        }
+        // 配额内通过（两文件共 200 字节）。
+        val ok = WebDavSync.buildSchemeStagingTree(root, staging, maxBytes = 512)
+        assertEquals(setOf("d1/a.yaml", "d1/b.yaml"), ok.toSet())
+    }
+
+    @Test
+    fun partialCommit_roundTrip() {
+        val dir = createTempDir()
+        assertEquals(emptySet<String>(), WebDavSync.readSchemePartialCommit(dir))
+        WebDavSync.recordSchemePartialCommit(dir, listOf("d1/a.yaml", "d1/b.yaml"))
+        assertEquals(
+            setOf("d1/a.yaml", "d1/b.yaml"),
+            WebDavSync.readSchemePartialCommit(dir),
+        )
+        WebDavSync.clearSchemePartialCommit(dir)
+        assertEquals(emptySet<String>(), WebDavSync.readSchemePartialCommit(dir))
+    }
+
+    @Test
+    fun commit_failureRecordsAlreadyCommitted() {
+        val root = createTempDir()
+        // 活路径 d1/b.yaml 被非空目录占位：该文件的换位必然失败。
+        val blockingDir = File(root, "d1/b.yaml").apply { mkdirs() }
+        File(blockingDir, "keep.txt").writeText("keep")
+        val parent = createTempDir()
+        val staging = File(parent, "staging")
+        touch(staging, "d1/a.yaml", "new-a", 9999L)
+        touch(staging, "d1/b.yaml", "new-b", 9999L)
+        try {
+            WebDavSync.commitSchemeStagingTree(
+                staging,
+                root,
+                setOf("d1/a.yaml", "d1/b.yaml"),
+                emptyMap(),
+            )
+            fail("换位失败必须抛错")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("换位失败"))
+        }
+        // a.yaml 已换位、b.yaml 失败：已换位清单落盘，活目录里 a 已是新内容。
+        assertEquals("new-a", File(root, "d1/a.yaml").readText())
+        assertEquals(setOf("d1/a.yaml"), WebDavSync.readSchemePartialCommit(parent))
     }
 
     // ---- 换位 ----

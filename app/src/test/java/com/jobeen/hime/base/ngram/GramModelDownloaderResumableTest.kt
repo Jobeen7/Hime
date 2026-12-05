@@ -203,6 +203,45 @@ class GramModelDownloaderResumableTest {
     }
 
     @Test
+    fun stashPartialForResume_reusedWithoutRedownload() = runBlocking {
+        runWithTempDir { root ->
+            val partial = File(root, "zh.gram.gmdl.part")
+            partial.writeBytes(content)
+            // 改名失败后送回暂存：下次 downloadFile 直接复用，不再发请求。
+            assertTrue(GramModelDownloader.stashPartialForResume(partial, sha256))
+            assertFalse(partial.exists())
+            val noNetwork = OkHttpClient.Builder().addInterceptor {
+                throw AssertionError("must not hit network when resume state is verified")
+            }.build()
+            val ok = GramModelDownloader.downloadFileWithMirror(
+                "https://example.invalid/zh.gram",
+                partial, sha256, { _, _ -> }, noNetwork,
+            )
+            assertTrue(ok)
+            assertEquals("firstsecond", partial.readText())
+        }
+    }
+
+    @Test
+    fun stashPartialForResume_withoutExpectedSha_reusedByDigest() = runBlocking {
+        runWithTempDir { root ->
+            val partial = File(root, "zh.gram.gmdl.part")
+            partial.writeBytes(content)
+            assertTrue(GramModelDownloader.stashPartialForResume(partial, ""))
+            assertFalse(partial.exists())
+            val noNetwork = OkHttpClient.Builder().addInterceptor {
+                throw AssertionError("must not hit network when resume state is verified")
+            }.build()
+            val ok = GramModelDownloader.downloadFileWithMirror(
+                "https://example.invalid/zh.gram",
+                partial, "", { _, _ -> }, noNetwork,
+            )
+            assertTrue(ok)
+            assertEquals("firstsecond", partial.readText())
+        }
+    }
+
+    @Test
     fun mirrorFallback_primaryFails_mirrorSucceeds() = runBlocking {
         runWithTempDir { root ->
             val partial = File(root, "zh.gram.gmdl.part")
