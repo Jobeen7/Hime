@@ -668,12 +668,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.T9QuickSymbolsActivity"
-            android:exported="false"
-            android:label="@string/t9_quick_symbols_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.HardwareKeyboardSettingsActivity"
@@ -682,47 +676,11 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.AddonSettingsActivity"
-            android:exported="false"
-            android:label="@string/addon_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.NeuralRerankSettingsActivity"
-            android:exported="false"
-            android:label="@string/neural_rerank_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.IdsReverseActivity"
-            android:exported="false"
-            android:label="@string/ids_reverse_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.ContactsSettingsActivity"
-            android:exported="false"
-            android:label="@string/contacts_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.LanguageLearningActivity"
-            android:exported="false"
-            android:label="@string/language_learning_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.PoetryActivity"
-            android:exported="false"
-            android:label="@string/poetry_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.KbScreenshotActivity"
@@ -767,12 +725,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.IconThemeActivity"
-            android:exported="false"
-            android:label="@string/icon_theme_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
@@ -797,12 +749,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.SchemeUpdateActivity"
-            android:exported="false"
-            android:label="@string/schema_update_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.RimeActivity"
@@ -812,12 +758,6 @@
             android:theme="@style/Theme.Ime" />
 
         <!-- F21 外部目录页 -->
-        <activity
-            android:name=".ui.ExternalRimeDirActivity"
-            android:exported="false"
-            android:label="@string/external_rime_dir_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <provider
             android:name=".ui.AppFilesDocumentsProvider"
@@ -839,19 +779,7 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.ClipboardSyncSettingsActivity"
-            android:exported="false"
-            android:label="@string/clipboard_sync_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.ClipExtractRulesActivity"
-            android:exported="false"
-            android:label="@string/clip_extract_rules_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.PhraseActivity"
@@ -944,12 +872,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.SmartPredictionSettingsActivity"
-            android:exported="false"
-            android:label="@string/smart_prediction_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.VoiceSettingsActivity"
@@ -979,12 +901,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.JsToolbarPluginsActivity"
-            android:exported="false"
-            android:label="@string/js_plugins_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".base.speech.SpeechPermissionActivity"
