@@ -101,6 +101,18 @@ import kotlinx.coroutines.withContext
 @Composable
 fun InputStatsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
+    val msgImportSuccess = stringResource(R.string.import_success)
+    val msgImportFailedFormat = stringResource(R.string.stats_import_failed_format)
+    val msgExportJsonTitle = stringResource(R.string.stats_export_json_title)
+    val msgShareImageFailed = stringResource(R.string.stats_share_image_failed)
+    val msgShareImageTitle = stringResource(R.string.stats_share_image_title)
+    val msgCopyFailed = stringResource(R.string.stats_copy_failed)
+    val msgStatsTitle = stringResource(R.string.input_stats_title)
+    val msgCopied = stringResource(R.string.copied)
+    val msgCleared = stringResource(R.string.stats_cleared)
+    val msgFastestCleared = stringResource(R.string.stats_fastest_cleared)
+    val msgImageShareOnly = stringResource(R.string.stats_image_share_only)
     val scope = rememberCoroutineScope()
     var period by remember { mutableStateOf(InputStats.Period.DAY) }
     var scheme by remember { mutableStateOf<String?>(null) }
@@ -137,8 +149,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
             }
             Toast.makeText(
                 context,
-                if (ok) context.getString(R.string.import_success)
-                else context.getString(R.string.stats_import_failed_format),
+                if (ok) msgImportSuccess
+                else msgImportFailedFormat,
                 Toast.LENGTH_SHORT,
             ).show()
             refreshTick++
@@ -170,7 +182,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                     writeText(InputStats.exportJson(), Charsets.UTF_8)
                 }
             }
-            shareFile(file, "application/json", context.getString(R.string.stats_export_json_title))
+            shareFile(file, "application/json", msgExportJsonTitle)
         }
     }
 
@@ -180,9 +192,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 InputStatsImage.renderToFile(context, period, heroStats, rank)
             }
             if (file == null) {
-                toast(context.getString(R.string.stats_share_image_failed))
+                toast(msgShareImageFailed)
             } else {
-                shareFile(file, "image/png", context.getString(R.string.stats_share_image_title))
+                shareFile(file, "image/png", msgShareImageTitle)
             }
         }
     }
@@ -193,16 +205,16 @@ fun InputStatsScreen(onBack: () -> Unit) {
             putExtra(Intent.EXTRA_TEXT, text)
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.stats_share_image_title)))
+        context.startActivity(Intent.createChooser(intent, msgShareImageTitle))
     }
 
     fun copyText(text: String) {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         if (manager == null) {
-            toast(context.getString(R.string.stats_copy_failed))
+            toast(msgCopyFailed)
         } else {
-            manager.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.input_stats_title), text))
-            toast(context.getString(R.string.copied))
+            manager.setPrimaryClip(ClipData.newPlainText(msgStatsTitle, text))
+            toast(msgCopied)
         }
     }
 
@@ -617,7 +629,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 InputStats.clearPeriods()
                 showClearConfirm = false
                 refreshTick++
-                toast(context.getString(R.string.stats_cleared))
+                toast(msgCleared)
             },
             dismissText = stringResource(R.string.cancel),
         )
@@ -633,7 +645,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 InputStats.clearFastest()
                 showClearFastestConfirm = false
                 refreshTick++
-                toast(context.getString(R.string.stats_fastest_cleared))
+                toast(msgFastestCleared)
             },
             dismissText = stringResource(R.string.cancel),
         )
@@ -747,7 +759,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 showShareDialog = false
                             }
                             ShareOption.IMAGE -> {
-                                toast(context.getString(R.string.stats_image_share_only))
+                                toast(msgImageShareOnly)
                             }
                         }
                     },
