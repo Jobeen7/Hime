@@ -3,7 +3,9 @@
 #
 # 流程：下载官方 lite zip → 校验大小与 sha256 → 解压（官方包为根目录
 # 平铺）→ 整体放入 shared/ → 用本目录五个适配文件覆盖 shared/ 同名
-# 文件 → 加入 model/predict.marisa（本目录受控文件 predict.marisa，
+# 文件 → 布局名中性化补丁（patch-upstream-names.py：上游一个双拼布局
+# 名与切换码含第三方名，改通用名与新码、旧码留兼容别名，见 README.md
+# 第七处适配；文本不符即失败）→ 加入 model/predict.marisa（本目录受控文件 predict.marisa，
 # 官方 lite 包不含此文件，取后按 MARISA_SHA256 校验，不符即停）→ 以
 # 固定排序、固定时间戳打包 → 输出成品路径与 sha256。
 #
@@ -65,6 +67,10 @@ PY
 for f in default.yaml wanxiang_t9.schema.yaml wanxiang_lite.schema.yaml wanxiang_english.schema.yaml wanxiang_mixedcode.schema.yaml; do
     cp "${SCRIPT_DIR}/${f}" "${WORK}/tree/shared/${f}"
 done
+
+# 布局名中性化（第七处适配）：对刚解压的上游树跑补丁，旧名与旧码由
+# 脚本从已改名的适配源推导，不符即失败，不静默出包。
+python3 "${SCRIPT_DIR}/patch-upstream-names.py" "${WORK}/tree/shared" "${SCRIPT_DIR}"
 
 # model/predict.marisa 取自本目录受控文件（官方 lite 包没有 model/）；
 # 文件缺失时直接失败，不静默产出残包

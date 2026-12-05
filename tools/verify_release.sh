@@ -28,7 +28,7 @@ EXPECTED_VERSION_CODE="${3:?usage: verify_release.sh <apk> <versionName> <versio
 EXPECTED_SIGNER_SHA256="3b7c73facdfe4e2c53b6dc1aafe249662d2d5fd211a65ec6d938e118eb074c5a"
 # 2026-11-28 修正：原常量 511831… 原常量与当前仓库签名不一致
 # Hime 自有证书：CN=Hime, OU=Hime, O=Jobeen7, L=Shanghai, ST=Shanghai, C=CN。CI keystore 固定，包之间可覆盖升级。
-EXPECTED_RESOURCE_SHA256="4cc687077aaf66905dfe0de62b74f72a408aad612232ecc68cf7ddb4402df41a"
+EXPECTED_RESOURCE_SHA256="7e0c3e34fc7a6dadcf051d572d791bb719763750c8bc6575af63b0fe3e31c0d3"
 # 自编 sherpa-onnx 库（关 TTS）在 APK lib/arm64-v8a 下的未压缩字节数
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
@@ -163,12 +163,18 @@ try:
     # 清单生成时排除的提取器跳过项（见 gen_resource_manifest.py）
     # 不在 want 里：只报 want/got 的双向差集，跳过项不在差集内
     # 才算一致——此处直接比对会把跳过项算成 got 多余，故先减去
-    # 生成器同款跳过规则的条目。shared/weasel.yaml 与生成器
-    # is_skipped 同款排除：上游包自带、Android 不读，不出清单。
+    # 生成器同款跳过规则的条目：shared/ 顶层 yaml 里非引擎配置
+    # 的桌面前端配置与生成器 is_skipped 同款排除（上游包自带、
+    # Android 不读，不出清单）。
     skip_segs = {"__MACOSX", ".DS_Store", "PaxHeader"}
     def skipped(name):
-        if name == "shared/weasel.yaml":
-            return True
+        # 与生成器同款：shared/ 顶层 yaml 只留引擎配置（wanxiang_*
+        # / default.yaml / custom_phrase.dict.yaml），其余按目录 +
+        # 用途排除，不按文件名。
+        if name.startswith("shared/") and name.count("/") == 1 and name.endswith(".yaml"):
+            base = name[len("shared/"):]
+            if not base.startswith("wanxiang_") and base not in ("default.yaml", "custom_phrase.dict.yaml"):
+                return True
         simple = name.rsplit("/", 1)[-1]
         return (not simple) or simple.startswith("._") or \
             any(seg in skip_segs for seg in name.split("/"))

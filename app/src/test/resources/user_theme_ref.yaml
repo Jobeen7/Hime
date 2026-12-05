@@ -842,10 +842,10 @@ preset_keys:
   BackToPreviousSyllable:
     label: "删音节"
     send: "Control+BackSpace"
-  Baidu:
+  Search:
     command: run
-    label: "百度搜索"
-    option: "https://www.baidu.com/s?wd=%4$s"
+    label: "网页搜索"
+    option: "https://example.com/search?q=%4$s"
     send: function
   C2:
     functional: false

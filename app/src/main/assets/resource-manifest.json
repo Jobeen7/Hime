@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipSha256": "4cc687077aaf66905dfe0de62b74f72a408aad612232ecc68cf7ddb4402df41a",
+  "zipSha256": "7e0c3e34fc7a6dadcf051d572d791bb719763750c8bc6575af63b0fe3e31c0d3",
   "preserve": [
     "shared/opencc/wanxiang/Custom_"
   ],
@@ -28,17 +28,17 @@
     {
       "path": "shared/custom/wanxiang_english.custom.yaml",
       "size": 374,
-      "crc": "ae39754f"
+      "crc": "6fa8ce22"
     },
     {
       "path": "shared/custom/wanxiang_lite.custom.yaml",
       "size": 1575,
-      "crc": "fd4916c8"
+      "crc": "33a503f2"
     },
     {
       "path": "shared/custom/wanxiang_mixedcode.custom.yaml",
       "size": 370,
-      "crc": "2948aae2"
+      "crc": "e8d9118f"
     },
     {
       "path": "shared/custom/wanxiang_phrase.custom.yaml",
@@ -48,7 +48,7 @@
     {
       "path": "shared/custom/wanxiang_reverse.custom.yaml",
       "size": 599,
-      "crc": "e8e1a94a"
+      "crc": "6824932e"
     },
     {
       "path": "shared/custom/万象键位映射.jpg",
@@ -177,8 +177,8 @@
     },
     {
       "path": "shared/lua/wanxiang/input_statistics.lua",
-      "size": 32042,
-      "crc": "532570f4"
+      "size": 32041,
+      "crc": "d3a983c0"
     },
     {
       "path": "shared/lua/wanxiang/key_binder.lua",
@@ -202,8 +202,8 @@
     },
     {
       "path": "shared/lua/wanxiang/set_schema.lua",
-      "size": 6151,
-      "crc": "432ed2f9"
+      "size": 6555,
+      "crc": "993844e1"
     },
     {
       "path": "shared/lua/wanxiang/shijian.lua",
@@ -267,8 +267,8 @@
     },
     {
       "path": "shared/lua/wanxiang/wanxiang.lua",
-      "size": 13588,
-      "crc": "b97fd410"
+      "size": 13587,
+      "crc": "7ec42734"
     },
     {
       "path": "shared/opencc/wanxiang/Custom_Emoji.txt",
@@ -353,7 +353,7 @@
     {
       "path": "shared/wanxiang_algebra.yaml",
       "size": 136961,
-      "crc": "a5cad27f"
+      "crc": "790adee8"
     },
     {
       "path": "shared/wanxiang_english.dict.yaml",
@@ -363,7 +363,7 @@
     {
       "path": "shared/wanxiang_english.schema.yaml",
       "size": 5954,
-      "crc": "9fb38317"
+      "crc": "7f92f311"
     },
     {
       "path": "shared/wanxiang_lite.dict.yaml",
@@ -372,8 +372,8 @@
     },
     {
       "path": "shared/wanxiang_lite.schema.yaml",
-      "size": 32605,
-      "crc": "7d825df7"
+      "size": 32610,
+      "crc": "abcca2cc"
     },
     {
       "path": "shared/wanxiang_mixedcode.dict.yaml",
@@ -383,7 +383,7 @@
     {
       "path": "shared/wanxiang_mixedcode.schema.yaml",
       "size": 1411,
-      "crc": "c86eb3eb"
+      "crc": "9232c580"
     },
     {
       "path": "shared/wanxiang_phrase.schema.yaml",

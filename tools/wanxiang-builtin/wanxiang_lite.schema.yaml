@@ -13,7 +13,7 @@ schema:
     - amzxyz
   description: |
     请勾选【万象拼音】启用标准版：带调词库、语法模型，支持全拼、双拼、整句及声调辅助筛选。
-    在方案文本框输入代码：/pinyin 全拼；/flypy 小鹤；/mspy 微软；/zrm 自然码；/sogou 搜狗；/znabc 智能ABC；/ziguang 紫光；/pyjj 拼音加加；/gbpy 国标；/lxsq 乱序17；/ltsp 蓝天；/sdpy 首道；/wxsp 万象；/zrlong 自然龙；/hxlong 汉心龙；/jjf 间接辅助；/zjf 直接辅助。完整说明见 README.md。
+    在方案文本框输入代码：/pinyin 全拼；/flypy 小鹤；/mspy 微软；/zrm 自然码；/tysp 通用双拼；/znabc 智能ABC；/ziguang 紫光；/pyjj 拼音加加；/gbpy 国标；/lxsq 乱序17；/ltsp 蓝天；/sdpy 首道；/wxsp 万象；/zrlong 自然龙；/hxlong 汉心龙；/jjf 间接辅助；/zjf 直接辅助。完整说明见 README.md。
   dependencies:
     - wanxiang_mixedcode  #混合编码
     - wanxiang_reverse  #部件拆字，反查及辅码
@@ -314,7 +314,7 @@ key_binder:
     - {when: composing, accept: Alt+Left, send: Shift+Left}
     - {when: composing, accept: Alt+Right, send: Shift+Right}
     - {when: composing, accept: Control+w, send: Control+BackSpace}
-    #分号用于次选，微软、搜狗双拼不可启用
+    #分号用于次选，微软、通用双拼不可启用
     #- { when: has_menu, accept: semicolon, send: 2 }
     #使用Control+e进入翻译模式
     - {when: has_menu, accept: "Control+e", toggle: english_chinese}
