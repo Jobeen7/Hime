@@ -9,6 +9,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** 布局助手单测共用夹具：小模型＋JSON 操作构造。 */
 internal fun testKey(
