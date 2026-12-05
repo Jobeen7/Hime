@@ -43,8 +43,16 @@ class MergeWiringTest {
 
     @Test
     fun calculatorCandidate_delegates() {
+        // F15 门控默认开，但门控内存态起步为空（syncFromPrefs 未跑时）：
+        // 显式开门再断言透传，与其它门控用例同口径。
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CALCULATOR, true)
         assertEquals("80", MergeWiring.calculatorCandidate("12+34*2="))
         assertEquals(null, MergeWiring.calculatorCandidate("abc"))
+    }
+
+    @Test
+    fun calculatorCandidate_gatedOff_returnsNull() {
+        assertEquals(null, MergeWiring.calculatorCandidate("12+34*2="))
     }
 
     @Test

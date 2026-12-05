@@ -29,6 +29,7 @@ import com.jobeen.hime.base.ngram.T9SelfTrainModel
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.FuzzySound
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -218,6 +219,8 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         CandidateManager.setRareCharactersEnabled(context, it)
                     },
                 )
+                // F15 计算器候选门控（默认开）：关时算式不再注入候选栏首位。
+                MergedGateRow(MergeFeatureGate.Feature.CALCULATOR)
             }
 
             SettingsGroup(title = stringResource(R.string.candidate_window)) {
