@@ -555,6 +555,11 @@ enum class ImportFailure {
     IO_ERROR,
     DEPLOY_FAILED,
     DEPLOY_TIMEOUT,
+    /**
+     * P2-A/P2-6：包内含 lua/ 脚本且“禁用方案脚本”开关开启，整单拒绝
+     * （事务内硬检查，见 importPackageTransaction；调用方须给明确提示）。
+     */
+    LUA_DISABLED,
 }
 
 /** 导入结果：成功带新目录名、新方案 id、注入汇总；失败带种类与原始异常（可空）。 */

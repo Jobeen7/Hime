@@ -275,6 +275,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     val msgImportNoSchema = stringResource(R.string.schema_import_error_no_schema)
     val msgImportInvalidPackage = stringResource(R.string.schema_import_error_invalid_package)
     val msgImportInstall = stringResource(R.string.schema_import_error_install)
+    val msgImportLuaDisabled = stringResource(R.string.schema_import_lua_disabled_message)
     // 导入失败种类 → toast 文案（部署失败/超时均已回滚指针，见 runImport），
     // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
     fun importFailureText(failure: ImportFailure): String = when (failure) {
@@ -285,6 +286,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         ImportFailure.IO_ERROR -> msgImportIo
         ImportFailure.DEPLOY_FAILED -> msgImportInstall
         ImportFailure.DEPLOY_TIMEOUT -> msgManageDeployTimeout
+        ImportFailure.LUA_DISABLED -> msgImportLuaDisabled
     }
 
     // 方案列表来自磁盘发现（当前目录根＋shared 根，绝不递归），不再读引擎实时表：
@@ -585,6 +587,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             selectSchema = { id ->
                 EngineFactory.current()?.selectSchema(id)
             },
+            // P2-A：开关在部署/运行期再生效一次（事务内硬检查）——
+            // UI 层的 runImportWithLuaCheck 已先拦，这里是防绕过底线。
+            luaScriptsDisabled = luaScriptsDisabled,
         )
         // 落点统一为主列表（下载交接的导入也不留下载页，与旧确认成功同口径）。
         downloadPage = false
