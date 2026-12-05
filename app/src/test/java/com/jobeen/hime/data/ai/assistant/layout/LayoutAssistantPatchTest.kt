@@ -113,20 +113,18 @@ class LayoutAssistantPatchTest {
 
     @Test
     fun deleteAndMoveKeyWithinRow() {
+        val base = twoRowModel()
         val deleted = LayoutAssistantPatch.apply(
-            twoRowModel(),
+            base,
             opsJson("""{"type":"delete_key","row":0,"column":1}"""),
         )
         assertEquals(listOf("a"), deleted.model.rows[0].map { it.label })
         val moved = LayoutAssistantPatch.apply(
-            twoRowModel(),
+            base,
             opsJson("""{"type":"move_key","fromRow":0,"fromColumn":0,"toRow":0,"toColumn":1}"""),
         )
         assertEquals(listOf("b", "a"), moved.model.rows[0].map { it.label })
-        assertEquals(
-            twoRowModel().rows[0][0].stableId,
-            moved.model.rows[0][1].stableId,
-        )
+        assertEquals(base.rows[0][0].stableId, moved.model.rows[0][1].stableId)
     }
 
     @Test
