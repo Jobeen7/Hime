@@ -8,8 +8,8 @@ import com.jobeen.hime.data.merge.BackupIo
  * F14 备份清单对齐（纯函数，无 Android 依赖，JVM 单测可跑）：
  * 归档格式按上游“管理器 + 归档格式”一家的结构对齐——备份包分段
  * （prefs／剪贴板／词库／皮肤目录／清单），本模块只定清单口径
- * 与皮肤段编解码，加密仍走既有 [com.jobeen.hime.data.merge.BackupGcm]
- * 与 BackupManager 的口令加密，不重写、不另发明格式。
+ * 与皮肤段编解码，加密仍走既有 BackupManager 的口令加密
+ * （与 .jbk 备份同一套 JSON 头部格式），不重写、不另发明格式。
  *
  * 四项新增配置的清单口径（此前三项标志位是占位：剪贴板恒真、
  * 语音预设恒假、布局主题恒假，见 BackupManager 旧实现）：

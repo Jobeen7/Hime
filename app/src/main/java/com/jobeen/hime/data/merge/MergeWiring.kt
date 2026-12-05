@@ -1032,23 +1032,23 @@ object MergeWiring {
     /**
      * F14：统一备份的加密清单打包——先经 [BackupCodec] 组装清单
      * （含每条 fnv1a 校验和），再把清单明文整体用口令加密
-     * （[BackupGcm] PBKDF2-HMAC-SHA256＋头部作 GCM AAD，已真实
-     * 存在，只接线、不重写），以单个 `backup.enc` 落盘。篡改、
-     * 口令错误、迭代数越界时加密返回 null，本函数返回 false，
+     * （[BackupManager.encryptBytes]，与 .jbk 备份同一套 JSON 头部
+     * 格式：PBKDF2 派生＋头部作 GCM AAD），以单个 `backup.enc` 落盘。
+     * 篡改、口令错误、迭代数越界时加密返回 null，本函数返回 false，
      * 磁盘不留半包。iterations 只供单测加速，生产用默认值。
      */
     fun backupPackEncrypted(
         entries: List<UnifiedBackup.Entry>,
         store: BackupIo.Store,
         password: CharArray,
-        iterations: Int = BackupGcm.DEFAULT_ITERATIONS,
+        iterations: Int = BackupManager.DEFAULT_ITERATIONS,
     ): Boolean = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.BACKUP, false,
     ) {
         val tmp = BackupIo.MemoryStore()
         if (!BackupCodec.packEntries(entries, tmp)) return@runIfEnabled false
         val manifestBytes = tmp.read("manifest.txt") ?: return@runIfEnabled false
-        val blob = BackupGcm.encryptWithPassword(password, manifestBytes, iterations)
+        val blob = BackupManager.encryptBytes(manifestBytes, password, iterations)
             ?: return@runIfEnabled false
         store.write("backup.enc", blob)
     }
@@ -1064,7 +1064,7 @@ object MergeWiring {
             MergeFeatureGate.Feature.BACKUP, null,
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
+            val plain = BackupManager.decryptBytes(blob, password) ?: return@runIfEnabled null
             unpackDecryptedManifest(plain, BackupCodec::unpackVerified)
         }
 
@@ -1074,7 +1074,7 @@ object MergeWiring {
             MergeFeatureGate.Feature.BACKUP, null,
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupGcm.decryptWithPassword(password, blob) ?: return@runIfEnabled null
+            val plain = BackupManager.decryptBytes(blob, password) ?: return@runIfEnabled null
             unpackDecryptedManifest(plain, BackupCodec::unpackForRestore)
         }
 

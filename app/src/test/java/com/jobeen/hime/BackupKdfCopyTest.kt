@@ -8,8 +8,7 @@ import org.junit.Test
 
 /**
  * S23：备份页文案不印 KDF 迭代次数。数字只活在常量
- * （BackupGcm.DEFAULT_ITERATIONS，BackupManager 引用同一常量）
- * 与备份文件头里；中英文 backup_intro 均不得出现迭代次数写法。
+ * （BackupManager.DEFAULT_ITERATIONS）与备份文件头里；中英文 backup_intro 均不得出现迭代次数写法。
  */
 class BackupKdfCopyTest {
 

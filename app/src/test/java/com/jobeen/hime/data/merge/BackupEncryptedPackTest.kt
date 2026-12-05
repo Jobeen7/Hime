@@ -2,6 +2,8 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.data.merge.KdfUtil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * F14 加密清单单测：BackupGcm 口令加密接进 backup_unified 的
+ * F14 加密清单单测：BackupManager.encryptBytes 口令加密接进 backup_unified 的
  * pack/unpack 路径——篡改、口令错误、清单摘要不符时诚实返回
  * null/false，不写脏数据；还原专用版去掉设备本地条目。
  * PBKDF2 一律用最小迭代数（10_000）以免单测变慢。
@@ -18,7 +20,7 @@ import org.junit.Test
 class BackupEncryptedPackTest {
 
     private val password = "f14-test-password".toCharArray()
-    private val iterations = BackupGcm.MIN_ITERATIONS
+    private val iterations = KdfUtil.MIN_ITERATIONS
 
     private fun entries() = listOf(
         UnifiedBackup.Entry("a.txt", 3, "0000000a"),
@@ -85,7 +87,7 @@ class BackupEncryptedPackTest {
         // 解密后的内存摘要恒与明文相符，第二层是清单结构校验，
         // 非法条目应返回 null。
         val badManifest = "a.txt|3|zzzzzzzz".toByteArray(Charsets.UTF_8)
-        val blob = BackupGcm.encryptWithPassword(password, badManifest, iterations)!!
+        val blob = BackupManager.encryptBytes(badManifest, password, iterations)!!
         val s = BackupIo.MemoryStore()
         assertTrue(s.write("backup.enc", blob))
         assertNull(MergeWiring.backupUnpackEncrypted(s, password))
