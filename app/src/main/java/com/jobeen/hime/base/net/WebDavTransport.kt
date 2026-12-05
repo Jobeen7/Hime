@@ -58,7 +58,7 @@ class WebDavTransport(
         val detail = errorDetail(response)
         val base = if (detail.isEmpty()) "${action}失败：HTTP ${response.code}"
         else "${action}失败：HTTP ${response.code}（$detail）"
-        val msg = if (url.isEmpty()) base else "$base：$url"
+        val msg = if (url.isEmpty()) base else "$base：${redactUrlUserInfo(url)}"
         return WebDavHttpException(response.code, msg)
     }
 
@@ -81,13 +81,13 @@ class WebDavTransport(
                 request(url).method("MKCOL", "".toRequestBody(null)).build(),
             ).use { response ->
                 if (!response.isSuccessful && response.code != 405) {
-                    Timber.w("MKCOL $url -> HTTP ${response.code}")
+                    Timber.w("MKCOL ${redactUrlUserInfo(url)} -> HTTP ${response.code}")
                     false
                 } else {
                     true
                 }
             }
-        }.onFailure { Timber.w(it, "MKCOL failed: $url") }.getOrDefault(false)
+        }.onFailure { Timber.w(it, "MKCOL failed: ${redactUrlUserInfo(url)}") }.getOrDefault(false)
     }
 
     /** PUT 文件本体：非 2xx 按 [action] 抛 [WebDavHttpException]。 */
