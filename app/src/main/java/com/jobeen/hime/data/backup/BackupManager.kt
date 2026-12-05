@@ -39,15 +39,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import com.jobeen.hime.data.merge.BackupGcm
+import com.jobeen.hime.data.merge.KdfUtil
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.data.userdict.UserDictManager
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -110,7 +109,6 @@ object BackupManager {
     private const val MAX_ITERATIONS = BackupGcm.MAX_ITERATIONS
     private const val SALT_BYTES = 32
     private const val IV_BYTES = 12
-    private const val KEY_BITS = 256
     private const val GCM_TAG_BITS = 128
     private const val WEBDAV_PREFS = "user_dict_sync"
 
@@ -188,7 +186,9 @@ object BackupManager {
             .put("salt", salt.toBase64())
             .put("iv", iv.toBase64())
         val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
-        val key = deriveKey(password, salt, ITERATIONS, kdf)
+        val key = requireNotNull(
+            KdfUtil.deriveKey(password, salt, ITERATIONS, kdf, MIN_ITERATIONS, MAX_ITERATIONS),
+        ) { "key derivation failed" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         // 头部字节作 AAD：iterations/kdf 等参数被篡改时解密直接失败
@@ -1342,7 +1342,9 @@ object BackupManager {
         if (salt == null || iv == null || salt.isEmpty() || iv.isEmpty()) {
             throw BackupException(backupString(R.string.backup_file_bad_format))
         }
-        val key = deriveKey(password, salt, iterations, kdf)
+        val key = requireNotNull(
+            KdfUtil.deriveKey(password, salt, iterations, kdf, MIN_ITERATIONS, MAX_ITERATIONS),
+        ) { "key derivation failed" }
         val cipherText = bytes.copyOfRange(nl + 1, bytes.size)
         // 只认带 AAD（头部作附加数据）的现行包：无 AAD 旧包兼容解密已
         // 随清点 D19 退场（997 版为一年前内部版本，存量旧包已清）。
@@ -2290,18 +2292,6 @@ object BackupManager {
     }
 
     // ---------------- 加密原语 ----------------
-
-    // 迭代下限收进函数内：低于 MIN_ITERATIONS 按下限算，不只靠调用侧钳制。
-    internal fun deriveKey(
-        password: CharArray,
-        salt: ByteArray,
-        iterations: Int,
-        kdf: String,
-    ): SecretKeySpec {
-        val spec = PBEKeySpec(password, salt, iterations.coerceAtLeast(MIN_ITERATIONS), KEY_BITS)
-        val factory = SecretKeyFactory.getInstance(kdf)
-        return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
-    }
 
     private fun ByteArray.toBase64(): String =
         android.util.Base64.encodeToString(this, android.util.Base64.NO_WRAP)

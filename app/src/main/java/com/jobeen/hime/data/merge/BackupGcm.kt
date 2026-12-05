@@ -2,9 +2,7 @@
 package com.jobeen.hime.data.merge
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -24,9 +22,7 @@ object BackupGcm {
     const val MIN_ITERATIONS = 10_000
     const val MAX_ITERATIONS = 2_000_000
     const val SALT_LEN = 32
-    const val KEY_BITS = 256
     const val NEW_MAGIC = "HIMEBACKUP1\n"
-    private const val KDF = "PBKDF2WithHmacSHA256"
     private const val FORMAT_VERSION = 1
 
     private val secureRandom = SecureRandom()
@@ -38,18 +34,6 @@ object BackupGcm {
         val magic = NEW_MAGIC.toByteArray(Charsets.UTF_8)
         for (i in magic.indices) if (blob[i] != magic[i]) return false
         return true
-    }
-
-    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec? {
-        if (!validIterations(iterations) || salt.isEmpty() || password.isEmpty()) return null
-        return try {
-            val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
-            val key = SecretKeyFactory.getInstance(KDF).generateSecret(spec).encoded
-            spec.clearPassword()
-            SecretKeySpec(key, "AES")
-        } catch (e: Exception) {
-            null
-        }
     }
 
     private fun newHeaderBytes(iterations: Int, salt: ByteArray, iv: ByteArray): ByteArray {
@@ -101,7 +85,7 @@ object BackupGcm {
         val salt = ByteArray(SALT_LEN).also { secureRandom.nextBytes(it) }
         val iv = ByteArray(NONCE_LEN).also { secureRandom.nextBytes(it) }
         val headerBytes = newHeaderBytes(iterations, salt, iv)
-        val keySpec = deriveKey(password, salt, iterations) ?: return null
+        val keySpec = KdfUtil.deriveKey(password, salt, iterations) ?: return null
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, iv))
@@ -117,7 +101,7 @@ object BackupGcm {
 
     fun decryptWithPassword(password: CharArray, blob: ByteArray): ByteArray? {
         val header = parseHeader(blob) ?: return null
-        val keySpec = deriveKey(password, header.salt, header.iterations) ?: return null
+        val keySpec = KdfUtil.deriveKey(password, header.salt, header.iterations) ?: return null
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, header.iv))
