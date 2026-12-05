@@ -21,7 +21,6 @@ object UserDictPrefs {
     private const val KEY_USERNAME = "webdav_username"
     private const val KEY_PASSWORD = "webdav_password"
     private const val KEY_SYNC_PATH = "webdav_sync_path"
-    private const val KEY_ALLOW_HTTP = "webdav_allow_http"
 
     /**
      * 每文件的最近成功上传/下载时间（仅供设置页「上次同步」显示，
@@ -124,10 +123,7 @@ object UserDictPrefs {
         prefs.edit().putLong(KEY_SYNC_DOWNLOAD_TIME_PREFIX + fileName, timeMs).apply()
     }
 
-    /** 高级选项：是否允许明文 HTTP 的 WebDAV 服务器（默认不允许，凭据与词典会明文传输）。 */
-    var allowHttp: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_HTTP, false)
-        set(value) = prefs.edit().putBoolean(KEY_ALLOW_HTTP, value).apply()
+    // 明文总开关已迁至 CleartextPrefs（同文件同键，旧值直接沿用）。
 
     fun isConfigured(): Boolean =
         server.isNotBlank() && username.isNotBlank() && password.isNotEmpty()

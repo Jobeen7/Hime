@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
@@ -77,7 +78,7 @@ class UserDictActivity : ImeActivity() {
         uiState.webdavUsername = UserDictPrefs.username
         uiState.webdavPassword = UserDictPrefs.password
         uiState.webdavSyncPath = UserDictPrefs.syncPath
-        uiState.webdavAllowHttp = UserDictPrefs.allowHttp
+        uiState.webdavAllowHttp = CleartextPrefs.allowCleartext
         uiState.lastUpload = UserDictPrefs.lastUploadTime
         uiState.lastDownload = UserDictPrefs.lastDownloadTime
         refreshPeriodicSyncState()
@@ -224,7 +225,7 @@ class UserDictActivity : ImeActivity() {
                 ToastUtil.showToast(getString(R.string.user_dict_saved))
             },
             onAllowHttpChange = { allowed ->
-                UserDictPrefs.allowHttp = allowed
+                CleartextPrefs.allowCleartext = allowed
                 uiState.webdavAllowHttp = allowed
                 ToastUtil.showToast(
                     if (allowed) getString(R.string.user_dict_http_allowed) else getString(R.string.user_dict_http_restored)

@@ -1,5 +1,6 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.net.WebDavTransport
@@ -86,10 +87,10 @@ object WebDavSync {
             "服务器地址须以 http:// 或 https:// 开头"
         }
         // 默认强制 HTTPS：明文 HTTP 会让账号密码与词典内容在网络上裸奔，
-        // 仅当用户在「高级」里手动开启并确认风险后才放行
-        require(!server.startsWith("http://") || UserDictPrefs.allowHttp) {
+        // 仅当用户在「高级」里手动开启明文总开关并确认风险后才放行
+        require(CleartextPrefs.httpAllowed(server, CleartextPrefs.allowCleartext)) {
             "服务器使用明文 HTTP，账号密码与词典内容会被明文传输。" +
-                "请改用 HTTPS，或在用户词典页的「高级」中开启「允许明文 HTTP」并确认风险后再同步"
+                "请改用 HTTPS，或在用户词典页的「高级」中开启「允许 HTTP 明文传输（仅可信网络）」并确认风险后再同步"
         }
         require(UserDictPrefs.username.isNotBlank()) { "请填写用户名" }
         require(UserDictPrefs.password.isNotEmpty()) { "请填写密码" }
