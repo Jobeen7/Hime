@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.jobeen.hime.base.net.HttpClientFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -30,8 +31,7 @@ object AppUpdateManager {
     // 总时长上限（B-L10）：readTimeout 只约束两次读之间的间隔，慢速
     // 涓流能让整次下载无限拖长；30 分钟封顶仍容得下慢速网络下几十 MB
     // 的 APK，涓流挂起不再无界。
-    private val client = OkHttpClient.Builder()
-        .followSslRedirects(false)
+    private val client = HttpClientFactory.noSslDowngrade()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES)

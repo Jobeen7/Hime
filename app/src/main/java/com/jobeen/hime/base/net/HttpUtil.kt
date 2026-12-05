@@ -7,7 +7,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
@@ -33,8 +32,7 @@ object HttpUtil {
     // 避免全局放开明文后被降级（明文仅供 WebDAV 在用户显式开启后使用）
     // 总时长上限（B-L10）：readTimeout 只约束两次读之间的间隔，慢速
     // 涓流能让小 JSON 请求无限拖长；120 秒封顶足够覆盖正常响应。
-    private val client = OkHttpClient.Builder()
-        .followSslRedirects(false)
+    private val client = HttpClientFactory.noSslDowngrade()
         .connectTimeout(ApiConfig.CONNECT_TIMEOUT, TimeUnit.MILLISECONDS)
         .readTimeout(ApiConfig.READ_TIMEOUT, TimeUnit.MILLISECONDS)
         .callTimeout(120, TimeUnit.SECONDS)

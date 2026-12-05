@@ -4,6 +4,7 @@ package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.jobeen.hime.base.net.HttpClientFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -56,7 +57,7 @@ object UpdateHosts {
 
     /** Hosts 源文件下载专用 client：只读源文件本身，不走它要改写的映射。 */
     private val fetchClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        HttpClientFactory.noSslDowngrade()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(60, TimeUnit.SECONDS)
