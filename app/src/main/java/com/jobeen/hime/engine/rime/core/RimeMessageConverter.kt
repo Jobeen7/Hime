@@ -175,9 +175,10 @@ abstract class BaseRimeMessageConverter : RimeMessageConverter {
     private fun buildDynamicPreedit(composition: CompositionProto): EngineMessage {
         val items = mutableListOf<EngineMessage.DynamicPreedit.DynamicPreeditItem>()
         val preedits = composition.syllables
-        // 分隔符必须用空串：joinToString 默认 ", " 使拼出串恒含逗号与空格，
-        // 多音节时 all{isDigit()} 恒假，「整串」分支只剩单音节（及空表真空真）
-        // 可命中——多段纯数字/空拼写输入会误落逐音节路径（潜伏 bug）
+        // P2-2：分隔符必须用空串——joinToString 默认 ", " 使拼出串恒含
+        // 逗号与空格，多音节时 all{isDigit()} 恒假、「整串」分支只剩
+        // 单音节可命中，多段纯数字/空拼写输入会误落逐音节路径；
+        // 此处已用 ""（多音节用例见 RimeMessageConverterDynamicPreeditTest）。
         val spelling = composition.syllables.joinToString("") { it.spelling }
         if (preedits.isEmpty() || spelling.all { it.isDigit() }) {
             if (composition.preedit.isNullOrBlank()) {
@@ -313,11 +314,18 @@ internal object CandidateCompositionState {
     @Volatile
     private var schemaId: String = ".default"
 
-    /** 组字消息到达时全量覆盖：本轮组字的组字码＋各音节拼写＋首音节原始输入。 */
+    /**
+     * 组字消息到达时全量覆盖：本轮组字的组字码＋各音节拼写＋全部音节
+     * 原始输入拼接（P2-3：计算器须见完整算式，单音节取首音节会把
+     * 多音节算式静默丢掉；单音节时与旧的首音节值相同。字段名
+     * firstRawInput 沿用旧名——改名需动快照定义与各调用方，不在本
+     * 次改动范围；其余消费点：生僻字补字只读单音节，联系人 digitsOf
+     * 跳过分词符，IDS 只在组字为空时回落，故全量值无影响）。
+     */
     fun onComposition(composition: CompositionProto) {
         preedit = composition.preedit.orEmpty()
         spellings = composition.syllables.map { it.spelling }
-        firstRawInput = composition.syllables.firstOrNull()?.rawInput.orEmpty()
+        firstRawInput = composition.syllables.joinToString("") { it.rawInput }
     }
 
     /** 方案消息到达时覆盖方案 id：空串不覆盖（Status 稀疏增量恒为空）。 */

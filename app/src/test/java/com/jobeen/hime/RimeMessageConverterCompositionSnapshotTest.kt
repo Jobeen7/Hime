@@ -71,7 +71,7 @@ class RimeMessageConverterCompositionSnapshotTest {
     }
 
     @Test
-    fun multiSyllable_spellingsAndFirstRawInputCarried() {
+    fun multiSyllable_spellingsAndFullRawInputCarried() {
         feedSchema("wanxiang")
         feedComposition(
             "ni'hao",
@@ -81,7 +81,21 @@ class RimeMessageConverterCompositionSnapshotTest {
         val msg = convertCandidates("你好")
         assertEquals("ni'hao", msg.composition.preedit)
         assertEquals(listOf("ni", "hao"), msg.composition.spellings)
-        assertEquals("ni", msg.composition.firstRawInput)
+        // P2-3：快照带全部音节原始输入拼接，不再只取首音节——
+        // 多音节算式须见完整输入才触发计算器；单音节时与旧值相同。
+        assertEquals("nihao", msg.composition.firstRawInput)
+    }
+
+    @Test
+    fun multiSyllable_rawInputJoinedWithSegmentSymbol() {
+        feedSchema("wanxiang")
+        feedComposition(
+            "12'34",
+            SyllableProto(rawInput = "12'", spelling = "12"),
+            SyllableProto(rawInput = "34", spelling = "34"),
+        )
+        val msg = convertCandidates("12'34")
+        assertEquals("12'34", msg.composition.firstRawInput)
     }
 
     @Test
