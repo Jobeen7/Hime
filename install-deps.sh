@@ -41,9 +41,14 @@ RIME_DEPS=(
 sync_dep() {
     local path="$1" url="$2" branch="$3" commit="$4"
 
-    # 路径存在但不是 git 仓库（如残留解压目录/空目录）：rev-parse 会
-    # 直接 abort 且无提示，先明说并退出，不让它走到克隆/重置分支。
-    if [ -e "$path" ] && [ ! -d "$path/.git" ]; then
+    # 路径存在但不是 git 仓库：rev-parse 会直接 abort 且无提示，
+    # 先明说并退出，不让它走到克隆/重置分支。但空目录除外——
+    # librime 克隆后其 submodule 占位目录（deps/glog 等）就是空目录，
+    # git clone 可直接写入空目录，旧脚本正是这么走通的；此守卫若
+    # 连空目录也拦，CI 缓存里已锁定的 librime 一到这步就必红
+    #（#217 CI：install-deps.sh 在 librime/deps/glog 处 exit 1）。
+    # 只有非空残留目录才报错退出；空目录落到下方克隆分支。
+    if [ -e "$path" ] && [ ! -d "$path/.git" ] && [ -n "$(ls -A "$path" 2>/dev/null)" ]; then
         echo "错误: $path 已存在但不是 git 仓库，无法同步到 $commit；请手动删掉该目录后重跑" >&2
         exit 1
     fi
