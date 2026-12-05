@@ -2,27 +2,31 @@
 <!--
   网络安全配置。
 
-  targetSdk >= 28 时系统默认禁止明文 HTTP，导致「用户词典 → 高级 → 允许明文 HTTP」
-  （UserDictPrefs.allowHttp）即使开启也会被系统拒绝（UnknownServiceException:
-  CLEARTEXT communication not permitted）。WebDAV 服务器地址由用户自填、无法按域名
-  白名单，因此这里放开明文，实际放行与否由应用层控制：
+  targetSdk >= 28 时系统默认禁止明文 HTTP。WebDAV 服务器地址由用户自填、
+  无法按域名白名单，因此平台层这里放开明文，实际放行与否由应用层控制：
 
-  - WebDavSync.checkConfigured() 默认拒绝 http://，仅在用户确认风险并开启
-    allowHttp 后才放行；
+  - 明文总开关 CleartextPrefs.allowCleartext（默认关）：WebDAV 的
+    WebDavSync.checkConfigured() 默认拒绝 http://，仅在用户在「高级」里
+    手动开启总开关并确认风险后才放行；开启期间界面常驻警示；
   - 其余网络访问（自更新、模型、语法模型、方案更新）全部是写死的 HTTPS 地址，
     对应的 OkHttpClient 均已 followSslRedirects(false)，不会被重定向降级到 HTTP。
 
-  P1-2 未闭合项：base-config 这里仍为 true，不可直接改 false——平台层
-  一关会同时杀掉“用户显式开启才放行的局域网 http WebDAV/剪贴板同步”
-  （OkHttp 也查 NetworkSecurityPolicy，应用层门控再也放行不了），
-  开关会变成摆设。默认拒绝由应用层门控执行（allowHttp 默认 false＋
-  开启前二次确认＋开启后界面常驻警示）；要彻底关明文，须先由产品决定
-  下线局域网 http 同步，再删开关、改此处为 false。
+  Lee 2026-12-05 定：局域网 http 不下线，显式 opt-in，默认禁。
+  base-config 这里刻意仍为 true，不可直接改 false——平台层没有
+  “运行时再开”的口子：OkHttp 5.5.1 的 RealRoutePlanner.planConnectToRoute
+  对明文请求查 Platform.isCleartextTrafficPermitted(host)，Android 上即
+  NetworkSecurityPolicy.isCleartextTrafficPermitted(host)；base-config 一关
+  就全拒，应用层开关再也放行不了（已对仓库所用 5.5.1 jar 字节码核实），
+  总开关会变摆设，局域网 http 等于下线，与“不下线”的决定直接冲突。
+  因此“默认禁”由应用层总开关执行（默认关＋开启前二次确认＋开启后常驻
+  警示），平台层只作“用户显式开启后能通”的前置许可；要彻底关明文，
+  须先由产品决定下线局域网 http 同步，再删开关、改此处为 false。
 
-  新增任何访问用户可控地址的网络代码时，必须自行做同样的应用层限制。
+  新增任何访问用户可控地址的网络代码时，必须自行做同样的应用层限制，
+  并共用 CleartextPrefs 这把总开关，不再各立开关。
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <!-- InsecureBaseConfiguration 是刻意接受的：放行与否由应用层把关，见上方说明 -->
+    <!-- InsecureBaseConfiguration 是刻意接受的：放行与否由应用层总开关把关，见上方说明 -->
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />

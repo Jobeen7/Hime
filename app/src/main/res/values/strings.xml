@@ -1380,7 +1380,7 @@
     <string name="user_dict_retry">重试</string>
     <string name="user_dict_switch_dict">点击切换词典</string>
     <string name="user_dict_advanced">高级</string>
-    <string name="user_dict_allow_http">允许明文 HTTP</string>
+    <string name="user_dict_allow_http">允许 HTTP 明文传输（仅可信网络）</string>
     <string name="user_dict_allow_http_desc">默认关闭，WebDAV 只允许 HTTPS。仅当服务器是局域网自建、没有 HTTPS 时才开启</string>
     <string name="user_dict_allow_http_enabled_warning">明文 HTTP 已开启：账号密码与词典内容正在以明文传输，仅在可信局域网使用，不用时请关闭</string>
     <string name="user_dict_allow_http_confirm_title">开启明文 HTTP？</string>
