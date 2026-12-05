@@ -319,7 +319,7 @@ fun BuiltinThemeScreen(
         clearPackFamily()
         KeyboardManager.Keyboard.setThemeId(context, theme.id)
         themeId = theme.id
-        toast(String.format(skinSwitchedFormat, theme.name))
+        toast(String.format(skinSwitchedFormat, theme.displayName()))
     }
     // 切默认双槽：先停用导入皮肤（B3），再清生效包家族（不留双生效），
     // 最后把深色／浅色两个槽位都设为默认主题。
@@ -348,7 +348,7 @@ fun BuiltinThemeScreen(
         clearPackFamily()
         KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
         themeId = monetTheme.id
-        toast(String.format(skinSwitchedFormat, monetTheme.name))
+        toast(String.format(skinSwitchedFormat, monetTheme.displayName()))
     }
     // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
     // 两个槽位都设为默认主题；颜色模式不动。
@@ -414,7 +414,7 @@ fun BuiltinThemeScreen(
                 ThemeImport.apply(context, importedTheme)
                 themeId = importedTheme.id
                 dialogText = legacyImportedTitleText to
-                    String.format(legacyImportedFormat, importedTheme.name)
+                    String.format(legacyImportedFormat, importedTheme.displayName())
             }
             is ThemeImport.Outcome.NeedsOverwriteSlot -> {
                 pendingLegacyImport = importedTheme
@@ -467,7 +467,7 @@ fun BuiltinThemeScreen(
     // 简意的 qrCodeText 由导出选择器先置位，本页在点按时现算——故码作参数
     // 传，不读尚未重组的 qrCodeText state（否则读到旧值）。
     fun shareCodeText(code: String, theme: KeyboardTheme): String {
-        return String.format(shareTextFormat, theme.name, code)
+        return String.format(shareTextFormat, theme.displayName(), code)
     }
 
     fun shareTheme(code: String, theme: KeyboardTheme) {
@@ -729,7 +729,7 @@ fun BuiltinThemeScreen(
             // 主题样式编辑子页（不再各立 Activity）。
             NavRow(
                 title = stringResource(R.string.skin_edit_current_theme),
-                subtitle = currentTheme().name,
+                subtitle = currentTheme().displayName(),
                 onClick = { showThemeEditor = true },
             )
             // 布局交叉入口：点行进布局页。
@@ -812,7 +812,7 @@ fun BuiltinThemeScreen(
                             val missing = backgroundId in sceneryMissing
                             BuiltinThemeCard(
                                 theme = theme,
-                                label = theme.name,
+                                label = theme.displayName(),
                                 subtitle = if (missing) {
                                     stringResource(R.string.scenery_theme_missing)
                                 } else {
@@ -994,7 +994,7 @@ fun BuiltinThemeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = (qrTheme ?: currentTheme()).name,
+                        text = (qrTheme ?: currentTheme()).displayName(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1071,12 +1071,12 @@ fun BuiltinThemeScreen(
                                     ThemeImport.apply(context, pending)
                                     themeId = pending.id
                                     dialogText = legacyImportedTitle to
-                                        String.format(legacyOverwrittenFormat, theme.name, pending.name)
+                                        String.format(legacyOverwrittenFormat, theme.displayName(), pending.displayName())
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = theme.name,
+                                    text = theme.displayName(),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1257,7 +1257,7 @@ private fun BuiltinThemeCard(
                 }
             }
             Text(
-                label ?: theme.name,
+                label ?: theme.displayName(),
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurface,
