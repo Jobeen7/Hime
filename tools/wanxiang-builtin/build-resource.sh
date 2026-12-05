@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 # 可复现打包 app/src/main/assets/resource.zip（内置万象方案）。
 #
-# 流程：下载官方 lite zip → 校验大小与 sha256 → 解压（官方包为根目录
-# 平铺）→ 整体放入 shared/ → 用本目录五个适配文件覆盖 shared/ 同名
-# 文件 → 加入 model/predict.marisa（本目录受控文件 predict.marisa，
-# 官方 lite 包不含此文件，取后按 MARISA_SHA256 校验，不符即停）→ 以
-# 固定排序、固定时间戳打包 → 输出成品路径与 sha256。
+# 流程：下载官方 lite zip（见下方缓存说明）→ 校验大小与 sha256 →
+# 解压（官方包为根目录平铺）→ 整体放入 shared/ → 用本目录五个适配
+# 文件覆盖 shared/ 同名文件 → 加入 model/predict.marisa（本目录受控
+# 文件 predict.marisa，官方 lite 包不含此文件，取后按 MARISA_SHA256
+# 校验，不符即停）→ 以固定排序、固定时间戳打包 → 输出成品路径与
+# sha256 → 重算 resource-manifest.json（P3-5：清单与 zip 是一对，
+# 打完包即同步重算，不靠人工记得跑）。
+#
+# 上游 zip 缓存（P3-15）：默认每次现打现下，无缓存；上游撤下对应
+# 版本资产即无法重建（pin 死版本的固有代价）。置
+# HIME_UPSTREAM_CACHE_DIR=<目录> 可启用本地缓存：已校验通过的上游
+# zip 会存一份，下次同 VERSION 时先验缓存（大小+sha256 双验，不符
+# 即重新下载），不符或缺失再走网络。CI 侧如需跨运行缓存，建议由
+# 工作流用 actions/cache 缓存该目录，key 含 VERSION 与
+# EXPECTED_SHA256（工作流文件不在本次改动范围，见报回）。
 #
 # 依赖：bash、curl、python3（大小与 sha256 均走 python3，不依赖 GNU
 # coreutils，macOS 可直接运行）。
@@ -39,7 +49,14 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
 echo "下载 ${URL}"
-curl -fL --retry 3 -o "${WORK}/${ASSET}" "${URL}"
+CACHE_FILE=""
+[ -n "${HIME_UPSTREAM_CACHE_DIR:-}" ] && CACHE_FILE="${HIME_UPSTREAM_CACHE_DIR}/${ASSET}"
+if [ -n "$CACHE_FILE" ] && [ -f "$CACHE_FILE" ]; then
+    cp "$CACHE_FILE" "${WORK}/${ASSET}"
+    echo "命中本地缓存：${CACHE_FILE}（仍按大小与 sha256 双验）"
+else
+    curl -fL --retry 3 -o "${WORK}/${ASSET}" "${URL}"
+fi
 
 ACTUAL_SIZE="$(file_size "${WORK}/${ASSET}")"
 if [ "${ACTUAL_SIZE}" != "${EXPECTED_SIZE}" ]; then
@@ -52,6 +69,10 @@ if [ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]; then
     exit 1
 fi
 echo "官方包校验通过：${ACTUAL_SHA256}"
+if [ -n "${HIME_UPSTREAM_CACHE_DIR:-}" ]; then
+    mkdir -p "${HIME_UPSTREAM_CACHE_DIR}"
+    cp "${WORK}/${ASSET}" "$CACHE_FILE"
+fi
 
 mkdir -p "${WORK}/tree/shared"
 python3 - "${WORK}/${ASSET}" "${WORK}/tree/shared" <<'PY'
@@ -111,3 +132,7 @@ PY
 cp "${WORK}/resource.zip" "${OUT}"
 echo "成品：${OUT}"
 echo "成品 sha256：$(sha256_of "${OUT}")（换包后同步登记到 README.md「当前成品登记」）"
+
+# P3-5：打完包即重算清单（清单与 zip 是一对，生成逻辑只有一份，
+# 在 tools/gen_resource_manifest.py），不靠人工记得跑。
+python3 "${SCRIPT_DIR}/../gen_resource_manifest.py" "${OUT}"

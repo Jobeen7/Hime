@@ -7,10 +7,22 @@
 #   4. sherpa 三库字节  —— 自编关 TTS 库被官方 AAR 覆盖回退（GPL 标记回归）
 #   5. dex 名单         —— native 按名查找的方法/类被 R8 改名即闪退
 #                         （v1.0.986 教训）；已删符号残留说明删除未落盘
+#   6. resource 清单     —— 清单与 resource.zip 必须成对（见生成器 --check）
+#   7. foxlet/sherpa AAR —— 仓内 AAR 的 SHA-256 须与常量一致（防误换/篡改）
+#   8. 动态查表资源存活 —— LauncherIcon 动态查表的 42 中文名与 42 图标图
+#                         须在 APK 资源表内（防 shrinkResources 剥掉）
+#   9. 构建类型与风味   —— 发版包须为 full 风味 release 包：不可调试、
+#                         包名无 .debug 后缀、含 INTERNET 权限
 #
 # 用法：tools/verify_release.sh <apk> <versionName> <versionCode> [buildTools] [javaHome]
+#   [--allow-missing-manifest]
 #   可选第 4、5 位参数覆盖工具路径；不传时依次看环境变量 BUILDTOOLS /
-#   JAVA_HOME，最后用下方默认值（仅作本地便利）。
+#   JAVA_HOME，再从 ANDROID_HOME 推导，最后试本机常见 SDK/JDK 位置；
+#   都找不到时明确报错退出，不用失效的绝对路径静默跑下去。
+#   脚本开头 cd 到仓库根（自身所在目录的上级，或 HIME_REPO_ROOT），
+#   不再假定调用方 CWD=仓库根；MANIFEST/SRC_ZIP 一律按仓库根取。
+#   第 6 项（resource 清单）缺文件时默认 [FAIL]；人工本地验旧包如需
+#   跳过，显式加 --allow-missing-manifest。
 #   versionName/versionCode 必须显式传入（即本次要发布的版本），不许缺省：
 #   缺省时脚本会按当前 checkout 的 app/build.gradle.kts 取期望版本，
 #    checkout 与待验包版本不一致时，旧包会因“与旧 checkout 一致”
@@ -20,7 +32,25 @@
 #   期望签名指纹与 resource.zip 哈希为下方常量：换签名 key 或换内置
 #   万象包时，必须同步更新这两个常量（更新本身就是一次显式决策）。
 # 退出码：0 = 全部通过；1 = 有检查失败（逐行 [FAIL] 标出）。
-set -u
+set -uo pipefail
+
+# P2-12：先定仓库根再做一切相对路径操作。HIME_REPO_ROOT 显式指定时
+# 以它为准，否则取本脚本所在目录的上级（tools/ 的父目录即仓库根）。
+REPO_ROOT="${HIME_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "$REPO_ROOT" || { echo "[FAIL] cannot cd to repo root ($REPO_ROOT)"; exit 1; }
+
+# --allow-missing-manifest 只影响第 6 项缺文件时的判定（见下）；位置
+# 参数之前或之后均可写。
+ALLOW_MISSING_MANIFEST=0
+ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--allow-missing-manifest" ]; then
+        ALLOW_MISSING_MANIFEST=1
+    else
+        ARGS+=("$arg")
+    fi
+done
+set -- "${ARGS[@]}"
 
 APK="${1:?usage: verify_release.sh <apk> <versionName> <versionCode>}"
 EXPECTED_VERSION_NAME="${2:?usage: verify_release.sh <apk> <versionName> <versionCode>}"
@@ -33,12 +63,49 @@ EXPECTED_RESOURCE_SHA256="4cc687077aaf66905dfe0de62b74f72a408aad612232ecc68cf7dd
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
 EXPECTED_SHERPA_CXXAPI=440744
+# P2-2：仓内 sherpa-onnx 自编 AAR 的 SHA-256（实测
+# app/libs/sherpa-onnx-1.13.5-qnn.aar；与 app/build.gradle.kts 注释
+# 一致）。只核 .so 字节数拦不住同大小换包，故与 Foxlet 侧同口径，
+# 发版时核 AAR 本身哈希；换 AAR 须同步更新。
+EXPECTED_SHERPA_AAR_SHA256="49fb0cb0e8ff126471080886f47cae6e71fc253ce0e348036da4c7ca7dd74f3a"
 # P1-7：仓内 Foxlet 重编版 AAR 的 SHA-256（上游原版 SHA 与补丁说明见
 # app/build.gradle.kts 与 THIRD_PARTY_NOTICES.md；换版须同步更新）。
 EXPECTED_FOXLET_AAR_SHA256="93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986"
 
-BUILDTOOLS="${4:-${BUILDTOOLS:-/home/hatch/android-build/android-sdk/build-tools/37.0.0}}"
-JAVA_HOME="${5:-${JAVA_HOME:-/home/hatch/android-build/jdk21}}"
+# P3-3：工具路径不再写死发布机绝对路径。优先级：位置参数 >
+# BUILDTOOLS/JAVA_HOME 环境变量 > ANDROID_HOME 推导 >
+# 本机常见位置；全部落空时明确报错，不用不存在的路径继续跑。
+# 构建工具版本与仓库锁定值一致（build-tools 37.0.0，见 CI）。
+_pick_buildtools() {
+    for cand in "$1" "${BUILDTOOLS:-}" \
+        "${ANDROID_HOME:+$ANDROID_HOME/build-tools/37.0.0}" \
+        "$HOME/android-sdk/build-tools/37.0.0" \
+        "$HOME/workspace/toolchain/android-sdk/build-tools/37.0.0" \
+        "/home/hatch/android-build/android-sdk/build-tools/37.0.0"; do
+        [ -n "$cand" ] && [ -x "$cand/aapt" ] && [ -x "$cand/apksigner" ] \
+            && { echo "$cand"; return 0; }
+    done
+    return 1
+}
+_pick_javahome() {
+    for cand in "$1" "${JAVA_HOME:-}" \
+        "$HOME/workspace/toolchain/jdk21" \
+        "/home/hatch/android-build/jdk21"; do
+        [ -n "$cand" ] && [ -x "$cand/bin/java" ] \
+            && { echo "$cand"; return 0; }
+    done
+    return 1
+}
+BUILDTOOLS="${4:-}"
+if ! BUILDTOOLS="$(_pick_buildtools "$BUILDTOOLS")"; then
+    echo "[FAIL] build-tools not found: pass as 4th arg, or set BUILDTOOLS / ANDROID_HOME (need build-tools/37.0.0 with aapt + apksigner)" >&2
+    exit 1
+fi
+JAVA_HOME="${5:-}"
+if ! JAVA_HOME="$(_pick_javahome "$JAVA_HOME")"; then
+    echo "[FAIL] JDK not found: pass as 5th arg, or set JAVA_HOME (need bin/java)" >&2
+    exit 1
+fi
 export PATH="$JAVA_HOME/bin:$PATH"
 AAPT="$BUILDTOOLS/aapt"
 APKSIGNER="$BUILDTOOLS/apksigner"
@@ -79,7 +146,9 @@ GOT_RESOURCE="$(sha256sum "$TMPDIR_V/assets/resource.zip" | cut -d' ' -f1)"
 [ "$GOT_RESOURCE" = "$EXPECTED_RESOURCE_SHA256" ]
 check "resource.zip SHA-256" $? "got=$GOT_RESOURCE"
 
-# 4. sherpa 三库字节（APK 内 lib/arm64-v8a 未压缩大小）
+# 4. sherpa 三库字节（APK 内 lib/arm64-v8a 未压缩大小）+ AAR 本身哈希
+#    （P2-2：字节数只防误换大小不同的库，同字节数不同内容的 AAR 仍
+#    可通过，故与 Foxlet 侧同口径，加核仓内 AAR 的 SHA-256）。
 lib_size() { unzip -l "$APK" "lib/arm64-v8a/$1" | awk -v n="$1" '$4 == "lib/arm64-v8a/" n {print $1}'; }
 GOT_JNI="$(lib_size libsherpa-onnx-jni.so)"
 GOT_CAPI="$(lib_size libsherpa-onnx-c-api.so)"
@@ -90,6 +159,17 @@ check "libsherpa-onnx-jni.so bytes" $? "got=$GOT_JNI expected=$EXPECTED_SHERPA_J
 check "libsherpa-onnx-c-api.so bytes" $? "got=$GOT_CAPI expected=$EXPECTED_SHERPA_CAPI"
 [ "$GOT_CXXAPI" = "$EXPECTED_SHERPA_CXXAPI" ]
 check "libsherpa-onnx-cxx-api.so bytes" $? "got=$GOT_CXXAPI expected=$EXPECTED_SHERPA_CXXAPI"
+
+# 4b. sherpa AAR 供应链（P2-2）：仓内自编 AAR 的 SHA-256 须与常量一致
+#     （防误换／篡改），与 Foxlet 步同口径。
+SHERPA_AAR="app/libs/sherpa-onnx-1.13.5-qnn.aar"
+if [ -f "$SHERPA_AAR" ]; then
+    GOT_SHERPA_AAR="$(sha256sum "$SHERPA_AAR" | cut -d' ' -f1)"
+    [ "$GOT_SHERPA_AAR" = "$EXPECTED_SHERPA_AAR_SHA256" ]
+    check "sherpa AAR SHA-256" $? "got=$GOT_SHERPA_AAR"
+else
+    check "sherpa AAR SHA-256" 1 "$SHERPA_AAR not found"
+fi
 
 # 5. dex 名单：native 按名查找的类/方法必须在（librime_jni/jni_env.h 的
 #    FindClass/GetMethodID 清单 + proguard keep 的回调类）；已删符号必须不在。
@@ -118,7 +198,11 @@ handleMessage
 handleNativeNotification
 "
 for sym in $PRESENT_REQUIRED; do
-    echo "$DEX_STRINGS" | grep -qF "$sym"
+    # 不用 echo "$DEX_STRINGS" | grep -qF：DEX_STRINGS 约 1MB，grep -q
+    # 命中即关管，echo 写满 64KB 管道缓冲后收 SIGPIPE（141）；set -o
+    # pipefail 会把 141 当作整条管道的状态，命中反而判 FAIL。
+    # [[ == ]] 纯 bash 匹配，无管道，无此问题。
+    [[ "$DEX_STRINGS" == *"$sym"* ]]
     check "dex has $sym" $? "native-by-name lookup target"
 done
 ABSENT_REQUIRED="
@@ -131,64 +215,30 @@ mergedStateMatchesCurrent
 amendLastSegment
 "
 for sym in $ABSENT_REQUIRED; do
-    echo "$DEX_STRINGS" | grep -qF "$sym"
-    [ $? -ne 0 ]
+    # 同上：不用 echo | grep -qF（SIGPIPE + pipefail 会把状态算错）。
+    [[ "$DEX_STRINGS" != *"$sym"* ]]
     check "dex lacks $sym" $? "deleted symbol must not ship"
 done
 
 # 6. resource 清单一致性（resource-manifest.json 已入库、
 #    resource.zip 被 gitignore）：清单与 zip 是一对，zip 一换
 #    清单必须同步重算（见 tools/gen_resource_manifest.py）。
-#    本项只校验报警/失败：不一致即 [FAIL] 拦住本次验包；绝不
-#    删除已入库清单、不改构建产物逻辑。任一文件缺失时无法
-#    比对，只告警跳过（zip 被 gitignore，缺失属合法检出态），
-#    不因此判失败；校验本身不写任何文件。
+#    本项只校验、不写任何文件。校验逻辑只有一份，落在生成器
+#    的 --check 模式（P3-5：此前此处内嵌 heredoc 复写同款跳过
+#    规则，改一处忘另一处即误报/漏报）；此处只调它。
+#    任一文件缺失时无法比对：默认 [FAIL]（发版场景下两者都应
+#    存在——release 刚重打 zip，清单已入库）；人工本地验旧包
+#    如需跳过，显式加 --allow-missing-manifest。
 MANIFEST="app/src/main/assets/resource-manifest.json"
 SRC_ZIP="app/src/main/assets/resource.zip"
 if [ -f "$MANIFEST" ] && [ -f "$SRC_ZIP" ]; then
-    MANIFEST_CHECK="$(python3 - "$MANIFEST" "$SRC_ZIP" <<'PY' 2>&1
-import hashlib, json, sys, zipfile
-manifest_path, zip_path = sys.argv[1], sys.argv[2]
-try:
-    manifest = json.load(open(manifest_path, encoding="utf-8"))
-    zip_bytes = open(zip_path, "rb").read()
-    zip_sha = hashlib.sha256(zip_bytes).hexdigest()
-    if manifest.get("zipSha256") != zip_sha:
-        print("zipSha256 mismatch")
-        sys.exit(0)
-    want = {(e["path"], e["size"], e["crc"]) for e in manifest.get("entries", [])}
-    with zipfile.ZipFile(zip_path) as zf:
-        got = {(i.filename, i.file_size, "%08x" % (i.CRC & 0xFFFFFFFF))
-               for i in zf.infolist() if not i.is_dir()}
-    # 清单生成时排除的提取器跳过项（见 gen_resource_manifest.py）
-    # 不在 want 里：只报 want/got 的双向差集，跳过项不在差集内
-    # 才算一致——此处直接比对会把跳过项算成 got 多余，故先减去
-    # 生成器同款跳过规则的条目。shared/weasel.yaml 与生成器
-    # is_skipped 同款排除：上游包自带、Android 不读，不出清单。
-    skip_segs = {"__MACOSX", ".DS_Store", "PaxHeader"}
-    def skipped(name):
-        if name == "shared/weasel.yaml":
-            return True
-        simple = name.rsplit("/", 1)[-1]
-        return (not simple) or simple.startswith("._") or \
-            any(seg in skip_segs for seg in name.split("/"))
-    got = {e for e in got if not skipped(e[0])}
-    if want != got:
-        print("entries differ: manifest-only=%d zip-only=%d" % (
-            len(want - got), len(got - want)))
-    else:
-        print("OK")
-except Exception as exc:
-    print("manifest check error: %s" % exc.__class__.__name__)
-PY
-)"
-    if [ "$MANIFEST_CHECK" = "OK" ]; then
-        check "resource-manifest matches resource.zip" 0 "$MANIFEST_CHECK"
-    else
-        check "resource-manifest matches resource.zip" 1 "$MANIFEST_CHECK"
-    fi
+    MANIFEST_CHECK="$(python3 tools/gen_resource_manifest.py --check "$SRC_ZIP" "$MANIFEST" 2>&1)"
+    MANIFEST_STATUS=$?
+    check "resource-manifest matches resource.zip" "$MANIFEST_STATUS" "$MANIFEST_CHECK"
+elif [ "$ALLOW_MISSING_MANIFEST" -eq 1 ]; then
+    echo "[WARN] resource-manifest check skipped (manifest or resource.zip absent, --allow-missing-manifest)"
 else
-    echo "[WARN] resource-manifest check skipped (manifest or resource.zip absent)"
+    check "resource-manifest matches resource.zip" 1 "manifest or resource.zip absent (manifest=$MANIFEST zip=$SRC_ZIP)"
 fi
 
 # 7. foxlet AAR 供应链（P1-7）：仓内重编版 AAR 的 SHA-256 须与常量一致
@@ -224,6 +274,22 @@ if [ -x "$AAPT2" ]; then
 else
     check "aapt2 present" 1 "$AAPT2 not executable"
 fi
+# 9. 构建类型与风味（P2-2）：发版包必须是 full 风味的 release 包——
+#    不可调试、包名无 .debug 后缀、含 INTERNET 权限。offline 风味在
+#    app/src/offline/AndroidManifest.xml 里以 tools:node="remove"
+#    摘掉了 INTERNET，故该权限在位即 full 风味的旁证；debug 构建
+#    带 applicationIdSuffix ".debug" 且 application-debuggable。
+FULL_BADGING="$("$AAPT" dump badging "$APK" 2>/dev/null)"
+# 同 dex 循环：不用 echo | grep -q（grep -q 早退 + SIGPIPE + pipefail
+# 会把命中算成管道失败），用 [[ == ]] 直接匹配。
+[[ "$FULL_BADGING" != *application-debuggable* ]]
+check "not debuggable" $? "release build must not be debuggable"
+GOT_PKG="$(echo "$BADGING" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p")"
+[ "$GOT_PKG" = "com.jobeen.hime" ]
+check "package is release id" $? "got=$GOT_PKG expected=com.jobeen.hime"
+PERMS="$("$AAPT" dump permissions "$APK" 2>/dev/null)"
+[[ "$PERMS" == *android.permission.INTERNET* ]]
+check "full flavor (INTERNET permission present)" $? "offline flavor removes INTERNET"
 
 if [ "$FAILURES" -eq 0 ]; then
     echo "VERDICT: ALL PASS"
