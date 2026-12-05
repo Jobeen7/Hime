@@ -11,8 +11,8 @@ import javax.crypto.spec.SecretKeySpec
  * 统一口径——钳制，不拒否：iterations 钳进 [minIterations, maxIterations] 再派生。
  * 选钳制是因为现有测试已把钳制定死两处：备份下限测试（iterations=1 与下限同钥）
  * 与剪贴板同步测试（rounds=1 与下限同钥）；拒否与这两处测试冲突。
- * 拒否仍在各调用方的公开边界保留，未被放宽：[BackupGcm] 的
- * encryptWithPassword/parseHeader 事先用 validIterations 校验，越界直接返回 null；
+ * 拒否仍在各调用方的公开边界保留，未被放宽：BackupManager 的
+ * encryptBytes/decryptBytes 事先用 validIterations 校验，越界直接返回 null；
  * 备份还原侧事先校验文件头迭代区间，越界直接抛错。也就是说，钳制只作为
  * 派生函数内的最后一道防线，公开入口的越界输入照旧被拒绝。
  *
