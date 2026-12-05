@@ -141,6 +141,51 @@ object ClipSyncWire {
     data class ClipCascadeSessionValidationResponse(val valid: Boolean = false)
 
     /**
+     * 历史游标时间比较：lastModified 在服务端可能是 ISO-8601、epoch 秒／毫秒
+     * 或别的文本格式混用，字符串比较会误排游标致漏拉／重拉。能解析成时间戳
+     * 的按时间戳比，解析失败回落字符串比（与旧口径一致）。
+     * 不用 java.time：minSdk 24 且项目未启用 desugaring，旧设备会缺类崩溃。
+     */
+    fun parseModifiedMillis(value: String): Long? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return null
+        trimmed.toLongOrNull()?.let { epoch ->
+            return when {
+                epoch < 0 -> null
+                epoch >= 1_000_000_000_000L -> epoch
+                epoch >= 1_000_000_000L -> epoch * 1000L
+                else -> null
+            }
+        }
+        val patterns = arrayOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd",
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                val format = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                format.isLenient = false
+                format.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                format.parse(trimmed)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    /** 游标比较：两边都能解析成时间戳时按时间戳，否则回落字符串比较。 */
+    fun compareModified(a: String, b: String): Int {
+        val am = parseModifiedMillis(a)
+        val bm = parseModifiedMillis(b)
+        if (am != null && bm != null) return am.compareTo(bm)
+        return a.compareTo(b)
+    }
+
+    /**
      * SyncClipboard 历史分页合并（纯函数）：跳过已删条目、按条目 id 去重、
      * 取最大的 lastModified 作下一轮 modifiedAfter 游标。
      * 去重键与拉取侧的条目 id 口径一致（hash 为空时回退内容哈希）。
@@ -158,8 +203,9 @@ object ClipSyncWire {
             if (record.isDeleted) continue
             // 游标取全部未删条目的最大 lastModified（含去重掉的重复条）：
             // 重复条的新时间戳若不进游标，下一轮 modifiedAfter 会倒回去重拉。
+            // 混合时间格式时字符串比较会误排（见 compareModified）。
             val modified = record.lastModified.ifEmpty { record.createTime }
-            if (modified.isNotEmpty() && (maxModified == null || modified > maxModified)) {
+            if (modified.isNotEmpty() && (maxModified == null || compareModified(modified, maxModified) > 0)) {
                 maxModified = modified
             }
             val key = record.hash.ifEmpty {

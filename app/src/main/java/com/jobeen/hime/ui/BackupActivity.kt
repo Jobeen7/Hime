@@ -277,12 +277,21 @@ internal fun formatBackupReport(
                     is BackupManager.RestoreState.Done -> {
                         BackupManager.consumeRestoreState()
                         uiState.busyText = null
+                        val doneText = if (state.skippedAiMessages > 0) {
+                            getString(R.string.backup_restore_done_skipped, state.skippedAiMessages)
+                        } else {
+                            getString(R.string.backup_restore_done)
+                        }
+                        // 还原报告：剪贴板截断／去重不再静默，有数即追加到同一条提示里。
+                        val clipboardNote =
+                            if (state.truncatedClipboard > 0 || state.dedupedClipboard > 0) {
+                                getString(
+                                    R.string.backup_restore_done_clipboard_note,
+                                    state.truncatedClipboard, state.dedupedClipboard,
+                                )
+                            } else null
                         ToastUtil.showToast(
-                            if (state.skippedAiMessages > 0) {
-                                getString(R.string.backup_restore_done_skipped, state.skippedAiMessages)
-                            } else {
-                                getString(R.string.backup_restore_done)
-                            }
+                            if (clipboardNote != null) "$clipboardNote；$doneText" else doneText,
                         )
                         // 进程重启由 BackupManager 在置 Done 时自行安排：
                         // 离开本页的用户收不到这条观察，重启不能只挂在这里

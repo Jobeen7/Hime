@@ -3,7 +3,6 @@ package com.jobeen.hime.data.clipboard.sync
 
 import android.content.Context
 import android.net.Uri
-import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.clipboard.sync.ClipKind
@@ -23,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
@@ -51,6 +51,8 @@ object ClipSyncCoordinator {
             val pulled: Int,
             val pushed: Int,
             val rejected: Int,
+            /** 本轮拉取的附件中服务端未给哈希、只验了尺寸或未校验的数量。 */
+            val unverifiedAttachments: Int = 0,
         ) : SyncResult
         data class Failed(val reason: String) : SyncResult
     }
@@ -162,13 +164,16 @@ object ClipSyncCoordinator {
         if (remote.historyCursor != null) {
             ClipSyncPrefs.recordHistoryCursor(app, remote.historyCursor)
         }
-        return SyncResult.Succeeded(pulled, pushed, filtered.rejected.size)
+        return SyncResult.Succeeded(
+            pulled, pushed, filtered.rejected.size, remote.unverifiedAttachments,
+        )
     }
 
     private data class RemoteSnapshot(
         val items: List<ClipSyncItem>,
         val revision: String?,
         val historyCursor: String? = null,
+        val unverifiedAttachments: Int = 0,
     )
 
     private suspend fun pullRemote(
@@ -195,7 +200,7 @@ object ClipSyncCoordinator {
                     historySupported = true
                     val merged = ClipSyncWire.mergeHistoryRecords(pageRecords)
                     if (merged.maxLastModified != null &&
-                        (newCursor == null || merged.maxLastModified > newCursor)
+                        (newCursor == null || ClipSyncWire.compareModified(merged.maxLastModified, newCursor) > 0)
                     ) {
                         newCursor = merged.maxLastModified
                     }
@@ -222,25 +227,37 @@ object ClipSyncCoordinator {
                 if (historySupported == true) {
                     val current = runCatching { client.fetchCurrent(lastRevision) }.getOrNull()
                     val revision = current?.revision ?: lastRevision
-                    val currentItems = current?.item?.let { item ->
-                        resolveCurrentAttachment(app, client, item)?.let { listOf(it) }
-                    }.orEmpty()
+                    val (currentItem, unverified) = current?.item?.let { item ->
+                        resolveCurrentAttachment(app, client, item)
+                    } ?: (null to false)
+                    val currentItems = currentItem?.let { listOf(it) }.orEmpty()
                     val merged = (historyItems + currentItems).distinctBy { it.id }
-                    return@withContext RemoteSnapshot(merged, revision, newCursor)
+                    return@withContext RemoteSnapshot(
+                        merged, revision, newCursor,
+                        unverifiedAttachments = if (unverified) 1 else 0,
+                    )
                 }
                 val current = client.fetchCurrent(lastRevision)
-                val items = current.item?.let { item ->
-                    resolveCurrentAttachment(app, client, item)?.let { listOf(it) }
-                }.orEmpty()
-                RemoteSnapshot(items, current.revision)
+                val (item, unverified) = current.item?.let { item ->
+                    resolveCurrentAttachment(app, client, item)
+                } ?: (null to false)
+                val items = item?.let { listOf(it) }.orEmpty()
+                RemoteSnapshot(
+                    items, current.revision,
+                    unverifiedAttachments = if (unverified) 1 else 0,
+                )
             }
             ClipSyncBackend.ONE_CLIP -> {
                 val client = OneClipClient(config)
                 val current = client.fetchCurrent()
-                val items = current?.let { item ->
-                    resolveOneClipCurrent(app, client, item)?.let { listOf(it) }
-                }.orEmpty()
-                RemoteSnapshot(items, current?.hash?.takeIf { it.isNotEmpty() })
+                val (item, unverified) = current?.let { item ->
+                    resolveOneClipCurrent(app, client, item)
+                } ?: (null to false)
+                val items = item?.let { listOf(it) }.orEmpty()
+                RemoteSnapshot(
+                    items, current?.hash?.takeIf { it.isNotEmpty() },
+                    unverifiedAttachments = if (unverified) 1 else 0,
+                )
             }
             ClipSyncBackend.CLIP_CASCADE -> {
                 // ClipCascade 是推送型协议：拉取靠 WebSocket 订阅回调，本次
@@ -391,13 +408,16 @@ object ClipSyncCoordinator {
                 ClipSyncBackend.ONE_CLIP -> {
                     if (staged.kind != ClipKind.IMAGE) return false
                     val client = OneClipClient(config)
-                    client.uploadImage(AndroidBase64Codec.encodeToString(staged.file.readBytes()))
+                    // 流式 Base64 分块上传：不整读文件、不拼大串（见 uploadImageFile）。
+                    client.uploadImageFile(staged.file)
                 }
                 ClipSyncBackend.CLIP_CASCADE -> {
                     val client = ClipCascadeClient(config)
                     try {
                         client.connect { }
-                        val base64 = AndroidBase64Codec.encodeToString(staged.file.readBytes())
+                        // 分块流式编码：不整读文件（峰值只剩结果串本身，STOMP 帧
+                        // 仍须整串发送，见 ClipCascadeCrypto 加密口径）。
+                        val base64 = ClipAttachmentTransfer.base64EncodeFile(staged.file)
                         client.sendClip(
                             ClipSyncWire.ClipCascadePayload(
                                 payload = base64,
@@ -419,55 +439,90 @@ object ClipSyncCoordinator {
 
     /**
      * B5(a)：SyncClipboard 最新条带本体时下载落盘——先按声明 size 拒，
-     * 再流式落盘；SHA-256 声明为 64 位 hex 时验内容哈希。
-     * 下不到或校验不过的行直接丢弃，不展示点不开的远端图片行。
+     * 再流式落临时文件；SHA-256 声明为 64 位 hex 时验内容哈希，不符丢弃；
+     * 哈希缺失时记日志、计入未校验（调用方在同步结果里标“未校验”）。
+     * 落盘按内容哈希命名（见 [ClipAttachmentTransfer.receivedFileForName]），
+     * 同名不同内容不再互相覆盖。下不到或校验不过的行直接丢弃，
+     * 不展示点不开的远端图片行。
+     * 返回（条目，未校验？）。
      */
     private suspend fun resolveCurrentAttachment(
         app: Context,
         client: SyncClipboardClient,
         item: ClipSyncWire.SyncClipboardItem,
-    ): ClipSyncItem? {
+    ): Pair<ClipSyncItem?, Boolean> {
         val base = item.toSyncItem()
-        if (!item.hasData || item.dataName.isBlank()) return base
-        if (item.size > ClipSyncWire.MAX_TRANSFER_BYTES) return null
-        val dest = ClipAttachmentTransfer.attachmentFileForName(app.cacheDir, item.dataName)
+        if (!item.hasData || item.dataName.isBlank()) return base to false
+        if (item.size > ClipSyncWire.MAX_TRANSFER_BYTES) return null to false
+        val dir = ClipAttachmentTransfer.attachmentDir(app.cacheDir).apply { mkdirs() }
+        val tmp = File.createTempFile("recv-", ".tmp", dir)
         return try {
-            client.downloadFile(item.dataName, dest, item.size)
-            if (ClipAttachmentTransfer.isSha256Hex(item.hash)) {
-                val actual = DigestUtil.sha256Hex(dest)
-                if (!actual.equals(item.hash, ignoreCase = true)) {
-                    dest.delete()
-                    return null
-                }
+            client.downloadFile(item.dataName, tmp, item.size)
+            val actualHash = DigestUtil.sha256Hex(tmp)
+            val hasHash = ClipAttachmentTransfer.isSha256Hex(item.hash)
+            if (hasHash && !actualHash.equals(item.hash, ignoreCase = true)) {
+                tmp.delete()
+                return null to false
             }
-            base.copy(localUri = dest.absolutePath)
+            if (!hasHash) {
+                Timber.w("clipboard attachment without hash, unverified: ${item.dataName}")
+            }
+            val final = ClipAttachmentTransfer.receivedFileForName(app.cacheDir, item.dataName, actualHash)
+            if (final.exists()) {
+                tmp.delete()
+            } else if (!tmp.renameTo(final)) {
+                tmp.delete()
+                return null to false
+            }
+            base.copy(localUri = final.absolutePath) to !hasHash
         } catch (e: Exception) {
             Timber.w(e, "clipboard attachment download failed")
-            dest.delete()
-            null
+            tmp.delete()
+            null to false
         }
     }
 
-    /** B5(a)：OneClip 最新条带本体时经 `GET /api/image/{id}` 下载落盘；下不到则丢弃该条。 */
+    /**
+     * B5(a)：OneClip 最新条带本体时经 `GET /api/image/{id}` 下载落盘；下不到则丢弃该条。
+     * OneClip 协议本身无哈希字段：至少比对声明 size 与落盘长度，不符丢弃；
+     * 无哈希即计入未校验（调用方在同步结果里标“未校验”）。
+     * 落盘按内容哈希命名，同名不同内容不再互相覆盖。
+     * 返回（条目，未校验？）。
+     */
     private suspend fun resolveOneClipCurrent(
         app: Context,
         client: OneClipClient,
         item: ClipSyncWire.SyncClipboardItem,
-    ): ClipSyncItem? {
+    ): Pair<ClipSyncItem?, Boolean> {
         val base = item.toSyncItem()
-        if (!item.hasData || item.dataName.isBlank()) return base
-        val dest = ClipAttachmentTransfer.attachmentFileForName(app.cacheDir, item.dataName)
+        if (!item.hasData || item.dataName.isBlank()) return base to false
+        val dir = ClipAttachmentTransfer.attachmentDir(app.cacheDir).apply { mkdirs() }
+        val tmp = File.createTempFile("recv-", ".tmp", dir)
         return try {
-            val bytes = client.downloadImage(item.dataName) ?: return null
-            dest.outputStream().use { it.write(bytes) }
+            val bytes = client.downloadImage(item.dataName) ?: return null to false
+            tmp.outputStream().use { it.write(bytes) }
+            if (item.size > 0 && tmp.length() != item.size) {
+                Timber.w("OneClip image size mismatch: landed ${tmp.length()}, declared ${item.size}")
+                tmp.delete()
+                return null to false
+            }
+            Timber.w("OneClip attachment without hash, unverified: ${item.dataName}")
+            val actualHash = DigestUtil.sha256Hex(tmp)
+            val final = ClipAttachmentTransfer.receivedFileForName(app.cacheDir, item.dataName, actualHash)
+            if (final.exists()) {
+                tmp.delete()
+            } else if (!tmp.renameTo(final)) {
+                tmp.delete()
+                return null to false
+            }
             base.copy(
                 text = base.text.ifBlank { item.dataName },
-                localUri = dest.absolutePath,
-            )
+                localUri = final.absolutePath,
+            ) to true
         } catch (e: Exception) {
             Timber.w(e, "OneClip image download failed")
-            dest.delete()
-            null
+            tmp.delete()
+            null to false
         }
     }
 

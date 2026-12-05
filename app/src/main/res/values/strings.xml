@@ -663,6 +663,7 @@
     <string name="clipboard_sync_test_button">测试</string>
     <string name="clipboard_sync_now">立即同步</string>
     <string name="clipboard_sync_done">同步完成：拉取 %1$d 条，推送 %2$d 条，拒绝 %3$d 条</string>
+    <string name="clipboard_sync_done_unverified">同步完成：拉取 %1$d 条，推送 %2$d 条，拒绝 %3$d 条，其中 %4$d 个附件未校验（服务端未提供哈希）</string>
     <string name="clipboard_sync_failed">同步失败：%1$s</string>
     <string name="clipboard_sync_now_button">同步</string>
     <string name="clipboard_sync_quick">快捷同步</string>
@@ -1338,6 +1339,7 @@
     <string name="backup_done">备份已保存</string>
     <string name="backup_restore_done">还原完成，应用即将重启</string>
     <string name="backup_restore_done_skipped">还原完成，%1$d 条 AI 消息无所属会话已跳过，应用即将重启</string>
+    <string name="backup_restore_done_clipboard_note">剪贴板截断 %1$d 条、去重 %2$d 条</string>
     <string name="backup_cancel">取消</string>
     <string name="backup_confirm_create">加密并保存</string>
     <string name="backup_confirm_restore">输入口令并还原</string>

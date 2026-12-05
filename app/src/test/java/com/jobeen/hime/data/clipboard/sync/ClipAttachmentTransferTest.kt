@@ -143,4 +143,55 @@ class ClipAttachmentTransferTest {
             ClipAttachmentTransfer.attachmentFileForName(cache, "..").name,
         )
     }
+
+    @Test
+    fun base64EncodeFile_matchesJdkEncoderAcrossChunkBoundary() {
+        // JVM 单测里 android.util.Base64 只是桩，用 JDK 编码器作 codec 注入；
+        // 200 KiB 跨多个 57 KiB 块，末块不足一块，另测恰为块倍数。
+        val codec = object : com.jobeen.hime.base.speech.cloud.Base64Codec {
+            override fun decode(input: String): ByteArray =
+                java.util.Base64.getDecoder().decode(input)
+            override fun encodeToString(bytes: ByteArray): String =
+                java.util.Base64.getEncoder().encodeToString(bytes)
+        }
+        val dir = Files.createTempDirectory("attach-b64").toFile()
+        val bytes = ByteArray(200 * 1024) { (it * 31 % 251).toByte() }
+        val file = File(dir, "big.bin").apply { writeBytes(bytes) }
+        assertEquals(
+            java.util.Base64.getEncoder().encodeToString(bytes),
+            ClipAttachmentTransfer.base64EncodeFile(file, codec),
+        )
+        val exact = ByteArray(ClipAttachmentTransfer.BASE64_CHUNK_BYTES * 2) {
+            (it % 256).toByte()
+        }
+        val exactFile = File(dir, "exact.bin").apply { writeBytes(exact) }
+        assertEquals(
+            java.util.Base64.getEncoder().encodeToString(exact),
+            ClipAttachmentTransfer.base64EncodeFile(exactFile, codec),
+        )
+        val empty = File(dir, "empty.bin").apply { writeBytes(ByteArray(0)) }
+        assertEquals("", ClipAttachmentTransfer.base64EncodeFile(empty, codec))
+    }
+
+    @Test
+    fun receivedFileForName_hashNamingKeepsExtension() {
+        val cache = Files.createTempDirectory("attach-recv").toFile()
+        val sha = "b".repeat(64)
+        assertEquals(
+            "$sha.png",
+            ClipAttachmentTransfer.receivedFileForName(cache, "photo.png", sha).name,
+        )
+        assertEquals(
+            "$sha.png",
+            ClipAttachmentTransfer.receivedFileForName(cache, "a/b/../photo.png", sha).name,
+        )
+        assertEquals(
+            "$sha.bin",
+            ClipAttachmentTransfer.receivedFileForName(cache, "weird.!!!", sha).name,
+        )
+        assertEquals(
+            "$sha.bin",
+            ClipAttachmentTransfer.receivedFileForName(cache, "noext", sha).name,
+        )
+    }
 }

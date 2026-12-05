@@ -311,6 +311,7 @@
     <string name="backup_restore">Backup &amp; restore</string>
     <string name="backup_restore_done">Restore complete; the app will restart</string>
     <string name="backup_restore_done_skipped">Restore complete; %1$d AI messages without a conversation were skipped. The app will restart.</string>
+    <string name="backup_restore_done_clipboard_note">%1$d clipboard entries truncated, %2$d deduplicated</string>
     <string name="backup_restore_failed">Restore failed: %1$s</string>
     <string name="backup_restore_failed_rollback_failed">Restore failed and automatic rollback did not succeed; data may be incomplete: %1$s</string>
     <string name="backup_restore_failed_rolled_back">Restore failed; restored to the pre-restore state: %1$s</string>
@@ -506,6 +507,7 @@
     <string name="clipboard_sync_blocked_ext">Blocked suffixes</string>
     <string name="clipboard_sync_blocked_ext_hint">e.g. exe, apk, separated by commas</string>
     <string name="clipboard_sync_done">Sync complete: pulled %1$d, pushed %2$d, rejected %3$d</string>
+    <string name="clipboard_sync_done_unverified">Sync complete: pulled %1$d, pushed %2$d, rejected %3$d; %4$d attachment(s) unverified (server provided no hash)</string>
     <string name="clipboard_sync_excluded_groups">Groups not synced</string>
     <string name="clipboard_sync_excluded_groups_hint">Disabled groups are not synced to other devices; local history is unaffected.</string>
     <string name="clipboard_sync_excluded_groups_none">No groups yet</string>

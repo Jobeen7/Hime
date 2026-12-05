@@ -828,9 +828,9 @@ object BackupManager {
 
     /**
      * 还原流程主调（解密→解析→快照→合并→写回→回滚兜底）。
-     * 返回还原时跳过的孤儿 AI 消息条数（L-33）。
+     * 返回还原计数报告（孤儿 AI 消息跳过数＋剪贴板截断／去重数）。
      */
-    suspend fun restoreBackup(bytes: ByteArray, password: CharArray): Int {
+    suspend fun restoreBackup(bytes: ByteArray, password: CharArray): RestoreCounts {
         val payload = decryptPayload(bytes, password)
         val parsed = parsePayload(payload)
         // 快照解析结构直接取自当前状态的采集结果——回滚回放是把我们
@@ -883,7 +883,7 @@ object BackupManager {
             throw BackupException(backupString(R.string.backup_restore_prepare_journal_failed, e.message ?: backupString(R.string.backup_disk_write_failed)))
         }
         RestoreJournal.sweepOrphanSnapshots(journalDir, token)
-        var skippedAiMessages = 0
+        var counts = RestoreCounts()
         try {
             // REPLACING 是强制推进：journal 推进不了就不开始写盘——
             // 没有 journal 兜底的写盘，中断后无从对账。
@@ -891,7 +891,7 @@ object BackupManager {
             // 写入与回滚都不可取消：调用方协程被取消（界面销毁等）时
             // 半途而废比继续写完更糟——半还原状态正是快照机制要防的
             withContext(NonCancellable) {
-                skippedAiMessages = applyPayload(
+                counts = applyPayload(
                     merged,
                     onSectionDone = { section ->
                         // 段进度是尽力而为的记录：journal 写失败不阻断
@@ -953,17 +953,28 @@ object BackupManager {
                 else backupString(R.string.backup_restore_failed_rollback_failed, e.message ?: backupString(R.string.backup_unknown_error))
             )
         }
-        return skippedAiMessages
+        return counts
     }
 
     // —— 应用级还原执行（不随界面销毁取消） ——
+
+    /** 还原计数报告：孤儿 AI 消息跳过数＋剪贴板超长截断数＋截断后去重数。 */
+    data class RestoreCounts(
+        val skippedAiMessages: Int = 0,
+        val truncatedClipboard: Int = 0,
+        val dedupedClipboard: Int = 0,
+    )
 
     /** 还原进度状态：由备份页观察，界面重建（旋转等）不影响执行本体。 */
     sealed interface RestoreState {
         data object Idle : RestoreState
         data object Running : RestoreState
         /** skippedAiMessages：还原时跳过的孤儿 AI 消息条数（L-33）。 */
-        data class Done(val skippedAiMessages: Int = 0) : RestoreState
+        data class Done(
+            val skippedAiMessages: Int = 0,
+            val truncatedClipboard: Int = 0,
+            val dedupedClipboard: Int = 0,
+        ) : RestoreState
         data class Failed(val message: String) : RestoreState
     }
 
@@ -1015,8 +1026,12 @@ object BackupManager {
         _restoreState.value = RestoreState.Running
         restoreScope.launch {
             try {
-                val skippedAiMessages = restoreBackup(bytes, password)
-                _restoreState.value = RestoreState.Done(skippedAiMessages = skippedAiMessages)
+                val counts = restoreBackup(bytes, password)
+                _restoreState.value = RestoreState.Done(
+                    skippedAiMessages = counts.skippedAiMessages,
+                    truncatedClipboard = counts.truncatedClipboard,
+                    dedupedClipboard = counts.dedupedClipboard,
+                )
                 // 正常还原成功：旧的中断记录已随新 journal 被取代／清掉，
                 // 提示随之消失。
                 _interruptedRestore.value = null
@@ -1321,7 +1336,7 @@ object BackupManager {
 
     private fun decryptPayload(bytes: ByteArray, password: CharArray): JSONObject {
         val nl = bytes.indexOf('\n'.code.toByte())
-        if (nl <= 0) throw BackupException(backupString(R.string.backup_file_bad_format))
+        if (nl <= 0 || nl > MAX_HEADER_BYTES) throw BackupException(backupString(R.string.backup_file_bad_format))
         val headerBytes = bytes.copyOfRange(0, nl)
         val header = try {
             JSONObject(String(headerBytes, Charsets.UTF_8))
@@ -1341,7 +1356,9 @@ object BackupManager {
         }
         val salt = header.optString("salt").fromBase64()
         val iv = header.optString("iv").fromBase64()
-        if (salt == null || iv == null || salt.isEmpty() || iv.isEmpty()) {
+        // salt/iv 只判非空会把超大值放进 PBKDF2/GCM 参数：写入侧恒为
+        // 32 字节 salt、12 字节 iv（见 SALT_BYTES/IV_BYTES），不符即格式错。
+        if (salt == null || iv == null || salt.size != SALT_BYTES || iv.size != IV_BYTES) {
             throw BackupException(backupString(R.string.backup_file_bad_format))
         }
         val key = requireNotNull(
@@ -2004,19 +2021,22 @@ object BackupManager {
      * 不传回调（journal 正在被处置，不记进度）。
      */
     /**
-     * 将解析后的备份内容写回各存储（主调）。返回还原时跳过的孤儿
-     * AI 消息条数（L-33；其余段无跳过口径）。
+     * 将解析后的备份内容写回各存储（主调）。返回还原计数报告
+     * （孤儿 AI 消息跳过数＋剪贴板截断／去重数）。
      */
     private suspend fun applyPayload(
         parsed: ParsedBackup,
         forRollback: Boolean = false,
         rollbackExtraPrefsFiles: Set<String> = emptySet(),
         onSectionDone: ((String) -> Unit)? = null,
-    ): Int {
+    ): RestoreCounts {
         val db = AppDatabase.getInstance(appContext)
         val clipDb = ClipboardDatabase.getInstance(appContext)
         // 跳过的孤儿 AI 消息条数（L-33；AI 段有段时才写，其余为 0）。
         var skippedAiMessages = 0
+        // 剪贴板超长截断／去重条数（还原报告用，不再静默截断）。
+        var truncatedClipboard = 0
+        var dedupedClipboard = 0
         // 拆库迁移本体已随清点 Q2 退场（现行设备早已迁完）：原「迁移
         // 不成中止还原」的耦合随之解除，直接整表替换
 
@@ -2028,6 +2048,9 @@ object BackupManager {
                 // 截断会新造重复（两条长文前 MAX_TEXT_LENGTH 字相同），
                 // 解析阶段的去重防不住这一格，插入前按同一口径再去重
                 // 一次，避免撞 text 唯一索引整表回滚
+                truncatedClipboard = parsed.clipboard.count {
+                    it.text.length > ClipboardManager.MAX_TEXT_LENGTH
+                }
                 val clipped = dedupeClipboardByText(
                     parsed.clipboard.map { r ->
                         if (r.text.length > ClipboardManager.MAX_TEXT_LENGTH) {
@@ -2035,6 +2058,7 @@ object BackupManager {
                         } else r
                     }
                 )
+                dedupedClipboard = parsed.clipboard.size - clipped.size
                 clipDb.clipboardDao().insertAll(clipped)
             }
             // 自定义分组（H2-4）：与剪贴板行同一事务整表替换；
@@ -2185,7 +2209,7 @@ object BackupManager {
             }
         }
 
-        return skippedAiMessages
+        return RestoreCounts(skippedAiMessages, truncatedClipboard, dedupedClipboard)
     }
 
     /**
