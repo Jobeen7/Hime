@@ -1531,7 +1531,7 @@
     <string name="skin_lib_export_skin">导出</string>
     <string name="skin_lib_reset_builtin">重置内置</string>
     <string name="skin_lib_reset_builtin_title">重置内置键盘？</string>
-    <string name="skin_lib_reset_builtin_message">仅将当前生效皮肤切回内置默认主题。你的皮肤、布局与各项设置（包括颜色模式选择）不受影响，不会删除任何用户皮肤与数据。</string>
+    <string name="skin_lib_reset_builtin_message">仅将当前生效皮肤切回内置默认主题。你的皮肤、布局与各项设置（包括颜色模式选择）不受影响，不会删除任何用户皮肤与数据。已激活的导入皮肤将被停用。</string>
     <string name="skin_lib_reset_confirm">重置</string>
     <string name="skin_lib_reset_done">已恢复内置默认主题</string>
     <string name="keyboard_theme_share_title">键盘主题二维码</string>

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -57,6 +59,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,7 +145,7 @@ fun BuiltinThemeScreen(
     // 顶栏 ⋮ 菜单展开态（原库页 :296）。
     var showTopMenu by remember { mutableStateOf(false) }
     // 扫码来源选择框展开态（简意 showScanSourceDialog）。
-    var showScanSourceDialog by remember { mutableStateOf(false) }
+    var showScanSourceDialog by rememberSaveable { mutableStateOf(false) }
     var themeId by remember {
         mutableStateOf(KeyboardManager.Keyboard.getThemeId(context))
     }
@@ -152,14 +155,16 @@ fun BuiltinThemeScreen(
     var themeDarkId by remember {
         mutableStateOf(KeyboardManager.Keyboard.getDarkThemeId(context))
     }
+    // 对话框内容态仍用 remember：dialogText／pendingLegacyImport／qrTheme
+    // 的类型不可进 Bundle，可见态（下方 rememberSaveable）恢复后内容不恢复。
     var dialogText by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingLegacyImport by remember { mutableStateOf<KeyboardTheme?>(null) }
-    var showLegacyOverwriteDialog by remember { mutableStateOf(false) }
+    var showLegacyOverwriteDialog by rememberSaveable { mutableStateOf(false) }
     // 分享／导出用主题码与对话框态（简意 :149-151 同名 state）。
-    var qrCodeText by remember { mutableStateOf<String?>(null) }
-    var showQrDialog by remember { mutableStateOf(false) }
+    var qrCodeText by rememberSaveable { mutableStateOf<String?>(null) }
+    var showQrDialog by rememberSaveable { mutableStateOf(false) }
     // 重置内置确认框态（原库页 showResetConfirm）。
-    var showResetConfirm by remember { mutableStateOf(false) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     // F09b 内置主题包：启动步已加载一次；本页再确认一次（进程内缓存，
     // 重复调用不重复解析），失败套数如实展示，不静默跳过。
     var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
@@ -638,15 +643,19 @@ fun BuiltinThemeScreen(
                             if (selected) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceVariant,
                         )
-                        .clickable {
-                            SkinLibraryPrefs.setColorMode(context, mode)
-                            colorMode = mode
-                            DiagLog.i(
-                                "library", "color_mode_changed",
-                                mapOf("mode" to mode.stored),
-                            )
-                        }
-                        .padding(vertical = 10.dp),
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                SkinLibraryPrefs.setColorMode(context, mode)
+                                colorMode = mode
+                                DiagLog.i(
+                                    "library", "color_mode_changed",
+                                    mapOf("mode" to mode.stored),
+                                )
+                            },
+                        )
+                        .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -746,6 +755,16 @@ fun BuiltinThemeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
+                    Text(
+                        text = String.format(
+                            stringResource(R.string.theme_pack_failed_names),
+                            packFailures.joinToString(", ") { it.assetPath.substringAfterLast('/') },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (row in packFamilies.chunked(2)) {
@@ -834,6 +853,16 @@ fun BuiltinThemeScreen(
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = String.format(
+                            stringResource(R.string.icon_theme_failed_names),
+                            iconFailures.joinToString(", ") { it.assetPath.substringAfterLast('/') },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 // P3-7：不选入口。leading 用默认桌面图标（真实图）；
@@ -1162,7 +1191,12 @@ private fun BuiltinThemeCard(
                 color = borderColor,
                 shape = MaterialTheme.shapes.large,
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .selectable(
+                selected = isActive,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box {
@@ -1186,24 +1220,27 @@ private fun BuiltinThemeCard(
                     )
                 }
                 if (onExportClick != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-                            )
-                            .clickable { showMenu = true },
-                        contentAlignment = Alignment.Center,
+                    // ⋮ 用 IconButton（自带 48dp 触摸目标），视觉仍是 28dp 圆底。
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier.align(Alignment.TopEnd),
                     ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.more),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.more),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                     DropdownMenu(
                         expanded = showMenu,
