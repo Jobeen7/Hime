@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="layout_assistant_tab">AI assistant</string>
+    <string name="layout_assistant_finish_key">Finish or fix the current key first, then use the assistant.</string>
+    <string name="layout_assistant_unavailable">Select a usable layout first.</string>
+    <string name="layout_assistant_context_large">The current layout is too large to send to the assistant.</string>
+    <string name="layout_assistant_stale">The layout or editing context has changed. Send a new request.</string>
+    <string name="layout_assistant_no_changes">The proposal does not change the current layout.</string>
+    <string name="layout_assistant_proposal">Check the layout and action differences, then apply them to the draft.</string>
+    <string name="layout_assistant_before">Before</string>
+    <string name="layout_assistant_after">After</string>
+    <string name="layout_assistant_applied">Applied to the layout draft. You can undo this change. It is written to the layout file only when you save.</string>
+    <string name="layout_assistant_undone">Undid the assistant\'s last applied change.</string>
+</resources>
