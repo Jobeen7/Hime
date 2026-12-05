@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,11 +41,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
+import com.jobeen.hime.data.ai.assistant.AssistantConversationState
+import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantState
+import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantWorkspace
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutIssue
 import com.jobeen.hime.skin.layout.LayoutKeyModel
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.layout.withEqualWidths
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
@@ -107,6 +113,72 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     var nameText by remember { mutableStateOf("") }
     var customLayouts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
+
+    // AI 助手（S2）：来源是 View 页签＋独立面板；Hime 编辑器是
+    // Compose 单页，故用页内切换（助手页／编辑页）而不是 View 页签。
+    // 撤销不走来源的编辑器历史管线：应用前留一份旧草稿，面板的
+    // 撤销按钮经 setUndoAction 调回它（语音／打字账本是输入连接上
+    // 的文本段账本，装不下布局草稿）。
+    var showAssistant by remember { mutableStateOf(false) }
+    var undoDraft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
+    var applyingAssistant by remember { mutableStateOf(false) }
+    val msgUndone = stringResource(R.string.layout_assistant_undone)
+    val layoutAssistantWorkspace = remember {
+        LayoutAssistantWorkspace(
+            context,
+            finishEditing = { editingKey = null; true },
+            currentState = {
+                val current = draft ?: return@LayoutAssistantWorkspace null
+                LayoutAssistantState(
+                    layoutId = layoutId,
+                    selectedKey = editingKey,
+                    orientation = if (context.resources.configuration.orientation ==
+                        Configuration.ORIENTATION_LANDSCAPE
+                    ) "landscape" else "portrait",
+                    draft = current,
+                    availableLayouts = customLayouts.map { it.first },
+                )
+            },
+            renderPreview = { source, candidate -> { LayoutAssistantPreview(source, candidate) } },
+            applyDocument = { _, model ->
+                applyingAssistant = true
+                undoDraft = draft
+                draft = draft?.let { LayoutEditorDraft(model, it.sourceTree) }
+                    ?: LayoutEditorDraft(model)
+                applyingAssistant = false
+            },
+        )
+    }
+    val layoutAssistantConversation = remember {
+        AssistantConversationState.create(context, scope, layoutAssistantWorkspace)
+    }
+    LaunchedEffect(undoDraft) {
+        layoutAssistantConversation.setUndoAction(
+            canUndo = { undoDraft != null },
+            undo = {
+                withContext(Dispatchers.Main.immediate) {
+                    val prev = undoDraft
+                    if (prev != null) {
+                        draft = prev
+                        undoDraft = null
+                        layoutAssistantWorkspace.sourceForHistoryRestore()?.selectedKey
+                            ?.let { editingKey = it }
+                    }
+                }
+                msgUndone
+            },
+        )
+    }
+    LaunchedEffect(draft, editingKey) {
+        if (applyingAssistant) return@LaunchedEffect
+        if (layoutAssistantWorkspace.invalidateIfChanged()) {
+            if (layoutAssistantWorkspace.hasCurrentTarget()) {
+                layoutAssistantConversation.refreshProposals()
+            } else {
+                layoutAssistantConversation.invalidateRequest()
+            }
+        }
+    }
 
     LaunchedEffect(layoutId) {
         val loaded = withContext(Dispatchers.IO) {
@@ -177,6 +249,16 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         title = draft?.model?.name ?: stringResource(R.string.layout_editor_title),
         onBack = onBack,
         actions = {
+            TextButton(enabled = draft != null, onClick = {
+                if (showAssistant) {
+                    showAssistant = false
+                    layoutAssistantConversation.invalidateRequest()
+                } else {
+                    showAssistant = true
+                }
+            }) {
+                Text(stringResource(R.string.layout_assistant_tab))
+            }
             TextButton(enabled = draft != null && !saving, onClick = { save(false) }) {
                 Text(stringResource(R.string.layout_editor_save))
             }
@@ -188,6 +270,15 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
             }
             draft == null -> {
                 Text(stringResource(R.string.layout_editor_loading))
+            }
+            showAssistant -> {
+                AssistantConversationPanel(
+                    holder = layoutAssistantConversation,
+                    onBack = {
+                        showAssistant = false
+                        layoutAssistantConversation.invalidateRequest()
+                    },
+                )
             }
             else -> {
                 val model = draft!!.model
@@ -215,36 +306,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 }
                 // 实时预览：与键盘同一组占比。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preview)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(8.dp),
-                    ) {
-                        model.rows.forEach { row ->
-                            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                                row.forEach { key ->
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
-                                            .height(44.dp)
-                                            .padding(1.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.surface),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = key.label.ifEmpty { "·" },
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    LayoutPreviewRows(model)
                 }
                 // 布局名与高度。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_layout)) {
@@ -365,6 +427,55 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+/** 布局预览行：编辑器实时预览与助手提案改前／改后共用同一组渲染。 */
+@Composable
+private fun LayoutPreviewRows(model: LayoutModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(8.dp),
+    ) {
+        model.rows.forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                row.forEach { key ->
+                    Box(
+                        modifier = Modifier
+                            .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
+                            .height(44.dp)
+                            .padding(1.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = key.label.ifEmpty { "·" },
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 助手提案的改前／改后预览：与编辑器实时预览同一组渲染，不另起一套。 */
+@Composable
+private fun LayoutAssistantPreview(source: LayoutAssistantState, candidate: LayoutModel) {
+    Column {
+        Text(stringResource(R.string.layout_assistant_before))
+        Spacer(Modifier.height(4.dp))
+        LayoutPreviewRows(source.draft.model)
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.layout_assistant_after))
+        Spacer(Modifier.height(4.dp))
+        LayoutPreviewRows(candidate)
     }
 }
 
