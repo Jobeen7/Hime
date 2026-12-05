@@ -4,6 +4,7 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.ai.AiTokenCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,5 +55,23 @@ class AiTokenCodecTest {
         // 主机单测无 AndroidKeyStore：加密返回 null，调用方据此不落盘
         // （不回退明文）；真机／模拟器上 Keystore 可用，返回密文。
         assertNull(AiTokenCodec.encryptForStorage("sk-live-secret"))
+    }
+
+    @Test
+    fun isEncrypted_prefixOnly() {
+        assertFalse(AiTokenCodec.isEncrypted(null))
+        assertFalse(AiTokenCodec.isEncrypted(""))
+        assertFalse(AiTokenCodec.isEncrypted("sk-plain"))
+        assertTrue(AiTokenCodec.isEncrypted("enc:v1:AAAA"))
+    }
+
+    @Test
+    fun needsAliasMigration_plaintextAndCorrupt_isFalse() {
+        assertFalse(AiTokenCodec.needsAliasMigration(""))
+        assertFalse(AiTokenCodec.needsAliasMigration("sk-legacy-token"))
+        // 主机上两路都解不开，恒为 false；真值（旧别名密文→true、
+        // 新别名密文→false）见仪器测试 SecretStoreMigrationTest。
+        assertFalse(AiTokenCodec.needsAliasMigration("enc:v1:AAAA"))
+        assertFalse(AiTokenCodec.needsAliasMigration("enc:v1:!!!not-base64!!!"))
     }
 }

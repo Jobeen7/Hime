@@ -2,34 +2,32 @@
 
 package com.jobeen.hime.data.ai
 
-import com.jobeen.hime.base.util.SecretStore
+import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 
 /**
  * AI 服务商 token 的落盘形态（2.4）。
  *
  * `AIProvider.apiToken` 存的是**落盘形态**：空串，或
- * [SecretStore]（Android Keystore，AES-GCM，单别名）加密后的
- * `enc:v1:…` 密文。内存形态（明文）只在 [AiRepository] 的读写边界
- * 与 [AiChatClient] 的请求构造里出现，绝不进备份文件（导出侧仍由
- * [AiBackupCodec] 清空）、日志与诊断导出。
+ * [KeystoreCrypto]（全 App 唯一 Keystore 存储，AES-GCM）加密后的
+ * `enc:v1:…` 密文，命名空间别名 `hime_ai`。内存形态（明文）只在
+ * [AiRepository] 的读写边界与 [AiChatClient] 的请求构造里出现，绝不进
+ * 备份文件（导出侧仍由 [AiBackupCodec] 清空）、日志与诊断导出。
  *
- * 选用 `base.util.SecretStore` 而不用云语音的 `KeystoreSecretStore`：
- * 后者是每插件每字段独立别名、需 `PrefsStore`、put 失败抛异常，是给
- * 云语音插件的形状；前者正是 `UserDictPrefs` 存 WebDAV 密码的先例，
- * 且其 KDoc 明写调用方用 [SecretStore.isEncrypted] 区分存量明文做
- * 一次性迁移——本文件的两个函数就是该迁移的落盘/内存换算。
+ * 旧单别名密文（别名 `hime_secret_store`，G2-D5 前的写法）读侧经
+ * [KeystoreCrypto.decryptWithLegacyFallback] 回退可读，[AiRepository]
+ * 首次访问时加密回写到新别名；本文件不写回。
  */
 object AiTokenCodec {
 
     /**
      * 内存形态（明文）→ 落盘形态：空 stays 空；已是密文原样返回
      * （幂等，不二次加密）；Keystore 不可用时返回 null——调用方
-     * 不得回退明文落盘（见 [SecretStore] 的 KDoc）。
+     * 不得回退明文落盘（见 [KeystoreCrypto] 的 KDoc）。
      */
     fun encryptForStorage(plain: String): String? {
         if (plain.isEmpty()) return ""
-        if (SecretStore.isEncrypted(plain)) return plain
-        return SecretStore.encrypt(plain)
+        if (KeystoreCrypto.isEncrypted(plain)) return plain
+        return KeystoreCrypto.encrypt(KeystoreCrypto.AI_ALIAS, plain)
     }
 
     /**
@@ -39,7 +37,21 @@ object AiTokenCodec {
      */
     fun decryptFromStorage(stored: String): String {
         if (stored.isEmpty()) return ""
-        if (!SecretStore.isEncrypted(stored)) return stored
-        return SecretStore.decrypt(stored).orEmpty()
+        if (!KeystoreCrypto.isEncrypted(stored)) return stored
+        return KeystoreCrypto.decryptWithLegacyFallback(KeystoreCrypto.AI_ALIAS, stored).orEmpty()
+    }
+
+    /** 落盘值是否已加密（`enc:v1:` 前缀），与别名无关。 */
+    fun isEncrypted(stored: String?): Boolean = KeystoreCrypto.isEncrypted(stored)
+
+    /**
+     * 该密文是否只在旧别名下可解（须由 [AiRepository] 加密回写到新别名）：
+     * 已加密、新别名解不开、旧别名解得开。主机单测上 Keystore 不可用，
+     * 两路都解不开，恒为 false（真值见仪器测试 SecretStoreMigrationTest）。
+     */
+    fun needsAliasMigration(stored: String): Boolean {
+        if (!KeystoreCrypto.isEncrypted(stored)) return false
+        if (KeystoreCrypto.decrypt(KeystoreCrypto.AI_ALIAS, stored) != null) return false
+        return KeystoreCrypto.decrypt(KeystoreCrypto.LEGACY_ALIAS, stored) != null
     }
 }
