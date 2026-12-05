@@ -1,11 +1,9 @@
 package com.jobeen.hime.skin.diag
 
 import com.jobeen.hime.base.CrashTrap
+import com.jobeen.hime.base.util.FileStamp
 import java.io.File
 import java.io.FileInputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -15,7 +13,6 @@ import java.util.zip.ZipOutputStream
  * 的元数据日志与 CrashTrap 的崩溃堆栈，不含任何用户数据文件。
  */
 object DiagExporter {
-    private val STAMP_FORMAT = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     /**
      * @param logsDir [DiagLog] 的日志目录
@@ -33,7 +30,7 @@ object DiagExporter {
         clock: () -> Long = { System.currentTimeMillis() },
     ): File {
         outDir.mkdirs()
-        val zipFile = File(outDir, "hime-diag-${STAMP_FORMAT.format(Date(clock()))}.zip")
+        val zipFile = File(outDir, "hime-diag-${FileStamp.stamp(clock())}.zip")
         ZipOutputStream(zipFile.outputStream().buffered()).use { zip ->
             collectLogs(logsDir).forEach { file ->
                 addEntry(zip, "logs/${file.name}", file)

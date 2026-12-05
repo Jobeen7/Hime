@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
@@ -119,7 +120,7 @@ object SkinSnapshotFactory {
         return runCatching {
             when (kind) {
                 SkinSource.BDS.name -> {
-                    val hash = BdsSkinParser.sha256(file.readBytes())
+                    val hash = DigestUtil.sha256Hex(file.readBytes())
                     val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
                     val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
                     val snap = result.snapshot ?: return null
@@ -127,7 +128,7 @@ object SkinSnapshotFactory {
                 }
                 SkinSource.YAML_THEME.name -> {
                     val text = file.readText(Charsets.UTF_8)
-                    val hash = BdsSkinParser.sha256(text.toByteArray(Charsets.UTF_8))
+                    val hash = DigestUtil.sha256Hex(text.toByteArray(Charsets.UTF_8))
                     val snap = ThemeModelBuilder.build(
                         text, skinId, File(file.parentFile, SkinCatalog.ASSETS_DIR), hash,
                     ) ?: return null

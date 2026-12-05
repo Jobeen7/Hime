@@ -51,9 +51,6 @@ object IdsDataManager {
         data class Corrupt(val reason: String) : DataStatus()
     }
 
-    /** 唯一实现见 [DigestUtil.sha256Hex]，此处只转发，不另起口径。 */
-    fun sha256Hex(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
-
     /**
      * 读回校验：大小 → SHA-256（配置了才验）→ UTF-8 解码 →
      * 逐行解析（非法行即失败）→ 条目数下限。无 IDS 算子的笔画-only 行
@@ -69,7 +66,7 @@ object IdsDataManager {
         if (bytes.size.toLong() < MIN_IDS_BYTES) return VerifyResult.Failed("too_small")
         if (bytes.size.toLong() > MAX_IDS_BYTES) return VerifyResult.Failed("too_large")
         if (!expectedSha256.isNullOrBlank()) {
-            val actual = sha256Hex(bytes)
+            val actual = DigestUtil.sha256Hex(bytes)
             if (!actual.equals(expectedSha256.trim().lowercase(), ignoreCase = true)) {
                 return VerifyResult.Failed("sha256_mismatch")
             }

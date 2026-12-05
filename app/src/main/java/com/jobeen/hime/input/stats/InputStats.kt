@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import androidx.core.content.edit
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.diag.DiagLog
@@ -556,7 +557,7 @@ object InputStats {
     }
 
     private fun dayKeyOf(timeMs: Long): String =
-        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(timeMs))
+        FileStamp.dayStamp(timeMs)
 
     private fun periodDayKeys(period: Period): List<String> {
         val now = wallMs()
@@ -662,8 +663,7 @@ object InputStats {
         if (parsed == null) {
             // 损坏文件隔离改名（保留证据）＋内存重置为空；下次启动
             // 不再反复读坏文件。改名失败时也只记日志、不堵启动。
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
-                .format(Date(wallMs()))
+            val stamp = FileStamp.stamp(wallMs())
             val quarantine = File(dir, "$STATS_FILE.corrupt-$stamp")
             val moved = runCatching { file.renameTo(quarantine) }.getOrDefault(false)
             days.clear()

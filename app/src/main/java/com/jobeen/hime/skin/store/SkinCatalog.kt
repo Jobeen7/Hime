@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
-import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.pack.ThemePack
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -182,9 +181,6 @@ object SkinCatalog {
         val removed: Int,
         val saved: Boolean,
     )
-
-    /** 唯一实现见 [DigestUtil.sha256Hex]，此处只转发，不另起口径。 */
-    fun sha256Hex(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     /**
      * 内置包登记（幂等）：已登记且哈希一致的跳过；新增或哈希变化的
