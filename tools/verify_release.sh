@@ -206,6 +206,25 @@ GOT_FOXLET_SO="$(lib_size libfoxlet.so)"
 [ -n "$GOT_FOXLET_SO" ] && [ "$GOT_FOXLET_SO" -gt 0 ]
 check "APK has libfoxlet.so" $? "bytes=$GOT_FOXLET_SO"
 
+# 8. 动态查表资源存活（P1-4）：LauncherIcon.displayName/iconRes 用
+#    Resources.getIdentifier 动态查 hime_icon_<slug> 中文名与
+#    mipmap/ic_<slug> 图标图，全仓无静态引用；isShrinkResources
+#    默认会把两者全部剥掉，res/values/keep.xml 显式保留。本项用
+#    aapt2 抽查 APK 资源表里 42 个中文名与 42 个图标图都在
+#    （_round 变体不计入 42；任一计数不符即 [FAIL]）。
+AAPT2="$BUILDTOOLS/aapt2"
+if [ -x "$AAPT2" ]; then
+    RES_DUMP="$("$AAPT2" dump resources "$APK" 2>/dev/null)"
+    GOT_ICON_NAMES="$(echo "$RES_DUMP" | grep -o 'string/hime_icon_[a-z_0-9]*' | sort -u | wc -l)"
+    GOT_ICON_IMGS="$(echo "$RES_DUMP" | grep -oE 'mipmap/ic_[a-z]+_(wbg|tile)_[a-z]+' | sort -u | wc -l)"
+    [ "$GOT_ICON_NAMES" = "42" ]
+    check "aapt2: 42 hime_icon_* strings present" $? "got=$GOT_ICON_NAMES"
+    [ "$GOT_ICON_IMGS" = "42" ]
+    check "aapt2: 42 mipmap ic_* icons present" $? "got=$GOT_ICON_IMGS"
+else
+    check "aapt2 present" 1 "$AAPT2 not executable"
+fi
+
 if [ "$FAILURES" -eq 0 ]; then
     echo "VERDICT: ALL PASS"
     exit 0

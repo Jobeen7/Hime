@@ -107,7 +107,9 @@ object LauncherIcon {
         }
     }
 
-    /** 当前中文名（解析 hime_icon_<slug>，缺省回风青）。 */
+    /** 当前中文名（动态查表 hime_icon_<slug>，缺省回风青）。
+     * 动态 getIdentifier 无静态引用，42 个中文名只靠
+     * res/values/keep.xml 免于被 isShrinkResources 剥掉。 */
     fun displayName(context: Context, slug: String = getSelected(context)): String {
         val name = "hime_icon_" + parse(slug)
         val res = context.resources
@@ -121,6 +123,8 @@ object LauncherIcon {
     /**
      * 图标图资源 id（与 displayName 同款写法：mipmap/ic_<slug>，
      * 查不到回落默认图；两者皆无时返回 0）。
+     * 同为动态 getIdentifier，无静态引用，42 个图标图只靠
+     * res/values/keep.xml 免于被 isShrinkResources 剥掉。
      */
     fun iconRes(context: Context, slug: String = getSelected(context)): Int {
         val res = context.resources
