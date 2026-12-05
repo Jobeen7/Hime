@@ -195,8 +195,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     // ---- 导入：SAF 选 zip / 下载完成 → 直接导入新目录（无确认页；
     // 含 lua/ 脚本的包例外：先弹来源可信确认，见 runImportWithLuaCheck） ----
     // importBusy 时 Scaffold 内容切到等待页；失败只 toast，不留错误页。
-    // 导入落盘目标是独立新目录（同名合并覆盖）；登记不再写入（只读
-    // 旧登记用于列表来源显示）。
+    // 导入落盘目标是独立新目录（同名合并覆盖）；登记写回 scheme_import
+    // 偏好（P2-10 接线：供下次导入版本门控与列表来源显示）。
     // 迁移失败显示：W1 接口 migrationError 的页内镜像，重试后刷新。
     var migrationErrorText by remember {
         mutableStateOf(SchemeDirs.migrationError(context))
@@ -567,6 +567,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         // 部署失败回滚用：导入前指针与镜像（与切换失败同口径）。
         val prevDir = currentDir
         val prevOrder = enabledSchemas.map { it.id }
+        // P2-10 接线：读出已持久化的包登记传入版本门控；成功后回传
+        // 的登记写回同一偏好（随后 loadSchemas 重读，urlSourceIds 同步刷新）。
+        val registry = SchemePackageImport.decodeRegistry(
+            importPrefs.getString(SchemePackageImport.KEY_PACKAGE_REGISTRY, null),
+        )
         val outcome = SchemePackageImport.importPackageTransaction(
             zipFile = zipFile,
             fallbackName = fallbackName,
@@ -591,6 +596,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             // P2-A：开关在部署/运行期再生效一次（事务内硬检查）——
             // UI 层的 runImportWithLuaCheck 已先拦，这里是防绕过底线。
             luaScriptsDisabled = luaScriptsDisabled,
+            registry = registry,
+            onRegistryUpdated = { updated ->
+                importPrefs.edit()
+                    .putString(
+                        SchemePackageImport.KEY_PACKAGE_REGISTRY,
+                        SchemePackageImport.encodeRegistry(updated),
+                    )
+                    .apply()
+            },
         )
         // 落点统一为主列表（下载交接的导入也不留下载页，与旧确认成功同口径）。
         downloadPage = false
