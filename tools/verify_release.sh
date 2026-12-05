@@ -58,7 +58,7 @@ EXPECTED_VERSION_CODE="${3:?usage: verify_release.sh <apk> <versionName> <versio
 EXPECTED_SIGNER_SHA256="3b7c73facdfe4e2c53b6dc1aafe249662d2d5fd211a65ec6d938e118eb074c5a"
 # 2026-11-28 修正：原常量 511831… 原常量与当前仓库签名不一致
 # Hime 自有证书：CN=Hime, OU=Hime, O=Jobeen7, L=Shanghai, ST=Shanghai, C=CN。CI keystore 固定，包之间可覆盖升级。
-EXPECTED_RESOURCE_SHA256="4cc687077aaf66905dfe0de62b74f72a408aad612232ecc68cf7ddb4402df41a"
+EXPECTED_RESOURCE_SHA256="7e0c3e34fc7a6dadcf051d572d791bb719763750c8bc6575af63b0fe3e31c0d3"
 # 自编 sherpa-onnx 库（关 TTS）在 APK lib/arm64-v8a 下的未压缩字节数
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
