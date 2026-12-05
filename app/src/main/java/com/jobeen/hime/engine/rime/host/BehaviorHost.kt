@@ -255,6 +255,14 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
     }
 
     /**
+     * 队列字符总数（String.length 口径）：各条目字符数之和。多码点
+     * 序列键一行为多字符，条目数恒小于此值；凡与字符偏移（confirmedLen、
+     * CandidatePinYin.position/raw.length、substring 下标）比对的界，
+     * 一律用它，不用 [inputStringQueue] 的条目数。只在 queueLock 内调用。
+     */
+    private fun totalInputChars(): Int = inputStringQueue.sumOf { it.length }
+
+    /**
      * 等同于上游 SidePanelKeyboard#recontrolSegment。
      * 返回 true 表示拒绝该 Segmentation；false 表示允许插入分隔符。
      */
@@ -263,7 +271,11 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
         if (behaviorQueue.last() is Segmentation) return true
         var selectedSize = 0
         selectedPinYinQueue.forEach { selectedSize += it.pinYin.length }
-        return selectedSize == inputStringQueue.size
+        // P2-1：队列条目数 ≠ 字符数——多码点序列键一行为多字符，
+        // 条目数恒小于字符数，全选时也判不相等；与已选拼音长度
+        // （字符数）比对的必须是队列字符总数（String.length 口径，
+        // 与 substring/raw.length 同单位）。
+        return selectedSize == totalInputChars()
     }
 
     override fun resetState() {
@@ -331,22 +343,25 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
     private fun sequenceAndPosition(currentInput: String, confirmedLen: Int): Pair<String, Int>? {
         if (inputStringQueue.isEmpty()) return null
         // 因为手动选择拼音插入分隔符的缘故，此处需要先修正已确认的内容长度
+        // P2-1：修正循环按队列条目下标取 raw——多码点条目占多字符，
+        // 条目下标会超前错位；改按拼出串内的字符偏移取当前字符
+        // （单码点条目时与旧行为逐值一致）。
+        val joined = inputStringQueue.joinToString("")
         var len = confirmedLen
-        var index = 0
+        var offset = 0
         if (len > 0) {
             currentInput.forEachIndexed { i, char ->
                 if (i >= confirmedLen) return@forEachIndexed
-                val raw = inputStringQueue.getOrNull(index).toString()
-                if (char == segmentKeyChar && segmentKey != raw) {
+                if (char == segmentKeyChar && joined.getOrNull(offset) != segmentKeyChar) {
                     len -= 1
-                    index += 1
+                    offset += 1
                 }
-                index += 1
+                offset += 1
             }
         }
         val position = nextSequencePosition(len)
         if (position < 0) return null
-        val sequence = inputStringQueue.joinToString("").substring(position)
+        val sequence = joined.substring(position)
         return sequence to position
     }
 
@@ -372,7 +387,10 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
      * 从修正后的 confirmedLen 开始跳过所有已选中的拼音区间，找到下一个空闲输入位置。
      */
     private fun nextSequencePosition(confirmedLen: Int): Int {
-        val inputSize = inputStringQueue.size
+        // P2-1：位置与区间均为拼出串内的字符偏移，界必须是队列
+        // 字符总数；条目数在多码点序列键下偏小，会把已确认长度
+        // 钳到段中、截出错误分段。
+        val inputSize = totalInputChars()
         val ranges = selectedPinYinQueue.map { it.position until (it.position + it.raw.length) }
             .sortedBy { it.first }
         // 合法性校验：confirmedLen 不能落在任何已选中的拼音区间内部
