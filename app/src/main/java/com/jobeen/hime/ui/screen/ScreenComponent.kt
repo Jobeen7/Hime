@@ -178,7 +178,7 @@ object ScreenComponent {
             modifier = modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(
-                // 分组卡片面＝莫奈色（2026-10-30 莫奈色轮，浅／深两模式皆然）。
+                // 分组卡片面＝colorScheme.surface；莫奈模式下经动态配色随壁纸变。
                 containerColor = LocalMonetCardColor.current,
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),

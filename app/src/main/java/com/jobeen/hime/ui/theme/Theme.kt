@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -121,22 +119,13 @@ private val ExpressiveShapesScheme = Shapes(
 )
 
 /**
- * 莫奈色卡片面：全部设置页的分组卡片用此色（＝colorScheme.surface）
- * （2026-10-30 莫奈色轮）。与页面主题的动态取色开关解耦：
- * 浅色取动态浅色方案的容器色，深色取动态深色方案的容器色；
- * 动态取色不可用（低版本／取色失败）时回落现有静态容器色。
- * 未被 ImeTheme 包裹时默认浅色静态色（安全值，永不透明）。
- * 弹出卡片（SettingsDialog）不用此色，改用 surfaceContainerHigh，
- * 与框内分区卡（surface）分两层色阶。
+ * 分组卡片面：全部设置页的分组卡片用此色（＝colorScheme.surface）。
+ * 莫奈模式下 colorScheme 本身是动态配色，卡片面随壁纸变；非莫奈
+ * 模式下取静态配色的 surface。未被 ImeTheme 包裹时默认浅色静态色
+ * （安全值，永不透明）。弹出卡片（SettingsDialog）不用此色，改用
+ * surfaceContainerHigh，与框内分区卡（surface）分两层色阶。
  */
 val LocalMonetCardColor = compositionLocalOf { SurfaceContainerLight }
-
-/**
- * 莫奈色卡片面取值（纯函数，可 JVM 单测）：动态容器色优先，
- * 无动态色时按深浅回落静态容器色。
- */
-fun monetCardContainerColor(dynamicContainer: Color?, dark: Boolean): Color =
-    dynamicContainer ?: if (dark) SurfaceContainerDark else SurfaceContainerLight
 
 @SuppressLint("ContextCastToActivity")
 @Composable
@@ -160,23 +149,8 @@ fun ImeTheme(
         else -> LightColorScheme
     }
 
-    // 卡片面与页面动态开关解耦：只要系统支持动态取色就取动态容器色。
-    val context = LocalContext.current
-    val monetCardColor = remember(darkTheme) {
-        val dynamicContainer =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching {
-                    if (darkTheme) dynamicDarkColorScheme(context).surfaceContainer
-                    else dynamicLightColorScheme(context).surfaceContainer
-                }.getOrNull()
-            } else {
-                null
-            }
-        monetCardContainerColor(dynamicContainer, darkTheme)
-    }
-
-    // 卡片面：分组卡＝colorScheme.surface，弹出卡＝surfaceContainerHigh；
-    // 页面用 background，靠色阶分层，不跟随壁纸取色。
+    // 卡片面：分组卡＝colorScheme.surface（莫奈模式下经动态配色随壁纸变），
+    // 弹出卡＝surfaceContainerHigh；页面用 background，靠色阶分层。
     CompositionLocalProvider(LocalMonetCardColor provides colorScheme.surface) {
         MaterialTheme(
             colorScheme = colorScheme,
