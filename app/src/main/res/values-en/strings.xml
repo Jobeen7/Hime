@@ -196,7 +196,7 @@
     <string name="apk_install_permission_required_message">Please enable the permission, then come back and tap “Install now”</string>
     <string name="app_appearance">App appearance</string>
     <string name="app_appearance_dark">Dark</string>
-    <string name="app_appearance_follow_system">Follow system</string>
+    <string name="app_appearance_follow_system">App follows system</string>
     <string name="app_appearance_light">Light</string>
     <string name="app_appearance_monet">Monet colors</string>
     <string name="app_appearance_monet_note">Monet colors follow your wallpaper (requires Android 12 or later; older versions show plain light/dark). Independent of skin colors; affects settings pages only.</string>
@@ -1026,7 +1026,7 @@
     <string name="keyboard_theme">Keyboard skin</string>
     <string name="keyboard_theme_copied">Theme code copied</string>
     <string name="keyboard_theme_copy_code">Copy theme code</string>
-    <string name="keyboard_theme_follow_system">Follow system</string>
+    <string name="keyboard_theme_follow_system">Skin follows system</string>
     <string name="keyboard_theme_scan_camera">Scan with camera</string>
     <string name="keyboard_theme_scan_gallery">Choose from gallery</string>
     <string name="keyboard_theme_scan_source">Choose import method</string>
@@ -1036,7 +1036,7 @@
     <string name="kind_emoji">Emoji</string>
     <string name="kind_image">Image</string>
     <string name="kind_text">Text</string>
-    <string name="language_follow_system">Follow system</string>
+    <string name="language_follow_system">Language follows system</string>
     <string name="language_learning_corrupt">Dictionary damaged (%1$s)</string>
     <string name="language_learning_enable">Enable language learning</string>
     <string name="language_learning_enable_desc">Show English glosses above candidates while typing; tap a gloss row to commit that word</string>

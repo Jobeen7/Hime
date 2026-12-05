@@ -260,6 +260,9 @@ data class ThemePackFamily(
         if (isDark) dark ?: light!! else light ?: dark!!
 }
 
+/** 变体标记词：深浅标记（[familyIdFor] 与 [familyBaseDisplayName] 共用）。 */
+private val VARIANT_MARKER_WORDS = setOf("light", "dark", "dawn", "ember", "dim")
+
 /**
  * 家族基名归一化（纯函数）：小写 → 按非字母数字切词 → 丢深浅标记词
  *（light / dark / dawn / ember / dim）→ 其余词以 `-` 连接。
@@ -267,11 +270,21 @@ data class ThemePackFamily(
  * `github-dark-dim` -> `github`；`森林集·write` -> `森林集-write`。
  */
 fun familyIdFor(name: String): String {
-    val markers = setOf("light", "dark", "dawn", "ember", "dim")
     return name.lowercase()
         .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotEmpty() && it !in markers }
+        .filter { it.isNotEmpty() && it !in VARIANT_MARKER_WORDS }
         .joinToString("-")
+}
+
+/**
+ * 双变体家族的卡片名：去变体标记词后的基名。旧口径直接取浅色变体
+ * 全名（如 "WeChat Light"），深色模式下卡片明明激活深色变体却
+ * 标着浅色变体名；单变体家族不走这里，仍用唯一那套的原名。
+ */
+fun familyBaseDisplayName(name: String): String {
+    val words = name.split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() && it.lowercase() !in VARIANT_MARKER_WORDS }
+    return words.joinToString(" ").ifEmpty { name }
 }
 
 /** 14 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
@@ -285,7 +298,10 @@ fun groupFamilies(packs: List<ThemePack>): List<ThemePackFamily> {
         val dark = members.firstOrNull { it.isDark }
         ThemePackFamily(
             familyId = familyId,
-            displayName = light?.name ?: dark?.name ?: familyId,
+            // 双变体家族用基名作卡片名（见 familyBaseDisplayName），
+            // 单变体家族用唯一那套的原名。
+            displayName = if (light != null && dark != null) familyBaseDisplayName(light.name)
+            else light?.name ?: dark?.name ?: familyId,
             light = light,
             dark = dark,
         )

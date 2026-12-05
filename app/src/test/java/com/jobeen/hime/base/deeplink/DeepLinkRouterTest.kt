@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** WO52 4.2：deep link 路由逐项单测（17 别名＋2 特例＋回落 24 入口＋解析口径）。 */
+/** WO52 4.2：deep link 路由逐项单测（17 别名＋2 特例＋回落 27 入口＋解析口径）。 */
 class DeepLinkRouterTest {
 
     private fun resolve(uri: String) =
@@ -180,13 +180,36 @@ class DeepLinkRouterTest {
     @Test
     fun `catalog keys route directly`() {
         val keys = listOf(
-            "schema", "scheme_update", "rime", "candidates", "skin", "scripts",
+            "schema", "scheme_update", "rime", "candidates", "skin",
             "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
-            "skin_editor", "appearance", "clipboard", "phrase",
-            "ai", "voice", "stats", "userdict", "backup", "files",
+            "appearance", "clipboard", "phrase",
+            "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
             "about", "multilang", "assistant",
+            "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
         )
-        assertEquals(24, keys.size)
+        assertEquals(27, keys.size)
+        for (key in keys) {
+            assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
+        }
+    }
+
+    @Test
+    fun `dead router keys do not navigate`() {
+        // scripts／skin_editor 在目录页与重定向映射里都没有对应页
+        // （行点击映射也无此键）：路由层直接拦下，不进无处可去的导航。
+        assertNull(pageOf("hime://com.jobeen.hime/scripts"))
+        assertNull(pageOf("hime://com.jobeen.hime/skin_editor"))
+    }
+
+    @Test
+    fun `catalog pages missing from old router set are now reachable`() {
+        // 目录页 22 键中旧路由直配集漏掉的五页：行点击映射本就有
+        // 对应回调（硬件键盘／截图／布局／性能／语音发 AI），补进
+        // 直配集后深链端到端可达。
+        val keys = listOf(
+            "hardware_keyboard", "kb_screenshot", "layout_editor",
+            "performance", "voice_ai",
+        )
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }

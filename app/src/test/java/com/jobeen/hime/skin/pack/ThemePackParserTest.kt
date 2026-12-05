@@ -89,6 +89,25 @@ class ThemePackParserTest {
         assertEquals("GitHub Dark Dim", github.packFor(true).name)
     }
 
+    @Test fun dualVariantFamiliesShowBaseNameNotLightVariantName() {
+        val families = groupFamilies(parseAll())
+        val names = families.associate { it.familyId to it.displayName }
+        // 双变体家族：卡片名是基名，不谎称单侧（旧口径取浅色变体全名，
+        // 深色模式下卡片激活深色变体却标着浅色变体名）。
+        assertEquals("Caramel", names["caramel"])
+        assertEquals("WeChat", names["wechat"])
+        assertEquals("Braun Minimal", names["braun-minimal"])
+        // 单变体家族：仍用唯一那套的原名，不动。
+        assertEquals("GitHub Dark Dim", names["github"])
+        assertEquals("Industrial Orange Light", names["industrial-orange"])
+        assertEquals("Light Gray", names["gray"])
+        assertEquals("长日将烬", names["长日将烬"])
+        assertEquals("普蓝", names["普蓝"])
+        assertEquals("Sage Journey", names["sage-journey"])
+        assertEquals("森林集·write", names["森林集-write"])
+        assertEquals("水彩", names["水彩"])
+    }
+
     @Test fun familyIdNormalization() {
         assertEquals("caramel", familyIdFor("Caramel Dawn"))
         assertEquals("caramel", familyIdFor("Caramel Ember"))

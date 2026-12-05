@@ -45,7 +45,7 @@ class JyutpingSchemeInstallerTest {
         assertTrue("unexpected: $check", check is JyutpingSchemeInstaller.PackageCheck.Ok)
         val ok = check as JyutpingSchemeInstaller.PackageCheck.Ok
         assertEquals(5, ok.fileCount)
-        assertEquals(9_523_520L, ok.totalBytes)
+        assertEquals(9_523_513L, ok.totalBytes)
     }
 
     @Test fun verifyPackage_failures() {

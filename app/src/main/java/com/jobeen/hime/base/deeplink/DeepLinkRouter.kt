@@ -69,13 +69,16 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（24 个一级入口；merged 页已解散，不再路由）。 */
+    /** 目录页键直配（27 个；与目录页＋重定向映射逐键对过：目录页 22 键全在内，
+     * 另 scheme_update／rime／multilang／assistant／t9_quick_symbols 五键走
+     * 重定向映射进父页分段；scripts／skin_editor 无对应页，已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
-        "schema", "scheme_update", "rime", "candidates", "skin", "scripts",
+        "schema", "scheme_update", "rime", "candidates", "skin",
         "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
-        "skin_editor", "appearance", "clipboard", "phrase",
-        "ai", "voice", "stats", "userdict", "backup", "files",
+        "appearance", "clipboard", "phrase",
+        "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "multilang", "assistant",
+        "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
     )
 
     fun resolve(action: String?, dataString: String?): Target? {
