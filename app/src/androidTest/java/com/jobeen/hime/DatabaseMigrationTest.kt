@@ -5,8 +5,8 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.jobeen.hime.base.util.SecretStore
 import com.jobeen.hime.data.ai.AiRepository
+import com.jobeen.hime.data.ai.AiTokenCodec
 import com.jobeen.hime.data.database.AppDatabase
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardRecord
@@ -162,7 +162,7 @@ class DatabaseMigrationTest {
             val stored = runBlocking { roomDb.aiProviderDao().getById("prov-1") }
                 ?.apiToken.orEmpty()
             assertTrue("stored token should be encrypted, was: $stored", stored.startsWith("enc:v1:"))
-            assertEquals("sk-legacy-token", SecretStore.decrypt(stored))
+            assertEquals("sk-legacy-token", AiTokenCodec.decryptFromStorage(stored))
             // 再读一次仍是明文（密文读侧解密，不二次加密）
             assertEquals(
                 "sk-legacy-token",

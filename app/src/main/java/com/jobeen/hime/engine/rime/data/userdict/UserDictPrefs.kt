@@ -1,15 +1,15 @@
 package com.jobeen.hime.engine.rime.data.userdict
 
 import android.content.Context
-import com.jobeen.hime.base.util.SecretStore
+import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 import com.jobeen.hime.base.util.appContext
 import timber.log.Timber
 
 /**
  * 用户词典 WebDAV 同步的配置存储。
  *
- * 密码经 [SecretStore]（Android Keystore，AES-GCM）加密后存入私有
- * SharedPreferences，落盘无明文。Keystore 不可用时 setter 不落盘并记录
+ * 密码经 [KeystoreCrypto]（全 App 唯一 Keystore 存储，AES-GCM，命名空间
+ * 别名 `hime_webdav`）加密后存入私有 SharedPreferences，落盘无明文。Keystore 不可用时 setter 不落盘并记录
  * 日志，getter 返回空，绝不回退明文存储；存量若不是密文形态（远古版
  * 明文），getter 按无密码处理（清点 Q18 定论，不再读路径回写迁移）。
  * 备份/还原不带本文件整表（设备本地状态，见 BackupManager）。
@@ -52,9 +52,10 @@ object UserDictPrefs {
         get() {
             val stored = prefs.getString(KEY_PASSWORD, "").orEmpty()
             if (stored.isEmpty()) return ""
-            if (SecretStore.isEncrypted(stored)) {
-                // 密钥丢失/损坏时解密失败：返回空而不是把密文当密码用
-                return SecretStore.decrypt(stored).orEmpty()
+            if (KeystoreCrypto.isEncrypted(stored)) {
+                // 密钥丢失/损坏时解密失败：返回空而不是把密文当密码用；
+                // 旧单别名密文经回退仍可读，迁移见 migrateLegacyPasswordIfNeeded
+                return KeystoreCrypto.decryptWithLegacyFallback(KeystoreCrypto.WEBDAV_ALIAS, stored).orEmpty()
             }
             // 非密文存量（远古版明文）：按无密码处理，不再读路径回写
             // 迁移（清点 Q18 定论——该分支对现行设备不可达，getter 的
@@ -66,7 +67,7 @@ object UserDictPrefs {
                 prefs.edit().remove(KEY_PASSWORD).apply()
                 return
             }
-            val encrypted = SecretStore.encrypt(value)
+            val encrypted = KeystoreCrypto.encrypt(KeystoreCrypto.WEBDAV_ALIAS, value)
             if (encrypted == null) {
                 // Keystore 不可用：宁可不保存也不写明文
                 Timber.w("WebDAV password not saved: Keystore unavailable")
@@ -74,6 +75,23 @@ object UserDictPrefs {
             }
             prefs.edit().putString(KEY_PASSWORD, encrypted).apply()
         }
+
+    /**
+     * 旧单别名密文一次性迁到命名空间别名 `hime_webdav`（G2-D5 合并）：
+     * 已是新别名／空／非密文时 no-op；只在旧别名下可解时才加密回写；
+     * 加密失败时原样保留旧条目（getter 经回退仍可读），下次同步再试，
+     * 绝不丢密码。由同步入口调用（见 WebDavSync.checkConfigured），
+     * 不在 getter 里写回（清点 Q18：getter 无写副作用）。
+     */
+    fun migrateLegacyPasswordIfNeeded() {
+        val stored = prefs.getString(KEY_PASSWORD, "").orEmpty()
+        if (!KeystoreCrypto.isEncrypted(stored)) return
+        if (KeystoreCrypto.decrypt(KeystoreCrypto.WEBDAV_ALIAS, stored) != null) return
+        val plain = KeystoreCrypto.decrypt(KeystoreCrypto.LEGACY_ALIAS, stored) ?: return
+        KeystoreCrypto.encrypt(KeystoreCrypto.WEBDAV_ALIAS, plain)?.let {
+            prefs.edit().putString(KEY_PASSWORD, it).apply()
+        }
+    }
 
     var syncPath: String
         get() = prefs.getString(KEY_SYNC_PATH, "").orEmpty()

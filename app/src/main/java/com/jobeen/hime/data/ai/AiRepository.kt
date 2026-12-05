@@ -3,7 +3,6 @@
 package com.jobeen.hime.data.ai
 
 import android.content.Context
-import com.jobeen.hime.base.util.SecretStore
 import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
@@ -120,19 +119,32 @@ class AiRepository(
         providers.insert(provider.copy(apiToken = encryptForWrite(provider)))
 
     /**
-     * 旧明文一次性转密文（[SecretStore] KDoc 的调用方迁移；MIGRATION_19_20
+     * 旧明文一次性转密文（[AiTokenCodec] 的调用方迁移；MIGRATION_19_20
      * 是空迁移，转换不在迁移里做）：读到无前缀的非空 token 时加密回写；
-     * CAS（`WHERE apiToken = 旧值`）防并发保存的新 token 被旧密文覆盖；
-     * 加密失败／已被他人改写时原样留待下次访问，绝不丢配置。
+     * 已加密但只在旧单别名下可解时，同样加密回写到命名空间别名 `hime_ai`
+     * （G2-D5 合并）；CAS（`WHERE apiToken = 旧值`）防并发保存的新 token
+     * 被旧密文覆盖；加密失败／已被他人改写时原样留待下次访问，绝不丢配置。
      */
     private suspend fun reEncryptLegacyTokenIfNeeded(stored: AIProvider) {
         val legacy = stored.apiToken
-        if (legacy.isEmpty() || SecretStore.isEncrypted(legacy)) return
-        val encrypted = AiTokenCodec.encryptForStorage(legacy) ?: return
+        if (legacy.isEmpty()) return
+        if (!AiTokenCodec.isEncrypted(legacy)) {
+            val encrypted = AiTokenCodec.encryptForStorage(legacy) ?: return
+            runCatching {
+                providers.updateTokenIfUnchanged(stored.id, legacy, encrypted)
+            }.onFailure {
+                Timber.w(it, "AI token re-encrypt failed for provider=%s", stored.id)
+            }
+            return
+        }
+        if (!AiTokenCodec.needsAliasMigration(legacy)) return
+        val plain = AiTokenCodec.decryptFromStorage(legacy)
+        if (plain.isEmpty()) return
+        val encrypted = AiTokenCodec.encryptForStorage(plain) ?: return
         runCatching {
             providers.updateTokenIfUnchanged(stored.id, legacy, encrypted)
         }.onFailure {
-            Timber.w(it, "AI token re-encrypt failed for provider=%s", stored.id)
+            Timber.w(it, "AI token alias migrate failed for provider=%s", stored.id)
         }
     }
 
@@ -143,7 +155,7 @@ class AiRepository(
      */
     private suspend fun encryptForWrite(provider: AIProvider): String {
         val plain = provider.apiToken
-        if (plain.isEmpty() || SecretStore.isEncrypted(plain)) return plain
+        if (plain.isEmpty() || AiTokenCodec.isEncrypted(plain)) return plain
         AiTokenCodec.encryptForStorage(plain)?.let { return it }
         Timber.w(
             "AI token not saved encrypted for provider=%s: Keystore unavailable",

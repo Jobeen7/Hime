@@ -94,7 +94,7 @@ import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.GramModelDownloader
 import com.jobeen.hime.base.ngram.UpdateImportGate
-import com.jobeen.hime.base.util.SecretStore
+import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.engine.rime.core.RimeConfig
@@ -770,8 +770,17 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     if (stored.isNullOrBlank()) {
                         emptyList()
                     } else {
-                        val blob = if (SecretStore.isEncrypted(stored)) {
-                            SecretStore.decrypt(stored)
+                        val blob = if (KeystoreCrypto.isEncrypted(stored)) {
+                            // 旧单别名密文一次性迁到命名空间别名：读出后写回同一键，
+                            // 下次直接走新别名；加密失败时旧条目仍在，不丢请求头
+                            KeystoreCrypto.decrypt(KeystoreCrypto.SCHEME_HEADERS_ALIAS, stored)
+                                ?: KeystoreCrypto.decrypt(KeystoreCrypto.LEGACY_ALIAS, stored)?.also { legacyPlain ->
+                                    KeystoreCrypto.encrypt(KeystoreCrypto.SCHEME_HEADERS_ALIAS, legacyPlain)?.let { re ->
+                                        downloadPrefs.edit {
+                                            putString(SchemeDownload.headerPrefsKey(entryName), re)
+                                        }
+                                    }
+                                }
                         } else {
                             stored
                         }
@@ -966,7 +975,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         appScope.launch {
             val encrypted: String? = withContext(Dispatchers.IO) {
                 val blob = SchemeDownload.encodeHeaderBlob(headers)
-                val enc = SecretStore.encrypt(blob)
+                val enc = KeystoreCrypto.encrypt(KeystoreCrypto.SCHEME_HEADERS_ALIAS, blob)
                 val key = SchemeDownload.headerPrefsKey(name)
                 downloadPrefs.edit {
                     if (enc != null) {
