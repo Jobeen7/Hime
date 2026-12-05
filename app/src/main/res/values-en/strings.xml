@@ -358,6 +358,7 @@
     <string name="builtin_theme_bds_note">Currently using a built-in skin. BDS skin packs support listing only; applying them directly is not supported, and F05/F06 layouts are not written back.</string>
     <string name="builtin_theme_default">Default</string>
     <string name="cancel">Cancel</string>
+    <string name="calculator_title">Calculator</string>
     <string name="candidate_auto_shrink">Auto shrink</string>
     <string name="candidate_border">Draw candidate border</string>
     <string name="candidate_card_close">Close</string>
@@ -1507,6 +1508,7 @@
     <string name="row_sub_ai">Manage command panel, AI, and sub-mode settings</string>
     <string name="row_sub_appearance">Fonts and app appearance</string>
     <string name="row_sub_backup">Settings and data backup</string>
+    <string name="row_sub_calculator">Show the result at the top of the candidate bar when typing an expression</string>
     <string name="row_sub_candidates">Prediction, numbering, and candidate display</string>
     <string name="row_sub_clipboard">History and saving rules</string>
     <string name="row_sub_contacts">Type a name’s Pinyin to get the name and number</string>
