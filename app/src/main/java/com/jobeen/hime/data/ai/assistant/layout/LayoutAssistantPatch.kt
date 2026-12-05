@@ -152,7 +152,7 @@ object LayoutAssistantPatch {
                     allowed("rows")
                     val supplied = op["rows"] as? JsonArray ?: error("rows must be an array")
                     require(supplied.size in 1..64) { "Expected 1–64 rows" }
-                    val next = supplied.map { value ->
+                    val next = supplied.mapIndexed { r, value ->
                         val keys = value as? JsonArray ?: error("Each row must be an array")
                         require(keys.size in 1..64) { "A row needs 1–64 keys" }
                         val built = keys.mapIndexed { c, key ->

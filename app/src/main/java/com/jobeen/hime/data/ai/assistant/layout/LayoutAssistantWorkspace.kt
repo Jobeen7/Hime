@@ -409,7 +409,7 @@ class LayoutAssistantWorkspace(
          * 操作与字段口径，不复述 Skill 全文；资产落地后 systemPrompt
          * 改读资产，这里不再用。
          */
-        const val LAYOUT_SYSTEM_PROMPT = """
+        val LAYOUT_SYSTEM_PROMPT = """
             You edit one Hime custom keyboard layout. Reply with exactly one JSON object; operations are proposals, never executed actions.
             Operations (1-64, each an object with "type"):
             - {"type":"update_key","row":0,"column":0,"set":{...},"remove":[...]}: change one key. set fields: "label" (text), "width" (0,1], "rowSpan" (int >= 1), "alignSpanEnd" (bool), "spanCol"/"spanColEnd" (ints, spanCol < spanColEnd), "landscapeWidthWeight" ((0,1] or null), "styleRef" (text or null), "tap"/"swipeUp"/"swipeDown" (action object or null), "longPress" (array of at most one action, or null). remove lists fields to clear: tap, swipeUp, swipeDown, longPress, landscapeWidthWeight, styleRef, spanCol, spanColEnd, alignSpanEnd, rowSpan.
