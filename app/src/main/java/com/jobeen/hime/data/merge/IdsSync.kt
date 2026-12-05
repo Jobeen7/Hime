@@ -40,6 +40,24 @@ object IdsSync {
     const val CONNECT_TIMEOUT_MS = 15_000
     const val READ_TIMEOUT_MS = 60_000
 
+    /** P2-7：手动跟随重定向的最大跳数（防循环重定向耗尽超时）。 */
+    const val MAX_REDIRECTS = 5
+
+    /** 重定向目标解析（纯函数，便于单测不联网覆盖）：相对 Location 按当前
+     * URL 解析；每跳重验 https + 白名单（与 [ModelFetch.blockedReason]
+     * 同口径），跳到白名单外主机或 http 即拒绝（返回 null）。注意：
+     * 白名单外来源的用户显式确认只针对 [sync] 校验过的原始 URL，
+     * 不继承给重定向目标——重定向须重新确认。 */
+    internal fun resolveRedirect(currentUrl: String, location: String): String? {
+        if (location.isBlank()) return null
+        val resolved = try {
+            URL(URL(currentUrl), location).toString()
+        } catch (_: Exception) {
+            return null
+        }
+        return if (ModelFetch.blockedReason(resolved) == null) resolved else null
+    }
+
     sealed class Result {
         data class Success(val entries: Int) : Result()
         data class Failed(val reason: String, val keptPrevious: Boolean) : Result()
@@ -98,32 +116,51 @@ object IdsSync {
      * 生产取回器：HTTPS GET，连接 15s / 读取 60s 超时；边读边限流，
      * 超过 [IdsDataManager.MAX_IDS_BYTES] 立即中止并返回 null；
      * 非 200、超时、异常一律返回 null（由 [sync] 判为下载失败）。
+     *
+     * P2-7：不跟随系统重定向（`instanceFollowRedirects = false`），
+     * 改为手动跟随、每跳经 [resolveRedirect] 重验 https + 白名单：
+     * 原始 URL 合规时重定向目标仍可跳到白名单外主机甚至 http，
+     * 旧实现只验原始 URL，等同放行任意目标。
      */
     fun httpFetch(url: String): ByteArray? {
-        var conn: HttpURLConnection? = null
-        return try {
-            conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = CONNECT_TIMEOUT_MS
-            conn.readTimeout = READ_TIMEOUT_MS
-            conn.instanceFollowRedirects = true
-            conn.setRequestProperty("Accept", "text/plain")
-            conn.connect()
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(32 * 1024)
-            conn.inputStream.use { input ->
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
+        var currentUrl = url
+        var redirects = 0
+        while (true) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(currentUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = CONNECT_TIMEOUT_MS
+                conn.readTimeout = READ_TIMEOUT_MS
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("Accept", "text/plain")
+                conn.connect()
+                val code = conn.responseCode
+                if (code == 301 || code == 302 || code == 303 ||
+                    code == 307 || code == 308
+                ) {
+                    if (redirects >= MAX_REDIRECTS) return null
+                    val location = conn.getHeaderField("Location") ?: return null
+                    currentUrl = resolveRedirect(currentUrl, location) ?: return null
+                    redirects++
+                    continue
                 }
+                if (code != HttpURLConnection.HTTP_OK) return null
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(32 * 1024)
+                conn.inputStream.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
+                    }
+                }
+                return out.toByteArray()
+            } catch (_: Exception) {
+                return null
+            } finally {
+                conn?.disconnect()
             }
-            out.toByteArray()
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
         }
     }
 }

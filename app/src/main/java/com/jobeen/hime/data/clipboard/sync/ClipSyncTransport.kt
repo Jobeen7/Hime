@@ -130,13 +130,32 @@ object ClipSyncTransport {
             }
         }
 
-        suspend fun putCurrent(item: SyncClipboardItem) = withContext(Dispatchers.IO) {
-            val body = ClipSyncWire.json.encodeToString(item).toRequestBody(JSON_MEDIA_TYPE)
-            val request = transport.request(jsonUrl).put(body).build()
-            transport.execute(request).use { response ->
-                if (!response.isSuccessful) throw IOException("SyncClipboard upload failed: ${response.code}")
+        /**
+         * P2-4：推送带 If-Match（取自 [fetchCurrent] 的 ETag revision）：
+         * 远端在拉取后又被另一设备改过时服务端回 412，本函数抛
+         * [PreconditionFailedException]，调用方重拉再定、绝不盲目覆盖。
+         * revision 不是 `etag:` 前缀时（无 ETag 的合成 revision）不发
+         * If-Match——服务端无法匹配合成值，发了只会误 412。
+         */
+        class PreconditionFailedException :
+            IOException("SyncClipboard upload precondition failed: 412")
+
+        suspend fun putCurrent(item: SyncClipboardItem, ifMatchRevision: String? = null) =
+            withContext(Dispatchers.IO) {
+                val body = ClipSyncWire.json.encodeToString(item).toRequestBody(JSON_MEDIA_TYPE)
+                val builder = transport.request(jsonUrl).put(body)
+                ifMatchRevision
+                    ?.takeIf { it.startsWith(REVISION_ETAG_PREFIX) }
+                    ?.removePrefix(REVISION_ETAG_PREFIX)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { builder.header("If-Match", it) }
+                transport.execute(builder.build()).use { response ->
+                    if (response.code == 412) throw PreconditionFailedException()
+                    if (!response.isSuccessful) {
+                        throw IOException("SyncClipboard upload failed: ${response.code}")
+                    }
+                }
             }
-        }
 
         /**
          * B5(a) 附件本体上传：先尽力 MKCOL 建 `file/` 目录（已存在会失败，

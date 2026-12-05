@@ -272,17 +272,30 @@ object ClipSyncCoordinator {
                 val current = runCatching { client.fetchCurrent(remoteRevision) }.getOrNull()
                 val remoteText = current?.item?.text
                 if (remoteText == latest.text) return 0
-                client.putCurrent(
-                    ClipSyncWire.SyncClipboardItem(
-                        id = latest.id,
-                        type = "Text",
-                        text = latest.text,
-                        hash = ClipSyncWire.fnv1aHex(latest.text.toByteArray(Charsets.UTF_8)),
-                        hasData = false,
-                        dataName = "",
-                        size = latest.text.toByteArray(Charsets.UTF_8).size.toLong(),
-                    ),
+                val item = ClipSyncWire.SyncClipboardItem(
+                    id = latest.id,
+                    type = "Text",
+                    text = latest.text,
+                    hash = ClipSyncWire.fnv1aHex(latest.text.toByteArray(Charsets.UTF_8)),
+                    hasData = false,
+                    dataName = "",
+                    size = latest.text.toByteArray(Charsets.UTF_8).size.toLong(),
                 )
+                try {
+                    // P2-4：带拉取到的 ETag 做 If-Match；412 即远端在拉取后
+                    // 又被另一设备改过：重拉一次再定——远端已是本机内容则
+                    // 无事可做，否则让远端新写者胜出（本机条目下次同步先
+                    // 拉取合并后再推），绝不盲目覆盖丢更新。
+                    client.putCurrent(item, current?.revision)
+                } catch (e: SyncClipboardClient.PreconditionFailedException) {
+                    val fresh = runCatching { client.fetchCurrent(null) }.getOrNull()
+                    Timber.w(
+                        "clipboard push skipped after 412: " +
+                            "remote changed since fetch, fresh matches local=" +
+                            (fresh?.item?.text == latest.text),
+                    )
+                    return 0
+                }
                 1
             }
             ClipSyncBackend.ONE_CLIP -> {
@@ -353,17 +366,27 @@ object ClipSyncCoordinator {
                         staged.fileName, staged.file,
                         staged.mimeType ?: "application/octet-stream",
                     )
-                    client.putCurrent(
-                        ClipSyncWire.SyncClipboardItem(
-                            id = "f" + staged.sha256Hex,
-                            type = if (staged.kind == ClipKind.IMAGE) "Image" else "File",
-                            text = staged.fileName,
-                            hash = staged.sha256Hex,
-                            hasData = true,
-                            dataName = staged.fileName,
-                            size = staged.sizeBytes,
-                        ),
-                    )
+                    // P2-4：附件推 current 同样带拉取到的 ETag 做 If-Match；
+                    // 412 即并发改写，附件本体已上传、只丢弃本次 current
+                    // 覆盖（本机附件下次同步再推），不盲目覆盖远端新内容。
+                    val current = runCatching { client.fetchCurrent(null) }.getOrNull()
+                    try {
+                        client.putCurrent(
+                            ClipSyncWire.SyncClipboardItem(
+                                id = "f" + staged.sha256Hex,
+                                type = if (staged.kind == ClipKind.IMAGE) "Image" else "File",
+                                text = staged.fileName,
+                                hash = staged.sha256Hex,
+                                hasData = true,
+                                dataName = staged.fileName,
+                                size = staged.sizeBytes,
+                            ),
+                            current?.revision,
+                        )
+                    } catch (e: SyncClipboardClient.PreconditionFailedException) {
+                        Timber.w("clipboard attachment push skipped after 412")
+                        return false
+                    }
                 }
                 ClipSyncBackend.ONE_CLIP -> {
                     if (staged.kind != ClipKind.IMAGE) return false

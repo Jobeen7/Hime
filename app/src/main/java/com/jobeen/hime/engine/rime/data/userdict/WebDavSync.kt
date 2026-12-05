@@ -1361,7 +1361,12 @@ object WebDavSync {
     // 顶层 scheme-archive 目录，以及 installation.yaml、.userdict.txt、
     // .gram、.lock、.log、.tmp 文件（部署元数据、词典文本快照、大
     // 模型与临时锁不走文件同步通道，见已删 SchemeDirSyncTest 的用例）。
+    // P2-5：lua 脚本同样不走目录同步（与方案更新“lua 不更新”同口径，
+    // 与导入侧“含 lua 包先弹来源确认”对齐）：远端 lua 随同步进活目录
+    // 下次部署即执行，被攻破/误配的服务端可借此投放脚本；上传下载
+    // 两侧一律排除，本地已有的 lua 文件原样不动（只不传/不下，不删）。
     private fun isProtectedSchemeRel(rel: String): Boolean {
+        if (isLuaSchemeRel(rel)) return true
         val segments = rel.split('/')
         if (segments.firstOrNull() == "scheme-archive") return true
         for (segment in segments) {
@@ -1374,6 +1379,16 @@ object WebDavSync {
             fileName.endsWith(".lock") ||
             fileName.endsWith(".log") ||
             fileName.endsWith(".tmp")
+    }
+
+    /**
+     * P2-5：该相对路径是否含 lua 脚本——任一段为 `lua/` 目录，或文件
+     * 名以 `.lua` 结尾。目录同步（上传收集与下载收集）据此排除并记
+     * 诊断日志；与导入侧“含 lua/ 先弹来源确认”同口径。
+     */
+    internal fun isLuaSchemeRel(rel: String): Boolean {
+        if (rel.split('/').any { it == "lua" }) return true
+        return rel.substringAfterLast('/').endsWith(".lua")
     }
 
     internal fun isValidSchemeRel(rel: String): Boolean {
@@ -1417,6 +1432,11 @@ object WebDavSync {
                 if (file.canonicalFile != file.absoluteFile) return@forEach
                 val fileRel = file.relativeTo(dir).path.replace(File.separatorChar, '/')
                 if (fileRel.split('/').size > 6) return@forEach
+                // P2-5：lua 脚本不上传（记日志，本地文件不动）。
+                if (isLuaSchemeRel(fileRel)) {
+                    Timber.w("FAB sync: skip lua scheme file $fileRel")
+                    return@forEach
+                }
                 if (!isValidSchemeRel(fileRel)) return@forEach
                 out.add("${dir.name}/$fileRel")
             }
@@ -1614,6 +1634,11 @@ object WebDavSync {
                             val fileRel = rel.substringAfter('/', "")
                             if (fileRel.isEmpty()) continue
                             if (rel.split('/').size > 7) continue
+                            // P2-5：远端 lua 脚本不下载（记日志，本地同名文件不动）。
+                            if (isLuaSchemeRel(fileRel)) {
+                                Timber.w("skip lua scheme file: $rel")
+                                continue
+                            }
                             if (isValidSchemeRel(fileRel) && seen.add(rel)) {
                                 targets += SchemeDownloadTarget(rel, entry.lastModifiedMs)
                             }
