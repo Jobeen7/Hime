@@ -1242,15 +1242,3 @@ internal fun selectPunctModelAsset(names: List<String>): String? {
     }
     return best
 }
-
-/**
- * 解析 Content-Range 响应头（`bytes <start>-<end>/<total|*>`）的区间
- * 起点；格式不符返回 null。续传校验用：服务器回 206 时必须核对它
- * 给的确实是从本地续传点开始的那一段。
- */
-internal fun parseContentRangeStart(header: String?): Long? {
-    val h = header?.trim() ?: return null
-    if (!h.startsWith("bytes ")) return null
-    val rangePart = h.substring("bytes ".length).substringBefore('/')
-    return rangePart.substringBefore('-').trim().toLongOrNull()
-}
