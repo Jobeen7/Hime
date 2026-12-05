@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.ai
 
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -178,8 +178,7 @@ object TranslationProtocol {
 
     /** 回包解析：各服务商的回包形态不同，解析失败／空正文返回 null（调用方转失败）。 */
     fun parseReply(vendor: TranslationVendor, body: String, source: String): String? {
-        val json = Json { ignoreUnknownKeys = true }
-        val value = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
+        val value = runCatching { JsonUtil.lenient.parseToJsonElement(body) }.getOrNull() ?: return null
         val text: String? = when (vendor) {
             TranslationVendor.MICROSOFT -> runCatching {
                 value.jsonArray[0].jsonObject.getValue("translations")
@@ -212,8 +211,7 @@ object TranslationProtocol {
 
     /** Chat Completions 形态回包取 `choices[0].message.content`（哔哩哔哩用）。 */
     fun chatResult(body: String): String? {
-        val json = Json { ignoreUnknownKeys = true }
-        val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+        val root = runCatching { JsonUtil.lenient.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
         val first = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
         val content = (first["message"] as? JsonObject)?.get("content")
         return (content as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.util.DigestUtil
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -32,12 +33,12 @@ class ClipAttachmentTransferTest {
     }
 
     @Test
-    fun sha256Hex_matchesKnownVector() {
+    fun digestUtilSha256Hex_matchesKnownVector() {
         val dir = Files.createTempDirectory("attach-test").toFile()
         val file = File(dir, "abc.txt").apply { writeBytes("abc".toByteArray(Charsets.UTF_8)) }
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            ClipAttachmentTransfer.sha256Hex(file),
+            DigestUtil.sha256Hex(file),
         )
     }
 

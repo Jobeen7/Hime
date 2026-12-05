@@ -66,9 +66,6 @@ object ClipAttachmentTransfer {
     fun isSha256Hex(value: String): Boolean =
         value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
-    /** 文件内容 SHA-256：转发统一实现（见 [DigestUtil]，不另起口径）。 */
-    fun sha256Hex(file: File): String = DigestUtil.sha256Hex(file)
-
     /** 有界流式复制：超 [maxBytes] 即抛错，不让失控内容撑爆进程。 */
     @Throws(IOException::class)
     fun copyBounded(input: InputStream, output: OutputStream, maxBytes: Long): Long {
@@ -92,7 +89,7 @@ object ClipAttachmentTransfer {
         val tmp = File.createTempFile("stage-", ".tmp", dir)
         try {
             val size = tmp.outputStream().use { copyBounded(input, it, MAX_ATTACHMENT_BYTES) }
-            val hash = sha256Hex(tmp)
+            val hash = DigestUtil.sha256Hex(tmp)
             val name = fileNameFor(hash, mimeType)
             val dest = File(dir, name)
             if (dest.exists()) {

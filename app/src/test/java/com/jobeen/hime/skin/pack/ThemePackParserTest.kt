@@ -24,14 +24,14 @@ class ThemePackParserTest {
     private val allFiles = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
-        "WeChat Dark.json" to "pack:wechat-dark",
-        "braun-minimal-dark.json" to "pack:braun-minimal-dark",
-        "braun-minimal-light.json" to "pack:braun-minimal-light",
-        "github-dark-dim.json" to "pack:github-dark-dim",
+        "Chat Green Dark.json" to "pack:chat-green-dark",
+        "minimal-dark.json" to "pack:minimal-dark",
+        "minimal-light.json" to "pack:minimal-light",
+        "slate-dark-dim.json" to "pack:slate-dark-dim",
         "industrial-orange-light.json" to "pack:industrial-orange-light",
         "light-gray.json" to "pack:light-gray",
         "sage-journey.json" to "pack:sage-journey",
-        "wechat-light.json" to "pack:wechat-light",
+        "chat-green-light.json" to "pack:chat-green-light",
         "senlinji-write.json" to "pack:senlinji-write",
         "changri-jiangjin.json" to "pack:changri-jiangjin",
         "pulan.json" to "pack:pulan",
@@ -49,10 +49,10 @@ class ThemePackParserTest {
         assertEquals(14, packs.size)
         assertEquals(
             listOf(
-                "Caramel Dawn", "Caramel Ember", "WeChat Dark",
-                "Braun Minimal Dark", "Braun Minimal Light", "GitHub Dark Dim",
+                "Caramel Dawn", "Caramel Ember", "Chat Green Dark",
+                "Minimal Dark", "Minimal Light", "Slate Dark Dim",
                 "Industrial Orange Light", "Light Gray", "Sage Journey",
-                "WeChat Light", "森林集·write", "长日将烬", "普蓝", "水彩",
+                "Chat Green Light", "森林集·write", "长日将烬", "普蓝", "水彩",
             ),
             packs.map { it.name },
         )
@@ -77,16 +77,16 @@ class ThemePackParserTest {
         val families = groupFamilies(parseAll())
         assertEquals(11, families.size)
         val paired = families.filter { it.hasBothVariants }.map { it.familyId }.sorted()
-        assertEquals(listOf("braun-minimal", "caramel", "wechat"), paired)
+        assertEquals(listOf("caramel", "chat-green", "minimal"), paired)
         val singleDark = families.filter { it.light == null }.map { it.familyId }
-        assertEquals(listOf("github"), singleDark)
+        assertEquals(listOf("slate"), singleDark)
         // 双变体家族按深浅取对应一侧；单变体家族取唯一一侧（不伪造变体）。
         val caramel = families.first { it.familyId == "caramel" }
         assertEquals("Caramel Dawn", caramel.packFor(false).name)
         assertEquals("Caramel Ember", caramel.packFor(true).name)
-        val github = families.first { it.familyId == "github" }
-        assertEquals("GitHub Dark Dim", github.packFor(false).name)
-        assertEquals("GitHub Dark Dim", github.packFor(true).name)
+        val slate = families.first { it.familyId == "slate" }
+        assertEquals("Slate Dark Dim", slate.packFor(false).name)
+        assertEquals("Slate Dark Dim", slate.packFor(true).name)
     }
 
     @Test fun dualVariantFamiliesShowBaseNameNotLightVariantName() {
@@ -95,12 +95,12 @@ class ThemePackParserTest {
         // 双变体家族：卡片名是基名，不谎称单侧（旧口径取浅色变体全名，
         // 深色模式下卡片激活深色变体却标着浅色变体名）。
         assertEquals("Caramel", names["caramel"])
-        assertEquals("WeChat", names["wechat"])
-        assertEquals("Braun Minimal", names["braun-minimal"])
+        assertEquals("Chat Green", names["chat-green"])
+        assertEquals("Minimal", names["minimal"])
         // 单变体家族：仍用唯一那套的原名，不动。
-        assertEquals("GitHub Dark Dim", names["github"])
+        assertEquals("Slate Dark Dim", names["slate"])
         assertEquals("Industrial Orange Light", names["industrial-orange"])
-        assertEquals("Light Gray", names["gray"])
+        assertEquals("Light Gray", names["light-gray"])
         assertEquals("长日将烬", names["长日将烬"])
         assertEquals("普蓝", names["普蓝"])
         assertEquals("Sage Journey", names["sage-journey"])
@@ -111,10 +111,27 @@ class ThemePackParserTest {
     @Test fun familyIdNormalization() {
         assertEquals("caramel", familyIdFor("Caramel Dawn"))
         assertEquals("caramel", familyIdFor("Caramel Ember"))
-        assertEquals("github", familyIdFor("GitHub Dark Dim"))
+        assertEquals("slate", familyIdFor("Slate Dark Dim"))
         assertEquals("industrial-orange", familyIdFor("Industrial Orange Light"))
         assertEquals("森林集-write", familyIdFor("森林集·write"))
         assertEquals("长日将烬", familyIdFor("长日将烬"))
+    }
+
+    @Test fun variantMarkersOnlyStrippedAtEnd() {
+        // 词首/词中的同形词是基名的一部分，不动；只有末尾的变体标记词去掉。
+        assertEquals("light-gray", familyIdFor("Light Gray"))
+        assertEquals("light-gray", familyIdFor("Light Gray Dark"))
+        assertEquals("dark-chocolate", familyIdFor("Dark Chocolate Light"))
+        assertEquals("Light Gray", familyBaseDisplayName("Light Gray Dark"))
+        assertEquals("Dark Chocolate", familyBaseDisplayName("Dark Chocolate Light"))
+        // 末尾连续多个标记词一并去掉；含标记词子串的普通词不动。
+        assertEquals("slate", familyIdFor("Slate Dark Dim"))
+        assertEquals("Slate", familyBaseDisplayName("Slate Dark Dim"))
+        assertEquals("Moonlight", familyBaseDisplayName("Moonlight"))
+        assertEquals("moonlight", familyIdFor("Moonlight"))
+        // 末尾全是标记词时不产空基名，原样保留。
+        assertEquals("dark", familyIdFor("Dark"))
+        assertEquals("Dark", familyBaseDisplayName("Dark"))
     }
 
     @Test fun corruptJsonFailsHonestly() {
@@ -170,7 +187,7 @@ class ThemePackParserTest {
     }
 
     @Test fun toColorSchemeProjectsRoles() {
-        val pack = parseAll().first { it.name == "WeChat Light" }
+        val pack = parseAll().first { it.name == "Chat Green Light" }
         val scheme = pack.toColorScheme()
         // 键盘底 = keyboardColor 叠 backgroundColor（非直接取任一原值）。
         assertEquals(
@@ -202,7 +219,7 @@ class ThemePackParserTest {
         assertEquals("#FFFFFF", style.colors["keyBackgroundColor"])
         assertNull(style.backgroundImage)
         // 家族深色槽由双变体家族补：浅色包 + 深色包拼出的 SkinStyle。
-        val family = groupFamilies(parseAll()).first { it.familyId == "wechat" }
+        val family = groupFamilies(parseAll()).first { it.familyId == "chat-green" }
         val lightStyle = family.light!!.toSkinStyle()
         val darkStyle = family.dark!!.toSkinStyle()
         val merged = lightStyle.copy(darkColors = darkStyle.colors)

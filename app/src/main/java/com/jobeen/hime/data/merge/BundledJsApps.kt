@@ -135,7 +135,7 @@ object BundledJsApps {
                 meta = meta,
                 sourceName = "bundled:$pluginId",
                 importedAt = 0L,
-                scriptDigest = sha256Hex(scriptBytes),
+                scriptDigest = DigestUtil.sha256Hex(scriptBytes),
             ),
         )
     }
@@ -211,9 +211,6 @@ object BundledJsApps {
 
     private fun containsIdLiteral(scriptText: String, id: String): Boolean =
         scriptText.contains("\"$id\"") || scriptText.contains("'$id'")
-
-    /** 脚本字节的 SHA-256（小写 hex），作记录的 content-addressed 摘要；唯一实现见 [DigestUtil.sha256Hex]。 */
-    fun sha256Hex(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     /**
      * 加载 3 个内置预设（进程内一次；重复调用返回缓存报告）。

@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.pack
 
 import android.content.Context
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.diag.DiagLog
@@ -31,14 +32,14 @@ object ThemePackStore {
     val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
-        "WeChat Dark.json" to "pack:wechat-dark",
-        "braun-minimal-dark.json" to "pack:braun-minimal-dark",
-        "braun-minimal-light.json" to "pack:braun-minimal-light",
-        "github-dark-dim.json" to "pack:github-dark-dim",
+        "Chat Green Dark.json" to "pack:chat-green-dark",
+        "minimal-dark.json" to "pack:minimal-dark",
+        "minimal-light.json" to "pack:minimal-light",
+        "slate-dark-dim.json" to "pack:slate-dark-dim",
         "industrial-orange-light.json" to "pack:industrial-orange-light",
         "light-gray.json" to "pack:light-gray",
         "sage-journey.json" to "pack:sage-journey",
-        "wechat-light.json" to "pack:wechat-light",
+        "chat-green-light.json" to "pack:chat-green-light",
         "senlinji-write.json" to "pack:senlinji-write",
         "changri-jiangjin.json" to "pack:changri-jiangjin",
         "pulan.json" to "pack:pulan",
@@ -48,7 +49,7 @@ object ThemePackStore {
     /** 资产文件 -> 稳定 id（5 套图标主题）。 */
     val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
         "wuti.json" to "icon:wuti",
-        "guge.json" to "icon:guge",
+        "sise.json" to "icon:sise",
         "changri-jiangjin.json" to "icon:changri-jiangjin",
         "pulan.json" to "icon:pulan",
         "shuicai.json" to "icon:shuicai",
@@ -119,7 +120,7 @@ object ThemePackStore {
                 is ThemePackResult.Ok -> {
                     packs.add(parsed.pack)
                     seeds.add(
-                        SkinCatalog.ThemePackSeed(parsed.pack, SkinCatalog.sha256Hex(bytes)),
+                        SkinCatalog.ThemePackSeed(parsed.pack, DigestUtil.sha256Hex(bytes)),
                     )
                 }
                 is ThemePackResult.Failed -> {
@@ -172,7 +173,7 @@ object ThemePackStore {
                 is IconThemeResult.Ok -> {
                     packs.add(parsed.pack)
                     seeds.add(
-                        IconThemeStore.IconThemeSeed(parsed.pack, SkinCatalog.sha256Hex(bytes)),
+                        IconThemeStore.IconThemeSeed(parsed.pack, DigestUtil.sha256Hex(bytes)),
                     )
                 }
                 is IconThemeResult.Failed -> {

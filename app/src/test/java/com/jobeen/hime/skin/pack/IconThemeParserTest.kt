@@ -22,7 +22,7 @@ class IconThemeParserTest {
 
     private val allFiles = listOf(
         "wuti.json" to "icon:wuti",
-        "guge.json" to "icon:guge",
+        "sise.json" to "icon:sise",
         "changri-jiangjin.json" to "icon:changri-jiangjin",
         "pulan.json" to "icon:pulan",
         "shuicai.json" to "icon:shuicai",
@@ -38,20 +38,20 @@ class IconThemeParserTest {
         }
         assertEquals(5, packs.size)
         assertEquals(
-            listOf("无题", "谷歌", "长日将烬", "普蓝", "水彩"),
+            listOf("无题", "四色", "长日将烬", "普蓝", "水彩"),
             packs.map { it.name },
         )
         assertEquals(listOf(5, 40, 39, 71, 126), packs.map { it.iconCount })
         // 键名分四族 keys./toolbar./system./text_editor.；普蓝/水彩有作者，其余作者为空。
-        val guge = packs.first { it.iconThemeId == "icon:guge" }
+        val sise = packs.first { it.iconThemeId == "icon:sise" }
         // 键名分四族：keys./toolbar./system./text_editor.（不是全 keys.）。
         assertTrue(
-            guge.iconKeys.all {
+            sise.iconKeys.all {
                 it.startsWith("keys.") || it.startsWith("toolbar.") ||
                     it.startsWith("system.") || it.startsWith("text_editor.")
             },
         )
-        assertTrue(guge.iconKeys.contains("keys.return.previous"))
+        assertTrue(sise.iconKeys.contains("keys.return.previous"))
         val pulan = packs.first { it.iconThemeId == "icon:pulan" }
         assertTrue(pulan.author.isNotBlank())
         assertTrue(packs.first { it.iconThemeId == "icon:wuti" }.author.isEmpty())

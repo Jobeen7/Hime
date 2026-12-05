@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
-import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -44,9 +43,6 @@ object BdsSkinParser {
     /** 键盘面板尺寸域（与参考实现同口径）。 */
     private const val MIN_PANEL_SIZE = 100f
     private const val MAX_PANEL_SIZE = 4096f
-
-    /** 唯一实现见 [DigestUtil.sha256Hex]，此处只转发，不另起口径。 */
-    fun sha256(bytes: ByteArray): String = DigestUtil.sha256Hex(bytes)
 
     fun parse(
         archiveFile: File,
