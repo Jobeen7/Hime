@@ -76,9 +76,14 @@ class AppLanguageTest {
             assertTrue("找不到 values/$name", file.isFile)
             defaultKeys += parseStrings(file.readText())
         }
-        val enFile = File(root, "src/main/res/values-en/strings.xml")
-        assertTrue("找不到 values-en/strings.xml", enFile.isFile)
-        val enKeys = parseStrings(enFile.readText())
+        val enKeys = mutableMapOf<String, String>()
+        for (name in listOf("strings.xml", "strings_settings.xml", "strings_clipboard.xml",
+            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml")) {
+            val file = File(root, "src/main/res/values-en/$name")
+            if (!file.isFile) continue
+            enKeys += parseStrings(file.readText())
+        }
+        assertTrue("values-en 下没有读到任何文案", enKeys.isNotEmpty())
 
         val missing = referenced.filter { it !in enKeys }.sorted()
         assertTrue("设置面缺英文翻译：$missing", missing.isEmpty())
