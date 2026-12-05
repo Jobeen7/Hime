@@ -1507,21 +1507,64 @@ object WebDavSync {
     /** 暂存目录名前缀（位于方案根的父目录下，与根同文件系统，换位 rename 可直达）。 */
     internal const val SCHEME_STAGING_PREFIX = ".schemes-download-staging-"
 
+    /** 换位中途失败时已换位清单的落盘名（位于暂存父目录下，供下次同步读回）。 */
+    internal const val SCHEME_PARTIAL_COMMIT_NAME = ".schemes-partial-commit"
+
+    /** 记下换位已完成的部分（失败时调用；写失败只记日志，不掩盖原错）。 */
+    internal fun recordSchemePartialCommit(dir: File?, committed: List<String>) {
+        if (dir == null || committed.isEmpty()) return
+        runCatching {
+            File(dir, SCHEME_PARTIAL_COMMIT_NAME).writeText(committed.joinToString("\n"))
+        }.onFailure { Timber.w(it, "Failed to record partial scheme commit") }
+    }
+
+    /** 读回上轮换位已完成的部分（无记录/损坏/超限即空集）。 */
+    internal fun readSchemePartialCommit(dir: File?): Set<String> {
+        if (dir == null) return emptySet()
+        return runCatching {
+            val file = File(dir, SCHEME_PARTIAL_COMMIT_NAME)
+            if (!file.isFile || file.length() > 64 * 1024) return emptySet()
+            file.readLines().map { it.trim() }.filter { it.isNotEmpty() }.take(1000).toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    /** 清掉换位已完成记录（换位整轮成功后调用）。 */
+    internal fun clearSchemePartialCommit(dir: File?) {
+        if (dir == null) return
+        runCatching { File(dir, SCHEME_PARTIAL_COMMIT_NAME).delete() }
+    }
+
     /**
      * 以本地为底建暂存树：复制 [collectUploadFiles] 选出的全部本地
      * 同步文件（与上传侧同一过滤、同一 6 段内层深度、同一 1000 上限），
      * 并保留各文件原修改时间。受保护条目、点号目录、根下散文件、
      * 超深文件不在底本内，下载与换位都不会触碰它们。
+     * 暂存复制总量受 [maxBytes] 配额约束（默认与上传侧同口径的
+     * [SYNC_RUN_MAX_BYTES]）：超限即中止本轮，不静默截断。
      * 返回复制的相对路径清单。
      */
-    internal fun buildSchemeStagingTree(root: File, staging: File): List<String> {
+    internal fun buildSchemeStagingTree(
+        root: File,
+        staging: File,
+        maxBytes: Long = SYNC_RUN_MAX_BYTES,
+    ): List<String> {
         val rels = collectUploadFiles(root)
+        val quota = SyncQuota(maxBytes)
+        var copied = 0
         for (rel in rels) {
             val src = File(root, rel)
+            if (!quota.tryAdd(src.length())) {
+                Timber.w(
+                    "Scheme staging quota exceeded: used=${quota.usedBytes}, " +
+                        "next=${src.length()}, max=$maxBytes",
+                )
+                throw IllegalStateException("方案暂存复制总量超限，已复制 $copied 个文件后中止")
+            }
             val dst = File(staging, rel)
             dst.parentFile?.mkdirs()
             src.copyTo(dst, overwrite = true)
             dst.setLastModified(src.lastModified())
+            copied++
         }
         return rels
     }
@@ -1537,6 +1580,8 @@ object WebDavSync {
      * 任一文件换位失败即抛错：换位是本地操作，网络失败已在换位前
      * 全部拦截；换位中途失败是残余风险——此前已换位的文件保持已换位，
      * 调用方按整体失败处理，下次同步重走下载（远端版本仍以远端时间为准）。
+     * 抛错前把已换位清单落盘（见 [recordSchemePartialCommit]），供下次
+     * 同步先覆盖已换好的文件。
      * 返回换位的文件相对路径清单。
      */
     internal fun commitSchemeStagingTree(
@@ -1577,6 +1622,10 @@ object WebDavSync {
                 }
             }
             if (!moved) {
+                // 换位中途失败：此前已换位的文件保持已换位（混合态）；
+                // 记下已换位清单供下次同步先覆盖，不让下次重下已换好的文件。
+                recordSchemePartialCommit(staging.parentFile ?: root.parentFile, committed)
+                Timber.w("Scheme commit failed at $rel, ${committed.size} files already committed")
                 throw IllegalStateException("方案下载换位失败：$rel")
             }
             if (rel in downloadedRels) {
@@ -1655,6 +1704,15 @@ object WebDavSync {
                         ?.forEach { it.deleteRecursively() }
                 }
                 val staging = File(stagingParent, "$SCHEME_STAGING_PREFIX${System.nanoTime()}")
+                // 上轮换位中途失败的已换位清单：远端无修改时间时不再重下
+                // 这些文件（换位已完成，无从证明远端更新过）；远端更新时照常重下。
+                val previouslyCommitted = readSchemePartialCommit(stagingParent)
+                if (previouslyCommitted.isNotEmpty()) {
+                    Timber.w(
+                        "Scheme sync resuming after partial commit: " +
+                            "${previouslyCommitted.size} files already committed",
+                    )
+                }
                 try {
                     buildSchemeStagingTree(root, staging)
                     var count = 0
@@ -1674,6 +1732,7 @@ object WebDavSync {
                         // 新旧比较在下载前：跳过的文件不进暂存叠加，
                         // 换位后活文件保持本地新版本。
                         if (!shouldDownloadSchemeFile(target.remoteLastModifiedMs, live)) continue
+                        if (rel in previouslyCommitted && target.remoteLastModifiedMs == null) continue
                         val staged = File(staging, rel)
                         staged.parentFile?.mkdirs()
                         when (schemeDownloadAction(httpGetToFile(remoteUrl("schemes/$rel"), staged))) {
@@ -1696,6 +1755,7 @@ object WebDavSync {
                     // 全部成功才换位：此前下载只写暂存，活目录未被触碰。
                     // 空文件只跳过（不进暂存、不换位），不阻断其余文件提交。
                     commitSchemeStagingTree(staging, root, downloaded, remoteMtimes)
+                    clearSchemePartialCommit(stagingParent)
                     SchemeDownloadSummary(count, skippedEmpty)
                 } finally {
                     staging.deleteRecursively()

@@ -122,6 +122,59 @@ class UpdateMirrorTest {
     }
 
     @Test
+    fun applyMirrorDoesNotRewriteApiHost() {
+        val rule = MirrorRule("id", "name", "github\\.com", "mirror.example")
+        // 子串命中 api.github.com 里的 github.com：不改写，版本检查不受影响。
+        assertEquals(
+            "https://api.github.com/repos/owner/repo/releases",
+            UpdateMirror.applyMirror(
+                "https://api.github.com/repos/owner/repo/releases",
+                rule,
+            ),
+        )
+        assertEquals(
+            "https://mirror.example/owner/repo/releases/download/v1/app.apk",
+            UpdateMirror.applyMirror(
+                "https://github.com/owner/repo/releases/download/v1/app.apk",
+                rule,
+            ),
+        )
+    }
+
+    @Test
+    fun applyMirrorDoesNotRewritePathSubstring() {
+        val rule = MirrorRule("id", "name", "releases", "mirror.example")
+        val url = "https://github.com/owner/repo/releases/download/v1/app.apk"
+        assertEquals(url, UpdateMirror.applyMirror(url, rule))
+    }
+
+    @Test
+    fun validateMirrorRuleRejectsApiRewritingRule() {
+        assertEquals(
+            MirrorRuleValidation.REPLACEMENT_INVALID,
+            UpdateMirror.validateMirrorRule(".*github\\.com", "mirror.example"),
+        )
+        assertEquals(
+            MirrorRuleValidation.REPLACEMENT_INVALID,
+            UpdateMirror.validateMirrorRule("api\\.github\\.com", "api-mirror.example"),
+        )
+    }
+
+    @Test
+    fun compiledRegexIsCached() {
+        val first = UpdateMirror.compiledRegex("github\\.com")
+        assertTrue(first === UpdateMirror.compiledRegex("github\\.com"))
+        assertEquals(null, UpdateMirror.compiledRegex("(unclosed"))
+    }
+
+    @Test
+    fun hostSpanSkipsSchemeUserinfoAndPort() {
+        assertEquals(8 until 18, UpdateMirror.hostSpan("https://github.com/owner/repo"))
+        assertEquals(13 until 23, UpdateMirror.hostSpan("https://user@github.com:8443/x"))
+        assertEquals(null, UpdateMirror.hostSpan("notaurl"))
+        assertEquals(null, UpdateMirror.hostSpan("https://"))
+    }
+    @Test
     fun rulesRoundTripThroughJson() {
         val rules = listOf(
             MirrorRule("1", "主镜像", "github\\.com", "mirror.example"),

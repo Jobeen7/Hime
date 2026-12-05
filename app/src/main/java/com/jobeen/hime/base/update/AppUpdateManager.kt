@@ -44,6 +44,14 @@ object AppUpdateManager {
     private var activeCall: Call? = null
 
     /**
+     * 取消标志：只取消已创建的 call 会丢取消——取消发生在 onCall
+     * 赋值前时下载照常跑完并报完成。故取消先立标志，onCall 赋值时
+     * 若已取消立即取消（见 [downloadApk]）；新一路下载开始时清掉。
+     */
+    @Volatile
+    private var downloadCancelled = false
+
+    /**
      * 进程内下载互斥（B-M4）：同一时间只允许一路 downloadApk 在跑。
      * 此前只有 @Volatile 的 activeCall：两路并发时后一路覆盖前一路，
      * 先结束者的 finally 再把 activeCall 置空，后一路仍在下载时
@@ -61,7 +69,22 @@ object AppUpdateManager {
         File(updateDir(context), File(apkName).name.ifBlank { "hime-update.apk" })
 
     fun cancelDownload() {
+        downloadCancelled = true
         activeCall?.cancel()
+    }
+
+    /**
+     * 登记在途调用（供 [downloadApk] 的 onCall 用）：赋值时若已取消
+     * （取消发生在赋值前）立即取消，关掉取消竞态窗口。
+     */
+    internal fun trackDownloadCall(call: Call) {
+        activeCall = call
+        if (downloadCancelled) call.cancel()
+    }
+
+    internal fun resetCancelStateForTest() {
+        downloadCancelled = false
+        activeCall = null
     }
 
     /**
@@ -103,9 +126,11 @@ object AppUpdateManager {
                 return@withContext null
             }
             locked = true
+            // 新一路下载开始：清掉上一路残留的取消标志（取消只对本次有效）。
+            downloadCancelled = false
             downloadApkTo(
                 target, url, expectedSize, expectedSha256, onProgress,
-                onCall = { call = it; activeCall = it },
+                onCall = { call = it; trackDownloadCall(it) },
             )
         } catch (e: CancellationException) {
             throw e

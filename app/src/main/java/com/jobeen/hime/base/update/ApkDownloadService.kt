@@ -17,6 +17,7 @@ import com.jobeen.hime.base.notify.NotificationChannels
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,6 +136,10 @@ class ApkDownloadService : Service() {
     @Volatile
     private var lastNotifiedPercent: Int = -1
 
+    /** 在途下载协程：取消动作须同时断 Call 与 Job（见 [cancelActiveDownload]）。 */
+    @Volatile
+    private var downloadJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
@@ -175,8 +180,9 @@ class ApkDownloadService : Service() {
                 )
                 scope.launch {
                     runDownload(url, apkName, expectedSize, expectedSha256, version)
+                    downloadJob = null
                     stopSelf(startId)
-                }
+                }.also { downloadJob = it }
             }
             ACTION_CANCEL -> {
                 cancelActiveDownload()
@@ -261,7 +267,12 @@ class ApkDownloadService : Service() {
             notificationManager.cancel(NotificationChannels.APP_UPDATE_NOTIFICATION_ID)
             return
         }
+        // Call + Job 双中断：只断 Call 时下载协程收尾仍可能把状态写成失败/
+        // 完成；断 Job 让 runDownload 走 CancellationException 分支落“已取消”。
+        // 取消发生在 onCall 赋值前的窗口由 AppUpdateManager 的 cancelled
+        // 标志兜底（赋值时已取消立即取消）。
         AppUpdateManager.cancelDownload()
+        downloadJob?.cancel()
         // downloadApk 的取消走 CancellationException 分支落状态；
         // 这里先清通知，状态由协程收尾时写（避免两路写状态打架）。
         notificationManager.cancel(NotificationChannels.APP_UPDATE_NOTIFICATION_ID)

@@ -50,6 +50,10 @@ object UpdateMirror {
     const val MIRROR_VALIDATION_SAMPLE_URL =
         "https://github.com/owner/repo/releases/download/v1.2.3/app-arm64-v8a-release.apk"
 
+    /** 保存前试跑规则用的版本检查 API 代表性地址：规则绝不能改写它。 */
+    const val MIRROR_VALIDATION_API_SAMPLE_URL =
+        "https://api.github.com/repos/owner/repo/releases"
+
     /** 用户自配规则为空时，方案更新页展示的默认示例（仅展示，不落盘）。 */
     const val SAMPLE_MIRROR_NAME = "镜像示例"
     const val SAMPLE_MIRROR_PATTERN = "github\\.com"
@@ -58,6 +62,48 @@ object UpdateMirror {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    /** 编译后正则缓存：applyMirror 在每次下载/检查时都调，不再现编译。 */
+    private const val MAX_CACHED_PATTERNS = 32
+    private val regexCache: MutableMap<String, Regex> =
+        object : LinkedHashMap<String, Regex>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>): Boolean =
+                size > MAX_CACHED_PATTERNS
+        }
+
+    /** 取编译后正则；pattern 非法返回 null（调用方按“不改写”处理）。 */
+    @Synchronized
+    internal fun compiledRegex(pattern: String): Regex? =
+        try {
+            regexCache.getOrPut(pattern) { Regex(pattern) }
+        } catch (_: Throwable) {
+            null
+        }
+
+    /**
+     * [rawUrl] 里 host 在串中的位置（不含 scheme、userinfo 与端口）。
+     * 取不到时返回 null，调用方按不改写处理。
+     */
+    internal fun hostSpan(rawUrl: String): IntRange? {
+        val schemeEnd = rawUrl.indexOf("://")
+        if (schemeEnd < 0) return null
+        var start = schemeEnd + 3
+        val authEnd = rawUrl.indexOfAny(charArrayOf('/', '?', '#'), start)
+            .let { if (it < 0) rawUrl.length else it }
+        val at = rawUrl.indexOf('@', start)
+        if (at >= 0 && at < authEnd) start = at + 1
+        if (start >= authEnd) return null
+        // IPv6 字面量含冒号：只认方括号内的 host。
+        if (rawUrl[start] == '[') {
+            val close = rawUrl.indexOf(']', start)
+            if (close < 0 || close >= authEnd) return null
+            return start..close
+        }
+        val colon = rawUrl.indexOf(':', start)
+        val end = if (colon >= 0 && colon < authEnd) colon else authEnd
+        if (start >= end) return null
+        return start until end
     }
 
     /** 用户自配镜像规则校验结果：只编 pattern 不够，replacement 的组引用在替换时才求值。 */
@@ -127,10 +173,22 @@ object UpdateMirror {
     private fun isHttpsDowngrade(rawUrl: String, rewritten: String): Boolean =
         rawUrl.startsWith("https://") && rewritten.startsWith("http://")
 
-    /** 对出站地址应用一条镜像规则；无规则时原样返回；会降级的改写直接拒收、返回原地址。 */
+    /**
+     * 对出站地址应用一条镜像规则；无规则时原样返回；会降级的改写直接拒收、返回原地址。
+     * pattern 只锚定 host：首个匹配须起于 host 起点之前（可含 scheme，
+     * 如 `https://github\.com`），host 内部或路径里的子串命中不改写——
+     * 否则 `github\.com` 会把版本检查 API 的 `api.github.com` 一并改写。
+     * 只替换首个匹配；空匹配、pattern 非法或地址取不到 host 时原样返回。
+     * JVM 的 Regex 没有超时接口：回溯面由 pattern 长度上限（256）与
+     * 单次短地址输入收敛，见 [MAX_MIRROR_PATTERN_LENGTH]。
+     */
     fun applyMirror(rawUrl: String, rule: MirrorRule?): String {
         if (rule == null) return rawUrl
-        val rewritten = Regex(rule.pattern).replace(rawUrl, rule.replacement)
+        val regex = compiledRegex(rule.pattern) ?: return rawUrl
+        val span = hostSpan(rawUrl) ?: return rawUrl
+        val match = regex.find(rawUrl) ?: return rawUrl
+        if (match.value.isEmpty() || match.range.first > span.first) return rawUrl
+        val rewritten = regex.replaceFirst(rawUrl, rule.replacement)
         if (isHttpsDowngrade(rawUrl, rewritten)) return rawUrl
         return rewritten
     }
@@ -147,6 +205,8 @@ object UpdateMirror {
      * 下载路径的 catch 拦不住——必须在保存前用示例地址实跑一次。
      * 会把示例 https 地址降级成 http 的规则同样判非法（应用时
      * [applyMirror] 也会拒收，见 [isHttpsDowngrade]）。
+     * 示例地址之外，版本检查 API 地址同样跑一遍：改写了 API 域名
+     * 的规则判非法，否则示例镜像一下版本检查直接失败。
      */
     fun validateMirrorRule(
         pattern: String,
@@ -154,14 +214,17 @@ object UpdateMirror {
         sampleUrl: String = MIRROR_VALIDATION_SAMPLE_URL,
     ): MirrorRuleValidation {
         if (pattern.length > MAX_MIRROR_PATTERN_LENGTH) return MirrorRuleValidation.PATTERN_INVALID
-        val regex = try {
-            Regex(pattern)
-        } catch (_: Throwable) {
-            return MirrorRuleValidation.PATTERN_INVALID
-        }
+        val regex = compiledRegex(pattern) ?: return MirrorRuleValidation.PATTERN_INVALID
+        val rule = MirrorRule(id = "", name = "", pattern = pattern, replacement = replacement)
         return try {
+            // 示例地址用裸 replace 试跑：applyMirror 会把降级改写直接吞回
+            // 原地址，降级检查在这里看不到——降级与非法组引用必须在这一步暴露。
             val rewritten = regex.replace(sampleUrl, replacement)
             if (isHttpsDowngrade(sampleUrl, rewritten)) {
+                MirrorRuleValidation.REPLACEMENT_INVALID
+            } else if (applyMirror(MIRROR_VALIDATION_API_SAMPLE_URL, rule) !=
+                MIRROR_VALIDATION_API_SAMPLE_URL
+            ) {
                 MirrorRuleValidation.REPLACEMENT_INVALID
             } else {
                 MirrorRuleValidation.VALID

@@ -45,6 +45,8 @@ class ResumableDownloadTest {
      */
     private fun fakeClient(
         ignoreRange: Boolean = false,
+        etagChange: Boolean = false,
+        always416: Boolean = false,
         seenRanges: MutableList<String?> = mutableListOf(),
     ): OkHttpClient {
         return OkHttpClient.Builder().addInterceptor { chain ->
@@ -52,7 +54,11 @@ class ResumableDownloadTest {
             val range = request.header("Range")
             val ifRange = request.header("If-Range")
             seenRanges += range
-            if (!ignoreRange && range != null && ifRange == "\"v1\"") {
+            if (always416) {
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(416).message("Range Not Satisfiable")
+                    .body(ByteArray(0).toResponseBody()).build()
+            } else if (!ignoreRange && range != null && ifRange == "\"v1\"") {
                 val start = range.removePrefix("bytes=").removeSuffix("-").toLong()
                 if (start >= content.size) {
                     Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
@@ -66,7 +72,7 @@ class ResumableDownloadTest {
                             "Content-Range",
                             "bytes $start-${content.size - 1}/${content.size}",
                         )
-                        .header("ETag", "\"v1\"")
+                        .header("ETag", if (etagChange) "\"v2\"" else "\"v1\"")
                         .body(slice.toResponseBody("application/octet-stream".toMediaType()))
                         .build()
                 }
@@ -143,28 +149,90 @@ class ResumableDownloadTest {
     }
 
     @Test
-    fun rangeRejectedDeletesPartialForFreshRestart() = runBlocking {
+    fun rangeRejectedRestartsFromScratchInSameCall() = runBlocking {
         runWithTempDir { root ->
             // 服务端内容只有 11 字节；检查点谎称已下 11 字节且 ETag 有效，
-            // 再发 bytes=11- 会回 416，续传件必须删半成品、下次从头下。
+            // 再发 bytes=11- 会回 416：同一调用内清半成品、从头重下一次即成功，
+            // 用户不须手动再点一次。
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
             files.part.writeBytes(ByteArray(11) { 'x'.code.toByte() })
             files.write(ResumeCheckpoint(etag = "\"v1\"", total = 11))
-            try {
-                ResumableDownload.run(
-                    fakeClient(), "http://127.0.0.1/asset", asset(""), files,
-                ) {}
-                fail("416 必须抛错")
-            } catch (e: IOException) {
-                assertTrue(e.message!!.contains("range"))
-            }
-            assertFalse(files.part.exists())
-            // 下次从头下即成功（半成品已清、检查点已复位）。
             ResumableDownload.run(
                 fakeClient(), "http://127.0.0.1/asset", asset(""), files,
             ) {}
             assertEquals("firstsecond", files.part.readText())
+            assertTrue(files.read().verified)
+        }
+    }
+
+    @Test
+    fun repeatedRangeRejectionStillThrows() = runBlocking {
+        runWithTempDir { root ->
+            // 两次都 416：重试一次后仍失败才抛错，半成品已清。
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            files.prepare()
+            files.part.writeText("first")
+            files.write(ResumeCheckpoint(etag = "\"v1\"", total = 11))
+            try {
+                ResumableDownload.run(
+                    fakeClient(always416 = true), "http://127.0.0.1/asset", asset(""), files,
+                ) {}
+                fail("两次 416 必须抛错")
+            } catch (e: IOException) {
+                assertTrue(e.message!!.contains("range"))
+            }
+            assertFalse(files.part.exists())
+        }
+    }
+
+    @Test
+    fun etagChangeRestartsFromScratchInSameCall() = runBlocking {
+        runWithTempDir { root ->
+            // 206 回的 ETag 与检查点不符（服务端换了版本）：同一调用内
+            // 清半成品、从头重下一次即成功。
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            files.prepare()
+            files.part.writeText("first")
+            files.write(ResumeCheckpoint(etag = "\"v1\"", total = 11))
+            ResumableDownload.run(
+                fakeClient(etagChange = true), "http://127.0.0.1/asset", asset(""), files,
+            ) {}
+            assertEquals("firstsecond", files.part.readText())
+            assertTrue(files.read().verified)
+        }
+    }
+
+    @Test
+    fun corruptCheckpointRestartsFromScratch() = runBlocking {
+        runWithTempDir { root ->
+            // 检查点损坏（截断/非 JSON）：按空检查点从头下，不抛错。
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            files.prepare()
+            files.part.writeText("first")
+            File(files.directory, "checkpoint.json").writeText("{not json")
+            ResumableDownload.run(
+                fakeClient(), "http://127.0.0.1/asset", asset(""), files,
+            ) {}
+            assertEquals("firstsecond", files.part.readText())
+            assertTrue(files.read().verified)
+        }
+    }
+
+    @Test
+    fun checkpointWithUnknownFieldsRestartsFromScratch() = runBlocking {
+        runWithTempDir { root ->
+            // 降级后的新字段（无 ignoreUnknownKeys 也会抛）：同样按空检查点从头下。
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            files.prepare()
+            files.part.writeText("first")
+            File(files.directory, "checkpoint.json")
+                .writeText("""{"etag":"\"v1\"","total":11,"future":true}""")
+            ResumableDownload.run(
+                fakeClient(), "http://127.0.0.1/asset", asset(""), files,
+            ) {}
+            assertEquals("firstsecond", files.part.readText())
+            assertTrue(files.read().verified)
         }
     }
 

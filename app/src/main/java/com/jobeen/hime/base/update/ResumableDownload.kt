@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import timber.log.Timber
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -26,7 +27,8 @@ import java.util.UUID
  * - 只有强 ETag（双引号包裹的可打印 ASCII）才允许在已有半成品后
  *   追加；弱 ETag / 无 ETag 一律从头下；
  * - 206 的 Content-Range 起点/终点/总量任一对不上即拒，不拼错位数据；
- * - 416 或版本变化（ETag 变了）时删半成品、下次从头下，不静默拼旧数据；
+ * - 416 或版本变化（ETag 变了）时删半成品、同一调用内从头重试一次，
+ *   第二次仍遇此两类才抛错，不静默拼旧数据；
  * - 完成时全量 SHA-256 校验（有登记摘要时），对不上即拒；
  * - 检查点经 tmp + fsync + rename 原子落盘，半成品与检查点同在
  *   `<目标名>.resume/` 暂存目录内，成功后由调用方把 content.part
@@ -86,8 +88,16 @@ object ResumableDownload {
         fun read(): ResumeCheckpoint {
             val file = checkpoint
             if (!file.isFile) return ResumeCheckpoint()
-            if (file.length() > 32 * 1024) throw IOException("Download checkpoint exceeds limit")
-            return Json.decodeFromString(file.readText())
+            return try {
+                if (file.length() > 32 * 1024) throw IOException("Download checkpoint exceeds limit")
+                Json.decodeFromString(file.readText())
+            } catch (e: Exception) {
+                // 检查点损坏（磁盘损坏/降级后的未知字段/超限）：按空检查点
+                // 从头重下，不让一次损坏的检查点把之后每次续传都钉死在
+                // 同一次失败上；原子写只降概率，不兜底这条路径。
+                Timber.w(e, "Download checkpoint unreadable, restarting from scratch")
+                ResumeCheckpoint()
+            }
         }
 
         fun write(state: ResumeCheckpoint) {
@@ -195,153 +205,169 @@ object ResumableDownload {
             files.write(state.copy(verified = true, total = files.part.length(), actualSha256 = expectedHash))
             return
         }
-        val validator = strongEtag(state.etag)
-        val offset = if (validator != null && files.part.isFile && files.part.length() <= maxBytes) {
-            files.part.length()
-        } else {
-            0L
-        }
-        val request = Request.Builder().url(url)
-            .header("User-Agent", "hime-update")
-            .header("Accept-Encoding", "identity").apply {
-                // 调用方自定义头（如方案下载的鉴权头）后加，可覆盖上面两项
-                // 默认头；续传的 Range/If-Range 在其后写，始终优先。
-                headers.forEach { (name, value) -> header(name, value) }
-                if (offset > 0) {
-                    header("Range", "bytes=$offset-")
-                    header("If-Range", validator!!)
-                }
-            }.build()
-        val call = client.newCall(request)
-        onCall(call)
-        call.execute().use { reply ->
-            if (reply.code == 416) {
-                files.part.delete()
-                files.write(state.copy(etag = null, verified = false, actualSha256 = null))
-                throw IOException("Server rejected the saved download range; restarting")
-            }
-            if (!reply.isSuccessful) {
-                throw DownloadHttpException(reply.code)
-            }
-            if (reply.header("Content-Encoding")?.let { !it.equals("identity", true) } == true) {
-                throw InvalidDownload("Unexpected content encoding")
-            }
-            val body = reply.body ?: throw IOException("Empty download response")
-            val rawEtag = reply.header("ETag")
-            val etag = strongEtag(rawEtag)
-            val start: Long
-            val total: Long
-            if (reply.code == 206) {
-                val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
-                    .matchEntire(reply.header("Content-Range").orEmpty())
-                    ?: throw InvalidDownload("Invalid Content-Range")
-                val first = range.groupValues[1].toLongOrNull()
-                    ?: throw InvalidDownload("Invalid range start")
-                val last = range.groupValues[2].toLongOrNull()
-                    ?: throw InvalidDownload("Invalid range end")
-                total = range.groupValues[3].toLongOrNull()
-                    ?: throw InvalidDownload("Invalid range total")
-                if (offset == 0L || first != offset || last < first || last != total - 1 ||
-                    (body.contentLength() >= 0 && body.contentLength() != last - first + 1)
-                ) {
-                    throw InvalidDownload("Unexpected download range")
-                }
-                if (rawEtag != null && rawEtag != validator) {
-                    files.part.delete()
-                    files.write(state.copy(etag = null, verified = false, actualSha256 = null))
-                    throw IOException("Download version changed; restarting")
-                }
-                start = offset
+        // 416 / 版本变化（206 回的 ETag 与检查点不符）：清暂存后同一调用内
+        // 从 offset 0 重试一次；第二次仍遇此两类才抛错——用户不须手动再点一次，
+        // 镜像 fallback 主备 ETag 不同时同样不再直接失败。
+        var restarted = false
+        var restartRequested: Boolean
+        do {
+            restartRequested = false
+            val validator = strongEtag(state.etag)
+            val offset = if (validator != null && files.part.isFile && files.part.length() <= maxBytes) {
+                files.part.length()
             } else {
-                if (reply.code != 200) throw InvalidDownload("Unexpected download response")
-                start = 0L
-                total = body.contentLength().takeIf { it >= 0 } ?: asset.sizeBytes
+                0L
             }
-            if (total > maxBytes) {
-                throw DownloadTooLargeException("Download size differs from release metadata")
-            }
-            if (total < start ||
-                (asset.sizeBytes > 0 && total > 0 && total != asset.sizeBytes)
-            ) {
-                throw InvalidDownload("Download size differs from release metadata")
-            }
-            // 改名落盘不占额外空间，只预留待下体积；仅 copyTo
-            // 兜底的调用方另需等体积发布量（见 publishByCopy）。
-            files.requireSpace(
-                (total - start).coerceAtLeast(0) + if (publishByCopy) total else 0L,
-            )
-            state = state.copy(
-                etag = etag ?: if (start > 0) validator else null,
-                total = total.takeIf { it > 0 },
-                verified = false,
-                actualSha256 = null,
-            )
-            files.write(state)
-            var downloaded = start
-            var reported = start
-            var sampledAt = System.nanoTime()
-            var spaceCheckedAt = start
-            onProgress(ResumeProgress(start, total))
-            RandomAccessFile(files.part, "rw").use { destination ->
-                if (start == 0L) destination.setLength(0)
-                destination.seek(start)
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(32 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        downloaded += n
-                        if (downloaded > maxBytes) {
-                            throw DownloadTooLargeException("Download exceeds declared size")
-                        }
-                        if (total > 0 && downloaded > total) {
-                            throw DownloadIncompleteException("Download exceeds declared size")
-                        }
-                        destination.write(buffer, 0, n)
-                        // 流式进度：256KB 一报（与直下旧口径同阈值），完成时另有一报。
-                        if (downloaded - reported >= 256 * 1024) {
-                            onProgress(ResumeProgress(downloaded, total))
-                            reported = downloaded
-                        }
-                        if (downloaded - spaceCheckedAt >= 1024 * 1024) {
-                            files.requireSpace(
-                                if (total > 0) {
-                                    total - downloaded + if (publishByCopy) total else 0L
-                                } else {
-                                    downloaded
-                                },
-                            )
-                            spaceCheckedAt = downloaded
-                        }
-                        val now = System.nanoTime()
-                        if (now - sampledAt >= 1_000_000_000L) {
-                            destination.fd.sync()
-                            sampledAt = now
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "hime-update")
+                .header("Accept-Encoding", "identity").apply {
+                    // 调用方自定义头（如方案下载的鉴权头）后加，可覆盖上面两项
+                    // 默认头；续传的 Range/If-Range 在其后写，始终优先。
+                    headers.forEach { (name, value) -> header(name, value) }
+                    if (offset > 0) {
+                        header("Range", "bytes=$offset-")
+                        header("If-Range", validator!!)
+                    }
+                }.build()
+            val call = client.newCall(request)
+            onCall(call)
+            call.execute().use { reply ->
+                if (reply.code == 416) {
+                    files.part.delete()
+                    state = state.copy(etag = null, verified = false, actualSha256 = null)
+                    files.write(state)
+                    if (restarted) throw IOException("Server rejected the saved download range; restarting")
+                    restarted = true
+                    restartRequested = true
+                    return@use
+                }
+                if (!reply.isSuccessful) {
+                    throw DownloadHttpException(reply.code)
+                }
+                if (reply.header("Content-Encoding")?.let { !it.equals("identity", true) } == true) {
+                    throw InvalidDownload("Unexpected content encoding")
+                }
+                val body = reply.body ?: throw IOException("Empty download response")
+                val rawEtag = reply.header("ETag")
+                val etag = strongEtag(rawEtag)
+                val start: Long
+                val total: Long
+                if (reply.code == 206) {
+                    val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
+                        .matchEntire(reply.header("Content-Range").orEmpty())
+                        ?: throw InvalidDownload("Invalid Content-Range")
+                    val first = range.groupValues[1].toLongOrNull()
+                        ?: throw InvalidDownload("Invalid range start")
+                    val last = range.groupValues[2].toLongOrNull()
+                        ?: throw InvalidDownload("Invalid range end")
+                    total = range.groupValues[3].toLongOrNull()
+                        ?: throw InvalidDownload("Invalid range total")
+                    if (offset == 0L || first != offset || last < first || last != total - 1 ||
+                        (body.contentLength() >= 0 && body.contentLength() != last - first + 1)
+                    ) {
+                        throw InvalidDownload("Unexpected download range")
+                    }
+                    if (rawEtag != null && rawEtag != validator) {
+                        files.part.delete()
+                        state = state.copy(etag = null, verified = false, actualSha256 = null)
+                        files.write(state)
+                        if (restarted) throw IOException("Download version changed; restarting")
+                        restarted = true
+                        restartRequested = true
+                        return@use
+                    }
+                    start = offset
+                } else {
+                    if (reply.code != 200) throw InvalidDownload("Unexpected download response")
+                    start = 0L
+                    total = body.contentLength().takeIf { it >= 0 } ?: asset.sizeBytes
+                }
+                if (total > maxBytes) {
+                    throw DownloadTooLargeException("Download size differs from release metadata")
+                }
+                if (total < start ||
+                    (asset.sizeBytes > 0 && total > 0 && total != asset.sizeBytes)
+                ) {
+                    throw InvalidDownload("Download size differs from release metadata")
+                }
+                // 改名落盘不占额外空间，只预留待下体积；仅 copyTo
+                // 兜底的调用方另需等体积发布量（见 publishByCopy）。
+                files.requireSpace(
+                    (total - start).coerceAtLeast(0) + if (publishByCopy) total else 0L,
+                )
+                state = state.copy(
+                    etag = etag ?: if (start > 0) validator else null,
+                    total = total.takeIf { it > 0 },
+                    verified = false,
+                    actualSha256 = null,
+                )
+                files.write(state)
+                var downloaded = start
+                var reported = start
+                var sampledAt = System.nanoTime()
+                var spaceCheckedAt = start
+                onProgress(ResumeProgress(start, total))
+                RandomAccessFile(files.part, "rw").use { destination ->
+                    if (start == 0L) destination.setLength(0)
+                    destination.seek(start)
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            downloaded += n
+                            if (downloaded > maxBytes) {
+                                throw DownloadTooLargeException("Download exceeds declared size")
+                            }
+                            if (total > 0 && downloaded > total) {
+                                throw DownloadIncompleteException("Download exceeds declared size")
+                            }
+                            destination.write(buffer, 0, n)
+                            // 流式进度：256KB 一报（与直下旧口径同阈值），完成时另有一报。
+                            if (downloaded - reported >= 256 * 1024) {
+                                onProgress(ResumeProgress(downloaded, total))
+                                reported = downloaded
+                            }
+                            if (downloaded - spaceCheckedAt >= 1024 * 1024) {
+                                files.requireSpace(
+                                    if (total > 0) {
+                                        total - downloaded + if (publishByCopy) total else 0L
+                                    } else {
+                                        downloaded
+                                    },
+                                )
+                                spaceCheckedAt = downloaded
+                            }
+                            val now = System.nanoTime()
+                            if (now - sampledAt >= 1_000_000_000L) {
+                                destination.fd.sync()
+                                sampledAt = now
+                            }
                         }
                     }
+                    currentCoroutineContext().ensureActive()
+                    destination.fd.sync()
                 }
-                currentCoroutineContext().ensureActive()
-                destination.fd.sync()
+                if (downloaded == 0L || (total > 0 && downloaded != total) ||
+                    (asset.sizeBytes > 0 && downloaded != asset.sizeBytes)
+                ) {
+                    throw DownloadIncompleteException("Incomplete download")
+                }
+                // 落盘前的最后一次余量检查：只为 copyTo 兜底预留等体积；
+                // 改名落盘不占额外空间，不再以此误拒近满存储上的下载。
+                if (publishByCopy) files.requireSpace(downloaded)
+                val actualDigest = digest(files.part, maxBytes)
+                if (expectedHash != null && actualDigest != expectedHash) {
+                    // 摘要对不上说明半成品内容已坏（非续传可修复）：清掉，
+                    // 下次从头下；否则每次续传都会在同一位置再次校验失败。
+                    files.part.delete()
+                    files.write(state.copy(etag = null, verified = false, actualSha256 = null))
+                    throw InvalidDownload("Download checksum mismatch")
+                }
+                files.write(state.copy(total = downloaded, verified = true, actualSha256 = actualDigest))
+                onProgress(ResumeProgress(downloaded, downloaded))
             }
-            if (downloaded == 0L || (total > 0 && downloaded != total) ||
-                (asset.sizeBytes > 0 && downloaded != asset.sizeBytes)
-            ) {
-                throw DownloadIncompleteException("Incomplete download")
-            }
-            // 落盘前的最后一次余量检查：只为 copyTo 兜底预留等体积；
-            // 改名落盘不占额外空间，不再以此误拒近满存储上的下载。
-            if (publishByCopy) files.requireSpace(downloaded)
-            val actualDigest = digest(files.part, maxBytes)
-            if (expectedHash != null && actualDigest != expectedHash) {
-                // 摘要对不上说明半成品内容已坏（非续传可修复）：清掉，
-                // 下次从头下；否则每次续传都会在同一位置再次校验失败。
-                files.part.delete()
-                files.write(state.copy(etag = null, verified = false, actualSha256 = null))
-                throw InvalidDownload("Download checksum mismatch")
-            }
-            files.write(state.copy(total = downloaded, verified = true, actualSha256 = actualDigest))
-            onProgress(ResumeProgress(downloaded, downloaded))
-        }
+        } while (restartRequested)
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -191,6 +192,34 @@ class AppUpdateManagerTest {
             )
             assertNull(file)
             assertFalse(target.exists())
+        }
+    }
+
+    @Test
+    fun cancelBeforeCallAssignmentCancelsImmediately() {
+        // 取消发生在 onCall 赋值前：登记时须立即取消，不让下载跑完。
+        AppUpdateManager.cancelDownload()
+        val call = OkHttpClient().newCall(
+            Request.Builder().url("http://127.0.0.1/x").build(),
+        )
+        try {
+            AppUpdateManager.trackDownloadCall(call)
+            assertTrue(call.isCanceled())
+        } finally {
+            AppUpdateManager.resetCancelStateForTest()
+        }
+    }
+
+    @Test
+    fun trackCallWithoutCancelDoesNotCancel() {
+        val call = OkHttpClient().newCall(
+            Request.Builder().url("http://127.0.0.1/x").build(),
+        )
+        try {
+            AppUpdateManager.trackDownloadCall(call)
+            assertFalse(call.isCanceled())
+        } finally {
+            AppUpdateManager.resetCancelStateForTest()
         }
     }
 

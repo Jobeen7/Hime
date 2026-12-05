@@ -5,6 +5,8 @@ import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadToFile
+import com.jobeen.hime.base.update.ResumableDownload
+import com.jobeen.hime.base.update.ResumeCheckpoint
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.mirrorDownloadUrl
@@ -325,7 +327,7 @@ object GramModelDownloader {
         // 被杀将无模型可用（与 WanxiangUpdateManager 语法模型落盘同款规避）。
         // rename 在跨下载器安装锁内执行（见 gramFileInstallLock）：与
         // WUM 的语法模型落盘/回滚互斥，避免互相覆盖与记录错位。
-        // rename 失败按下载失败处理（记日志、清半成品、返回 false），
+        // rename 失败按下载失败处理（记日志、送回续传暂存、返回 false），
         // 不再抛未捕获异常穿透到调用方——旧实现 check() 在任何 try
         // 之外，失败即崩进程且调用方的下载中标志永不复位
         val renamed = gramFileInstallLock.withLock {
@@ -347,13 +349,55 @@ object GramModelDownloader {
         }
         if (!renamed) {
             Timber.w("Failed to finalize ngram model: %s", target.absolutePath)
-            partial.delete()
+            // 改名失败不删半成品：把已下完的 partial 送回续传暂存区并写
+            // 已验证检查点，下次直接复用、不重下整份约 400MB；送回失败
+            // 才删半成品（旧口径只在送回无路时保留）。
+            if (!stashPartialForResume(partial, expectedSha)) {
+                partial.delete()
+            }
             return@withContext false
         }
         val installed = target.isFile && target.length() > 0L
         // P2-2：只在成功安装时记本次是否经过摘要校验，供界面标“未校验”。
         if (installed) lastVerifiedState.value = expectedSha.isNotEmpty()
         installed
+    }
+
+    /**
+     * 改名失败时把已下完的 [partial] 送回 [ResumableDownload] 的续传暂存区
+     * 并写已验证检查点：下次 [downloadFile] 的快路径（已验证＋摘要相符）
+     * 直接复用，不重下整包。送回失败返回 false，调用方再删半成品。
+     */
+    internal fun stashPartialForResume(partial: File, expectedSha256: String): Boolean {
+        return runCatching {
+            val parent = partial.parentFile ?: return false
+            val files = ResumableDownload.ResumableFiles(
+                parent,
+                "${ResumableDownload.stableIdFor(partial)}.resume",
+            )
+            files.prepare()
+            // 暂存区可能留有上轮未下完的 content.part：先清掉再送回整包。
+            files.part.delete()
+            if (!partial.renameTo(files.part)) {
+                partial.copyTo(files.part, overwrite = true)
+                partial.delete()
+            }
+            if (!files.part.isFile || files.part.length() == 0L) return false
+            val sha = expectedSha256.ifEmpty {
+                ResumableDownload.digest(files.part, MAX_MODEL_BYTES)
+            }
+            files.write(
+                ResumeCheckpoint(
+                    etag = null,
+                    total = files.part.length(),
+                    verified = true,
+                    actualSha256 = sha,
+                ),
+            )
+            true
+        }.onFailure {
+            Timber.w(it, "Failed to stash ngram model partial for resume")
+        }.getOrDefault(false)
     }
 
     /**
