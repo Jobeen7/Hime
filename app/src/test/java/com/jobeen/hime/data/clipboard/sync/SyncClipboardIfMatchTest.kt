@@ -25,7 +25,10 @@ import org.junit.Test
 class SyncClipboardIfMatchTest {
 
     private val config = ClipSyncServerConfig(
-        serverAddress = "http://127.0.0.1",
+        // 必须用 https：明文 http:// 须显式 opt-in 才会放行（主线明文开关，
+        // 默认禁），本测试只验 If-Match、不测明文，拦截器伪造服务端与
+        // scheme 无关。
+        serverAddress = "https://127.0.0.1",
         username = "user",
         password = "pass",
     )
