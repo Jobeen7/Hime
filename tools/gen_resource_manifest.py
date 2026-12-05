@@ -52,11 +52,21 @@ PRESERVE_PREFIXES = ["shared/opencc/wanxiang/Custom_"]
 
 
 def is_skipped(name: str) -> bool:
-    # shared/weasel.yaml is a desktop Rime config shipped inside the
-    # upstream package; Android never reads it, so keep it out of the
-    # repo manifest (and out of any future regeneration).
-    if name == "shared/weasel.yaml":
-        return True
+    # Desktop Rime-frontend configs ship inside the upstream package at
+    # shared/ top level, next to the engine configs; Android never reads
+    # them, so keep them out of the repo manifest (and out of any future
+    # regeneration). Matched by directory + purpose (a top-level
+    # shared/*.yaml outside the engine-config set), never by filename:
+    # engine configs are the wanxiang_* files, default.yaml, and
+    # custom_phrase.dict.yaml. A future upstream top-level yaml outside
+    # this set is skipped the same way until the set is extended.
+    if name.startswith("shared/") and name.count("/") == 1 and name.endswith(".yaml"):
+        base = name[len("shared/"):]
+        if not base.startswith("wanxiang_") and base not in (
+            "default.yaml",
+            "custom_phrase.dict.yaml",
+        ):
+            return True
     simple = name.rsplit("/", 1)[-1]
     if not simple or simple.startswith("._"):
         return True
