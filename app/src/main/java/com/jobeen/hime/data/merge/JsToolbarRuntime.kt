@@ -273,6 +273,7 @@ class JsToolbarRuntime(
     ): String {
         if (manifest == null) throw JsFetchDenied("network unavailable during inspection")
         val host = hostOf(url) ?: throw JsFetchDenied("not an http(s) URL")
+        checkedPort(url)
         val https = url.startsWith("https://", ignoreCase = true)
         if (!https && !JsStagePolicy.isIntranetHost(host)) {
             throw JsFetchDenied("plain http is only allowed to a local address")
@@ -300,6 +301,34 @@ class JsToolbarRuntime(
             authority.substringBefore(':')
         }
         return host.lowercase().takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * 校验 URL 的显式端口：无端口返回 null；端口非数字、为空
+     * （`host:`）、超出 1..65535 一律拒绝，不静默当默认端口——
+     * 否则非法端口会原样进 fetcher，由底层按各自口径处理（有的
+     * 截断、有的当默认端口），校验形同虚设。
+     */
+    private fun checkedPort(url: String): Int? {
+        val start = when {
+            url.startsWith("https://", ignoreCase = true) -> 8
+            url.startsWith("http://", ignoreCase = true) -> 7
+            else -> return null
+        }
+        val authority = url.substring(start).substringBefore('/').substringBefore('?').substringBefore('#')
+        // userinfo（`user:pass@`）里的冒号不是端口分隔符，先去掉。
+        val hostPort = authority.substringAfterLast('@')
+        val portText = if (hostPort.startsWith("[")) {
+            val afterBracket = hostPort.substringAfter(']', missingDelimiterValue = "")
+            if (!afterBracket.startsWith(":")) return null
+            afterBracket.removePrefix(":")
+        } else {
+            if (':' !in hostPort) return null
+            hostPort.substringAfter(':')
+        }
+        val port = portText.toIntOrNull() ?: throw JsFetchDenied("invalid port in URL")
+        if (port !in 1..65535) throw JsFetchDenied("invalid port in URL")
+        return port
     }
 
     companion object {

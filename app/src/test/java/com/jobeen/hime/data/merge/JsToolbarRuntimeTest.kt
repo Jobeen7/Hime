@@ -192,6 +192,46 @@ class JsToolbarRuntimeTest {
     }
 
     @Test
+    fun run_invalidPort_deniedHonestly() {
+        // P2-E：非法端口（越界／为零／非数字／空）一律诚实拒绝，
+        // 不静默放行给 fetcher 由底层各自处理。
+        val badUrls = listOf(
+            "https://api.example.com:99999/x",
+            "https://api.example.com:0/x",
+            "https://api.example.com:abc/x",
+            "https://api.example.com:/x",
+        )
+        for (badUrl in badUrls) {
+            val runtime = JsToolbarRuntime(fetcher = HostFetcher { _, _ -> error("must not fetch") })
+            val script = """
+                register({id: 'upper-case', version: '1.0.0', hosts: ['api.example.com'], features: [],
+                  apps: [{id: 'upper', label: 'x', permissions: ['network.request']}]});
+                function run(t) { return hime.fetch('$badUrl'); }
+            """.trimIndent()
+            val outcome = runtime.run(meta(), script, "hello") { error("must not commit") }
+            check(outcome is JsToolbarRuntime.RunOutcome.Denied) { "$badUrl -> $outcome" }
+            assertTrue(outcome.reason.contains("invalid port"))
+        }
+    }
+
+    @Test
+    fun run_validExplicitPort_fetchGoesThrough() {
+        val seen = mutableListOf<String>()
+        val runtime = JsToolbarRuntime(fetcher = HostFetcher { url, _ ->
+            seen += url
+            "ok"
+        })
+        val script = """
+            register({id: 'upper-case', version: '1.0.0', hosts: ['api.example.com'], features: [],
+              apps: [{id: 'upper', label: 'x', permissions: ['network.request']}]});
+            function run(t) { return hime.fetch('https://api.example.com:8443/echo'); }
+        """.trimIndent()
+        val outcome = runtime.run(meta(), script, "hello") {}
+        check(outcome is JsToolbarRuntime.RunOutcome.Success)
+        assertEquals(listOf("https://api.example.com:8443/echo"), seen)
+    }
+
+    @Test
     fun run_fetchInjectsSecretByFieldName_neverIntoScript() {
         val seen = mutableListOf<Pair<String, String?>>()
         val fetcher = HostFetcher { url, auth ->

@@ -4,6 +4,7 @@ import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.net.WebDavTransport
+import com.jobeen.hime.base.net.redactUrlUserInfo
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.manager.RimeSyncPrefs
@@ -1337,7 +1338,7 @@ object WebDavSync {
                     }
                 }
             }
-        }.onFailure { Timber.w(it, "Dir sync download failed: $url") }
+        }.onFailure { Timber.w(it, "Dir sync download failed: ${redactUrlUserInfo(url)}") }
             .getOrElse { HttpGetResult.FAILED }
     }
 
