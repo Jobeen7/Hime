@@ -85,6 +85,9 @@ object WebDavSync {
         Credentials.basic(UserDictPrefs.username, UserDictPrefs.password, Charsets.UTF_8)
 
     private fun checkConfigured() {
+        // 旧单别名 WebDAV 密码一次性迁到命名空间别名（G2-D5 合并）：
+        // 每次同步入口都走这里，已迁移时为 no-op。
+        UserDictPrefs.migrateLegacyPasswordIfNeeded()
         val server = UserDictPrefs.normalizedServer()
         require(server.startsWith("http://") || server.startsWith("https://")) {
             "服务器地址须以 http:// 或 https:// 开头"
