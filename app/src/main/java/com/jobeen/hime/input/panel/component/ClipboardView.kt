@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jobeen.hime.data.manager.PhraseManager
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -69,6 +70,8 @@ class ClipboardView(
     private var categoryStripMaxScroll = 0f
     /** F13 缩略图缓存：只存本地文件解出的 ≤96px 小图，最多 8 张，不碰 content URI。 */
     private val thumbCache = LruCache<String, Bitmap>(8)
+    /** 正在后台解码的缩略图 localUri（buildRowLayouts 也在后台线程跑，须线程安全）。 */
+    private val thumbDecoding = java.util.Collections.synchronizedSet(HashSet<String>())
 
     private var viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -83,6 +86,9 @@ class ClipboardView(
 
     override fun onDetachedFromWindow() {
         viewScope.cancel()
+        // 缩略图后台解码随 scope 取消而不再执行：在途标记须一并清掉，
+        // 否则重挂后该 localUri 被当成“解码中”而永不重解（G4 P2-5）。
+        thumbDecoding.clear()
         // 拖选自动滚动是独立 post 链、不在 viewScope 内：窗口收起时
         // 必须收尾，否则它会继续滚动并改动选中集合
         endDragSelection(rollback = false)
@@ -1298,23 +1304,42 @@ class ClipboardView(
     /**
      * F13：本地图片文件解一幅 ≤96px 缩略图。只解真实文件路径（content URI
      * 不解，避免跨进程 IO 阻塞主线程）；超 8 MiB 不解；失败返回 null、
-     * 行只留文字。缓存最多 8 张。
+     * 行只留文字。只在后台线程调用（G4 P2-5），不进缓存——缓存由调用
+     * 方在主线程写。
      */
-    private fun decodeThumb(localUri: String): Bitmap? {
-        if (localUri.isBlank() || localUri.startsWith("content:")) return null
-        thumbCache.get(localUri)?.let { return it }
+    private fun decodeThumbSync(localUri: String): Bitmap? {
+        thumbSourceFile(localUri) ?: return null
         return runCatching {
-            val file = java.io.File(localUri)
-            if (!file.isFile || file.length() > 8L * 1024 * 1024) return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(localUri, bounds)
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
             if (maxDim <= 0) return null
-            var sample = 1
-            while (maxDim / sample > 96) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeFile(localUri, opts)?.also { thumbCache.put(localUri, it) }
+            val opts = BitmapFactory.Options().apply { inSampleSize = thumbSampleSize(maxDim) }
+            BitmapFactory.decodeFile(localUri, opts)
         }.getOrNull()
+    }
+
+    /**
+     * 布局取缩略图：只取缓存，未命中时后台解码、解出后重排一次补上；
+     * 布局本身永不解码（G4 P2-5）。同一 localUri 解码中不重复发起。
+     */
+    private fun thumbForLayout(localUri: String): Bitmap? {
+        thumbCache.get(localUri)?.let { return it }
+        if (!thumbDecoding.add(localUri)) return null
+        viewScope.launch {
+            val bitmap = withContext(Dispatchers.IO) { decodeThumbSync(localUri) }
+            thumbDecoding.remove(localUri)
+            if (bitmap != null) {
+                thumbCache.put(localUri, bitmap)
+                // 仍在显示该条目时重排一次，把缩略图挂上行；已切走／
+                // 已删则只留缓存，下次布局再用。
+                if (displayedEntries.any { it.localUri == localUri }) {
+                    computeRowLayouts()
+                    invalidate()
+                }
+            }
+        }
+        return null
     }
 
     private fun computeRowLayouts() {
@@ -1362,11 +1387,13 @@ class ClipboardView(
             // 排序模式行尾让出拖动手柄的位置
             val handleReserve = if (reorderActive) 26f * density else 0f
             val maxTextW = w - hMargin * 2 - pillPad * 2 - ip.measureText("9. ") - cloudIconSize - 2f * density - checkReserve - handleReserve
-            // F13 缩略图预算：一次布局最多解 12 张，超了只留文字行，不阻塞主线程。
+            // F13 缩略图预算：一次布局最多取 12 张（缓存命中即取、未命中
+            // 后台解码后重排补上），布局本身不解码，不阻塞主线程。
             var thumbBudget = 12
             entriesToLayout.map { entry ->
                 val thumb = if ((entry.kind == "IMAGE" || entry.kind == "FILE") && thumbBudget > 0) {
-                    decodeThumb(entry.localUri)?.also { thumbBudget-- }
+                    thumbBudget--
+                    thumbForLayout(entry.localUri)
                 } else {
                     null
                 }
@@ -1904,4 +1931,25 @@ internal fun reorderGroupRange(pinned: List<Boolean>, index: Int): IntRange {
     var hi = index
     while (hi < pinned.lastIndex && pinned[hi + 1] == group) hi++
     return lo..hi
+}
+
+/**
+ * 缩略图解码源文件判定（纯函数，可单测；G4 P2-5）：只接受本地真实
+ * 文件路径（content URI 不解，避免跨进程 IO）；超 8 MiB 不解。
+ */
+internal fun thumbSourceFile(localUri: String): java.io.File? {
+    if (localUri.isBlank() || localUri.startsWith("content:")) return null
+    val file = java.io.File(localUri)
+    if (!file.isFile || file.length() > 8L * 1024 * 1024) return null
+    return file
+}
+
+/**
+ * 缩略图降采样倍数（纯函数，可单测；G4 P2-5）：2 的幂，解出图最长
+ * 边不超目标像素（默认 96px，与 decodeThumbSync 同口径）。
+ */
+internal fun thumbSampleSize(maxDim: Int, targetPx: Int = 96): Int {
+    var sample = 1
+    while (maxDim / sample > targetPx) sample *= 2
+    return sample
 }
