@@ -27,12 +27,21 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * - 认领只比队首（FIFO）：队首文本与到达的直送 Commit 不等
  *   时不认领、原样保留——空格/回车的直送 Commit 不入队，其到
  *   达不消费任何条目。
+ * - 队列有界（[MAX_ENTRIES]）：认领方停滞时未认领条目只增不
+ *   减，满界即丢最旧（队首）再入队；界取 256，与引擎内 jobs
+ *   队列（JOB_QUEUE_CAPACITY）与 Rime 通知队列同量级，正常
+ *   深度 1～数条，永不触顶，触顶只发生在认领停滞的异常路径。
  *
  * 写点在 jobs 串行线（入队）、读/消费点在 reduce 线（认领）与
  * 主线程（换框清队），故底层用并发队列；认领的 peek/poll 非
  * 原子组合在本队列的单认领方前提下成立。
  */
 internal class FrontendPredictionQueue {
+
+    companion object {
+        /** 队列上限：超限时入队前先丢最旧（队首）条目。 */
+        const val MAX_ENTRIES = 256
+    }
 
     /**
      * 队列条目。**刻意不用 data class**：相等性必须为引用同一
@@ -49,6 +58,10 @@ internal class FrontendPredictionQueue {
      */
     suspend fun offerAndEmit(text: String, fieldGen: Long, emit: suspend () -> Unit) {
         val entry = Entry(text, fieldGen)
+        // 有界：满界先丢最旧（队首）再入队，队列永不无界增长。
+        while (queue.size >= MAX_ENTRIES) {
+            queue.poll()
+        }
         queue.offer(entry)
         try {
             emit()
