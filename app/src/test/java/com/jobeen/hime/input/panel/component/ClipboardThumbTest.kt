@@ -57,6 +57,8 @@ class ClipboardThumbTest {
         assertEquals(2, thumbSampleSize(192))
         assertEquals(4, thumbSampleSize(193))
         assertEquals(4, thumbSampleSize(384))
-        assertEquals(8, thumbSampleSize(385))
+        // 整除取整：385/4=96 已达标故停在 4，389/4=97 仍超限才翻到 8。
+        assertEquals(4, thumbSampleSize(385))
+        assertEquals(8, thumbSampleSize(389))
     }
 }
