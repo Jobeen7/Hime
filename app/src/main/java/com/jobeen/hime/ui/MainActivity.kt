@@ -6,11 +6,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.base.deeplink.DeepLinkRouter
@@ -156,7 +157,10 @@ class MainActivity : ImeActivity() {
         val syncRunning by FabSyncState.running.collectAsStateWithLifecycle()
         // 皮肤库页是应用内子页（分类迁移层级统一）：不再各立 Activity，
         // 在此直接承托 BuiltinThemeScreen；编辑器已收进库页内。
-        var skinOpen by remember { mutableStateOf(false) }
+        var skinOpen by rememberSaveable { mutableStateOf(false) }
+        // 皮肤页是应用内子页：系统返回键回主页，不直接退出应用。
+        // 库页内编辑器子页另有自己的 BackHandler（后注册优先），不冲突。
+        BackHandler(enabled = skinOpen) { skinOpen = false }
         if (skinOpen) {
             BuiltinThemeScreen(
                 onBack = { skinOpen = false },
