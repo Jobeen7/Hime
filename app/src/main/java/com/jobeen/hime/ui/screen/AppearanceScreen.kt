@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,7 +59,7 @@ import java.io.ByteArrayOutputStream
 import androidx.compose.ui.unit.sp
 
 /**
- * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观，
+ * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观／外观编辑，
  * 各行进各详情页；各详情页内容复用旧长页的各段，不新做设置项、不改行为。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,7 +164,9 @@ fun AppearanceScreen(
     ) {
         val open = category
         if (open == null) {
-            GroupCard {
+            // P2-8：分类列表补分组标题（与详情页组标题同口径：标题即本节名；
+            // SettingsGroup 自带卡片与底部间距，不再另包 GroupCard／Spacer）。
+            SettingsGroup(title = stringResource(R.string.appearance_title)) {
                 NavRow(
                     title = stringResource(R.string.fonts_title),
                     onClick = { category = AppearanceCategory.FONTS },
@@ -178,10 +181,10 @@ fun AppearanceScreen(
                     title = stringResource(R.string.appearance_editor_title),
                     subtitle = stringResource(R.string.appearance_editor_subtitle),
                     onClick = { category = AppearanceCategory.EDITOR },
-                    icon = Icons.Filled.TextFields,
+                    // P2-8：外观编辑行不再与字体行共用 TextFields 图标。
+                    icon = Icons.Filled.Palette,
                 )
             }
-            Spacer(Modifier.height(20.dp))
         } else {
             when (open) {
                 AppearanceCategory.FONTS -> {
@@ -214,7 +217,9 @@ fun AppearanceScreen(
                     AppearanceEditorScreen()
                 }
                 AppearanceCategory.APP -> {
-                    SettingsGroup(title = stringResource(R.string.app_appearance)) {
+                    // P2-8：去掉与首行完全同名的组标题“应用外观”，只留行
+                    // （组标题与行标题重复是本项的原问题；取修法二，不改文案）。
+                    GroupCard {
                         NavRow(
                             title = stringResource(R.string.app_appearance),
                             subtitle = modeLabels[modeValues.indexOf(mode)],
@@ -254,11 +259,15 @@ fun AppearanceScreen(
                                 onClick = { showLanguageDialog = true },
                             )
                         }
+                        // P2-8：莫奈说明移入卡内，统一为 14sp（bodyMedium）
+                        // onSurfaceVariant 说明行，不再是卡外无样式裸 Text。
+                        Text(
+                            text = stringResource(R.string.app_appearance_monet_note),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                        )
                     }
-                    Text(
-                        text = stringResource(R.string.app_appearance_monet_note),
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
                     Spacer(Modifier.height(20.dp))
                 }
             }
