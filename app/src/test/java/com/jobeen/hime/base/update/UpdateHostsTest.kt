@@ -101,6 +101,102 @@ class UpdateHostsTest {
     }
 
     @Test
+    fun parseHostsMapping_dropsNonIpLiteralFirstSegment() {
+        val content = """
+            evil.example github.com
+            999.1.1.1 bad1.example
+            0x7f.0.0.1 bad2.example
+            2130706433 bad3.example
+            01.2.3.4 bad4.example
+            1.2.3.4 ok.example
+            ::1 v6.example
+            2001:db8::1 v6b.example
+            ::ffff:1.2.3.4 v6c.example
+        """.trimIndent()
+        val mapping = UpdateHosts.parseHostsMapping(content)
+        assertEquals(listOf("1.2.3.4"), mapping["ok.example"])
+        assertEquals(listOf("::1"), mapping["v6.example"])
+        assertEquals(listOf("2001:db8::1"), mapping["v6b.example"])
+        assertEquals(listOf("::ffff:1.2.3.4"), mapping["v6c.example"])
+        assertTrue("github.com" !in mapping)
+        assertTrue("bad1.example" !in mapping)
+        assertTrue("bad2.example" !in mapping)
+        assertTrue("bad3.example" !in mapping)
+        assertTrue("bad4.example" !in mapping)
+    }
+
+    @Test
+    fun isIpLiteral_rejectsMalformedIpv6() {
+        assertTrue(UpdateHosts.isIpLiteral("::"))
+        assertTrue(UpdateHosts.isIpLiteral("1::"))
+        assertTrue(UpdateHosts.isIpLiteral("1:2:3:4:5:6:7:8"))
+        assertTrue(!UpdateHosts.isIpLiteral("1::2::3"))
+        assertTrue(!UpdateHosts.isIpLiteral("12345::"))
+        assertTrue(!UpdateHosts.isIpLiteral("1:2:3:4:5:6:7"))
+        assertTrue(!UpdateHosts.isIpLiteral("1:2:3:4:5:6:7:8:9"))
+        assertTrue(!UpdateHosts.isIpLiteral("::ffff:999.1.1.1"))
+        assertTrue(!UpdateHosts.isIpLiteral("example.com"))
+        assertTrue(!UpdateHosts.isIpLiteral(""))
+    }
+
+    @Test
+    fun parseHostsMapping_capsEntriesAtLimit() {
+        val content = buildString {
+            repeat(UpdateHosts.MAX_HOSTS_ENTRIES + 500) { i ->
+                append("1.2.3.4 host$i.example\n")
+            }
+        }
+        assertEquals(UpdateHosts.MAX_HOSTS_ENTRIES, UpdateHosts.parseHostsMapping(content).size)
+    }
+
+    @Test
+    fun updateHostsMapping_dropsHostnameValuesBeforePersist() = runBlocking {
+        val prefs = FakePrefs()
+        val body = "evil.example github.com\n1.2.3.4 ok.example\n"
+        val url = "http://127.0.0.1/hosts"
+        val count = UpdateHosts.updateHostsMappingFromUrl(
+            fakeClient(200, body),
+            prefs,
+            url,
+            HostsConfig(sourceUrl = url),
+        )
+        assertEquals(1, count)
+        val saved = UpdateHosts.loadConfig(prefs)
+        assertTrue("github.com" !in saved.mapping)
+        assertEquals(listOf("1.2.3.4"), saved.mapping["ok.example"])
+    }
+
+    @Test
+    fun updateHostsMapping_oversizedBodyThrows() = runBlocking {
+        val prefs = FakePrefs()
+        val body = "1.2.3.4 host.example\n".repeat(60_000) // 约 1.3MB，超 1MB 上限
+        val url = "http://127.0.0.1/hosts"
+        try {
+            UpdateHosts.updateHostsMappingFromUrl(
+                fakeClient(200, body),
+                prefs,
+                url,
+                HostsConfig(sourceUrl = url),
+            )
+            fail("超 1MB 的源文件必须抛错，不许无界整读")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("1MB"))
+        }
+        assertTrue(UpdateHosts.loadConfig(prefs).mapping.isEmpty())
+    }
+
+    @Test
+    fun hostsDns_lookupIgnoresNonLiteralValues() {
+        val base = OkHttpClient()
+        val client = UpdateHosts.clientWithHosts(
+            base,
+            mapOf("example.com" to listOf("bad-hostname", "1.2.3.4")),
+        )
+        val resolved = client.dns.lookup("example.com")
+        assertEquals(listOf("1.2.3.4"), resolved.map { it.hostAddress })
+    }
+
+    @Test
     fun parseHostsMapping_deduplicatesSameIp() {
         val mapping = UpdateHosts.parseHostsMapping(
             "1.1.1.1 example.com\n1.1.1.1 example.com\n",
