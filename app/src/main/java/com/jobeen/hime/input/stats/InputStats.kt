@@ -449,7 +449,10 @@ object InputStats {
                 if (baseline != null && key <= baseline) continue
                 if (day.total.chars < FASTEST_MIN_CHARS || day.total.typingMs <= 0L) continue
                 val speed = day.total.chars * 60_000.0 / day.total.typingMs
-                if (best == null || speed > best!!) best = speed
+                // best 是循环内被赋值的局部量，取局部量后比较，
+                // 不用强制解包；语义不变（空或更快时更新）。
+                val currentBest = best
+                if (currentBest == null || speed > currentBest) best = speed
             }
         }
         return best

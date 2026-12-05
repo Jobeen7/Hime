@@ -254,12 +254,15 @@ class InputBoxLayerView(
 
         // 标题
         titleRect.set(outerPad, titleRowTop, closeRect.left - dp(8f), titleRowBottom)
-        if (titleH > 0) {
+        // titleH > 0 当且仅当 title 非空（上文 :228 行）；title
+        // 是可变属性，另取局部量后判空再画，空时只跳过标题行。
+        val titleText = title
+        if (titleH > 0 && titleText != null) {
             titlePaint.textSize = 18f * density
             titlePaint.color = colors.specialKeyText
             val tfm = titlePaint.fontMetrics
             val ty = (titleRowTop + titleRowBottom) / 2f - tfm.ascent / 2f - tfm.descent / 2f
-            canvas.drawText(title!!, titleRect.left, ty, titlePaint)
+            canvas.drawText(titleText, titleRect.left, ty, titlePaint)
         }
 
         // 输入框

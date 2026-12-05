@@ -102,7 +102,9 @@ class ByokCloudEngine(
         } catch (e: Exception) {
             return EngineResult.Fail("network", e.message.orEmpty())
         }
-        if (error != null) return EngineResult.Fail(error!!.code, error!!.message)
+        // error 是流收集闭包赋值的局部量，取局部量后判空再用。
+        val streamError = error
+        if (streamError != null) return EngineResult.Fail(streamError.code, streamError.message)
         val cleaned = Assistant.cleanReply(acc.toString())
         if (cleaned.isBlank()) return EngineResult.Fail("empty_result", "没有生成结果")
         return EngineResult.Ok(cleaned)

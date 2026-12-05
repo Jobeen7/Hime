@@ -1592,11 +1592,14 @@ class ClipboardView(
                 (if (multiSelectActive) 26f * density else 0f)
             // F13 缩略图：行首 56dp 方块，文本整体右移；无图时 textStartX 不变。
             var textStartX = textStartX0
-            if (row.thumb != null) {
+            // row.thumb 是可变属性，取局部量后判空再画，无图时
+            // textStartX 不变（与原分支语义一致）。
+            val thumb = row.thumb
+            if (thumb != null) {
                 val thumbSize = 56f * density
                 val thumbTop = y + (h - thumbSize) / 2f
                 canvas.drawBitmap(
-                    row.thumb!!, null,
+                    thumb, null,
                     RectF(textStartX, thumbTop, textStartX + thumbSize, thumbTop + thumbSize),
                     null,
                 )

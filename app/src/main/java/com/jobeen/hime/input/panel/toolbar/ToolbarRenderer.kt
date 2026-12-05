@@ -691,9 +691,12 @@ class ToolbarRenderer(
         }
 
         // 隐藏时中间区整段跳过（复制 pill、用户中央区、中央按钮皆不画）；
-        // 首尾固定槽在上下两段照常绘制。
-        if (!toolbarHidden) if (copyText != null) {
-            val t = copyText!!
+        // 首尾固定槽在上下两段照常绘制。copyText 是可变属性，取局部
+        // 量后判空再用，空时不画复制 pill（与原分支语义一致）。
+        // 注意保持双层 if 形态：外层隐藏时三路分支全跳过，else if
+        // 只挂内层判空分支，合并不改变求值口径。
+        val t = copyText
+        if (!toolbarHidden) if (t != null) {
             val textPaint = if (recording) dimTextPaint.apply {
                 set(paints.candidateTextPaint)
                 color = dimColor(paints.candidateTextPaint.color)
@@ -719,8 +722,11 @@ class ToolbarRenderer(
             // 截断结果缓存：按压动画约 18 帧重绘时 copyText 不变，此前每帧
             // 都重跑一遍二分（每轮迭代还新建子串+拼接串）
             val cacheKey = Triple(src, maxTextW, textPaint.textSize)
-            val ellipsized = if (cacheKey == ellipsizeCacheKey) {
-                ellipsizeCacheValue!!
+            // 缓存值是可变属性，取局部量；键命中但值为空（理论不
+            // 一致态）时走重算分支、顺带修复缓存，不崩溃。
+            val cachedEllipsized = ellipsizeCacheValue
+            val ellipsized = if (cacheKey == ellipsizeCacheKey && cachedEllipsized != null) {
+                cachedEllipsized
             } else {
                 val computed = if (textPaint.measureText(src) <= maxTextW) {
                     src
@@ -808,9 +814,11 @@ class ToolbarRenderer(
         }
 
         // 样式边框（主条末尾画，压在内容上框住整条；剪贴板态
-        // 已在 drawClipbar 提前返回，不框剪贴板条）。
-        if (style?.borderColor != null && (style.borderWidthDp ?: 0f) > 0f) {
-            val bw = style.borderWidthDp!! * density
+        // 已在 drawClipbar 提前返回，不框剪贴板条）。边框宽是
+        // 可变属性，取局部量后判空再用。
+        val borderWidthDp = style?.borderWidthDp
+        if (style?.borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
+            val bw = borderWidthDp * density
             styleBorderPaint.color = style.borderColor
             styleBorderPaint.strokeWidth = bw
             val radius = (style.cornerRadiusDp ?: 0f) * density

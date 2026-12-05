@@ -149,6 +149,21 @@ class FrontendPredictionQueueTest {
     }
 
     @Test
+    fun overflowDropsOldest() {
+        // 有界：满 256 后再入队先丢最旧（队首），队列不无界
+        // 增长；最新条目仍可认领，被丢的最旧条目不再可认领
+        val queue = FrontendPredictionQueue()
+        runBlocking {
+            for (i in 0..FrontendPredictionQueue.MAX_ENTRIES) {
+                queue.offerAndEmit("t$i", fieldGen = 1L) { }
+            }
+        }
+        assertEquals(FrontendPredictionQueue.MAX_ENTRIES, queue.size())
+        assertFalse(queue.claim("t0", currentGen = 1L))
+        assertTrue(queue.claim("t1", currentGen = 1L))
+    }
+
+    @Test
     fun consecutiveDifferentTextsClaimedDuringEmit_doNotStall() {
         // N1 完整序列：A/B/C 连续前端提交，每条的认领都在自己
         // 的 emit 窗口内抢先到达——全部成功、队列归零，不再出
