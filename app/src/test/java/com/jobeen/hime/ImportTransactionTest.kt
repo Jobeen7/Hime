@@ -23,8 +23,9 @@ import org.junit.Test
 
 /**
  * 导入事务编排（importPackageTransaction）测试：按 2026-10-27 七项决议
- * （union、共享无条件覆盖、patch custom、FAILED 内容回滚＋TIMEOUT 只回滚
- * 指针、BAD_PACKAGE、256MiB、SWAPPED 扫尾）。
+ * （union、共享文件版本门控（P2-10 起默认 force=false；显式
+ * force=true 时才无条件覆盖）、patch custom、FAILED 内容回滚＋TIMEOUT
+ * 只回滚指针、BAD_PACKAGE、256MiB、SWAPPED 扫尾）。
  * 旧 importPackage 已随 D-L2 删除，本文件只测新编排；
  * toast 映射是 Composable 内局部函数、JVM 测不了，以代码核对为准
  * （BAD_PACKAGE → schema_import_error_invalid_package，见 runImport）。
@@ -92,6 +93,7 @@ class ImportTransactionTest {
         deployResult: DeployAwaitResult = DeployAwaitResult.COMPLETED,
         deploy: (suspend (Long) -> DeployAwaitResult)? = null,
         luaScriptsDisabled: Boolean = false,
+        forceSharedOverwrite: Boolean = false,
     ): Pair<ImportOutcome, TxCaptures> {
         val cap = TxCaptures()
         val outcome = runBlocking {
@@ -109,6 +111,7 @@ class ImportTransactionTest {
                 },
                 selectSchema = { cap.selected = it },
                 luaScriptsDisabled = luaScriptsDisabled,
+                forceSharedOverwrite = forceSharedOverwrite,
             )
         }
         return outcome to cap
@@ -1058,6 +1061,41 @@ class ImportTransactionTest {
         }
     }
 
+    /**
+     * P2-10：默认导入走版本门控——登记为空、既有共享文件版本未知时
+     * 保留现有，不被新包静默覆盖（旧行为 force=true、无条件覆盖，
+     * 旧版包可静默降级共享文件；现默认 force=false）。
+     */
+    @Test
+    fun sharedUnknownVersion_keepsExisting() {
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val old = File(roots, "mydir").apply { mkdirs() }
+            File(old, "a.schema.yaml").writeText(schemaText("A"))
+            File(old, "default.custom.yaml").writeText(
+                SchemeEnabled.patchSchemaListYaml(null, listOf("a")),
+            )
+            File(old, "wanxiang_symbols.yaml").writeText("old symbols")
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf(
+                    "c.schema.yaml" to schemaText("C").toByteArray(),
+                    "wanxiang_symbols.yaml" to "new symbols".toByteArray(),
+                ),
+            )
+            val (outcome, _) = runTx(zip, "mydir", roots, shared, cache)
+            assertTrue(outcome is ImportOutcome.Success)
+            assertEquals("old symbols", File(old, "wanxiang_symbols.yaml").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** P2-10：显式 force=true 时仍无条件覆盖（逃生口，调用方须有明确理由）。 */
     @Test
     fun sharedForcedOverwrite_newContentWins() {
         val root = Files.createTempDirectory("import-tx-test").toFile()
@@ -1079,7 +1117,9 @@ class ImportTransactionTest {
                     "wanxiang_symbols.yaml" to "new symbols".toByteArray(),
                 ),
             )
-            val (outcome, _) = runTx(zip, "mydir", roots, shared, cache)
+            val (outcome, _) = runTx(
+                zip, "mydir", roots, shared, cache, forceSharedOverwrite = true,
+            )
             assertTrue(outcome is ImportOutcome.Success)
             assertEquals("new symbols", File(old, "wanxiang_symbols.yaml").readText())
         } finally {
