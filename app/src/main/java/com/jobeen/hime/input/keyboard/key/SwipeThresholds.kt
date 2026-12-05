@@ -24,7 +24,7 @@ object SwipeThresholds {
 
     fun resolve(perKeyDp: Float?, skinDp: Float?, settingDp: Float?): Float {
         for (candidate in listOf(perKeyDp, skinDp, settingDp)) {
-            if (isValid(candidate)) return candidate!!
+            if (candidate != null && isValid(candidate)) return candidate
         }
         return DEFAULT_DP
     }

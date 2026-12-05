@@ -260,7 +260,7 @@ class ImeInputMethodService : InputMethodService() {
         }
         panelListener.onDeploySyncRequest = { handleDeploySyncRequest() }
         keyboardWindow = window
-        // onCreate 已初始化；防御性兜底：若为空（不应发生）则重建，避免 !! 崩溃
+        // onCreate 已初始化；防御性兜底：若为空（不应发生）则重建，避免强制解包崩溃
         val listener = keyActionListener
             ?: KeyActionListener(service = this).also { keyActionListener = it }
         window.setKeyActionListener(listener)

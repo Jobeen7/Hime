@@ -110,8 +110,11 @@ object UserDictManager {
                         chunks += chunkFile
                         out = chunkFile.bufferedWriter(Charsets.UTF_8)
                     }
-                    out!!.write(line)
-                    out!!.newLine()
+                    // 写前已在上方分支建好写入器（建失败会抛错进
+                    // catch）；此处仅以显式报错代替强制解包，不静默吞行。
+                    val writer = checkNotNull(out) { "用户词典分块写入器未初始化" }
+                    writer.write(line)
+                    writer.newLine()
                     bytesInChunk += lineBytes
                 }
             }

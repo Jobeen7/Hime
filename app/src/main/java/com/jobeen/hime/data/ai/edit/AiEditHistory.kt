@@ -210,7 +210,9 @@ class AiEditRerunCoordinator(
             text = polishedText ?: rawText,
             promptPresetId = presetId,
             aiPolished = polishedText != null,
-            audioSizeBytes = if (hasAudio) audio!!.size.toLong() else 0L,
+            // hasAudio 为真蕴含 audio 非空且已缓存成功；此处仍用
+            // 安全调用，audio 万一为空时记 0，不崩溃。
+            audioSizeBytes = if (hasAudio) audio?.size?.toLong() ?: 0L else 0L,
             hasAudio = hasAudio,
         )
         history.save(record)

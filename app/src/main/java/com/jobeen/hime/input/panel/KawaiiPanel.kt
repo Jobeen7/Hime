@@ -1458,8 +1458,11 @@ class KawaiiPanel(
         when (state) {
             State.Idle -> state = State.Copy
             is State.Copy -> {
-                currentStateRender = createStateRender(State.Copy)
-                view.currentRenderer = currentStateRender!!.createToolbarRenderer()
+                // createStateRender 返回非空渲染器，先取局部量
+                // 再赋值给可空属性，避免对属性用强制解包。
+                val render = createStateRender(State.Copy)
+                currentStateRender = render
+                view.currentRenderer = render.createToolbarRenderer()
                 view.invalidate()
             }
 
@@ -1625,8 +1628,9 @@ class KawaiiPanel(
             else currentStateRender?.hideExpand()
         }
 
-        currentStateRender = createStateRender(State.Idle)
-        v.currentRenderer = currentStateRender!!.createToolbarRenderer()
+        val idleRender = createStateRender(State.Idle)
+        currentStateRender = idleRender
+        v.currentRenderer = idleRender.createToolbarRenderer()
     }
 
     fun toggleMenu() {

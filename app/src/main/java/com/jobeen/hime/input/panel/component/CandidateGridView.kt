@@ -670,16 +670,18 @@ class CandidateGridView(
                         // 按压反馈（审计 I 项）：pressedIndex 此前只被
                         // 追踪、从未绘制；现以按压色铺满本格（文字前画）。
                         // 首选底次之（首位、非按压时）；两者皆无则不铺底。
+                        // preferredBg 是可变属性，取局部量后判空再用。
+                        val preferredBgColor = preferredBg
                         if (i == pressedIndex) {
                             val d = resources.displayMetrics.density
                             canvas.drawRoundRect(
                                 pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + rowH,
                                 candidateRadiusDp * d, candidateRadiusDp * d, pressPaint,
                             )
-                        } else if (i == 0 && preferredEnabled && preferredBg != null) {
+                        } else if (i == 0 && preferredEnabled && preferredBgColor != null) {
                             val d = resources.displayMetrics.density
                             val oldPressColor = pressPaint.color
-                            pressPaint.color = preferredBg!!
+                            pressPaint.color = preferredBgColor
                             canvas.drawRoundRect(
                                 pos.xStart + shakeOff, y, pos.xStart + pos.width + shakeOff, y + rowH,
                                 candidateRadiusDp * d, candidateRadiusDp * d, pressPaint,
