@@ -119,6 +119,40 @@ class WebDavTransportTest {
     }
 
     @Test
+    fun redactUrlUserInfo_stripsCredentialsKeepsHostAndPath() {
+        assertEquals(
+            "https://host.example/dav/a.txt",
+            redactUrlUserInfo("https://user:s3cret@host.example/dav/a.txt"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8080/dav/",
+            redactUrlUserInfo("http://127.0.0.1:8080/dav/"),
+        )
+        assertEquals("/dav/a.txt", redactUrlUserInfo("/dav/a.txt"))
+    }
+
+    @Test
+    fun putFile_failureMessage_redactsUrlCredentials() {
+        // P2-F：异常文案里的 URL 脱敏，口令不得进异常／日志。
+        val transport = transportFor({ request -> responseFor(request, 409, "parent missing") })
+        val root = Files.createTempDirectory("webdav-put-").toFile()
+        try {
+            val file = File(root, "a.txt").apply { writeText("hello") }
+            try {
+                transport.putFile("http://user:s3cret@127.0.0.1/dav/a.txt", file, "text/plain".toMediaType())
+                fail("PUT 失败必须抛错")
+            } catch (e: WebDavHttpException) {
+                assertEquals(409, e.httpCode)
+                assertTrue(e.message!!.contains("http://127.0.0.1/dav/a.txt"))
+                assertFalse(e.message!!.contains("s3cret"))
+                assertFalse(e.message!!.contains("user@"))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun putFile_throwsWithCodeOnFailure() {
         val transport = transportFor({ request -> responseFor(request, 409, "parent missing") })
         val root = Files.createTempDirectory("webdav-put-").toFile()

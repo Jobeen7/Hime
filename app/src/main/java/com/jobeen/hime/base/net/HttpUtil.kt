@@ -107,7 +107,7 @@ object HttpUtil {
                     try {
                         val raw = response.use {
                             if (!it.isSuccessful) {
-                                Timber.w("HTTP %d for %s", it.code, request.url)
+                                Timber.w("HTTP %d for %s", it.code, redactUrlUserInfo(request.url.toString()))
                                 if (!silent) showToast(appContext.getString(R.string.http_request_failed_http, it.code))
                                 throw ApiException(it.code, "HTTP ${it.code}")
                             }
@@ -161,3 +161,20 @@ object HttpUtil {
  */
 internal fun sanitizeServerMessage(raw: String): String =
     raw.replace(Regex("\\s+"), " ").trim().take(60)
+
+/**
+ * 日志／异常文案里的 URL 脱敏：去掉 userinfo（`user:pass@`）部分，
+ * 只留 scheme + host（+端口）+ path。用户自配的地址可能把口令嵌
+ * 在 URL 里（如 WebDAV 地址），完整 URL 进日志即把口令写进诊断
+ * 日志；无 userinfo 或解析不出的原样返回。
+ */
+internal fun redactUrlUserInfo(url: String): String {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd < 0) return url
+    val authorityStart = schemeEnd + 3
+    val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
+        .takeIf { it >= 0 } ?: url.length
+    val at = url.indexOf('@', authorityStart)
+    if (at < 0 || at >= authorityEnd) return url
+    return url.substring(0, authorityStart) + url.substring(at + 1)
+}
