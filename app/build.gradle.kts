@@ -68,7 +68,7 @@ fun readBundledWanxiangVersionForStamp(): String {
         //（初版 1.0.0 草稿与预览 v0.0.1.1 均用 1），已装机的预览版
         //（versionCode 1）须能覆盖升级到正式版，故正式版必须高于 1。
         versionCode = 2
-        versionName = "0.0.1.1"
+        versionName = "0.0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 应用名/输入法名不写在 strings.xml 里：debug 需要在同一资源名上
