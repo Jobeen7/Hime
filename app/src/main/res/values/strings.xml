@@ -1657,6 +1657,10 @@
     <string name="t9_quick_symbols_invalid">符号无效：1–12 个不重复的单字符号，不能含空白、控制字符或表情。</string>
     <string name="t9_quick_symbols_current">当前符号列</string>
     <string name="t9_quick_symbols_note">修改立即生效，下次点句号键即用新列表；半角标点模式下自动换算为半角符号。</string>
+    <string name="t9_quick_symbols_reset_title">恢复默认？</string>
+    <string name="t9_quick_symbols_reset_message">将清空当前自定义符号，恢复默认 6 个符号（，。？！、…）。</string>
+    <string name="t9_quick_symbols_saved">已保存</string>
+    <string name="t9_quick_symbols_reset_done">已恢复默认</string>
     <!-- 硬件键盘设置（C05） -->
     <string name="hardware_keyboard_title">硬件键盘设置</string>
     <string name="row_sub_hardware_keyboard">外接键盘快捷键与候选跟随</string>
