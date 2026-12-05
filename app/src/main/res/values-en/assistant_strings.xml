@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_connection">Model connection</string>
+    <string name="assistant_clear_history">Clear history</string>
+    <string name="assistant_privacy">Describe the change you want. The assistant sends your request and the current workspace context to the model service you chose. Check the change preview before applying it.</string>
+    <string name="assistant_connection_shared">All assistants share this model connection and key; histories are kept separately.</string>
+    <string name="assistant_protocol">API protocol</string>
+    <string-array name="assistant_protocol_names">
+        <item>OpenAI Chat Completions</item>
+        <item>OpenAI Responses</item>
+        <item>Anthropic Messages</item>
+    </string-array>
+    <string name="assistant_endpoint">HTTPS API base URL or full endpoint URL</string>
+    <string name="assistant_model">Model name</string>
+    <string name="assistant_key">New API key</string>
+    <string name="assistant_key_keep">Leave the key empty to keep the saved key. The key is stored encrypted on this device and never put into prompts.</string>
+    <string name="assistant_save_connection">Save connection</string>
+    <string name="assistant_clear_key">Clear saved key</string>
+    <string name="assistant_key_cleared">Saved key cleared.</string>
+    <string name="assistant_connected_model">%1$s · %2$s</string>
+    <string name="assistant_setup_needed">Before sending a request, set the API address, model, and key.</string>
+    <string name="assistant_connection_saved">Connection saved. The target host will be confirmed on the next request.</string>
+    <string name="assistant_history_user">You</string>
+    <string name="assistant_history_reply">Assistant</string>
+    <string name="assistant_history_empty">This assistant has no chat history yet. History messages are for reference only and cannot apply changes directly.</string>
+    <string name="assistant_history_cleared">The history and pending preview for this assistant were cleared.</string>
+    <string name="assistant_request">Describe the change you want</string>
+    <string name="assistant_request_empty">Enter a request first.</string>
+    <string name="assistant_send">Send</string>
+    <string name="assistant_apply">Apply reviewed changes</string>
+    <string name="assistant_reading">Reading reference content: %1$s</string>
+    <string name="assistant_review">Check the explanation, full diff, and preview, then apply only if it looks right.</string>
+    <string name="assistant_finished">Reply received; no changes applied yet.</string>
+    <string name="assistant_applying">Applying reviewed changes…</string>
+    <string name="assistant_cancelled">Cancelled; no pending proposal will be applied.</string>
+    <string name="assistant_host_title">Allow connecting to this model service?</string>
+    <string name="assistant_host_message">Send a request to %1$s?\n\nCurrent target: %2$s\n\nYour request, the current draft or configuration context, and any configuration files and reference content read on demand will be sent to this service. All assistants share this host authorization; changing the connection requires confirming again.</string>
+    <string name="assistant_host_allow">Allow and send</string>
+    <string name="assistant_error_configuration">Check the HTTPS address, protocol, and model name. The address must not contain a username, password, query parameters, or a fragment.</string>
+    <string name="assistant_error_key">The saved API key is missing or cannot be decrypted. Enter and save a new key.</string>
+    <string name="assistant_error_key_save">Key encryption failed; the previous key was kept.</string>
+    <string name="assistant_error_stale">The target or model connection changed. Send the request again to generate a new preview.</string>
+    <string name="assistant_error_http">The model service returned HTTP %1$d. Check the address, protocol, model, and API key.</string>
+    <string name="assistant_error_timeout">The request timed out. Retry or choose a faster model.</string>
+    <string name="assistant_error_reads">The on-demand read limit was reached. Narrow the request and retry.</string>
+    <string name="assistant_error_response">The reply is incomplete, too large, or not in a supported change format, so no changes can be applied from it.</string>
+    <string name="assistant_error_workspace">The workspace rejected this request: %1$s</string>
+    <string name="assistant_clear_history_confirm">Clear this conversation’s chat history and pending preview? Other conversations’ histories are kept.</string>
+    <string name="assistant_clear_key_confirm">Clear the saved API key shared by all assistants? You will need to enter the key again before sending.</string>
+    <string name="assistant_reapply">Reapply changes</string>
+    <string name="assistant_undoing">Undoing changes…</string>
+    <string name="assistant_restoring">Checking the unapplied proposal from last time…</string>
+    <string name="assistant_restored">Unapplied proposal restored. Check the diff before applying.</string>
+    <string name="assistant_proposal_outdated">The last proposal was kept for viewing. The target, source content, or connection changed, so it cannot be applied now; send the request again.</string>
+    <string name="assistant_error_response_incomplete">The model reply was interrupted before finishing or hit the output limit, and no applicable change was produced. Narrow the change and retry.</string>
+    <string name="assistant_error_response_limit">The model reply exceeds what this device can handle, and no changes were applied. Change fewer files or keys at a time.</string>
+    <string name="assistant_error_response_format">The model finished replying but did not return supported change JSON. The readable explanation is kept; no changes were applied.</string>
+    <string name="assistant_error_response_provider">The model service returned a failure or a rejected result, and no applicable change was produced. Check the model and protocol settings and retry.</string>
+    <string name="assistant_conversation_title">Multi-turn conversation</string>
+    <string name="assistant_conversation_back">Back</string>
+    <string name="assistant_conversation_undo">Undo</string>
+</resources>
