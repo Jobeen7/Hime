@@ -1,9 +1,5 @@
 package com.jobeen.hime.base.deeplink
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import com.jobeen.hime.ui.MainActivity
 import java.net.URLDecoder
 
 /**
@@ -166,25 +162,4 @@ object DeepLinkRouter {
     private fun decodeQueryComponent(raw: String): String = runCatching {
         URLDecoder.decode(raw.replace("+", "%2B"), Charsets.UTF_8.name())
     }.getOrDefault(raw)
-}
-
-/**
- * 应用内打开 hime:// 链接的统一入口：只接受本应用 deep link，
- * 其余返回 false（不启动任何页）。
- */
-object HimeDeepLinks {
-    fun open(context: Context, uriString: String): Boolean {
-        val target = DeepLinkRouter.resolve(
-            DeepLinkRouter.ACTION_VIEW,
-            uriString,
-        ) ?: return false
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse(uriString)
-        }
-        // target 已验过有效；MainActivity 的 onCreate／onNewIntent
-        // 会再次路由，这里只负责把链接送进去。
-        context.startActivity(intent)
-        return true
-    }
 }

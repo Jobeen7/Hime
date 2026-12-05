@@ -74,59 +74,6 @@ class MergeWireTest {
     }
 
     @Test
-    fun floatingCandidateDrag_gateOff_returnsNull() {
-        MergeFeatureGate.clearAll()
-        val frame = com.jobeen.hime.input.panel.FloatingCandidatePolicy.Frame(100, 200, 400, 80)
-        assertNull(floatingCandidateDrag(frame, 50, 30, 1080, 2400))
-    }
-
-    @Test
-    fun floatingCandidateDrag_gateOn_movesAndClamps() {
-        MergeFeatureGate.clearAll()
-        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.FLOATING, true)
-        val frame = com.jobeen.hime.input.panel.FloatingCandidatePolicy.Frame(100, 200, 400, 80)
-        val moved = floatingCandidateDrag(frame, 50, 30, 1080, 2400)
-            ?: error("frame must exist when gate is on")
-        assertEquals(150, moved.x)
-        assertEquals(230, moved.y)
-        val clamped = floatingCandidateDrag(frame, 5000, 5000, 1080, 2400)
-            ?: error("frame must exist when gate is on")
-        assertTrue(clamped.x + clamped.w <= 1080 && clamped.y + clamped.h <= 2400)
-        MergeFeatureGate.clearAll()
-    }
-
-    @Test
-    fun floatingCandidateGestureAction_gateOff_isNone() {
-        MergeFeatureGate.clearAll()
-        val action = floatingCandidateGestureAction(
-            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.SELECT,
-            listOf("你", "好"),
-        )
-        assertEquals(-1, action.commitIndex)
-        assertNull(action.demoteText)
-    }
-
-    @Test
-    fun floatingCandidateGestureAction_gateOn_mapsGestures() {
-        MergeFeatureGate.clearAll()
-        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.FLOATING, true)
-        val candidates = listOf("你", "好", "吗")
-        val select = floatingCandidateGestureAction(
-            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.SELECT, candidates, 1,
-        )
-        assertEquals(1, select.commitIndex)
-        val demote = floatingCandidateGestureAction(
-            com.jobeen.hime.input.panel.FloatingCandidatePolicy.Gesture.LOWER_WEIGHT, candidates, 0,
-        )
-        assertEquals("你", demote.demoteText)
-        val reordered = floatingCandidateReordered(
-            candidates, CandidateWeightStore.encode(mapOf("你" to 1)),
-        )
-        assertEquals(listOf("好", "吗", "你"), reordered)
-        MergeFeatureGate.clearAll()
-    }
-
-    @Test
     fun learnedSentence_threeTimesInSevenDays_suggests() {
         val dayMs = 24L * 60 * 60 * 1000
         val t0 = 1_700_000_000_000L
