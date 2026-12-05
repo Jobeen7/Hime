@@ -1598,6 +1598,10 @@
     <string name="schema_import_installing">Installing…</string>
     <string name="schema_import_lua_cancel">Cancel</string>
     <string name="schema_import_lua_confirm">Source is trusted; continue importing</string>
+    <string name="schema_import_lua_disable_subtitle">When on, scheme packages containing Lua scripts cannot be imported</string>
+    <string name="schema_import_lua_disable_title">Disable scheme scripts</string>
+    <string name="schema_import_lua_disabled_message">This scheme package contains Lua scripts and was rejected per the “Disable scheme scripts” setting. Turn the switch off first if you want to import it.</string>
+    <string name="schema_import_lua_disabled_title">Scheme scripts disabled</string>
     <string name="schema_import_lua_message">Lua scripts run inside the input method and can read/write files and access the network. Only import scheme packages from sources you trust.</string>
     <string name="schema_import_lua_title">This scheme contains Lua scripts</string>
     <string name="schema_list_edit">Edit scheme list</string>
