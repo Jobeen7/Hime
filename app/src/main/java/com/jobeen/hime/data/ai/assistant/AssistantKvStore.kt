@@ -4,14 +4,14 @@ package com.jobeen.hime.data.ai.assistant
 
 import android.content.Context
 import androidx.core.content.edit
-import com.jobeen.hime.base.util.SecretStore
+import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 
 /**
  * 助手核心用的最小键值后端：普通配置字符串＋一把加密密钥。
  *
  * 只要这个小口子，助手核心（连接配置、对话历史）就能在纯 JVM
  * 单测里用内存实现跑，不必为它引入 Robolectric；生产实现走
- * SharedPreferences＋[SecretStore]（Android Keystore AES-256-GCM，
+ * SharedPreferences＋[KeystoreCrypto]（Android Keystore AES-256-GCM，
  * 密钥不出 Keystore）。
  */
 interface AssistantKvStore {
@@ -24,7 +24,7 @@ interface AssistantKvStore {
     fun hasSecret(): Boolean
 }
 
-/** 生产实现：配置放 [prefsName]，密钥经 [SecretStore] 加密后放同一文件。 */
+/** 生产实现：配置放 [prefsName]，密钥经 [KeystoreCrypto] 加密后放同一文件。 */
 class SharedPreferencesAssistantKvStore(
     context: Context,
     prefsName: String,
@@ -40,7 +40,7 @@ class SharedPreferencesAssistantKvStore(
 
     override fun secret(): String? {
         val stored = prefs.getString(KEY_SECRET, null) ?: return null
-        return SecretStore.decrypt(stored)
+        return KeystoreCrypto.decryptWithLegacyFallback(SECRET_ALIAS, stored)
     }
 
     override fun putSecret(value: String?): Boolean {
@@ -48,18 +48,24 @@ class SharedPreferencesAssistantKvStore(
             prefs.edit { remove(KEY_SECRET) }
             return true
         }
-        val encrypted = SecretStore.encrypt(value) ?: return false
+        val encrypted = KeystoreCrypto.encrypt(SECRET_ALIAS, value) ?: return false
         prefs.edit { putString(KEY_SECRET, encrypted) }
         return true
     }
 
     override fun hasSecret(): Boolean {
         val stored = prefs.getString(KEY_SECRET, null) ?: return false
-        // 存量明文不算有密钥（SecretStore.decrypt 对非密文返回 null）。
-        return SecretStore.decrypt(stored)?.isNotBlank() == true
+        // 存量明文不算有密钥（KeystoreCrypto.decryptWithLegacyFallback 对非密文返回 null）。
+        return KeystoreCrypto.decryptWithLegacyFallback(SECRET_ALIAS, stored)?.isNotBlank() == true
     }
 
     private companion object {
         const val KEY_SECRET = "api_key_encrypted"
+        /**
+         * 助手密钥的 Keystore 命名空间别名（与 KeystoreCrypto 的 AI_ALIAS 等同列，
+         * 用途不同、密钥材料互不串用）。读侧经 decryptWithLegacyFallback 回退旧单别名
+         * `hime_secret_store`，G2-D5 前写出的旧密文仍可读。
+         */
+        const val SECRET_ALIAS = "hime_assistant"
     }
 }
