@@ -1509,7 +1509,7 @@
     <string name="theme_editor_key_ref">引用：%1$s</string>
     <string name="theme_editor_key_clear">清除本键全部改动</string>
     <string name="row_sub_skin">内置皮肤</string>
-    <string name="keyboard_theme_follow_system">跟随系统</string>
+    <string name="keyboard_theme_follow_system">皮肤跟随系统</string>
     <string name="color_mode_light">浅色</string>
     <string name="color_mode_dark">深色</string>
     <string name="skin_lib_scan_import">扫码导入</string>
@@ -1547,8 +1547,8 @@
     <string name="skin_lib_choose_theme_to_overwrite">请选择一个要覆盖的自定义主题：</string>
     <string name="app_appearance">应用外观</string>
     <string name="app_language">应用语言</string>
-    <string name="language_follow_system">跟随系统</string>
-    <string name="app_appearance_follow_system">跟随系统</string>
+    <string name="language_follow_system">语言跟随系统</string>
+    <string name="app_appearance_follow_system">应用跟随系统</string>
     <string name="app_appearance_light">亮色</string>
     <string name="app_appearance_dark">暗色</string>
     <string name="app_appearance_monet">莫奈色</string>

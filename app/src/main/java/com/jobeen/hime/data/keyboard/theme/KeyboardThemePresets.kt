@@ -155,9 +155,13 @@ object KeyboardThemePresets {
         ),
     )
 
+    // 键盘莫奈色：与应用外观的“莫奈色”同名但不是同一东西——
+    // 这边是键盘调色板（随壁纸取色，只管键盘），那边是设置页
+    // 动态取色模式（只管设置页）；名字加“（键盘）”限定以区分。
+    // id 仍为 "monet"，不改行为、不动存量。
     val Monet = KeyboardTheme(
         id = MonetPalette.ID,
-        name = "莫奈色",
+        name = "莫奈色（键盘）",
         colors = MonetPalette.LightFallback,
     )
 

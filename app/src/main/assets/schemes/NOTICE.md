@@ -10,7 +10,7 @@
 |---|---|---|
 | `jyutping.schema.yaml` | Hime 自研（F04a） | 方案结构与拼写代数参照上游方案，删掉对 luna_pinyin / stroke / cangjie5 三个外置方案的依赖，只留粤语拼音本表 |
 | `jyutping.dict.yaml` | 上游 rime-jyutping，原样 | 未改一字 |
-| `jyutping.phrase.dict.yaml` | 上游 rime-jyutping，原样 | 未改一字 |
+| `jyutping.phrase.dict.yaml` | 上游 rime-jyutping，原样 | 词条未改一字；仅文件头来源说明去品牌名，改为中性表述 |
 | `jyutping.lettered.dict.yaml` | 上游 rime-jyutping，原样 | 未改一字 |
 | `LICENSE.jyutping` | 上游 rime-jyutping | LGPL-3.0 全文，原样 |
 
