@@ -6,8 +6,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
 import com.jobeen.hime.base.update.MirrorRule
-import com.jobeen.hime.base.update.ResumableAsset
-import com.jobeen.hime.base.update.ResumableDownload
+import com.jobeen.hime.base.update.DownloadHttpException
+import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.appScope
@@ -1085,13 +1085,13 @@ object ModelDownloader {
 
     /**
      * 下载到 [target]（断点续传 + 完成全量 SHA）：唯一下载实现
-     * [ResumableDownload] 的薄封装——强 ETag + 检查点 + Range
+     * [DownloadToFile] 的薄封装——强 ETag + 检查点 + Range
      * 续传 + 完成 SHA 全在共享实现内（见该类注释）；本函数只做
      * 落盘（暂存 content.part 改名到目标）与失败提示映射，不再
      * 自研 Range/`.part`/Content-Range 校验。半成品与检查点留在
      * `<目标名>.resume/` 暂存目录内供下次续传；取消以
      * CancellationException 穿透。
-     * 余量守卫由共享实现内 [ResumableDownload.ResumableFiles.requireSpace]
+     * 余量守卫由共享实现内 ResumableFiles.requireSpace
      * 承担（待下体积＋等体积预留＋32MB 底线），与旧实现同预算、
      * 只严不松。完整性仍由调用方随后以目标 SHA-256 统一校验
      * （[verifyArchiveSha256]），此处是下载内的第一道。
@@ -1103,28 +1103,20 @@ object ModelDownloader {
         onRead: (Long, Long) -> Unit,
         client: OkHttpClient = this.client,
     ): Boolean {
-        val stagingRoot = target.parentFile ?: return false
-        val files = ResumableDownload.ResumableFiles(
-            stagingRoot,
-            "${ResumableDownload.stableIdFor(target)}.resume",
-        )
         return try {
-            ResumableDownload.pruneStaleStaging(stagingRoot)
             val expected = expectedSha256.trim().lowercase()
                 .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-            ResumableDownload.run(
+            val ok = DownloadToFile.download(
                 client,
                 url,
-                ResumableAsset(target.name, 0L, expected),
-                files,
-            ) { progress ->
-                onRead(progress.bytes, progress.total)
-            }
-            if (!files.part.renameTo(target)) {
+                target,
+                expectedSha256 = expected,
+                onProgress = onRead,
+            )
+            if (!ok) {
                 Timber.w("Model download: rename staged download failed")
                 return false
             }
-            files.removeStaging()
             true
         } catch (e: CancellationException) {
             throw e
@@ -1132,7 +1124,7 @@ object ModelDownloader {
             Timber.e(e, "Speech model download failed")
             // 提示失败不得打断下载结果判定（主机单测亦无 Application 可取提示文案）。
             runCatching {
-                val httpCode = downloadHttpCode(e)
+                val httpCode = (e as? DownloadHttpException)?.code
                 if (httpCode != null) {
                     HttpUtil.showToast(
                         appContext.getString(R.string.voice_model_download_failed_http, httpCode),
@@ -1148,13 +1140,6 @@ object ModelDownloader {
             }
             false
         }
-    }
-
-    /** 共享下载抛错里的 HTTP 状态码（无则 null，供失败提示分流）。 */
-    private fun downloadHttpCode(e: Exception): Int? {
-        val message = e.message ?: return null
-        if (!message.startsWith("Download HTTP ")) return null
-        return message.removePrefix("Download HTTP ").trim().toIntOrNull()
     }
 
     /**

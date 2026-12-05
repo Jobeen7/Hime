@@ -3,8 +3,8 @@ package com.jobeen.hime.base.ngram
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
-import com.jobeen.hime.base.update.ResumableAsset
-import com.jobeen.hime.base.update.ResumableDownload
+import com.jobeen.hime.base.update.DownloadHttpException
+import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.mirrorDownloadUrl
@@ -388,7 +388,7 @@ object GramModelDownloader {
 
     /**
      * 下载到 [target]（断点续传 + 完成全量 SHA）：唯一下载实现
-     * [ResumableDownload] 的薄封装——强 ETag + 检查点 + Range
+     * [DownloadToFile] 的薄封装——强 ETag + 检查点 + Range
      * 续传 + 完成 SHA 全在共享实现内；本函数只做落盘（暂存
      * content.part 改名到目标）与失败提示映射，不再自研全量
      * 重下。失败时暂存区保留供下次续传（调用方只删目标文件，
@@ -409,27 +409,19 @@ object GramModelDownloader {
             Timber.w("Ngram model manifest contains an invalid SHA-256")
             return false
         }
-        val stagingRoot = target.parentFile ?: return false
-        val files = ResumableDownload.ResumableFiles(
-            stagingRoot,
-            "${ResumableDownload.stableIdFor(target)}.resume",
-        )
         return try {
-            ResumableDownload.pruneStaleStaging(stagingRoot)
-            ResumableDownload.run(
+            val ok = DownloadToFile.download(
                 client,
                 url,
-                ResumableAsset(target.name, 0L, expected.ifEmpty { null }),
-                files,
-                MAX_MODEL_BYTES,
-            ) { progress ->
-                onProgress(progress.bytes, progress.total)
-            }
-            if (!files.part.renameTo(target)) {
+                target,
+                maxBytes = MAX_MODEL_BYTES,
+                expectedSha256 = expected.ifEmpty { null },
+                onProgress = onProgress,
+            )
+            if (!ok) {
                 Timber.w("Ngram model download: rename staged download failed")
                 return false
             }
-            files.removeStaging()
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -437,7 +429,7 @@ object GramModelDownloader {
             Timber.e(e, "Ngram model download failed")
             // 提示失败不得打断下载结果判定（主机单测亦无 Application 可取提示文案）。
             runCatching {
-                val httpCode = downloadHttpCode(e)
+                val httpCode = (e as? DownloadHttpException)?.code
                 if (httpCode != null) {
                     HttpUtil.showToast(appContext.getString(R.string.gram_download_failed_http, httpCode))
                 } else if (e.message.orEmpty().contains("checksum mismatch")) {
@@ -455,13 +447,6 @@ object GramModelDownloader {
             }
             false
         }
-    }
-
-    /** 共享下载抛错里的 HTTP 状态码（无则 null，供失败提示分流）。 */
-    private fun downloadHttpCode(e: Exception): Int? {
-        val message = e.message ?: return null
-        if (!message.startsWith("Download HTTP ")) return null
-        return message.removePrefix("Download HTTP ").trim().toIntOrNull()
     }
 
 

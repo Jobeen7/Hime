@@ -1587,30 +1587,22 @@ object WanxiangUpdateManager {
         return try {
             // 整包下载走无总时长上限的 downloadClient：共用带
             // callTimeout 的检查用 client 会在 20 秒处掐断读流
-            val stagingRoot = target.parentFile ?: return false
-            ResumableDownload.pruneStaleStaging(stagingRoot)
-            val files = ResumableDownload.ResumableFiles(
-                stagingRoot,
-                "${ResumableDownload.stableIdFor(target)}.resume",
-            )
             val expected = expectedSha256.trim().lowercase()
                 .takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-            ResumableDownload.run(
+            val ok = DownloadToFile.download(
                 updateDownloadClient(),
                 url,
-                ResumableAsset(target.name, 0L, expected),
-                files,
-                maxBytes,
-            ) { progress ->
-                onProgress(progress.bytes, progress.total)
-            }
+                target,
+                maxBytes = maxBytes,
+                expectedSha256 = expected,
+                onProgress = onProgress,
+            )
             // content.part 与 target 同目录，rename 即原子落位；
             // 写完的 fsync 在续传件内已做（见 ResumableDownload）。
-            if (!files.part.renameTo(target)) {
+            if (!ok) {
                 Timber.w("方案更新下载落盘失败")
                 return false
             }
-            files.removeStaging()
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

@@ -22,9 +22,8 @@ import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadIncompleteException
+import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.DownloadTooLargeException
-import com.jobeen.hime.base.update.ResumableAsset
-import com.jobeen.hime.base.update.ResumableDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,7 +41,7 @@ sealed interface MultilangDownloadOutcome {
 /**
  * F04 粤语方案下载安装执行层（调用方在 IO 协程调，不在输入热路径）：
  * 下载规划（仅 HTTPS，见 [MultilangInstall.planDownload]）→ 断点续传
- * 下载到暂存 zip（[ResumableDownload]，256MiB 上限，与方案页导入同口径）→ 根级包校验
+ * 下载到暂存 zip（[DownloadToFile]，256MiB 上限，与方案页导入同口径）→ 根级包校验
  * （须含 `jyutping.schema.yaml`，否则 `verify_failed`、不安装）→
  * 既有方案包导入事务（[SchemePackageImport.importPackageTransaction]：
  * 解压/规划/落盘/注入/切指针/写镜像/部署/选方案）→ 失败按导入种类
@@ -100,7 +99,7 @@ object MultilangDownloadRunner {
     }
 
     /**
-     * 断点续传下载到目标文件（见 [ResumableDownload]，与方案更新同口径）：
+     * 断点续传下载到目标文件（见 [DownloadToFile]，与方案更新同口径）：
      * 失败返回稳定错误码，成功返回 null；取消以 CancellationException
      * 穿透，不吞成失败码。客户端沿用本文件定义（含 followSslRedirects(false)，
      * https→http 跳转以 3xx 回到此处、按 redirect_downgrade 报）。
@@ -111,24 +110,15 @@ object MultilangDownloadRunner {
         target: File,
         onProgress: (Long, Long) -> Unit,
     ): String? {
-        val stagingRoot = target.parentFile ?: return "network"
         return try {
-            ResumableDownload.pruneStaleStaging(stagingRoot)
-            val files = ResumableDownload.ResumableFiles(
-                stagingRoot,
-                "${ResumableDownload.stableIdFor(target)}.resume",
-            )
-            ResumableDownload.run(
+            val ok = DownloadToFile.download(
                 client,
                 url,
-                ResumableAsset(target.name, 0L, null),
-                files,
-                MAX_IMPORT_ZIP_BYTES,
-            ) { progress -> onProgress(progress.bytes, progress.total) }
-            // content.part 与 target 同目录，rename 即原子落位。
-            if (!files.part.renameTo(target)) return "network"
-            files.removeStaging()
-            null
+                target,
+                maxBytes = MAX_IMPORT_ZIP_BYTES,
+                onProgress = onProgress,
+            )
+            if (ok) null else "network"
         } catch (e: CancellationException) {
             throw e
         } catch (e: DownloadHttpException) {
