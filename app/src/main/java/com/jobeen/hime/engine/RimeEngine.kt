@@ -2902,7 +2902,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
                 /** 输入码候选拼到帧首：按 text 去重（输入码候选与 Rime 候选
                  * 同文时只留一条，2026-11-16 debug 问题 3“辛苦了”重复）；
-                 * 高亮下标后移，总数未知（-1）时保持，未知以外加条数。 */
+                 * 高亮下标后移，高亮未知（-1）与总数未知（-1）时保持，
+                 * 未知以外加条数。 */
                 fun withPhrasePrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (phrasePrefix.isEmpty()) return msg
                     val deduped = phrasePrefix.filter { phrase ->
@@ -2911,7 +2912,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     if (deduped.isEmpty()) return msg
                     return EngineMessage.Candidates(
                         deduped + msg.list,
-                        msg.highlighted + deduped.size,
+                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + deduped.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + deduped.size,
                         append = msg.append,
@@ -2927,7 +2928,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     if (calculatorPrefix.isEmpty()) return msg
                     return EngineMessage.Candidates(
                         calculatorPrefix + msg.list,
-                        msg.highlighted + calculatorPrefix.size,
+                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + calculatorPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + calculatorPrefix.size,
                         append = msg.append,
@@ -2943,7 +2944,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     if (idsPrefix.isEmpty()) return msg
                     return EngineMessage.Candidates(
                         idsPrefix + msg.list,
-                        msg.highlighted + idsPrefix.size,
+                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + idsPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + idsPrefix.size,
                         append = msg.append,
@@ -2959,7 +2960,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     if (poetryPrefix.isEmpty()) return msg
                     return EngineMessage.Candidates(
                         poetryPrefix + msg.list,
-                        msg.highlighted + poetryPrefix.size,
+                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + poetryPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + poetryPrefix.size,
                         append = msg.append,
