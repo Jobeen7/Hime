@@ -10,10 +10,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import com.jobeen.hime.base.speech.cloud.Base64Codec
+import com.jobeen.hime.data.merge.KdfUtil
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -274,23 +273,24 @@ object ClipSyncWire {
     // ── ClipCascade 加密（PBKDF2-HmacSHA256 → AES-256-GCM） ──
 
     object ClipCascadeCrypto {
-        const val AES_KEY_SIZE_BITS = 256
         const val GCM_NONCE_SIZE_BYTES = 16
         const val GCM_TAG_SIZE_BYTES = 16
         const val MIN_HASH_ROUNDS = 100_000
         const val MAX_HASH_ROUNDS = 2_000_000
 
-        fun deriveKey(password: String, salt: String, rounds: Int): SecretKeySpec {
-            val safeRounds = rounds.coerceIn(MIN_HASH_ROUNDS, MAX_HASH_ROUNDS)
-            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            val spec = PBEKeySpec(
-                password.toCharArray(),
-                salt.toByteArray(Charsets.UTF_8),
-                safeRounds,
-                AES_KEY_SIZE_BITS,
-            )
-            return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
-        }
+        // 派生走唯一的 KdfUtil；轮数钳进 [MIN_HASH_ROUNDS, MAX_HASH_ROUNDS]
+        //（调用侧 ClipSyncTransport 同样先钳制，见其 connect）。
+        fun deriveKey(password: String, salt: String, rounds: Int): SecretKeySpec =
+            requireNotNull(
+                KdfUtil.deriveKey(
+                    password.toCharArray(),
+                    salt.toByteArray(Charsets.UTF_8),
+                    rounds,
+                    KdfUtil.KDF_SHA256,
+                    MIN_HASH_ROUNDS,
+                    MAX_HASH_ROUNDS,
+                ),
+            ) { "key derivation failed" }
 
         /** 加密：随机 16 字节 nonce；返回 nonce/ciphertext/tag（各 Base64，tag 为 GCM 末 16 字节）。
          * Base64 经 [Base64Codec] 注入（生产 Android 实现；JVM 单测注入 JDK 实现，
