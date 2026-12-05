@@ -42,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1247,6 +1246,10 @@ private fun BuiltinThemeCard(
  * 风景背景缩略图（小图采样解码，长边 ≤256；失败时不画，不崩）。
  * SkinMiniPreview 刻意不画背景图（快照只记引用）；此处叠加的是卡片
  * 角落的小缩略图，非全幅背景解码，不碰“当前皮肤 1 份位图”上限。
+ * 位图绝不 recycle：交给 Compose Image 绘制后，帧在途时仍可能被
+ * 引用，回收即触发 `Canvas: trying to use a recycled bitmap` 闪退
+ * （v0.0.1.2 真机）；与 SkinImageStore 的 S10 结论同口径，缩略图
+ * 长边 ≤256，靠 GC 回收。
  */
 @Composable
 private fun SceneryThumbnail(assetPath: String, modifier: Modifier = Modifier) {
@@ -1262,9 +1265,6 @@ private fun SceneryThumbnail(assetPath: String, modifier: Modifier = Modifier) {
                 context.assets.open(assetPath).use { BitmapFactory.decodeStream(it, null, options) }
             }.getOrNull()
         }
-    }
-    DisposableEffect(bitmap) {
-        onDispose { bitmap?.recycle() }
     }
     if (bitmap != null) {
         Image(
