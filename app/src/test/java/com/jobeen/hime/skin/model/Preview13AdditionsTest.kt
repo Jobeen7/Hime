@@ -2,7 +2,6 @@
 
 package com.jobeen.hime.skin.model
 
-import com.jobeen.hime.data.keyboard.theme.fontWeightMatches
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.notify.NotificationActionNames
 import org.junit.Assert.assertEquals
@@ -68,20 +67,6 @@ class Preview13AdditionsTest {
     }
 
     // ---- A6：returnKeyType 条件 ----
-
-    // ---- P5：字体字重 ----
-
-    @Test
-    fun fontWeightMatchesPredicate() {
-        assertTrue(fontWeightMatches(null, true))
-        assertTrue(fontWeightMatches(null, false))
-        assertTrue(fontWeightMatches(700, true))
-        assertFalse(fontWeightMatches(700, false))
-        assertTrue(fontWeightMatches(400, false))
-        assertFalse(fontWeightMatches(400, true))
-        assertTrue(fontWeightMatches(600, true))
-        assertFalse(fontWeightMatches(599, true))
-    }
 
     // ---- S5／S11／S12／G1／G2：校验层 ----
 

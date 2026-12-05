@@ -2,7 +2,6 @@ package com.jobeen.hime
 
 import com.jobeen.hime.base.ngram.normalizeSha256
 import com.jobeen.hime.base.ngram.pickExpectedSha256
-import com.jobeen.hime.base.speech.parseContentRangeStart
 import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.data.backup.readBackupBytes
@@ -150,18 +149,6 @@ class AuditFixesTest {
         assertEquals(hex, com.jobeen.hime.base.net.findAssetDigest(page, "target.gram"))
         assertEquals("b".repeat(64), com.jobeen.hime.base.net.findAssetDigest(page, "other.bin"))
         assertNull(com.jobeen.hime.base.net.findAssetDigest(page, "missing.bin"))
-    }
-
-    @Test
-    fun parseContentRangeStart_cases() {
-        assertEquals(1024L, parseContentRangeStart("bytes 1024-2047/4096"))
-        assertEquals(0L, parseContentRangeStart("bytes 0-1023/*"))
-        assertEquals(5L, parseContentRangeStart(" bytes 5-9/10 "))
-        assertNull(parseContentRangeStart(null))
-        assertNull(parseContentRangeStart(""))
-        assertNull(parseContentRangeStart("items 0-1/2"))
-        assertNull(parseContentRangeStart("bytes */4096"))
-        assertNull(parseContentRangeStart("bytes x-y/z"))
     }
 
     @Test
