@@ -25,8 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -410,15 +409,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 // 分段四项：上屏次数／输入字数／击键次数／误触率；
                 // 0 值显“—”（与图示零数据态一致）。
                 val t = stats.total
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(segmentLabel(period), fontWeight = FontWeight.Bold)
@@ -452,15 +445,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
             item {
                 // 速度卡：极速（全局最快单日）／均速（本期全局均速，
                 // 不受方案过滤影响，与 hero 同口径）。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(stringResource(R.string.stats_input_speed), fontWeight = FontWeight.Bold)
@@ -487,15 +474,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 val double = wl.wordLen2
                 val multi = wl.wordLen3 + wl.wordLen4plus
                 val wlTotal = single + double + multi
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(stringResource(R.string.stats_word_len_dist), fontWeight = FontWeight.Bold)
@@ -536,15 +517,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
             }
             item {
                 // 码长分布卡：无干净采集源，只留空态（不建脏近似采集）。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(stringResource(R.string.stats_code_len_dist), fontWeight = FontWeight.Bold)
@@ -561,15 +536,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 // 过滤影响；历史为 0%，向前采集）。
                 val heat = heroStats.heat
                 val heatTotal = heat.values.sum()
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                ) {
+                GroupCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(stringResource(R.string.stats_keyboard_heat), fontWeight = FontWeight.Bold)
