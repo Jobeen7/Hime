@@ -366,6 +366,34 @@ class WanxiangUpdateManagerTest {
         assertFalse(info(gramSha256 = "").gramContentVerified)
     }
 
+    // ---- G1-C（摘要缺失失败关闭：需安装的一侧缺摘要即不放行） ----
+
+    @Test
+    fun hasRequiredDigests_missingSchemaDigest_blocksSchemaUpdate() {
+        // 本地无版本 → 方案更新可用，方案摘要为空即不放行
+        assertFalse(WanxiangUpdateManager.hasRequiredDigests(info()))
+        assertTrue(
+            WanxiangUpdateManager.hasRequiredDigests(info().copy(schemaZipSha256 = SHA)),
+        )
+    }
+
+    @Test
+    fun hasRequiredDigests_missingGramDigest_blocksGramUpdate() {
+        // 方案已是远端版 → 只模型需更新，模型摘要为空即不放行
+        val gramOnly = info(schemaLocal = "v18.1.2", gramUpdate = true, gramSha256 = "")
+        assertFalse(WanxiangUpdateManager.hasRequiredDigests(gramOnly))
+        assertTrue(
+            WanxiangUpdateManager.hasRequiredDigests(gramOnly.copy(gramSha256 = SHA)),
+        )
+    }
+
+    @Test
+    fun hasRequiredDigests_noUpdateNeeded_blankDigestsAllowed() {
+        // 两侧都不需更新时缺摘要也不拦：只是展示，无安装发生
+        val current = info(schemaLocal = "v18.1.2", gramUpdate = false, gramSha256 = "")
+        assertTrue(WanxiangUpdateManager.hasRequiredDigests(current))
+    }
+
     // ---- 目录内容判定变体（Base 与 Lite 共用方案 id） ----
 
     private fun dirWith(vararg names: String): File {
