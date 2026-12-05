@@ -248,7 +248,10 @@ class WanxiangUpdateManagerTest {
         runWithTwoTempDirs { root, gramRoot ->
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.NO_INTENT,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, null),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, null,
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
         }
     }
@@ -263,7 +266,10 @@ class WanxiangUpdateManagerTest {
             val prefs = FakePrefs()
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.COMPLETED,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, prefs),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, prefs,
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             assertFalse(File(root, "dicts.trash").exists())
             assertFalse(File(root, "wanxiang-update.intent").exists())
@@ -281,6 +287,29 @@ class WanxiangUpdateManagerTest {
     }
 
     @Test
+    fun reconcile_bothSidesNew_sharedTarget_writesBareKeys() {
+        runWithTempDir { root ->
+            // 共享目标：词库与模型同根，记录用裸键
+            writeDicts(root, "dicts", NEW_DICTS)
+            writeDicts(root, "dicts.trash", OLD_DICTS)
+            writeGram(root, NEW_GRAM)
+            WanxiangUpdateManager.writeSwapIntent(root, newIntent())
+            val prefs = FakePrefs()
+            assertEquals(
+                WanxiangUpdateManager.SwapRecovery.COMPLETED,
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, root, prefs, WanxiangUpdateManager.UpdateTarget.Shared,
+                ),
+            )
+            assertEquals("v18.1.15", prefs.values["schema_version"])
+            assertEquals(fingerprintOfDicts(NEW_DICTS), prefs.values["dict_remote_fp"])
+            assertEquals(NEW_PUB, prefs.values["gram_published_at"])
+            assertFalse(File(root, "dicts.trash").exists())
+            assertFalse(File(root, "wanxiang-update.intent").exists())
+        }
+    }
+
+    @Test
     fun reconcile_onlyDictsNew_withPartial_completesGram() {
         runWithTwoTempDirs { root, gramRoot ->
             writeDicts(root, "dicts", NEW_DICTS)
@@ -290,7 +319,10 @@ class WanxiangUpdateManagerTest {
             WanxiangUpdateManager.writeSwapIntent(root, newIntent())
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.GRAM_COMPLETED,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, FakePrefs()),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, FakePrefs(),
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             assertEquals(NEW_GRAM, File(gramRoot, "wanxiang-lts-zh-hans.gram").readText())
             assertFalse(File(gramRoot, "wanxiang-lts-zh-hans.gram.wx.part").exists())
@@ -309,7 +341,10 @@ class WanxiangUpdateManagerTest {
             val prefs = FakePrefs()
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.DICTS_ROLLED_BACK,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, prefs),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, prefs,
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             assertEquals("old-a", File(root, "dicts/a.dict.yaml").readText())
             assertFalse(File(root, "dicts/b.dict.yaml").exists())
@@ -331,7 +366,10 @@ class WanxiangUpdateManagerTest {
             WanxiangUpdateManager.writeSwapIntent(root, newIntent())
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.ABORTED,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, FakePrefs()),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, FakePrefs(),
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             assertEquals("old-a", File(root, "dicts/a.dict.yaml").readText())
             assertFalse(File(root, "dicts.trash").exists())
@@ -349,7 +387,10 @@ class WanxiangUpdateManagerTest {
             WanxiangUpdateManager.writeSwapIntent(root, newIntent())
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.DICTS_COMPLETED,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, FakePrefs()),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, FakePrefs(),
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             assertEquals("new-a", File(root, "dicts/a.dict.yaml").readText())
             assertEquals("new-b", File(root, "dicts/b.dict.yaml").readText())
@@ -367,7 +408,10 @@ class WanxiangUpdateManagerTest {
             WanxiangUpdateManager.writeSwapIntent(root, newIntent())
             assertEquals(
                 WanxiangUpdateManager.SwapRecovery.UNREPAIRED,
-                WanxiangUpdateManager.reconcileSwapIntent(root, gramRoot, FakePrefs()),
+                WanxiangUpdateManager.reconcileSwapIntent(
+                    root, gramRoot, FakePrefs(),
+                    WanxiangUpdateManager.UpdateTarget.Dir(root.name),
+                ),
             )
             // 混合态原样保留，意图已删：记录仍是旧版，下次检查重提更新自愈
             assertEquals("old-a", File(root, "dicts/a.dict.yaml").readText())
