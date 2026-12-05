@@ -12,6 +12,7 @@ import com.jobeen.hime.data.merge.PoetryLookup
 import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
+import com.jobeen.hime.engine.data.UserSegmentSymbol
 import com.jobeen.hime.input.calculator.CalculatorExpression
 
 /**
@@ -23,12 +24,14 @@ import com.jobeen.hime.input.calculator.CalculatorExpression
 
 /**
  * F15 计算器候选的纯函数本体（restoreCandidates 的可测部分）：
- * 原始输入（缺时回落组字串）为四则表达式且可求值时返回单条候选，
+ * 全部音节原始输入拼接（缺时回落组字串）为四则表达式且可求值时返回单条候选，
  * text=结果、comment=表达式、type/index 见 [Candidate]；
  * 非算式、除零或超长返回空列表（普通组字零影响）。
  */
 internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List<Candidate> {
-    val input = rawInput.ifBlank { preedit }
+    // P2-3：多音节算式的原始输入在分段处可带用户分词符 '（如 "12'+34"），
+    // 算式本身不含该字符，求值前去掉（与 ContactIndex.digitsOf 跳过 ' 同口径）。
+    val input = rawInput.ifBlank { preedit }.filterNot { it == UserSegmentSymbol }
     val result = CalculatorExpression.resolveCandidate(input) ?: return emptyList()
     return listOf(
         Candidate(
