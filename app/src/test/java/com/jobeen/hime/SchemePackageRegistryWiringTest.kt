@@ -192,7 +192,8 @@ class SchemePackageRegistryWiringTest {
             // 传入的登记生效：2.0 > 既有 1.0，共享文件被新包覆盖。
             assertEquals("new symbols", File(old, "wanxiang_symbols.yaml").readText())
             // 成功后回传登记：旧记录保留，本次新记录在列。
-            val updated = assertNotNull(reported)
+            assertNotNull(reported)
+            val updated = reported ?: error("onRegistryUpdated never fired")
             assertEquals(2, updated.records.size)
             val stored = SchemePackageImport.decodeRegistry(
                 SchemePackageImport.encodeRegistry(updated),
