@@ -120,10 +120,19 @@ object UpdateMirror {
     fun applySelectedMirrorForApp(context: Context, rawUrl: String): String =
         applyMirror(rawUrl, selectedRuleForApp(context))
 
-    /** 对出站地址应用一条镜像规则；无规则时原样返回。 */
+    /**
+     * https 原地址被改写成 http 即降级：应用时拒收、保存前判非法。
+     * 只看 scheme：http 原地址改写成 http 镜像不是降级，不拦。
+     */
+    private fun isHttpsDowngrade(rawUrl: String, rewritten: String): Boolean =
+        rawUrl.startsWith("https://") && rewritten.startsWith("http://")
+
+    /** 对出站地址应用一条镜像规则；无规则时原样返回；会降级的改写直接拒收、返回原地址。 */
     fun applyMirror(rawUrl: String, rule: MirrorRule?): String {
         if (rule == null) return rawUrl
-        return Regex(rule.pattern).replace(rawUrl, rule.replacement)
+        val rewritten = Regex(rule.pattern).replace(rawUrl, rule.replacement)
+        if (isHttpsDowngrade(rawUrl, rewritten)) return rawUrl
+        return rewritten
     }
 
     /** 对出站地址应用当前选中的镜像规则；未选时原样返回。 */
@@ -136,6 +145,8 @@ object UpdateMirror {
      * 非法引用（无捕获组的 `$1`）或末尾反斜杠只在下载时才以
      * IndexOutOfBoundsException / IllegalArgumentException 爆出来，
      * 下载路径的 catch 拦不住——必须在保存前用示例地址实跑一次。
+     * 会把示例 https 地址降级成 http 的规则同样判非法（应用时
+     * [applyMirror] 也会拒收，见 [isHttpsDowngrade]）。
      */
     fun validateMirrorRule(
         pattern: String,
@@ -149,8 +160,12 @@ object UpdateMirror {
             return MirrorRuleValidation.PATTERN_INVALID
         }
         return try {
-            regex.replace(sampleUrl, replacement)
-            MirrorRuleValidation.VALID
+            val rewritten = regex.replace(sampleUrl, replacement)
+            if (isHttpsDowngrade(sampleUrl, rewritten)) {
+                MirrorRuleValidation.REPLACEMENT_INVALID
+            } else {
+                MirrorRuleValidation.VALID
+            }
         } catch (_: Throwable) {
             MirrorRuleValidation.REPLACEMENT_INVALID
         }

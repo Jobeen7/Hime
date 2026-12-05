@@ -125,6 +125,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -135,9 +136,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.jobeen.hime.base.update.DownloadHttpException
+import com.jobeen.hime.base.update.DownloadIncompleteException
+import com.jobeen.hime.base.update.DownloadTooLargeException
+import com.jobeen.hime.base.update.ResumableAsset
+import com.jobeen.hime.base.update.ResumableDownload
 import okhttp3.Call
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -766,79 +771,75 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     }
 
     /**
-     * OkHttp 流式下载到目标文件（调用方在 IO 线程调）：声明长度超限
-     * 直接拒，chunked 无长度时靠累计字节数兜底；声明长度与实际不符
-     * 按不完整处理。取消由调用方以 Call.cancel() 中断读流，读流抛
-     * 出的异常原样上抛、由调用方按 isActive 区分取消与网络错误。
+     * 断点续传下载到目标文件（见 [ResumableDownload]，与方案更新同口径）：
+     * 声明长度超限直接拒，chunked 无长度时靠共享实现的累计字节数兜底；
+     * 声明长度与实际不符按不完整处理。取消经 run 的 onCall 接线：
+     * 调用方以 Call.cancel() 中断读流，共享实现另以协程取消检查兜底；
+     * 取消以 CancellationException 穿透、由调用方按 isActive 区分取消与网络错误。
+     * 自定义请求头经 run 的 headers 参数传入，不自建 Request。
      * 请求头内容绝不记日志（本函数无任何日志）。
      */
-    fun downloadToFile(
+    suspend fun downloadToFile(
         url: String,
         headers: List<Pair<String, String>>,
         target: File,
         onProgress: (Long, Long) -> Unit,
     ): DownloadOutcome {
-        val builder = Request.Builder().url(url)
-        headers.forEach { (headerName, headerValue) ->
-            builder.header(headerName, headerValue)
-        }
-        val call = downloadClient.newCall(builder.build())
-        downloadCall = call
-        call.execute().use { response ->
-            if (!response.isSuccessful) {
-                return DownloadOutcome.Failed(
-                    SchemeDownload.errorKindForHttp(response.code),
-                    response.code,
-                )
+        val stagingRoot = target.parentFile
+            ?: return DownloadOutcome.Failed(
+                SchemeDownload.DownloadErrorKind.NETWORK,
+                0,
+            )
+        return try {
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            val files = ResumableDownload.ResumableFiles(
+                stagingRoot,
+                "${ResumableDownload.stableIdFor(target)}.resume",
+            )
+            ResumableDownload.run(
+                downloadClient,
+                url,
+                ResumableAsset(target.name, 0L, null),
+                files,
+                MAX_IMPORT_ZIP_BYTES,
+                headers = headers,
+                onCall = { downloadCall = it },
+            ) { progress ->
+                // 进度节流（256KB 一报 + 完成时一报）在共享实现内做，
+                // 此处只转发；IO 线程直接写快照态（线程安全），避免频繁重组。
+                onProgress(progress.bytes, progress.total)
             }
-            val body = response.body
-                ?: return DownloadOutcome.Failed(
+            // content.part 与 target 同目录，rename 即原子落位。
+            if (!files.part.renameTo(target)) {
+                return DownloadOutcome.Failed(
                     SchemeDownload.DownloadErrorKind.NETWORK,
                     0,
                 )
-            val total = body.contentLength()
-            if (total > MAX_IMPORT_ZIP_BYTES) {
-                return DownloadOutcome.Failed(
-                    SchemeDownload.DownloadErrorKind.TOO_LARGE,
-                    0,
-                )
             }
-            var downloaded = 0L
-            var reported = 0L
-            body.byteStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded > MAX_IMPORT_ZIP_BYTES) {
-                            return DownloadOutcome.Failed(
-                                SchemeDownload.DownloadErrorKind.TOO_LARGE,
-                                0,
-                            )
-                        }
-                        // 进度节流：256KB 一报 + 完成时一报，IO 线程直接写
-                        // 快照态（线程安全），避免每 32KB 触发一次重组。
-                        if (downloaded - reported >= 256 * 1024 ||
-                            (total > 0 && downloaded >= total)
-                        ) {
-                            onProgress(downloaded, total)
-                            reported = downloaded
-                        }
-                    }
-                    onProgress(downloaded, total)
-                }
-            }
-            if (total > 0 && target.length() != total) {
-                return DownloadOutcome.Failed(
-                    SchemeDownload.DownloadErrorKind.INCOMPLETE,
-                    0,
-                )
-            }
-            return DownloadOutcome.Success
+            files.removeStaging()
+            DownloadOutcome.Success
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DownloadHttpException) {
+            DownloadOutcome.Failed(
+                SchemeDownload.errorKindForHttp(e.code),
+                e.code,
+            )
+        } catch (e: DownloadTooLargeException) {
+            DownloadOutcome.Failed(
+                SchemeDownload.DownloadErrorKind.TOO_LARGE,
+                0,
+            )
+        } catch (e: DownloadIncompleteException) {
+            DownloadOutcome.Failed(
+                SchemeDownload.DownloadErrorKind.INCOMPLETE,
+                0,
+            )
+        } catch (e: Exception) {
+            DownloadOutcome.Failed(
+                SchemeDownload.DownloadErrorKind.NETWORK,
+                0,
+            )
         }
     }
 

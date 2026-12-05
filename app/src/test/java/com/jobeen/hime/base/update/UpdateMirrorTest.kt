@@ -80,6 +80,35 @@ class UpdateMirrorTest {
     }
 
     @Test
+    fun applyMirrorRefusesHttpsDowngrade() {
+        val rule = MirrorRule("id", "name", "https://github\\.com", "http://mirror.example")
+        val url = "https://github.com/owner/repo/releases/download/v1/app.apk"
+        assertEquals(url, UpdateMirror.applyMirror(url, rule))
+    }
+
+    @Test
+    fun downgradingRuleIsRejectedAtValidation() {
+        assertEquals(
+            MirrorRuleValidation.REPLACEMENT_INVALID,
+            UpdateMirror.validateMirrorRule("https://github\\.com", "http://mirror.example"),
+        )
+    }
+
+    @Test
+    fun httpsToHttpsMirrorStillApplies() {
+        val rule = MirrorRule("id", "name", "https://github\\.com", "https://mirror.example")
+        val url = "https://github.com/owner/repo/releases/download/v1/app.apk"
+        assertEquals(
+            "https://mirror.example/owner/repo/releases/download/v1/app.apk",
+            UpdateMirror.applyMirror(url, rule),
+        )
+        assertEquals(
+            MirrorRuleValidation.VALID,
+            UpdateMirror.validateMirrorRule("https://github\\.com", "https://mirror.example"),
+        )
+    }
+
+    @Test
     fun applyMirrorWithoutRuleIsIdentity() {
         val url = "https://github.com/owner/repo/releases/download/v1/app.apk"
         assertEquals(url, UpdateMirror.applyMirror(url, null))

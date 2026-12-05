@@ -19,10 +19,15 @@ import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.base.update.DownloadHttpException
+import com.jobeen.hime.base.update.DownloadIncompleteException
+import com.jobeen.hime.base.update.DownloadTooLargeException
+import com.jobeen.hime.base.update.ResumableAsset
+import com.jobeen.hime.base.update.ResumableDownload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
@@ -35,8 +40,8 @@ sealed interface MultilangDownloadOutcome {
 
 /**
  * F04 粤语方案下载安装执行层（调用方在 IO 协程调，不在输入热路径）：
- * 下载规划（仅 HTTPS，见 [MultilangInstall.planDownload]）→ OkHttp 流式
- * 下载到暂存 zip（256MiB 上限，与方案页导入同口径）→ 根级包校验
+ * 下载规划（仅 HTTPS，见 [MultilangInstall.planDownload]）→ 断点续传
+ * 下载到暂存 zip（[ResumableDownload]，256MiB 上限，与方案页导入同口径）→ 根级包校验
  * （须含 `jyutping.schema.yaml`，否则 `verify_failed`、不安装）→
  * 既有方案包导入事务（[SchemePackageImport.importPackageTransaction]：
  * 解压/规划/落盘/注入/切指针/写镜像/部署/选方案）→ 失败按导入种类
@@ -95,48 +100,50 @@ object MultilangDownloadRunner {
         }
     }
 
-    /** 流式下载到目标文件：失败返回稳定错误码，成功返回 null（调用方在 IO 线程调）。 */
-    private fun downloadToFile(
+    /**
+     * 断点续传下载到目标文件（见 [ResumableDownload]，与方案更新同口径）：
+     * 失败返回稳定错误码，成功返回 null；取消以 CancellationException
+     * 穿透，不吞成失败码。客户端沿用本文件定义（含 followSslRedirects(false)，
+     * https→http 跳转以 3xx 回到此处、按 redirect_downgrade 报）。
+     * 旧口径变化：网络层抛错（原直接上抛）现按 network 报码。
+     */
+    private suspend fun downloadToFile(
         url: String,
         target: File,
         onProgress: (Long, Long) -> Unit,
     ): String? {
-        val call = client.newCall(Request.Builder().url(url).build())
-        call.execute().use { response ->
-            if (!response.isSuccessful) {
-                return when (SchemeDownload.errorKindForHttp(response.code)) {
-                    SchemeDownload.DownloadErrorKind.REDIRECT_DOWNGRADE -> "redirect_downgrade"
-                    SchemeDownload.DownloadErrorKind.HTTP_STATUS -> "http_${response.code}"
-                    else -> "network"
-                }
+        val stagingRoot = target.parentFile ?: return "network"
+        return try {
+            ResumableDownload.pruneStaleStaging(stagingRoot)
+            val files = ResumableDownload.ResumableFiles(
+                stagingRoot,
+                "${ResumableDownload.stableIdFor(target)}.resume",
+            )
+            ResumableDownload.run(
+                client,
+                url,
+                ResumableAsset(target.name, 0L, null),
+                files,
+                MAX_IMPORT_ZIP_BYTES,
+            ) { progress -> onProgress(progress.bytes, progress.total) }
+            // content.part 与 target 同目录，rename 即原子落位。
+            if (!files.part.renameTo(target)) return "network"
+            files.removeStaging()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DownloadHttpException) {
+            when (SchemeDownload.errorKindForHttp(e.code)) {
+                SchemeDownload.DownloadErrorKind.REDIRECT_DOWNGRADE -> "redirect_downgrade"
+                SchemeDownload.DownloadErrorKind.HTTP_STATUS -> "http_${e.code}"
+                else -> "network"
             }
-            val body = response.body ?: return "network"
-            val total = body.contentLength()
-            if (total > MAX_IMPORT_ZIP_BYTES) return "too_large"
-            var downloaded = 0L
-            var reported = 0L
-            body.byteStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded > MAX_IMPORT_ZIP_BYTES) return "too_large"
-                        if (downloaded - reported >= 256 * 1024 ||
-                            (total > 0 && downloaded >= total)
-                        ) {
-                            onProgress(downloaded, total)
-                            reported = downloaded
-                        }
-                    }
-                    onProgress(downloaded, total)
-                }
-            }
-            if (total > 0 && target.length() != total) return "incomplete"
-            return null
+        } catch (e: DownloadTooLargeException) {
+            "too_large"
+        } catch (e: DownloadIncompleteException) {
+            "incomplete"
+        } catch (e: Exception) {
+            "network"
         }
     }
 

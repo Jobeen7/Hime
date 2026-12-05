@@ -169,6 +169,63 @@ class ResumableDownloadTest {
     }
 
     @Test
+    fun httpFailureCarriesStatusCodeAndCustomHeadersAreSent() = runBlocking {
+        runWithTempDir { root ->
+            var seenAuth: String? = null
+            var seenUserAgent: String? = null
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                seenAuth = request.header("Authorization")
+                seenUserAgent = request.header("User-Agent")
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(404).message("Not Found")
+                    .body(ByteArray(0).toResponseBody()).build()
+            }.build()
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            try {
+                ResumableDownload.run(
+                    client,
+                    "http://127.0.0.1/asset",
+                    ResumableAsset("fixture.bin", 0L, null),
+                    files,
+                    headers = listOf("Authorization" to "Bearer test-token"),
+                ) {}
+                fail("404 必须抛错")
+            } catch (e: DownloadHttpException) {
+                assertEquals(404, e.code)
+            }
+            assertEquals("Bearer test-token", seenAuth)
+            assertEquals("hime-update", seenUserAgent)
+        }
+    }
+
+    @Test
+    fun progressReportsDuringStreaming() = runBlocking {
+        runWithTempDir { root ->
+            val size = 600 * 1024
+            val body = ByteArray(size) { 'x'.code.toByte() }
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK")
+                    .body(body.toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }.build()
+            val files = ResumableDownload.ResumableFiles(root, "a.resume")
+            val seen = mutableListOf<ResumeProgress>()
+            ResumableDownload.run(
+                client,
+                "http://127.0.0.1/asset",
+                ResumableAsset("big.bin", 0L, null),
+                files,
+            ) { progress -> seen += progress }
+            assertEquals(size.toLong(), files.part.length())
+            // 开始 (0, total) 与完成 (total, total) 之间至少有一报中间进度。
+            assertTrue(seen.any { it.bytes > 0 && it.bytes < it.total })
+        }
+    }
+
+    @Test
     fun stableIdIsDeterministicPerTarget() {
         val target = File("/tmp/cache/wanxiang_update/x.zip.part")
         assertEquals(
