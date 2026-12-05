@@ -170,8 +170,11 @@ object ResumableDownload {
         maxBytes: Long = MAX_BYTES,
         headers: List<Pair<String, String>> = emptyList(),
         onCall: (okhttp3.Call) -> Unit = {},
-        onProgress: (ResumeProgress) -> Unit = {},
         publishByCopy: Boolean = false,
+        // onProgress 必须在最后：调用方多用尾随 lambda 传进度；
+        // publishByCopy 在它之后时尾随 lambda 会绑到 Boolean 参数上编译失败
+        //（#218 CI：compileFullDebugKotlin，5 处调用点同错）。
+        onProgress: (ResumeProgress) -> Unit = {},
     ) {
         require(asset.sizeBytes in 0..maxBytes) { "Asset exceeds download limit" }
         val expectedHash = asset.sha256?.lowercase()?.also {
