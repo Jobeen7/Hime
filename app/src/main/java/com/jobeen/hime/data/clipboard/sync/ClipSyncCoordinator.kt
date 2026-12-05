@@ -4,6 +4,7 @@ package com.jobeen.hime.data.clipboard.sync
 import android.content.Context
 import android.net.Uri
 import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.clipboard.sync.ClipKind
 import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
@@ -410,7 +411,7 @@ object ClipSyncCoordinator {
         return try {
             client.downloadFile(item.dataName, dest, item.size)
             if (ClipAttachmentTransfer.isSha256Hex(item.hash)) {
-                val actual = ClipAttachmentTransfer.sha256Hex(dest)
+                val actual = DigestUtil.sha256Hex(dest)
                 if (!actual.equals(item.hash, ignoreCase = true)) {
                     dest.delete()
                     return null

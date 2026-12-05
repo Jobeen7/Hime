@@ -264,27 +264,40 @@ data class ThemePackFamily(
 private val VARIANT_MARKER_WORDS = setOf("light", "dark", "dawn", "ember", "dim")
 
 /**
- * 家族基名归一化（纯函数）：小写 → 按非字母数字切词 → 丢深浅标记词
- *（light / dark / dawn / ember / dim）→ 其余词以 `-` 连接。
- * 例：`Caramel Dawn`/`Caramel Ember` -> `caramel`；
- * `github-dark-dim` -> `github`；`森林集·write` -> `森林集-write`。
+ * 去掉末尾连续的变体标记词；词首/词中的同形词是基名的一部分，不动
+ *（如 `Light Gray` 的 `Light`、 `Dark Chocolate` 的 `Dark`）。
+ * 末尾全是标记词时原样返回，不产空基名。
  */
-fun familyIdFor(name: String): String {
-    return name.lowercase()
-        .split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotEmpty() && it !in VARIANT_MARKER_WORDS }
-        .joinToString("-")
+private fun stripTrailingVariantMarkers(words: List<String>): List<String> {
+    var end = words.size
+    while (end > 0 && words[end - 1].lowercase() in VARIANT_MARKER_WORDS) end--
+    val stripped = words.subList(0, end)
+    return if (stripped.isEmpty()) words else stripped
 }
 
 /**
- * 双变体家族的卡片名：去变体标记词后的基名。旧口径直接取浅色变体
- * 全名（如 "WeChat Light"），深色模式下卡片明明激活深色变体却
+ * 家族基名归一化（纯函数）：小写 → 按非字母数字切词 → 只去掉末尾
+ * 的深浅标记词（light / dark / dawn / ember / dim）→ 其余词以 `-` 连接。
+ * 例：`Caramel Dawn`/`Caramel Ember` -> `caramel`；
+ * `slate-dark-dim` -> `slate`；`Light Gray` -> `light-gray`；
+ * `森林集·write` -> `森林集-write`。
+ */
+fun familyIdFor(name: String): String {
+    val words = name.lowercase()
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() }
+    return stripTrailingVariantMarkers(words).joinToString("-")
+}
+
+/**
+ * 双变体家族的卡片名：去末尾变体标记词后的基名。旧口径直接取浅色变体
+ * 全名（如 "Chat Green Light"），深色模式下卡片明明激活深色变体却
  * 标着浅色变体名；单变体家族不走这里，仍用唯一那套的原名。
  */
 fun familyBaseDisplayName(name: String): String {
     val words = name.split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotEmpty() && it.lowercase() !in VARIANT_MARKER_WORDS }
-    return words.joinToString(" ").ifEmpty { name }
+        .filter { it.isNotEmpty() }
+    return stripTrailingVariantMarkers(words).joinToString(" ").ifEmpty { name }
 }
 
 /** 14 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */

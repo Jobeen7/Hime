@@ -16,7 +16,7 @@
 
 | 字段 | 类型 | 含义 |
 |------|------|------|
-| `name` | string，非空 | 包显示名（如 `WeChat Light` / `普蓝`） |
+| `name` | string，非空 | 包显示名（如 `Chat Green Light` / `普蓝`） |
 | `isDark` | boolean | 本包是深色变体（true）还是浅色变体（false） |
 | `version` | string/number | 包格式版本（现行 14 套均为 `"2.1"`） |
 | `backgroundImage` | string/null | 背景图资产逻辑 id（现行 14 套均为 null，即纯色背景） |
@@ -48,12 +48,13 @@
 
 ## 3. 身份与家族
 
-- 包 id：`pack:<slug>`（slug 由内置清单定，如 `pack:wechat-light`、
+- 包 id：`pack:<slug>`（slug 由内置清单定，如 `pack:chat-green-light`、
   `pack:pulan`；不由文件名现算）。
 - 家族：同名浅/深两变体归一组，家族 id 为归一化基名（小写 → 按非
-  字母数字切词 → 丢深浅标记词 `light`/`dark`/`dawn`/`ember`/`dim` →
-  其余词以 `-` 连接）。现行 14 套归为 11 个家族，其中 3 个有深浅两
-  变体（`caramel` / `wechat` / `braun-minimal`），8 个为单变体。
+  字母数字切词 → 只去掉末尾的深浅标记词 `light`/`dark`/`dawn`/`ember`/`dim` →
+  其余词以 `-` 连接；词首/词中的同形词是基名的一部分，如 `Light Gray` ->
+  `light-gray`）。现行 14 套归为 11 个家族，其中 3 个有深浅两
+  变体（`caramel` / `chat-green` / `minimal`），8 个为单变体。
 - 激活单位是家族（偏好 `skin_library/active_pack_family`）：深浅由
   颜色模式决定，双变体家族跟随切换，单变体家族保持原样——**不伪造
   不存在的变体**。

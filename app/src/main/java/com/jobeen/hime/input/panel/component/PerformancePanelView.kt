@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.skin.perf.PerfMonitor
@@ -26,9 +27,6 @@ import com.jobeen.hime.skin.perf.PerfSnapshot
 import com.jobeen.hime.skin.perf.buildPerfSections
 import com.jobeen.hime.skin.perf.formatPerfReport
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 键盘性能面板（P2-10，View 体系；v1.1.16.19 按对端 iOS 面板样式重做）：
@@ -295,7 +293,7 @@ class PerformancePanelView(
 
         /** 报告文件名（对端命名格式）：memory-<yyyyMMdd-HHmmss>-<毫秒三位>-command.log。 */
         internal fun reportFileName(openedAtMs: Long): String {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(openedAtMs))
+            val stamp = FileStamp.stamp(openedAtMs)
             return "memory-$stamp-" + "%03d".format(openedAtMs % 1000) + "-command.log"
         }
 

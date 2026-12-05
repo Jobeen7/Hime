@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.contentOrNull
 /** AI 联网客户端接口（纯函数）：请求校验、地址准入、预算、重试与回复解析；真实网络由调用方承载。 */
 object AiHttp {
@@ -82,7 +83,7 @@ object AiHttp {
         if (t.isEmpty()) return ""
         if (t.startsWith("data:") || t.contains("\ndata:")) {
             val parts = StringBuilder()
-            val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            val json = JsonUtil.lenient
             for (line in raw.lines()) {
                 val s = line.trim()
                 if (!s.startsWith("data:")) continue
@@ -96,7 +97,7 @@ object AiHttp {
             return Assistant.cleanReply(parts.toString())
         }
         if (t.startsWith("{")) {
-            val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            val json = JsonUtil.lenient
             val el = runCatching {
                 json.parseToJsonElement(t) as? kotlinx.serialization.json.JsonObject
             }.getOrNull()

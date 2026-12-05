@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.DigestUtil
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -57,7 +58,7 @@ class IdsSyncTest {
             IdsDataManager.verifyBytes(good, null, 1)
                 is IdsDataManager.VerifyResult.Ok
         )
-        val sha = IdsDataManager.sha256Hex(good)
+        val sha = DigestUtil.sha256Hex(good)
         assertTrue(
             IdsDataManager.verifyBytes(good, sha, 1)
                 is IdsDataManager.VerifyResult.Ok

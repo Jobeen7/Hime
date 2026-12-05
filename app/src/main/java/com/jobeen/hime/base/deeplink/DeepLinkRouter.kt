@@ -24,7 +24,7 @@ import java.net.URLDecoder
  *
  * 路由优先级：① keyboardSettings＋numericSymbols/t9Symbols →
  * 键盘设置页；② clipboard＋phrase → 常用语页；③ dr.a 别名表
- * 17 项；④ 回落 bx0 路由 id／目录页键直配。
+ * 14 项＋bx0 回落 4 项（共 18 项）；④ 回落 bx0 路由 id／目录页键直配。
  *
  * clipboard 落点（WO52 4.2 遗留项，已补接收侧）：`clipboard?id=<id>`
  * 的 id 参数由本路由透传（见 Target.params），MainActivity 接线后
@@ -43,7 +43,7 @@ object DeepLinkRouter {
     data class Target(val pageKey: String, val params: Map<String, String>)
 
     /**
-     * dr.a 别名表（15 项）＋ bx0 路由 id 回落，值＝设置目录页键。
+     * dr.a 别名表（14 项）＋ bx0 路由 id 回落，值＝设置目录页键。
      * typingPractice／pro／keyboardPreview／appIcon 不在表内（不导航）。
      */
     private val aliasToPageKey: Map<String, String> = mapOf(

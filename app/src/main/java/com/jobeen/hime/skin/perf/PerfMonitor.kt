@@ -7,11 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.skin.diag.DiagPrefs
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -252,7 +250,7 @@ object PerfMonitor {
             runCatching {
                 dir.mkdirs()
                 val name = "perf-" +
-                    SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ts)) + ".jsonl"
+                    FileStamp.dayStamp(ts) + ".jsonl"
                 File(dir, name).appendText(line + "\n", Charsets.UTF_8)
             }
         }

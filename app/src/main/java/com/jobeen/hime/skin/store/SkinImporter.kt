@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CustomLayoutReader
@@ -47,7 +48,7 @@ object SkinImporter {
         if (bytes.isEmpty()) {
             return ImportResult(null, null, listOf(skinReadIssue("empty_file", "文件为空", fileName)))
         }
-        val hash = BdsSkinParser.sha256(bytes)
+        val hash = DigestUtil.sha256Hex(bytes)
         val kind = sniffKind(bytes)
             ?: return ImportResult(
                 null, null,

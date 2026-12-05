@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.pack.ThemePack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -143,8 +144,8 @@ class SkinCatalogTest {
         assertTrue(SkinCatalog.clearActivated(tempDir()))
     }
 
-    @Test fun sha256HexIsStable() {
-        val hash = SkinCatalog.sha256Hex("abc".toByteArray())
+    @Test fun digestUtilSha256HexIsStable() {
+        val hash = DigestUtil.sha256Hex("abc".toByteArray())
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             hash,
