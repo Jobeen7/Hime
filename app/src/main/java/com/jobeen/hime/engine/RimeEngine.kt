@@ -107,6 +107,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -856,18 +857,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         behaviorHosted = BehaviorHost(this)
 
         scope.launch {
-            for (action in actions) {
-                try {
-                    reduce(action)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // 单个 action 失败（如候选计算抛异常）只丢这一个
-                    // action 并记日志，不能让异常杀掉整个 actions 消费
-                    // 循环、堵死后续全部输入（与 jobs 循环同口径）。
-                    Timber.w(e, "Rime action failed")
-                }
-            }
+            // P1-1：两条消费循环共用 consumeGuarded——单条失败（含 Error）
+            // 只丢该条，循环存活；只有取消重抛、终止循环。
+            consumeGuarded(
+                items = actions,
+                onItem = { reduce(it) },
+                onFailure = { t, _ -> Timber.w(t, "Rime action failed") },
+            )
         }
 
         //observe engine Messages at first.
@@ -879,14 +875,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         }
         session = daemon.createSession(javaClass.name)
         scope.launch {
-            for (entry in jobs) {
-                try {
+            consumeGuarded(
+                items = jobs,
+                onItem = { entry ->
                     val currentSession = session
                     if (currentSession == null) {
                         // 会话尚未建立：作业体永不会执行，按丢弃处理，
                         // 否则带完成回调的部署作业会让等待方空等到超时。
                         entry.onDropped?.invoke()
-                        continue
+                        return@consumeGuarded
                     }
                     currentSession.runOnReady {
                         // 字段选项（禁个性化学习等隐私项）待补设时，在
@@ -911,16 +908,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         entry.started.set(true)
                         job()
                     }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    // 取消到达时作业体未执行（正挂在 runOnReady 或 receive
-                    // 上）：丢弃回调是等待方的唯一复位方，须在循环死亡前
-                    // 调用，否则 deployAndAwait 的等待方空等满整个超时（E-S3）。
-                    // 作业体已执行时不调（I-L1）：其 finally 已复位标志，
-                    // 再调 onDropped 即双放——releaseRunning 是普通置位，
-                    // 两次释放之间另一路抢到部署位会被第二放误删。
-                    if (!entry.started.get()) entry.onDropped?.invoke()
-                    throw e
-                } catch (e: Exception) {
+                },
+                onFailure = { t, entry ->
                     // 单个 job 失败（如引擎在就绪前被停掉，whenReady 抛
                     // RimeStoppedException）只丢这一个 job 并记日志，
                     // 不能让异常杀掉整个 job 消费循环、堵死后续所有引擎操作。
@@ -929,10 +918,19 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     // 循环内，与作业体执行点同一线程/队列，回调只做幂等
                     // 复位与 deferred 完成，故与作业体 finally 的保证等价。
                     // 作业体已执行时不调（I-L1）：其 finally 已复位，见上。
-                    Timber.w(e, "Rime job failed")
+                    Timber.w(t, "Rime job failed")
                     if (!entry.started.get()) entry.onDropped?.invoke()
-                }
-            }
+                },
+                onCancelled = { _, entry ->
+                    // 取消到达时作业体未执行（正挂在 runOnReady 或 receive
+                    // 上）：丢弃回调是等待方的唯一复位方，须在循环死亡前
+                    // 调用，否则 deployAndAwait 的等待方空等满整个超时（E-S3）。
+                    // 作业体已执行时不调（I-L1）：其 finally 已复位标志，
+                    // 再调 onDropped 即双放——releaseRunning 是普通置位，
+                    // 两次释放之间另一路抢到部署位会被第二放误删。
+                    if (!entry.started.get()) entry.onDropped?.invoke()
+                },
+            )
         }
         //监听引擎注册事件
         prefs = appContext.getSharedPreferences(
@@ -2817,9 +2815,13 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 // 之后、Rime 候选之前）。只算值不查库；非算式／除零时
                 // 不注入，普通组字零影响。text=结果，comment=表达式
                 // （展示用）；点选只上屏结果，见 selectCandidateInternal。
+                // 门控关时不注入（默认开，见 CalculatorPrefs）；其余
+                // 守卫（isLikelyExpression）只拦非算式，不替门控。
                 // 迟到批次与输入码候选同口径，不注入。
                 val calculatorPrefix: List<Candidate> = runCatching {
                     if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) {
                         emptyList()
                     } else {
                         calculatorPrefixCandidates(msg.composition.firstRawInput, msg.composition.preedit)
@@ -4298,3 +4300,30 @@ internal fun drainJobsOnFinalize(jobs: Channel<RimeEngine.QueuedJob>) {
  */
 internal fun parseT9PinyinList(raw: String): List<String> =
     raw.split(' ').filter { it.isNotEmpty() }
+
+/**
+ * P1-1：actions / jobs 两条消费循环的共用守卫（对照 RimeDispatcher
+ * 按块 catch Throwable）。单条失败只丢该条：Exception 与 Error
+ * （OOM/StackOverflow）都走 [onFailure]，循环继续消费下一条，
+ * 绝不能让一次失败杀死循环、堵死后续全部输入；只有
+ * [CancellationException] 重抛——取消仍终止循环，[onCancelled]
+ * 在重抛前跑（jobs 循环借此在循环死亡前调 onDropped 复位等待方）。
+ * 日志与 onDropped 由调用方在回调里做，本函数只定失败语义。
+ */
+internal suspend fun <T> consumeGuarded(
+    items: ReceiveChannel<T>,
+    onItem: suspend (T) -> Unit,
+    onFailure: (Throwable, T) -> Unit,
+    onCancelled: (Throwable, T) -> Unit = { _, _ -> },
+) {
+    for (item in items) {
+        try {
+            onItem(item)
+        } catch (e: CancellationException) {
+            onCancelled(e, item)
+            throw e
+        } catch (t: Throwable) {
+            onFailure(t, item)
+        }
+    }
+}

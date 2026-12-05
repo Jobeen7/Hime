@@ -49,6 +49,8 @@ object MergePrefs {
     const val KEY_KB_SCREENSHOT = "merge_kb_screenshot"
     /** 联系人联想开关（C07；默认关，打开时才要通讯录权限）。 */
     const val KEY_CONTACTS_SUGGEST = "merge_contacts_suggest"
+    /** 计算器候选开关（F15；默认开，关时算式不再注入候选栏首位）。 */
+    const val KEY_CALCULATOR = "merge_calculator"
     /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
     const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
     /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */

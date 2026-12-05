@@ -92,6 +92,8 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature) {
             stringResource(R.string.kb_screenshot_title) to stringResource(R.string.row_sub_kb_screenshot)
         MergeFeatureGate.Feature.CONTACTS_SUGGEST ->
             stringResource(R.string.contacts_title) to stringResource(R.string.row_sub_contacts)
+        MergeFeatureGate.Feature.CALCULATOR ->
+            stringResource(R.string.calculator_title) to stringResource(R.string.row_sub_calculator)
     }
     ScreenComponent.SwitchRow(
         title = title,

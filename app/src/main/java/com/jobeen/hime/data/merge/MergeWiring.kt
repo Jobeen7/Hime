@@ -123,6 +123,10 @@ object MergeWiring {
                 MergeFeatureGate.Feature.CONTACTS_SUGGEST,
                 p.getBoolean(MergePrefs.KEY_CONTACTS_SUGGEST, ContactsPrefs.DEFAULT_ENABLED),
             )
+            MergeFeatureGate.setEnabled(
+                MergeFeatureGate.Feature.CALCULATOR,
+                p.getBoolean(MergePrefs.KEY_CALCULATOR, CalculatorPrefs.DEFAULT_ENABLED),
+            )
             lastSyncMs = System.currentTimeMillis()
         } catch (ex: Exception) {
             DiagLog.w(
@@ -169,6 +173,7 @@ object MergeWiring {
         MergeFeatureGate.Feature.POETRY_PROMPTS -> MergePrefs.KEY_POETRY
         MergeFeatureGate.Feature.KB_SCREENSHOT -> MergePrefs.KEY_KB_SCREENSHOT
         MergeFeatureGate.Feature.CONTACTS_SUGGEST -> MergePrefs.KEY_CONTACTS_SUGGEST
+        MergeFeatureGate.Feature.CALCULATOR -> MergePrefs.KEY_CALCULATOR
     }
 
     /** 设置页初始快照：先同步再读门控。 */
@@ -511,14 +516,18 @@ object MergeWiring {
     }
 
     /**
-     * F15 计算器候选（纯函数无门控）：返回格式化结果或 null。生产热
+     * F15 计算器候选（门控，默认开）：返回格式化结果或 null。生产热
      * 路径由 RimeEngine.restoreCandidates 直接注入候选栏（text=结果、
      * comment=表达式，与计算器条点选只上屏结果一致）；本桥保留为
-     * 设置层复用入口，与热路径同口径调用同一求值函数。真机候选
+     * 设置层复用入口，与热路径同口径调用同一求值函数，且同受
+     * [MergeFeatureGate.Feature.CALCULATOR] 门控。真机候选
      * 验证未验。
      */
     fun calculatorCandidate(text: String): String? =
-        CalculatorExpression.candidateForCandidateBar(text)
+        MergeFeatureGate.runIfEnabled(
+            MergeFeatureGate.Feature.CALCULATOR,
+            null,
+        ) { CalculatorExpression.candidateForCandidateBar(text) }
 
     /**
      * F01 词库导入并写盘：解析（坏行跳过计数，不整批失败）→ 与既有
