@@ -38,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
-import com.jobeen.hime.data.merge.BackupGcm
 import com.jobeen.hime.data.merge.KdfUtil
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.data.userdict.UserDictManager
@@ -68,7 +67,8 @@ import javax.crypto.spec.SecretKeySpec
  * 密文为 AES-256-GCM（口令经 PBKDF2 派生），口令错误或文件被篡改时
  * GCM 校验失败，还原拒绝执行。KDF 算法随文件记录（新设备 SHA-256、
  * 低版本设备 SHA-1），跨设备可迁移。iterations 只接受合理区间，
- * 构造文件用极大迭代数拖死还原会被直接拒绝。
+ * 构造文件用极大迭代数拖死还原会被直接拒绝。原始字节载荷（加密
+ * 清单）走同一头部格式，见 [encryptBytes]/[decryptBytes]，不另设格式。
  *
  * WebDAV 配置整表（user_dict_sync）按设备本地状态处理：导出照常整表
  * 采集（包本身有口令加密），还原时整表跳过回写——服务器地址、账号
@@ -101,15 +101,17 @@ object BackupManager {
     private const val FORMAT_VERSION = 1
     private const val KDF_SHA256 = "PBKDF2WithHmacSHA256"
     private const val KDF_SHA1 = "PBKDF2WithHmacSHA1"
-    // 新备份的迭代数取口令派生默认值（唯一来源见 BackupGcm）；
+    // 新备份的迭代数取口令派生默认值；
     // 还原时迭代数读自文件头（区间已覆盖），旧版本备份仍可还原。
     // 迭代次数只活在常量与文件头里，界面文案不印该数字。
-    private const val ITERATIONS = BackupGcm.DEFAULT_ITERATIONS
-    private const val MIN_ITERATIONS = BackupGcm.MIN_ITERATIONS
-    private const val MAX_ITERATIONS = BackupGcm.MAX_ITERATIONS
+    internal const val DEFAULT_ITERATIONS = 600_000
     private const val SALT_BYTES = 32
     private const val IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
+    /** 原始字节载荷（加密清单）明文上限：与旧加密清单口径一致。 */
+    private const val MAX_PLAIN_BYTES = 8 * 1024 * 1024
+    /** 加密头部上限：头部是 7 个字段的小 JSON 对象，超限即格式错。 */
+    private const val MAX_HEADER_BYTES = 4 * 1024
     private const val WEBDAV_PREFS = "user_dict_sync"
 
     /** 用户词库采集／还原的引擎会话等待上限：超时即整段跳过（采集）或失败（还原），不无限等引擎。 */
@@ -182,12 +184,12 @@ object BackupManager {
             .put("version", FORMAT_VERSION)
             .put("createdAt", System.currentTimeMillis())
             .put("kdf", kdf)
-            .put("iterations", ITERATIONS)
+            .put("iterations", DEFAULT_ITERATIONS)
             .put("salt", salt.toBase64())
             .put("iv", iv.toBase64())
         val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
         val key = requireNotNull(
-            KdfUtil.deriveKey(password, salt, ITERATIONS, kdf, MIN_ITERATIONS, MAX_ITERATIONS),
+            KdfUtil.deriveKey(password, salt, DEFAULT_ITERATIONS, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS),
         ) { "key derivation failed" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -1333,8 +1335,8 @@ object BackupManager {
         val kdf = header.optString("kdf")
         if (kdf != KDF_SHA256 && kdf != KDF_SHA1) throw BackupException(backupString(R.string.backup_kdf_unsupported))
         // iterations 完全来自文件头，必须钳制：极大值会让 PBKDF2 长时间挂死
-        val iterations = header.optInt("iterations", ITERATIONS)
-        if (iterations !in MIN_ITERATIONS..MAX_ITERATIONS) {
+        val iterations = header.optInt("iterations", DEFAULT_ITERATIONS)
+        if (iterations !in KdfUtil.MIN_ITERATIONS..KdfUtil.MAX_ITERATIONS) {
             throw BackupException(backupString(R.string.backup_kdf_unsupported))
         }
         val salt = header.optString("salt").fromBase64()
@@ -1343,7 +1345,7 @@ object BackupManager {
             throw BackupException(backupString(R.string.backup_file_bad_format))
         }
         val key = requireNotNull(
-            KdfUtil.deriveKey(password, salt, iterations, kdf, MIN_ITERATIONS, MAX_ITERATIONS),
+            KdfUtil.deriveKey(password, salt, iterations, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS),
         ) { "key derivation failed" }
         val cipherText = bytes.copyOfRange(nl + 1, bytes.size)
         // 只认带 AAD（头部作附加数据）的现行包：无 AAD 旧包兼容解密已
@@ -2292,6 +2294,85 @@ object BackupManager {
     }
 
     // ---------------- 加密原语 ----------------
+
+    internal fun validIterations(iterations: Int): Boolean =
+        iterations in KdfUtil.MIN_ITERATIONS..KdfUtil.MAX_ITERATIONS
+
+    /**
+     * 原始字节载荷的口令加解密（加密清单用）：与 [encryptPayload] /
+     * [decryptPayload] 同一套 JSON 头部格式（format/version/createdAt/
+     * kdf/iterations/salt/iv，头部字节作 GCM AAD），只差载荷是原始
+     * 字节而非 JSONObject。org.json 在 JVM 单测里是桩、minSdk 24 又
+     * 无 java.util.Base64，故头部用字符串拼装、base64 用同包
+     * [BackupListF14] 的纯 Kotlin 实现；头部各值只含固定常量、数字
+     * 与 base64 字符，无需转义。口令为空、迭代数越界或明文超限返回 null。
+     */
+    internal fun encryptBytes(plain: ByteArray, password: CharArray, iterations: Int = DEFAULT_ITERATIONS): ByteArray? {
+        if (plain.size > MAX_PLAIN_BYTES || !validIterations(iterations) || password.isEmpty()) return null
+        // kdf 选择与 encryptPayload 同口径：新设备 SHA-256、低版本设备 SHA-1。
+        val kdf = if (Build.VERSION.SDK_INT >= 26) KDF_SHA256 else KDF_SHA1
+        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val header = "{\"format\":\"" + FORMAT + "\",\"version\":" + FORMAT_VERSION +
+            ",\"createdAt\":" + System.currentTimeMillis() +
+            ",\"kdf\":\"" + kdf + "\",\"iterations\":" + iterations +
+            ",\"salt\":\"" + BackupListF14.b64Encode(salt) +
+            "\",\"iv\":\"" + BackupListF14.b64Encode(iv) + "\"}"
+        val headerBytes = header.toByteArray(Charsets.UTF_8)
+        val key = KdfUtil.deriveKey(password, salt, iterations, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS)
+            ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(headerBytes)
+            headerBytes + byteArrayOf('\n'.code.toByte()) + cipher.doFinal(plain)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** [encryptBytes] 的逆向：任一头部字段非法、口令错误或篡改均返回 null。 */
+    internal fun decryptBytes(blob: ByteArray, password: CharArray): ByteArray? {
+        if (password.isEmpty()) return null
+        val nl = blob.indexOf('\n'.code.toByte())
+        if (nl <= 0 || nl > MAX_HEADER_BYTES) return null
+        val headerBytes = blob.copyOfRange(0, nl)
+        val header = String(headerBytes, Charsets.UTF_8)
+        if (headerStringField(header, "format") != FORMAT) return null
+        if (headerLongField(header, "version") != FORMAT_VERSION.toLong()) return null
+        val kdf = headerStringField(header, "kdf")
+        if (kdf != KDF_SHA256 && kdf != KDF_SHA1) return null
+        val iterations = headerLongField(header, "iterations") ?: return null
+        if (iterations < KdfUtil.MIN_ITERATIONS || iterations > KdfUtil.MAX_ITERATIONS) return null
+        val salt = headerStringField(header, "salt")?.let { BackupListF14.b64Decode(it) }
+        val iv = headerStringField(header, "iv")?.let { BackupListF14.b64Decode(it) }
+        if (salt == null || iv == null || salt.size != SALT_BYTES || iv.size != IV_BYTES) return null
+        val key = KdfUtil.deriveKey(password, salt, iterations.toInt(), kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS)
+            ?: return null
+        return decryptGcm(key, iv, blob.copyOfRange(nl + 1, blob.size), headerBytes)
+    }
+
+    // 头部只含固定键：字符串值取 `"key":"..."`、数值取 `"key":123`。
+    private fun headerStringField(header: String, key: String): String? {
+        val needle = "\"" + key + "\":\""
+        val start = header.indexOf(needle)
+        if (start < 0) return null
+        val valueStart = start + needle.length
+        val end = header.indexOf('"', valueStart)
+        if (end < 0) return null
+        return header.substring(valueStart, end)
+    }
+
+    private fun headerLongField(header: String, key: String): Long? {
+        val needle = "\"" + key + "\":"
+        val start = header.indexOf(needle)
+        if (start < 0) return null
+        val valueStart = start + needle.length
+        var end = valueStart
+        while (end < header.length && (header[end].isDigit() || header[end] == '-')) end++
+        if (end == valueStart) return null
+        return header.substring(valueStart, end).toLongOrNull()
+    }
 
     private fun ByteArray.toBase64(): String =
         android.util.Base64.encodeToString(this, android.util.Base64.NO_WRAP)
