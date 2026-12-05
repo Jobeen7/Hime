@@ -30,10 +30,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -122,6 +124,15 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     var showAssistant by remember { mutableStateOf(false) }
     var undoDraft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
     var applyingAssistant by remember { mutableStateOf(false) }
+    // 朝向经 LocalConfiguration 取（lint 禁经 Context 读 Configuration）；
+    // rememberUpdatedState 让工作区闭包总读到最新值。
+    val layoutOrientation by rememberUpdatedState(
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            "landscape"
+        } else {
+            "portrait"
+        },
+    )
     val msgUndone = stringResource(R.string.layout_assistant_undone)
     val layoutAssistantWorkspace = remember {
         LayoutAssistantWorkspace(
@@ -132,9 +143,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 LayoutAssistantState(
                     layoutId = layoutId,
                     selectedKey = editingKey,
-                    orientation = if (context.resources.configuration.orientation ==
-                        Configuration.ORIENTATION_LANDSCAPE
-                    ) "landscape" else "portrait",
+                    orientation = layoutOrientation,
                     draft = current,
                     availableLayouts = customLayouts.map { it.first },
                 )
