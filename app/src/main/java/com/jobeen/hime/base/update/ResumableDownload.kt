@@ -35,6 +35,15 @@ import java.util.UUID
  */
 class InvalidDownload(message: String) : IOException(message)
 
+/** run() 的 HTTP 失败：带状态码（消息沿用 "Download HTTP <码>"，既有按消息取码的调用方不受影响）。 */
+class DownloadHttpException(val code: Int) : IOException("Download HTTP $code")
+
+/** run() 的超限失败：声明或实际体积超过 maxBytes。 */
+class DownloadTooLargeException(message: String) : InvalidDownload(message)
+
+/** run() 的不完整失败：流提前结束、空包，或服务端送出超过声明总量的字节。 */
+class DownloadIncompleteException(message: String) : IOException(message)
+
 data class ResumableAsset(
     val name: String,
     val sizeBytes: Long,
@@ -129,7 +138,7 @@ object ResumableDownload {
             val n = input.read(bytes)
             if (n < 0) break
             total += n
-            if (total > max) throw IOException("Download exceeds limit")
+            if (total > max) throw DownloadTooLargeException("Download exceeds limit")
             md.update(bytes, 0, n)
         }
         return DigestUtil.toHex(md.digest())
@@ -145,7 +154,9 @@ object ResumableDownload {
      * 改名落盘）；失败抛 [IOException]/[InvalidDownload]，
      * 半成品与检查点保留供下次续传；取消以 [CancellationException]
      * 穿透，不吞成失败。[onCall] 在请求发出前交出在途调用，
-     * 供调用方从外部取消（如应用更新的取消按钮）。
+     * 供调用方从外部取消（如应用更新的取消按钮）。[headers] 为
+     * 调用方自定义请求头（如方案下载的鉴权头），在默认头之后、
+     * 续传头之前写入。进度在开始/每 256KB/完成时回调。
      */
     suspend fun run(
         client: OkHttpClient,
@@ -153,6 +164,7 @@ object ResumableDownload {
         asset: ResumableAsset,
         files: ResumableFiles,
         maxBytes: Long = MAX_BYTES,
+        headers: List<Pair<String, String>> = emptyList(),
         onCall: (okhttp3.Call) -> Unit = {},
         onProgress: (ResumeProgress) -> Unit = {},
     ) {
@@ -184,6 +196,9 @@ object ResumableDownload {
         val request = Request.Builder().url(url)
             .header("User-Agent", "hime-update")
             .header("Accept-Encoding", "identity").apply {
+                // 调用方自定义头（如方案下载的鉴权头）后加，可覆盖上面两项
+                // 默认头；续传的 Range/If-Range 在其后写，始终优先。
+                headers.forEach { (name, value) -> header(name, value) }
                 if (offset > 0) {
                     header("Range", "bytes=$offset-")
                     header("If-Range", validator!!)
@@ -198,10 +213,7 @@ object ResumableDownload {
                 throw IOException("Server rejected the saved download range; restarting")
             }
             if (!reply.isSuccessful) {
-                if (reply.code in listOf(408, 429) || reply.code >= 500) {
-                    throw IOException("Download HTTP ${reply.code}")
-                }
-                throw InvalidDownload("Download HTTP ${reply.code}")
+                throw DownloadHttpException(reply.code)
             }
             if (reply.header("Content-Encoding")?.let { !it.equals("identity", true) } == true) {
                 throw InvalidDownload("Unexpected content encoding")
@@ -237,7 +249,10 @@ object ResumableDownload {
                 start = 0L
                 total = body.contentLength().takeIf { it >= 0 } ?: asset.sizeBytes
             }
-            if (total > maxBytes || total < start ||
+            if (total > maxBytes) {
+                throw DownloadTooLargeException("Download size differs from release metadata")
+            }
+            if (total < start ||
                 (asset.sizeBytes > 0 && total > 0 && total != asset.sizeBytes)
             ) {
                 throw InvalidDownload("Download size differs from release metadata")
@@ -251,6 +266,7 @@ object ResumableDownload {
             )
             files.write(state)
             var downloaded = start
+            var reported = start
             var sampledAt = System.nanoTime()
             var spaceCheckedAt = start
             onProgress(ResumeProgress(start, total))
@@ -264,10 +280,18 @@ object ResumableDownload {
                         val n = input.read(buffer)
                         if (n < 0) break
                         downloaded += n
-                        if (downloaded > maxBytes || (total > 0 && downloaded > total)) {
-                            throw InvalidDownload("Download exceeds declared size")
+                        if (downloaded > maxBytes) {
+                            throw DownloadTooLargeException("Download exceeds declared size")
+                        }
+                        if (total > 0 && downloaded > total) {
+                            throw DownloadIncompleteException("Download exceeds declared size")
                         }
                         destination.write(buffer, 0, n)
+                        // 流式进度：256KB 一报（与直下旧口径同阈值），完成时另有一报。
+                        if (downloaded - reported >= 256 * 1024) {
+                            onProgress(ResumeProgress(downloaded, total))
+                            reported = downloaded
+                        }
                         if (downloaded - spaceCheckedAt >= 1024 * 1024) {
                             files.requireSpace(if (total > 0) total - downloaded + total else downloaded)
                             spaceCheckedAt = downloaded
@@ -285,7 +309,7 @@ object ResumableDownload {
             if (downloaded == 0L || (total > 0 && downloaded != total) ||
                 (asset.sizeBytes > 0 && downloaded != asset.sizeBytes)
             ) {
-                throw IOException("Incomplete download")
+                throw DownloadIncompleteException("Incomplete download")
             }
             files.requireSpace(downloaded)
             val actualDigest = digest(files.part, maxBytes)
