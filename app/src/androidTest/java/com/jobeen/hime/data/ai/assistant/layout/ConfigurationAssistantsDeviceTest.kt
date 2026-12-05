@@ -21,7 +21,7 @@ import org.junit.Test
 
 /**
  * 布局助手设备测试（来源 ConfigurationAssistantsDeviceTest 的
- * 布局两测的 Hime 版；Rime 那测归 S3）。
+ * 布局两测的 Hime 版；另一助手那测归 S3）。
  *
  * 来源在真机上开编辑器 Activity、切 AI 页签、走离线提案全
  * 程；Hime 编辑器是 Compose 单页（无 compose-test 依赖），
