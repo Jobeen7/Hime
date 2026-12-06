@@ -163,10 +163,10 @@ class AssistantPanelController(
         val mode = when (current.tab) {
             AssistantTab.HELP_WRITE ->
                 AssistantModes.byId(current.writeModeId)
-                    ?: AssistantModes.byId(AssistantModes.HELP_WRITE_DEFAULT_MODE_ID)!!
+                    ?: AssistantModes.helpWriteDefaultMode()
             AssistantTab.ASK_AI ->
                 AssistantModes.byId(current.askModeId)
-                    ?: AssistantModes.byId(AssistantModes.DEFAULT_MODE_ID)!!
+                    ?: AssistantModes.defaultMode()
             AssistantTab.TRANSLATE -> AssistantModes.aiTranslateModeFor(current.targetLang)
         }
         val workspace = AssistantGeneralWorkspace(mode)

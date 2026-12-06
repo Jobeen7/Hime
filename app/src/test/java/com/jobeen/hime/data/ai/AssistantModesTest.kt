@@ -86,4 +86,18 @@ class AssistantModesTest {
         assertNotNull(AssistantModes.aiTranslateSystemPrompt("fr"))
         assertTrue(AssistantModes.aiTranslateSystemPrompt("fr").contains("法语"))
     }
+
+    /** G4-P3-3：默认模式非空访问器——注册表恒含 "default"，取代调用方的 byId(...)!!。 */
+    @Test
+    fun `default mode accessor returns default`() {
+        assertEquals("default", AssistantModes.defaultMode().id)
+        assertEquals(AssistantModes.byId("default"), AssistantModes.defaultMode())
+    }
+
+    /** G4-P3-3：帮写默认模式非空访问器——注册表恒含 "polish"，取代调用方的 byId(...)!!。 */
+    @Test
+    fun `help write default mode accessor returns polish`() {
+        assertEquals("polish", AssistantModes.helpWriteDefaultMode().id)
+        assertEquals(AssistantModes.byId("polish"), AssistantModes.helpWriteDefaultMode())
+    }
 }
