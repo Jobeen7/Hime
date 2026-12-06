@@ -21,8 +21,11 @@ import org.junit.Test
  * S1：[UrlConnectionFetcher] 的重定向拒绝与流式限长读取。
  *
  * 不用真 socket（本沙箱出口代理会拦截 127.0.0.1 的 HttpServer，见
- * ResumableDownloadTest）：向客户端注入网络拦截器伪造服务端——拦截器
- * 在 RetryAndFollowUpInterceptor 内侧，跟随与否走真实口径。
+ * ResumableDownloadTest）：向客户端注入应用拦截器伪造服务端——应用
+ * 拦截器短路在 RetryAndFollowUpInterceptor 之前，根本不开 socket，
+ * 全程离线（不依赖出口代理 TLS）；网络拦截器在 OkHttp 5 下必须恰好
+ * 调用一次 proceed()，不能短路返回伪造响应，故不能用。重定向拒绝
+ * 走 fetcher 自身的 3xx 检查 + noRedirects 客户端。
  */
 class UrlConnectionFetcherTest {
 
@@ -65,7 +68,7 @@ class UrlConnectionFetcherTest {
             private set
         lateinit var lastBody: FakeBody
 
-        fun client(): OkHttpClient = HttpClientFactory.noRedirects().addNetworkInterceptor { chain ->
+        fun client(): OkHttpClient = HttpClientFactory.noRedirects().addInterceptor { chain ->
             val request = chain.request()
             requests++
             lastAuth = request.header("Authorization")
