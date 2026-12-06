@@ -7,6 +7,7 @@ import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.base.net.redactUrlUserInfo
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
+import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.engine.rime.daemon.RimeSession
 import com.jobeen.hime.engine.rime.data.DataManager
@@ -131,6 +132,12 @@ object WebDavSync {
      *   下载不计入本轮上传配额，只受单文件上限约束。
      */
     internal const val SYNC_RUN_MAX_BYTES = 512L * 1024 * 1024
+
+    /** PROPFIND 清单正文上限 1 MiB（目录清单正常为 KB 级；超限即按失败处理，不整读进内存）。 */
+    internal const val MAX_PROPFIND_BYTES: Long = 1L * 1024 * 1024
+
+    /** PROPFIND 条目数上限 10000（与 MAX_HOSTS_ENTRIES 同级；超限即按失败处理，不静默截断）。 */
+    internal const val MAX_PROPFIND_ENTRIES = 10_000
 
     /** 下载限速：8MB/s（正常词典/方案下载不受影响，只压超大流）。 */
     internal const val SYNC_DOWNLOAD_BYTES_PER_SECOND = 8L * 1024 * 1024
@@ -506,7 +513,7 @@ object WebDavSync {
             .build()
         transport.execute(request).use { response ->
             when {
-                response.isSuccessful -> response.body?.string().orEmpty()
+                response.isSuccessful -> response.bodyStringAtMost(MAX_PROPFIND_BYTES)
                 response.code == 404 ->
                     throw WebDavHttpException(404, "同步目录不存在，请检查同步路径是否填写正确")
                 response.code == 403 ->
@@ -568,9 +575,9 @@ object WebDavSync {
      * 目录自身（坚果云有时不带末尾斜杠）和子目录都会被标记为 isDirectory，
      * 避免把它们当成文件去 GET（坚果云会回 403 Can not download collection）。
      */
-    private fun parseRemoteEntries(xml: String): List<RemoteEntry> {
+    internal fun parseRemoteEntries(xml: String): List<RemoteEntry> {
         val dirPath = runCatching { URI(UserDictPrefs.syncDirUrl()).path }.getOrDefault("").trimEnd('/')
-        return responseRegex.findAll(xml)
+        val entries = responseRegex.findAll(xml)
             .mapNotNull { match ->
                 val content = match.groupValues[1]
                 val href = hrefRegex.find(content)?.groupValues?.get(1)?.trim()
@@ -585,6 +592,10 @@ object WebDavSync {
             }
             .distinct()
             .toList()
+        if (entries.size > MAX_PROPFIND_ENTRIES) {
+            throw IOException("PROPFIND entries exceed limit: ${entries.size} > $MAX_PROPFIND_ENTRIES")
+        }
+        return entries
     }
 
     /** 取 href 的 path 部分（兼容绝对 URL 和绝对路径两种形式，去掉 query） */
@@ -1183,7 +1194,7 @@ object WebDavSync {
                 .build()
             val xml = transport.execute(request).use { response ->
                 when {
-                    response.isSuccessful -> response.body?.string().orEmpty()
+                    response.isSuccessful -> response.bodyStringAtMost(MAX_PROPFIND_BYTES)
                     // UUID 文件夹尚不存在 = 首次同步，视为空远端（后续 MKCOL/PUT 会建）
                     response.code == 404 -> return@withContext emptyList()
                     else -> throw transport.httpException(response, "列出远端目录")
@@ -1191,7 +1202,7 @@ object WebDavSync {
             }
             val dirPath = runCatching { decodeHref(URI(dirUrl).path) }
                 .getOrDefault("").trimEnd('/')
-            responseRegex.findAll(xml).mapNotNull { match ->
+            val entries = responseRegex.findAll(xml).mapNotNull { match ->
                 val content = match.groupValues[1]
                 val href = hrefRegex.find(content)?.groupValues?.get(1)?.trim()
                     ?: return@mapNotNull null
@@ -1205,6 +1216,10 @@ object WebDavSync {
                 )
                 DirEntry(name, isCollection, mtime)
             }.distinct().toList()
+            if (entries.size > MAX_PROPFIND_ENTRIES) {
+                throw IOException("PROPFIND entries exceed limit: ${entries.size} > $MAX_PROPFIND_ENTRIES")
+            }
+            entries
         }
 
     /** 下载结果三态：OK 成功落盘；NOT_FOUND 远端无此文件；FAILED 真失败。 */

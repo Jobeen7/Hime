@@ -42,6 +42,29 @@ class WebDavSyncTest {
     }
 
     @Test
+    fun propfindEntries_overLimit_throws() {
+        // G4-P2-1 WebDAV 部分：PROPFIND 条目数上限 10000，超限即失败，不整批进内存。
+        val over = buildString {
+            append("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">")
+            repeat(WebDavSync.MAX_PROPFIND_ENTRIES + 1) { i ->
+                append("<d:response><d:href>/dav/f$i.txt</d:href></d:response>")
+            }
+            append("</d:multistatus>")
+        }
+        assertThrows(java.io.IOException::class.java) {
+            WebDavSync.parseRemoteEntries(over)
+        }
+        val atLimit = buildString {
+            append("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">")
+            repeat(WebDavSync.MAX_PROPFIND_ENTRIES) { i ->
+                append("<d:response><d:href>/dav/f$i.txt</d:href></d:response>")
+            }
+            append("</d:multistatus>")
+        }
+        assertEquals(WebDavSync.MAX_PROPFIND_ENTRIES, WebDavSync.parseRemoteEntries(atLimit).size)
+    }
+
+    @Test
     fun schemeDownloadAction_mapsQuadState() {
         assertEquals(WebDavSync.SchemeDownloadAction.COUNT, WebDavSync.schemeDownloadAction(HttpGetResult.OK))
         assertEquals(WebDavSync.SchemeDownloadAction.IGNORE, WebDavSync.schemeDownloadAction(HttpGetResult.NOT_FOUND))
