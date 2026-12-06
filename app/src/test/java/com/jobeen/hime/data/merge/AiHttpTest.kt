@@ -6,6 +6,7 @@ class AiHttpTest {
     private class Ok : AiHttp.Client { override fun send(r: AiHttp.Request) = AiHttp.Response(true, " ok ", 200) }
     private class Flaky(var n: Int = 0) : AiHttp.Client { override fun send(r: AiHttp.Request) = if (++n < 2) AiHttp.Response(false, "", 503) else AiHttp.Response(true, "ok", 200) }
     private class NotFound(var calls: Int = 0) : AiHttp.Client { override fun send(r: AiHttp.Request) = AiHttp.Response(false, "", 404).also { calls++ } }
+    private class AlwaysFail(var calls: Int = 0) : AiHttp.Client { override fun send(r: AiHttp.Request) = AiHttp.Response(false, "", 503).also { calls++ } }
     @Test fun validate() { assertNotNull(AiHttp.validate(AiHttp.Request("http://x", "hi", 64))); assertNull(AiHttp.validate(AiHttp.Request("https://x", "hi", 64))) }
     @Test fun lanAllowed() {
         assertNull(AiHttp.validate(AiHttp.Request("http://localhost:8000", "hi", 64)))
@@ -28,6 +29,15 @@ class AiHttpTest {
         assertFalse(r.ok); assertEquals(1, c.calls)
     }
     @Test fun ok() { assertTrue(AiHttp.withRetry(Ok(), AiHttp.Request("https://x", "hi", 64)).ok) }
+
+    /** w5-bangbang G4-P3-3：始终失败时打满重试、返回最后一次失败响应（末尾 return last!! 处）。 */
+    @Test fun alwaysFailsReturnsLastAfterExhaustingRetries() {
+        val c = AlwaysFail()
+        val r = AiHttp.withRetry(c, AiHttp.Request("https://x", "hi", 64))
+        assertFalse(r.ok)
+        assertEquals(503, r.code)
+        assertEquals(AiHttp.MAX_RETRY + 1, c.calls)
+    }
 
     /** w5-http G2-D7：AiHttp 版是 data.ai 版的委托，两实现逐 URL 一致。 */
     @Test fun isAllowedBaseUrlMatchesAiVersion() {

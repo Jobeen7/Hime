@@ -39,23 +39,25 @@ object AiHttp {
     fun withRetry(client: Client, r: Request): Response {
         var last: Response? = null
         repeat(MAX_RETRY + 1) { attempt ->
-            last = client.send(r)
-            if (last!!.ok) return last!!
+            val response = client.send(r)
+            last = response
+            if (response.ok) return response
             // 4xx 是请求本身的问题（鉴权、参数、模型不存在等），重打不会成功，
             // 直接返回，避免重打浪费流量与拖慢回填。仅网络失败（code 0）与 5xx 才重试。
-            val code = last!!.code
-            if (code in 400..499) return last!!
+            val code = response.code
+            if (code in 400..499) return response
             if (attempt < MAX_RETRY) {
                 // 指数退避：200ms、400ms（在当前线程睡；单测仅多付几百 ms）。
                 try {
                     Thread.sleep(200L * (1L shl attempt))
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    return last!!
+                    return response
                 }
             }
         }
-        return last!!
+        // repeat 至少跑一次，last 已赋值；兜底仅防 MAX_RETRY 被改成负数。
+        return last ?: Response(ok = false, text = "", code = 0)
     }
     fun budget(tokens: Int): Int = tokens.coerceIn(32, 4096)
 
