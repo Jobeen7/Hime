@@ -220,9 +220,8 @@ object LayoutImport {
         fun peek() = if (hasNext()) lines[pos] else null
 
         fun parseRoot(): YamlNode {
-            if (peek() == null) return MapNode(emptyList())
-            val baseIndent = peek()!!.indent
-            return parseBlock(baseIndent)
+            val first = peek() ?: return MapNode(emptyList())
+            return parseBlock(first.indent)
         }
 
         private fun advance() { pos++ }
@@ -240,7 +239,7 @@ object LayoutImport {
         private fun parseList(indent: Int): ListNode {
             val items = mutableListOf<YamlNode>()
             while (hasNext()) {
-                val line = peek()!!
+                val line = peek() ?: break
                 if (line.indent != indent) break
                 if (!(line.content == "-" || line.content.startsWith("- "))) break
                 val afterDash = line.content.removePrefix("-").trim()
@@ -266,7 +265,7 @@ object LayoutImport {
                     // map 形：把 asLine 当作 indent+2 的 map 首行继续解析
                     val subLines = mutableListOf(asLine)
                     while (hasNext()) {
-                        val nl = peek()!!
+                        val nl = peek() ?: break
                         if (nl.indent <= indent) break
                         // 归一化到 indent+2 相对
                         subLines.add(nl); advance()
@@ -282,7 +281,7 @@ object LayoutImport {
         private fun parseMap(indent: Int): MapNode {
             val entries = mutableListOf<Pair<String, YamlNode>>()
             while (hasNext()) {
-                val line = peek()!!
+                val line = peek() ?: break
                 if (line.indent != indent) break
                 val content = line.content
                 // 兼容顶层混合形（简版此前允许 map 行与 "- A: a" 共存）：
@@ -364,7 +363,7 @@ object LayoutImport {
                     val nxt0 = peek()
                     val blockIndent = nxt0?.indent ?: (indent + 2)
                     while (hasNext()) {
-                        val bl = peek()!!
+                        val bl = peek() ?: break
                         if (bl.indent < blockIndent) break
                         if (sb.isNotEmpty()) sb.append(' ')
                         sb.append(stripInlineComment(bl.content).trim())

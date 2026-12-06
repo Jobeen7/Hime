@@ -56,6 +56,26 @@ class LayoutImportTest {
     }
 
     @Test
+    fun parseYaml_blockScalar_joinsIndentedLines() {
+        // w5-bangbang G4-P3-3：块标量分支（parseMap 内 peek()!! 处）的行为锁定。
+        val keys = LayoutImport.parseYaml("key: |\n  hello world\n  second line\n")
+        assertEquals(1, keys.size)
+        assertEquals("key", keys[0].label)
+        assertEquals("hello world second line", keys[0].value)
+    }
+
+    @Test
+    fun parseYaml_dashMapContinuationLines_parseAsOneMap() {
+        // w5-bangbang G4-P3-3：dash 项后缩进续行（parseList 内层 peek()!! 处）的行为锁定。
+        val keys = LayoutImport.parseYaml("- A: a\n  B: b\n")
+        assertEquals(2, keys.size)
+        assertEquals("A", keys[0].label)
+        assertEquals("a", keys[0].value)
+        assertEquals("B", keys[1].label)
+        assertEquals("b", keys[1].value)
+    }
+
+    @Test
     fun parseIni_overMaxBytes_returnsEmpty() {
         val text = "A=" + "x".repeat(LayoutImport.MAX_YAML_BYTES)
         assertTrue(LayoutImport.parseIni(text).isEmpty())
