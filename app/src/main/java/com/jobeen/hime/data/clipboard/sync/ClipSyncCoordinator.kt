@@ -214,7 +214,7 @@ object ClipSyncCoordinator {
                         }
                         val item = ClipSyncItem(
                             id = record.hash.ifEmpty {
-                                "h" + ClipSyncWire.fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
+                                "h" + ClipSyncWire.sha256Hex16(record.text.toByteArray(Charsets.UTF_8))
                             },
                             kind = ClipSyncPrefs.kindOf(record.text),
                             text = record.text,
@@ -293,7 +293,7 @@ object ClipSyncCoordinator {
                     id = latest.id,
                     type = "Text",
                     text = latest.text,
-                    hash = ClipSyncWire.fnv1aHex(latest.text.toByteArray(Charsets.UTF_8)),
+                    hash = ClipSyncWire.sha256Hex16(latest.text.toByteArray(Charsets.UTF_8)),
                     hasData = false,
                     dataName = "",
                     size = latest.text.toByteArray(Charsets.UTF_8).size.toLong(),
@@ -331,7 +331,7 @@ object ClipSyncCoordinator {
                                 ClipboardManager.addRemoteEntry(
                                     app,
                                     ClipSyncItem(
-                                        id = "cc" + ClipSyncWire.fnv1aHex(
+                                        id = "cc" + ClipSyncWire.sha256Hex16(
                                             payload.payload.toByteArray(Charsets.UTF_8),
                                         ),
                                         kind = ClipKind.TEXT,
@@ -537,7 +537,7 @@ object ClipSyncCoordinator {
     // ── 映射 ──
 
     fun ClipboardRecord.toSyncItem(): ClipSyncItem = ClipSyncItem(
-        id = if (id > 0) "c$id" else "cH" + ClipSyncWire.fnv1aHex(text.toByteArray(Charsets.UTF_8)),
+        id = if (id > 0) "c$id" else "cH" + ClipSyncWire.sha256Hex16(text.toByteArray(Charsets.UTF_8)),
         kind = ClipKind.entries.firstOrNull { it.name == kind } ?: ClipKind.TEXT,
         text = text,
         localUri = localUri,
@@ -548,7 +548,7 @@ object ClipSyncCoordinator {
     )
 
     fun ClipSyncWire.SyncClipboardItem.toSyncItem(): ClipSyncItem = ClipSyncItem(
-        id = id.ifEmpty { "h" + ClipSyncWire.fnv1aHex(text.toByteArray(Charsets.UTF_8)) },
+        id = id.ifEmpty { "h" + ClipSyncWire.sha256Hex16(text.toByteArray(Charsets.UTF_8)) },
         kind = when (type.lowercase()) {
             "image" -> ClipKind.IMAGE
             "file" -> ClipKind.FILE

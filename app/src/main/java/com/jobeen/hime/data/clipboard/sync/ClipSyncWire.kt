@@ -10,6 +10,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import com.jobeen.hime.base.speech.cloud.Base64Codec
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.merge.KdfUtil
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -209,7 +210,7 @@ object ClipSyncWire {
                 maxModified = modified
             }
             val key = record.hash.ifEmpty {
-                "h" + fnv1aHex(record.text.toByteArray(Charsets.UTF_8))
+                "h" + sha256Hex16(record.text.toByteArray(Charsets.UTF_8))
             }
             if (!seen.add(key)) continue
             kept.add(record)
@@ -292,6 +293,10 @@ object ClipSyncWire {
         }
         return "%08x".format(h.toInt())
     }
+
+    /** 本地 id/去重键：内容 SHA-256 前 16 字符（与修订令牌 buildRevision 同口径，32 位 FNV-1a 碰撞会合错条目）。 */
+    fun sha256Hex16(bytes: ByteArray): String =
+        DigestUtil.sha256Hex(bytes).take(16)
 
     // ── STOMP 帧（ClipCascade WebSocket） ──
 
