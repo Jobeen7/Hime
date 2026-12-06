@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "skill": "hime-layout",
+  "files": {
+    "SKILL.md": "a87684f9a130eb18d53db8c04fe4fd6e77c60ab0bc4f16c7ca195d99e52a1592",
+    "references/actions.md": "23c12a1d0b788e3fdc483d7613ee5e41913b384ca41522f741974cb6731c18bc",
+    "references/configuration.md": "fed66b7fe180e9475a5ae183254ea32bc4ce54eb6ffdfb91961f75b54ea83349",
+    "references/format.md": "fd59d49e331f50d792f67d2caff68eb74a6c0f42c1574caa74aecda41710a0a2",
+    "references/keys.md": "ae7103ce68771914043f77368745b0f798d45782ad7b55cec25d4a63e541c76c",
+    "references/sources.md": "603491720d88a1b3ef2b3a1412920978c7e703abd40bfe669d95aba4e96b0a64",
+    "references/special-layouts.md": "b508e2df806ec2cc905fa103469a3aadd6fac00674487965107337b03c30b143",
+    "references/troubleshooting.md": "a799b027cc6fff1f4fdb35f0e903efb2f94d8d3fcc30601614b8f54379860766",
+    "references/verification.md": "e53158d563c51a6e9988a480724cec32e4daacd609ef3adce52dc7ad01c23d43",
+    "examples/00-minimal.json": "5406dc5d54cbfad6954f86a9339bf12e54f2df598db549a04b17fbefb7a2dc54",
+    "examples/01-qwerty.json": "6297e418ae041cdcbaa49ce50495920e786a3ed3cabb1b5b12f5b1e759c79698",
+    "examples/02-layers-split.json": "267654f301bd27da9a3c2ac622a1dc1167cd7a22f5d6be4fe0759350cc61f254",
+    "examples/03-key-features.json": "ca7d87b5d44124040b233984e323509526be38244866870128d521e0883d8034",
+    "examples/04-editing-grid.json": "1874387bfedff5c23adf6b28979f699e600ff9ed2709edf5b83b5306641e6272"
+  }
+}
