@@ -5,8 +5,11 @@ package com.jobeen.hime.data.merge
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,5 +48,58 @@ class MergeFeatureGateTest {
         assertFalse(MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.AI_ASSISTANT))
         MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.AI_ASSISTANT, true)
         assertTrue(MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.AI_ASSISTANT))
+    }
+
+    /** G4-P3-2：KDoc 称“异常一律隔离”——Error（OOM/StackOverflow）也须回默认值，不拖垮输入法进程。 */
+    @Test
+    fun runIfEnabled_error_returnsDefault() {
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CALCULATOR, true)
+        assertEquals(
+            "def",
+            MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.CALCULATOR, "def") {
+                throw OutOfMemoryError("boom")
+            },
+        )
+        assertEquals(
+            "def",
+            MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.CALCULATOR, "def") {
+                throw StackOverflowError("boom")
+            },
+        )
+    }
+
+    /** G4-P3-2：Exception 口径不变，仍回默认值。 */
+    @Test
+    fun runIfEnabled_exception_returnsDefault() {
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CALCULATOR, true)
+        assertEquals(
+            "def",
+            MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.CALCULATOR, "def") {
+                throw IllegalStateException("boom")
+            },
+        )
+    }
+
+    /** G4-P3-2：取消不是失败——与 consumeGuarded 同口径，CancellationException 必须重抛。 */
+    @Test
+    fun runIfEnabled_cancellationException_rethrown() {
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CALCULATOR, true)
+        assertThrows(CancellationException::class.java) {
+            MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.CALCULATOR, "def") {
+                throw CancellationException("cancel")
+            }
+        }
+    }
+
+    /** G4-P3-2：未开启时不执行块（Error 也不应被触发）。 */
+    @Test
+    fun runIfEnabled_disabled_neverRunsBlock() {
+        MergeFeatureGate.clearAll()
+        assertEquals(
+            "def",
+            MergeFeatureGate.runIfEnabled(MergeFeatureGate.Feature.CALCULATOR, "def") {
+                throw OutOfMemoryError("must not run")
+            },
+        )
     }
 }
