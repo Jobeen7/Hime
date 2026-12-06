@@ -2,9 +2,10 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 
 /**
  * IDS 数据同步（下载 → 读回校验 → 推广 / 回滚）。
@@ -117,49 +118,58 @@ object IdsSync {
      * 超过 [IdsDataManager.MAX_IDS_BYTES] 立即中止并返回 null；
      * 非 200、超时、异常一律返回 null（由 [sync] 判为下载失败）。
      *
-     * P2-7：不跟随系统重定向（`instanceFollowRedirects = false`），
+     * P2-7：不跟随系统重定向（工厂 `noRedirects()`），
      * 改为手动跟随、每跳经 [resolveRedirect] 重验 https + 白名单：
      * 原始 URL 合规时重定向目标仍可跳到白名单外主机甚至 http，
      * 旧实现只验原始 URL，等同放行任意目标。
      */
     fun httpFetch(url: String): ByteArray? {
+        // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
+        // 手动逐跳重定向与 resolveRedirect 重验保留（见 KDoc）。
+        val client = HttpClientFactory.noRedirects()
+            .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .build()
         var currentUrl = url
         var redirects = 0
         while (true) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = URL(currentUrl).openConnection() as HttpURLConnection
-                conn.connectTimeout = CONNECT_TIMEOUT_MS
-                conn.readTimeout = READ_TIMEOUT_MS
-                conn.instanceFollowRedirects = false
-                conn.setRequestProperty("Accept", "text/plain")
-                conn.connect()
-                val code = conn.responseCode
+            val request = okhttp3.Request.Builder()
+                .url(currentUrl)
+                .header("Accept", "text/plain")
+                .get()
+                .build()
+            val response = try {
+                client.newCall(request).execute()
+            } catch (_: Exception) {
+                return null
+            }
+            response.use { resp ->
+                val code = resp.code
                 if (code == 301 || code == 302 || code == 303 ||
                     code == 307 || code == 308
                 ) {
                     if (redirects >= MAX_REDIRECTS) return null
-                    val location = conn.getHeaderField("Location") ?: return null
+                    val location = resp.header("Location") ?: return null
                     currentUrl = resolveRedirect(currentUrl, location) ?: return null
                     redirects++
-                    continue
+                    return@use
                 }
-                if (code != HttpURLConnection.HTTP_OK) return null
+                if (code != 200) return null
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(32 * 1024)
-                conn.inputStream.use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
-                    }
+                try {
+                    resp.body?.byteStream()?.use { input ->
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
+                        }
+                    } ?: return null
+                } catch (_: Exception) {
+                    return null
                 }
                 return out.toByteArray()
-            } catch (_: Exception) {
-                return null
-            } finally {
-                conn?.disconnect()
             }
         }
     }
