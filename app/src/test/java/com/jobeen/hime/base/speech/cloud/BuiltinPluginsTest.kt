@@ -391,9 +391,12 @@ class BuiltinPluginsTest {
     }
 
     @Test
-    fun openaiSession_transcriptClearedAfterUtterance() {
-        // P3-2 复现：旧版 transcript 在会话内无界累积，第二条 utterance
-        // 的 delta 预览会带上第一条的残留（"你再"）；结算后清空即只剩 "再"。
+    fun openaiSession_transcriptCappedOnDoneFallback() {
+        // P3-2：transcript 单条 utterance 内无界累积。done 后宿主即 kill
+        // 会话（cb.ended），同一会话内无第二条 utterance，结算清空不可
+        // 观测；可观测的是上限：delta 累积超 100000 字时截断，done 无
+        // transcript 回落到 transcript 仍可投递（宿主 MAX_FINAL_CHARS
+        // 同为 100000）；无上限时回落文本 150000 字会被宿主丢弃。
         val store = PluginStore(tempDir(), MapPrefsStore())
         val plugin = installedFromAsset(store, "builtin.openai")
         val secrets = MapSecretStore()
@@ -411,15 +414,14 @@ class BuiltinPluginsTest {
         try {
             host.start()
             assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
-            transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"你\"}")
-            awaitCondition { listener.partials.lastOrNull() == "你" }
-            transport.injectText("{\"type\":\"conversation.item.input_audio_transcription.completed\",\"transcript\":\"你好\"}")
-            awaitCondition { listener.finals.lastOrNull() == "你好" }
-            // 同一会话内第二条 utterance：delta 预览不得带上第一条残留。
-            transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"再\"}")
-            awaitCondition { listener.partials.lastOrNull() == "再" }
-            transport.injectText("{\"type\":\"conversation.item.input_audio_transcription.completed\",\"transcript\":\"再见\"}")
-            awaitCondition { listener.finals == listOf("你好", "再见") }
+            val chunk = "x".repeat(15_000)
+            repeat(10) {
+                transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"$chunk\"}")
+            }
+            // 不带 transcript 的 done：回落到累积的 transcript（已截断到 100000）。
+            transport.injectText("{\"type\":\"response.audio_transcript.done\"}")
+            awaitCondition { listener.finals.singleOrNull()?.length == 100_000 }
+            assertTrue(listener.endedLatch.await(10, TimeUnit.SECONDS))
         } finally {
             host.kill()
         }

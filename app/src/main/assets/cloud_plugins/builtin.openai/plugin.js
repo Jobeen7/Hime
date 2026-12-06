@@ -27,8 +27,10 @@ var started = false;
 var finished = false;
 var pending = [];
 var transcript = '';
-/** 单条 utterance 的 delta 预览上限（最终文本走 msg.transcript，不受此限）。 */
-var MAX_TRANSCRIPT_CHARS = 100 * 1024;
+/** 单条 utterance 内 transcript 累积上限，与宿主 MAX_FINAL_CHARS 对齐——
+ *  done 无 transcript 回落到 transcript 时仍可投递（宿主超限丢弃）；
+ *  预览超宿主 4000 字上限时由宿主丢弃。最终文本走 msg.transcript 时不受此限。 */
+var MAX_TRANSCRIPT_CHARS = 100000;
 
 function start(ctx) {
   var s = ctx.settings;
@@ -99,7 +101,7 @@ function onMessage(ctx) {
   if (isDelta) {
     if (typeof msg.delta === 'string') {
       transcript += msg.delta;
-      // 单条 utterance 内无界累积：预览只留前 100 KiB，多余 delta 丢弃。
+      // 单条 utterance 内累积有上限：只留前 MAX_TRANSCRIPT_CHARS，多余 delta 丢弃。
       if (transcript.length > MAX_TRANSCRIPT_CHARS) {
         transcript = transcript.substring(0, MAX_TRANSCRIPT_CHARS);
       }
