@@ -137,6 +137,12 @@ object AssistantModes {
 
     fun byId(id: String): Mode? = BY_ID[id]
 
+    /** 默认模式：注册表恒含 "default"；缺失即表坏了，getValue 明错胜过静默 null。 */
+    fun defaultMode(): Mode = BY_ID.getValue(DEFAULT_MODE_ID)
+
+    /** 帮写默认模式：注册表恒含 "polish"，同上。 */
+    fun helpWriteDefaultMode(): Mode = BY_ID.getValue(HELP_WRITE_DEFAULT_MODE_ID)
+
     fun byCode(code: String): Mode? = BY_CODE[code.trim()]
 
     fun ofKind(kind: Kind): List<Mode> = ALL.filter { it.kind == kind }
