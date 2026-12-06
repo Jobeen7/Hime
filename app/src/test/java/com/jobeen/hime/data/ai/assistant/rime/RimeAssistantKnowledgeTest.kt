@@ -26,7 +26,7 @@ import org.junit.Test
  * Hime 适配：来源首项读真机包内资产（Robolectric＋S4 的 25 个
  * 资源文件）；Hime 单测无 Robolectric、且 S4 资产不在 S3 分支内，
  * 故首项改用假资产表跑同一重组断言（分页重组＋索引路由）。
- * 假 foxy/ 资产只是可选知识库的机制替身，不是被排除的
+ * 假 rime-knowledge/ 资产只是可选知识库的机制替身，不是被排除的
  * rime-knowledge 子树本身——总控决定（S4 许可核查）：该子树
  * （knowledge/、rime-prompts.json、schema-test/、skills/，25 文件）
  * 不入仓，缺失时知识读降级为 unavailable（见末项测试），
@@ -34,7 +34,7 @@ import org.junit.Test
  * index.md、references/configuration.md）由 systemPrompt 直读。
  */
 class RimeAssistantKnowledgeTest {
-    private fun request(path: String = "foxy/example.md", offset: JsonElement = JsonPrimitive(0), limit: JsonElement = JsonPrimitive(16384)) =
+    private fun request(path: String = "rime-knowledge/example.md", offset: JsonElement = JsonPrimitive(0), limit: JsonElement = JsonPrimitive(16384)) =
         buildJsonObject { put("type", "read_knowledge"); put("path", path); put("offset", offset); put("limit", limit) }
 
     private fun manifest(path: String, bytes: ByteArray) = buildJsonObject {
@@ -50,11 +50,11 @@ class RimeAssistantKnowledgeTest {
 
     @Test fun bundledReferencesReassembleExactlyThroughPagedReads() {
         val files = mapOf(
-            "foxy/knowledge/rime-gears/references/full-reference.md" to
+            "rime-knowledge/knowledge/rime-gears/references/full-reference.md" to
                 ("# Gears\n" + "gear detail\n".repeat(50)).toByteArray(),
-            "foxy/knowledge/rime-lua/assets/librime.lua" to
+            "rime-knowledge/knowledge/rime-lua/assets/librime.lua" to
                 "-- lua reference\nfunction LevelDb(db_name) end\n".toByteArray(),
-            "foxy/skills/schema-tester-config/SKILL.md" to "# Tester\n".toByteArray(),
+            "rime-knowledge/skills/schema-tester-config/SKILL.md" to "# Tester\n".toByteArray(),
         )
         val index = files.keys.joinToString("\n")
         val assets = files + ("index.md" to index.toByteArray())
@@ -98,7 +98,7 @@ class RimeAssistantKnowledgeTest {
     @Test fun pagesKeepBomCrLfAndNonBmpCharactersWithContinuousOffsets() {
         val text = "\uFEFFA\r\n𠮷尾\r\n"
         val bytes = text.toByteArray()
-        val knowledge = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("foxy/example.md", bytes) else bytes }
+        val knowledge = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("rime-knowledge/example.md", bytes) else bytes }
         val first = knowledge.read(request(limit = JsonPrimitive(5)))
         assertEquals("\uFEFFA\r\n", first.getValue("content").jsonPrimitive.content)
         assertEquals(4, first.getValue("nextOffset").jsonPrimitive.int)
@@ -121,12 +121,12 @@ class RimeAssistantKnowledgeTest {
         val knowledge = RimeAssistantKnowledge { path ->
             opened += path
             when (path) {
-                "source-manifest.json" -> manifest("foxy/example.md", bytes)
-                "foxy/example.md" -> bytes
+                "source-manifest.json" -> manifest("rime-knowledge/example.md", bytes)
+                "rime-knowledge/example.md" -> bytes
                 else -> error("Unlisted path must never be opened: $path")
             }
         }
-        listOf("../example.md", "/foxy/example.md", "foxy/../example.md", "foxy//example.md", "foxy/unknown.md", "test.yaml", "system.md", "source-manifest.json", "foxy\\example.md")
+        listOf("../example.md", "other/example.md", "/rime-knowledge/example.md", "rime-knowledge/../example.md", "rime-knowledge//example.md", "rime-knowledge/unknown.md", "test.yaml", "system.md", "source-manifest.json", "rime-knowledge\\example.md")
             .forEach { path -> assertTrue(path, runCatching { knowledge.read(request(path)) }.isFailure) }
         assertEquals(listOf("source-manifest.json"), opened)
         listOf(JsonPrimitive("1"), JsonPrimitive(1.5), JsonPrimitive(true), JsonNull, JsonPrimitive(-1), JsonPrimitive(2147483648L))
@@ -140,16 +140,16 @@ class RimeAssistantKnowledgeTest {
 
     @Test fun changedBytesMalformedUtf8AndInvalidManifestCannotProduceAPage() {
         val original = "original\n".toByteArray()
-        val changed = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("foxy/example.md", original) else "changed\n".toByteArray() }
+        val changed = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("rime-knowledge/example.md", original) else "changed\n".toByteArray() }
         assertTrue(runCatching { changed.read(request()) }.isFailure)
         val invalidUtf8 = byteArrayOf(0xc3.toByte(), 0x28)
-        val malformed = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("foxy/example.md", invalidUtf8) else invalidUtf8 }
+        val malformed = RimeAssistantKnowledge { path -> if (path == "source-manifest.json") manifest("rime-knowledge/example.md", invalidUtf8) else invalidUtf8 }
         assertTrue(runCatching { malformed.read(request()) }.isFailure)
         listOf(
             "{\"version\":\"1\",\"files\":{}}",
             "{\"version\":2,\"files\":{}}",
-            manifest("foxy/../example.md", original).toString(Charsets.UTF_8),
-            "{\"version\":1,\"files\":{\"foxy/example.md\":\"invalid\"}}",
+            manifest("rime-knowledge/../example.md", original).toString(Charsets.UTF_8),
+            "{\"version\":1,\"files\":{\"rime-knowledge/example.md\":\"invalid\"}}",
         ).forEach { source ->
             val knowledge = RimeAssistantKnowledge { source.toByteArray() }
             assertTrue(runCatching { knowledge.read(request()) }.isFailure)
@@ -165,14 +165,14 @@ class RimeAssistantKnowledgeTest {
         }
         assertFalse(knowledge.isAvailable)
         val page = knowledge.read(request())
-        assertEquals("foxy/example.md", page.getValue("path").jsonPrimitive.content)
+        assertEquals("rime-knowledge/example.md", page.getValue("path").jsonPrimitive.content)
         assertTrue(page.getValue("unavailable").jsonPrimitive.boolean)
         assertTrue(runCatching { knowledge.read(JsonObject(request() + ("startLine" to JsonPrimitive(1)))) }.isFailure)
         assertTrue(runCatching { knowledge.read(request(offset = JsonPrimitive("1"))) }.isFailure)
         assertTrue(runCatching { knowledge.read(request(limit = JsonPrimitive(0))) }.isFailure)
         // 已知清单仍报可用：降级只发生在清单缺失时。
         val listed = RimeAssistantKnowledge { path ->
-            if (path == "source-manifest.json") manifest("foxy/example.md", "example\n".toByteArray()) else "example\n".toByteArray()
+            if (path == "source-manifest.json") manifest("rime-knowledge/example.md", "example\n".toByteArray()) else "example\n".toByteArray()
         }
         assertTrue(listed.isAvailable)
     }
