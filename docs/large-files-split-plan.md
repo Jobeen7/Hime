@@ -5,13 +5,13 @@
 > 单测；凡是涉及状态机、生命周期、跨模块共享可变状态的，一律不动，等正式版后
 > 再排期。不要按行数硬切、不要为拆而拆。
 
-## 现状（基线 762e1ceb，`wc -l` 实测）
+## 现状（基线 f414bef，`wc -l` 实测）
 
 > 行数为 f414bef 基线时实测（RimeEngine.kt 4300、KeyboardWindowView.kt 3074），后续以 `wc -l` 为准。
 
 | 文件 | 行数 | 形态 | 本轮后 |
 | --- | --- | --- | --- |
-| `engine/RimeEngine.kt` | 4300 | 单类，90 个成员函数（引擎核心） | 不动 |
+| `engine/RimeEngine.kt` | 4300 | 单类，100 个成员函数（引擎核心，`grep -cE "^    (override \|private \|internal \|public \|suspend )*fun "` 实测） | 不动 |
 | `input/keyboard/window/KeyboardWindowView.kt` | 3074 | 单 View（布局/触摸/背景/面板） | 不动 |
 | `data/Symbol.kt` | 2418 | 纯数据表（符号表 + 表情表） | 已拆：表情表 → `data/EmojiData.kt`，本文件 635 行，API 不变 |
 | `data/backup/BackupManager.kt` | 2359 | 单例（备份/还原/加密） | 不动 |
