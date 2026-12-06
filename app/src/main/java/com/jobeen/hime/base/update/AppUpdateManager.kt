@@ -120,14 +120,17 @@ object AppUpdateManager {
         var call: Call? = null
         var locked = false
         try {
+            // 新一路下载开始：先清掉上一路残留的取消标志（取消只对本次有效）。
+            // 复位必须在 tryLock 之前：复位在锁后、onCall 注册前时，该窗口内
+            // 发出的取消会被复位清掉；复位在前时，窗口内的取消立标志，
+            // 注册侧 trackDownloadCall 见标志即取消调用，窗口关闭。
+            downloadCancelled = false
             // 已有下载在跑：直接拒绝，不覆盖在途下载的 activeCall（B-M4）
             if (!downloadMutex.tryLock()) {
                 Timber.w("App update download already running, ignoring duplicate call")
                 return@withContext null
             }
             locked = true
-            // 新一路下载开始：清掉上一路残留的取消标志（取消只对本次有效）。
-            downloadCancelled = false
             downloadApkTo(
                 target, url, expectedSize, expectedSha256, onProgress,
                 onCall = { call = it; trackDownloadCall(it) },
