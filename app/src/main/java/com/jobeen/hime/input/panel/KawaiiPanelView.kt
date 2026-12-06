@@ -225,7 +225,9 @@ class KawaiiPanelView(context: Context) : View(context) {
      * （图片钮 display 为空时画空白，与缺图标既有行为一致）。
      */
     private fun applyUserToolbar(renderer: ToolbarRenderer) {
-        userBarBitmap?.recycle()
+        // 与 ToolbarRenderer.recycleIconDrawables 同口径：回收前查 isRecycled，
+        // 防未来多写点把已回收位图再回收一次。
+        userBarBitmap?.let { if (!it.isRecycled) it.recycle() }
         userBarBitmap = null
         userBarBackground = null
         // 新一次压层：进行中的栏背景解码以此代次为准，过期即丢弃。
@@ -349,8 +351,8 @@ class KawaiiPanelView(context: Context) : View(context) {
 
     /**
      * 栏背景图异步解码：只在仍是本次压层时挂上（期间已有新压层
-     * 进入即丢弃，旧图由该次压层入口处回收）。解出前栏背景回落
-     * 渐变底。
+     * 进入即丢弃并回收——入口处回收只管已挂上的旧图，在途解出
+     * 的旧图到此才丢弃，不回收即泄漏）。解出前栏背景回落渐变底。
      */
     private fun decodeToolbarBackgroundAsync(file: File) {
         val generation = toolbarImageGeneration
@@ -362,6 +364,9 @@ class KawaiiPanelView(context: Context) : View(context) {
                 ) {
                     userBarBitmap = bitmap
                     invalidate()
+                } else {
+                    // 过期解码结果无主：不进缓存、无人再画它，直接回收。
+                    bitmap?.recycle()
                 }
             }
         }
