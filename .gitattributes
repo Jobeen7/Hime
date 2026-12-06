@@ -7,3 +7,9 @@ app/src/main/assets/assistants/layout/**/*.json text eol=lf
 app/src/main/assets/assistants/rime/*.md text eol=lf
 app/src/main/assets/assistants/rime/references/*.md text eol=lf
 app/src/main/assets/assistants/rime/*.json text eol=lf
+
+# Hime 自家重写的 Rime 知识库（rime-knowledge）：LF 换行，与 verifyAssistantAssets 的 LF 规范化口径一致。
+app/src/main/assets/assistants/rime/rime-knowledge/**/*.md text eol=lf
+app/src/main/assets/assistants/rime/rime-knowledge/**/*.json text eol=lf
+app/src/main/assets/assistants/rime/rime-knowledge/**/*.yaml text eol=lf
+app/src/main/assets/assistants/rime/rime-knowledge/**/*.lua text eol=lf

@@ -258,7 +258,7 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             }
             val actual = fileTree(root).files.filter { it.isFile }.map {
                 it.relativeTo(root).invariantSeparatorsPath
-            }.filterNot { kind == "layout" && it in setOf("system.md", manifestName) }.toSet()
+            }.filterNot { it == manifestName || (kind == "layout" && it == "system.md") }.toSet()
             require(files.keys == actual) {
                 "$kind assistant manifest differs from bundled files: missing=${actual - files.keys}, extra=${files.keys - actual}"
             }
@@ -281,6 +281,11 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             logger.lifecycle("Verified $kind assistant assets: ${files.size} files")
         }
         verify("layout", "skill-manifest.json", canonicalLf = true)
+        // rime-knowledge：Hime 自家重写的 Rime 知识库（25 文件），manifest 在
+        // rime/rime-knowledge/skill-manifest.json；键相对 rime-knowledge/。
+        // S4 已删 S1 的 verify("rime", "source-manifest.json")（清单被修剪，
+        // contentRoot 口径一并移除），变基后不恢复该行，只留 layout 与 rime-knowledge。
+        verify("rime/rime-knowledge", "skill-manifest.json", canonicalLf = true)
     }
 }
 
