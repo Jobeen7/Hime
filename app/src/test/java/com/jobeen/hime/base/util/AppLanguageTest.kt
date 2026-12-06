@@ -60,6 +60,8 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/ui/screen/ScreenComponent.kt",
             "src/main/java/com/jobeen/hime/ui/screen/SettingsPage.kt",
             "src/main/java/com/jobeen/hime/ui/screen/MainSettingsCatalog.kt",
+            // G3-N-P2-2：皮肤库页新增文案键同样须有英文（该页引用的键已全覆盖）。
+            "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",
         )
         val referenced = surfaceFiles.flatMap { rel ->
             val file = File(root, rel)

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.ui.screen
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * G3-N-P2-2 回归：BuiltinThemeScreen 内第四轮修复新写的 4 处中文硬编码
+ * 必须走 strings.xml（英文环境仍显示中文，Impeccable H2/H4）。
+ * 源码扫描口径，沿 SceneryThumbnailRecycleGuardTest 既有做法：
+ * 只认带 ASCII 引号的字面量——注释/KDoc 里的「系统默认」「无预览图」
+ * 用中文引号，不触发。
+ */
+class BuiltinThemeScreenStringsTest {
+
+    @Test fun noHardcodedChineseStringsInBuiltinThemeScreen() {
+        val source = builtinThemeScreenSource()
+        assertFalse(
+            "toast 硬编码未抽资源",
+            source.contains("\"图标主题应用失败，请重试\""),
+        )
+        assertFalse(
+            "“系统默认”行标题硬编码未抽资源",
+            source.contains("\"系统默认\""),
+        )
+        assertFalse(
+            "“系统默认”行副标题硬编码未抽资源",
+            source.contains("\"默认图标\""),
+        )
+        assertFalse(
+            "“无预览图”后缀硬拼未抽资源",
+            source.contains("\" · 无预览图\""),
+        )
+    }
+
+    @Test fun hardcodedStringsReplacedByStringResources() {
+        val source = builtinThemeScreenSource()
+        assertTrue(source.contains("R.string.icon_theme_apply_failed"))
+        assertTrue(source.contains("R.string.icon_theme_system_default"))
+        assertTrue(source.contains("R.string.icon_theme_default_icon"))
+        assertTrue(source.contains("R.string.icon_theme_count_no_preview"))
+    }
+
+    private fun builtinThemeScreenSource(): String {
+        val root = resolveModuleRoot()
+        val file = File(root, "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt")
+        assertTrue("BuiltinThemeScreen.kt not found under $root", file.isFile)
+        return file.readText()
+    }
+
+    private fun resolveModuleRoot(): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            if (File(dir, "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt").isFile) return dir
+            dir = dir.parentFile
+        }
+        throw IllegalStateException("module root not found")
+    }
+}

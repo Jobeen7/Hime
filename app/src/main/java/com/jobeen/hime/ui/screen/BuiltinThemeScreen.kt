@@ -252,6 +252,8 @@ fun BuiltinThemeScreen(
     val deactivateImportedText = stringResource(R.string.skin_lib_deactivate_imported)
     val importedDeactivatedText = stringResource(R.string.skin_lib_imported_deactivated)
     val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
+    // G3-N-P2-2：图标主题应用失败提示进 strings.xml（组合期取全）。
+    val iconThemeApplyFailedText = stringResource(R.string.icon_theme_apply_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
     // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
     val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
@@ -504,8 +506,6 @@ fun BuiltinThemeScreen(
     // 包无桌面 slug，桌面图标不动。包图标是内联 SVG，编辑器校验不接受
     // SVG 值，故应用的主题暂不带图标覆盖（工具栏仍显示默认图标）；
     // 工具栏图标真正随包变，需先接 SVG 渲染（后续项）。
-    // shortcut: 失败提示文案未进 strings.xml（本次范围不碰资源文件），
-    // 后续抽资源时一并移走。
     fun applyPackIconTheme(pack: IconThemePack) {
         scope.launch {
             val ok = runCatching {
@@ -525,7 +525,7 @@ fun BuiltinThemeScreen(
                 activeIconTheme = pack.iconThemeId
             } else {
                 DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
-                toast("图标主题应用失败，请重试")
+                toast(iconThemeApplyFailedText)
             }
         }
     }
@@ -865,12 +865,10 @@ fun BuiltinThemeScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // P3-7：不选入口。leading 用默认桌面图标（真实图）；
-                // shortcut: “系统默认／默认图标”文案未进 strings.xml
-                // （本次范围不碰资源文件），后续抽资源时一并移走。
+                // P3-7：不选入口。leading 用默认桌面图标（真实图）。
                 IconThemeRow(
-                    title = "系统默认",
-                    subtitle = "默认图标",
+                    title = stringResource(R.string.icon_theme_system_default),
+                    subtitle = stringResource(R.string.icon_theme_default_icon),
                     isActive = activeIconTheme == null,
                     onClick = {
                         IconThemeManager.clearActive(context)
@@ -889,9 +887,9 @@ fun BuiltinThemeScreen(
                     IconThemeRow(
                         title = iconTheme.name,
                         subtitle = String.format(
-                            stringResource(R.string.icon_theme_count),
+                            stringResource(R.string.icon_theme_count_no_preview),
                             iconTheme.iconCount,
-                        ) + " · 无预览图",
+                        ),
                         isActive = activeIconTheme == iconTheme.iconThemeId,
                         onClick = { applyPackIconTheme(iconTheme) },
                         leading = {
@@ -1103,8 +1101,6 @@ fun BuiltinThemeScreen(
  * SVG 渲染器（IconThemePack 只带键名与资产路径，svgFor 无生产调用），
  * 本页拿不到可画的预览图；副标题如实写“无预览图”，不拿默认图标
  * 或首字块冒充主题预览。真预览图需先接 SVG 渲染再读 thumbnail_svg。
- * shortcut: “无预览图”文案未进 strings.xml（本次范围不碰资源文件），
- * 后续抽资源或接 SVG 渲染时一并移走。
  */
 @Composable
 private fun IconThemeRow(
