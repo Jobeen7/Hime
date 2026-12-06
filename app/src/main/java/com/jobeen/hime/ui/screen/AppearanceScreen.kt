@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +54,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 import com.jobeen.hime.ui.theme.AppAppearanceMode
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import java.io.ByteArrayOutputStream
 import androidx.compose.ui.unit.sp
 
@@ -231,9 +231,7 @@ fun AppearanceScreen(
                             onClick = { showIconDialog = true },
                             trailing = {
                                 Image(
-                                    painter = painterResource(
-                                        LauncherIcon.iconRes(context, launcherIcon),
-                                    ),
+                                    painter = rememberLauncherIconPainter(launcherIcon),
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(32.dp)

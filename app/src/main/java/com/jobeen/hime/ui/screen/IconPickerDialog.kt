@@ -20,8 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 
 /**
  * 图标选择框（三列网格）：每格图标图 56dp + 下方中文名，选中态沿用
@@ -44,7 +43,6 @@ fun IconPickerDialog(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     SettingsDialog(
         onDismissRequest = onDismiss,
         title = title,
@@ -74,7 +72,7 @@ fun IconPickerDialog(
                         Box {
                             if (slug != null) {
                                 Image(
-                                    painter = painterResource(LauncherIcon.iconRes(context, slug)),
+                                    painter = rememberLauncherIconPainter(slug, 56.dp),
                                     contentDescription = null,
                                     modifier = Modifier.size(56.dp),
                                 )
