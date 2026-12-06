@@ -271,7 +271,9 @@ class JsToolbarRuntimeTest {
     @Test
     fun run_userinfoBypass_deniedAndSecretNeverSent() {
         // P1-2：https://api.example.com:443@evil.example.com/ 的 host 是
-        // evil.example.com，不是白名单里的 api.example.com；密钥绝不能发往它。
+        // evil.example.com，不是白名单里的 api.example.com；拒绝发生在
+        // userinfo 检查（host 判定之前），理由即 userinfo，密钥绝不能
+        // 发往它。
         var fetched = false
         val runtime = JsToolbarRuntime(
             fetcher = HostFetcher { _, _ ->
@@ -287,7 +289,7 @@ class JsToolbarRuntimeTest {
         """.trimIndent()
         val outcome = runtime.run(meta(), script, "hello") { error("must not commit") }
         check(outcome is JsToolbarRuntime.RunOutcome.Denied) { "userinfo bypass: $outcome" }
-        assertTrue(outcome.reason.contains("evil.example.com"))
+        assertTrue(outcome.reason.contains("userinfo"))
         assertFalse(fetched)
     }
 

@@ -275,11 +275,15 @@ class JsToolbarRuntime(
         authField: String?,
     ): String {
         if (manifest == null) throw JsFetchDenied("network unavailable during inspection")
+        // 端口先验：URI 解析器遇到非法端口直接抛错，hostOf 只能报
+        // "not an http(s) URL"；端口是原始 authority 文本的属性，先验
+        // 才能诚实报 "invalid port"。非 http(s) 时 checkedPort 返回 null，
+        // 不影响后续 hostOf 的判断。
+        checkedPort(url)
         val host = hostOf(url) ?: throw JsFetchDenied("not an http(s) URL")
         // 与 NetworkShim 同口径：URL 里带 userinfo（`user:pass@`）一律拒绝，
         // 哪怕 host 已声明——凭据不得进 URL。
         if (hasUserInfo(url)) throw JsFetchDenied("userinfo in URL is not allowed")
-        checkedPort(url)
         val https = url.startsWith("https://", ignoreCase = true)
         if (!https && !JsStagePolicy.isIntranetHost(host)) {
             throw JsFetchDenied("plain http is only allowed to a local address")
