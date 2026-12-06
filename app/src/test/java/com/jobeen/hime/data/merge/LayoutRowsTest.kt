@@ -32,6 +32,21 @@ class LayoutRowsTest {
         assertEquals(2.0, rows[1][0].width, 0.001)
     }
 
+    @Test fun explicitRowsOutOfOrderSortedByRowNumber() {
+        // w5-bangbang G4-P3-3：显式行乱序输入仍按行号升序成行（groupBy 行的空安全改动处）。
+        val rows = LayoutRows.build(
+            listOf(
+                LayoutImport.KeyDef("C", "c;r=2"),
+                LayoutImport.KeyDef("A", "a;r=0"),
+                LayoutImport.KeyDef("B", "b;r=1"),
+            ),
+        )
+        assertEquals(3, rows.size)
+        assertEquals(listOf("A"), rows[0].map { it.label })
+        assertEquals(listOf("B"), rows[1].map { it.label })
+        assertEquals(listOf("C"), rows[2].map { it.label })
+    }
+
     @Test fun emptyAndBlankDropped() {
         assertTrue(LayoutRows.build(emptyList()).isEmpty())
         assertTrue(
