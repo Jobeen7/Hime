@@ -18,7 +18,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -134,8 +133,37 @@ fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiCha
 class SseParser {
     private val json = Json { ignoreUnknownKeys = true }
 
+    companion object {
+        /** `data:` 行去前缀（非 data 行返回 null；行首空白容忍）。三处 SSE 解析共用（w5-http G2-C11）。 */
+        fun sseData(line: String): String? {
+            val trimmed = line.trimStart()
+            if (!trimmed.startsWith("data:")) return null
+            return trimmed.removePrefix("data:").trimStart()
+        }
+
+        /** `choices[0].delta.content`，空串按无内容计。 */
+        fun deltaContent(obj: JsonObject): String? {
+            val first = firstChoice(obj) ?: return null
+            return (first["delta"] as? JsonObject)?.get("content")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                ?.takeIf { it.isNotEmpty() }
+        }
+
+        /** `choices[0].message.content`，空串按无内容计。 */
+        fun messageContent(obj: JsonObject): String? {
+            val first = firstChoice(obj) ?: return null
+            return (first["message"] as? JsonObject)?.get("content")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+                ?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun firstChoice(obj: JsonObject): JsonObject? =
+            (obj["choices"] as? kotlinx.serialization.json.JsonArray)
+                ?.firstOrNull() as? JsonObject
+    }
+
     fun feed(line: String): AiStreamEvent? {
-        val data = line.removePrefix("data:").trimStart().takeIf { line.startsWith("data:") } ?: return null
+        val data = sseData(line) ?: return null
         if (data == "[DONE]") return AiStreamEvent.Done
         if (data.isEmpty()) return null
         val element = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull() ?: return null
@@ -145,10 +173,8 @@ class SseParser {
             val total = usage["total_tokens"]?.jsonPrimitive?.intOrNull ?: prompt + completion
             return AiStreamEvent.Usage(prompt, completion, total)
         }
-        val delta = element["choices"]?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("delta")?.jsonObject?.get("content")
-            ?.jsonPrimitive?.contentOrNull
-        return delta?.takeIf { it.isNotEmpty() }?.let { AiStreamEvent.Delta(it) }
+        val delta = deltaContent(element)
+        return delta?.let { AiStreamEvent.Delta(it) }
     }
 }
 
