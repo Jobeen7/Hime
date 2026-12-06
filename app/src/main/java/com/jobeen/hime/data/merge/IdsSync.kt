@@ -157,15 +157,16 @@ object IdsSync {
                 if (code != 200) return null
                 val out = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(32 * 1024)
+                val stream = resp.body?.byteStream() ?: return null
                 try {
-                    resp.body?.byteStream()?.use { input ->
+                    stream.use { input ->
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
                             if (out.size().toLong() > IdsDataManager.MAX_IDS_BYTES) return null
                         }
-                    } ?: return null
+                    }
                 } catch (_: Exception) {
                     return null
                 }
