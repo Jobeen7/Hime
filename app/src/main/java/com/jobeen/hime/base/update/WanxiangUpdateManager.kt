@@ -3,6 +3,7 @@ package com.jobeen.hime.base.update
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.DownloadRecord
 import com.jobeen.hime.base.ngram.DownloadResult
@@ -72,6 +73,9 @@ object WanxiangUpdateManager {
     private const val SCHEMA_REPO = "amzxyz/rime-wanxiang"
     private const val GRAM_REPO = "amzxyz/RIME-LMDG"
     private const val GRAM_TAG = "LTS"
+
+    /** 版本检查 Release JSON 正文上限 1 MiB（正常为 KB 级）。 */
+    internal const val MAX_RELEASE_BYTES: Long = 1L * 1024 * 1024
 
     /** 语法模型固定下载地址（LTS 标签恒指向最新） */
     private const val GRAM_URL =
@@ -1290,7 +1294,9 @@ object WanxiangUpdateManager {
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("版本检查失败：HTTP ${response.code}")
-            val body = response.body?.string() ?: error("版本检查返回为空")
+            // Release JSON 正常为 KB 级：有界读 1 MiB，超限即检查失败（与仓内 bodyStringAtMost 纪律一致）。
+            val body = response.bodyStringAtMost(MAX_RELEASE_BYTES)
+            if (body.isEmpty()) error("版本检查返回为空")
             return json.decodeFromString<GhRelease>(body)
         }
     }
