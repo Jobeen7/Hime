@@ -36,6 +36,9 @@ object SkinImporter {
 
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
 
+    /** 皮肤导入单文件上限 256 MiB：超限在入口即拒，不解析、不落盘（与方案 zip 256 MiB 上限同级）。 */
+    const val MAX_SKIN_IMPORT_BYTES: Int = 256 * 1024 * 1024
+
     fun isValidSkinId(id: String): Boolean = ID_PATTERN.matches(id)
 
     fun import(
@@ -47,6 +50,12 @@ object SkinImporter {
         SkinSnapshotFactory.configure(root)
         if (bytes.isEmpty()) {
             return ImportResult(null, null, listOf(skinReadIssue("empty_file", "文件为空", fileName)))
+        }
+        if (bytes.size > MAX_SKIN_IMPORT_BYTES) {
+            return ImportResult(
+                null, null,
+                listOf(skinReadIssue("file_too_large", "文件过大（超过 256 MiB）", fileName)),
+            )
         }
         val hash = DigestUtil.sha256Hex(bytes)
         val kind = sniffKind(bytes)

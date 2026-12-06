@@ -44,9 +44,32 @@ import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.data.merge.UnifiedBackup
 import com.jobeen.hime.ui.settings.GlossDictionaryStatus
+import com.jobeen.hime.skin.store.SkinImporter
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * 皮肤/BDS 选择器有界读：超 [SkinImporter.MAX_SKIN_IMPORT_BYTES] 即抛错，
+ * 不把整流读进内存（SAF 误选超大文件即 OOM，见 P2-1）。
+ */
+@Throws(IOException::class)
+internal fun readCappedSkinBytes(stream: InputStream, cap: Int = SkinImporter.MAX_SKIN_IMPORT_BYTES): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val n = stream.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > cap) throw IOException("skin file too large")
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
 
 /**
  * “合并功能”页解散后的归属分段（原 MergedScreen.kt 各组原样抽出，
@@ -486,7 +509,7 @@ fun MergedLayoutImportSection() {
     val bdsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                context.contentResolver.openInputStream(uri)?.use { readCappedSkinBytes(it) }
             }.getOrNull()
             val ok = if (bytes == null || bytes.isEmpty() || layoutId.trim().isEmpty()) false
                 else MergeWiring.applyBdsSkin(context, bytes, layoutId.trim())
@@ -497,7 +520,7 @@ fun MergedLayoutImportSection() {
     val skinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                context.contentResolver.openInputStream(uri)?.use { readCappedSkinBytes(it) }
             }.getOrNull()
             val fileName = runCatching {
                 uri.lastPathSegment?.substringAfterLast('/') ?: "skin"
