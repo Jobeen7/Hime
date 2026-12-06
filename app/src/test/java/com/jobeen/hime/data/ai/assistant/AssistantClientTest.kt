@@ -154,4 +154,30 @@ class AssistantClientTest {
         assertTrue(error is AssistantFailure)
         assertEquals("response_incomplete", (error as AssistantFailure).reason)
     }
+
+    @Test fun overlongSseLineFailsWithResponseLimit() = runBlocking {
+        val body = "data: " + "x".repeat(2 * 1024 * 1024) + "\n\n"
+        val server = FakeServer(sseBody(body))
+        val error = runCatching {
+            AssistantClient(server.client, { "fixture-secret" }, { true }).complete(
+                AssistantConnection("https://model.example/v1", "fixture-model", "chat"),
+                "contract", listOf(AssistantMessage("user", "request")),
+            ) {}
+        }.exceptionOrNull()
+        assertTrue(error is AssistantFailure)
+        assertEquals("response_limit", (error as AssistantFailure).reason)
+    }
+
+    @Test fun overlongNonStreamingLineFailsWithResponseLimit() = runBlocking {
+        val body = "{\"choices\":[{\"message\":{\"content\":\"" + "x".repeat(2 * 1024 * 1024) + "\"}}]}"
+        val server = FakeServer(jsonBody(body))
+        val error = runCatching {
+            AssistantClient(server.client, { "fixture-secret" }, { true }).complete(
+                AssistantConnection("https://model.example/v1", "fixture-model", "chat"),
+                "contract", listOf(AssistantMessage("user", "request")),
+            ) {}
+        }.exceptionOrNull()
+        assertTrue(error is AssistantFailure)
+        assertEquals("response_limit", (error as AssistantFailure).reason)
+    }
 }
