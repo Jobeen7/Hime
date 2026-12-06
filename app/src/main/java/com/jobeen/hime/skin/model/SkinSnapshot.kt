@@ -50,6 +50,7 @@ internal fun skinReadIssue(code: String, detail: String, path: String = ""): Ski
     val kind = when (code) {
         "invalid_archive", "no_chinese_page", "no_usable_variant", "too_few_keys",
         "yaml_parse_failed", "json_decode_failed", "unknown_format", "empty_file",
+        "file_too_large",
         "staging_failed", "import_failed" -> SkinIssue.Kind.REJECTED
         "action_unsupported", "unknown_action", "unknown_page_target",
         "action_missing_value", "ascii_value_ignored", "merged_codes_skipped",

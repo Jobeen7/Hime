@@ -159,4 +159,19 @@ class SkinSnapshotFactoryTest {
         }
         return out.toByteArray()
     }
+
+    @Test fun import_oversizedBytes_rejected() {
+        // P2-1：超 MAX_SKIN_IMPORT_BYTES 的皮肤文件在入口即拒，不解析、不落盘。
+        val root = tempRoot()
+        try {
+            SkinSnapshotFactory.configure(root)
+            val bytes = ByteArray(SkinImporter.MAX_SKIN_IMPORT_BYTES + 1)
+            val result = SkinImporter.import(root, bytes, "big.zip", "bigskin")
+            assertNull(result.snapshot)
+            assertNull(result.skinId)
+            assertTrue(result.issues.any { it.code == "file_too_large" })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
