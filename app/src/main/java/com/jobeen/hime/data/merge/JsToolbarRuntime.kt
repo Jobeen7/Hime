@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.speech.cloud.BridgeFunction
 import com.jobeen.hime.base.speech.cloud.RhinoSession
 import com.jobeen.hime.base.speech.cloud.ScriptBudgetExceeded
 import com.jobeen.hime.base.speech.cloud.sanitizeScriptError
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.mozilla.javascript.NativeObject
 import org.mozilla.javascript.ScriptableObject
 
@@ -354,10 +356,11 @@ class JsToolbarRuntime(
 }
 
 /**
- * 默认宿主联网：HttpURLConnection GET，5 秒连接超时。
+ * 默认宿主联网：OkHttp GET，5 秒连接／读取超时（D9：与全库同一套 HTTP 栈，
+ * 不再另起 HttpURLConnection；客户端注入仅供单测伪造服务端）。
  *
  * S1 安全边界：
- * - 禁跟随重定向：[HttpURLConnection.setInstanceFollowRedirects] 强制 false，
+ * - 禁跟随重定向：客户端走 [HttpClientFactory.noRedirects]，
  *   3xx 响应直接按失败处理（不跟随、不逐跳重校验——重定向目标可能在白名单外，
  *   跟随即绕过 [JsToolbarRuntime.fetchChecked] 的域名校验）。
  * - 流式限长读取：分块读入，累计超 [JsToolbarRuntime.MAX_RESPONSE_BYTES]
@@ -365,31 +368,29 @@ class JsToolbarRuntime(
  *   已声明超限时连读都不读，直接失败。
  */
 class UrlConnectionFetcher(
-    private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    private val client: OkHttpClient = HttpClientFactory.noRedirects()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .build(),
 ) : HostFetcher {
     override fun get(url: String, authHeader: String?): String {
-        val connection = openConnection(URL(url))
-        return try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            connection.requestMethod = "GET"
-            if (authHeader != null) connection.setRequestProperty("Authorization", authHeader)
-            connection.connect()
-            val code = connection.responseCode
+        val request = Request.Builder().url(url).get().apply {
+            if (authHeader != null) header("Authorization", authHeader)
+        }.build()
+        client.newCall(request).execute().use { response ->
+            val code = response.code
             if (code in 300..399) {
                 throw IllegalStateException("redirect not followed")
             }
-            if (code != HttpURLConnection.HTTP_OK) {
+            if (code != 200) {
                 throw IllegalStateException("http $code")
             }
-            if (connection.contentLengthLong > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
+            val body = response.body ?: throw IllegalStateException("http $code")
+            if (body.contentLength() > JsToolbarRuntime.MAX_RESPONSE_BYTES) {
                 throw IllegalStateException("response too large")
             }
-            val bytes = connection.inputStream.use { readCapped(it) }
-            String(bytes, Charsets.UTF_8)
-        } finally {
-            connection.disconnect()
+            val bytes = body.byteStream().use { readCapped(it) }
+            return String(bytes, Charsets.UTF_8)
         }
     }
 
