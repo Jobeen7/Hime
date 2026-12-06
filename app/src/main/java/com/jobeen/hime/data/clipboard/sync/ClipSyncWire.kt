@@ -322,6 +322,9 @@ object ClipSyncWire {
      * content-length 与实际体长不一致均拒绝。
      */
     fun parseStompFrame(raw: String, maxBodyBytes: Long = MAX_TRANSFER_BYTES): StompFrame? {
+        // 先按字符数粗拦：UTF-8 每字符至少 1 字节，字符数已超上限时字节数必超，
+        // 直接拒，不先整转字节数组再查（转数组本身就是一次全帧分配）。
+        if (raw.length > maxBodyBytes + 8192) return null
         if (raw.toByteArray(Charsets.UTF_8).size > maxBodyBytes + 8192) return null
         val stripped = raw.trimEnd('\u0000')
         val headEnd = stripped.indexOf("\n\n")
