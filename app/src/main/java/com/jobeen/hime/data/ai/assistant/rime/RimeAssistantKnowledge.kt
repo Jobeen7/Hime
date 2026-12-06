@@ -43,7 +43,7 @@ internal class RimeAssistantKnowledge(private val openAsset: (String) -> ByteArr
         val version = manifest["version"] as? JsonPrimitive
         require(version != null && !version.isString && version.intOrNull == 1) { "Unsupported Rime knowledge manifest" }
         manifest.getValue("files").jsonObject.mapValues { (path, value) ->
-            require(path.startsWith("foxy/") && path.split('/').all { part ->
+            require(path.startsWith("rime-knowledge/") && path.split('/').all { part ->
                 part.isNotEmpty() && !part.startsWith('.') && part.all { it.isLetterOrDigit() || it in "_.-" }
             }) { "Invalid Rime knowledge manifest path" }
             val hash = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()

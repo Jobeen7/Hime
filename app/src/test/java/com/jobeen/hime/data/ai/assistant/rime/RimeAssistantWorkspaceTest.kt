@@ -56,14 +56,14 @@ class RimeAssistantWorkspaceTest {
     /** Fake bundled assets: prompt docs plus the knowledge files the tests read. */
     private val fakeAssets: Map<String, ByteArray> by lazy {
         val knowledgeFiles = mapOf(
-            "foxy/knowledge/rime-gears/references/full-reference.md" to
+            "rime-knowledge/knowledge/rime-gears/references/full-reference.md" to
                 ("gear detail line\n".repeat(1500)).toByteArray(),
-            "foxy/knowledge/rime-lua/assets/librime.lua" to
+            "rime-knowledge/knowledge/rime-lua/assets/librime.lua" to
                 "-- lua reference\n".toByteArray(),
-            "foxy/knowledge/rime-spelling-algebra/references/full-reference.md" to
+            "rime-knowledge/knowledge/rime-spelling-algebra/references/full-reference.md" to
                 "# Spelling algebra\n".toByteArray(),
-            "foxy/skills/schema-tester-config/SKILL.md" to "# Tester\n".toByteArray(),
-            "foxy/schema-test/fixtures/default.yaml" to "schema: test\n".toByteArray(),
+            "rime-knowledge/skills/schema-tester-config/SKILL.md" to "# Tester\n".toByteArray(),
+            "rime-knowledge/schema-test/fixtures/default.yaml" to "schema: test\n".toByteArray(),
         )
         val index = buildString {
             append("# Rime knowledge index\nread_knowledge\n")
@@ -81,7 +81,7 @@ class RimeAssistantWorkspaceTest {
         buildJsonObject {
             put("version", 1)
             put("files", buildJsonObject {
-                fakeAssets.keys.filter { it.startsWith("foxy/") }.forEach { path ->
+                fakeAssets.keys.filter { it.startsWith("rime-knowledge/") }.forEach { path ->
                     put(path, RimeAssistantFiles.digest(fakeAssets.getValue(path)))
                 }
             })
@@ -108,7 +108,7 @@ class RimeAssistantWorkspaceTest {
             })
         }
 
-    private fun knowledge(path: String = "foxy/knowledge/rime-gears/references/full-reference.md", offset: Int = 0, limit: Int = 16384) =
+    private fun knowledge(path: String = "rime-knowledge/knowledge/rime-gears/references/full-reference.md", offset: Int = 0, limit: Int = 16384) =
         buildJsonObject { put("type", "read_knowledge"); put("path", path); put("offset", offset); put("limit", limit) }
 
     private fun write(path: String, hash: JsonElement, content: String) = buildJsonObject {
@@ -375,14 +375,14 @@ class RimeAssistantWorkspaceTest {
         val ws = workspace(target, save = { _, _ -> saves++; null })
         val snapshot = ws.capture()
         val change = response(write("default.yaml", hash(snapshot, "default.yaml"), "menu: {page_size: 8}\n"))
-        val reference = knowledge("foxy/schema-test/fixtures/default.yaml")
+        val reference = knowledge("rime-knowledge/schema-test/fixtures/default.yaml")
         ws.read(buildJsonArray { add(reference) }, snapshot)
         assertTrue(runCatching { ws.propose(change, snapshot) }.isFailure)
-        assertTrue(runCatching { ws.read(JsonArray(read("default.yaml").toList() + knowledge("foxy/unknown.md")), snapshot) }.isFailure)
+        assertTrue(runCatching { ws.read(JsonArray(read("default.yaml").toList() + knowledge("rime-knowledge/unknown.md")), snapshot) }.isFailure)
         assertTrue(runCatching { ws.propose(change, snapshot) }.isFailure)
         val result = ws.read(JsonArray(read("default.yaml").toList() + reference), snapshot)
         assertEquals("default.yaml", result.getValue("files").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content)
-        assertEquals("foxy/schema-test/fixtures/default.yaml", result.getValue("knowledge").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content)
+        assertEquals("rime-knowledge/schema-test/fixtures/default.yaml", result.getValue("knowledge").jsonArray.single().jsonObject.getValue("path").jsonPrimitive.content)
         assertNotNull(ws.propose(change, snapshot))
         assertEquals(0, saves)
         assertEquals("menu: {page_size: 5}\n", File(user, "default.yaml").readText())
@@ -458,9 +458,9 @@ class RimeAssistantWorkspaceTest {
         val target = RimeAssistantFiles.Target("rime", user.canonicalPath)
         val ws = workspace(target)
         val system = ws.systemPrompt()
-        assertTrue(system.contains("foxy/knowledge/rime-lua/assets/librime.lua"))
-        assertTrue(system.contains("foxy/knowledge/rime-spelling-algebra/references/full-reference.md"))
-        assertTrue(system.contains("foxy/skills/schema-tester-config/SKILL.md"))
+        assertTrue(system.contains("rime-knowledge/knowledge/rime-lua/assets/librime.lua"))
+        assertTrue(system.contains("rime-knowledge/knowledge/rime-spelling-algebra/references/full-reference.md"))
+        assertTrue(system.contains("rime-knowledge/skills/schema-tester-config/SKILL.md"))
         assertTrue(system.contains("read_knowledge"))
         assertFalse(system.contains("function LevelDb(db_name) end"))
     }
