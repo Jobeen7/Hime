@@ -218,6 +218,7 @@ class MainSettingsCatalogTest {
         val aliases = mapOf(
             "scheme_update" to "schema",
             "rime" to "schema",
+            "rime_assistant" to "schema",
             "ids_lookup" to "schema",
             "language_learning" to "schema",
             "multilang" to "schema",
@@ -246,6 +247,17 @@ class MainSettingsCatalogTest {
         // merged 键已删除：目录与行里都不再出现。
         assertFalse(catalogPages().any { it.key == "merged" })
         assertFalse(catalogRows().any { it.pageKey == "merged" })
+    }
+
+    @Test
+    fun catalogRows_rimeAssistantRow_opensSchemaRimeAssistantSection() {
+        // S3：Rime 助手入口行进索引；行页键是分段别名键（同 merged_external_title
+        // 用 "rime"），搜索点击走 onOpenSection("rime_assistant", "rime_assistant")，
+        // 父页键由 parentPageKey("rime_assistant") 解析为 "schema"。
+        val row = catalogRows().single { it.titleRes == R.string.rime_assistant_title }
+        assertEquals("rime_assistant", row.pageKey)
+        assertEquals("rime_assistant", row.sectionKey)
+        assertEquals("schema", parentPageKey(row.pageKey))
     }
 
     @Test
