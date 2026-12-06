@@ -1,13 +1,113 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** F13 同步配置纯函数：后端识别、类型推断、过滤规则默认值。 */
 class ClipSyncConfigTest {
+
+    /** P1-1：偏好读写走 FakePrefs，不碰真 Context；只断言落盘形态。 */
+    private class FakePrefs : SharedPreferences {
+        val values = mutableMapOf<String, Any?>()
+
+        override fun getAll(): Map<String, *> = values.toMap()
+        override fun getString(key: String, defValue: String?): String? =
+            values[key] as? String ?: defValue
+        override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? =
+            @Suppress("UNCHECKED_CAST") (values[key] as? Set<String> ?: defValues)
+        override fun getInt(key: String, defValue: Int): Int = values[key] as? Int ?: defValue
+        override fun getLong(key: String, defValue: Long): Long =
+            values[key] as? Long ?: defValue
+        override fun getFloat(key: String, defValue: Float): Float =
+            values[key] as? Float ?: defValue
+        override fun getBoolean(key: String, defValue: Boolean): Boolean =
+            values[key] as? Boolean ?: defValue
+        override fun contains(key: String): Boolean = key in values
+        override fun edit(): SharedPreferences.Editor = FakeEditor()
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener,
+        ) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener,
+        ) = Unit
+
+        private inner class FakeEditor : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            override fun putString(k: String, v: String?) = apply { pending[k] = v }
+            override fun putStringSet(k: String, v: Set<String>?) = apply { pending[k] = v }
+            override fun putInt(k: String, v: Int) = apply { pending[k] = v }
+            override fun putLong(k: String, v: Long) = apply { pending[k] = v }
+            override fun putFloat(k: String, v: Float) = apply { pending[k] = v }
+            override fun putBoolean(k: String, v: Boolean) = apply { pending[k] = v }
+            override fun remove(k: String) = apply { pending[k] = null }
+            override fun clear() = apply { pending.clear(); values.clear() }
+            override fun commit(): Boolean {
+                for ((k, v) in pending) {
+                    if (v == null) values.remove(k) else values[k] = v
+                }
+                return true
+            }
+            override fun apply() {
+                commit()
+            }
+        }
+    }
+
+    @Test
+    fun saveConfig_neverWritesPlaintextPassword() {
+        // P1-1 复现：旧写法把口令明文 putString；新写法在主机上 Keystore
+        // 不可用时宁可不写，也绝不把明文落盘。
+        val prefs = FakePrefs()
+        ClipSyncPrefs.saveConfig(
+            prefs,
+            ClipSyncServerConfig(serverAddress = "example.com", password = "s3cret"),
+        )
+        val stored = prefs.getString("password", null)
+        assertTrue(stored == null || stored.startsWith("enc:v1:"))
+        assertEquals("example.com", prefs.getString("server_address", null))
+    }
+
+    @Test
+    fun loadConfig_corruptCiphertext_isEmpty_notCiphertext() {
+        // 密文解不开时返回空，绝不把密文当口令发出去。
+        val prefs = FakePrefs()
+        prefs.values["password"] = "enc:v1:AAAA"
+        assertEquals("", ClipSyncPrefs.loadConfig(prefs).password)
+    }
+
+    @Test
+    fun loadConfig_legacyPlaintext_passesThrough() {
+        // 存量明文不断配置：读侧原样返回，下次保存时才加密回写。
+        val prefs = FakePrefs()
+        prefs.values["password"] = "old-plain-password"
+        assertEquals("old-plain-password", ClipSyncPrefs.loadConfig(prefs).password)
+    }
+
+    @Test
+    fun saveConfig_emptyPassword_removesKey() {
+        val prefs = FakePrefs()
+        prefs.values["password"] = "old-plain-password"
+        ClipSyncPrefs.saveConfig(prefs, ClipSyncServerConfig(serverAddress = "example.com", password = ""))
+        assertFalse(prefs.contains("password"))
+    }
+
+    @Test
+    fun saveConfig_keystoreUnavailable_keepsStoredPassword() {
+        // 主机上加密返回 null：已存值原样保留，不写明文、也不丢配置。
+        val prefs = FakePrefs()
+        prefs.values["password"] = "old-plain-password"
+        ClipSyncPrefs.saveConfig(
+            prefs,
+            ClipSyncServerConfig(serverAddress = "example.com", password = "new-password"),
+        )
+        assertEquals("old-plain-password", prefs.getString("password", null))
+    }
+
 
     @Test
     fun backendFromProfileType() {

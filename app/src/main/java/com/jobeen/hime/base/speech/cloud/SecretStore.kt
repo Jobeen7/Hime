@@ -19,6 +19,7 @@ import timber.log.Timber
  * - 云语音插件：`cloudvoice_<pluginId>_<field>`（经 [SecretStore] 键值口）；
  * - AI 服务商 token：`hime_ai`（经 AiTokenCodec 字符串口，落盘在 DB 列）；
  * - WebDAV 密码：`hime_webdav`（经 UserDictPrefs 字符串口，落盘在偏好）；
+ * - 剪贴板同步口令：`hime_clipsync`（经 ClipSyncPasswordCodec 字符串口，落盘在偏好）；
  * - 方案下载请求头：`hime_scheme_headers`（经设置页字符串口，落盘在偏好）。
  *
  * 纪律：密钥值只在宿主内解密并即时使用，绝不进脚本、日志、诊断导出；
@@ -37,6 +38,9 @@ object KeystoreCrypto {
 
     /** 用户词典 WebDAV 密码的命名空间别名（见 UserDictPrefs）。 */
     const val WEBDAV_ALIAS = "hime_webdav"
+
+    /** 剪贴板同步口令的命名空间别名（见 ClipSyncPasswordCodec）。 */
+    const val CLIPSYNC_ALIAS = "hime_clipsync"
 
     /** 方案下载请求头 blob 的命名空间别名（见 SchemaSettingsScreen）。 */
     const val SCHEME_HEADERS_ALIAS = "hime_scheme_headers"
