@@ -2,6 +2,7 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.jobeen.hime.data.clipboard.sync.ClipKind
 
@@ -18,7 +19,9 @@ import com.jobeen.hime.data.clipboard.sync.ClipKind
  *   `/user/queue/cliptext` 订阅），负载 AES-256-GCM。
  *
  * 默认不配置、不联网：未填服务器地址时同步恒不可用，[ClipSyncCoordinator.syncNow]
- * 直接返回未配置，不发起任何网络调用。密码只存本机 SharedPreferences，
+ * 直接返回未配置，不发起任何网络调用。口令经
+ * [com.jobeen.hime.base.speech.cloud.KeystoreCrypto]（别名
+ * `hime_clipsync`）加密后存盘，落盘无明文；偏好文件本身亦由备份规则排除，
  * 不进备份、不写日志。
  */
 enum class ClipSyncBackend {
@@ -101,28 +104,51 @@ object ClipSyncPrefs {
      * 永不进备份文件——备份本身虽有口令加密，但口令跨设备还原
      * 即失控，与 AI 服务商 token 的处理同口径（见 AiBackupCodec）。
      * 采集与解析两端都按此表剔除，旧备份里已有的口令键还原时同样丢弃。
+     * 口令落盘形态现为 Keystore 密文（见 [ClipSyncPasswordCodec]），
+     * 此表与备份规则对偏好文件的排除同为双保险。
      */
     val backupExcludedKeys: Set<String> get() = setOf(KEY_PASSWORD)
 
-    fun loadConfig(context: Context): ClipSyncServerConfig {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    fun loadConfig(context: Context): ClipSyncServerConfig =
+        loadConfig(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    /**
+     * 读侧：密文解密失败返回空（绝不把密文当口令发出去）；旧明文存量
+     * 原样返回（不断现成配置，下次保存时加密回写）。
+     */
+    fun loadConfig(prefs: SharedPreferences): ClipSyncServerConfig {
         return ClipSyncServerConfig(
             backend = ClipSyncBackend.fromProfileType(
                 prefs.getString(KEY_BACKEND, ClipSyncBackend.SYNC_CLIPBOARD.name),
             ),
             serverAddress = prefs.getString(KEY_ADDRESS, "").orEmpty().trim(),
             username = prefs.getString(KEY_USERNAME, "").orEmpty(),
-            password = prefs.getString(KEY_PASSWORD, "").orEmpty(),
+            password = ClipSyncPasswordCodec.decryptFromStorage(
+                prefs.getString(KEY_PASSWORD, "").orEmpty(),
+            ),
             allowPlaintext = prefs.getBoolean(KEY_ALLOW_PLAINTEXT, false),
         )
     }
 
-    fun saveConfig(context: Context, config: ClipSyncServerConfig) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+    fun saveConfig(context: Context, config: ClipSyncServerConfig) =
+        saveConfig(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), config)
+
+    /**
+     * 写侧：口令经 Keystore 加密后落盘；Keystore 不可用时保留已存值、
+     * 绝不写明文（与 UserDictPrefs 的 WebDAV 口令同口径）；空口令清键。
+     */
+    fun saveConfig(prefs: SharedPreferences, config: ClipSyncServerConfig) {
+        val storedPassword = ClipSyncPasswordCodec.encryptForStorage(config.password)
+        prefs.edit {
             putString(KEY_BACKEND, config.backend.name.lowercase())
             putString(KEY_ADDRESS, config.serverAddress.trim())
             putString(KEY_USERNAME, config.username)
-            putString(KEY_PASSWORD, config.password)
+            when {
+                config.password.isEmpty() -> remove(KEY_PASSWORD)
+                storedPassword != null -> putString(KEY_PASSWORD, storedPassword)
+                // Keystore 不可用：已存值原样保留，不写明文、不清键。
+                else -> Unit
+            }
             putBoolean(KEY_ALLOW_PLAINTEXT, config.allowPlaintext)
         }
     }
