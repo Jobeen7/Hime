@@ -2,22 +2,21 @@
 
 > 本文档描述 1.1.20.1 及更早版本的皮肤格式，1.1.20.6 起运行时已移除。
 
-本文档是皮肤 v3 格式的规格说明。**权威来源是 `app/src/main/java/com/jobeen/hime/skin/model/SkinValidator.kt`**（校验器即规格）；本文档是对它的摘要，凡与代码不一致处以代码为准。不确定的条目已注明“以 SkinValidator.kt 为准”。
+本文档是皮肤 v3 格式的规格说明（已移除格式的归档说明，见首行注）。**权威来源是活代码**：导入见 `app/src/main/java/com/jobeen/hime/skin/store/SkinImporter.kt`，动作白名单见 `app/src/main/java/com/jobeen/hime/skin/model/SkinActions.kt`；凡与代码不一致处以代码为准。`SkinValidator.kt` 不存在——它随 v3 死壳删除（`BatchCSkinFidelityTest.kt` 头注），本文档此前引用的行号与拒绝串随之作废。
 
-皮肤以 `.hime` 包导入，包内 `skin.json` 为皮肤描述文件。导入时 `HimeImporter` 调 `SkinValidator.validate` 校验；运行时 `SkinSnapshotFactory` 调同一校验器构建快照，校验拒绝则快照为 null（皮肤无法应用）。
+皮肤以 `.hime` 包导入的说法已过时：现行导入只认 `SkinImporter.sniffKind` 的四路——BDS、YAML 主题、外观 JSON（`formatVersion` 1..2，`AppearanceJsonReader.kt:406`）、自有布局 JSON；运行时 `SkinSnapshotFactory` 按登记的源文件重建快照，不读 v3 的 `skin.json`，也没有 `formatVersion == 3` 的门。
 
 ---
 
-## 1. formatVersion：只接受 3
+## 1. formatVersion：v3 的门已随校验器删除，现行门是 1..2
 
-- `SUPPORTED_FORMAT_VERSION = 3`（`SkinValidator.kt:42`）。
-- 校验条件为 `formatVersion != SUPPORTED_FORMAT_VERSION` 即拒绝（`SkinValidator.kt:138-139`），拒绝串为 `format_version_unsupported:<n>`。
-- **v1/v2 已终止支持**：v1、v2、v4 及其他任何非 3 的版本一律拒绝导入与应用，无迁移路径。旧版皮肤需按 v3 重写后重新导入。
-- 生成端（`SkinTreeBuilder.kt:33`、`LegacySkinSaver.kt:56`）只产出 v3。
+- v3 时代：`formatVersion != 3` 即拒绝——该校验随 `SkinValidator.kt` 删除而消失，相关版本常量与拒绝串在全仓无任何引用；`SkinTreeBuilder.kt`／`LegacySkinSaver.kt`（生成端）也不存在。
+- 现行门（活代码）：`AppearanceJsonReader.kt:406`，外观／皮肤 JSON 只接受 `formatVersion` 1..2，其余返回 null（导入失败）；`CustomLayoutReader` 不读 `formatVersion`。
+- 结论：不要再给 v3 包补 `formatVersion == 3` 的校验——没有代码路径会读它，补了也是死代码；v3 包今天走导入嗅探即被拒绝（无对应解析器）。
 
-## 2. 顶层键（77 个）
+## 2. 顶层键（76 个）
 
-校验器用 `readTopLevel(name)` 逐个读取顶层键并记入 consumed 集；未被任何解析器消费的键原样保留在 `unknownNodes` 里（只透传、不解读）。以下 77 个键为校验器实际消费的顶层键（75 个经 `readTopLevel`：71 个直接传字面量，另 4 个经变量传入——`styles`／`derivation`（浅色样式／推导）、`suppressKeyboard`／`suppressToolbar`（区域压制）；另 `fontFaces`／`fontRanges` 由 `SkinFontParser` 直接读树）：
+以下 76 个键为 v3 文档记载的顶层键（表内反引号 77 处，`floatingFallbackPosition` 在废弃注里重现一次，故唯一键 76 个；复核口径见 `SkinFormatDocTest`）。现行解析器各读各的键，不存在统一的顶层键消费登记，也没有“未消费键透传”的登记机制：
 
 | 分组 | 顶层键 |
 |---|---|
@@ -27,7 +26,7 @@
 | 符号 | `symbolBar`、`subClassifiedSymbols`、`t9Symbols`、`t9HorizontalSymbols`、`numericSymbols`、`horizontalSymbols`、`horizontalSymbolsRtl`、`symbolBadge` |
 | 浮动候选窗 | `floatingCandidatePosition`、`floatingFallbackPosition`、`floating_fallback_position`（已废弃，用 `floatingFallbackPosition`）、`floatingCandidateBackgroundColorDark`、`floatingCandidateBackgroundColorLight`、`floatingCandidateCornerRadius`、`floatingCandidatePagingButtonDisplayed` |
 
-各键的值类型与取值范围以 `SkinValidator.kt` 为准（本文档不逐字段复述；校验器对非法值一般记 issue 并回落，不拒包——除 `formatVersion` 与布局动作白名单外，见下）。
+各键的值类型与取值范围以活代码的各解析器为准（本文档不逐字段复述；非法值一般记 issue 并回落，不拒包——白名单动作名除外，见 §3）。
 
 - `meta`：对象，含 `id`（皮肤唯一标识，校验器不强制）、`name`、`author`、`version`（缺省 `"1.0"`）。
 - `layoutId`／`layoutIdLandscape`：字符串。`layoutId` 取值见 §3.1 的 `switch_layout` 条目（出厂六布局名或 `custom:<id>`）；校验器此处只验字符串形态，引用解析与回退在快照工厂层。
@@ -121,11 +120,8 @@
 
 `Plain` 项点按上屏其文本；`LabelValue` 项点按上屏其 `value`。
 
-## 9. 校验与拒绝（总则）
+## 9. 校验与拒绝（总则，v3 时代的口径，已随校验器删除而失效）
 
-- 校验器对大多数非法字段：记 issue、回落缺省值、**不拒包**。
-- 以下两类**拒包／拒布局**（无回落）：
-  - `formatVersion != 3`：整包拒绝（`format_version_unsupported:<n>`）。
-  - 布局动作名不在白名单：整布局拒绝（`tap_invalid:unknown_action`）。
-- 未知顶层键：保留在 `unknownNodes` 里透传，不解读、不告警。
-- 其余未尽事宜以 `SkinValidator.kt` 为准；校验器行为变更时本文档应同步更新。
+- v3 时代：大多数非法字段记 issue、回落缺省值、**不拒包**；仅两类拒包／拒布局（无回落）：`formatVersion != 3` 整包拒绝、布局动作名不在白名单整布局拒绝。
+- 现行口径（活代码）：外观 JSON 的 `formatVersion` 门在 `AppearanceJsonReader.kt:406`（只接受 1..2）；布局动作白名单在 `SkinActions.kt` 的 `WhitelistAction.fromFormatName`，未知动作返回 null（调用方决定剔除还是拒布局，见 `LayoutActionJson.kt:96`、`LayoutYamlCodec.kt:418`）。
+- 其余未尽事宜以活代码为准；本文档是已移除格式的归档说明，不再随校验器行为更新。
