@@ -31,20 +31,20 @@
 - `meta`：对象，含 `id`（皮肤唯一标识，校验器不强制）、`name`、`author`、`version`（缺省 `"1.0"`）。
 - `layoutId`／`layoutIdLandscape`：字符串。`layoutId` 取值见 §3.1 的 `switch_layout` 条目（出厂六布局名或 `custom:<id>`）；校验器此处只验字符串形态，引用解析与回退在快照工厂层。
 
-## 3. 动作白名单（82 个）
+## 3. 动作白名单（79 个）
 
-布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单，否则**整布局拒绝**（`fromFormatName` 精确匹配返 null → `tap_invalid:unknown_action` → `INVALID_LAYOUT`）。白名单即 `SkinKeyModel.kt` 的 `WhitelistAction` 枚举，共 **81 个**。
+布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单，否则**整布局拒绝**（`fromFormatName` 精确匹配返 null → `tap_invalid:unknown_action` → `INVALID_LAYOUT`）。白名单即 `SkinActions.kt` 的 `WhitelistAction` 枚举，共 **79 个**（`SkinKeyModel.kt` 不存在，枚举已迁至 `SkinActions.kt`；复核口径见 `SkinFormatDocTest`）。
 
-### 3.1 基础动作（40 个）
+### 3.1 基础动作（39 个）
 
-`commit_direct`（须带值）、`literal_newline`、`enter`、`delete`、`delete_forward`、`space`、`cursor_left`、`cursor_right`、`rotate_schema`、`open_schema_picker`、`switch_schema`（须带值：方案 ID 优先或方案名）、`switch_system_ime`、`open_system_ime_picker`、`hide_keyboard`、`caps`、`switch_layout`（须带值）、`resume`、`clear`、`undo`、`redo`、`voice_input`、`toggle_ascii_mode`、`tab`、`escape`、`home`、`end`、`command`、`control`、`option`、`settings`、`system_settings`、`none`、`dismiss_keyboard`、`open_url`（须带值）、`return_primary_keyboard`、`return_last_keyboard`、`shift`、`symbol`（须带值）、`run_script`（须带值）、`open_script`。
+`commit_direct`（须带值）、`literal_newline`、`enter`、`delete`、`delete_forward`、`space`、`cursor_left`、`cursor_right`、`rotate_schema`、`open_schema_picker`、`switch_schema`（须带值：方案 ID 优先或方案名）、`switch_system_ime`、`open_system_ime_picker`、`hide_keyboard`、`caps`、`switch_layout`（须带值）、`resume`、`clear`、`undo`、`redo`、`voice_input`、`voice_to_ai`、`toggle_ascii_mode`、`tab`、`escape`、`home`、`end`、`command`、`control`、`option`、`settings`、`system_settings`、`none`、`dismiss_keyboard`、`open_url`（须带值）、`return_primary_keyboard`、`return_last_keyboard`、`shift`、`symbol`（须带值）。
 
 - `switch_layout` 的合法目标：出厂六布局 `Qwerty`、`T9`、`T15`、`Number`、`Symbol`、`Emoji`，或自创布局 `custom:<layoutId>`。
 - `symbolic_lock_toggle`／`emoji_lock_toggle` **不在白名单内**（板锁功能已于 v1.1.16.22 删除，动作随之移除）；但为兼容旧皮肤，`fromFormatName` 把这两个名字作别名映射到 `NONE`（无操作，不拒包；WO45 P2-3）。
 
-### 3.2 `#` 快捷指令（35 个）
+### 3.2 `#` 快捷指令（34 个）
 
-`#简繁切换`、`#RimeSwitcher`、`#次选上屏`、`#三选上屏`、`#方案切换`、`#行首`、`#行尾`、`#换行`、`#Enter`、`#重输`、`#cut`、`#copy`、`#selectText`、`#paste`、`#showPasteboardView`、`#subCollectionPageUp`、`#subCollectionPageDown`、`#deleteText`、`#undo`、`#redo`、`#verticalCandidatesPageUp`、`#verticalCandidatesPageDown`、`#showPhraseView`、`#candidatesBarStateToggle`、`#rimePreviousPage`、`#rimeNextPage`、`#rimeDeploy`、`#rimeSync`、`#toggleEmbeddedInputMode`、`#toggleScriptView`、`#clearSystemPasteboard`、`#toggleSymbolBar`、`#keyboardMenu`、`#toggleCommandView`、`#keyboardPerformance`。
+`#简繁切换`、`#RimeSwitcher`、`#次选上屏`、`#三选上屏`、`#方案切换`、`#行首`、`#行尾`、`#换行`、`#Enter`、`#重输`、`#cut`、`#copy`、`#selectText`、`#paste`、`#showPasteboardView`、`#subCollectionPageUp`、`#subCollectionPageDown`、`#deleteText`、`#undo`、`#redo`、`#verticalCandidatesPageUp`、`#verticalCandidatesPageDown`、`#showPhraseView`、`#candidatesBarStateToggle`、`#rimePreviousPage`、`#rimeNextPage`、`#rimeDeploy`、`#rimeSync`、`#toggleEmbeddedInputMode`、`#clearSystemPasteboard`、`#toggleSymbolBar`、`#keyboardMenu`、`#toggleCommandView`、`#keyboardPerformance`。
 
 ### 3.3 序列／脚本动作（6 个，须带值）
 
