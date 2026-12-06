@@ -24,10 +24,10 @@ internal class RimeAssistantKnowledge(private val openAsset: (String) -> ByteArr
 
     /**
      * Null when no knowledge base is bundled: the rime-knowledge subtree
-     * (knowledge/, schema-test/, skills/, rime-prompts.json) is not shipped
-     * — no open-source license, only a narrow in-app grant that is explicitly
-     * not a grant to this project — so reads degrade to "unavailable" instead
-     * of failing. A present manifest is still validated strictly (tampered
+     * (knowledge/, schema-test/, skills/, rime-prompts.json) is shipped as
+     * the rewritten Hime-owned copy, so a missing manifest only means the
+     * bundle is absent — reads then degrade to "unavailable" instead of
+     * failing. A present manifest is still validated strictly (tampered
      * manifest, bad path or bad hash still throws); only absence degrades.
      * The four top-level prompt files (system.md, SKILL.md, index.md,
      * references/configuration.md) are kept and are read directly, never

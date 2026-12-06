@@ -24,14 +24,14 @@ import org.junit.Test
  * Rime 助手知识库测试（来源：配置助手移植 S3）。
  *
  * Hime 适配：来源首项读真机包内资产（Robolectric＋S4 的 25 个
- * 资源文件）；Hime 单测无 Robolectric、且 S4 资产不在 S3 分支内，
- * 故首项改用假资产表跑同一重组断言（分页重组＋索引路由）。
- * 假 rime-knowledge/ 资产只是可选知识库的机制替身，不是被排除的
- * rime-knowledge 子树本身——总控决定（S4 许可核查）：该子树
- * （knowledge/、rime-prompts.json、schema-test/、skills/，25 文件）
- * 不入仓，缺失时知识读降级为 unavailable（见末项测试），
- * 不拦文件读与提案；保留的 4 个顶层文件（system.md、SKILL.md、
- * index.md、references/configuration.md）由 systemPrompt 直读。
+ * 资源文件）；Hime 单测无 Robolectric，故首项改用假资产表跑同一
+ * 重组断言（分页重组＋索引路由）。
+ * 假 rime-knowledge/ 资产只是可选知识库的机制替身，不是已入仓的
+ * rime-knowledge 子树本身（重写版 25 文件：knowledge/、
+ * rime-prompts.json、schema-test/、skills/）；清单缺失时知识读
+ * 降级为 unavailable（见末项测试），不拦文件读与提案；保留的
+ * 4 个顶层文件（system.md、SKILL.md、index.md、
+ * references/configuration.md）由 systemPrompt 直读。
  */
 class RimeAssistantKnowledgeTest {
     private fun request(path: String = "rime-knowledge/example.md", offset: JsonElement = JsonPrimitive(0), limit: JsonElement = JsonPrimitive(16384)) =
@@ -157,7 +157,7 @@ class RimeAssistantKnowledgeTest {
     }
 
     @Test fun missingManifestDegradesToUnavailableInsteadOfFailing() {
-        // rime-knowledge 子树不入仓：清单缺失＝知识库不存在，读降级
+        // 清单缺失＝知识库不存在（未打包该子树时），读降级
         // 为 unavailable 页，不抛错；清单在场时仍严校验（见上项）。
         //  malformed 请求在降级态仍拒绝：字段／类型／整数／范围口径不变。
         val knowledge = RimeAssistantKnowledge { path ->

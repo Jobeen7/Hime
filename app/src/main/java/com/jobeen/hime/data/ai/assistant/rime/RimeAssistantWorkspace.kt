@@ -194,7 +194,7 @@ internal class RimeAssistantWorkspace(
                     "read_knowledge" -> {
                         require(++knowledgeRequests <= RimeAssistantKnowledge.MAX_REQUESTS) { "Too many Rime knowledge requests" }
                         val page = knowledge.read(request)
-                        // Knowledge base absent (rime-knowledge subtree not shipped):
+                        // Knowledge base absent (no manifest bundled):
                         // the request degrades to an "unavailable" page and the batch
                         // still delivers its file reads — the model sees the gap
                         // instead of the whole turn failing.
