@@ -4,7 +4,6 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.manager.SchemeEnabled
 import com.jobeen.hime.data.manager.determineDirName
-import com.jobeen.hime.data.manager.extractZip
 import com.jobeen.hime.data.manager.injectOptionsSegments
 import com.jobeen.hime.data.manager.injectT9Fields
 import com.jobeen.hime.data.manager.isProtectedEntry
@@ -12,8 +11,6 @@ import com.jobeen.hime.data.manager.stripTopDir
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,16 +34,6 @@ class SchemeImportTest {
             block(root)
         } finally {
             root.deleteRecursively()
-        }
-    }
-
-    private fun writeZip(zipFile: File, entries: Map<String, String>) {
-        ZipOutputStream(zipFile.outputStream()).use { zip ->
-            for ((name, content) in entries) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(content.toByteArray())
-                zip.closeEntry()
-            }
         }
     }
 
@@ -76,62 +63,6 @@ class SchemeImportTest {
         assertTrue(isProtectedEntry("x.userdict.txt"))
         assertFalse(isProtectedEntry("wanxiang_lite.schema.yaml"))
         assertFalse(isProtectedEntry(""))
-    }
-
-    @Test
-    fun extractZip_stripsTopDir_protects_skipsUnsafe_recordsSchemas() {
-        runWithTempDir { root ->
-            val zipFile = File(root, "pkg.zip")
-            writeZip(
-                zipFile,
-                mapOf(
-                    "pkg/wanxiang_lite.schema.yaml" to "schema-content",
-                    "pkg/wanxiang_lite.dict.yaml" to "dict",
-                    "pkg/user.userdb" to "userdb",
-                    "pkg/default.yaml" to "default",
-                    "pkg/keep.custom.yaml" to "custom",
-                    "pkg/sub/deep.txt" to "deep",
-                    "pkg/../evil.txt" to "evil",
-                    "pkg/../../abs.txt" to "abs",
-                ),
-            )
-            val target = File(root, "out")
-            val result = extractZip(zipFile, target)
-            assertEquals(3, result.installed)
-            assertEquals(3, result.skippedProtected)
-            assertEquals(2, result.skippedUnsafe)
-            assertEquals(listOf("wanxiang_lite"), result.newSchemaIds)
-            assertTrue(result.totalBytes > 0)
-            assertTrue(File(target, "wanxiang_lite.schema.yaml").isFile)
-            assertTrue(File(target, "wanxiang_lite.dict.yaml").isFile)
-            assertTrue(File(target, "sub/deep.txt").isFile)
-            assertFalse(File(target, "user.userdb").exists())
-            assertFalse(File(target, "default.yaml").exists())
-            assertFalse(File(target, "keep.custom.yaml").exists())
-            assertFalse(File(root, "evil.txt").exists())
-            assertFalse(File(target, "evil.txt").exists())
-            assertFalse(File(target, "abs.txt").exists())
-        }
-    }
-
-    @Test
-    fun extractZip_mixedRoot_noStrip() {
-        runWithTempDir { root ->
-            val zipFile = File(root, "mix.zip")
-            writeZip(
-                zipFile,
-                mapOf(
-                    "a.schema.yaml" to "schema",
-                    "sub/b.txt" to "b",
-                ),
-            )
-            val target = File(root, "out")
-            val result = extractZip(zipFile, target)
-            assertEquals(2, result.installed)
-            assertEquals(listOf("a"), result.newSchemaIds)
-            assertTrue(File(target, "a.schema.yaml").isFile)
-            assertTrue(File(target, "sub/b.txt").isFile)
-        }
     }
 
     @Test

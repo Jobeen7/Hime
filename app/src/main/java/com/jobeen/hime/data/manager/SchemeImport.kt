@@ -3,14 +3,12 @@
 package com.jobeen.hime.data.manager
 
 import java.io.File
-import java.io.IOException
-import java.util.zip.ZipFile
 
 /**
  * 多目录方案导入：SAF/下载的 zip 解压到独立新目录（同名合并覆盖），
  * 再做 T9 字段注入、写启用表、切指针、部署、选首位方案。
  *
- * extractZip/stripTopDir/isProtectedEntry/ExtractResult 移植自 .6 单目录导入
+ * stripTopDir/isProtectedEntry 移植自 .6 单目录导入
  * （feature/single-dir-scheme 的 SingleSchemeImport.kt），语义不变；
  * 其余（目录名、T9 注入、导入编排）为本包新写。
  * 调用方负责：zipFile 是已落盘的暂存文件（用后自删）；部署与选方案、
@@ -19,23 +17,6 @@ import java.util.zip.ZipFile
 
 /** 导入 zip 上限：256MiB（DESIGN P3；复制期与编排期双重检查）。 */
 const val MAX_IMPORT_ZIP_BYTES = 256L * 1024 * 1024
-
-/**
- * 一次方案包解压的汇总结果。
- *
- * @property installed 实际写出的文件数。
- * @property skippedProtected 因命中用户保护规则而跳过的文件数。
- * @property skippedUnsafe 因路径不安全（穿越、绝对路径、canonical 校验失败）而跳过的文件数。
- * @property newSchemaIds 根级方案文件（形如 `xxx.schema.yaml`）的主干名，按条目顺序，不去重。
- * @property totalBytes 实际写出的总字节数。
- */
-data class ExtractResult(
-    val installed: Int,
-    val skippedProtected: Int,
-    val skippedUnsafe: Int,
-    val newSchemaIds: List<String>,
-    val totalBytes: Long,
-)
 
 /**
  * 计算可剥离的顶层目录前缀。
@@ -81,89 +62,6 @@ fun isProtectedEntry(rel: String): Boolean {
     if (fileName == "custom_phrase.txt") return true
     if (fileName.endsWith(".userdict.txt")) return true
     return false
-}
-
-/**
- * 将 ZIP 方案包直接解压到目标目录（无事务与回滚）。
- *
- * 契约：
- * - 用 [ZipFile] 打开；打不开或条目损坏时抛 [IOException]，由调用方处理。
- * - 只处理文件条目；目录条目（名字以 `/` 结尾）忽略。
- * - 用全部文件条目名计算 [stripTopDir]；有前缀时剥离 `前缀 + "/"`；剥离后为空的条目跳过（不计数）。
- * - 相对路径含 `..` 段或为绝对路径（以 `/` 开头）时记 skippedUnsafe，不写盘。
- * - [isProtectedEntry] 为真时记 skippedProtected，不写盘。
- * - 其余条目写入 targetDir 下的同相对路径：写盘前做 canonical 前缀校验，失败记 skippedUnsafe；
- *   父目录按需创建；同名直接覆盖（不删目标独有文件）。
- * - 写盘成功记 installed 并累计写出字节数；相对路径只有一段且以 `.schema.yaml` 结尾时，
- *   把文件名去掉后缀的主干记入 newSchemaIds（保持顺序，不去重）。
- * - ZipFile 必须可靠关闭。
- *
- * @deprecated 旧编排入口：唯一入口为 SchemePackageImport.importPackageTransaction，
- * 新代码勿用；旧 importPackage 已随 D-L2 删除。本文件的 injectT9Fields、
- * injectOptionsSegments、repairSchemeFiles、determineDirName 仍在生产使用，不受此影响。
- */
-@Deprecated(
-    message = "旧导入入口，唯一入口为 SchemePackageImport.importPackageTransaction",
-    level = DeprecationLevel.WARNING,
-)
-fun extractZip(zipFile: File, targetDir: File): ExtractResult {
-    targetDir.mkdirs()
-    ZipFile(zipFile).use { zip ->
-        val fileEntries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
-        val entryNames = fileEntries.map { it.name }
-        val topDir = stripTopDir(entryNames)
-        val prefixSlash = topDir?.let { it + "/" } ?: ""
-
-        var installed = 0
-        var skippedProtected = 0
-        var skippedUnsafe = 0
-        var totalBytes = 0L
-        val newSchemaIds = mutableListOf<String>()
-
-        for (entry in fileEntries) {
-            var relativePath = entry.name
-            if (prefixSlash.isNotEmpty() && relativePath.startsWith(prefixSlash)) {
-                relativePath = relativePath.substring(prefixSlash.length)
-            }
-
-            if (relativePath.isEmpty()) continue
-
-            if (relativePath.startsWith("/") || relativePath.split("/").any { it == ".." }) {
-                skippedUnsafe += 1
-                continue
-            }
-
-            if (isProtectedEntry(relativePath)) {
-                skippedProtected += 1
-                continue
-            }
-
-            val outFile = File(targetDir, relativePath)
-            val targetCanonical = targetDir.canonicalFile
-            val outCanonical = outFile.canonicalFile
-            if (outCanonical != targetCanonical && !outCanonical.path.startsWith(targetCanonical.path + File.separator)) {
-                skippedUnsafe += 1
-                continue
-            }
-
-            outFile.parentFile?.mkdirs()
-
-            val bytes = zip.getInputStream(entry).use { input ->
-                outFile.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            totalBytes += bytes
-            installed += 1
-
-            val parts = relativePath.split("/")
-            if (parts.size == 1 && relativePath.endsWith(".schema.yaml")) {
-                newSchemaIds.add(relativePath.removeSuffix(".schema.yaml"))
-            }
-        }
-
-        return ExtractResult(installed, skippedProtected, skippedUnsafe, newSchemaIds, totalBytes)
-    }
 }
 
 /**
