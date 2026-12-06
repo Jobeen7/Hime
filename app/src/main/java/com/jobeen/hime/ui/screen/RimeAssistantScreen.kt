@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,12 +14,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.UserManagerCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileUtil
 import com.jobeen.hime.data.RimeAssistantFiles
@@ -39,8 +41,11 @@ import com.jobeen.hime.engine.rime.service.maintenanceDeployTimeout
 import com.jobeen.hime.engine.rime.service.rimeMaintenanceClient
 import com.jobeen.hime.input.panel.AssistantConversationPanel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -58,53 +63,24 @@ import java.io.File
 @Composable
 fun RimeAssistantScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var phase by remember { mutableStateOf<RimeAssistantPhase>(RimeAssistantPhase.Loading) }
-    var reloadTick by remember { mutableStateOf(0) }
+    // G3-N-P2-1：phase＋holder 不活在 remember 里——remember 在 Activity
+    // 重建（旋转）时即丢，旧写法还经 DisposableEffect 关掉旧 holder。
+    // phase 是非 Bundle 可存类型（holder／workspace 含 scope 与文件快照），
+    // 不能用 rememberSaveable 存它；按 nowinandroid 路子进 ViewModel，
+    // 配置变更存活，进程死亡才重 capture（此时 holder 本就无法保留）。
+    val activity = context as ComponentActivity
+    val viewModel = remember(activity) {
+        ViewModelProvider(activity)[RimeAssistantViewModel::class.java]
+    }
+    val phase = viewModel.phase
     // Lint（LocalContextGetResourceValueCall）：组合期一次解析文案，
     // 回调里只用已解析的值，不在组合外调 context.getString。
     val lockedText = stringResource(R.string.rime_assistant_locked)
     val targetTemplate = stringResource(R.string.rime_assistant_target)
     val errorTemplate = stringResource(R.string.rime_assistant_error)
 
-    suspend fun load() {
-        val previous = phase
-        phase = RimeAssistantPhase.Loading
-        if (previous is RimeAssistantPhase.Ready) {
-            previous.holder.close()
-            previous.workspace.invalidate()
-        }
-        try {
-            check(UserManagerCompat.isUserUnlocked(context)) { lockedText }
-            val target = withContext(Dispatchers.IO) { currentRimeAssistantTarget(context) }
-            // Fail before opening network settings when the selected directory cannot be captured safely.
-            val snapshot = withContext(Dispatchers.IO) { RimeAssistantFiles.capture(target) }
-            val workspace = RimeAssistantWorkspace(
-                context, target,
-                currentTarget = { currentRimeAssistantTarget(context) },
-                save = { snap, changes -> saveRimeAssistant(context, snap, changes) },
-                undo = { record -> undoRimeAssistant(context, record) },
-            )
-            val holder = AssistantConversationState.create(context, scope, workspace)
-            holder.setUndoAction(workspace::canUndo, workspace::undoLastSave)
-            phase = RimeAssistantPhase.Ready(
-                holder, workspace,
-                String.format(targetTemplate, target.profile, target.path, snapshot.files.size),
-            )
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            phase = RimeAssistantPhase.Error(String.format(errorTemplate, error.message.orEmpty()))
-        }
-    }
-
-    LaunchedEffect(reloadTick) { load() }
-    DisposableEffect(phase) {
-        onDispose {
-            val ready = phase as? RimeAssistantPhase.Ready ?: return@onDispose
-            ready.holder.close()
-            ready.workspace.invalidate()
-        }
+    LaunchedEffect(Unit) {
+        viewModel.ensureLoaded { viewModel.load(context, lockedText, targetTemplate, errorTemplate) }
     }
 
     SettingsPageScaffold(
@@ -132,7 +108,7 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = { reloadTick++ }) { Text(stringResource(R.string.rime_assistant_reload)) }
+                Button(onClick = { viewModel.reload { viewModel.load(context, lockedText, targetTemplate, errorTemplate) } }) { Text(stringResource(R.string.rime_assistant_reload)) }
             }
             is RimeAssistantPhase.Ready -> {
                 Text(
@@ -150,7 +126,7 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = { reloadTick++ }) { Text(stringResource(R.string.rime_assistant_reload)) }
+                Button(onClick = { viewModel.reload { viewModel.load(context, lockedText, targetTemplate, errorTemplate) } }) { Text(stringResource(R.string.rime_assistant_reload)) }
                 AssistantConversationPanel(
                     holder = current.holder,
                     onBack = onBack,
@@ -161,7 +137,82 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
     }
 }
 
-private sealed interface RimeAssistantPhase {
+/**
+ * Rime 助手页的状态持有者（G3-N-P2-1）。
+ *
+ * phase＋holder 活在 ViewModel 里，旋转（Activity 重建）不丢、不重 capture；
+ * 只有进程死亡才重 capture。旧 holder 只在两处关：load() 换新 Ready 前，
+ * 与 [onCleared]（页真正退出时）。
+ * [scope] 仅供单测注入（Unconfined）；生产走 [viewModelScope]。
+ */
+internal class RimeAssistantViewModel(
+    private val scope: CoroutineScope? = null,
+) : ViewModel() {
+    var phase by mutableStateOf<RimeAssistantPhase>(RimeAssistantPhase.Loading)
+        private set
+
+    private val workScope get() = scope ?: viewModelScope
+    private var loadJob: Job? = null
+    private var loadStarted = false
+
+    /** 首次进入才 capture；旋转重组再次调用也不重 capture、不新建 holder。 */
+    fun ensureLoaded(load: suspend () -> RimeAssistantPhase) {
+        if (loadStarted) return
+        loadStarted = true
+        loadJob = workScope.launch { phase = load() }
+    }
+
+    /** 显式重载：取消进行中的加载，重新 capture 一次。 */
+    fun reload(load: suspend () -> RimeAssistantPhase) {
+        loadJob?.cancel()
+        loadStarted = true
+        loadJob = workScope.launch { phase = load() }
+    }
+
+    suspend fun load(
+        context: Context,
+        lockedText: String,
+        targetTemplate: String,
+        errorTemplate: String,
+    ): RimeAssistantPhase {
+        val previous = phase
+        if (previous is RimeAssistantPhase.Ready) {
+            previous.holder.close()
+            previous.workspace.invalidate()
+        }
+        return try {
+            check(UserManagerCompat.isUserUnlocked(context)) { lockedText }
+            val target = withContext(Dispatchers.IO) { currentRimeAssistantTarget(context) }
+            // Fail before opening network settings when the selected directory cannot be captured safely.
+            val snapshot = withContext(Dispatchers.IO) { RimeAssistantFiles.capture(target) }
+            val workspace = RimeAssistantWorkspace(
+                context, target,
+                currentTarget = { currentRimeAssistantTarget(context) },
+                save = { snap, changes -> saveRimeAssistant(context, snap, changes) },
+                undo = { record -> undoRimeAssistant(context, record) },
+            )
+            val holder = AssistantConversationState.create(context, workScope, workspace)
+            holder.setUndoAction(workspace::canUndo, workspace::undoLastSave)
+            RimeAssistantPhase.Ready(
+                holder, workspace,
+                String.format(targetTemplate, target.profile, target.path, snapshot.files.size),
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            RimeAssistantPhase.Error(String.format(errorTemplate, error.message.orEmpty()))
+        }
+    }
+
+    override fun onCleared() {
+        loadJob?.cancel()
+        val ready = phase as? RimeAssistantPhase.Ready
+        ready?.holder?.close()
+        ready?.workspace?.invalidate()
+    }
+}
+
+internal sealed interface RimeAssistantPhase {
     data object Loading : RimeAssistantPhase
     data class Error(val message: String) : RimeAssistantPhase
     data class Ready(
