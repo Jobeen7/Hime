@@ -33,7 +33,7 @@
 
 ## 3. 动作白名单（79 个）
 
-布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单，否则**整布局拒绝**（`fromFormatName` 精确匹配返 null → `tap_invalid:unknown_action` → `INVALID_LAYOUT`）。白名单即 `SkinActions.kt` 的 `WhitelistAction` 枚举，共 **79 个**（`SkinKeyModel.kt` 不存在，枚举已迁至 `SkinActions.kt`；复核口径见 `SkinFormatDocTest`）。
+布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单：`fromFormatName` 精确匹配返 null 时该动作被剔除（调用方记 issue，不整布局拒绝；见 `LayoutActionJson.kt:96`、`LayoutYamlCodec.kt:418`）。白名单即 `SkinActions.kt` 的 `WhitelistAction` 枚举，共 **79 个**（`SkinKeyModel.kt` 不存在，枚举已迁至 `SkinActions.kt`；复核口径见 `SkinFormatDocTest`）。
 
 ### 3.1 基础动作（39 个）
 
