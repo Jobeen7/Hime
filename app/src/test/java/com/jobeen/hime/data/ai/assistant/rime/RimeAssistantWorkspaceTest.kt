@@ -427,9 +427,8 @@ class RimeAssistantWorkspaceTest {
     }
 
     @Test fun absentKnowledgeBaseSkipsKnowledgeAndStillReadsFiles() = runBlocking {
-        // S4 许可核查：rime-knowledge 子树不入仓。清单缺失时知识读
-        // 降级为 unavailable 页，同批的文件读照常登记、提案照常走，
-        // 保留的 4 个顶层提示文件仍直读。
+        // 清单缺失（未打包知识库子树）时知识读降级为 unavailable 页，
+        // 同批的文件读照常登记、提案照常走，保留的 4 个顶层提示文件仍直读。
         val user = temp.newFolder()
         File(user, "test.yaml").writeText("value: old\n")
         val target = RimeAssistantFiles.Target("rime", user.canonicalPath)
