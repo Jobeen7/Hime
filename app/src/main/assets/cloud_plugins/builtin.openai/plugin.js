@@ -27,6 +27,8 @@ var started = false;
 var finished = false;
 var pending = [];
 var transcript = '';
+/** 单条 utterance 的 delta 预览上限（最终文本走 msg.transcript，不受此限）。 */
+var MAX_TRANSCRIPT_CHARS = 100 * 1024;
 
 function start(ctx) {
   var s = ctx.settings;
@@ -95,13 +97,21 @@ function onMessage(ctx) {
   var isDone = (type.length > 5 && type.substring(type.length - 5) === '.done') ||
     (type.length > 10 && type.substring(type.length - 10) === '.completed');
   if (isDelta) {
-    if (typeof msg.delta === 'string') transcript += msg.delta;
+    if (typeof msg.delta === 'string') {
+      transcript += msg.delta;
+      // 单条 utterance 内无界累积：预览只留前 100 KiB，多余 delta 丢弃。
+      if (transcript.length > MAX_TRANSCRIPT_CHARS) {
+        transcript = transcript.substring(0, MAX_TRANSCRIPT_CHARS);
+      }
+    }
     if (transcript) cb.partial(transcript);
   } else if (isDone) {
     finished = true;
     var text = msg.transcript ||
       (msg.item && msg.item.transcript) || transcript;
     if (text) cb.final(text);
+    // 一条 utterance 结算即清空，不带入下一条。
+    transcript = '';
     cb.ended();
   }
 }

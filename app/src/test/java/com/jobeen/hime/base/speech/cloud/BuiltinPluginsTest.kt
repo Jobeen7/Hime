@@ -391,6 +391,41 @@ class BuiltinPluginsTest {
     }
 
     @Test
+    fun openaiSession_transcriptClearedAfterUtterance() {
+        // P3-2 复现：旧版 transcript 在会话内无界累积，第二条 utterance
+        // 的 delta 预览会带上第一条的残留（"你再"）；结算后清空即只剩 "再"。
+        val store = PluginStore(tempDir(), MapPrefsStore())
+        val plugin = installedFromAsset(store, "builtin.openai")
+        val secrets = MapSecretStore()
+        secrets.put("builtin.openai", "api_key", "test-key")
+        val transport = RecordingTransport()
+        val listener = RecordingListener()
+        val host = PluginHost(
+            plugin,
+            mapOf("model" to "gpt-4o-transcribe"),
+            secrets,
+            transport,
+            listener,
+            JdkBase64Codec,
+        )
+        try {
+            host.start()
+            assertTrue(listener.ready.await(10, TimeUnit.SECONDS))
+            transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"你\"}")
+            awaitCondition { listener.partials.lastOrNull() == "你" }
+            transport.injectText("{\"type\":\"conversation.item.input_audio_transcription.completed\",\"transcript\":\"你好\"}")
+            awaitCondition { listener.finals.lastOrNull() == "你好" }
+            // 同一会话内第二条 utterance：delta 预览不得带上第一条残留。
+            transport.injectText("{\"type\":\"response.audio_transcript.delta\",\"delta\":\"再\"}")
+            awaitCondition { listener.partials.lastOrNull() == "再" }
+            transport.injectText("{\"type\":\"conversation.item.input_audio_transcription.completed\",\"transcript\":\"再见\"}")
+            awaitCondition { listener.finals == listOf("你好", "再见") }
+        } finally {
+            host.kill()
+        }
+    }
+
+    @Test
     fun qwenSession_runTaskAndSentenceFlow() {
         val store = PluginStore(tempDir(), MapPrefsStore())
         val plugin = installedFromAsset(store, "builtin.qwen")
