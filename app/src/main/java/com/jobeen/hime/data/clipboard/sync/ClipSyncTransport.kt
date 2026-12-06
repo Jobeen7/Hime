@@ -564,8 +564,9 @@ object ClipSyncTransport {
                                 }.getOrNull() ?: return
                                 onMessage(payload)
                             }
+                            // 服务端可控的 message 文本绝不进异常／日志，只记固定码。
                             "ERROR" -> fail(
-                                IOException("ClipCascade STOMP error: ${frame.headers["message"].orEmpty()}"),
+                                IOException("ClipCascade STOMP error: stomp_error"),
                             )
                         }
                     }
