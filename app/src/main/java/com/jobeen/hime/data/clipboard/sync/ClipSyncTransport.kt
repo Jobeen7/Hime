@@ -51,25 +51,40 @@ import kotlin.coroutines.coroutineContext
  *
  * 全部调用均为显式触发的一次性请求（拉取/推送/连通性测试），不在后台常驻、
  * 不注册监听器；ClipCascade 的 WebSocket 只在一次同步会话内持有，
- * 会话结束即关闭。HTTPS 起源绝不静默降级为 HTTP（[NoDowngradeInterceptor]）。
+ * 会话结束即关闭。HTTPS 起源绝不静默降级为 HTTP、重定向只跟随同站
+ * （[RedirectGuardInterceptor]）。
  * 响应正文一律有界读取，超限即抛错，不让失控服务端撑爆输入法进程。
  */
 object ClipSyncTransport {
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-    /** HTTPS 请求被重定向到 HTTP 时拒绝（防中间人降级）。 */
-    object NoDowngradeInterceptor : Interceptor {
+    /**
+     * 重定向守卫：HTTPS 请求被重定向到 HTTP 时拒绝（防中间人降级）；
+     * 跨站重定向一律拒绝（只跟随同站跳转——307/308 下上传正文会跟随
+     * 至重定向目标站，剪贴板内容不得被转交第三方站）。同站同 scheme
+     * 跳转与 http→https 升级照常放行。网络拦截器位置：每次跟随跳转
+     * 都会再过此处，原始请求取自 [Interceptor.Chain.call]。
+     */
+    object RedirectGuardInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            if (chain.call().request().url.isHttps && !chain.request().url.isHttps) {
+            checkRedirect(chain.call().request().url, chain.request().url)
+            return chain.proceed(chain.request())
+        }
+
+        /** 纯函数：同站跳转与 http→https 升级放行，其余抛错；供单测直接钉。 */
+        internal fun checkRedirect(original: HttpUrl, current: HttpUrl) {
+            if (original.isHttps && !current.isHttps) {
                 throw IOException("Refusing an HTTPS to HTTP redirect")
             }
-            return chain.proceed(chain.request())
+            if (original.host != current.host) {
+                throw IOException("Refusing a cross-host redirect")
+            }
         }
     }
 
     fun newClient(): OkHttpClient = HttpClientFactory.builder()
-        .addNetworkInterceptor(NoDowngradeInterceptor)
+        .addNetworkInterceptor(RedirectGuardInterceptor)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
