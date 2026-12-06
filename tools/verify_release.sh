@@ -34,6 +34,10 @@
 # 退出码：0 = 全部通过；1 = 有检查失败（逐行 [FAIL] 标出）。
 set -uo pipefail
 
+# P3-B：python3 是第 6 项（resource 清单 --check）的硬依赖，
+# 缺失时在此明确报错，不等第 6 项才含糊失败。
+command -v python3 >/dev/null 2>&1 || { echo "[FAIL] python3 not found (verify_release.sh requires python3)" >&2; exit 1; }
+
 # P2-12：先定仓库根再做一切相对路径操作。HIME_REPO_ROOT 显式指定时
 # 以它为准，否则取本脚本所在目录的上级（tools/ 的父目录即仓库根）。
 REPO_ROOT="${HIME_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
