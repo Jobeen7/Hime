@@ -1,0 +1,1 @@
+{"files":[{"content":"patch:\n  switches/@next: { name: zh_simp, reset: 0, states: [Traditional, Simplified] }\n","expectedSha256":"<current-file-sha256>","path":"luna_pinyin.custom.yaml"}],"summary":"只加一个选项，保留已有自定义","testCaseIds":["nihao-commit","simplified-option"],"workspaceRevision":3}

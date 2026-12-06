@@ -1,0 +1,1 @@
+{"files":[{"content":"schema: {}\n","expectedSha256":null,"path":"../../outside.yaml"}],"summary":"越界路径会被宿主拒绝","workspaceRevision":3}

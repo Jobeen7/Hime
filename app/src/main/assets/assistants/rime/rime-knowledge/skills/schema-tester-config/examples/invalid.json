@@ -1,0 +1,1 @@
+{"cases":[{"id":"bad-assertion","name":"Scripts are not valid assertions","schemaId":"luna_pinyin","steps":[{"assertions":[{"source":"cand[0].text === '你好'","type":"javascript"}],"type":"keySequence","value":"nihao"}]}],"formatVersion":1,"id":"invalid-ranking","name":"Invalid executable assertion","scope":{"profileId":"default","schemaIds":["luna_pinyin"]}}
