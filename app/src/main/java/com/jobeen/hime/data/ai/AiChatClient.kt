@@ -2,7 +2,12 @@
 
 package com.jobeen.hime.data.ai
 
+import com.jobeen.hime.base.net.BoundedRead
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
+import com.jobeen.hime.base.net.BodyTooLargeException
+import com.jobeen.hime.base.net.ByteBudget
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.net.LineTooLongException
 import com.jobeen.hime.data.database.AIProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -218,7 +223,13 @@ class OkHttpAiChatClient(
             val response = call.execute()
             response.use { resp ->
                 if (!resp.isSuccessful) {
-                    val body = resp.body?.string().orEmpty()
+                    // w5-http G4-P2-1：错误体有界读（1 MiB），超限按响应超限计。
+                    val body = try {
+                        resp.bodyStringAtMost()
+                    } catch (_: BodyTooLargeException) {
+                        emit(AiStreamEvent.Error("响应超过上限", "response_limit"))
+                        return@flow
+                    }
                     val detail = runCatching {
                         Json.parseToJsonElement(body).jsonObject["error"]
                             ?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
@@ -227,12 +238,25 @@ class OkHttpAiChatClient(
                     return@flow
                 }
                 val parser = SseParser()
-                val source = resp.body?.source() ?: return@flow
+                // w5-http G4-P2-1：有界行读（单行 1 MiB）＋总量记账（32 MiB），
+                // 超限即 Error("response_limit") 断流，不让恶意端点无界撑爆进程。
+                val reader = resp.body?.charStream()?.buffered() ?: return@flow
+                val total = ByteBudget(BoundedRead.MAX_SSE_TOTAL_BYTES)
                 while (currentCoroutineContext().isActive) {
                     val line = try {
-                        source.readUtf8Line() ?: break
+                        BoundedRead.readBoundedLine(reader) ?: break
+                    } catch (e: LineTooLongException) {
+                        emit(AiStreamEvent.Error("响应超过上限", "response_limit"))
+                        return@flow
                     } catch (e: IOException) {
                         emit(AiStreamEvent.Error(e.message ?: "network error", "network"))
+                        return@flow
+                    }
+                    try {
+                        total.add(line)
+                        total.addBytes(1)
+                    } catch (_: BodyTooLargeException) {
+                        emit(AiStreamEvent.Error("响应超过上限", "response_limit"))
                         return@flow
                     }
                     parser.feed(line)?.let { emit(it) }

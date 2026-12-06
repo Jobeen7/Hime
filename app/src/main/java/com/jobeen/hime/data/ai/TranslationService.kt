@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.ai
 
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
@@ -276,7 +277,8 @@ class OkHttpTranslationHttp(
             .writeTimeout(TranslationProtocol.TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .build().newCall(builder.build())
         call.execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
+            // w5-http G4-P2-1：翻译响应有界读（1 MiB），超限抛错、调用方按网络失败计。
+            val body = resp.bodyStringAtMost()
             check(resp.isSuccessful) { "翻译接口返回 ${resp.code}" }
             return body
         }
