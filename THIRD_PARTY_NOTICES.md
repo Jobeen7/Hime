@@ -54,9 +54,9 @@ Hime 基于开源组件构建。本文件是随应用分发的第三方组件索
 | 组件 | 用途 | 版权 | 许可证 |
 |---|---|---|---|
 | Foxlet 0.5.0（`app/libs/foxlet-v0.5.0.aar`，Kotlin 层用 Kotlin 2.2.10 重编并打 preload 补丁；原生库与清单未改） | 离线翻译运行时 | Foxlet 作者 | MIT（本体；全文见应用内 `assets/licenses/Foxlet-LICENSE`，内含 Mozilla 翻译模型 MPL-2.0 等随附组件许可证） |
-
-Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构建提交 `0eff2a15032362115848a496ce1df8ed9fc68650`），上游原版 AAR SHA-256 为 `5dbb384907d69c2aba129fd15dba30dda94ede0fa556dc6a167d041ee479ec0e`；本仓重编版 SHA-256 为 `93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986`（`tools/verify_release.sh` 发版时核对）。补丁相对上游：仅 `classes.jar` 变化，新增 `Translator.preload(LocalModel)`（只加载模型、不翻译占位文本），原生库与清单逐字节一致；重编脚本见 `tools/rebuild-foxlet-aar.sh`（`verify` 模式核对在仓 AAR 与上游对照，`rebuild` 模式按本节记载重编）。注意：preload 补丁原文未随上次重编留存，换版时须按本节记载重新实现并落盘为 `tools/foxlet-preload.patch` 后方可重编，脚本在补丁缺失时明确失败，不产出未打补丁的 AAR。API 24–27 门控（`FoxletGate`：仅 API 28+ 且 64 位 ARM 启用）只有单元测试覆盖（`FoxletOfflineTest`）；未验证范围：API 24–27 真机与模拟器均无验证记录，待最终真机验证轮补记。
 | Mozilla 翻译模型（Firefox Remote Settings 发布，经 Mozilla 官方 CDN 下载，不随包分发） | 离线翻译语言包 | Mozilla | MPL-2.0 |
+
+Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构建提交 `0eff2a15032362115848a496ce1df8ed9fc68650`），上游原版 AAR SHA-256 为 `5dbb384907d69c2aba129fd15dba30dda94ede0fa556dc6a167d041ee479ec0e`；本仓重编版 SHA-256 为 `93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986`（`tools/verify_release.sh` 发版时核对）。补丁相对上游：仅 `classes.jar` 变化，新增 `Translator.preload(LocalModel)`（只加载模型、不翻译占位文本），原生库与清单逐字节一致；重编脚本见 `tools/rebuild-foxlet-aar.sh`（`verify` 模式核对在仓 AAR 与上游对照；`rebuild` 模式只在 `tools/foxlet-preload.patch` 已落盘时贴补丁，随后打印手工重编步骤——按上游 foxlet-translate README 用 Kotlin 2.2.10 重编 Kotlin 层并打包 AAR，脚本本身不执行重编）。注意：preload 补丁原文未随上次重编留存，换版时须按本节记载重新实现并落盘为 `tools/foxlet-preload.patch` 后方可重编，脚本在补丁缺失时明确失败，不产出未打补丁的 AAR。API 24–27 门控（`FoxletGate`：仅 API 28+ 且 64 位 ARM 启用）只有单元测试覆盖（`FoxletOfflineTest`）；未验证范围：API 24–27 真机与模拟器均无验证记录，待最终真机验证轮补记。
 
 ## 安卓与 JVM 依赖（经 Maven Central / Google Maven 引入）
 
