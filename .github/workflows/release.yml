@@ -25,8 +25,11 @@ jobs:
         # tag-check 拦不住发布。只有带注释的、打在主线上的 tag
         # 才能发布；轻量 tag 与非主线 tag 在此失败，不进构建与发布。
         run: |
-          TYPE=$(git cat-file -t "$GITHUB_REF_NAME")
-          [ "$TYPE" = "tag" ] || { echo "refusing lightweight tag $GITHUB_REF_NAME (type=$TYPE)" >&2; exit 1; }
+          # checkout（fetch-depth 1）只把提交 SHA 映射到本地 tag ref，带注释的
+          # tag 对象本身不在本地，本地 git cat-file -t 恒为 commit，真带注释的
+          # tag 也会被误判为轻量 tag（run 47656915260 即此失败）。改走远端
+          # ls-remote：带注释的 tag 有 refs/tags/<name>^{} 解引用行，轻量 tag 没有。
+          git ls-remote --tags origin "refs/tags/$GITHUB_REF_NAME*" | grep -q "refs/tags/$GITHUB_REF_NAME^{}" || { echo "refusing lightweight tag $GITHUB_REF_NAME" >&2; exit 1; }
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_REF" refs/remotes/origin/main || { echo "tag $GITHUB_REF_NAME is not on main" >&2; exit 1; }
           echo "tag $GITHUB_REF_NAME is an annotated tag on main"
