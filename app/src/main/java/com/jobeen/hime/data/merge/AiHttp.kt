@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 import com.jobeen.hime.base.util.JsonUtil
-import kotlinx.serialization.json.contentOrNull
+import com.jobeen.hime.data.ai.SseParser
 /** AI 联网客户端接口（纯函数）：请求校验、地址准入、预算、重试与回复解析；真实网络由调用方承载。 */
 object AiHttp {
     const val MAX_BODY = 4000
@@ -23,25 +23,11 @@ object AiHttp {
      * https 一律放行；http 只放行局域网（localhost/127.0.0.1/::1、10.*、
      * 192.168.*、172.16-31.*），其余 scheme、公网 http、无 scheme 一律拒绝。
      * 输入是 baseURL（含 scheme 与 host，路径不参与准入判定）。
+     *
+     * w5-http G2-D7：唯一实现在 data.ai，这里只委托，不再留第二份逐字相同的体。
      */
-    fun isAllowedBaseUrl(raw: String): Boolean {
-        val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return false
-        val scheme = uri.scheme?.lowercase() ?: return false
-        if (scheme == "https") return true
-        if (scheme != "http") return false
-        val host = uri.host?.lowercase() ?: return false
-        if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true
-        val parts = host.split('.')
-        if (parts.size != 4) return false
-        val octets = parts.map { it.toIntOrNull() ?: return false }
-        if (octets.any { it < 0 || it > 255 }) return false
-        return when {
-            octets[0] == 10 -> true
-            octets[0] == 192 && octets[1] == 168 -> true
-            octets[0] == 172 && octets[1] in 16..31 -> true
-            else -> false
-        }
-    }
+    fun isAllowedBaseUrl(raw: String): Boolean =
+        com.jobeen.hime.data.ai.isAllowedBaseUrl(raw)
 
     fun validate(r: Request): String? {
         if (!isAllowedBaseUrl(r.endpoint)) return "base url not allowed"
@@ -85,9 +71,7 @@ object AiHttp {
             val parts = StringBuilder()
             val json = JsonUtil.lenient
             for (line in raw.lines()) {
-                val s = line.trim()
-                if (!s.startsWith("data:")) continue
-                val data = s.removePrefix("data:").trim()
+                val data = SseParser.sseData(line) ?: continue
                 if (data.isEmpty() || data == "[DONE]") continue
                 val el = runCatching {
                     json.parseToJsonElement(data) as? kotlinx.serialization.json.JsonObject
@@ -108,17 +92,7 @@ object AiHttp {
         return Assistant.cleanReply(raw)
     }
 
-    /** 从 `choices[0]` 取文本：优先 `delta.content`，其次 `message.content`。 */
-    private fun deltaText(obj: kotlinx.serialization.json.JsonObject): String? {
-        val choices = obj["choices"] as? kotlinx.serialization.json.JsonArray ?: return null
-        val first = choices.firstOrNull() as? kotlinx.serialization.json.JsonObject ?: return null
-        val delta = (first["delta"] as? kotlinx.serialization.json.JsonObject)?.get("content")?.let {
-            (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-        }
-        if (!delta.isNullOrEmpty()) return delta
-        val msg = (first["message"] as? kotlinx.serialization.json.JsonObject)?.get("content")?.let {
-            (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-        }
-        return msg?.takeIf { it.isNotEmpty() }
-    }
+    /** 从 `choices[0]` 取文本：优先 `delta.content`，其次 `message.content`（共享抽取见 [SseParser]）。 */
+    private fun deltaText(obj: kotlinx.serialization.json.JsonObject): String? =
+        SseParser.deltaContent(obj) ?: SseParser.messageContent(obj)
 }
