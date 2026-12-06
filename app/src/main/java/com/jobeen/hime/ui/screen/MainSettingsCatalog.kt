@@ -126,7 +126,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
  * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
  */
 fun parentPageKey(key: String): String = when (key) {
-    "scheme_update", "rime", "ids_lookup", "language_learning", "multilang" -> "schema"
+    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang" -> "schema"
     "smart_prediction", "contacts" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
@@ -266,6 +266,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_assistant_title, "ai", sectionKey = "assistant"),
     CatalogRow(R.string.merged_multilang_title, "multilang"),
     CatalogRow(R.string.merged_external_title, "rime"),
+    // S3：Rime AI 助手在 RIME 页内，搜索直达输入方案页的助手分段。
+    // 行页键用分段别名键（同 merged_external_title 用 "rime" 的做法），
+    // 不用父页键 "schema"：schema 页不用脚手架、不消费定位请求。
+    CatalogRow(R.string.rime_assistant_title, "rime_assistant", sectionKey = "rime_assistant"),
     // G08：JS 工具栏插件页也有同名开关行（脚本扩展总开关），搜得到、定得到位。
     CatalogRow(R.string.merged_script_title, "js_toolbar_plugins"),
     CatalogRow(R.string.merged_backup_title, "backup"),
@@ -373,7 +377,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "scheme_update", "smart_prediction", "symbol_bar",
+    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "symbol_bar",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",

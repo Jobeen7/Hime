@@ -18,6 +18,7 @@ import com.jobeen.hime.ui.screen.LanguageLearningScreen
 import com.jobeen.hime.ui.screen.MergedMultilangSection
 import com.jobeen.hime.ui.screen.ParentSectionList
 import com.jobeen.hime.ui.screen.ParentSectionRow
+import com.jobeen.hime.ui.screen.RimeAssistantScreen
 import com.jobeen.hime.ui.screen.RimeScreen
 import com.jobeen.hime.ui.screen.SchemaSettingsScreen
 import com.jobeen.hime.ui.screen.SchemeUpdateScreen
@@ -65,7 +66,11 @@ class SchemaSettingsActivity : ImeActivity() {
                         },
                     )
                 },
+                onAssistantClick = { section = "rime_assistant" },
             )
+            // S3：Rime AI 助手（Compose 屏，不另起 Activity；入口在 RIME 页
+            // 与设置搜索，见 MainSettingsCatalog 的 rime_assistant 行）。
+            "rime_assistant" -> RimeAssistantScreen(onBack = { section = "rime" })
             "ids_lookup" -> IdsReverseScreen(onBack = { section = null })
             "language_learning" -> LanguageLearningScreen(onBack = { section = null })
             "multilang" -> SettingsPageScaffold(

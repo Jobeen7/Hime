@@ -449,6 +449,7 @@
     <string name="external_rime_dir_restore_confirm">恢复内置目录？当前外部目录保留，方案数据不会删除。</string>
     <string name="external_rime_dir_switching">切换中…</string>
     <string name="ime_not_current_switch">不是当前输入法，点按切换输入法</string>
+    <string name="rime_assistant_title">Rime AI 助手</string>
     <string name="rime_deploy">部署</string>
     <string name="rime_deploy_running">部署中…</string>
     <string name="rime_sync">同步</string>
