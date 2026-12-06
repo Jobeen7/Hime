@@ -44,7 +44,7 @@ object LayoutRows {
         val fallback = parsed.filter { it.row == null }
         val rows = mutableListOf<List<RowKey>>()
         // 显式行：按行号分组，行号升序，行内保持输入序
-        for ((_, group) in explicit.groupBy { it.row!! }.toSortedMap()) {
+        for ((_, group) in explicit.groupBy { it.row ?: 0 }.toSortedMap()) {
             rows.add(group.map { it.key })
         }
         // 兜底行：每 10 键一行
