@@ -230,9 +230,8 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
     group = "verification"
     description = "Verify bundled assistant skill manifests (layout + rime)"
     val assistantRoot = layout.projectDirectory.dir("src/main/assets/assistants")
-    // 不声明 inputs.dir：S1 尚未打包任何助手资产，目录不存在时
-    // Gradle 会在校验输入阶段直接失败，doLast 里的“缺失即跳过”
-    // 根本跑不到；S4 资产落地后再补输入声明。
+    // S4 已落地两份 manifest 的资产：声明输入目录，资产变化即重新校验。
+    inputs.dir(assistantRoot)
     doLast {
         fun verify(kind: String, manifestName: String, canonicalLf: Boolean) {
             val root = assistantRoot.dir(kind).asFile
