@@ -535,6 +535,9 @@ object ClipSyncTransport {
                     }
 
                     override fun onMessage(socket: WebSocket, text: String) {
+                        // 先按字符数粗拦再解析：超限帧直接丢弃，不进 parseStompFrame
+                        // 做头解析与体复制（WebSocket 已整帧到货，解析前不再多分配）。
+                        if (text.length > ClipSyncWire.MAX_TRANSFER_BYTES + 8192) return
                         val frame = ClipSyncWire.parseStompFrame(text) ?: return
                         when (frame.command) {
                             "CONNECTED" -> {
