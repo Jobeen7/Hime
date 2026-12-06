@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.edit
+import com.jobeen.hime.R
 
 /**
  * 桌面启动器图标（logo pack v2，2026-11-28）。
@@ -68,6 +69,52 @@ object LauncherIcon {
         "xiang_tile_mint",
     )
 
+    /** slug → 中文名 string 资源 id（静态引用，shrinker 无条件保留）。 */
+    internal val NAME_RES_IDS: Map<String, Int> = mapOf(
+        "yue_wbg_teal" to R.string.hime_icon_yue_wbg_teal,
+        "yue_wbg_blue" to R.string.hime_icon_yue_wbg_blue,
+        "yue_wbg_ruby" to R.string.hime_icon_yue_wbg_ruby,
+        "yue_wbg_orange" to R.string.hime_icon_yue_wbg_orange,
+        "yue_tile_black" to R.string.hime_icon_yue_tile_black,
+        "yue_tile_blue" to R.string.hime_icon_yue_tile_blue,
+        "yue_tile_cyan" to R.string.hime_icon_yue_tile_cyan,
+        "yue_tile_lightblue" to R.string.hime_icon_yue_tile_lightblue,
+        "yue_tile_orange" to R.string.hime_icon_yue_tile_orange,
+        "yue_tile_red" to R.string.hime_icon_yue_tile_red,
+        "yue_tile_violet" to R.string.hime_icon_yue_tile_violet,
+        "yue_tile_white" to R.string.hime_icon_yue_tile_white,
+        "yue_tile_yellow" to R.string.hime_icon_yue_tile_yellow,
+        "yue_tile_mint" to R.string.hime_icon_yue_tile_mint,
+        "feng_wbg_teal" to R.string.hime_icon_feng_wbg_teal,
+        "feng_wbg_blue" to R.string.hime_icon_feng_wbg_blue,
+        "feng_wbg_ruby" to R.string.hime_icon_feng_wbg_ruby,
+        "feng_wbg_orange" to R.string.hime_icon_feng_wbg_orange,
+        "feng_tile_black" to R.string.hime_icon_feng_tile_black,
+        "feng_tile_blue" to R.string.hime_icon_feng_tile_blue,
+        "feng_tile_cyan" to R.string.hime_icon_feng_tile_cyan,
+        "feng_tile_lightblue" to R.string.hime_icon_feng_tile_lightblue,
+        "feng_tile_orange" to R.string.hime_icon_feng_tile_orange,
+        "feng_tile_red" to R.string.hime_icon_feng_tile_red,
+        "feng_tile_violet" to R.string.hime_icon_feng_tile_violet,
+        "feng_tile_white" to R.string.hime_icon_feng_tile_white,
+        "feng_tile_yellow" to R.string.hime_icon_feng_tile_yellow,
+        "feng_tile_mint" to R.string.hime_icon_feng_tile_mint,
+        "xiang_wbg_teal" to R.string.hime_icon_xiang_wbg_teal,
+        "xiang_wbg_blue" to R.string.hime_icon_xiang_wbg_blue,
+        "xiang_wbg_ruby" to R.string.hime_icon_xiang_wbg_ruby,
+        "xiang_wbg_orange" to R.string.hime_icon_xiang_wbg_orange,
+        "xiang_tile_black" to R.string.hime_icon_xiang_tile_black,
+        "xiang_tile_blue" to R.string.hime_icon_xiang_tile_blue,
+        "xiang_tile_cyan" to R.string.hime_icon_xiang_tile_cyan,
+        "xiang_tile_lightblue" to R.string.hime_icon_xiang_tile_lightblue,
+        "xiang_tile_orange" to R.string.hime_icon_xiang_tile_orange,
+        "xiang_tile_red" to R.string.hime_icon_xiang_tile_red,
+        "xiang_tile_violet" to R.string.hime_icon_xiang_tile_violet,
+        "xiang_tile_white" to R.string.hime_icon_xiang_tile_white,
+        "xiang_tile_yellow" to R.string.hime_icon_xiang_tile_yellow,
+        "xiang_tile_mint" to R.string.hime_icon_xiang_tile_mint,
+    )
+
     /** 历史保留别名（禁用态；图标同默认）。 */
     const val LEGACY_ALIAS = ".ui.LauncherAlias"
 
@@ -107,14 +154,13 @@ object LauncherIcon {
         }
     }
 
-    /** 当前中文名（动态查表 hime_icon_<slug>，缺省回风青）。
-     * 动态 getIdentifier 无静态引用，42 个中文名只靠
-     * res/values/keep.xml 免于被 isShrinkResources 剥掉。 */
+    /** 当前中文名（静态引用 NAME_RES_IDS，缺省回风青）。
+     * 静态引用 R.string.hime_icon_<slug>，shrinker 对 R 引用无条件保留，
+     * 42 个中文名不靠 res/values/keep.xml 也不会被 isShrinkResources 剥掉。 */
     fun displayName(context: Context, slug: String = getSelected(context)): String {
-        val name = "hime_icon_" + parse(slug)
-        val res = context.resources
-        val id = res.getIdentifier(name, "string", context.packageName)
-        return if (id != 0) res.getString(id) else parse(slug)
+        val key = parse(slug)
+        val id = NAME_RES_IDS[key] ?: return key
+        return context.resources.getString(id)
     }
 
     /** 图标图资源名（纯函数）：ic_<slug>，未知 slug 回落默认。 */

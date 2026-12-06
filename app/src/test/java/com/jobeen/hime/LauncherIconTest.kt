@@ -16,6 +16,12 @@ class LauncherIconTest {
     }
 
     @Test
+    fun nameResIdsCoverAllSlugs() {
+        assertEquals(42, LauncherIcon.NAME_RES_IDS.size)
+        assertEquals(LauncherIcon.SLUGS.toSet(), LauncherIcon.NAME_RES_IDS.keys)
+    }
+
+    @Test
     fun defaultIsFengCyan() {
         assertEquals("feng_tile_cyan", LauncherIcon.DEFAULT_SLUG)
         assertEquals("feng_tile_cyan", LauncherIcon.parse(null))
