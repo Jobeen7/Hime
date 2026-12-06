@@ -931,6 +931,7 @@
     <!-- AI 编辑面板（D06） -->
     <string name="ai_edit_panel_title">AI 编辑</string>
     <string name="ai_edit_original">识别文本</string>
+    <string name="ai_edit_instruction">指令：%1$s</string>
     <string name="ai_edit_polished">润色结果</string>
     <string name="ai_edit_prompt">润色提示词</string>
     <string name="ai_edit_polish">润色</string>

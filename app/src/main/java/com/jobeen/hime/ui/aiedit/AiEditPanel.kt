@@ -74,7 +74,7 @@ fun AiEditPanel(
         session.instructionText?.takeIf { it.isNotBlank() }?.let { instruction ->
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "指令：$instruction",
+                text = stringResource(R.string.ai_edit_instruction, instruction),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
