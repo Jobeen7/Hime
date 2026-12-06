@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.net
 
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import java.io.BufferedReader
 import java.io.StringReader
 import okhttp3.MediaType.Companion.toMediaType
