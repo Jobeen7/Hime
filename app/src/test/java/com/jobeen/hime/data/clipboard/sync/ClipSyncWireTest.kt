@@ -160,6 +160,26 @@ class ClipSyncWireTest {
     }
 
     @Test
+    fun sha256Hex16_isSha256Prefix() {
+        // P3-2：本地 id/去重键改 SHA-256 前 16 字符（与修订令牌 buildRevision 同口径）。
+        val h = ClipSyncWire.sha256Hex16("hello".toByteArray(Charsets.UTF_8))
+        assertEquals(16, h.length)
+        assertTrue(h.matches(Regex("[0-9a-f]{16}")))
+        assertEquals(
+            com.jobeen.hime.base.util.DigestUtil.sha256Hex("hello".toByteArray(Charsets.UTF_8)).take(16),
+            h,
+        )
+        assertNotEquals(h, ClipSyncWire.sha256Hex16("world".toByteArray(Charsets.UTF_8)))
+    }
+
+    @Test
+    fun parseStompFrame_oversizedByCharLength_returnsNull() {
+        // P3-3：字符数已超上限时直接拒，不再先整转字节数组再查。
+        assertNull(ClipSyncWire.parseStompFrame("x".repeat(100), maxBodyBytes = 10))
+        assertNull(ClipSyncWire.parseStompFrame("MESSAGE\n\nhello\u0000", maxBodyBytes = 2))
+    }
+
+    @Test
     fun mergeHistoryRecords_skipsDeletedDedupsAndTakesMaxModified() {
         val records = listOf(
             ClipSyncWire.SyncClipboardHistoryRecord(

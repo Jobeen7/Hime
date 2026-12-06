@@ -1089,7 +1089,7 @@ object MergeWiring {
     ): UnifiedBackup.Manifest? {
         val tmp = BackupIo.MemoryStore()
         if (!tmp.write("manifest.txt", plain)) return null
-        if (!tmp.write("manifest.digest", BackupIo.fnv1a(plain).toByteArray(Charsets.UTF_8))) return null
+        if (!tmp.write("manifest.digest", BackupIo.sha256(plain).toByteArray(Charsets.UTF_8))) return null
         return unpack(tmp)
     }
 
