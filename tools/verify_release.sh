@@ -96,12 +96,18 @@ _pick_javahome() {
     done
     return 1
 }
-BUILDTOOLS="${4:-}"
+# 位置参数优先于环境变量；不传位置参数时保留环境变量，不可先清空再查
+# （旧写法 ${4:-}/${5:-} 会先把环境变量清掉再进 _pick_*，导致文档写明
+# 的“环境变量”一级永远落空；Release run 47660922952 即因此在 runner
+# 上找不到 JDK——runner 的 JDK 只由 JAVA_HOME 指向，硬编码的本机回落
+# 路径在 runner 上不存在。BUILDTOOLS 当时靠 ANDROID_HOME 推导侥幸通过，
+# 同一毛病一并修。）
+BUILDTOOLS="${4:-${BUILDTOOLS:-}}"
 if ! BUILDTOOLS="$(_pick_buildtools "$BUILDTOOLS")"; then
     echo "[FAIL] build-tools not found: pass as 4th arg, or set BUILDTOOLS / ANDROID_HOME (need build-tools/37.0.0 with aapt + apksigner)" >&2
     exit 1
 fi
-JAVA_HOME="${5:-}"
+JAVA_HOME="${5:-${JAVA_HOME:-}}"
 if ! JAVA_HOME="$(_pick_javahome "$JAVA_HOME")"; then
     echo "[FAIL] JDK not found: pass as 5th arg, or set JAVA_HOME (need bin/java)" >&2
     exit 1
