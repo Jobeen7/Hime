@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.ai.assistant
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.data.ai.SseParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -62,7 +63,8 @@ class AssistantFailure(
  * 提示词、不进日志。
  */
 class AssistantClient(
-    private val okHttp: OkHttpClient = OkHttpClient(),
+    // w5-http G2-D8：走工厂 noRedirects 预设（密钥只发初始端点，不跟随重定向）。
+    private val okHttp: OkHttpClient = HttpClientFactory.noRedirects().build(),
     private val secret: () -> String?,
     private val authorized: (AssistantConnection) -> Boolean,
 ) {
@@ -100,8 +102,6 @@ class AssistantClient(
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(180, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
-                .followRedirects(false)
-                .followSslRedirects(false)
                 .build()
             val call = client.newCall(request)
             currentCoroutineContext().job.invokeOnCompletion { call.cancel() }

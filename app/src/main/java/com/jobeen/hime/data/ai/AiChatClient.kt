@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.ai
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.data.database.AIProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -180,7 +181,10 @@ class SseParser {
 
 /** OkHttp 实现：流式读 body，行行喂 [SseParser]；取消时关 call。 */
 class OkHttpAiChatClient(
-    private val okHttp: OkHttpClient = OkHttpClient(),
+    // w5-http G2-D8：走工厂 noRedirects 预设——C-L-16：不跟随重定向，
+    // 重定向会把 Bearer 头带去别站，且能把 https 请求降级到 http；
+    // 要换站由用户改 baseURL。
+    private val okHttp: OkHttpClient = HttpClientFactory.noRedirects().build(),
 ) : AiChatClient {
 
     override fun stream(provider: AIProvider, modelId: String, messages: List<AiChatMessage>): Flow<AiStreamEvent> = flow {
@@ -201,10 +205,6 @@ class OkHttpAiChatClient(
             .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
-            // C-L-16：不跟随重定向——重定向会把 Bearer 头带去别站，
-            // 且能把 https 请求降级到 http；要换站由用户改 baseURL。
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build()
         val request = Request.Builder()
             .url(built.url)
