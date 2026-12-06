@@ -263,6 +263,8 @@ fun BuiltinThemeScreen(
     val shareTextFormat = stringResource(R.string.keyboard_theme_share_text)
     val themeCodeCopiedText = stringResource(R.string.keyboard_theme_copied)
     val shareChooserTitleText = stringResource(R.string.skin_lib_share_skin)
+    // G3-N-P3-1：分享时二维码生成失败的提示（组合期取全）。
+    val keyboardThemeShareFailedText = stringResource(R.string.keyboard_theme_share_failed)
 
     // 内置主题卡选中态派生（原库页 615-622）：生效主题 id 与键盘侧
     // KeyboardColors.themeFor 同口径（颜色模式唯一决定深浅）。
@@ -380,7 +382,10 @@ fun BuiltinThemeScreen(
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
     // takeIf?.let 里，条件变化会动 slot 表，改成键控写法）。
     val qrBitmap = remember(qrCodeText) {
-        qrCodeText?.takeIf { it.isNotEmpty() }?.let { ThemeCode.toBitmap(it) }
+        // G3-N-P3-1：与 IconThemeEditorScreen.kt:414 同款防护——超长码
+        // 调 toBitmap 抛 WriterException，组合期直接调会崩；失败即 null，
+        // 对话框外层 showQrDialog && qrBitmap != null 守卫拦住，不展示。
+        ThemeCode.toBitmapOrNull(qrCodeText?.takeIf { it.isNotEmpty() })
     }
 
     // ---- 二维码导入旧主题（原库页 511-582：旧主题短码 IMEKBTHEME:
@@ -473,9 +478,15 @@ fun BuiltinThemeScreen(
     }
 
     fun shareTheme(code: String, theme: KeyboardTheme) {
+        // G3-N-P3-1：与上同款防护——生成失败 toast 提示后返回，不抛进点击流程。
+        val bitmap = ThemeCode.toBitmapOrNull(code)
+        if (bitmap == null) {
+            toast(keyboardThemeShareFailedText)
+            return
+        }
         val file = File(File(context.cacheDir, "shared").apply { mkdirs() }, "theme_qr.png")
         FileOutputStream(file).use {
-            ThemeCode.toBitmap(code).compress(Bitmap.CompressFormat.PNG, 90, it)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 90, it)
         }
         val uri = FileProvider.getUriForFile(
             context, "${context.packageName}.fileprovider", file,

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   C10 应用语言切换：英文翻译。
-  覆盖范围：全量覆盖——默认 values/strings.xml 的 2368 键中，除
+  覆盖范围：全量覆盖——默认 values/strings.xml 的 2369 键中，除
   translatable="false" 的 empty_attribution_tag 外，全部有英文翻译，无回落。
   P1 安全 7 键（schema_import_lua_* 4 键、assistant_translate_online_* 2 键、
   user_dict_allow_http_enabled_warning 1 键）已按字母序并入；
@@ -14,6 +14,7 @@
   E02 键盘内截图 29 键（kb_screenshot_* / row_sub_kb_screenshot，拼组时补译）与 E03 文曲星其余 21 键（poetry_*，拼组时补译）已按字母序并入。
   C07 联系人联想 16 键（contacts_* / row_sub_contacts）已按字母序并入。
   G3-N-P2-2 皮肤库页硬编码文案 3 键（icon_theme_apply_failed / icon_theme_system_default / icon_theme_default_icon）已按字母序并入。
+  G3-N-P3-1 分享失败提示 1 键（keyboard_theme_share_failed）已按字母序并入。
   S25 外观 JSON 导入 3 键（theme_editor_import_appearance / theme_editor_appearance_imported / theme_editor_import_failed）已按字母序并入。
   S3 Rime AI 助手 1 键（rime_assistant_title）已按字母序并入。
 -->
@@ -1044,6 +1045,7 @@
     <string name="keyboard_theme_scan_camera">Scan with camera</string>
     <string name="keyboard_theme_scan_gallery">Choose from gallery</string>
     <string name="keyboard_theme_scan_source">Choose import method</string>
+    <string name="keyboard_theme_share_failed">Sharing failed. Please try again.</string>
     <string name="keyboard_theme_share_subtitle">Scan with another device to import this theme</string>
     <string name="keyboard_theme_share_text">Keyboard theme: %1$s\nTheme code: %2$s</string>
     <string name="keyboard_theme_share_title">Keyboard theme QR code</string>

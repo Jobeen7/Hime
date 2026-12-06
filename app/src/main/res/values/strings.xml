@@ -1540,6 +1540,7 @@
     <string name="keyboard_theme_share_title">键盘主题二维码</string>
     <string name="keyboard_theme_share_subtitle">用另一台设备扫码即可导入该主题</string>
     <string name="keyboard_theme_share_text">键盘主题：%1$s\n主题码：%2$s</string>
+    <string name="keyboard_theme_share_failed">分享失败，请重试</string>
     <string name="keyboard_theme_copy_code">复制主题码</string>
     <string name="keyboard_theme_scan_source">选择导入方式</string>
     <string name="keyboard_theme_scan_camera">从相机扫描</string>
