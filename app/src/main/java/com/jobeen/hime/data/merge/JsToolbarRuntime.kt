@@ -8,6 +8,7 @@ import com.jobeen.hime.base.speech.cloud.ScriptBudgetExceeded
 import com.jobeen.hime.base.speech.cloud.sanitizeScriptError
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -275,6 +276,9 @@ class JsToolbarRuntime(
     ): String {
         if (manifest == null) throw JsFetchDenied("network unavailable during inspection")
         val host = hostOf(url) ?: throw JsFetchDenied("not an http(s) URL")
+        // 与 NetworkShim 同口径：URL 里带 userinfo（`user:pass@`）一律拒绝，
+        // 哪怕 host 已声明——凭据不得进 URL。
+        if (hasUserInfo(url)) throw JsFetchDenied("userinfo in URL is not allowed")
         checkedPort(url)
         val https = url.startsWith("https://", ignoreCase = true)
         if (!https && !JsStagePolicy.isIntranetHost(host)) {
@@ -289,21 +293,21 @@ class JsToolbarRuntime(
         return fetcher.get(url, authHeader)
     }
 
+    /**
+     * 取 URL 的 host（P1-2）：走标准解析器 [URI.host]，userinfo 不进 host——
+     * 手写 authority 切分漏剥 userinfo 时，`https://<白名单域名>:443@<攻击域名>/`
+     * 会被误认成白名单域名。非法 URL 返回 null（拒绝，不静默放行）。
+     */
     private fun hostOf(url: String): String? {
-        val start = when {
-            url.startsWith("https://", ignoreCase = true) -> 8
-            url.startsWith("http://", ignoreCase = true) -> 7
-            else -> return null
-        }
-        val authority = url.substring(start).substringBefore('/').substringBefore('?').substringBefore('#')
-        if (authority.isEmpty()) return null
-        val host = if (authority.startsWith("[")) {
-            authority.substring(1).substringBefore(']')
-        } else {
-            authority.substringBefore(':')
-        }
+        if (!url.startsWith("https://", ignoreCase = true) &&
+            !url.startsWith("http://", ignoreCase = true)
+        ) return null
+        val host = runCatching { URI(url).host }.getOrNull() ?: return null
         return host.lowercase().takeIf { it.isNotEmpty() }
     }
+
+    private fun hasUserInfo(url: String): Boolean =
+        runCatching { URI(url).userInfo }.getOrNull() != null
 
     /**
      * 校验 URL 的显式端口：无端口返回 null；端口非数字、为空
