@@ -150,9 +150,11 @@ class FoxletPackBackend(
     override suspend fun installed(): List<InstalledPack> = withContext(Dispatchers.IO) {
         val manager = models()
         registry.flatMap { model ->
+            // 先验后装：带校验重列，损坏包不进“已装”列表（Skip 会让损坏包仍显已装，
+            // 直到使用时才由 Check 重列＋删包）。
             manager.listInstalled(
                 LanguagePair(model.from, model.to),
-                io.github.yinvoker.foxlet.VerificationMode.Skip,
+                io.github.yinvoker.foxlet.VerificationMode.Check,
             ).map {
                 InstalledPack(it.pair.source, it.pair.target, it.version, it.sizeBytes)
             }
