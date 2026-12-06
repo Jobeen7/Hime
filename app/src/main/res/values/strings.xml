@@ -2188,8 +2188,11 @@
     <string name="icon_theme_delete_confirm">删除图标主题“%1$s”？</string>
     <string name="icon_theme_saved">图标主题已保存</string>
     <string name="icon_theme_applied">图标主题已应用</string>
+    <string name="icon_theme_apply_failed">图标主题应用失败，请重试</string>
     <string name="icon_theme_deleted">图标主题已删除</string>
     <string name="icon_theme_active">使用中</string>
+    <string name="icon_theme_system_default">系统默认</string>
+    <string name="icon_theme_default_icon">默认图标</string>
     <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
     <string name="icon_theme_qr_share">分享二维码</string>
     <string name="icon_theme_qr_scan">扫码导入</string>

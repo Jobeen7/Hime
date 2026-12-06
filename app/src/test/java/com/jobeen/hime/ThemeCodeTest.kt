@@ -87,4 +87,16 @@ class ThemeCodeTest {
         assertNull(ThemeCode.decode("IMEKBTHEME"))
         assertNull(ThemeCode.decode("SKIN:xxx"))
     }
+
+    @Test
+    fun toBitmapThrowsForOversizedCode() {
+        // G3-N-P3-1 根因：内容超 QR 容量时 BarcodeEncoder 抛 WriterException
+        //（Java 受检异常在 Kotlin 中直接传播）；组合期/分享流程直接调
+        // toBitmap 即崩。4000 字节远超 v40-L 字节模式约 2.9KB 容量
+        //（须用大小写混合串强制字节模式：纯大写 X 会走字母数字模式，
+        // 其 v40-L 容量为 4296 字符，4000 个 X 反而放得下）。
+        org.junit.Assert.assertThrows(
+            com.google.zxing.WriterException::class.java,
+        ) { ThemeCode.toBitmap("aB1!".repeat(1000)) }
+    }
 }
