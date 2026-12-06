@@ -45,6 +45,12 @@ class RimeActivity : ImeActivity() {
                     },
                 )
             },
+            onAssistantClick = {
+                startActivity(
+                    Intent(this@RimeActivity, SchemaSettingsActivity::class.java)
+                        .putExtra(SchemaSettingsActivity.EXTRA_SECTION, "rime_assistant"),
+                )
+            },
         )
     }
 }

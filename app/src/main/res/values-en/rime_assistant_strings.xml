@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rime_assistant_summary">Review the current Rime configuration and preview suggested changes</string>
+    <string name="rime_assistant_scope">The assistant can read YAML files in the current configuration directory and propose additions or replacements; dictionaries, databases, scripts, subdirectories and state files are out of scope. Review each diff and confirm before the changes are applied to the current scheme directory through deployment.</string>
+    <string name="rime_assistant_reload">Reload current configuration</string>
+    <string name="rime_assistant_loading">Reading the current Rime configuration…</string>
+    <string name="rime_assistant_target">Configuration: %1$s\nDirectory: %2$s\nConfiguration files: %3$d</string>
+    <string name="rime_assistant_error">Cannot open the Rime workspace: %1$s</string>
+    <string name="rime_assistant_locked">Unlock the device first, then open the Rime assistant.</string>
+    <string name="rime_assistant_stale">The Rime configuration, directory or file contents have changed. Reload the current configuration and request new suggestions.</string>
+    <string name="rime_assistant_proposal">Change %1$d Rime configuration files</string>
+    <string name="rime_assistant_saved">Saved and deployed %1$d Rime configuration files. Verify the actual input behavior.</string>
+    <string name="rime_assistant_undone">Undid the latest AI save and redeployed Rime.</string>
+    <string name="rime_assistant_line_endings">Line ending change: %1$s → %2$s</string>
+</resources>

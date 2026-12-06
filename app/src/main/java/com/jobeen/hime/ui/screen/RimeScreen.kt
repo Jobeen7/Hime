@@ -63,6 +63,7 @@ fun RimeScreen(
     onDeploy: () -> Unit,
     syncRunning: Boolean,
     onSync: () -> Unit,
+    onAssistantClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -170,6 +171,11 @@ fun RimeScreen(
                         null
                     },
                     onClick = { if (!syncRunning) onSync() },
+                )
+                NavRow(
+                    title = stringResource(R.string.rime_assistant_title),
+                    subtitle = stringResource(R.string.rime_assistant_summary),
+                    onClick = onAssistantClick,
                 )
                 NavRow(
                     title = stringResource(R.string.rime_reset),
