@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.ai
 
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -254,7 +255,8 @@ interface TranslationHttp {
 }
 
 class OkHttpTranslationHttp(
-    private val client: OkHttpClient = OkHttpClient(),
+    // w5-http G2-D8：走工厂 noRedirects 预设（翻译走固定厂商地址，重定向无业务需要）。
+    private val client: OkHttpClient = HttpClientFactory.noRedirects().build(),
 ) : TranslationHttp {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -272,7 +274,6 @@ class OkHttpTranslationHttp(
             .connectTimeout(TranslationProtocol.TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(TranslationProtocol.TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .writeTimeout(TranslationProtocol.TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .followRedirects(false)
             .build().newCall(builder.build())
         call.execute().use { resp ->
             val body = resp.body?.string().orEmpty()
