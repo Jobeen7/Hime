@@ -126,6 +126,25 @@ class AiChatClientTest {
     }
 
     @Test
+    fun sseParser_sharedHelpers() {
+        assertEquals("{\"a\":1}", SseParser.sseData("data: {\"a\":1}"))
+        assertEquals("{\"a\":1}", SseParser.sseData("data:{\"a\":1}"))
+        assertEquals(null, SseParser.sseData(": ping"))
+        assertEquals(null, SseParser.sseData(""))
+        assertEquals(null, SseParser.sseData("event: message"))
+        val obj = json.parseToJsonElement(
+            "{\"choices\":[{\"delta\":{\"content\":\"d\"},\"message\":{\"content\":\"m\"}}]}",
+        ).jsonObject
+        assertEquals("d", SseParser.deltaContent(obj))
+        assertEquals("m", SseParser.messageContent(obj))
+        val msgOnly = json.parseToJsonElement(
+            "{\"choices\":[{\"message\":{\"content\":\"m\"}}]}",
+        ).jsonObject
+        assertEquals(null, SseParser.deltaContent(msgOnly))
+        assertEquals("m", SseParser.messageContent(msgOnly))
+    }
+
+    @Test
     fun sseParser_deltaUsageDone() {
         val parser = SseParser()
         assertEquals(null, parser.feed(": ping"))
@@ -233,6 +252,117 @@ class AiChatClientTest {
             val error = events.filterIsInstance<AiStreamEvent.Error>().single()
             assertEquals("missing_token", error.code)
             assertEquals(0, hits)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun client_overlongSseLineEmitsResponseLimit() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            exchange.responseHeaders.set("Content-Type", "text/event-stream")
+            exchange.sendResponseHeaders(200, 0)
+            val out = exchange.responseBody.bufferedWriter()
+            out.write("data: " + "x".repeat(2 * 1024 * 1024))
+            out.flush()
+            out.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val events = OkHttpAiChatClient().stream(
+                provider(baseURL = "http://127.0.0.1:$port"),
+                "deepseek-v4-flash",
+                listOf(AiChatMessage("user", "hi")),
+            ).toList()
+            val error = events.filterIsInstance<AiStreamEvent.Error>().single()
+            assertEquals("response_limit", error.code)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun client_oversizeErrorBodyEmitsResponseLimit() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            val body = "x".repeat(1024 * 1024 + 100).toByteArray()
+            exchange.sendResponseHeaders(401, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.responseBody.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val events = OkHttpAiChatClient().stream(
+                provider(baseURL = "http://127.0.0.1:$port"),
+                "deepseek-v4-flash",
+                listOf(AiChatMessage("user", "hi")),
+            ).toList()
+            val error = events.filterIsInstance<AiStreamEvent.Error>().single()
+            assertEquals("response_limit", error.code)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun client_totalSseCapEmitsResponseLimit() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            exchange.responseHeaders.set("Content-Type", "text/event-stream")
+            exchange.sendResponseHeaders(200, 0)
+            val out = exchange.responseBody.bufferedWriter()
+            val chunk = "x".repeat(100_000)
+            repeat(340) {
+                out.write("data: {\"choices\":[{\"delta\":{\"content\":\"$chunk\"}}]}\n\n")
+            }
+            out.flush()
+            out.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val events = OkHttpAiChatClient().stream(
+                provider(baseURL = "http://127.0.0.1:$port"),
+                "deepseek-v4-flash",
+                listOf(AiChatMessage("user", "hi")),
+            ).toList()
+            val error = events.filterIsInstance<AiStreamEvent.Error>().single()
+            assertEquals("response_limit", error.code)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun client_redirectNotFollowed() = runBlocking {
+        var firstHits = 0
+        var otherHits = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            firstHits++
+            exchange.responseHeaders.set("Location", "/v1/other")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/v1/other") { exchange ->
+            otherHits++
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val events = OkHttpAiChatClient().stream(
+                provider(baseURL = "http://127.0.0.1:$port"),
+                "deepseek-v4-flash",
+                listOf(AiChatMessage("user", "hi")),
+            ).toList()
+            assertEquals(1, firstHits)
+            assertEquals(0, otherHits)
+            assertTrue(events.filterIsInstance<AiStreamEvent.Error>().single().code == "http")
         } finally {
             server.stop(0)
         }

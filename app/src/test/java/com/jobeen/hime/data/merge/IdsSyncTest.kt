@@ -176,4 +176,30 @@ class IdsSyncTest {
         )
         assertTrue(ModelFetch.urlAllowed(IdsSync.DEFAULT_IDS_URL))
     }
+
+    /** w5-http G2-D9：OkHttp 版 httpFetch 直取 200、非 200 返回 null（本地服务器，不联网）。 */
+    @Test fun httpFetchDirect200AndNon200Null() {
+        val payload = "hello-ids".toByteArray(Charsets.UTF_8)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/ok") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.write(payload)
+            exchange.responseBody.close()
+        }
+        server.createContext("/missing") { exchange ->
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            assertEquals(
+                "hello-ids",
+                IdsSync.httpFetch("http://127.0.0.1:$port/ok")?.toString(Charsets.UTF_8),
+            )
+            assertEquals(null, IdsSync.httpFetch("http://127.0.0.1:$port/missing"))
+        } finally {
+            server.stop(0)
+        }
+    }
 }

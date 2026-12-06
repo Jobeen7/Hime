@@ -27,4 +27,75 @@ class AiRealTest {
         val body = AiRealClient.buildChatBody("a\"b\nc\\d", 64)
         assertTrue(body.contains("a\\\"b\\nc\\\\d"))
     }
+
+    /** w5-http G2-D9：OkHttp 版 send 解析 SSE 回复；302 不跟随；超大正文按失败计。 */
+    @Test fun sendParsesSseReplyViaHttp() {
+        var hits = 0
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat/completions") { exchange ->
+            hits++
+            val body = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n".toByteArray()
+            exchange.responseHeaders.set("Content-Type", "text/event-stream")
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.responseBody.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val r = AiRealClient.UrlClient().send(AiHttp.Request("http://127.0.0.1:$port", "hi", 64))
+            assertEquals(1, hits)
+            assertTrue(r.ok)
+            assertEquals(200, r.code)
+            assertEquals("hi", r.text)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun sendDoesNotFollowRedirect() {
+        var firstHits = 0
+        var otherHits = 0
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat/completions") { exchange ->
+            firstHits++
+            exchange.responseHeaders.set("Location", "/other")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/other") { exchange ->
+            otherHits++
+            exchange.sendResponseHeaders(200, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val r = AiRealClient.UrlClient().send(AiHttp.Request("http://127.0.0.1:$port", "hi", 64))
+            assertEquals(1, firstHits)
+            assertEquals(0, otherHits)
+            assertFalse(r.ok)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun sendRejectsOversizeBody() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/chat/completions") { exchange ->
+            val body = "x".repeat(1024 * 1024 + 100).toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.responseBody.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val r = AiRealClient.UrlClient().send(AiHttp.Request("http://127.0.0.1:$port", "hi", 64))
+            assertFalse(r.ok)
+            assertEquals(0, r.code)
+        } finally {
+            server.stop(0)
+        }
+    }
 }

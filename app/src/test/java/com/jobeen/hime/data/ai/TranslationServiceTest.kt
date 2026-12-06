@@ -295,4 +295,62 @@ class TranslationServiceTest {
         val ids = TranslationRouter.VENDOR_OPTIONS.map { it.first }
         assertTrue(ids.containsAll(listOf("microsoft", "tencent", "volcengine", "bilibili", "google", "offline", "ai")))
     }
+
+    // ── 在线传输：w5-http（G2-D8／G4-P2-1）────────────────────────────
+
+    private fun translationRequest(url: String) =
+        TranslationProtocol.BuiltRequest(url = url, jsonBody = "[\"hi\"]")
+
+    @Test
+    fun `translation http does not follow redirect`() {
+        var firstHits = 0
+        var otherHits = 0
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/t") { exchange ->
+            firstHits++
+            exchange.responseHeaders.set("Location", "/t2")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
+        server.createContext("/t2") { exchange ->
+            otherHits++
+            val body = "[{\"translations\":[{\"text\":\"Hello\"}]}]".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.responseBody.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val error = runCatching {
+                OkHttpTranslationHttp().execute(translationRequest("http://127.0.0.1:$port/t"))
+            }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            assertEquals(1, firstHits)
+            assertEquals(0, otherHits)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `translation http rejects oversize body`() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/t") { exchange ->
+            val body = "x".repeat(1024 * 1024 + 100).toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.write(body)
+            exchange.responseBody.close()
+        }
+        server.start()
+        try {
+            val port = server.address.port
+            val error = runCatching {
+                OkHttpTranslationHttp().execute(translationRequest("http://127.0.0.1:$port/t"))
+            }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+        } finally {
+            server.stop(0)
+        }
+    }
 }
