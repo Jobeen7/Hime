@@ -28,6 +28,10 @@
 # 列表读取），并同步核对六处适配是否仍成立（见 README.md）。
 set -euo pipefail
 
+# P3-G：python3 是本脚本的硬依赖（大小与 sha256 均走 python3），
+# 缺失时在此明确报错，不等第一次调 python3 才含糊失败。
+command -v python3 >/dev/null 2>&1 || { echo "[FAIL] python3 not found (build-resource.sh requires python3)" >&2; exit 1; }
+
 VERSION="v18.1.14"
 ASSET="rime-wanxiang-lite.zip"
 URL="https://github.com/amzxyz/rime-wanxiang/releases/download/${VERSION}/${ASSET}"
