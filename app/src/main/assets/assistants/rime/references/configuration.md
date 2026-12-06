@@ -1,6 +1,6 @@
 # Rime YAML 配置检查表
 
-这是 Hime 应用内的补充检查表，不是默认方案模板，也不替代[完整 Rime 资料](../index.md)。原技能、完整参考、Lua 类型、schema-test、示例和所有链接资源均保留；先按主题使用 read_knowledge 获取准确语义。具体用户配置值始终从本次工作区 read_file 读取。
+这是 Hime 应用内的补充检查表，不是默认方案模板，也不替代[完整 Rime 资料](../index.md)。具体用户配置值始终从本次工作区 read_file 读取。
 
 ## 文件之间的关系
 
