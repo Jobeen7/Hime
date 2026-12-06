@@ -25,6 +25,8 @@ data class ClipSyncItem(
     val isFavorite: Boolean = false,
     /** 所属分组 id（同步分组过滤用）；远端条目恒为 0。 */
     val groupId: Long = 0L,
+    /** 文件/图片本体声明字节数（远端 size 字段；文本/链接为 0）。过滤体积按此算，不拿 text 冒充。 */
+    val sizeBytes: Long = 0L,
 )
 
 object ClipSyncProtocol {

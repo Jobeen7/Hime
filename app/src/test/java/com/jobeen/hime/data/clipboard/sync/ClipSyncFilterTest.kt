@@ -16,7 +16,8 @@ class ClipSyncFilterTest {
         kind: ClipKind = ClipKind.TEXT,
         uri: String = "",
         groupId: Long = 0L,
-    ) = ClipSyncItem(id, kind, text, uri, "", 0, false, groupId)
+        sizeBytes: Long = 0L,
+    ) = ClipSyncItem(id, kind, text, uri, "", 0, false, groupId, sizeBytes)
 
     private val rules = ClipSyncFilterRules()
 
@@ -42,6 +43,23 @@ class ClipSyncFilterTest {
     fun overSize_rejected() {
         val big = item(text = "x".repeat(9 * 1024 * 1024))
         assertTrue(ClipSyncFilter.rejectReason(big, rules)!!.startsWith("over_size:"))
+    }
+
+    @Test
+    fun fileSize_usesDeclaredSizeBytes_notText() {
+        // P3-1：文件/图片的 text 只是显示名，体积须按声明字节数算。
+        // 显示名只有几字节、声明 9 MiB 时必须拒。
+        val big = item(kind = ClipKind.FILE, text = "x.png", uri = "/sdcard/x.png", sizeBytes = 9L * 1024 * 1024)
+        assertTrue(ClipSyncFilter.rejectReason(big, rules)!!.startsWith("over_size:"))
+        val small = item(kind = ClipKind.IMAGE, text = "y.png", uri = "/sdcard/y.png", sizeBytes = 1024)
+        assertNull(ClipSyncFilter.rejectReason(small, rules))
+    }
+
+    @Test
+    fun fileSize_unknownSize_doesNotMeasureText() {
+        // 未声明体积时不拿显示名文本字节冒充体积：短名文件不误拒。
+        val unknown = item(kind = ClipKind.FILE, text = "short.png", uri = "/sdcard/short.png", sizeBytes = 0)
+        assertNull(ClipSyncFilter.rejectReason(unknown, rules))
     }
 
     @Test

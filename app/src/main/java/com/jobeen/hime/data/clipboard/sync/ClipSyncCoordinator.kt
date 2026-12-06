@@ -559,6 +559,7 @@ object ClipSyncCoordinator {
         localUri = if (hasData) dataName else "",
         sourceDevice = "syncclipboard",
         version = 0,
+        sizeBytes = size.coerceAtLeast(0),
     )
 
     /** 连通性测试（设置页按钮用）：只发一次探测请求，不拉取、不推送、不改库。 */
