@@ -89,6 +89,17 @@ class ThemeCodeTest {
     }
 
     @Test
+    fun toBitmapOrNullReturnsNullForNull() {
+        assertNull(ThemeCode.toBitmapOrNull(null))
+    }
+
+    @Test
+    fun toBitmapOrNullReturnsNullForOversizedCode() {
+        // G3-N-P3-1：超长码不再抛进组合期/分享流程，改走 null 分支。
+        assertNull(ThemeCode.toBitmapOrNull("aB1!".repeat(1000)))
+    }
+
+    @Test
     fun toBitmapThrowsForOversizedCode() {
         // G3-N-P3-1 根因：内容超 QR 容量时 BarcodeEncoder 抛 WriterException
         //（Java 受检异常在 Kotlin 中直接传播）；组合期/分享流程直接调

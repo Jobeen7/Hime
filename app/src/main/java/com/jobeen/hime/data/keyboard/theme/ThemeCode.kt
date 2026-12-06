@@ -40,4 +40,12 @@ object ThemeCode {
         }
         return BarcodeEncoder().encodeBitmap(text, BarcodeFormat.QR_CODE, 512, 512, hints)
     }
+
+    /**
+     * 生成失败返回 null，不抛（与 IconThemeEditorScreen.kt:414 同款防护：
+     * 内容超 QR 容量时 BarcodeEncoder 抛 WriterException，组合期直接调
+     * toBitmap 会崩；调用方按 null 走无效分支）。
+     */
+    fun toBitmapOrNull(text: String?): Bitmap? =
+        runCatching { text?.let { toBitmap(it) } }.getOrNull()
 }
