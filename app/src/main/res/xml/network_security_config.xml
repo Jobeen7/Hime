@@ -23,7 +23,10 @@
   须先由产品决定下线局域网 http 同步，再删开关、改此处为 false。
 
   新增任何访问用户可控地址的网络代码时，必须自行做同样的应用层限制，
-  并共用 CleartextPrefs 这把总开关，不再各立开关。
+  并共用 CleartextPrefs 这把总开关，不再各立开关——剪贴板同步是唯一的
+  例外：它另有独立开关（ClipSyncConfig.allowPlaintext，默认关、开启须
+  二次确认、开启后常驻警示），与总开关同口径、粒度更细，不是总开关
+  管不到的缺口。
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <!-- InsecureBaseConfiguration 是刻意接受的：放行与否由应用层总开关把关，见上方说明 -->
