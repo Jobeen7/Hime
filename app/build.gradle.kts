@@ -351,7 +351,8 @@ dependencies {
     // 461923 字节），原生库与清单逐字节一致；新增 suspend fun
     // Translator.preload(LocalModel)（NativeEngine.preload 支撑），
     // 只加载模型、不翻译占位文本；其余类仅 Kotlin 重编导致的 lambda
-    // 编号漂移。重编脚本未入库，换版时须重新核对上游 sha 与补丁。
+    // 编号漂移。重编脚本见 `tools/rebuild-foxlet-aar.sh`（`verify` 核对在仓
+    // AAR；`rebuild` 只贴补丁并打印手工重编步骤，补丁缺失时明确失败）。
     // 本仓 AAR sha256: 93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986
     // （verify_release.sh 核对该值与 APK 内 libfoxlet.so 在位）。
     implementation(files("libs/foxlet-v0.5.0.aar"))
