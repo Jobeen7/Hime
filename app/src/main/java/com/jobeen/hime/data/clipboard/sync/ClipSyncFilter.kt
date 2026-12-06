@@ -76,9 +76,10 @@ object ClipSyncFilter {
         val byteSize = if (item.kind == ClipKind.TEXT || item.kind == ClipKind.LINK) {
             item.text.toByteArray(Charsets.UTF_8).size.toLong()
         } else {
-            // 文件/图片：文本字段不承载内容，体积以调用方填的字节数为准；
-            // 未填时按文本字节估算（上限同口径，不放行超大声明）。
-            item.text.toByteArray(Charsets.UTF_8).size.toLong()
+            // 文件/图片：text 只是显示名，不承载体积；按调用方填的声明字节数算，
+            // 未声明（0）时跳过体积判定，不拿显示名冒充体积。真正的体积硬拦在
+            // 推送侧 staging 与下载侧声明 size（见 ClipSyncCoordinator）。
+            item.sizeBytes
         }
         val maxBytes = rules.maxFileSizeBytes
         if (maxBytes != null && byteSize > maxBytes) return "over_size:$byteSize"
