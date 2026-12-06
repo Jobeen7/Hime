@@ -173,12 +173,15 @@ object BackupManager {
         )
     }
 
-    /** 把已收集的载荷 JSON 加密为备份文件字节。 */
+    /** 把已收集的载荷 JSON 加密为备份文件字节。头部组装（JSONObject）
+     * 与 [encryptBytes] 的字符串拼装同格式、不同形状（org.json 在 JVM
+     * 单测里是桩，见 [encryptBytes] 的 KDoc）；盐／IV 生成、KDF、
+     * GCM＋AAD＋拼接走共享核 [encryptWithHeader]，只留头部字节构造在本地。 */
     private fun encryptPayload(payloadJson: JSONObject, password: CharArray): ByteArray {
         val payload = payloadJson.toString().toByteArray(Charsets.UTF_8)
-        val kdf = if (Build.VERSION.SDK_INT >= 26) KDF_SHA256 else KDF_SHA1
-        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val kdf = kdfForSdk()
+        val salt = randomBytes(SALT_BYTES)
+        val iv = randomBytes(IV_BYTES)
         val header = JSONObject()
             .put("format", FORMAT)
             .put("version", FORMAT_VERSION)
@@ -188,15 +191,9 @@ object BackupManager {
             .put("salt", salt.toBase64())
             .put("iv", iv.toBase64())
         val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
-        val key = requireNotNull(
-            KdfUtil.deriveKey(password, salt, DEFAULT_ITERATIONS, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS),
+        return requireNotNull(
+            encryptWithHeader(headerBytes, payload, password, salt, iv, kdf, DEFAULT_ITERATIONS),
         ) { "key derivation failed" }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-        // 头部字节作 AAD：iterations/kdf 等参数被篡改时解密直接失败
-        cipher.updateAAD(headerBytes)
-        val encrypted = cipher.doFinal(payload)
-        return headerBytes + byteArrayOf('\n'.code.toByte()) + encrypted
     }
 
     private suspend fun collectPayload(operation: String = "备份"): CollectedPayload {
@@ -2319,6 +2316,44 @@ object BackupManager {
 
     // ---------------- 加密原语 ----------------
 
+    /**
+     * 两套加密头部组装的共享核（C9）：KDF 派生＋GCM 加密（头部字节作
+     * AAD：iterations/kdf 等参数被篡改时解密直接失败）＋头部行＋密文
+     * 拼接。[encryptPayload]（JSONObject 组头）与 [encryptBytes]
+     * （字符串拼头）只保留各自的头部字节构造，其余三段（盐／IV 生成、
+     * KDF 选择、派生＋加密＋拼接）不再各写一份。派生失败或加密失败
+     * 返回 null，由调用方按各自口径处理（encryptPayload 抛错、
+     * encryptBytes 返回 null）。
+     */
+    private fun encryptWithHeader(
+        headerBytes: ByteArray,
+        plain: ByteArray,
+        password: CharArray,
+        salt: ByteArray,
+        iv: ByteArray,
+        kdf: String,
+        iterations: Int,
+    ): ByteArray? {
+        val key = KdfUtil.deriveKey(
+            password, salt, iterations, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS,
+        ) ?: return null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(headerBytes)
+            headerBytes + byteArrayOf('\n'.code.toByte()) + cipher.doFinal(plain)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** KDF 选择与两处加密入口同口径：新设备 SHA-256、低版本设备 SHA-1。 */
+    private fun kdfForSdk(): String =
+        if (Build.VERSION.SDK_INT >= 26) KDF_SHA256 else KDF_SHA1
+
+    private fun randomBytes(size: Int): ByteArray =
+        ByteArray(size).also { SecureRandom().nextBytes(it) }
+
     internal fun validIterations(iterations: Int): Boolean =
         iterations in KdfUtil.MIN_ITERATIONS..KdfUtil.MAX_ITERATIONS
 
@@ -2333,26 +2368,16 @@ object BackupManager {
      */
     internal fun encryptBytes(plain: ByteArray, password: CharArray, iterations: Int = DEFAULT_ITERATIONS): ByteArray? {
         if (plain.size > MAX_PLAIN_BYTES || !validIterations(iterations) || password.isEmpty()) return null
-        // kdf 选择与 encryptPayload 同口径：新设备 SHA-256、低版本设备 SHA-1。
-        val kdf = if (Build.VERSION.SDK_INT >= 26) KDF_SHA256 else KDF_SHA1
-        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val kdf = kdfForSdk()
+        val salt = randomBytes(SALT_BYTES)
+        val iv = randomBytes(IV_BYTES)
         val header = "{\"format\":\"" + FORMAT + "\",\"version\":" + FORMAT_VERSION +
             ",\"createdAt\":" + System.currentTimeMillis() +
             ",\"kdf\":\"" + kdf + "\",\"iterations\":" + iterations +
             ",\"salt\":\"" + BackupListF14.b64Encode(salt) +
             "\",\"iv\":\"" + BackupListF14.b64Encode(iv) + "\"}"
         val headerBytes = header.toByteArray(Charsets.UTF_8)
-        val key = KdfUtil.deriveKey(password, salt, iterations, kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS)
-            ?: return null
-        return try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            cipher.updateAAD(headerBytes)
-            headerBytes + byteArrayOf('\n'.code.toByte()) + cipher.doFinal(plain)
-        } catch (e: Exception) {
-            null
-        }
+        return encryptWithHeader(headerBytes, plain, password, salt, iv, kdf, iterations)
     }
 
     /** [encryptBytes] 的逆向：任一头部字段非法、口令错误或篡改均返回 null。 */
