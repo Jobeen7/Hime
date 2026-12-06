@@ -1,32 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
-import java.net.HttpURLConnection
-import java.net.URL
-/** AI 联网客户端：HttpURLConnection 实现，Chat Completions 兼容（真实网络代码）。 */
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
+import com.jobeen.hime.base.net.HttpClientFactory
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+/** AI 联网客户端：OkHttp 实现，Chat Completions 兼容（真实网络代码）。 */
 object AiRealClient {
     class UrlClient(var timeoutMs: Int = AiHttp.TIMEOUT_MS.toInt()) : AiHttp.Client {
         override fun send(r: AiHttp.Request): AiHttp.Response {
             val err = AiHttp.validate(r)
             if (err != null) return AiHttp.Response(false, err, 0)
             return try {
-                val conn = (URL(chatUrl(r.endpoint)) as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = timeoutMs
-                    readTimeout = timeoutMs
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    // 不跟随重定向：避免 Bearer 头被带去他站、https 被降级为 http。
-                    setInstanceFollowRedirects(false)
-                    if (r.apiToken.isNotBlank()) {
-                        setRequestProperty("Authorization", "Bearer " + r.apiToken.trim())
+                // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
+                // 不跟随重定向：避免 Bearer 头被带去他站、https 被降级为 http。
+                val client = HttpClientFactory.noRedirects()
+                    .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                    .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                    .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                    .build()
+                val request = Request.Builder()
+                    .url(chatUrl(r.endpoint))
+                    .header("Content-Type", "application/json")
+                    .apply {
+                        if (r.apiToken.isNotBlank()) {
+                            header("Authorization", "Bearer " + r.apiToken.trim())
+                        }
                     }
+                    .post(
+                        buildChatBody(r.prompt, r.maxTokens, r.model.trim(), r.systemPrompt.trim())
+                            .toRequestBody("application/json".toMediaType()),
+                    )
+                    .build()
+                client.newCall(request).execute().use { resp ->
+                    // w5-http G4-P2-1：正文有界读（1 MiB），超限按失败计。
+                    val text = resp.bodyStringAtMost()
+                    AiHttp.Response(resp.code in 200..299, AiHttp.parseReply(text), resp.code)
                 }
-                val body = buildChatBody(r.prompt, r.maxTokens, r.model.trim(), r.systemPrompt.trim())
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val text = (stream ?: return AiHttp.Response(false, "", code)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                AiHttp.Response(code in 200..299, AiHttp.parseReply(text), code)
             } catch (e: Exception) { AiHttp.Response(false, "", 0) }
         }
     }
