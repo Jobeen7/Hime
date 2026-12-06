@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.layout.ShuangpinHintException
 import com.jobeen.hime.skin.layout.ShuangpinHintPreset
@@ -47,12 +48,13 @@ import com.jobeen.hime.skin.layout.ShuangpinHints
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /** 导入文件／链接的读取上限（字节，与 ShuangpinHintCodec 同口径）。 */
 private const val MAX_IMPORT_BYTES = 256 * 1024
@@ -73,37 +75,46 @@ private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray {
     return out.toByteArray()
 }
 
+/** 双拼提示导入链接的 OkHttp 客户端：禁一切自动跟随，重定向手动跟（见 [fetchCappedBytes]）。 */
+private val shuangpinHttpClient = HttpClientFactory.noRedirects()
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(10, TimeUnit.SECONDS)
+    .build()
+
 @Throws(IOException::class)
-private fun fetchCappedBytes(url: String, cap: Int): ByteArray {
+internal fun fetchCappedBytes(url: String, cap: Int): ByteArray {
+    // 仅 HTTPS：手填链接不接受 http 首跳（与方案下载手填 URL 同口径）；
     // 只接受 2xx：404 错误页也会被当提示文档读入。重定向手动跟（最多 5 跳），
-    // https→http 跳变直接拒绝（HttpURLConnection 默认跟随重定向且不验状态码）。
-    var current = URL(url)
+    // https→http 跳变直接拒绝。
+    val initial = runCatching { URL(url) }.getOrNull()
+        ?: throw IOException("Only https:// URLs are accepted")
+    if (!initial.protocol.equals("https", ignoreCase = true)) {
+        throw IOException("Only https:// URLs are accepted")
+    }
+    var current = initial
     var remainingRedirects = 5
     while (true) {
-        val connection = current.openConnection() as HttpURLConnection
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 10_000
-        connection.connect()
-        val code = connection.responseCode
-        if (code in 300..399) {
-            val location = connection.getHeaderField("Location")
-            connection.disconnect()
-            if (remainingRedirects-- <= 0 || location.isNullOrBlank()) {
-                throw IOException("Too many redirects or missing Location")
+        val request = Request.Builder().url(current).get().build()
+        val bytes = shuangpinHttpClient.newCall(request).execute().use { response ->
+            val code = response.code
+            if (code in 300..399) {
+                val location = response.header("Location")
+                if (remainingRedirects-- <= 0 || location.isNullOrBlank()) {
+                    throw IOException("Too many redirects or missing Location")
+                }
+                val next = URL(current, location)
+                if (current.protocol == "https" && next.protocol == "http") {
+                    throw IOException("Refusing an HTTPS to HTTP redirect")
+                }
+                current = next
+                return@use null
             }
-            val next = URL(current, location)
-            if (current.protocol == "https" && next.protocol == "http") {
-                throw IOException("Refusing an HTTPS to HTTP redirect")
+            if (code !in 200..299) {
+                throw IOException("HTTP $code")
             }
-            current = next
-            continue
+            response.body?.byteStream()?.use { readCappedBytes(it, cap) } ?: ByteArray(0)
         }
-        if (code !in 200..299) {
-            connection.disconnect()
-            throw IOException("HTTP $code")
-        }
-        return connection.inputStream.use { readCappedBytes(it, cap) }
+        if (bytes != null) return bytes
     }
 }
 
