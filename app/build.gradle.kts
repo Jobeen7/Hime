@@ -228,9 +228,9 @@ val syncLicenses = tasks.register<Copy>("syncLicenses") {
 // LF 规范化口径与 .gitattributes 一致）。
 val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
     group = "verification"
-    description = "Verify bundled assistant skill manifests (layout + rime)"
+    description = "Verify bundled assistant skill manifest (layout)"
     val assistantRoot = layout.projectDirectory.dir("src/main/assets/assistants")
-    // S4 已落地两份 manifest 的资产：声明输入目录，资产变化即重新校验。
+    // S4 已落地 layout manifest 的资产：声明输入目录，资产变化即重新校验。
     inputs.dir(assistantRoot)
     doLast {
         fun verify(kind: String, manifestName: String, canonicalLf: Boolean) {
@@ -256,8 +256,7 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
                 }
                 path to hash
             }
-            val contentRoot = if (kind == "rime") root.resolve("rime-knowledge") else root
-            val actual = fileTree(contentRoot).files.filter { it.isFile }.map {
+            val actual = fileTree(root).files.filter { it.isFile }.map {
                 it.relativeTo(root).invariantSeparatorsPath
             }.filterNot { kind == "layout" && it in setOf("system.md", manifestName) }.toSet()
             require(files.keys == actual) {
@@ -282,7 +281,6 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             logger.lifecycle("Verified $kind assistant assets: ${files.size} files")
         }
         verify("layout", "skill-manifest.json", canonicalLf = true)
-        verify("rime", "source-manifest.json", canonicalLf = false)
     }
 }
 

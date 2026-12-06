@@ -3,8 +3,7 @@
 app/src/main/assets/assistants/layout/**/*.md text eol=lf
 app/src/main/assets/assistants/layout/**/*.json text eol=lf
 
-# Preserve the exact source bytes of vendored Rime knowledge.
-app/src/main/assets/assistants/rime/rime-knowledge/** -text
+# Rime top-level skill docs (LF).
 app/src/main/assets/assistants/rime/*.md text eol=lf
 app/src/main/assets/assistants/rime/references/*.md text eol=lf
 app/src/main/assets/assistants/rime/*.json text eol=lf
