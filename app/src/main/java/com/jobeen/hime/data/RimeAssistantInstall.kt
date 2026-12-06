@@ -47,7 +47,10 @@ internal object RimeAssistantInstall {
     private fun transaction(root: File) = File(root, DIRECTORY)
 
     private fun copy(source: File, target: File) {
-        check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs())
+        val parent = target.parentFile
+        check(parent != null && (parent.isDirectory || parent.mkdirs())) {
+            "Copy target has no parent directory: $target"
+        }
         FileOutputStream(target).use { out ->
             source.inputStream().use { it.copyTo(out) }
             out.fd.sync()
@@ -155,10 +158,10 @@ internal object RimeAssistantInstall {
                 val target = File(root, path)
                 require(!target.exists() || target.isFile) { "Update destination is not a file: $path" }
                 // Reject parent file conflicts before touching the profile.
-                var parent = target.parentFile!!
-                while (parent != root) {
+                var parent = target.parentFile
+                while (parent != null && parent != root) {
                     require(!parent.exists() || parent.isDirectory)
-                    parent = parent.parentFile!!
+                    parent = parent.parentFile
                 }
                 Entry(path, target.exists())
             }
