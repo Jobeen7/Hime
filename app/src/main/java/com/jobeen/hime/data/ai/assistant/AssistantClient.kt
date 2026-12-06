@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.ai.assistant
 
+import com.jobeen.hime.data.ai.SseParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -146,11 +147,12 @@ class AssistantClient(
                             }
                             continue
                         }
+                        val dataLine = SseParser.sseData(line)
                         when {
                             line.startsWith("event:") -> event = line.removePrefix("event:").trim()
-                            line.startsWith("data:") -> {
+                            dataLine != null -> {
                                 if (hasData) data.append('\n')
-                                data.append(line.removePrefix("data:").trimStart())
+                                data.append(dataLine)
                                 hasData = true
                             }
                             // 其余 SSE 行（id:／retry:／注释）忽略。
