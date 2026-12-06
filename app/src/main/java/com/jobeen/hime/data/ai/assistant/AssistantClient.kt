@@ -2,7 +2,11 @@
 
 package com.jobeen.hime.data.ai.assistant
 
+import com.jobeen.hime.base.net.BoundedRead
+import com.jobeen.hime.base.net.BodyTooLargeException
+import com.jobeen.hime.base.net.ByteBudget
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.net.LineTooLongException
 import com.jobeen.hime.data.ai.SseParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -110,12 +114,30 @@ class AssistantClient(
                 val response = call.execute()
                 response.use { resp ->
                     if (!resp.isSuccessful) throw AssistantFailure("http", resp.code)
-                    val source = resp.body?.source() ?: throw AssistantFailure("response_incomplete")
+                    // w5-http G4-P2-1：有界行读（单行 1 MiB）＋总量记账（32 MiB）；
+                    // 解码器另有 MAX_RESPONSE 512 KiB 封顶，这里补它上游的原始流无界部分。
+                    val reader = resp.body?.charStream()?.buffered()
+                        ?: throw AssistantFailure("response_incomplete")
+                    val total = ByteBudget(BoundedRead.MAX_SSE_TOTAL_BYTES)
+                    fun nextLine(): String? {
+                        val line = try {
+                            BoundedRead.readBoundedLine(reader) ?: return null
+                        } catch (e: LineTooLongException) {
+                            throw AssistantFailure("response_limit")
+                        }
+                        try {
+                            total.add(line)
+                            total.addBytes(1)
+                        } catch (_: BodyTooLargeException) {
+                            throw AssistantFailure("response_limit")
+                        }
+                        return line
+                    }
                     val streaming = resp.header("Content-Type")?.contains("text/event-stream") == true
                     if (!streaming) {
                         // 非流式 JSON 整包：逐行喂给解码器的 body 缓冲。
                         while (currentCoroutineContext().isActive) {
-                            val line = source.readUtf8Line() ?: break
+                            val line = nextLine() ?: break
                             decoder.accept("line", line)
                         }
                         currentCoroutineContext().ensureActive()
@@ -124,6 +146,7 @@ class AssistantClient(
                     var event = "message"
                     val data = StringBuilder()
                     var hasData = false
+                    val eventBudget = ByteBudget(BoundedRead.MAX_SSE_EVENT_BYTES)
                     suspend fun dispatch() {
                         if (!hasData) return
                         decoder.accept(event, data.toString())
@@ -133,10 +156,11 @@ class AssistantClient(
                         event = "message"
                         data.setLength(0)
                         hasData = false
+                        eventBudget.reset()
                     }
                     while (currentCoroutineContext().isActive) {
                         val line = try {
-                            source.readUtf8Line() ?: break
+                            nextLine() ?: break
                         } catch (e: IOException) {
                             throw AssistantFailure("network")
                         }
@@ -151,6 +175,13 @@ class AssistantClient(
                         when {
                             line.startsWith("event:") -> event = line.removePrefix("event:").trim()
                             dataLine != null -> {
+                                // 单事件 data 跨行累积上限 32 MiB，超限即 response_limit。
+                                try {
+                                    if (hasData) eventBudget.addBytes(1)
+                                    eventBudget.add(dataLine)
+                                } catch (_: BodyTooLargeException) {
+                                    throw AssistantFailure("response_limit")
+                                }
                                 if (hasData) data.append('\n')
                                 data.append(dataLine)
                                 hasData = true
