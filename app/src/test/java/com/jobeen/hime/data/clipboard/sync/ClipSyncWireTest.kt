@@ -175,8 +175,9 @@ class ClipSyncWireTest {
     @Test
     fun parseStompFrame_oversizedByCharLength_returnsNull() {
         // P3-3：字符数已超上限时直接拒，不再先整转字节数组再查。
-        assertNull(ClipSyncWire.parseStompFrame("x".repeat(100), maxBodyBytes = 10))
-        assertNull(ClipSyncWire.parseStompFrame("MESSAGE\n\nhello\u0000", maxBodyBytes = 2))
+        assertNull(ClipSyncWire.parseStompFrame("x".repeat(9000), maxBodyBytes = 10))
+        // 声明体长超上限同样拒（无 content-length 时体长只受总长约束，故此处带声明头）。
+        assertNull(ClipSyncWire.parseStompFrame("MESSAGE\ncontent-length:5\n\nhello\u0000", maxBodyBytes = 2))
     }
 
     @Test
