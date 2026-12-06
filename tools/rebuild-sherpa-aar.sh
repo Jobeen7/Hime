@@ -18,7 +18,8 @@
 #   tools/rebuild-sherpa-aar.sh build [sherpa-onnx 源码目录]
 #       从源码构建：需要 NDK 28.2.13676358（ANDROID_NDK_HOME 或
 #       $ANDROID_HOME/ndk/28.2.13676358）与联网。未传源码目录时
-#       克隆 k2-fsa/sherpa-onnx 的 v1.13.5 标签到临时目录。
+#       按 SHERPA_COMMIT 取 v1.13.5 对应提交到临时目录（按 commit
+#       取源码，不按 tag：标签可移，commit 即内容寻址）。
 #       构建命令即 THIRD_PARTY_NOTICES.md 登记的那一组；产物经
 #       check 扫描通过后才提示覆盖 app/libs 下的 AAR（覆盖本身
 #       仍由操作员显式执行，并同步更新 EXPECTED_SHERPA_AAR_SHA256
@@ -27,7 +28,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AAR="$REPO_ROOT/app/libs/sherpa-onnx-1.13.5-qnn.aar"
-SHERPA_VERSION="1.13.5"
+# v1.13.5 指向的提交（轻量标签，直接指提交；git ls-remote 与
+# GitHub API 双重核实：3dc7c569f31ca2cd4a20ed6f7db780327e6714c5，
+# "Release v1.13.5 (#3863)"，2026-08-11）。
+SHERPA_COMMIT="3dc7c569f31ca2cd4a20ed6f7db780327e6714c5"
 SHERPA_REPO="https://github.com/k2-fsa/sherpa-onnx.git"
 # 构建参数（THIRD_PARTY_NOTICES.md 登记值，改一处须同步另一处）：
 #   SHERPA_ONNX_ENABLE_TTS=OFF（关语音合成，消解 espeak-ng 的 GPL 义务）
@@ -94,7 +98,14 @@ do_build() {
     if [ -z "$src" ]; then
         work="$(mktemp -d)"
         trap 'rm -rf "$work"' EXIT
-        git clone --depth 1 --branch "v$SHERPA_VERSION" "$SHERPA_REPO" "$work/sherpa-onnx"
+        # 按 commit 取源码，不按 tag 克隆：标签可移，commit 即内容寻址
+        #（与 install-deps.sh 全部依赖钉死到具体 commit 同口径）。
+        git init -q "$work/sherpa-onnx"
+        git -C "$work/sherpa-onnx" remote add origin "$SHERPA_REPO"
+        git -C "$work/sherpa-onnx" fetch --depth 1 origin "$SHERPA_COMMIT"
+        git -C "$work/sherpa-onnx" checkout -q "$SHERPA_COMMIT"
+        [ "$(git -C "$work/sherpa-onnx" rev-parse HEAD)" = "$SHERPA_COMMIT" ] \
+            || { echo "error: sherpa source HEAD != SHERPA_COMMIT $SHERPA_COMMIT" >&2; exit 1; }
         src="$work/sherpa-onnx"
     fi
     [ -x "$src/build-android-arm64-v8a.sh" ] || {
