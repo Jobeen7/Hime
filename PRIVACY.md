@@ -36,10 +36,11 @@ Hime 是一款开源的安卓输入法。输入法能看到你输入的一切，
   - `translate.volcengine.com`（火山翻译）：待翻译文字＋源／目标语言
   - `index-translate.bilibili.com`（哔哩哔哩 Index 翻译）：待翻译文字＋源／目标语言
   - `translate.googleapis.com`（Google）：待翻译文字＋源／目标语言
+  - `aidemo.youdao.com`（有道）：待翻译文字＋源／目标语言；待翻译文字放 URL query（GET）发送，代理与服务端日志可见（该端点未提供 POST 方式，暂无法改走请求体）
 - `wss://openspeech.bytedance.com`：云端语音的豆包插件——开启云端语音并选用豆包插件后，音频与 API Key（X-Api-Key 请求头）发往该域名
 - 云端语音的阿里 NLS 插件——开启云端语音并选用阿里 NLS 插件后，先向 `https://nls-meta.cn-shanghai.aliyuncs.com` 换取临时 token（发送 AccessKeyId 与签名，密钥本身不发送），再把音频与 token 发往 `wss://nls-gateway-cn-shanghai.aliyuncs.com`
 - `wss://asr.cloud.tencent.com`：云端语音的腾讯插件——开启云端语音并选用腾讯插件后，音频与应用 ID、SecretId 及签名发往该域名（SecretKey 本身不发送）
-- `wss://dashscope.aliyuncs.com`：云端语音的通义千问插件——开启云端语音并选用通义千问插件后，音频与 API Key（Authorization: Bearer 请求头）发往该域名
+- `wss://dashscope.aliyuncs.com`：云端语音的通义千问插件——开启云端语音并选用通义千问插件后，音频与 API Key（Authorization: Bearer 请求头）发往该域名；建连时另发 `X-DashScope-DataInspection: enable`（厂商侧数据检查开关，由插件固定开启）
 - `wss://api.openai.com`：云端语音的 OpenAI 插件——开启云端语音并选用 OpenAI 插件后，音频与 API Key（Authorization: Bearer 请求头）发往该域名
 - `https://api.siliconflow.cn`：云端语音的 SiliconFlow 插件——开启云端语音并选用 SiliconFlow 插件后，音频与 API Key（Authorization: Bearer 请求头）发往该域名
 - 你自己填写的 WebDAV 服务器：仅在你开启用户词典同步后连接；密码经系统密钥加密保存在本机，只发往你填的服务器；默认只允许 HTTPS，明文 HTTP 需你在设置里手动开启并确认风险
