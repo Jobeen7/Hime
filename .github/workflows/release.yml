@@ -132,3 +132,16 @@ jobs:
           draft: true
           prerelease: true
           generate_release_notes: true
+
+      - name: Assert published release is draft preview
+        # P3-F：发布动作的公开可观测面是 Release 对象本身，Publish 后须断言。
+        # 草稿 Release 按 tag 查不到（404），须走列表端点按 tag_name 找。
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE="$(gh api "repos/${{ github.repository }}/releases?per_page=20" --jq ".[] | select(.tag_name == \"${{ github.ref_name }}\")")"
+          [ -n "$RELEASE" ] || { echo "release ${{ github.ref_name }} not found" >&2; exit 1; }
+          DRAFT="$(printf '%s' "$RELEASE" | jq -r '.draft')"
+          PRERELEASE="$(printf '%s' "$RELEASE" | jq -r '.prerelease')"
+          [ "$DRAFT" = "true" ] && [ "$PRERELEASE" = "true" ] || { echo "release ${{ github.ref_name }} is not draft+prerelease (draft=$DRAFT prerelease=$PRERELEASE)" >&2; exit 1; }
+          echo "release ${{ github.ref_name }} is draft+prerelease"
