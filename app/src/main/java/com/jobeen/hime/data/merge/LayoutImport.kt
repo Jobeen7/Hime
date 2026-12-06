@@ -475,6 +475,7 @@ object LayoutImport {
 
     fun parseYaml(text: String): List<KeyDef> {
         if (text.isBlank()) return emptyList()
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_YAML_BYTES) return emptyList()
         val src = toSrcLines(text)
         if (src.isEmpty()) return emptyList()
         val anchors = mutableMapOf<String, YamlNode>()
@@ -491,6 +492,7 @@ object LayoutImport {
     }
 
     fun parseIni(text: String): List<KeyDef> {
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_YAML_BYTES) return emptyList()
         val out = mutableListOf<KeyDef>()
         val seen = mutableSetOf<String>()
         var section: String? = null

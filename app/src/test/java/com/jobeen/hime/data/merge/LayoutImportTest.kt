@@ -47,4 +47,17 @@ class LayoutImportTest {
         val text = (1..100).joinToString("\n") { "K$it: v$it" }
         assertEquals(LayoutImport.MAX_KEYS, LayoutImport.parseYaml(text).size)
     }
+
+    @Test
+    fun parseYaml_overMaxBytes_returnsEmpty() {
+        // P3-9：与 parseTree 同口径，超 MAX_YAML_BYTES 即拒，不解析。
+        val text = "A: " + "x".repeat(LayoutImport.MAX_YAML_BYTES)
+        assertTrue(LayoutImport.parseYaml(text).isEmpty())
+    }
+
+    @Test
+    fun parseIni_overMaxBytes_returnsEmpty() {
+        val text = "A=" + "x".repeat(LayoutImport.MAX_YAML_BYTES)
+        assertTrue(LayoutImport.parseIni(text).isEmpty())
+    }
 }
