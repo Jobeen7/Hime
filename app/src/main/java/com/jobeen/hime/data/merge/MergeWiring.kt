@@ -1392,7 +1392,7 @@ object MergeWiring {
     /**
      * 白名单脚本执行（门控 SCRIPT_EXT 的可见反应）：
      * 固定指令 echo/len/upper/now，参数来自调用方；门控关返回说明，绝不执行。
-     * 这是 ScriptExecutor 的首个生产调用；/script 内置命令层保持原样，
+     * 这是 ScriptExecutor 的生产调用之一（另一处见 KeyActionHandler /script 路径）；/script 内置命令层保持原样，
      * 完整 JS 插件执行见 [JsToolbarRuntime]（F16）。
      */
     fun scriptRun(context: Context, echoArg: String, now: java.util.Date = java.util.Date()): String {
