@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.T9SelfTrainModel
-import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.FuzzySound
@@ -40,6 +40,9 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,11 +157,25 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         t9Scope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    T9SelfTrainModel.importFilesFrom(context.filesDir, input)
-                }
-            }.getOrNull()
+            // G5-P2-1：SAF 声明的大小先拦一道（超 32 MiB 直接拒，不开流）；
+            // 声明缺失／不可信时由 importFilesFrom 的有界流式读兜底。
+            val declaredTooLarge = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        cursor.moveToFirst() &&
+                            cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE)) >
+                            T9SelfTrainModel.MAX_IMPORT_BYTES
+                    } ?: false
+            }.getOrDefault(false)
+            val result = if (declaredTooLarge) {
+                null
+            } else {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        T9SelfTrainModel.importFilesFrom(context.filesDir, input)
+                    }
+                }.getOrNull()
+            }
             withContext(Dispatchers.Main) {
                 when (val r = result) {
                     is T9SelfTrainModel.ImportResult.Success -> {
@@ -371,7 +388,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 NavRow(
                     title = stringResource(R.string.t9_self_train_export),
                     onClick = {
-                        val stamp = FileStamp.exportStamp(System.currentTimeMillis())
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
                         exportLauncher.launch("hime-t9-self-train-$stamp.txt")
                     },
                 )

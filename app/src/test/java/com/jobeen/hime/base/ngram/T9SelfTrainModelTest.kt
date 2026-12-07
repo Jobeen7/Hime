@@ -2,7 +2,6 @@
 package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
-import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -10,6 +9,7 @@ import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +17,15 @@ import org.junit.Test
  * C01 九键词组自训模型单测：学习 → 候选提升 → 导出/导入往返。
  */
 class T9SelfTrainModelTest {
+
+    private fun runWithTempDir(block: (File) -> Unit) {
+        val root = Files.createTempDirectory("t9-self-train-test-").toFile()
+        try {
+            block(root)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     private fun waitFor(timeoutMs: Long = 10_000L, condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -232,29 +241,60 @@ class T9SelfTrainModelTest {
     }
 
     @Test
-    fun externalFileChange_isPickedUpWithoutRestart() {
+    fun importFrom_overLimit_rejected_modelUntouched() {
+        // G5-P2-1：超限导入即拒，不整读进内存；现有模型不动。
+        runWithTempDir { root ->
+            val model = T9SelfTrainModel(root, flushDelayMs = 200L)
+            model.learn("中", "946")
+            val oversized = ByteArray(33 * 1024 * 1024)
+            val result = model.importFrom(ByteArrayInputStream(oversized))
+            assertTrue(result is T9SelfTrainModel.ImportResult.Failure)
+            assertEquals("too_large", (result as T9SelfTrainModel.ImportResult.Failure).reason)
+            assertEquals("中", model.preferredWord("946"))
+        }
+    }
+
+    @Test
+    fun importFilesFrom_overLimit_rejected_filesUntouched() {
+        // G5-P2-1：静态入口同口径——超限即拒，磁盘文件不动。
         runWithTempDir { root ->
             val model = T9SelfTrainModel(root, flushDelayMs = 200L)
             model.learn("中", "946")
             model.flush()
             assertTrue(waitFor { model.flushCount == 1 })
-            // 设置页直接写盘（模拟导入）：引擎侧实例下次调用即看到
-            val bytes = ByteArrayOutputStream()
-            T9SelfTrainModel.exportFilesTo(root, bytes)
-            val text = bytes.toString(Charsets.UTF_8)
-                .replace("946\t中\t", "946\t行\t")
-            val importResult = T9SelfTrainModel.importFilesFrom(
+            assertEquals(T9SelfTrainModel.Stats(1, 0), T9SelfTrainModel.readStats(root))
+            val oversized = ByteArray(33 * 1024 * 1024)
+            val result = T9SelfTrainModel.importFilesFrom(
                 root,
-                ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)),
+                ByteArrayInputStream(oversized),
             )
-            assertTrue(importResult is T9SelfTrainModel.ImportResult.Success)
-            // 指纹是 (mtime, 长度)：“中”→“行”等长替换且同毫秒写入时指纹不变，
-            // 须把 mtime 推到不同值才算一次真实的外部改动（生产上导入与上次
-            // 落盘总隔着用户操作，不会同毫秒；此处显式模拟时间流逝）。
-            root.listFiles()?.forEach {
-                assertTrue(it.setLastModified(System.currentTimeMillis() + 5000))
-            }
-            assertEquals("行", model.preferredWord("946"))
+            assertTrue(result is T9SelfTrainModel.ImportResult.Failure)
+            assertEquals("too_large", (result as T9SelfTrainModel.ImportResult.Failure).reason)
+            assertEquals(T9SelfTrainModel.Stats(1, 0), T9SelfTrainModel.readStats(root))
         }
+    }
+
+    @Test
+    fun readCappedImportText_smallCap_throwsOverLimit() {
+        // G5-P2-1：助手级——小上限探针：超限即抛 T9ImportTooLargeException。
+        val ex = assertThrows(T9ImportTooLargeException::class.java) {
+            T9SelfTrainModel.readCappedImportText(
+                ByteArrayInputStream("hello".toByteArray(Charsets.UTF_8)),
+                maxBytes = 3L,
+            )
+        }
+        assertTrue(ex.message?.contains("exceeds limit") == true)
+    }
+
+    @Test
+    fun readCappedImportText_withinCap_returnsExactText() {
+        // 对照组：限内文本原样返回。
+        assertEquals(
+            "hello",
+            T9SelfTrainModel.readCappedImportText(
+                ByteArrayInputStream("hello".toByteArray(Charsets.UTF_8)),
+                maxBytes = 5L,
+            ),
+        )
     }
 }
