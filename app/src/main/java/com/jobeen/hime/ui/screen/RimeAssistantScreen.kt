@@ -205,11 +205,21 @@ internal class RimeAssistantViewModel(
         }
     }
 
-    override fun onCleared() {
+    /** 第七遍 G3-P3-3：切出助手分段时释放——取消加载、关 holder、失效
+     * workspace、phase 回 Loading、loadStarted 复位；重进重新 capture，
+     * 不再复用已失效的旧目标。 */
+    fun release() {
         loadJob?.cancel()
+        loadJob = null
         val ready = phase as? RimeAssistantPhase.Ready
         ready?.holder?.close()
         ready?.workspace?.invalidate()
+        phase = RimeAssistantPhase.Loading
+        loadStarted = false
+    }
+
+    override fun onCleared() {
+        release()
     }
 }
 
