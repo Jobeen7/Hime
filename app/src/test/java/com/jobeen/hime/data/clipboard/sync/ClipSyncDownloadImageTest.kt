@@ -58,7 +58,9 @@ class ClipSyncDownloadImageTest {
     @Test
     fun downloadImage_queryAndFragmentChars_areEncodedNotInjected() = runBlocking {
         client().downloadImage("a b?x=1#frag")
-        assertEquals("/api/image/a%20b%3Fx%3D1%23frag", lastPath)
+        // `?`/`#` 必须编码（否则会注入 query/fragment）；`=` 是路径段合法字符，
+        // OkHttp 按 RFC 3986 不编码，仍在路径段内，不构成注入。
+        assertEquals("/api/image/a%20b%3Fx=1%23frag", lastPath)
         assertNull(lastQuery)
         assertNull(lastFragment)
     }
