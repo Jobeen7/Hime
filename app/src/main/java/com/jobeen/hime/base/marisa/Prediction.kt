@@ -32,7 +32,7 @@ class Prediction(private val modelFile: File) {
                 val keyBase = tokens.takeLast(size).joinToString(" ")
                 val searchPrefix = "$keyBase\t"
 
-                val rawMatches = trie.predictiveSearchBytes(searchPrefix.toByteArray())
+                val rawMatches = trie.predictiveSearchBytes(searchPrefix.toByteArray(), SEARCH_LIMIT)
                 if (rawMatches.isNotEmpty()) {
                     return@withContext parseCandidates(rawMatches, topK)
                 }
@@ -79,8 +79,17 @@ class Prediction(private val modelFile: File) {
     data class Candidate(val word: String, val count: Int, var score: Double)
 
     companion object {
-        private const val TOP_K = 100
+        internal const val TOP_K = 100
         private const val MAX_ORDER = 5
+
+        /**
+         * 前缀检索显式上限（G4-P3-1）：native limit=0 即无界，全量物化后才
+         * 取 topK。取 10× TOP_K 留足 margin——native 按 trie 字典序先截断
+         * 再按分排序，截断属近似，上限须远大于最终取数才不伤 topK 质量。
+         * 保守值：本 VM 无 predict.marisa，高频前缀的真实扇出与耗时未
+         * 实测，待真机／CI 按实测扇出再定（见 PredictionTest 守卫）。
+         */
+        internal const val SEARCH_LIMIT = 1000
 
         private fun calcScore(word: String, count: Int): Double {
             val cleanWord = word.replace(" ", "")
