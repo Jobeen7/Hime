@@ -46,9 +46,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 词库管理/查询页（C11，参考实现四页签 → Hime 三页签）。
@@ -228,7 +225,7 @@ private fun DictListTab(
                                         (entry.entryCount?.let { stringResource(R.string.dict_manage_entries, it) }
                                             ?: stringResource(R.string.dict_manage_unknown)) +
                                         (entry.lastModifiedMs?.let {
-                                            " · " + dictDateFormat.format(Date(it))
+                                            " · " + FileStamp.formatDisplay(it)
                                         } ?: ""),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -265,4 +262,3 @@ private fun sourceLabel(entry: DictRegistry.DictEntry): String =
         },
     )
 
-private val dictDateFormat = SimpleDateFormat(FileStamp.DISPLAY_PATTERN, Locale.getDefault())
