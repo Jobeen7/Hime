@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime
 
+import com.jobeen.hime.base.speech.cloud.JdkBase64Codec
 import com.jobeen.hime.data.backup.BackupListF14
 import com.jobeen.hime.data.backup.BackupManifest
 import org.junit.Assert.assertEquals
@@ -24,26 +25,26 @@ class BackupUserDbSectionTest {
             snap("pinyin", "你好\tni hao\t10\n世界\tshi jie\t5\n"),
             snap("wubi", "a\t1\n"),
         )
-        val encoded = BackupListF14.encodeUserDbSnapshots(snaps)!!
-        assertEquals(snaps, BackupListF14.decodeUserDbSnapshots(encoded))
+        val encoded = BackupListF14.encodeUserDbSnapshots(snaps, JdkBase64Codec)!!
+        assertEquals(snaps, BackupListF14.decodeUserDbSnapshots(encoded, JdkBase64Codec))
     }
 
     @Test
     fun emptySectionRoundTrip() {
-        assertEquals("", BackupListF14.encodeUserDbSnapshots(emptyList()))
+        assertEquals("", BackupListF14.encodeUserDbSnapshots(emptyList(), JdkBase64Codec))
         assertEquals(
             emptyList<BackupListF14.UserDbSnapshot>(),
-            BackupListF14.decodeUserDbSnapshots(""),
+            BackupListF14.decodeUserDbSnapshots("", JdkBase64Codec),
         )
     }
 
     @Test
     fun duplicateNameRejected() {
         val dup = listOf(snap("pinyin", "a\t1\n"), snap("pinyin", "b\t1\n"))
-        assertNull(BackupListF14.encodeUserDbSnapshots(dup))
-        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")))!!
+        assertNull(BackupListF14.encodeUserDbSnapshots(dup, JdkBase64Codec))
+        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")), JdkBase64Codec)!!
         val tampered = "$encoded\n$encoded"
-        assertNull(BackupListF14.decodeUserDbSnapshots(tampered))
+        assertNull(BackupListF14.decodeUserDbSnapshots(tampered, JdkBase64Codec))
     }
 
     @Test
@@ -51,7 +52,7 @@ class BackupUserDbSectionTest {
         for (bad in listOf("../x", "a/b", "a|b", "a\nb", "", ".", "..")) {
             assertNull(
                 "name $bad must be rejected",
-                BackupListF14.encodeUserDbSnapshots(listOf(snap(bad, "a\t1\n"))),
+                BackupListF14.encodeUserDbSnapshots(listOf(snap(bad, "a\t1\n")), JdkBase64Codec),
             )
             assertTrue(
                 "name $bad must be unsafe",
@@ -63,33 +64,33 @@ class BackupUserDbSectionTest {
     @Test
     fun overPerDictLimitRejected() {
         val big = "x".repeat(BackupListF14.MAX_USERDB_DICT_BYTES + 1)
-        assertNull(BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", big))))
+        assertNull(BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", big)), JdkBase64Codec))
         // 恰好等于上限可收。
         val exact = "x".repeat(BackupListF14.MAX_USERDB_DICT_BYTES)
-        assertTrue(BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", exact))) != null)
+        assertTrue(BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", exact)), JdkBase64Codec) != null)
     }
 
     @Test
     fun overTotalLimitRejected() {
         val chunk = "x".repeat(BackupListF14.MAX_USERDB_DICT_BYTES)
         val three = listOf(snap("a", chunk), snap("b", chunk), snap("c", chunk))
-        assertNull(BackupListF14.encodeUserDbSnapshots(three))
+        assertNull(BackupListF14.encodeUserDbSnapshots(three, JdkBase64Codec))
     }
 
     @Test
     fun corruptChecksumRejected() {
-        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")))!!
+        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")), JdkBase64Codec)!!
         val parts = encoded.split("|")
         val tampered = listOf(parts[0], parts[1], "00000000", parts[3]).joinToString("|")
-        assertNull(BackupListF14.decodeUserDbSnapshots(tampered))
+        assertNull(BackupListF14.decodeUserDbSnapshots(tampered, JdkBase64Codec))
     }
 
     @Test
     fun corruptBase64Rejected() {
-        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")))!!
+        val encoded = BackupListF14.encodeUserDbSnapshots(listOf(snap("pinyin", "a\t1\n")), JdkBase64Codec)!!
         val parts = encoded.split("|")
         val tampered = listOf(parts[0], parts[1], parts[2], "!!!").joinToString("|")
-        assertNull(BackupListF14.decodeUserDbSnapshots(tampered))
+        assertNull(BackupListF14.decodeUserDbSnapshots(tampered, JdkBase64Codec))
     }
 
     @Test

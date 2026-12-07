@@ -3,6 +3,8 @@ package com.jobeen.hime.data.backup
 import android.content.Context
 import android.os.Build
 import com.jobeen.hime.R
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
@@ -2362,11 +2364,17 @@ object BackupManager {
      * [decryptPayload] 同一套 JSON 头部格式（format/version/createdAt/
      * kdf/iterations/salt/iv，头部字节作 GCM AAD），只差载荷是原始
      * 字节而非 JSONObject。org.json 在 JVM 单测里是桩、minSdk 24 又
-     * 无 java.util.Base64，故头部用字符串拼装、base64 用同包
-     * [BackupListF14] 的纯 Kotlin 实现；头部各值只含固定常量、数字
-     * 与 base64 字符，无需转义。口令为空、迭代数越界或明文超限返回 null。
+     * 无 java.util.Base64，故头部用字符串拼装、base64 走 [BackupListF14]
+     * 的共享 [Base64Codec] 接线（生产默认 Android 实现；JVM 单测传
+     * JDK 实现）；头部各值只含固定常量、数字与 base64 字符，无需转义。
+     * 口令为空、迭代数越界或明文超限返回 null。
      */
-    internal fun encryptBytes(plain: ByteArray, password: CharArray, iterations: Int = DEFAULT_ITERATIONS): ByteArray? {
+    internal fun encryptBytes(
+        plain: ByteArray,
+        password: CharArray,
+        iterations: Int = DEFAULT_ITERATIONS,
+        codec: Base64Codec = AndroidBase64Codec,
+    ): ByteArray? {
         if (plain.size > MAX_PLAIN_BYTES || !validIterations(iterations) || password.isEmpty()) return null
         val kdf = kdfForSdk()
         val salt = randomBytes(SALT_BYTES)
@@ -2374,14 +2382,18 @@ object BackupManager {
         val header = "{\"format\":\"" + FORMAT + "\",\"version\":" + FORMAT_VERSION +
             ",\"createdAt\":" + System.currentTimeMillis() +
             ",\"kdf\":\"" + kdf + "\",\"iterations\":" + iterations +
-            ",\"salt\":\"" + BackupListF14.b64Encode(salt) +
-            "\",\"iv\":\"" + BackupListF14.b64Encode(iv) + "\"}"
+            ",\"salt\":\"" + BackupListF14.b64Encode(salt, codec) +
+            "\",\"iv\":\"" + BackupListF14.b64Encode(iv, codec) + "\"}"
         val headerBytes = header.toByteArray(Charsets.UTF_8)
         return encryptWithHeader(headerBytes, plain, password, salt, iv, kdf, iterations)
     }
 
     /** [encryptBytes] 的逆向：任一头部字段非法、口令错误或篡改均返回 null。 */
-    internal fun decryptBytes(blob: ByteArray, password: CharArray): ByteArray? {
+    internal fun decryptBytes(
+        blob: ByteArray,
+        password: CharArray,
+        codec: Base64Codec = AndroidBase64Codec,
+    ): ByteArray? {
         if (password.isEmpty()) return null
         val nl = blob.indexOf('\n'.code.toByte())
         if (nl <= 0 || nl > MAX_HEADER_BYTES) return null
@@ -2393,8 +2405,8 @@ object BackupManager {
         if (kdf != KDF_SHA256 && kdf != KDF_SHA1) return null
         val iterations = headerLongField(header, "iterations") ?: return null
         if (iterations < KdfUtil.MIN_ITERATIONS || iterations > KdfUtil.MAX_ITERATIONS) return null
-        val salt = headerStringField(header, "salt")?.let { BackupListF14.b64Decode(it) }
-        val iv = headerStringField(header, "iv")?.let { BackupListF14.b64Decode(it) }
+        val salt = headerStringField(header, "salt")?.let { BackupListF14.b64Decode(it, codec) }
+        val iv = headerStringField(header, "iv")?.let { BackupListF14.b64Decode(it, codec) }
         if (salt == null || iv == null || salt.size != SALT_BYTES || iv.size != IV_BYTES) return null
         val key = KdfUtil.deriveKey(password, salt, iterations.toInt(), kdf, KdfUtil.MIN_ITERATIONS, KdfUtil.MAX_ITERATIONS)
             ?: return null
