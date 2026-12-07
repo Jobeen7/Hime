@@ -2,8 +2,20 @@
 
 package com.jobeen.hime.skin.icon
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+/**
+ * 图标主题校验问题（第七遍 G3-P2-3）：只存 strings.xml 模板 id＋参数，
+ * 由展示方按当前语言解析。
+ */
+data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = emptyList()) {
+    fun format(resources: Resources): String =
+        resources.getString(template, *args.toTypedArray())
+}
 
 /**
  * 图标主题（C25，B1.6）：一个具名图标映射。
@@ -138,34 +150,36 @@ data class HimeIconTheme(
     }
 
     /**
-     * 校验：返回 null 表示合法，否则返回中文错误原因。
+     * 校验：返回 null 表示合法，否则返回结构化问题（模板 id＋参数）。
      * [launcherSlugs] 为 42 项桌面 Alias slug 全集；
      * [knownMaterialNames] 为 MaterialSymbols.NAMES.keys。
      * 空值条目视为未设置（调用方在保存前已过滤，此处仍按
      * 非法计——解码侧先过滤空值再调本函数）。
      */
-    fun validate(launcherSlugs: Set<String>, knownMaterialNames: Set<String>): String? {
-        if (name.isBlank()) return "主题名为空"
-        if (name.length > MAX_NAME_CHARS) return "主题名过长"
-        if (version < 1) return "版本号非法"
-        if (launcherIcon.isNotEmpty() && launcherIcon !in launcherSlugs) return "桌面图标未知：$launcherIcon"
-        if (icons.size > MAX_ICONS) return "图标映射过多"
+    fun validate(launcherSlugs: Set<String>, knownMaterialNames: Set<String>): IconThemeIssue? {
+        if (name.isBlank()) return IconThemeIssue(R.string.icon_theme_name_blank)
+        if (name.length > MAX_NAME_CHARS) return IconThemeIssue(R.string.icon_theme_name_too_long)
+        if (version < 1) return IconThemeIssue(R.string.icon_theme_version_invalid)
+        if (launcherIcon.isNotEmpty() && launcherIcon !in launcherSlugs) {
+            return IconThemeIssue(R.string.icon_theme_launcher_unknown, listOf(launcherIcon))
+        }
+        if (icons.size > MAX_ICONS) return IconThemeIssue(R.string.icon_theme_too_many_icons)
         for ((slot, value) in icons) {
-            if (slot !in ALL_SLOTS) return "未知图标槽位：$slot"
-            if (value.isBlank()) return "图标值为空：$slot"
-            if (value.length > MAX_VALUE_CHARS) return "图标值过长：$slot"
+            if (slot !in ALL_SLOTS) return IconThemeIssue(R.string.icon_theme_unknown_slot, listOf(slot))
+            if (value.isBlank()) return IconThemeIssue(R.string.icon_theme_value_blank, listOf(slot))
+            if (value.length > MAX_VALUE_CHARS) return IconThemeIssue(R.string.icon_theme_value_too_long, listOf(slot))
             when {
                 isKeySlot(slot) -> {
                     val resolved = IconAlias.resolve(value, knownMaterialNames)
                     if (resolved == null || resolved !in knownMaterialNames) {
-                        return "键图标不在注册表：$slot=$value"
+                        return IconThemeIssue(R.string.icon_theme_key_not_registered, listOf(slot, value))
                     }
                 }
                 slot.startsWith("toolbar.") -> {
                     if (value !in TOOLBAR_ASSET_IDS) {
                         val resolved = IconAlias.resolve(value, knownMaterialNames)
                         if (resolved == null || resolved !in knownMaterialNames) {
-                            return "工具栏图标未知：$slot=$value"
+                            return IconThemeIssue(R.string.icon_theme_toolbar_unknown, listOf(slot, value))
                         }
                     }
                 }
@@ -173,7 +187,7 @@ data class HimeIconTheme(
                     if (value.length > MAX_SYSTEM_TEXT_CHARS &&
                         IconAlias.resolve(value, knownMaterialNames) !in knownMaterialNames
                     ) {
-                        return "系统图标值过长：$slot"
+                        return IconThemeIssue(R.string.icon_theme_system_value_too_long, listOf(slot))
                     }
                 }
             }

@@ -534,7 +534,7 @@ fun MergedLayoutImportSection() {
                 skinResult = if (ok) {
                     skinOkText
                 } else {
-                    val reason = result.issues.firstOrNull()?.let { "${it.code}：${it.detail}" }
+                    val reason = result.issues.firstOrNull()?.let { it.text(context.resources) }
                     if (reason != null) "$skinFailText（$reason）" else skinFailText
                 }
             }

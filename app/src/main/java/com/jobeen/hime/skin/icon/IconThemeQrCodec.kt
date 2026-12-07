@@ -3,12 +3,25 @@
  */
 package com.jobeen.hime.skin.icon
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * 图标主题诊断异常（第七遍 G3-P2-3）：只存 strings.xml 模板 id＋参数，
+ * 由展示方按当前语言解析；[message] 仅供日志，不直接展示。
+ */
+class IconThemeDiagException(@StringRes val template: Int, val args: List<Any> = emptyList()) :
+    IllegalArgumentException("IconThemeDiagException(template=$template, args=$args)") {
+    fun format(resources: Resources): String =
+        resources.getString(template, *args.toTypedArray())
+}
 
 /**
  * 图标主题二维码编解码（C25，B1.6）。
@@ -21,7 +34,7 @@ import kotlinx.serialization.json.jsonPrimitive
  *   前缀 `HIMEICONTHEME:` + 信封 JSON 即为码文。
  * - 兼容旧版裸主题 JSON（无前缀、无 schema 的 HimeIconTheme
  *   文档），与参考导入器的 legacy 分支同口径。
- * 解码失败一律抛 IllegalArgumentException（带中文原因），
+ * 解码失败一律抛 [IconThemeDiagException]（模板 id＋参数），
  * 调用方据此诚实报错，绝不静默回落。
  */
 object IconThemeQrCodec {
@@ -47,15 +60,15 @@ object IconThemeQrCodec {
 
     fun decode(raw: String): HimeIconTheme {
         val text = raw.trim()
-        if (text.isEmpty()) throw IllegalArgumentException("二维码内容为空")
+        if (text.isEmpty()) throw IconThemeDiagException(R.string.icon_theme_qr_empty)
         val body = when {
             text.startsWith(PREFIX) -> text.removePrefix(PREFIX)
-            text.startsWith("IMEKBTHEME:") -> throw IllegalArgumentException("这是主题码，不是图标主题码")
+            text.startsWith("IMEKBTHEME:") -> throw IconThemeDiagException(R.string.icon_theme_qr_theme_code)
             text.startsWith("HIME") && text.contains(":") ->
-                throw IllegalArgumentException("不是图标主题码")
+                throw IconThemeDiagException(R.string.icon_theme_qr_wrong_type)
             else -> text
         }
-        if (body.isBlank()) throw IllegalArgumentException("二维码内容为空")
+        if (body.isBlank()) throw IconThemeDiagException(R.string.icon_theme_qr_empty)
         return decodeJson(body)
     }
 
@@ -66,13 +79,18 @@ object IconThemeQrCodec {
                 json.decodeFromString<HimeIconTheme>(text)
             } else {
                 val payload = json.decodeFromString(IconThemeSharePayload.serializer(), text)
-                check(payload.schema == SCHEMA) { "不支持的图标主题分享格式：${payload.schema}" }
+                if (payload.schema != SCHEMA) {
+                    throw IconThemeDiagException(
+                        R.string.icon_theme_qr_unsupported_schema,
+                        listOf(payload.schema),
+                    )
+                }
                 payload.iconTheme
             }
-        } catch (e: IllegalArgumentException) {
+        } catch (e: IconThemeDiagException) {
             throw e
         } catch (e: Exception) {
-            throw IllegalArgumentException("图标主题内容无法解析：${e.message}")
+            throw IconThemeDiagException(R.string.icon_theme_qr_unparsable, listOf(e.message.orEmpty()))
         }
     }
 

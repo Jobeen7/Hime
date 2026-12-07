@@ -196,7 +196,11 @@ object LayoutAssistantPatch {
         val result = base.copy(rows = rows, heightPercent = heightPercent)
         val problems = LayoutEditorValidator.validate(result)
         require(problems.isEmpty()) {
-            "Invalid layout: " + problems.take(3).joinToString("; ") { it.message }
+            // 第七遍 G3-P2-3：LayoutIssue 已无直存 message（模板＋参数）；
+            // 此处文案进 AI 层错误回传（非界面展示），用 code＋参数保持信息完整。
+            "Invalid layout: " + problems.take(3).joinToString("; ") {
+                it.code + it.args.joinToString(",", "(", ")")
+            }
         }
         require(LayoutModelJson.encode(result).length <= 256 * 1024) {
             "The target layout exceeds the context size limit"

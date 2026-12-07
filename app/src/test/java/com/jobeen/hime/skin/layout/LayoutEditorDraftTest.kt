@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.layout
 
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import org.junit.Assert.assertEquals
@@ -55,7 +56,8 @@ class LayoutEditorDraftTest {
         val over = issues.filter { it.code == "row_width_over" }
         assertEquals(1, over.size)
         assertEquals(1, over[0].row)
-        assertTrue(over[0].message.contains("第 2 行"))
+        assertEquals(R.string.layout_issue_validator_row_width_over, over[0].template)
+        assertEquals(listOf(2, "1.3"), over[0].args)
         assertTrue(issues.none { it.code == "bad_width" })
     }
 

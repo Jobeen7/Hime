@@ -329,7 +329,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                     ScreenComponent.WarningCard {
                         Column {
                             Text(stringResource(R.string.layout_editor_save_blocked, issues.size))
-                            issues.take(8).forEach { Text("· ${it.message}") }
+                            issues.take(8).forEach { Text("· " + it.format(context.resources)) }
                         }
                     }
                     Spacer(Modifier.height(12.dp))

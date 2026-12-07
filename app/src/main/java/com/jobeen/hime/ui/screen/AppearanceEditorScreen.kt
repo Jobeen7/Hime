@@ -117,14 +117,7 @@ fun AppearanceEditorScreen() {
                     draft = result.style
                 }
                 is WallpaperPalette.WallpaperResult.Failed -> {
-                    error = result.detail.ifEmpty {
-                        when (result.reason) {
-                            WallpaperPalette.Failure.UNSUPPORTED_SDK -> "壁纸取色需要 Android 12 及以上"
-                            WallpaperPalette.Failure.NO_WALLPAPER_COLORS -> "系统未返回壁纸颜色"
-                            WallpaperPalette.Failure.TONE_READ_FAILED -> "系统壁纸色调读不到"
-                            WallpaperPalette.Failure.LOW_CONTRAST -> "壁纸配色对比度不足"
-                        }
-                    }
+                    error = result.text(context.resources)
                 }
             }
         }

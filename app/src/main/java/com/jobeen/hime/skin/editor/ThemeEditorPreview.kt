@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import com.jobeen.hime.R
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
@@ -52,6 +54,9 @@ fun ThemeEditorPreview(
         state.previewKeyDefs(scheme)
     }
     val (layoutId, _) = remember(state.previewLayout) { EditorKeyboards.defs(state.previewLayout) }
+    // 第七遍 G3-P2-3：诊断模板在组合时按当前语言解析，绘制时只做格式化。
+    val rowSqueezedTemplate = stringResource(R.string.theme_editor_preview_row_squeezed)
+    val previewFailedTemplate = stringResource(R.string.theme_editor_preview_failed)
     var pressedPath by remember { mutableStateOf<KeyLayoutGeometry.KeyPath?>(null) }
     var popupPath by remember { mutableStateOf<KeyLayoutGeometry.KeyPath?>(null) }
     var drawError by remember { mutableStateOf<String?>(null) }
@@ -96,6 +101,7 @@ fun ThemeEditorPreview(
                 keyDefs = keyDefs,
                 layoutId = layoutId,
                 density = density,
+                rowSqueezedTemplate = rowSqueezedTemplate,
                 context = context,
                 pressedPath = pressedPath,
                 popupPath = popupPath,
@@ -104,7 +110,7 @@ fun ThemeEditorPreview(
             )
         }.onFailure { e ->
             drawError = e.message ?: e.javaClass.simpleName
-            drawPreviewError(drawError!!, density)
+            drawPreviewError(drawError!!, density, previewFailedTemplate)
         }
     }
 }
@@ -135,6 +141,7 @@ private fun DrawScope.drawPreviewContent(
     keyDefs: List<List<KeyDef>>,
     layoutId: String,
     density: Float,
+    rowSqueezedTemplate: String,
     context: android.content.Context,
     pressedPath: KeyLayoutGeometry.KeyPath?,
     popupPath: KeyLayoutGeometry.KeyPath?,
@@ -245,7 +252,7 @@ private fun DrawScope.drawPreviewContent(
                 textSize = 11f * density
             }
             drawText(
-                "第 ${first.row + 1} 行宽度和 ${String.format("%.2f", first.sum)}（应为 1.00），键已被挤压",
+                String.format(rowSqueezedTemplate, first.row + 1, first.sum),
                 8f * density, 18f * density, paint,
             )
         }
@@ -332,12 +339,12 @@ private fun drawPopupStrip(
     }
 }
 
-private fun DrawScope.drawPreviewError(message: String, density: Float) {
+private fun DrawScope.drawPreviewError(message: String, density: Float, failedTemplate: String) {
     drawContext.canvas.nativeCanvas.apply {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFF6B6B.toInt()
             textSize = 11f * density
         }
-        drawText("预览绘制失败：$message".take(60), 8f * density, 18f * density, paint)
+        drawText(String.format(failedTemplate, message).take(60), 8f * density, 18f * density, paint)
     }
 }

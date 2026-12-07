@@ -102,6 +102,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         stringResource(R.string.layout_editor_import_cross_device_type_mismatch)
     val msgCrossDeviceSaveFailed =
         stringResource(R.string.layout_editor_import_cross_device_save_failed)
+    val msgImportFailed = stringResource(R.string.layout_editor_import_failed)
     var notice by remember { mutableStateOf<EditorNotice?>(null) }
     var noticeSeq by remember { mutableStateOf(0) }
     val noticeText = when (val n = notice) {
@@ -238,7 +239,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             LayoutImportResult.Legacy(importLayoutText(context, uri, text))
                     }
                 }.getOrElse { e ->
-                    LayoutImportResult.Legacy(ImportOutcome(0, listOf(e.message ?: "导入失败")))
+                    val message = (e as? LayoutYamlCodec.YamlException)?.format(context.resources)
+                        ?: e.message ?: msgImportFailed
+                    LayoutImportResult.Legacy(ImportOutcome(0, listOf(message)))
                 }
             }
             when (result) {
@@ -593,14 +596,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         val myEntriesNow = entries.filter { !it.isPreset }
         val overwrites = myEntriesNow.any { it.id == pending.id || it.name == pending.name }
         val conflictsPresetId = entries.any { it.isPreset && it.id == pending.id }
-        val pendingIssues = pending.issues.map {
-            // G3-P2-2：带模板参数的诊断按 code 取资源串解析，其余沿用直存文案。
-            if (it.code == "action_no_wire_equivalent" && it.args.isNotEmpty()) {
-                stringResource(R.string.skin_issue_action_no_wire_equivalent, it.args[0])
-            } else {
-                it.detail.ifBlank { it.code }.ifBlank { it.path }
-            }
-        }.filter { it.isNotBlank() }
+        // 第七遍 G3-P2-3：诊断统一走 SkinIssue.text()（模板＋参数按当前语言解析）。
+        val pendingIssues = pending.issues.map { it.text() }.filter { it.isNotBlank() }
         SettingsDialog(
             onDismissRequest = { pendingCrossDevice = null },
             title = stringResource(R.string.layout_editor_import_cross_device_title),
@@ -653,7 +650,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             val model = layout.toLayoutModel()
                             val problems = LayoutEditorValidator.validate(model)
                             if (problems.isNotEmpty()) {
-                                notice = EditorNotice.ImportFailed(problems.map { it.message })
+                                notice = EditorNotice.ImportFailed(problems.map { it.format(context.resources) })
                                 noticeSeq++
                                 return@launch
                             }
@@ -819,13 +816,16 @@ private suspend fun writeLayoutExport(
 ): String? = withContext(Dispatchers.IO) {
     runCatching {
         val decoded = CustomLayoutStore.loadModel(context, targetId)
-            ?: return@runCatching "布局文件不存在或已损坏"
+            ?: return@runCatching context.getString(R.string.layout_editor_load_failed, targetId)
         val text = encode(decoded.model)
         context.contentResolver.openOutputStream(uri, "wt")?.use {
             it.write(text.toByteArray(Charsets.UTF_8))
-        } ?: return@runCatching "无法写入所选文件"
+        } ?: return@runCatching context.getString(R.string.layout_editor_write_failed)
         null
-    }.getOrElse { it.message ?: "导出失败" }
+    }.getOrElse {
+        (it as? LayoutYamlCodec.YamlException)?.format(context.resources)
+            ?: it.message ?: context.getString(R.string.layout_editor_export_failed)
+    }
 }
 
 /** G11：顶部导入的分支结果（跨端布局只暂存，不直接落盘）。 */
@@ -842,11 +842,11 @@ private fun readImportText(context: android.content.Context, uri: Uri): String {
         while (true) {
             val n = input.read(buf)
             if (n < 0) break
-            require(out.size() + n <= 1024 * 1024) { "布局文件超过 1MB" }
+            if (out.size() + n > 1024 * 1024) throw LayoutYamlCodec.YamlException(R.string.layout_issue_yaml_too_large)
             out.write(buf, 0, n)
         }
         out.toByteArray()
-    } ?: throw IllegalArgumentException("无法读取所选文件")
+    } ?: throw IllegalArgumentException(context.getString(R.string.layout_editor_read_failed))
     return bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
 }
 
@@ -860,13 +860,13 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
             ?.takeIf { CustomLayoutStore.isValidId(it) }
             ?: ("layout-" + UUID.randomUUID().toString().replace("-", "").take(8))
         val decoded = LayoutModelJson.decode(text, name)
-            ?: throw IllegalArgumentException("不是有效的布局 JSON 文件")
+            ?: throw IllegalArgumentException(context.getString(R.string.layout_editor_invalid_json))
         issues += decoded.issues.map { it.format(context.resources) }
         val id = if (CustomLayoutStore.loadModel(context, name) == null) name
         else "layout-" + UUID.randomUUID().toString().replace("-", "").take(8)
         val model = decoded.model.copy(layoutId = id)
         if (!CustomLayoutStore.saveModel(context, model, decoded.sourceTree)) {
-            throw IllegalArgumentException("布局保存失败，请检查剩余存储空间")
+            throw IllegalArgumentException(context.getString(R.string.layout_editor_import_cross_device_save_failed))
         }
         imported = 1
     } else {
@@ -878,16 +878,19 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
             val target = model.copy(layoutId = targetId)
             val problems = com.jobeen.hime.skin.layout.LayoutEditorValidator.validate(target)
             if (problems.isNotEmpty()) {
-                issues += "布局“${target.name}”有 ${problems.size} 个问题未导入：${problems.first().message}"
+                issues += context.getString(
+                    R.string.layout_editor_import_blocked,
+                    target.name, problems.size, problems.first().format(context.resources),
+                )
                 continue
             }
             if (!CustomLayoutStore.saveModel(context, target)) {
-                issues += "布局“${target.name}”保存失败"
+                issues += context.getString(R.string.layout_editor_import_save_failed, target.name)
                 continue
             }
             imported++
         }
-        if (imported == 0 && issues.isEmpty()) throw IllegalArgumentException("未找到可导入的布局")
+        if (imported == 0 && issues.isEmpty()) throw IllegalArgumentException(context.getString(R.string.layout_editor_import_no_layout))
     }
     return ImportOutcome(imported, issues)
 }

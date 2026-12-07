@@ -46,7 +46,7 @@ class AppearancePresetsTest {
         for (preset in AppearancePresets.ALL) {
             assertEquals(
                 "${preset.id} audit",
-                emptyList<String>(),
+                emptyList<WallpaperPalette.ContrastProblem>(),
                 WallpaperPalette.audit(preset.style),
             )
         }

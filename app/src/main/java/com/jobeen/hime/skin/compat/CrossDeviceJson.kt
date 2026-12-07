@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.layout.SplitConfiguration
@@ -154,8 +155,10 @@ object CrossDeviceJson {
             if (areaKeys > 0) {
                 issues += skinReadIssue(
                     "auxiliary_area_retained",
-                    "侧栏 ${areaKeys} 键只在 wire 文档中保留，未进主行",
+                    "",
                     id,
+                    template = R.string.skin_issue_auxiliary_area_retained,
+                    args = listOf(areaKeys.toString()),
                 )
             }
             val rows = rows.mapIndexed { rowIdx, row ->
@@ -293,7 +296,12 @@ object CrossDeviceJson {
         }
         val issues = mutableListOf<SkinIssue>()
         if (tree["input"]?.jsonObject?.containsKey("schemaID") == true && schemaID == null) {
-            issues += skinReadIssue("wire_input_empty_schema", "input.schemaID 为空，已忽略", id)
+            issues += skinReadIssue(
+                "wire_input_empty_schema",
+                "",
+                id,
+                template = R.string.skin_issue_wire_input_empty_schema,
+            )
         }
         return CrossDeviceLayout(
             id = id,
@@ -392,15 +400,17 @@ object CrossDeviceJson {
         if (model.heightPercent != null) {
             issues += skinReadIssue(
                 "height_percent_not_in_wire",
-                "高度百分比是 Hime 自有字段，wire 文档不带",
+                "",
                 model.layoutId,
+                template = R.string.skin_issue_height_percent_not_in_wire,
             )
         }
         if (model.patchOf != null) {
             issues += skinReadIssue(
                 "patch_of_not_in_wire",
-                "横屏补丁声明是 Hime 自有字段，wire 文档不带",
+                "",
                 model.layoutId,
+                template = R.string.skin_issue_patch_of_not_in_wire,
             )
         }
         val rows = model.rows.map { row ->
@@ -476,7 +486,8 @@ object CrossDeviceJson {
         }
         issues += skinReadIssue(
             "action_no_wire_equivalent",
-            "动作 ${action?.let { it::class.simpleName }} 无 wire 等价物，已回落为 label 文本",
+            "",
+            template = R.string.skin_issue_action_no_wire_equivalent,
             args = listOf(action?.let { it::class.simpleName }.orEmpty()),
         )
         return WireAction("literal", label)

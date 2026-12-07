@@ -117,7 +117,11 @@ class G3P2StringsTest {
     @Test
     fun yamlDiagnosticsAreStructured() {
         val source = read("skin/compat/LayoutYamlCodec.kt")
-        assertFalse("YamlIssue(null, 旧站位须清零", source.contains("YamlIssue(null,"))
+        // 旧站位（YamlIssue(null, "<中文>", …)）须清零；带模板的站位是
+        // YamlIssue(null, "", R.string.…)，第二参为空串，不计入。
+        val untemplated = Regex("YamlIssue\\(null, \"([^\"]*)\"").findAll(source)
+            .filter { it.groupValues[1].isNotEmpty() }.toList()
+        assertTrue("YamlIssue(null, 旧站位须清零：$untemplated", untemplated.isEmpty())
         for (literal in listOf(
             "\"布局文件超过 1MB\"", "\"YAML 根节点必须是映射\"", "\"缺少 preset_keyboards\"",
             "\"未找到可导入的自定义布局\"", "\"布局 id", "\"布局“", "按键宽度非法",

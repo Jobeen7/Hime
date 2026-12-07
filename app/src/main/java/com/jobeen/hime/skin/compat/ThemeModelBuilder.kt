@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.merge.LayoutImport.ListNode
 import com.jobeen.hime.data.merge.LayoutImport.MapNode
@@ -58,15 +60,27 @@ object ThemeModelBuilder {
     fun parseTheme(text: String, fallbackId: String): ParsedTheme? {
         val root = LayoutImport.parseTree(text) as? MapNode ?: return null
         val issues = mutableListOf<SkinIssue>()
-        fun issue(code: String, detail: String) {
-            if (issues.none { it.code == code && it.detail == detail }) {
-                if (issues.size < 50) issues += skinReadIssue(code, detail, fallbackId)
+        // 第七遍 G3-P2-3：诊断只存模板 id＋参数；去重按 code＋模板＋参数。
+        fun issue(
+            code: String,
+            detail: String = "",
+            @StringRes template: Int? = null,
+            args: List<Any> = emptyList(),
+        ) {
+            if (issues.none { it.code == code && it.template == template && it.args == args }) {
+                if (issues.size < 50) issues += skinReadIssue(code, detail, fallbackId, args = args, template = template)
             }
         }
         val fields = root.entries.toMap()
-        if ("<<" in fields) issue("unsupported_merge_key", "合并键 << 不支持，已跳过")
+        if ("<<" in fields) issue("unsupported_merge_key", "", R.string.skin_issue_unsupported_merge_key)
         val skipped = fields.keys.filter { it in SKIPPED_TOP_KEYS && it !in setOf("round_corner") }
-        if (skipped.isNotEmpty()) issue("unsupported_sections_skipped", "未消费的顶层字段：${skipped.joinToString(",")}")
+        if (skipped.isNotEmpty()) {
+            issue(
+                "unsupported_sections_skipped",
+                template = R.string.skin_issue_unsupported_sections_skipped,
+                args = listOf(skipped.joinToString(",")),
+            )
+        }
 
         val name = (fields["name"] as? Scalar)?.text?.takeIf { it.isNotBlank() } ?: fallbackId
         val colors = extractColors(fields, ::issue)
@@ -84,9 +98,8 @@ object ThemeModelBuilder {
         if (rows.isEmpty()) return null
         if (keyboards.entries.size > 1) {
             issue(
-                "extra_keyboards_skipped",
-                "仅导入 $chosenName 键盘，其余 ${keyboards.entries.size - 1} 个键盘一期跳过",
-            )
+                "extra_keyboards_skipped", "", R.string.skin_issue_extra_keyboards_skipped, listOf(chosenName, keyboards.entries.size - 1),
+                )
         }
         val layout = CompatLayout(
             layoutId = fallbackId,
@@ -120,7 +133,7 @@ object ThemeModelBuilder {
 
     private fun extractColors(
         fields: Map<String, YamlNode>,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): Map<String, String> {
         val out = linkedMapOf<String, String>()
         val rawColors = (fields["colors"] as? MapNode)?.entries?.toMap() ?: emptyMap()
@@ -139,7 +152,9 @@ object ThemeModelBuilder {
             if (resolved != null) out[alias] = resolved else unresolvedAliases++
         }
         if (unresolvedAliases > 0) {
-            issue("unresolved_color_alias", "$unresolvedAliases 个颜色别名未解析到十六进制值（终点为角色名或图片引用），已跳过")
+            issue(
+                "unresolved_color_alias", "", R.string.skin_issue_unresolved_color_alias, listOf(unresolvedAliases),
+                )
         }
         // 激活配色方案的十六进制项（如 back_color）：只补未有的键。
         val schemes = (fields["preset_color_schemes"] as? MapNode)?.entries?.toMap()
@@ -209,7 +224,7 @@ object ThemeModelBuilder {
         keys: List<YamlNode>,
         keyboardName: String,
         presetKeys: Map<String, PresetKey>,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): List<List<CompatKey>> {
         val rows = mutableListOf<List<CompatKey>>()
         var current = mutableListOf<CompatKey>()
@@ -282,7 +297,7 @@ object ThemeModelBuilder {
         click: String,
         @Suppress("UNUSED_PARAMETER") keyMap: Map<String, YamlNode>,
         presetKeys: Map<String, PresetKey>,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): SkinAction {
         when (click) {
             "BackSpace" -> return SkinAction.Command(WhitelistAction.DELETE)
@@ -307,7 +322,9 @@ object ThemeModelBuilder {
             "redo" -> return SkinAction.Command(WhitelistAction.REDO)
         }
         if (click.startsWith("Keyboard_") || click.startsWith("K_")) {
-            issue("page_switch_unsupported", "跨键盘切换键一期不支持：$click（目标键盘未导入）")
+            issue(
+                "page_switch_unsupported", "", R.string.skin_issue_page_switch_cross_keyboard, listOf(click),
+                )
             return SkinAction.Command(WhitelistAction.NONE)
         }
         // 预置键 send 回落：`Control+X` → 组合键；单名按同表再映射一次。
@@ -317,12 +334,14 @@ object ThemeModelBuilder {
         if (click.length == 1 || !click.matches(Regex("[A-Za-z_][A-Za-z0-9_]*"))) {
             return SkinAction.Text(click)
         }
-        issue("unmapped_click", "未映射的主题功能键：$click")
+        issue(
+            "unmapped_click", "", R.string.skin_issue_unmapped_click, listOf(click),
+            )
         return SkinAction.Command(WhitelistAction.NONE)
     }
 
     /** `send` 值 → 动作：`Control+X` 组合键；单 token 按键码直送；未知记 issue 落空操作。 */
-    private fun mapSendAction(send: String, issue: (String, String) -> Unit): SkinAction? {
+    private fun mapSendAction(send: String, issue: (String, String, Int?, List<Any>) -> Unit): SkinAction? {
         val parts = send.split('+').map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.isEmpty()) return null
         if (parts.size == 1) {
@@ -341,7 +360,9 @@ object ThemeModelBuilder {
         val mods = parts.dropLast(1)
         val key = parts.last()
         val code = keyCodeForToken(key) ?: run {
-            issue("unmapped_send", "未映射的组合键：$send")
+            issue(
+                "unmapped_send", "", R.string.skin_issue_unmapped_send, listOf(send),
+                )
             return SkinAction.Command(WhitelistAction.NONE)
         }
         val modifiers = KeyModifiers(

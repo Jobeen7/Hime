@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
@@ -92,8 +93,9 @@ class LayoutYamlCodecTest {
         try {
             LayoutYamlCodec.encode(mapOf(bad.layoutId to bad))
             fail("行宽和 > 1.0 应拒绝导出")
-        } catch (e: IllegalArgumentException) {
-            assertTrue(e.message!!.contains("问题"))
+        } catch (e: LayoutYamlCodec.YamlException) {
+            assertEquals(R.string.layout_issue_export_blocked, e.template)
+            assertEquals(listOf("坏", 1), e.args)
         }
     }
 
@@ -127,7 +129,12 @@ class LayoutYamlCodecTest {
         assertEquals(2, back.rows[0].size)
         assertEquals(SkinAction.Text("a"), back.rows[0][0].tap)
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), back.rows[0][1].tap)
-        assertTrue(decoded.issues.any { it.message.contains("行分组") })
+        assertTrue(
+            decoded.issues.any {
+                it.template == R.string.layout_issue_yaml_no_rows &&
+                    it.args == listOf("layout-foreign")
+            },
+        )
     }
 
     @Test fun decode_unknownToken_fallsBackToLabelTextWithIssue() {
@@ -158,28 +165,29 @@ class LayoutYamlCodecTest {
             LayoutYamlCodec.decode("name: \"空\"\nconfig_version: \"1.0\"\n")
             fail("应拒绝")
         } catch (e: LayoutYamlCodec.YamlException) {
-            assertTrue(e.message!!.contains("preset_keyboards"))
+            assertEquals(R.string.layout_issue_yaml_missing_keyboards, e.template)
         }
         // Tab 缩进。
         try {
             LayoutYamlCodec.decode("preset_keyboards:\n\tlayout-a:\n\t\tname: \"x\"\n")
             fail("应拒绝 Tab 缩进")
         } catch (e: LayoutYamlCodec.YamlException) {
-            assertTrue(e.message!!.contains("Tab"))
+            assertEquals(R.string.layout_issue_yaml_tab_indent, e.template)
+            assertEquals(listOf(2), e.args)
         }
         // 未闭合引号。
         try {
             LayoutYamlCodec.decode("preset_keyboards:\n  layout-a:\n    name: \"未闭合\n")
             fail("应拒绝未闭合引号")
         } catch (e: LayoutYamlCodec.YamlException) {
-            assertTrue(e.message!!.contains("引号"))
+            assertEquals(R.string.layout_issue_yaml_unclosed_double, e.template)
         }
         // 空文件。
         try {
             LayoutYamlCodec.decode("   \n# 只有注释\n")
             fail("应拒绝空文件")
         } catch (e: LayoutYamlCodec.YamlException) {
-            assertTrue(e.message!!.contains("为空"))
+            assertEquals(R.string.layout_issue_yaml_empty_file, e.template)
         }
     }
 

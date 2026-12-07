@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.layout
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
+
 /**
  * 可视化布局编辑器的校验（纯函数，JVM 可单测）。
  *
@@ -14,14 +18,22 @@ package com.jobeen.hime.skin.layout
  * 校验只报问题、不改模型：非法改动由编辑器在保存时拒绝并把
  * 问题逐条展示，绝不静默丢键、静默改宽。
  */
+/**
+ * 校验问题（第七遍 G3-P2-3）：只存 strings.xml 模板 id＋参数，
+ * 由展示方按当前语言解析；[format] 按当前语言解析。
+ */
 data class LayoutIssue(
     /** 行下标（0 起；-1 = 整布局级问题）。 */
     val row: Int,
     /** 列下标（0 起；-1 = 整行／整布局级问题）。 */
     val column: Int,
     val code: String,
-    val message: String,
-)
+    @StringRes val template: Int,
+    val args: List<Any> = emptyList(),
+) {
+    fun format(resources: Resources): String =
+        resources.getString(template, *args.toTypedArray())
+}
 
 object LayoutEditorValidator {
 
@@ -38,21 +50,21 @@ object LayoutEditorValidator {
     fun validate(model: LayoutModel): List<LayoutIssue> {
         val issues = mutableListOf<LayoutIssue>()
         if (model.rows.isEmpty()) {
-            issues += LayoutIssue(-1, -1, "layout_empty", "布局没有任何行")
+            issues += LayoutIssue(-1, -1, "layout_empty", R.string.layout_issue_validator_empty)
             return issues
         }
         model.heightPercent?.let { h ->
             if (h.isNaN() || h < MIN_HEIGHT_PERCENT || h > MAX_HEIGHT_PERCENT) {
                 issues += LayoutIssue(
                     -1, -1, "bad_height_percent",
-                    "布局高度 ${formatNumber(h)} 超出 ${MIN_HEIGHT_PERCENT.toInt()}–${MAX_HEIGHT_PERCENT.toInt()}",
+                    R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),
                 )
             }
         }
         val seenIds = mutableSetOf<String>()
         model.rows.forEachIndexed { rowIdx, row ->
             if (row.isEmpty()) {
-                issues += LayoutIssue(rowIdx, -1, "row_empty", "第 ${rowIdx + 1} 行没有任何按键")
+                issues += LayoutIssue(rowIdx, -1, "row_empty", R.string.layout_issue_validator_row_empty, listOf(rowIdx + 1))
                 return@forEachIndexed
             }
             var sum = 0.0
@@ -60,14 +72,16 @@ object LayoutEditorValidator {
                 if (!seenIds.add(key.stableId)) {
                     issues += LayoutIssue(
                         rowIdx, colIdx, "duplicate_stable_id",
-                        "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键与其它键重名（id ${key.stableId}）",
+                        R.string.layout_issue_validator_dup_id,
+                        listOf(rowIdx + 1, colIdx + 1, key.stableId),
                     )
                 }
                 val w = key.widthWeight
                 if (w.isNaN() || w <= 0.0 || w > 1.0) {
                     issues += LayoutIssue(
                         rowIdx, colIdx, "bad_width",
-                        "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键宽度 ${formatNumber(w)} 不在 (0, 1] 内",
+                        R.string.layout_issue_validator_bad_width,
+                        listOf(rowIdx + 1, colIdx + 1, formatNumber(w)),
                     )
                 } else {
                     sum += w
@@ -75,12 +89,12 @@ object LayoutEditorValidator {
                 when (val tap = key.tap) {
                     null -> issues += LayoutIssue(
                         rowIdx, colIdx, "missing_tap",
-                        "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键未设置点按动作",
+                        R.string.layout_issue_validator_missing_tap, listOf(rowIdx + 1, colIdx + 1),
                     )
                     is com.jobeen.hime.skin.model.SkinAction.Text -> if (tap.value.isEmpty()) {
                         issues += LayoutIssue(
                             rowIdx, colIdx, "empty_tap",
-                            "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键点按动作为空文字",
+                            R.string.layout_issue_validator_empty_tap, listOf(rowIdx + 1, colIdx + 1),
                         )
                     }
                     else -> Unit
@@ -89,21 +103,23 @@ object LayoutEditorValidator {
                 if (longPress != null && longPress.size > 1) {
                     issues += LayoutIssue(
                         rowIdx, colIdx, "long_press_too_many",
-                        "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键长按动作有 ${longPress.size} 个，" +
-                            "键盘一次长按只能取第 1 个，请只保留 1 个",
+                        R.string.layout_issue_validator_long_press_too_many,
+                        listOf(rowIdx + 1, colIdx + 1, longPress.size),
                     )
                 }
                 if (key.rowSpan < 1) {
                     issues += LayoutIssue(
                         rowIdx, colIdx, "bad_row_span",
-                        "第 ${rowIdx + 1} 行第 ${colIdx + 1} 键跨行数 ${key.rowSpan} 小于 1",
+                        R.string.layout_issue_validator_bad_row_span,
+                        listOf(rowIdx + 1, colIdx + 1, key.rowSpan),
                     )
                 }
             }
             if (sum > MAX_ROW_SUM + EPSILON) {
                 issues += LayoutIssue(
                     rowIdx, -1, "row_width_over",
-                    "第 ${rowIdx + 1} 行宽度和为 ${formatNumber(sum)}，超过 1.0：请调小该行按键宽度",
+                    R.string.layout_issue_validator_row_width_over,
+                    listOf(rowIdx + 1, formatNumber(sum)),
                 )
             }
         }

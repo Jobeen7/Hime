@@ -1,5 +1,10 @@
 package com.jobeen.hime.skin.model
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+
 /**
  * 皮肤几何与类型注册（自 SkinModel.kt 迁出的活声明；
  * 配色／键盘类型等活代码在用）。
@@ -19,8 +24,22 @@ data class SkinIssue(
      * 模板参数（G3-P2-2）：展示方按 [code] 取 strings.xml 格式串解析时
      * 用；[detail] 仍是旧口径直存文案（未抽资源的站位与备份记录用）。
      */
-    val args: List<String> = emptyList(),
+    val args: List<Any> = emptyList(),
+    /**
+     * 展示模板（第七遍 G3-P2-3）：strings.xml 串 id；带模板时展示方
+     * 以模板＋[args] 解析，[detail] 为空（与 YamlIssue 同款口径）。
+     */
+    @StringRes val template: Int? = null,
 ) {
+    /** 非组合期解析（有模板时以模板为准，否则回落直存文案）。 */
+    fun text(resources: Resources): String =
+        template?.let { resources.getString(it, *args.toTypedArray()) } ?: detail
+
+    /** 组合期解析（与 [text] 同值；组合内用此函数，不经 Context 读资源）。 */
+    @Composable
+    fun text(): String =
+        template?.let { stringResource(it, *args.toTypedArray()) } ?: detail
+
     enum class Kind {
         /** 已知字段取值损坏，已按优先级链回填下一级（定稿九.2）。 */
         FIELD_FALLBACK,

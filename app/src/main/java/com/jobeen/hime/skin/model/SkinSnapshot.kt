@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.model
 
+import androidx.annotation.StringRes
 import com.jobeen.hime.skin.layout.LayoutModel
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -46,7 +47,13 @@ enum class SkinSource {
  * 直读器 issue 构造：复用既有 [SkinIssue]，code 串作机器可读码（测试/界面按
  * code 判定），kind 按既有枚举语义映射；整包拒收类用 [SkinIssue.Kind.REJECTED]。
  */
-internal fun skinReadIssue(code: String, detail: String, path: String = "", args: List<String> = emptyList()): SkinIssue {
+internal fun skinReadIssue(
+    code: String,
+    detail: String,
+    path: String = "",
+    args: List<Any> = emptyList(),
+    @StringRes template: Int? = null,
+): SkinIssue {
     val kind = when (code) {
         "invalid_archive", "no_chinese_page", "no_usable_variant", "too_few_keys",
         "yaml_parse_failed", "json_decode_failed", "unknown_format", "empty_file",
@@ -63,7 +70,7 @@ internal fun skinReadIssue(code: String, detail: String, path: String = "", args
         "bad_panel_size" -> SkinIssue.Kind.FIELD_FALLBACK
         else -> SkinIssue.Kind.INFO
     }
-    return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args)
+    return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)
 }
 
 /** 外观半边：颜色、深浅变体、字体、圆角、间距、候选栏、资产、具名键面样式。 */

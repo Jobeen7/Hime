@@ -53,6 +53,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.ThemeCode
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
 import com.jobeen.hime.skin.icon.HimeIconTheme
+import com.jobeen.hime.skin.icon.IconThemeDiagException
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeQrCodec
 import com.jobeen.hime.skin.icon.IconThemeQrImporter
@@ -187,7 +188,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         scope.launch {
             runCatching { importer.importText(code) }
                 .onSuccess { handleImported(it) }
-                .onFailure { errorText = it.message ?: msgQrInvalid }
+                .onFailure { errorText = (it as? IconThemeDiagException)?.format(context.resources) ?: msgQrInvalid }
         }
     }
 
@@ -334,7 +335,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         refresh()
                         toast(msgSaved)
                     }.onFailure {
-                        errorText = it.message
+                        errorText = (it as? IconThemeDiagException)?.format(context.resources) ?: it.message
                     }
                 }
             }) { Text(stringResource(R.string.icon_theme_save)) }
@@ -360,7 +361,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         refresh()
                         toast(msgApplied)
                     }.onFailure {
-                        errorText = it.message
+                        errorText = (it as? IconThemeDiagException)?.format(context.resources) ?: it.message
                     }
                 }
             }) { Text(stringResource(R.string.icon_theme_apply)) }

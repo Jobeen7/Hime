@@ -75,7 +75,7 @@ class WallpaperPaletteTest {
                 "text" to "#E2E5E0", "secondaryText" to "#B4BEB5", "accentText" to "#003820",
             ),
         )
-        assertEquals(emptyList<String>(), WallpaperPalette.audit(good))
+        assertEquals(emptyList<WallpaperPalette.ContrastProblem>(), WallpaperPalette.audit(good))
         val bad = SkinStyle(
             colors = mapOf(
                 "panel" to "#FFFFFF", "key" to "#FFFFFF", "accent" to "#FFFFFF",
@@ -87,8 +87,8 @@ class WallpaperPaletteTest {
             ),
         )
         val issues = WallpaperPalette.audit(bad)
-        assertTrue(issues.any { it.startsWith("light.text") })
-        assertTrue(issues.any { it.startsWith("light.accentText") })
+        assertTrue(issues.any { it.mode == "light" && it.fgRole == "text" })
+        assertTrue(issues.any { it.mode == "light" && it.fgRole == "accentText" })
     }
 
     @Test

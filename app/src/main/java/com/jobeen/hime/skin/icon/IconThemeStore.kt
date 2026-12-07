@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.icon
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.R
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.store.AtomicFiles
 import com.jobeen.hime.ui.theme.LauncherIcon
@@ -51,23 +52,28 @@ object IconThemeStore {
             launcherSlugs = LauncherIcon.SLUGS.toSet(),
             knownMaterialNames = MaterialSymbols.NAMES.keys,
         )
-        if (error != null) throw IllegalArgumentException(error)
+        if (error != null) throw IconThemeDiagException(error.template, error.args)
         val bytes = json.encodeToString(normalized).toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_FILE_BYTES) throw IllegalArgumentException("图标主题文件过大")
+        if (bytes.size > MAX_FILE_BYTES) throw IconThemeDiagException(R.string.icon_theme_file_too_large)
         AtomicFiles.write(fileFor(context, normalized.name), bytes)
     }
 
     fun load(context: Context, name: String): HimeIconTheme? {
         val file = fileFor(context, name)
         if (!file.isFile) return null
-        if (file.length() > MAX_FILE_BYTES) throw IllegalArgumentException("图标主题文件过大：$name")
+        if (file.length() > MAX_FILE_BYTES) throw IconThemeDiagException(R.string.icon_theme_file_too_large_named, listOf(name))
         val raw = file.readText(Charsets.UTF_8)
         val theme = json.decodeFromString<HimeIconTheme>(raw)
         val error = theme.normalized().validate(
             launcherSlugs = LauncherIcon.SLUGS.toSet(),
             knownMaterialNames = MaterialSymbols.NAMES.keys,
         )
-        if (error != null) throw IllegalArgumentException("图标主题损坏：$name（$error）")
+        if (error != null) {
+            throw IconThemeDiagException(
+                R.string.icon_theme_corrupt,
+                listOf(name, error.format(context.resources)),
+            )
+        }
         return theme
     }
 

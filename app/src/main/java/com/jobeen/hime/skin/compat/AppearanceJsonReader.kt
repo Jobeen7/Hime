@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -327,9 +328,17 @@ object AppearanceJsonReader {
         val unknown = collectUnknownKeys(tree, sniffed)
         if (unknown.isEmpty()) return this
         val shown = unknown.take(8).joinToString("、")
-        val detail = "未知字段已丢弃（解码不消费）：$shown" +
-            if (unknown.size > 8) " 等 ${unknown.size} 个" else ""
-        return copy(issues = issues + skinReadIssue("unknown_keys_dropped", detail, skinId))
+        return if (unknown.size > 8) {
+            copy(issues = issues + skinReadIssue(
+                "unknown_keys_dropped", "", skinId,
+                template = R.string.skin_issue_unknown_keys_dropped_more, args = listOf(shown, unknown.size - 8),
+            ))
+        } else {
+            copy(issues = issues + skinReadIssue(
+                "unknown_keys_dropped", "", skinId,
+                template = R.string.skin_issue_unknown_keys_dropped, args = listOf(shown),
+            ))
+        }
     }
 
     private fun decodeLayout(doc: LayoutDoc, skinIdHint: String?): Decoded? {
@@ -374,8 +383,8 @@ object AppearanceJsonReader {
             }
             rows += keys
         }
-        if (asciiIgnored) issues += skinReadIssue("ascii_value_ignored", "双语 literal 的 asciiValue 一期不消费", doc.id)
-        if (codesSkipped) issues += skinReadIssue("merged_codes_skipped", "合并键 codes 一期不消费（仅用 action 的码）", doc.id)
+        if (asciiIgnored) issues += skinReadIssue("ascii_value_ignored", "", doc.id, template = R.string.skin_issue_ascii_value_ignored)
+        if (codesSkipped) issues += skinReadIssue("merged_codes_skipped", "", doc.id, template = R.string.skin_issue_merged_codes_skipped)
         return Decoded(
             skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: id,
             name = doc.name,
@@ -389,7 +398,7 @@ object AppearanceJsonReader {
         val issues = mutableListOf<SkinIssue>()
         if (doc.id.isBlank() || doc.name.isBlank()) return null
         if (doc.candidateBar == null) {
-            issues += skinReadIssue("candidate_bar_missing", "候选栏定义缺失，一期按默认候选栏", doc.id)
+            issues += skinReadIssue("candidate_bar_missing", "", doc.id, template = R.string.skin_issue_candidate_bar_missing)
         }
         val style = decodeSkin(doc.skin, issues) ?: return null
         return Decoded(
@@ -444,7 +453,7 @@ object AppearanceJsonReader {
         if (doc.variants.light?.background?.type == "image" ||
             doc.variants.dark?.background?.type == "image"
         ) {
-            issues += skinReadIssue("image_background_unresolved", "图片背景一期只记引用，不解内嵌图数据", doc.id)
+            issues += skinReadIssue("image_background_unresolved", "", doc.id, template = R.string.skin_issue_image_background_unresolved)
         }
         return SkinStyle(
             colors = light ?: emptyMap(),
@@ -479,7 +488,7 @@ object AppearanceJsonReader {
             "code", "literal" -> {
                 val v = action.value
                 if (v.isNullOrEmpty()) {
-                    issues += skinReadIssue("action_missing_value", "动作 ${action.type} 缺少 value")
+                    issues += skinReadIssue("action_missing_value", "", template = R.string.skin_issue_action_missing_value, args = listOf(action.type))
                     null
                 } else {
                     SkinAction.Text(v)
@@ -497,17 +506,17 @@ object AppearanceJsonReader {
                 "numeric" -> SkinAction.Command(WhitelistAction.SWITCH_LAYOUT, "Number")
                 "symbols" -> SkinAction.Command(WhitelistAction.SWITCH_LAYOUT, "Symbol")
                 else -> {
-                    issues += skinReadIssue("unknown_page_target", "未知翻页目标：${action.value}")
+                    issues += skinReadIssue("unknown_page_target", "", template = R.string.skin_issue_unknown_page_target, args = listOf(action.value.orEmpty()))
                     null
                 }
             }
             "languageSwitch" -> SkinAction.Command(WhitelistAction.SWITCH_SYSTEM_IME)
             "modeSwitch", "layoutPageSwitch", "symbolLock", "kana", "kanaModifier" -> {
-                issues += skinReadIssue("action_unsupported", "动作 ${action.type} 一期不支持，已落空操作")
+                issues += skinReadIssue("action_unsupported", "", template = R.string.skin_issue_action_unsupported, args = listOf(action.type))
                 SkinAction.Command(WhitelistAction.NONE)
             }
             else -> {
-                issues += skinReadIssue("unknown_action", "未知动作种：${action.type}")
+                issues += skinReadIssue("unknown_action", "", template = R.string.skin_issue_unknown_action, args = listOf(action.type))
                 null
             }
         }

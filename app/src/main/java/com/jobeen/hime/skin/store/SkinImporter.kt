@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
+import com.jobeen.hime.R
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.BdsSkinParser
@@ -49,19 +50,19 @@ object SkinImporter {
     ): ImportResult {
         SkinSnapshotFactory.configure(root)
         if (bytes.isEmpty()) {
-            return ImportResult(null, null, listOf(skinReadIssue("empty_file", "文件为空", fileName)))
+            return ImportResult(null, null, listOf(skinReadIssue("empty_file", "", fileName, template = R.string.skin_issue_empty_file)))
         }
         if (bytes.size > MAX_SKIN_IMPORT_BYTES) {
             return ImportResult(
                 null, null,
-                listOf(skinReadIssue("file_too_large", "文件过大（超过 256 MiB）", fileName)),
+                listOf(skinReadIssue("file_too_large", "", fileName, template = R.string.skin_issue_file_too_large)),
             )
         }
         val hash = DigestUtil.sha256Hex(bytes)
         val kind = sniffKind(bytes)
             ?: return ImportResult(
                 null, null,
-                listOf(skinReadIssue("unknown_format", "无法识别的皮肤文件格式：$fileName", fileName)),
+                listOf(skinReadIssue("unknown_format", "", fileName, template = R.string.skin_issue_unknown_format, args = listOf(fileName))),
             )
         return when (kind) {
             SkinSource.BDS -> importBds(root, bytes, hash, hintId)
@@ -150,7 +151,7 @@ object SkinImporter {
         val stagingDir = SkinCatalog.stagingDir(root).apply { mkdirs() }
         val stagingFile = File(stagingDir, "import-${hash.take(8)}.bds")
         runCatching { stagingFile.writeBytes(bytes) }.getOrNull()
-            ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "暂存文件写入失败", hintId ?: "skin")))
+            ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "", hintId ?: "skin", template = R.string.skin_issue_staging_failed)))
         // 探查解析（名字未定前先用临时 id；最终 id 由皮肤名定，目录随之改名，
         // 快照由工厂按最终 id 从源文件重建，资产逻辑 id 不会残留临时值）。
         val probeId = hintId?.trim()?.takeIf { isValidSkinId(it) } ?: "skin-${hash.take(8)}"
@@ -177,7 +178,7 @@ object SkinImporter {
     private fun importYaml(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
         val text = bytes.toString(Charsets.UTF_8)
         val parsed = ThemeModelBuilder.parseTheme(text, "skin")
-            ?: return ImportResult(null, null, listOf(skinReadIssue("yaml_parse_failed", "YAML 主题解析失败", hintId ?: "yaml")))
+            ?: return ImportResult(null, null, listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)))
         val skinId = resolveSkinId(root, hintId, parsed.name, hash)
         installSourceFile(root, skinId, "theme.yaml", bytes)
         upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)
@@ -194,7 +195,7 @@ object SkinImporter {
         val text = bytes.toString(Charsets.UTF_8)
         if (isAppearance) {
             val decoded = AppearanceJsonReader.decode(text, hintId)
-                ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "外观/布局 JSON 解码失败", hintId ?: "json")))
+                ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_json_decode_failed)))
             val skinId = resolveSkinId(root, hintId, decoded.name, hash)
             if (decoded.layout != null) {
                 // 纯布局文档存 layout.json；外观文档存 appearance.json，分文件，
@@ -213,14 +214,15 @@ object SkinImporter {
             )
             val issues = decoded.issues + skinReadIssue(
                 "style_stored_pending_layout",
-                "外观已登记，尚无同 id 布局配对；导入同 id 布局后合并生效",
+                "",
                 skinId,
+                template = R.string.skin_issue_style_stored_pending_layout,
             )
             return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
         }
         val tree = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         val compat = tree?.let { CustomLayoutReader.parse(it, "skin") }
-            ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "自有布局 JSON 解码失败", hintId ?: "json")))
+            ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_layout_json_decode_failed)))
         val skinId = resolveSkinId(root, hintId, compat.name, hash)
         installSourceFile(root, skinId, "layout.json", bytes)
         upsertEntry(
