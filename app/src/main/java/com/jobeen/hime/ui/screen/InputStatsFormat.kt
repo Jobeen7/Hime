@@ -27,7 +27,7 @@ data class StatsLabels(
     val periodWeek: String,
     val periodMonth: String,
     val periodYear: String,
-    /** 速度单位模板：%1$.0f 取整字／分钟。 */
+    /** 速度单位模板：%1$.0f 取整（字/分钟）。 */
     val speedUnit: String,
     /** 已满级文案。 */
     val fullLevel: String,
@@ -64,7 +64,7 @@ fun segmentLabel(period: InputStats.Period, labels: StatsLabels): String = when 
     InputStats.Period.YEAR -> labels.periodYear
 }
 
-/** 速度：null → “—”，否则取整字／分钟。 */
+/** 速度：null → “—”，否则取整（字/分钟）。 */
 fun formatSpeed(speed: Double?, labels: StatsLabels): String =
     speed?.let { String.format(labels.speedUnit, it) } ?: "—"
 
@@ -95,7 +95,7 @@ fun stageExpText(rank: InputStats.Rank, labels: StatsLabels): String {
 
 /**
  * 迅速评级（全局最快速度驱动；与段位统一用段位名，2026-10-31 Jobeen 定）。
- * 阈值（字／分钟）：化神≥400、元婴≥300、金丹≥200、筑基≥120、其余炼气；
+ * 阈值（字/分钟）：化神≥400、元婴≥300、金丹≥200、筑基≥120、其余炼气；
  * 无数据为炼气期。
  */
 fun speedRating(speed: Double?, labels: StatsLabels): String = when {

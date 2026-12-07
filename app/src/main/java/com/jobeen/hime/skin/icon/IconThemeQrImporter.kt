@@ -67,7 +67,7 @@ class IconThemeQrImporter(
             launcherSlugs = com.jobeen.hime.ui.theme.LauncherIcon.SLUGS.toSet(),
             knownMaterialNames = MaterialSymbols.NAMES.keys,
         )
-        if (error != null) throw IllegalArgumentException(error)
+        if (error != null) throw IconThemeDiagException(error.template, error.args)
         saveTheme(theme)
         return theme
     }

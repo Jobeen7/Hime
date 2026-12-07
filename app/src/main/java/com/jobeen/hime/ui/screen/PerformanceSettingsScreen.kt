@@ -199,6 +199,19 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
 
     val currentLoad = loadFor(settings)
 
+    // 第七遍 G3-P2-1：档位名须在组合期预解析——joinToString/let 的 lambda
+    // 不是组合上下文，@Composable 的 tierName 不能在里面调用。
+    val currentTierText = if (current == null) {
+        stringResource(R.string.perf_score_custom)
+    } else {
+        stringResource(R.string.perf_score_tier, tierName(current))
+    }
+    val tierNamesText = listOf(
+        tierName(PerformanceTier.LOW),
+        tierName(PerformanceTier.MEDIUM),
+        tierName(PerformanceTier.HIGH),
+    ).joinToString(" · ")
+
     @Composable
     fun tierLine(tier: PerformanceTier): String {
         val load = loadFor(PerformanceProfile.applied(settings, tier))
@@ -255,15 +268,13 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.perf_score_value, PerformanceProfile.score(settings)) +
-                            (current?.let { stringResource(R.string.perf_score_tier, tierName(it)) }
-                                ?: stringResource(R.string.perf_score_custom)),
+                            currentTierText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = listOf(PerformanceTier.LOW, PerformanceTier.MEDIUM, PerformanceTier.HIGH)
-                            .joinToString(" · ") { tierName(it) },
+                        text = tierNamesText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

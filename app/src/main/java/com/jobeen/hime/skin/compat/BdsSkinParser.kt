@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
@@ -51,9 +53,16 @@ object BdsSkinParser {
         sourceHash: String,
     ): Result {
         val issues = mutableListOf<SkinIssue>()
-        fun issue(code: String, detail: String) {
-            if (issues.none { it.code == code && it.detail == detail }) {
-                if (issues.size < 50) issues += skinReadIssue(code, detail, skinId)
+        // 第七遍 G3-P2-3：诊断只存模板 id＋参数；去重按 code＋模板＋参数
+        // （detail 为 "" 时按 code＋detail 去重会把同码不同参数的 issue 误并）。
+        fun issue(
+            code: String,
+            detail: String = "",
+            @StringRes template: Int? = null,
+            args: List<Any> = emptyList(),
+        ) {
+            if (issues.none { it.code == code && it.template == template && it.args == args }) {
+                if (issues.size < 50) issues += skinReadIssue(code, detail, skinId, args = args, template = template)
             }
         }
         val archive = try {
@@ -78,14 +87,14 @@ object BdsSkinParser {
         assetDir: File,
         sourceHash: String,
         issues: MutableList<SkinIssue>,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): Result {
         val info = try {
             zip.text("Info.txt").lineSequence()
                 .filter { '=' in it }
                 .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
         } catch (_: Exception) {
-            issue("info_missing", "Info.txt 缺失，名字回落为皮肤 id")
+            issue("info_missing", "", R.string.skin_issue_info_missing, emptyList())
             emptyMap()
         }
         val name = info["Name"].orEmpty().ifBlank { skinId }.take(120)
@@ -93,14 +102,14 @@ object BdsSkinParser {
             listOf("light", "dark").any { "$it/port/$page.ini" in zip.entries }
         }
         if ("py_26" !in available && "py_9" !in available) {
-            return Result(null, issues + skinReadIssue("no_chinese_page", "此皮肤暂不支持：缺少中文键盘布局", skinId))
+            return Result(null, issues + skinReadIssue("no_chinese_page", "", skinId, template = R.string.skin_issue_no_chinese_page))
         }
         val page = if ("py_26" in available) "py_26" else "py_9"
         val base = readVariant(zip, "light", "port", page, skinId, assetDir, issue)
             ?: readVariant(zip, "dark", "port", page, skinId, assetDir, issue)
-            ?: return Result(null, issues + skinReadIssue("no_usable_variant", "无可用的竖屏布局变体", skinId))
+            ?: return Result(null, issues + skinReadIssue("no_usable_variant", "", skinId, template = R.string.skin_issue_no_usable_variant))
         if (base.keys.size < MIN_KEYS) {
-            return Result(null, issues + skinReadIssue("too_few_keys", "${PAGES[page]}布局有效按键不足", skinId))
+            return Result(null, issues + skinReadIssue("too_few_keys", "", skinId, template = R.string.skin_issue_too_few_keys, args = listOf(PAGES[page] ?: page)))
         }
         // 深色背景（有则取，无则回落浅色；深色按键几何与浅色共用同一布局）。
         val darkBackground = readVariantBackground(zip, "dark", "port", page, skinId, assetDir, issue)
@@ -142,7 +151,7 @@ object BdsSkinParser {
         val right: String?,
         val spriteRef: Pair<String, String>?,
     ) {
-        fun toLayoutKey(baseWidth: Int, stableId: String, issue: (String, String) -> Unit): LayoutKeyModel {
+        fun toLayoutKey(baseWidth: Int, stableId: String, issue: (String, String, Int?, List<Any>) -> Unit): LayoutKeyModel {
             return LayoutKeyModel(
                 stableId = stableId,
                 label = label,
@@ -175,7 +184,7 @@ object BdsSkinParser {
         page: String,
         skinId: String,
         assetDir: File,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): VariantLayout? {
         val path = "$tone/$direction/$page.ini"
         if (path !in zip.entries) return null
@@ -186,7 +195,7 @@ object BdsSkinParser {
         val panel = gen["PANEL"]
         val size = floats(panel["SIZE"])
         if (size.size != 2 || !size.all { it in MIN_PANEL_SIZE..MAX_PANEL_SIZE }) {
-            issue("bad_panel_size", "$path 键盘尺寸无效")
+            issue("bad_panel_size", "", R.string.skin_issue_bad_panel_size, listOf(path))
             return null
         }
         val w = size[0].toInt()
@@ -241,7 +250,7 @@ object BdsSkinParser {
         page: String,
         skinId: String,
         assetDir: File,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): String? {
         val path = "$tone/$direction/$page.ini"
         if (path !in zip.entries) return null
@@ -259,7 +268,7 @@ object BdsSkinParser {
         private val zip: BdsArchive,
         private val assetDir: File,
         private val skinId: String,
-        private val issue: (String, String) -> Unit,
+        private val issue: (String, String, Int?, List<Any>) -> Unit,
     ) {
         private val extracted = linkedMapOf<String, String>()
         private var extractedBytes = 0L
@@ -272,7 +281,7 @@ object BdsSkinParser {
             val name = parts[0].trim()
             val index = parts[1].trim().toIntOrNull() ?: return null
             if (!name.matches(Regex("[A-Za-z0-9_.-]+")) || name == "..") {
-                issue("bad_image_ref", "图片引用不合法：$name")
+                issue("bad_image_ref", "", R.string.skin_issue_bad_image_ref, listOf(name))
                 return null
             }
             val tilPath = "$prefix/$name.til"
@@ -287,7 +296,7 @@ object BdsSkinParser {
                 if (rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
                     rect[0].toLong() + rect[2] > sw || rect[1].toLong() + rect[3] > sh
                 ) {
-                    issue("bad_sprite_rect", "已跳过无效切图：$name,$index")
+                    issue("bad_sprite_rect", "", R.string.skin_issue_bad_sprite_rect, listOf(name, index))
                     return null
                 }
             }
@@ -307,37 +316,37 @@ object BdsSkinParser {
         fun extractPng(path: String): String? {
             extracted[path]?.let { return it }
             if (extracted.size >= MAX_EXTRACTED_IMAGES) {
-                issue("too_many_images", "提取图片数超限，已截断")
+                issue("too_many_images", "", R.string.skin_issue_too_many_images, emptyList())
                 return null
             }
             if (path !in zip.entries) {
-                issue("missing_resource", "缺少资源：$path")
+                issue("missing_resource", "", R.string.skin_issue_missing_resource, listOf(path))
                 return null
             }
             val bytes = zip.read(path) // CRC/加密等完整性失败直接抛（外层转整包拒收）
             val dims = pngDimensions(bytes)
             if (dims == null) {
-                issue("bad_image", "图片无效：$path")
+                issue("bad_image", "", R.string.skin_issue_bad_image, listOf(path))
                 return null
             }
             // S9 导入校验层：只读文件头/字节数，不解像素——单文件 1 MiB、
             // 单边 4096 px、总像素 2400 万，三项任一超限即跳过该图。
             if (bytes.size.toLong() > SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES) {
-                issue("image_too_large", "图片文件过大：$path")
+                issue("image_too_large", "", R.string.skin_issue_image_too_large, listOf(path))
                 return null
             }
             if (dims.first > SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX ||
                 dims.second > SkinImageStoreLogic.MAX_IMPORT_IMAGE_SIDE_PX
             ) {
-                issue("image_too_large", "图片单边超限：$path")
+                issue("image_too_large", "", R.string.skin_issue_image_side_too_large, listOf(path))
                 return null
             }
             if (dims.first.toLong() * dims.second > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-                issue("image_too_large", "图片尺寸过大：$path")
+                issue("image_too_large", "", R.string.skin_issue_image_dimensions_too_large, listOf(path))
                 return null
             }
             if (extractedBytes + bytes.size > MAX_EXTRACTED_BYTES) {
-                issue("too_many_images", "提取图片总量超限，已截断")
+                issue("too_many_images", "", R.string.skin_issue_too_many_images_total, emptyList())
                 return null
             }
             // 落盘名按包内路径加前缀（light/res/bg.png → light-res-bg.png），
@@ -345,7 +354,7 @@ object BdsSkinParser {
             val fileName = path.replace('/', '-').takeIf {
                 it.matches(Regex("[A-Za-z0-9_.-]+")) && it != ".." && it.isNotEmpty()
             } ?: run {
-                issue("bad_image_name", "图片名不合法：$path")
+                issue("bad_image_name", "", R.string.skin_issue_bad_image_name, listOf(path))
                 return null
             }
             val dest = File(assetDir, fileName)
@@ -355,7 +364,7 @@ object BdsSkinParser {
                 true
             }.getOrDefault(false)
             if (!ok) {
-                issue("asset_write_failed", "资产落盘失败：$fileName")
+                issue("asset_write_failed", "", R.string.skin_issue_asset_write_failed, listOf(fileName))
                 return null
             }
             extractedBytes += bytes.size
@@ -372,7 +381,7 @@ object BdsSkinParser {
     private fun buildRows(
         keys: List<PlacedKey>,
         baseWidth: Int,
-        issue: (String, String) -> Unit,
+        issue: (String, String, Int?, List<Any>) -> Unit,
     ): Pair<List<List<LayoutKeyModel>>, Map<String, SkinStyle.KeyFaceStyle>> {
         val keyStyles = mutableMapOf<String, SkinStyle.KeyFaceStyle>()
         val grouped = keys.groupBy { it.boxY.toInt() }.toSortedMap()
@@ -433,7 +442,7 @@ object BdsSkinParser {
      * F15·F16 中英切换；F1/F6/F4 跨页切换一期不支持（目标页未作为独立布局导入），
      * 记 issue 后落为空操作，不静默编造切换目标；未知 F 码同理。
      */
-    private fun mapAction(value: String?, issue: (String, String) -> Unit): SkinAction? {
+    private fun mapAction(value: String?, issue: (String, String, Int?, List<Any>) -> Unit): SkinAction? {
         if (value.isNullOrBlank()) return null
         return when (value) {
             "F36" -> SkinAction.Command(WhitelistAction.DELETE)
@@ -444,11 +453,11 @@ object BdsSkinParser {
             "F76", "F31" -> SkinAction.Command(WhitelistAction.SETTINGS)
             "F15", "F16" -> SkinAction.Command(WhitelistAction.TOGGLE_ASCII_MODE)
             "F1", "F6", "F4" -> {
-                issue("page_switch_unsupported", "跨页切换键一期不支持：$value（目标页未导入）")
+                issue("page_switch_unsupported", "", R.string.skin_issue_page_switch_unsupported, listOf(value))
                 SkinAction.Command(WhitelistAction.NONE)
             }
             else -> if (value.matches(Regex("F[0-9]+"))) {
-                issue("unmapped_function_key", "未映射的功能键：$value")
+                issue("unmapped_function_key", "", R.string.skin_issue_unmapped_function_key, listOf(value))
                 SkinAction.Command(WhitelistAction.NONE)
             } else {
                 SkinAction.Text(value)

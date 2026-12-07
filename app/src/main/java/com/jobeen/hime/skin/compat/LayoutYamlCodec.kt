@@ -82,18 +82,30 @@ object LayoutYamlCodec {
             template?.let { resources.getString(it, *args.toTypedArray()) } ?: message
     }
     data class DecodedYaml(val layouts: Map<String, LayoutModel>, val issues: List<YamlIssue>)
-    class YamlException(message: String) : IllegalArgumentException(message)
+    /**
+     * 解码／导出失败（第七遍 G3-P2-3）：只存 strings.xml 模板 id＋参数，
+     * 由展示方按当前语言解析；[message] 仅供日志（模板 id＋参数），
+     * 不直接展示。
+     */
+    class YamlException(@StringRes val template: Int, val args: List<Any> = emptyList()) :
+        IllegalArgumentException("YamlException(template=$template, args=$args)") {
+        fun format(resources: Resources): String =
+            resources.getString(template, *args.toTypedArray())
+    }
 
     // ------------------------------------------------------------------
     // 导出
     // ------------------------------------------------------------------
 
     fun encode(layouts: Map<String, LayoutModel>): String {
-        require(layouts.isNotEmpty()) { "请先选择要导出的布局" }
+        if (layouts.isEmpty()) throw YamlException(R.string.layout_issue_yaml_no_layout_selected)
         layouts.values.forEach { model ->
             val issues = LayoutEditorValidator.validate(model)
-            require(issues.isEmpty()) {
-                "布局“${model.name}”有 ${issues.size} 个问题，导出前请先修复：${issues.first().message}"
+            if (issues.isNotEmpty()) {
+                throw YamlException(
+                    R.string.layout_issue_export_blocked,
+                    listOf(model.name, issues.size),
+                )
             }
         }
         val presets = linkedMapOf<String, JsonElement>()
@@ -211,7 +223,7 @@ object LayoutYamlCodec {
         out.append("# hime.tap 等节点是本应用导回时的精确动作；普通主题加载器只读取标准字段。\n")
         out.writeYaml(root, 0)
         val bytes = out.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= MAX_TEXT_BYTES) { "导出内容超过 1MB，请分批选择布局" }
+        if (bytes.size > MAX_TEXT_BYTES) throw YamlException(R.string.layout_issue_yaml_export_too_large)
         return out.toString()
     }
 
@@ -260,12 +272,12 @@ object LayoutYamlCodec {
 
     fun decode(text: String): DecodedYaml {
         if (text.toByteArray(Charsets.UTF_8).size > MAX_TEXT_BYTES) {
-            throw YamlException("布局文件超过 1MB")
+            throw YamlException(R.string.layout_issue_yaml_too_large)
         }
         val root = YamlSubsetParser.parse(text)
-        val rootMap = root as? JsonObject ?: throw YamlException("YAML 根节点必须是映射")
+        val rootMap = root as? JsonObject ?: throw YamlException(R.string.layout_issue_yaml_root_not_map)
         val keyboardsNode = rootMap["preset_keyboards"] as? JsonObject
-            ?: throw YamlException("缺少 preset_keyboards")
+            ?: throw YamlException(R.string.layout_issue_yaml_missing_keyboards)
         val presetKeys = (rootMap["preset_keys"] as? JsonObject)?.entries?.associate { (id, node) ->
             id to resolvePresetKey(node)
         } ?: emptyMap()
@@ -274,17 +286,17 @@ object LayoutYamlCodec {
         for ((id, raw) in keyboardsNode) {
             if (id == "default") continue
             if (!ID_PATTERN.matches(id)) {
-                issues += YamlIssue(null, "布局 id“$id”不合规，已跳过")
+                issues += YamlIssue(null, "", R.string.layout_issue_yaml_bad_id, listOf(id))
                 continue
             }
             val node = raw as? JsonObject
             if (node == null) {
-                issues += YamlIssue(null, "布局“$id”不是映射，已跳过")
+                issues += YamlIssue(null, "", R.string.layout_issue_yaml_not_map, listOf(id))
                 continue
             }
             decodeKeyboard(id, node, presetKeys, issues)?.let { layouts[id] = it }
         }
-        if (layouts.isEmpty()) throw YamlException("未找到可导入的自定义布局")
+        if (layouts.isEmpty()) throw YamlException(R.string.layout_issue_yaml_no_layouts)
         return DecodedYaml(layouts, issues)
     }
 
@@ -300,11 +312,11 @@ object LayoutYamlCodec {
             ?.takeIf { it in 50.0..200.0 }
         val items = node["keys"]?.jsonArray
         if (items == null) {
-            issues += YamlIssue(null, "布局“$id”缺少 keys，已跳过")
+            issues += YamlIssue(null, "", R.string.layout_issue_yaml_missing_keys, listOf(id))
             return null
         }
         if (items.size > MAX_KEYS_PER_LAYOUT) {
-            issues += YamlIssue(null, "布局“$id”按键超过 $MAX_KEYS_PER_LAYOUT，已跳过")
+            issues += YamlIssue(null, "", R.string.layout_issue_yaml_too_many_keys, listOf(id, MAX_KEYS_PER_LAYOUT))
             return null
         }
         // 行分组：有 hime.row 的按键按行号分组；全无行号时整表为单行。
@@ -315,7 +327,7 @@ object LayoutYamlCodec {
         for (item in items) {
             val keyObj = item as? JsonObject
             if (keyObj == null) {
-                issues += YamlIssue(null, "布局“$id”有按键不是映射，已跳过该键")
+                issues += YamlIssue(null, "", R.string.layout_issue_yaml_key_not_map, listOf(id))
                 continue
             }
             val meta = keyObj["hime"] as? JsonObject
@@ -327,11 +339,11 @@ object LayoutYamlCodec {
             rawKeys += RawKey(row ?: 1, decodeKey(id, keyObj, meta, presetKeys, issues), widthOf(keyObj, issues, id))
         }
         if (rawKeys.isEmpty()) {
-            issues += YamlIssue(null, "布局“$id”没有任何按键，已跳过")
+            issues += YamlIssue(null, "", R.string.layout_issue_yaml_no_keys, listOf(id))
             return null
         }
         if (!anyRowMeta) {
-            issues += YamlIssue(null, "布局“$id”没有行分组信息，全部按键并为单行")
+            issues += YamlIssue(null, "", R.string.layout_issue_yaml_no_rows, listOf(id))
             maxRow = 1
         }
         val grouped = (1..maxRow).map { rowNo ->
@@ -356,7 +368,7 @@ object LayoutYamlCodec {
     private fun widthOf(keyObj: JsonObject, issues: MutableList<YamlIssue>, layoutId: String): Double {
         val w = keyObj["width"]?.jsonPrimitive?.doubleOrNull
         if (w == null || w <= 0.0 || w > 100.0) {
-            issues += YamlIssue(null, "布局“$layoutId”有按键宽度非法，已按行内均分处理")
+            issues += YamlIssue(null, "", R.string.layout_issue_yaml_bad_width, listOf(layoutId))
             return -1.0
         }
         return w / 100.0
@@ -534,24 +546,24 @@ object LayoutYamlCodec {
                 val stripped = raw.trimStart()
                 if (stripped.startsWith("#")) return@forEachIndexed
                 if (raw.startsWith("\t") || raw.firstOrNull() == '\t') {
-                    throw YamlException("第 ${index + 1} 行：YAML 不支持 Tab 缩进")
+                    throw YamlException(R.string.layout_issue_yaml_tab_indent, listOf(index + 1))
                 }
                 val indent = raw.length - stripped.length
-                if (indent % 2 != 0) throw YamlException("第 ${index + 1} 行：缩进须为 2 的倍数")
+                if (indent % 2 != 0) throw YamlException(R.string.layout_issue_yaml_odd_indent, listOf(index + 1))
                 lines += Line(indent, stripped, index + 1)
             }
-            if (lines.isEmpty()) throw YamlException("文件为空")
+            if (lines.isEmpty()) throw YamlException(R.string.layout_issue_yaml_empty_file)
             val (node, next) = parseBlock(lines, 0, lines[0].indent, 0)
-            if (next != lines.size) throw YamlException("第 ${lines[next].lineNo} 行：缩进层级无法解析")
+            if (next != lines.size) throw YamlException(R.string.layout_issue_yaml_unresolved_indent, listOf(lines[next].lineNo))
             return node
         }
 
         private fun parseBlock(lines: List<Line>, pos: Int, indent: Int, depth: Int): Pair<JsonElement, Int> {
-            if (depth > MAX_DEPTH) throw YamlException("嵌套超过 $MAX_DEPTH 层")
+            if (depth > MAX_DEPTH) throw YamlException(R.string.layout_issue_yaml_too_deep, listOf(MAX_DEPTH))
             if (pos >= lines.size) return JsonNull to pos
             val first = lines[pos]
             if (first.indent < indent) return JsonNull to pos
-            if (first.indent > indent) throw YamlException("第 ${first.lineNo} 行：缩进层级无法解析")
+            if (first.indent > indent) throw YamlException(R.string.layout_issue_yaml_unresolved_indent, listOf(first.lineNo))
             return if (first.text == "-" || first.text.startsWith("- ")) {
                 parseSequence(lines, pos, indent, depth)
             } else {
@@ -598,7 +610,7 @@ object LayoutYamlCodec {
                 val line = lines[i]
                 if (line.indent != indent || line.text == "-" || line.text.startsWith("- ")) break
                 val (key, valueText) = splitEntry(line.text, line.lineNo)
-                if (key in entries) throw YamlException("第 ${line.lineNo} 行：键“$key”重复")
+                if (key in entries) throw YamlException(R.string.layout_issue_yaml_dup_key, listOf(line.lineNo, key))
                 if (valueText == null) {
                     // 空值：后续更深缩进为嵌套块，否则为 null。
                     if (i + 1 < lines.size && lines[i + 1].indent > indent) {
@@ -660,7 +672,7 @@ object LayoutYamlCodec {
         }
 
         private fun splitEntry(text: String, lineNo: Int): Pair<String, String?> {
-            val idx = findKeyColon(text) ?: throw YamlException("第 $lineNo 行：无法解析“$text”")
+            val idx = findKeyColon(text) ?: throw YamlException(R.string.layout_issue_yaml_unparsable, listOf(lineNo, text))
             val rawKey = text.substring(0, idx).trim()
             val key = parseScalar(rawKey, lineNo).jsonPrimitive.contentOrNull ?: rawKey
             val rest = text.substring(idx + 1).trim()
@@ -697,14 +709,14 @@ object LayoutYamlCodec {
             if (t.startsWith("{") || t.startsWith("[")) {
                 if (t == "{}") return JsonObject(emptyMap())
                 if (t == "[]") return JsonArray(emptyList())
-                throw YamlException("第 $lineNo 行：不支持流式写法“$t”")
+                throw YamlException(R.string.layout_issue_yaml_flow, listOf(lineNo, t))
             }
             if (t.startsWith("\"")) {
-                if (t.length < 2 || !t.endsWith("\"")) throw YamlException("第 $lineNo 行：双引号未闭合")
+                if (t.length < 2 || !t.endsWith("\"")) throw YamlException(R.string.layout_issue_yaml_unclosed_double, listOf(lineNo))
                 return JsonPrimitive(unescapeDoubleQuoted(t.substring(1, t.length - 1), lineNo))
             }
             if (t.startsWith("'")) {
-                if (t.length < 2 || !t.endsWith("'")) throw YamlException("第 $lineNo 行：单引号未闭合")
+                if (t.length < 2 || !t.endsWith("'")) throw YamlException(R.string.layout_issue_yaml_unclosed_single, listOf(lineNo))
                 return JsonPrimitive(t.substring(1, t.length - 1).replace("''", "'"))
             }
             return when (t) {
@@ -727,7 +739,7 @@ object LayoutYamlCodec {
                     i++
                     continue
                 }
-                if (i + 1 >= body.length) throw YamlException("第 $lineNo 行：转义未闭合")
+                if (i + 1 >= body.length) throw YamlException(R.string.layout_issue_yaml_escape_unclosed, listOf(lineNo))
                 when (val e = body[i + 1]) {
                     'n' -> out.append('\n')
                     't' -> out.append('\t')
@@ -735,13 +747,13 @@ object LayoutYamlCodec {
                     '"' -> out.append('"')
                     '\\' -> out.append('\\')
                     'u' -> {
-                        if (i + 5 >= body.length) throw YamlException("第 $lineNo 行：\\u 转义不完整")
+                        if (i + 5 >= body.length) throw YamlException(R.string.layout_issue_yaml_unicode_incomplete, listOf(lineNo))
                         val code = body.substring(i + 2, i + 6).toIntOrNull(16)
-                            ?: throw YamlException("第 $lineNo 行：\\u 转义非法")
+                            ?: throw YamlException(R.string.layout_issue_yaml_unicode_invalid, listOf(lineNo))
                         out.append(code.toChar())
                         i += 4
                     }
-                    else -> throw YamlException("第 $lineNo 行：不支持的转义 \\$e")
+                    else -> throw YamlException(R.string.layout_issue_yaml_bad_escape, listOf(lineNo, e))
                 }
                 i += 2
             }

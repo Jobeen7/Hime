@@ -5,7 +5,10 @@ package com.jobeen.hime.skin.appearance
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.MonetPalette
 import com.jobeen.hime.data.manager.KeyboardManager
@@ -27,7 +30,37 @@ object WallpaperPalette {
 
     sealed interface WallpaperResult {
         data class Ok(val style: SkinStyle, val seedArgb: Int) : WallpaperResult
-        data class Failed(val reason: Failure, val detail: String = "") : WallpaperResult
+        /**
+         * 取色失败（第七遍 G3-P2-3）：只存 strings.xml 模板 id＋参数，
+         * 由展示方按当前语言解析；[detail] 仅为无模板时的回落。
+         */
+        data class Failed(
+            val reason: Failure,
+            val detail: String = "",
+            @StringRes val template: Int? = null,
+            val args: List<Any> = emptyList(),
+        ) : WallpaperResult {
+            fun text(resources: Resources): String =
+                template?.let { resources.getString(it, *args.toTypedArray()) } ?: detail
+        }
+    }
+
+    /**
+     * 对比度问题（纯数据；文案在展示方按模板解析）：
+     * [ratio] 为 null 表示缺角色，否则为实测对比度（低于 [MIN_CONTRAST]）。
+     */
+    data class ContrastProblem(
+        val mode: String,
+        val fgRole: String,
+        val bgRole: String,
+        val ratio: Double?,
+    ) {
+        fun text(resources: Resources): String =
+            if (ratio == null) {
+                resources.getString(R.string.wallpaper_contrast_missing_role, mode, fgRole, bgRole)
+            } else {
+                resources.getString(R.string.wallpaper_contrast_low, mode, fgRole, bgRole, ratio)
+            }
     }
 
     enum class Failure {
@@ -62,7 +95,7 @@ object WallpaperPalette {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return WallpaperResult.Failed(
                 Failure.UNSUPPORTED_SDK,
-                "壁纸取色需要 Android 12 及以上",
+                template = R.string.wallpaper_unsupported_sdk,
             )
         }
         val appContext = context.applicationContext
@@ -71,7 +104,7 @@ object WallpaperPalette {
             manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
         }.getOrNull() ?: return WallpaperResult.Failed(
             Failure.NO_WALLPAPER_COLORS,
-            "系统未返回壁纸颜色：请先设置一张壁纸，或换一张静态壁纸再试",
+            template = R.string.wallpaper_no_colors,
         )
         // 先探针：色调资源本身读不到时，MonetPalette 内部会静默回落静态色板——
         // 壁纸取色不允许这种静默回落，必须在此诚实失败。
@@ -82,7 +115,7 @@ object WallpaperPalette {
         if (probe.isFailure) {
             return WallpaperResult.Failed(
                 Failure.TONE_READ_FAILED,
-                "系统壁纸色调读不到（设备未提供 Material You 色调资源）",
+                template = R.string.wallpaper_tone_read_failed,
             )
         }
         val schemes = runCatching {
@@ -91,7 +124,7 @@ object WallpaperPalette {
             light to dark
         }.getOrNull() ?: return WallpaperResult.Failed(
             Failure.TONE_READ_FAILED,
-            "系统壁纸色调读不到（设备未提供 Material You 色调资源）",
+            template = R.string.wallpaper_tone_read_failed,
         )
         val cornerRadius = runCatching {
             KeyboardManager.Keyboard.KeyRadius.getDp(appContext).toFloat()
@@ -101,7 +134,8 @@ object WallpaperPalette {
         if (issues.isNotEmpty()) {
             return WallpaperResult.Failed(
                 Failure.LOW_CONTRAST,
-                "壁纸配色对比度不足：" + issues.joinToString("；"),
+                template = R.string.wallpaper_low_contrast,
+                args = listOf(issues.joinToString("；") { it.text(context.resources) }),
             )
         }
         return WallpaperResult.Ok(style, seedArgb)
@@ -157,8 +191,8 @@ object WallpaperPalette {
      * 主文字/次文字坐在键帽上，强调键文字坐在强调键上，主文字同时坐在底板上
      * （候选栏与底板同色）。任一组合低于 [MIN_CONTRAST] 即记一条问题。
      */
-    fun audit(style: SkinStyle): List<String> {
-        val issues = mutableListOf<String>()
+    fun audit(style: SkinStyle): List<ContrastProblem> {
+        val issues = mutableListOf<ContrastProblem>()
         for (dark in listOf(false, true)) {
             val mode = if (dark) "dark" else "light"
             val colors = style.colorsFor(dark)
@@ -167,12 +201,12 @@ object WallpaperPalette {
                 val fg = argb(fgRole)
                 val bg = argb(bgRole)
                 if (fg == null || bg == null) {
-                    issues += "$mode.$fgRole/$bgRole 缺角色"
+                    issues += ContrastProblem(mode, fgRole, bgRole, null)
                     return
                 }
                 val ratio = contrastRatio(fg, bg)
                 if (ratio < MIN_CONTRAST) {
-                    issues += "$mode.$fgRole 在 $bgRole 上对比度 %.2f".format(ratio)
+                    issues += ContrastProblem(mode, fgRole, bgRole, ratio)
                 }
             }
             check("text", "key")

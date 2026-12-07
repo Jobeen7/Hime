@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.skin.icon
 
+import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.LauncherIcon
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -31,11 +32,17 @@ class HimeIconThemeTest {
     }
 
     @Test fun emptyName_rejected() {
-        assertEquals("主题名为空", valid().copy(name = "  ").validate(slugs, known))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_name_blank),
+            valid().copy(name = "  ").validate(slugs, known),
+        )
     }
 
     @Test fun unknownLauncherSlug_rejected() {
-        assertTrue(valid().copy(launcherIcon = "nope").validate(slugs, known)!!.contains("桌面图标未知"))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_launcher_unknown, listOf("nope")),
+            valid().copy(launcherIcon = "nope").validate(slugs, known),
+        )
     }
 
     @Test fun emptyLauncherSlug_meansKeepCurrent() {
@@ -44,12 +51,18 @@ class HimeIconThemeTest {
 
     @Test fun unknownSlot_rejected() {
         val bad = valid().copy(icons = mapOf("keys.nope" to "mic"))
-        assertTrue(bad.validate(slugs, known)!!.contains("未知图标槽位"))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("keys.nope")),
+            bad.validate(slugs, known),
+        )
     }
 
     @Test fun keySlotValueOutsideRegistry_rejected() {
         val bad = valid().copy(icons = mapOf("keys.backspace" to "★"))
-        assertTrue(bad.validate(slugs, known)!!.contains("键图标不在注册表"))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_key_not_registered, listOf("keys.backspace", "★")),
+            bad.validate(slugs, known),
+        )
     }
 
     @Test fun keySlotValueThroughAlias_accepted() {
@@ -59,7 +72,10 @@ class HimeIconThemeTest {
 
     @Test fun toolbarValueOutsideRegistryAndAssets_rejected() {
         val bad = valid().copy(icons = mapOf("toolbar.undo" to "★"))
-        assertTrue(bad.validate(slugs, known)!!.contains("工具栏图标未知"))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_toolbar_unknown, listOf("toolbar.undo", "★")),
+            bad.validate(slugs, known),
+        )
     }
 
     @Test fun toolbarAssetId_accepted() {
@@ -107,8 +123,8 @@ class HimeIconThemeTest {
         val failure = runCatching {
             IconThemeQrCodec.decode("IMEKBTHEME:abc")
         }.exceptionOrNull()
-        assertTrue(failure is IllegalArgumentException)
-        assertTrue(failure!!.message!!.contains("主题码"))
+        assertTrue(failure is IconThemeDiagException)
+        assertEquals(R.string.icon_theme_qr_theme_code, (failure as IconThemeDiagException).template)
     }
 
     @Test fun codec_empty_rejected() {
