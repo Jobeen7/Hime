@@ -237,6 +237,28 @@ class FoxletOfflineTest {
     }
 
     @Test
+    fun `pack manager damaged pack absent from installed list, route unavailable`() = runBlocking {
+        // G5-P3-6：损坏包不在 installed() 列表内——此处在管理器接缝钉：
+        // 假后端只列已校验包（zh-Hans→en）；注册表里有、已装列表里没有的
+        // en→fr 方向无路由。真后端 FoxletPackBackend.installed() 的
+        // VerificationMode.Check 接线本身无 JVM 接缝（ModelManager 为
+        // final 类、构造需真 Foxlet 环境），只验目视。
+        val backend = FakePackBackend(
+            mutableListOf(InstalledPack("zh-Hans", "en", "2.1", 300)),
+        )
+        val manager = TranslationPackManager(backend, sampleRegistry())
+        assertEquals(
+            listOf(InstalledPack("zh-Hans", "en", "2.1", 300)),
+            manager.installed(),
+        )
+        assertEquals(
+            listOf(OfflineTranslationCatalog.Pack("zh-Hans", "en")),
+            manager.routeFor("zh-Hans", "en"),
+        )
+        assertEquals(emptyList<OfflineTranslationCatalog.Pack>(), manager.routeFor("en", "fr"))
+    }
+
+    @Test
     fun `pack manager download error is honest failure`() = runBlocking {
         val backend = FakePackBackend(failDownloadWith = IOException("network down"))
         val manager = TranslationPackManager(backend, sampleRegistry())

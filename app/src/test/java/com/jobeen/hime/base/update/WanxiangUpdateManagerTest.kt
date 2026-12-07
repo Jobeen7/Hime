@@ -1,14 +1,19 @@
 package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
+import java.io.IOException
 import com.jobeen.hime.base.util.DigestUtil
-import com.jobeen.hime.testsupport.FakePrefs
-import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.nio.file.Files
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +25,62 @@ class WanxiangUpdateManagerTest {
 
     // ---- 内存版 SharedPreferences（JUnit-only、无 Robolectric/Mockito；
     // 与 UpdateHostsTest 同模式，单测内自备一份） ----
+
+    private class FakePrefs : SharedPreferences {
+        val values = mutableMapOf<String, Any?>()
+        override fun getAll(): Map<String, *> = values.toMap()
+        override fun getString(key: String, defValue: String?): String? =
+            values[key] as? String ?: defValue
+        override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? =
+            @Suppress("UNCHECKED_CAST") (values[key] as? Set<String> ?: defValues)
+        override fun getInt(key: String, defValue: Int): Int = values[key] as? Int ?: defValue
+        override fun getLong(key: String, defValue: Long): Long =
+            values[key] as? Long ?: defValue
+        override fun getFloat(key: String, defValue: Float): Float =
+            values[key] as? Float ?: defValue
+        override fun getBoolean(key: String, defValue: Boolean): Boolean =
+            values[key] as? Boolean ?: defValue
+        override fun contains(key: String): Boolean = key in values
+        override fun edit(): SharedPreferences.Editor = FakeEditor()
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener,
+        ) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener,
+        ) = Unit
+
+        private inner class FakeEditor : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private var cleared = false
+            override fun putString(k: String, v: String?) = apply { pending[k] = v }
+            override fun putStringSet(k: String, v: Set<String>?) = apply { pending[k] = v }
+            override fun putInt(k: String, v: Int) = apply { pending[k] = v }
+            override fun putLong(k: String, v: Long) = apply { pending[k] = v }
+            override fun putFloat(k: String, v: Float) = apply { pending[k] = v }
+            override fun putBoolean(k: String, v: Boolean) = apply { pending[k] = v }
+            override fun remove(k: String) = apply { pending[k] = null }
+            override fun clear() = apply { cleared = true; pending.clear() }
+            override fun commit(): Boolean {
+                if (cleared) values.clear()
+                for ((k, v) in pending) {
+                    if (v == null) values.remove(k) else values[k] = v
+                }
+                return true
+            }
+            override fun apply() {
+                commit()
+            }
+        }
+    }
+
+    private fun runWithTempDir(block: (File) -> Unit) {
+        val root = Files.createTempDirectory("wum-test-").toFile()
+        try {
+            block(root)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     private fun runWithTwoTempDirs(block: (root: File, gramRoot: File) -> Unit) {
         val root = Files.createTempDirectory("wum-root-").toFile()
@@ -364,6 +425,45 @@ class WanxiangUpdateManagerTest {
             assertEquals(NEW_GRAM, File(gramRoot, "wanxiang-lts-zh-hans.gram").readText())
             assertFalse(File(root, "wanxiang-update.intent").exists())
         }
+    }
+
+    // ---- P3-6：fetchRelease 1 MiB 有界读接线 ----
+
+    private fun fakeReleaseClient(body: String): OkHttpClient =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+    @Test
+    fun fetchRelease_over1MiB_throwsBodyTooLarge() {
+        // P3-6：超 1 MiB 的 Release 体即检查失败（不整读、不解析）。
+        // 注意：本接线用的是 ClipSyncTransport.bodyStringAtMost（copyBounded），
+        // 超限抛普通 IOException("Attachment exceeds limit: …")，不是
+        // BoundedRead.BodyTooLargeException——断言类型＋文案双钉。
+        val big = "x".repeat(WanxiangUpdateManager.MAX_RELEASE_BYTES.toInt() + 1)
+        val ex = assertThrows(IOException::class.java) {
+            WanxiangUpdateManager.fetchRelease(
+                fakeReleaseClient(big),
+                "owner/repo/releases/latest",
+            )
+        }
+        assertTrue(ex.message?.contains("exceeds limit") == true)
+    }
+
+    @Test
+    fun fetchRelease_smallValidBody_parses() {
+        // 对照组：限内合法 Release 体正常解析（只断言不抛，返回值类型为私有）。
+        val body = """{"tag_name":"v1","published_at":"2026-01-01T00:00:00Z","assets":[]}"""
+        WanxiangUpdateManager.fetchRelease(
+            fakeReleaseClient(body),
+            "owner/repo/releases/latest",
+        )
     }
 
     @Test
