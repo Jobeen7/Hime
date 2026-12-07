@@ -38,7 +38,7 @@ class Review5G5FetchTest {
 
     @Test
     fun fetchCappedBytes_crossHostRedirect_rejected() {
-        // G6-P3-2：重定向目标 host 与初始 host 不同即拒，不跟去第三方站。
+        // G1-P3-2：重定向目标 host 与初始 host 不同即拒，不跟去第三方站。
         val e = assertThrows(IOException::class.java) {
             fetchCappedBytes(
                 "https://a.example/start", 1024,
@@ -68,7 +68,7 @@ class Review5G5FetchTest {
 
     @Test
     fun fetchCappedBytes_nonHttpRedirect_rejected() {
-        // G6-P3-2：重定向目标只接受 http(s)，ftp/file 之类一律拒。
+        // G1-P3-2：重定向目标只接受 http(s)，ftp/file 之类一律拒。
         val e = assertThrows(IOException::class.java) {
             fetchCappedBytes(
                 "https://a.example/start", 1024,
