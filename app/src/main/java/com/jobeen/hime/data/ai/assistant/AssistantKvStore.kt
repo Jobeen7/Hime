@@ -5,6 +5,7 @@ package com.jobeen.hime.data.ai.assistant
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
+import com.jobeen.hime.base.speech.cloud.KeystoreStringCodec
 
 /**
  * 助手核心用的最小键值后端：普通配置字符串＋一把加密密钥。
@@ -40,7 +41,10 @@ class SharedPreferencesAssistantKvStore(
 
     override fun secret(): String? {
         val stored = prefs.getString(KEY_SECRET, null) ?: return null
-        return KeystoreCrypto.decryptWithLegacyFallback(SECRET_ALIAS, stored)
+        if (stored.isEmpty()) return ""
+        // 存量明文不算有密钥（codec 只对密文做回退解密，明文不直通）。
+        if (!KeystoreStringCodec.isEncrypted(stored)) return null
+        return KeystoreStringCodec.decryptFromStorage(SECRET_ALIAS, stored).ifEmpty { null }
     }
 
     override fun putSecret(value: String?): Boolean {
@@ -48,15 +52,16 @@ class SharedPreferencesAssistantKvStore(
             prefs.edit { remove(KEY_SECRET) }
             return true
         }
-        val encrypted = KeystoreCrypto.encrypt(SECRET_ALIAS, value) ?: return false
+        val encrypted = KeystoreStringCodec.encryptForStorage(SECRET_ALIAS, value) ?: return false
         prefs.edit { putString(KEY_SECRET, encrypted) }
         return true
     }
 
     override fun hasSecret(): Boolean {
         val stored = prefs.getString(KEY_SECRET, null) ?: return false
-        // 存量明文不算有密钥（KeystoreCrypto.decryptWithLegacyFallback 对非密文返回 null）。
-        return KeystoreCrypto.decryptWithLegacyFallback(SECRET_ALIAS, stored)?.isNotBlank() == true
+        // 存量明文不算有密钥（KeystoreStringCodec 只对密文做回退解密）。
+        if (!KeystoreStringCodec.isEncrypted(stored)) return false
+        return KeystoreStringCodec.decryptFromStorage(SECRET_ALIAS, stored).isNotBlank()
     }
 
     private companion object {

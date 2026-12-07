@@ -16,6 +16,8 @@ import timber.log.Timber
  *
  * 一套加解密核心 [KeystoreCrypto]、一种落盘信封 `enc:v1:<Base64(iv ‖ ct)>`、
  * 一套命名空间别名：用途不同、别名不同，密钥材料互不串用——
+ * 字符串形态编解码的唯一实现是 [KeystoreStringCodec]（带 alias 参数），
+ * 各调用方只调它，不直接调本对象的加解密函数（旧云端信封迁移除外）；
  * - 云语音插件：`cloudvoice_<pluginId>_<field>`（经 [SecretStore] 键值口）；
  * - AI 服务商 token：`hime_ai`（经 AiTokenCodec 字符串口，落盘在 DB 列）；
  * - WebDAV 密码：`hime_webdav`（经 UserDictPrefs 字符串口，落盘在偏好）；
@@ -183,7 +185,7 @@ class KeystoreSecretStore(
 
     override fun put(pluginId: String, field: String, value: String) {
         val alias = aliasFor(pluginId, field)
-        val encrypted = KeystoreCrypto.encrypt(alias, value)
+        val encrypted = KeystoreStringCodec.encryptForStorage(alias, value)
             ?: throw IllegalStateException("cloudVoice secret encrypt failed alias=$alias")
         prefs.putString(secretKey(alias), encrypted)
     }
@@ -191,7 +193,12 @@ class KeystoreSecretStore(
     override fun get(pluginId: String, field: String): String? {
         val alias = aliasFor(pluginId, field)
         val stored = prefs.getString(secretKey(alias), null) ?: return null
-        KeystoreCrypto.decrypt(alias, stored)?.let { return it }
+        if (stored.isEmpty()) return ""
+        if (KeystoreStringCodec.isEncrypted(stored)) {
+            // 新信封：经共享 codec 解（含旧单别名回退）；解不开返回 null，
+            // 不把密文当密钥用。旧信封分支见下。
+            return KeystoreStringCodec.decryptFromStorage(alias, stored).ifEmpty { null }
+        }
         // 一次性迁移：旧信封 `iv:ct` 与新信封同别名同密钥，读出后写回新
         // 信封；写回失败也不丢值——旧条目仍在，下次再试。
         if (!KeystoreCrypto.isLegacyFormat(stored)) return null
