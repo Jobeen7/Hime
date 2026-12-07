@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
-import java.io.IOException
+import com.jobeen.hime.base.net.BodyTooLargeException
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.testsupport.FakePrefs
 import com.jobeen.hime.testsupport.runWithTempDir
@@ -389,11 +389,12 @@ class WanxiangUpdateManagerTest {
     @Test
     fun fetchRelease_over1MiB_throwsBodyTooLarge() {
         // P3-6：超 1 MiB 的 Release 体即检查失败（不整读、不解析）。
-        // 注意：本接线用的是 ClipSyncTransport.bodyStringAtMost（copyBounded），
-        // 超限抛普通 IOException("Attachment exceeds limit: …")，不是
-        // BoundedRead.BodyTooLargeException——断言类型＋文案双钉。
+        // 注意：本接线调 ClipSyncTransport.bodyStringAtMost，委托共享
+        // BoundedRead.bodyStringAtMost，超限抛共享 BodyTooLargeException
+        //（仍是 IOException；消息为 "HTTP body exceeds limit"）——
+        // 断言类型＋文案双钉。
         val big = "x".repeat(WanxiangUpdateManager.MAX_RELEASE_BYTES.toInt() + 1)
-        val ex = assertThrows(IOException::class.java) {
+        val ex = assertThrows(BodyTooLargeException::class.java) {
             WanxiangUpdateManager.fetchRelease(
                 fakeReleaseClient(big),
                 "owner/repo/releases/latest",
