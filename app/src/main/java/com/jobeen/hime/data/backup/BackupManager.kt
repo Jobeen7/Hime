@@ -2436,10 +2436,10 @@ object BackupManager {
     }
 
     private fun ByteArray.toBase64(): String =
-        android.util.Base64.encodeToString(this, android.util.Base64.NO_WRAP)
+        AndroidBase64Codec.encodeToString(this)
 
     private fun String.fromBase64(): ByteArray? = try {
-        android.util.Base64.decode(this, android.util.Base64.NO_WRAP)
+        AndroidBase64Codec.decode(this)
     } catch (e: Exception) {
         null
     }
