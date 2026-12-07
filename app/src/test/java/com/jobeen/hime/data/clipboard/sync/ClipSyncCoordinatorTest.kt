@@ -3,8 +3,8 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import com.jobeen.hime.data.database.ClipboardRecord
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,15 +14,6 @@ import org.junit.Test
  * 跳过体积判定”口径）。
  */
 class ClipSyncCoordinatorTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("clipsync-coordinator-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     private fun record(kind: String, uri: String, text: String = "x.png") =
         ClipboardRecord(text = text, timestamp = 0L, kind = kind, localUri = uri)
