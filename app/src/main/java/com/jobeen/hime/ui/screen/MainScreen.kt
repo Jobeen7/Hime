@@ -55,6 +55,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.jobeen.hime.ui.theme.FabCream
+import com.jobeen.hime.ui.theme.FabTeal
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -93,6 +95,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -834,6 +840,11 @@ fun MainScreen(
                     // 星芒平时静止，点按后转一圈（360°）；旋转角度在页顶持有
                     //（U-L4），不在此处 remember，否则离页即归零。
                     val fabInteractionSource = remember { MutableInteractionSource() }
+                    // G3-P2-3：TalkBack 标签文案在组合期一次解析，语义块里只用
+                    // 已解析的值（Lint LocalContextGetResourceValueCall：不许
+                    // 在组合外调 context.getString）。
+                    val fabActionsText = stringResource(R.string.main_fab_actions)
+                    val fabRunningText = stringResource(R.string.main_fab_running)
                     val asteriskRotation by animateFloatAsState(
                         targetValue = spinDegrees,
                         animationSpec = tween(durationMillis = FAB_SPIN_DURATION_MS, easing = FastOutSlowInEasing),
@@ -842,7 +853,14 @@ fun MainScreen(
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .background(Color(0xFF54A0B8), CircleShape)
+                            .background(FabTeal, CircleShape)
+                            // G3-P2-3：主 FAB 是手绘星芒的 clickable Box，
+                            // 无内置 contentDescription——显式给 TalkBack
+                            // 语义（描述＋Role.Button），文案进 strings。
+                            .semantics {
+                                contentDescription = if (fabAnyRunning) fabRunningText else fabActionsText
+                                role = Role.Button
+                            }
                             // 去涟漪：默认涟漪按 56dp 方形裁剪，点按会在圆圈外露一圈
                             // 方形阴影；点按反馈只留星芒转一圈。
                             .clickable(
@@ -870,7 +888,7 @@ fun MainScreen(
                                     .size(32.dp)
                                     .rotate(asteriskRotation),
                             ) {
-                                val cream = Color(0xFFDBD9C5)
+                                val cream = FabCream
                                 val c = androidx.compose.ui.geometry.Offset(
                                     size.width / 2f,
                                     size.height / 2f,
@@ -1091,7 +1109,7 @@ private fun FabAction(
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .background(Color(0xFF54A0B8), CircleShape),
+                .background(FabTeal, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (running) {
@@ -1103,7 +1121,7 @@ private fun FabAction(
                     trackColor = Color.Transparent,
                 )
             } else {
-                val glyphColor = Color(0xFFDBD9C5)
+                val glyphColor = FabCream
                 Image(
                     painter = painterResource(
                         if (glyph == FabGlyph.DEPLOY) R.drawable.ic_fab_deploy
