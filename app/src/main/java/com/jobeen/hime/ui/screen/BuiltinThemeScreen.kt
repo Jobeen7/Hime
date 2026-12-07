@@ -189,6 +189,12 @@ fun BuiltinThemeScreen(
         activity?.let { ViewModelProvider(it)[BuiltinThemeDialogViewModel::class.java] }
             ?: BuiltinThemeDialogViewModel()
     }
+    // 第七遍 G3-P3-2：图标主题编辑页与库页共用同一个 Activity 级
+    // IconThemeEditorViewModel；退出编辑页时清未保存草稿。
+    val iconEditorVm = remember(activity) {
+        activity?.let { ViewModelProvider(it)[IconThemeEditorViewModel::class.java] }
+            ?: IconThemeEditorViewModel()
+    }
     var dialogText by rememberSaveable(stateSaver = dialogTextSaver) {
         mutableStateOf<Pair<String, String>?>(null)
     }
@@ -578,11 +584,14 @@ fun BuiltinThemeScreen(
     // 应用内子页（图标主题编辑／主题样式编辑收进皮肤库页内）：
     // 子页打开时不渲染库页脚手架，返回即回库页。
     BackHandler(enabled = showIconEditor || showThemeEditor) {
-        if (showIconEditor) showIconEditor = false
+        if (showIconEditor) {
+            iconEditorVm.discardEditing()
+            showIconEditor = false
+        }
         if (showThemeEditor) showThemeEditor = false
     }
     if (showIconEditor) {
-        IconThemeEditorScreen(onBack = { showIconEditor = false })
+        IconThemeEditorScreen(onBack = { iconEditorVm.discardEditing(); showIconEditor = false })
         return
     }
     if (showThemeEditor) {

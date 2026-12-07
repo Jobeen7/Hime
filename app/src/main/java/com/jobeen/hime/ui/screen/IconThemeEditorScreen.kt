@@ -469,4 +469,9 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
 internal class IconThemeEditorViewModel : ViewModel() {
     val themesState = mutableStateOf<List<HimeIconTheme>>(emptyList())
     val editingState = mutableStateOf<HimeIconTheme?>(null)
+
+    /** 第七遍 G3-P3-2：退出编辑页时丢弃未保存草稿，重进不再回到旧草稿。 */
+    fun discardEditing() {
+        editingState.value = null
+    }
 }
