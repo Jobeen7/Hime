@@ -100,6 +100,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
     val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
     val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
+    val unnamedTemplate = stringResource(R.string.icon_theme_unnamed)
     val msgNameHint = stringResource(R.string.icon_theme_name_hint)
     val msgNameExists = stringResource(R.string.icon_theme_name_exists)
     val msgSaved = stringResource(R.string.icon_theme_saved)
@@ -197,8 +198,8 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             IconButton(onClick = {
                 val names = themes.map { it.name }.toSet()
                 var i = 1
-                while ("未命名 $i" in names) i++
-                editing = HimeIconTheme(name = "未命名 $i")
+                while (String.format(unnamedTemplate, i) in names) i++
+                editing = HimeIconTheme(name = String.format(unnamedTemplate, i))
                 originalName = null
                 errorText = null
             }) {

@@ -112,7 +112,10 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                 itemsIndexed(hits) { _, hit ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Text(
-                            text = hit.source,
+                            text = when (val source = hit.source) {
+                                DictSource.BuiltIn -> stringResource(R.string.dict_lookup_builtin)
+                                is DictSource.Imported -> stringResource(R.string.dict_lookup_imported, source.name)
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )

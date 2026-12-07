@@ -712,6 +712,8 @@
     <string name="dict_manage_loading">Loading dictionaries…</string>
     <string name="dict_manage_lookup_action">Look up</string>
     <string name="dict_manage_lookup_empty">No \"%1$s\" in the dictionaries</string>
+    <string name="dict_lookup_builtin">Built-in dictionary</string>
+    <string name="dict_lookup_imported">Imported dictionary \"%1$s\"</string>
     <string name="dict_manage_lookup_hint">Enter a word to look up</string>
     <string name="dict_manage_lookup_plain_hit">Found in the imported dictionaries (plain word list, no codes)</string>
     <string name="dict_manage_lookup_scope">Only built-in and imported dictionaries are searched; learned words are not included.</string>
@@ -815,6 +817,7 @@
     <string name="gesture_long_press_timeout">Long-press timeout</string>
     <string name="gesture_repeat_interval">Repeat interval</string>
     <string name="gesture_slide_step">Slide step</string>
+    <string name="gesture_slide_step_unit">%1$d chars/step</string>
     <string name="gesture_swipe_velocity">Swipe velocity</string>
     <string name="gesture_swipe_velocity_unlimited">Unlimited</string>
     <string name="go_to_settings">Go to settings</string>
@@ -897,6 +900,7 @@
     <string name="icon_theme_qr_import">Import</string>
     <string name="icon_theme_qr_imported">Imported icon theme \"%1$s\"</string>
     <string name="icon_theme_qr_invalid">Invalid QR code: not an icon theme code, or the content is corrupted</string>
+    <string name="icon_theme_unnamed">Untitled %1$d</string>
     <string name="icon_theme_qr_paste">Import from pasted code</string>
     <string name="icon_theme_qr_paste_hint">Paste a code starting with HIMEICONTHEME:</string>
     <string name="icon_theme_qr_scan">Import by scanning</string>
@@ -2177,6 +2181,8 @@
     <string name="toolbar_value_missing">Value required</string>
     <string name="toolbar_voice_long_only">Long-press only</string>
     <string name="translation_packs_current_direction">Current direction</string>
+    <string name="translation_packs_route">%1$s → %2$s, about %3$d MB</string>
+    <string name="translation_packs_via_english">(via English, needs 2 packs)</string>
     <string name="translation_packs_delete_failed">Delete failed</string>
     <string name="translation_packs_delete_title">Delete language pack?</string>
     <string name="translation_packs_download_current">Download language pack for current direction</string>
@@ -2339,6 +2345,7 @@
     <string name="voice_ai_send_armed">Only in AI mode</string>
     <string name="voice_ai_send_mode">Send timing</string>
     <string name="voice_ai_send_mode_desc">Whether to send after voice recognition; \"Only in AI mode\" = outside a mode, behavior is exactly as before</string>
+    <string name="voice_ai_send_current">(current: %1$s)</string>
     <string name="voice_ai_send_never">Off</string>
     <string name="voice_ai_show_status">Show processing status</string>
     <string name="voice_ai_show_status_desc">On (default) = a toast shows for both sends and failures, so you can see whether the AI step actually happened</string>

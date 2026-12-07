@@ -43,7 +43,7 @@ class DictionaryLookupTest {
         writeMain()
         val hits = DictionaryLookup.find(dictsDir, importDir, "你")
         assertEquals(1, hits.size)
-        assertEquals("内置词库", hits[0].source)
+        assertEquals(DictSource.BuiltIn, hits[0].source)
         // 主表 ni/ni3 + base 表 ni，去重后两码。
         assertEquals(listOf("ni", "ni3"), hits[0].codes)
     }
@@ -86,7 +86,7 @@ class DictionaryLookupTest {
         File(importDir, "custom.txt").writeText("你好 100\n世界 90\n", Charsets.UTF_8)
         val hits = DictionaryLookup.find(dictsDir, importDir, "你好")
         assertEquals(1, hits.size)
-        assertEquals("导入词库「custom」", hits[0].source)
+        assertEquals(DictSource.Imported("custom"), hits[0].source)
         // PLAIN 格式无编码列：不编造编码。
         assertTrue(hits[0].codes.isEmpty())
         assertTrue(DictionaryLookup.containsPlain(File(importDir, "custom.txt"), "世界"))

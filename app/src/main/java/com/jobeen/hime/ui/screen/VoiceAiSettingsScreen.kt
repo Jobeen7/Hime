@@ -86,7 +86,7 @@ fun VoiceAiSettingsScreen(
                 NavRow(
                     title = stringResource(R.string.voice_ai_send_mode),
                     subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
-                        "（当前：" + sendLabels[settings.sendMode.coerceIn(0, 2)] + "）",
+                        stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
                     onClick = { sendModeDialog = true },
                 )
                 SwitchRow(

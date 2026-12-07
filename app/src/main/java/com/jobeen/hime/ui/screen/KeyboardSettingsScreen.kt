@@ -514,7 +514,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 title = stringResource(R.string.gesture_slide_step),
                                 value = slideStepChars,
                                 defaultValue = 1f,
-                                valueLabel = "${slideStepChars.toInt()} 字/步",
+                                valueLabel = stringResource(R.string.gesture_slide_step_unit, slideStepChars.toInt()),
                                 range = 1f..5f,
                                 onValueChange = {
                                     slideStepChars = it

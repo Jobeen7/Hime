@@ -5,8 +5,14 @@ import android.content.Context
 import com.jobeen.hime.data.merge.DictRegistry
 import java.io.File
 
+/** 查词命中来源：内置词库，或导入词库（名 = 文件名去后缀）。展示方按当前语言解析。 */
+sealed interface DictSource {
+    data object BuiltIn : DictSource
+    data class Imported(val name: String) : DictSource
+}
+
 /** 查词命中：词在哪个来源里，各是什么编码。导入的 PLAIN 词库无编码列，[codes] 为空。 */
-data class DictionaryHit(val source: String, val word: String, val codes: List<String>)
+data class DictionaryHit(val source: DictSource, val word: String, val codes: List<String>)
 
 /**
  * 查词引擎（C11）：参考实现查词模块的 Hime 移植，纯函数，便于单测。
@@ -39,13 +45,13 @@ object DictionaryLookup {
         val hits = mutableListOf<DictionaryHit>()
         builtInTables(dictsDir, main).forEach { file ->
             codes(file, target).takeIf { it.isNotEmpty() }?.let {
-                hits += DictionaryHit("内置词库", target, it)
+                hits += DictionaryHit(DictSource.BuiltIn, target, it)
             }
         }
         importedDir.listFiles { f -> f.isFile && f.name.endsWith(".txt") }
             ?.sortedBy { it.name }?.forEach { file ->
                 if (containsPlain(file, target)) {
-                    hits += DictionaryHit("导入词库「${file.name.removeSuffix(".txt")}」", target, emptyList())
+                    hits += DictionaryHit(DictSource.Imported(file.name.removeSuffix(".txt")), target, emptyList())
                 }
             }
         // 多张内置表可能含同一词：按来源合并为一行，编码去重。
