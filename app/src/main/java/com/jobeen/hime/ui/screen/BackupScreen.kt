@@ -11,6 +11,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -93,10 +94,7 @@ fun BackupScreen(
                                 } else {
                                     R.string.backup_restore_interrupted_message_no_rollback
                                 },
-                                java.text.SimpleDateFormat(
-                                    "yyyy-MM-dd HH:mm",
-                                    locale,
-                                ).format(java.util.Date(info.startedAt)),
+                                FileStamp.formatDisplay(info.startedAt, locale),
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,

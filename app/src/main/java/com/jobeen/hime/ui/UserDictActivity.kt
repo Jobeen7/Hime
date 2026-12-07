@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.WebDavHttpException
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
@@ -46,9 +47,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 用户词典：手动导出/导入 + WebDAV 同步。
@@ -321,8 +319,7 @@ class UserDictActivity : ImeActivity() {
                 // 切词典后才回来的旧结果不覆盖当前词典的显示。
                 if (selectedDict() != dict) return@withContext
                 uiState.backupInfo = snapshot?.let {
-                    val time = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-                        .format(Date(it.createdAtMs))
+                    val time = FileStamp.formatDisplay(it.createdAtMs)
                     getString(
                         R.string.user_dict_backup_info,
                         time,

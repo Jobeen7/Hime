@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import kotlinx.coroutines.Dispatchers
@@ -362,7 +363,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
 private const val MAX_VIEW_BYTES: Int = 200 * 1024
 private const val EXPORT_ARCHIVE_NAME = "rime-config.zip"
 
-private val fileDateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+private val fileDateFormat = SimpleDateFormat(FileStamp.DISPLAY_PATTERN, Locale.getDefault())
 
 fun formatFileSize(bytes: Long): String {
     return when {

@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.lifecycleScope
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.backup.BackupListF14
 import com.jobeen.hime.data.backup.BackupManager
@@ -19,8 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -84,7 +83,7 @@ class BackupActivity : ImeActivity() {
             onBack = { finish() },
             onCreateBackup = { password ->
                 pendingBackupPassword = password.toCharArray()
-                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                val stamp = FileStamp.exportStamp(System.currentTimeMillis())
                 createDocumentLauncher.launch("hime-backup-$stamp.${BackupManager.FILE_EXTENSION}")
             },
             onPickRestoreFile = {

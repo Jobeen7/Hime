@@ -44,6 +44,7 @@ import com.jobeen.hime.base.update.MirrorRule
 import com.jobeen.hime.base.update.UpdateHosts
 import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.update.WanxiangUpdateManager
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.data.manager.EngineDeployState
 import com.jobeen.hime.data.manager.SchemeDirs
@@ -56,9 +57,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.ProgressButton
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -602,8 +600,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
         hostsEnabled = config.enabled
         hostsSource = config.sourceUrl
         hostsStatus = if (config.updatedAt > 0L) {
-            hostsUpdatedFormat.format(config.mapping.size) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-                .format(Date(config.updatedAt))
+            hostsUpdatedFormat.format(config.mapping.size) + " · " + FileStamp.formatDisplay(config.updatedAt)
         } else {
             hostsNeverText
         }
