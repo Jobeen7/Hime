@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.engine.rime.data.userdict
 
+import com.jobeen.hime.base.util.JsonStringEscape
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileInputStream
@@ -892,22 +893,7 @@ object UserDictMergeSafety {
         append("]}")
     }
 
-    private fun jsonString(s: String): String = "\"${jsonEscape(s)}\""
-
-    internal fun jsonEscape(s: String): String = buildString {
-        for (ch in s) {
-            when (ch) {
-                '"' -> append("\\\"")
-                '\\' -> append("\\\\")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                '\b' -> append("\\b")
-                '\u000C' -> append("\\f")
-                else -> if (ch.code < 0x20) append("\\u%04x".format(ch.code)) else append(ch)
-            }
-        }
-    }
+    private fun jsonString(s: String): String = JsonStringEscape.quote(s)
 
     /** 只够读本文件写出的 JSON 的最小解析器（不引入新依赖；平台 org.json 在单测里不可用）。 */
     internal class JsonParser(private val text: String) {

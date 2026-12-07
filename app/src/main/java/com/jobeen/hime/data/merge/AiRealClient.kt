@@ -2,6 +2,7 @@
 package com.jobeen.hime.data.merge
 import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.util.JsonStringEscape
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -43,28 +44,12 @@ object AiRealClient {
         }
     }
 
-    /** 将字符串转义为 JSON 字符串内容（不含外层引号）。 */
-    fun jsonEscape(s: String): String {
-        val out = StringBuilder(s.length + 16)
-        for (c in s) {
-            when (c) {
-                '"' -> out.append("\\\"")
-                '\\' -> out.append("\\\\")
-                '\n' -> out.append("\\n")
-                '\r' -> out.append("\\r")
-                '\t' -> out.append("\\t")
-                else -> {
-                    if (c < ' ') {
-                        out.append("\\u")
-                        out.append(c.code.toString(16).padStart(4, '0'))
-                    } else {
-                        out.append(c)
-                    }
-                }
-            }
-        }
-        return out.toString()
-    }
+    /**
+     * 将字符串转义为 JSON 字符串内容（不含外层引号）。
+     * 薄委托：正典实现在 [JsonStringEscape]，此处保留公开签名只因
+     * AiPayloadEscapeTest 直接钉它（既有 seam）。
+     */
+    fun jsonEscape(s: String): String = JsonStringEscape.escape(s)
 
     /**
      * 拼 Chat Completions 请求地址：endpoint 是 baseURL，统一补 `/chat/completions`
