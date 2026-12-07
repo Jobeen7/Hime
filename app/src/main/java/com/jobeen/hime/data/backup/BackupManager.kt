@@ -625,16 +625,45 @@ object BackupManager {
      * 报告）。每文件经守卫读，采集中途被改或消失即整包失败；
      * 读不到的单个文件同样按变了处理。
      */
-    private data class ThemeSectionResult(
+    internal data class ThemeSectionResult(
         val encoded: String?,
         val totalBytes: Long,
         val skip: BackupListF14.SectionSkip?,
     )
 
-    private fun collectThemeSection(guard: BackupChangeGuard, operation: String): ThemeSectionResult {
-        val files = ArrayList<BackupListF14.ThemeFile>()
+    private fun collectThemeSection(guard: BackupChangeGuard, operation: String): ThemeSectionResult =
+        collectThemeSection(guard, operation, listThemeFiles())
+
+    /**
+     * 皮肤段采集（文件列表版，供主机单测注入；生产走 [listThemeFiles]）。
+     * 单文件超限预判在读文件之前（G5-P3-2）：单文件已超上限即整段
+     * 注定超限，不读文件直接返回跳过；读后总量复核仍在（见下）。
+     * codec 供主机单测注入 JDK 实现（默认 Android 实现在 JVM 单测里是桩）。
+     */
+    internal fun collectThemeSection(
+        guard: BackupChangeGuard,
+        operation: String,
+        files: List<Pair<String, File>>,
+        codec: Base64Codec = AndroidBase64Codec,
+    ): ThemeSectionResult {
+        val themeFiles = ArrayList<BackupListF14.ThemeFile>()
         var total = 0L
-        for ((rel, file) in listThemeFiles()) {
+        for ((rel, file) in files) {
+            if (file.length() > BackupListF14.MAX_THEMES_BYTES) {
+                // 单文件已超皮肤段上限：整段注定超限，不读文件直接跳过
+                // （先查长再读：皮肤文件最大 256 MiB，整读进内存再判是纯浪费）。
+                Timber.w("theme file over 8MB, section skipped without reading: %s", rel)
+                val over = total + file.length()
+                return ThemeSectionResult(
+                    encoded = null,
+                    totalBytes = over,
+                    skip = BackupListF14.SectionSkip(
+                        BackupListF14.SectionSkipReason.OVER_LIMIT,
+                        actualBytes = over,
+                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    ),
+                )
+            }
             val bytes = guard.guard(file, operation) {
                 runCatching { file.readBytes() }.getOrNull()
                     ?: throw BackupDataChangedException(operation)
@@ -652,9 +681,9 @@ object BackupManager {
                     ),
                 )
             }
-            files += BackupListF14.ThemeFile(rel, bytes)
+            themeFiles += BackupListF14.ThemeFile(rel, bytes)
         }
-        val encoded = BackupListF14.encodeThemeFiles(files)
+        val encoded = BackupListF14.encodeThemeFiles(themeFiles, codec)
         return ThemeSectionResult(
             encoded = encoded,
             totalBytes = total,
