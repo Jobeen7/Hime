@@ -268,7 +268,7 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
      */
     private fun recontrolSegment(): Boolean {
         if (inputStringQueue.isEmpty()) return true
-        if (behaviorQueue.last() is Segmentation) return true
+        if (behaviorQueue.lastOrNull() is Segmentation) return true
         var selectedSize = 0
         selectedPinYinQueue.forEach { selectedSize += it.pinYin.length }
         // P2-1：队列条目数 ≠ 字符数——多码点序列键一行为多字符，
