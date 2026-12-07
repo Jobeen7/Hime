@@ -912,6 +912,9 @@
     <string name="ai_instructions">指令</string>
     <string name="ai_run">运行</string>
     <string name="ai_run_confirm">将把以下内容发送到“%1$s”：\n%2$s</string>
+    <string name="ai_first_use_confirm_title">首次使用 AI 功能</string>
+    <string name="ai_first_use_confirm_text">AI 指令会把剪贴板文本发给所选服务商（仅本次运行的剪贴板文本，不含其他输入内容）；API Token 只存本机。本提示只显示一次。</string>
+    <string name="ai_first_use_confirm_ok">知道了</string>
     <string name="ai_running">正在生成…</string>
     <string name="ai_copy_result">复制结果</string>
     <string name="ai_run_failed">指令不存在，无法运行</string>

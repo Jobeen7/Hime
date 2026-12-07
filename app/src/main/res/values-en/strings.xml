@@ -186,6 +186,9 @@
     <string name="ai_reset_instructions_confirm">The 4 instructions will be restored to their initial definitions; your edits will be overwritten. Reset?</string>
     <string name="ai_run">Run</string>
     <string name="ai_run_confirm">Send the following to \"%1$s\":\n%2$s</string>
+    <string name="ai_first_use_confirm_title">Using AI for the first time</string>
+    <string name="ai_first_use_confirm_text">AI instructions send the clipboard text to the selected provider (only the clipboard text for this run, no other input); your API token is stored only on this device. This notice is shown once.</string>
+    <string name="ai_first_use_confirm_ok">Got it</string>
     <string name="ai_run_failed">Instruction not found; cannot run</string>
     <string name="ai_running">Generating…</string>
     <string name="ai_system_prompts">System prompts</string>

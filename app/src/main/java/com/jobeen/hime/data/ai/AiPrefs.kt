@@ -19,6 +19,8 @@ object AiPrefs {
     private const val KEY_COMMAND_VIEW_AI_PREFIX = "commandViewAIPrefix"
     private const val KEY_COMMAND_VIEW_AI_HISTORY_PREFIX = "commandViewAIHistoryPrefix"
     private const val KEY_AI_CONVERSATION_HISTORY_LIMIT = "aiConversationHistoryLimit"
+    /** AI 首次使用一次性确认是否已展示（EXT-P2-2，做法同 P1-3 翻译提示）：展示过即不再打扰。 */
+    private const val KEY_AI_FIRST_USE_CONFIRM_SHOWN = "aiFirstUseConfirmShown"
 
     const val DEFAULT_COMMAND_VIEW_AI_PREFIX = ""
     const val DEFAULT_COMMAND_VIEW_AI_HISTORY_PREFIX = ""
@@ -51,6 +53,17 @@ object AiPrefs {
     fun setConversationHistoryLimit(context: Context, value: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putInt(KEY_AI_CONVERSATION_HISTORY_LIMIT, value.coerceIn(1, 500))
+        }
+    }
+
+    /** AI 首次使用一次性确认是否已展示过。 */
+    fun isAiFirstUseConfirmShown(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AI_FIRST_USE_CONFIRM_SHOWN, false)
+
+    fun setAiFirstUseConfirmShown(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_AI_FIRST_USE_CONFIRM_SHOWN, true)
         }
     }
 }
