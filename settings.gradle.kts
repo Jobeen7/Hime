@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Hime"
 include(":app")
+include(":lint-checks")

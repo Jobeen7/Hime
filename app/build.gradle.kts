@@ -384,4 +384,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // 自定义 lint 规则（lint-checks 模块）：随 v0.0.1.7 出，历轮教训规则化。
+    lintChecks(project(":lint-checks"))
 }
