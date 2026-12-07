@@ -2,6 +2,7 @@
 package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -16,15 +17,6 @@ import org.junit.Test
  * C01 九键词组自训模型单测：学习 → 候选提升 → 导出/导入往返。
  */
 class T9SelfTrainModelTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("t9-self-train-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     private fun waitFor(timeoutMs: Long = 10_000L, condition: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs

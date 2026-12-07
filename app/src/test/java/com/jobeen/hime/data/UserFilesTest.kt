@@ -7,16 +7,13 @@ import com.jobeen.hime.data.backup.RestoreJournal
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.input.panel.toolbar.ToolbarUserStore
 import com.jobeen.hime.skin.symbolbar.SymbolBarConfigLoader
+import com.jobeen.hime.testsupport.tempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** WO39 E2-8：UserFiles 命名空间——解析口径、与既有调用点常量一致、分类无遗漏。 */
 class UserFilesTest {
-
-    private fun tempDir(prefix: String): File =
-        Files.createTempDirectory(prefix).toFile()
 
     @Test
     fun extRootResolvers_matchDataManagerAndAppLayout() {

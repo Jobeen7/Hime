@@ -2,8 +2,8 @@
 
 package com.jobeen.hime.engine
 
+import com.jobeen.hime.testsupport.tempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,9 +20,6 @@ import org.junit.Test
  * 判定方向宁可误 miss（多编一次）不可误 hit（漏编一次）。
  */
 class DeployFingerprintTest {
-
-    private fun tempDir(prefix: String): File =
-        Files.createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
 
     private fun write(file: File, text: String): File {
         file.parentFile?.mkdirs()

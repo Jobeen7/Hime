@@ -4,8 +4,8 @@ package com.jobeen.hime.base.speech
 
 import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.ResumeCheckpoint
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
-import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,15 +29,6 @@ class ModelDownloaderResumableTest {
     private val content = "firstsecond".toByteArray()
     private val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         .joinToString("") { "%02x".format(it) }
-
-    private suspend fun runWithTempDir(block: suspend (File) -> Unit) {
-        val root = Files.createTempDirectory("model-resume-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 支持 Range/ETag/If-Range 的伪造服务端；[seenRanges] 记下每次请求的 Range 头。 */
     private fun rangeClient(seenRanges: MutableList<String?> = mutableListOf()): OkHttpClient =
@@ -102,7 +93,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun freshDownload_writesArchive() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val archive = File(root, "model.tar.bz2")
             val ok = ModelDownloader.downloadWithMirror(
                 primaryUrl, archive, sha256, { _, _ -> }, rangeClient(),
@@ -114,7 +105,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun resume_sendsRangeAndCompletes() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val archive = File(root, "model.tar.bz2")
             val seenRanges = mutableListOf<String?>()
             val files = ResumableDownload.ResumableFiles(
@@ -135,7 +126,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun shaMismatch_returnsFalseWithoutArchive() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val archive = File(root, "model.tar.bz2")
             val ok = ModelDownloader.downloadWithMirror(
                 "https://example.invalid/model.tar.bz2",
@@ -148,7 +139,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun httpFailure_returnsFalse() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val archive = File(root, "model.tar.bz2")
             val ok = ModelDownloader.downloadWithMirror(
                 "https://example.invalid/model.tar.bz2",
@@ -161,7 +152,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun registeredSizeMismatch_returnsFalseWithoutArchive() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // P2-1：登记大小与实收总量对不上即拒（第二锚）。
             val archive = File(root, "model.tar.bz2")
             val ok = ModelDownloader.downloadWithMirror(
@@ -176,7 +167,7 @@ class ModelDownloaderResumableTest {
 
     @Test
     fun mirrorFallback_primaryFails_mirrorSucceeds() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val archive = File(root, "model.tar.bz2")
             val ok = ModelDownloader.downloadWithMirror(
                 primaryUrl, archive, sha256, { _, _ -> }, mirrorClient(),

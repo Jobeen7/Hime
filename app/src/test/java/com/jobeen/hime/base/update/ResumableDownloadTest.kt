@@ -2,9 +2,10 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.testsupport.runWithTempDir
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,15 +29,6 @@ class ResumableDownloadTest {
     private val content = "firstsecond".toByteArray()
     private val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         .joinToString("") { "%02x".format(it) }
-
-    private inline fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("resume-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /**
      * 支持 Range/ETag/If-Range 的伪造服务端（拦截器形态）；
@@ -90,7 +82,7 @@ class ResumableDownloadTest {
 
     @Test
     fun freshDownloadVerifiesWholeFile() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             ResumableDownload.run(
                 fakeClient(), "http://127.0.0.1/asset", asset(""), files,
@@ -102,7 +94,7 @@ class ResumableDownloadTest {
 
     @Test
     fun resumesFromStrongValidatorAndVerifies() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val seenRanges = mutableListOf<String?>()
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
@@ -120,7 +112,7 @@ class ResumableDownloadTest {
 
     @Test
     fun serverIgnoringRangeReplacesPartial() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
             files.part.writeText("old-prefix")
@@ -135,7 +127,7 @@ class ResumableDownloadTest {
 
     @Test
     fun checksumMismatchIsRejected() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             try {
                 ResumableDownload.run(
@@ -150,7 +142,7 @@ class ResumableDownloadTest {
 
     @Test
     fun rangeRejectedRestartsFromScratchInSameCall() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 服务端内容只有 11 字节；检查点谎称已下 11 字节且 ETag 有效，
             // 再发 bytes=11- 会回 416：同一调用内清半成品、从头重下一次即成功，
             // 用户不须手动再点一次。
@@ -168,7 +160,7 @@ class ResumableDownloadTest {
 
     @Test
     fun repeatedRangeRejectionStillThrows() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 两次都 416：重试一次后仍失败才抛错，半成品已清。
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
@@ -188,7 +180,7 @@ class ResumableDownloadTest {
 
     @Test
     fun etagChangeRestartsFromScratchInSameCall() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 206 回的 ETag 与检查点不符（服务端换了版本）：同一调用内
             // 清半成品、从头重下一次即成功。
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
@@ -205,7 +197,7 @@ class ResumableDownloadTest {
 
     @Test
     fun corruptCheckpointRestartsFromScratch() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 检查点损坏（截断/非 JSON）：按空检查点从头下，不抛错。
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
@@ -221,7 +213,7 @@ class ResumableDownloadTest {
 
     @Test
     fun checkpointWithUnknownFieldsRestartsFromScratch() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 降级后的新字段（无 ignoreUnknownKeys 也会抛）：同样按空检查点从头下。
             val files = ResumableDownload.ResumableFiles(root, "a.resume")
             files.prepare()
@@ -238,7 +230,7 @@ class ResumableDownloadTest {
 
     @Test
     fun httpFailureCarriesStatusCodeAndCustomHeadersAreSent() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             var seenAuth: String? = null
             var seenUserAgent: String? = null
             val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -269,7 +261,7 @@ class ResumableDownloadTest {
 
     @Test
     fun progressReportsDuringStreaming() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val size = 600 * 1024
             val body = ByteArray(size) { 'x'.code.toByte() }
             val client = OkHttpClient.Builder().addInterceptor { chain ->

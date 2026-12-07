@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.base.speech
 
+import com.jobeen.hime.testsupport.tempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -28,8 +28,6 @@ class F11VoiceListTest {
 
         override fun contains(key: String): Boolean = strings.containsKey(key) || bools.containsKey(key)
     }
-
-    private fun tempDir(): File = Files.createTempDirectory("f11-test").toFile()
 
     private fun installTransducer(dir: File) {
         dir.mkdirs()

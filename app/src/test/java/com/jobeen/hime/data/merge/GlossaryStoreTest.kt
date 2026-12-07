@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.testsupport.tempDir
 import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Test
@@ -17,12 +18,6 @@ class GlossaryStoreTest {
         "hello" to listOf(GlossaryPack.Sense("你好", 0, 0, 0)),
         "world" to listOf(GlossaryPack.Sense("世界", 1, 0, 0)),
     )
-
-    private fun tempDir(): File =
-        File.createTempFile("glossary-store-", "").also {
-            it.delete()
-            it.mkdirs()
-        }.apply { deleteOnExit() }
 
     @Test
     fun installBundled_copiesAssetAndMarks() {

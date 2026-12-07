@@ -3,8 +3,8 @@
 package com.jobeen.hime
 
 import com.jobeen.hime.data.manager.SchemeEnabled
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,15 +12,6 @@ import org.junit.Test
 
 /** 目录启用表写盘（tmp＋rename）的纯逻辑测试；不测 SharedPreferences。 */
 class SchemeEnabledTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("scheme-enabled-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     @Test
     fun writeEnabledCustomFile_createsNewFileWithHeader() {

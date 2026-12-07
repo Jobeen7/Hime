@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,9 +27,6 @@ class BdsSkinParserTest {
     private val onePxPng: ByteArray = Base64.getDecoder().decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     )
-
-    private fun tempDir(): File =
-        File(System.getProperty("java.io.tmpdir"), "hime-bds-${System.nanoTime()}").apply { mkdirs() }
 
     /**
      * 合成皮肤包。keys: (label, center, up?) 三元组；两行（y=0 / y=270），每行 5 键，

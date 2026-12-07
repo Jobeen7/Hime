@@ -3,13 +3,13 @@
 package com.jobeen.hime
 
 import com.jobeen.hime.data.backup.RestoreJournal
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * 还原 journal（D-S2）：原子写盘、三阶段、启动对账决策。
@@ -18,11 +18,7 @@ import java.nio.file.Files
 class RestoreJournalTest {
 
     /** journal 目录（filesDir 下的 restore_journal 子目录）。 */
-    private fun tempDir(): File =
-        RestoreJournal.dir(
-            Files.createTempDirectory("restore-journal-test").toFile().also { it.deleteOnExit() },
-        )
-
+    private fun tempDir(): File = RestoreJournal.dir(tempDir("restore-journal-test"))
     private fun entry(
         phase: RestoreJournal.Phase = RestoreJournal.Phase.STAGING,
         token: String = "token-1",

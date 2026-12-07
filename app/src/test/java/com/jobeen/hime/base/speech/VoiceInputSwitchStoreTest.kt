@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.speech
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,15 +9,6 @@ import org.junit.Test
 
 /** B-L11：回落写盘失败时内存与磁盘不分叉——内存保持旧值，修好后可重试。 */
 class VoiceInputSwitchStoreTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("voice-switch-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     @Test
     fun setEnabled_persistsAndReadsBack() {

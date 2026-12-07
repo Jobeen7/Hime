@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.util
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -13,15 +14,6 @@ import org.junit.Test
 
 /** B-L9：.tar.bz2 解压不处理符号链接／硬链接条目，不跟随既有链接写出。 */
 class TarBz2ExtractorTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("tar-bz2-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     private sealed interface TarEntry {
         data class File(val name: String, val content: ByteArray) : TarEntry

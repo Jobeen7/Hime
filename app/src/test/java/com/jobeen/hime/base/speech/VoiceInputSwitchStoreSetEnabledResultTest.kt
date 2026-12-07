@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.speech
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,15 +15,6 @@ import org.junit.Test
  * （B-L11 的内存口径本身不变：失败仍不翻内存，只新增返回值。）
  */
 class VoiceInputSwitchStoreSetEnabledResultTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("voice-switch-result-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 父路径是个普通文件：任何写盘都失败（与既有测试同款构造）。 */
     private fun blockedFile(root: File): Pair<File, File> {

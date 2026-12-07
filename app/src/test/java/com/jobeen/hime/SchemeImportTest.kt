@@ -8,9 +8,9 @@ import com.jobeen.hime.data.manager.injectOptionsSegments
 import com.jobeen.hime.data.manager.injectT9Fields
 import com.jobeen.hime.data.manager.isProtectedEntry
 import com.jobeen.hime.data.manager.stripTopDir
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,24 +18,6 @@ import org.junit.Test
 
 /** 新目录导入：解压、目录名、T9 注入、编排的纯逻辑与假依赖测试；不碰引擎与偏好。 */
 class SchemeImportTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("scheme-import-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
-    private suspend fun runWithTempDirSuspend(block: suspend (File) -> Unit) {
-        val root = Files.createTempDirectory("scheme-import-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     private fun liteSchema(): String =
         "schema:\n" +

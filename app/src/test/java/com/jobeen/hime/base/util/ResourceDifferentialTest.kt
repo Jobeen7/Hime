@@ -1,9 +1,9 @@
 package com.jobeen.hime.base.util
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -66,15 +66,6 @@ class ResourceDifferentialTest {
     ): DifferentialResult {
         val manifest = parseManifest(manifestJson(zip, entries, preserve))!!
         return extractDifferential(ByteArrayInputStream(zip), destDir, manifest)
-    }
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("resource-diff-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
     }
 
     // ---- 清单解析 ----
