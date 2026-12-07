@@ -20,7 +20,7 @@ class ClipSyncCoordinatorTest {
 
     @Test
     fun toSyncItem_fileRecord_fillsSizeBytesFromLocalFile() {
-        runWithTempDir("clipsync-coordinator-") { root ->
+        runWithTempDir { root ->
             val file = File(root, "a.png").apply { writeBytes(ByteArray(5) { it.toByte() }) }
             val item = with(ClipSyncCoordinator) { record("FILE", file.absolutePath).toSyncItem() }
             assertEquals(5L, item.sizeBytes)
@@ -29,7 +29,7 @@ class ClipSyncCoordinatorTest {
 
     @Test
     fun toSyncItem_imageRecord_fillsSizeBytesFromLocalFile() {
-        runWithTempDir("clipsync-coordinator-") { root ->
+        runWithTempDir { root ->
             val file = File(root, "b.png").apply { writeBytes(ByteArray(1024)) }
             val item = with(ClipSyncCoordinator) { record("IMAGE", file.absolutePath).toSyncItem() }
             assertEquals(1024L, item.sizeBytes)
