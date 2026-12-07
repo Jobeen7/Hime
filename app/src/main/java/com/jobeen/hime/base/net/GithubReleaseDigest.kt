@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.net
 
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.ngram.normalizeSha256
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -96,13 +97,17 @@ private fun fetchReleaseId(
     return JSONObject(body).optLong("id", 0L)
 }
 
-private fun githubGet(client: OkHttpClient, url: String): String? {
+/** G5 合并项：`githubGet` 有界读的单测接缝（测试经本函数直接钉 1 MiB 上限，不经 org.json——JVM 单测里 org.json 是 Android 存根）。 */
+internal fun githubGet(client: OkHttpClient, url: String): String? {
     val request = Request.Builder()
         .url(url)
         .header("Accept", "application/vnd.github+json")
         .build()
     return client.newCall(request).execute().use { response ->
-        if (response.isSuccessful) response.body?.string() else null
+        if (!response.isSuccessful) return@use null
+        // 有界读 1 MiB（BoundedRead 默认值，不另造数值）：超限按失败
+        // 计，调用方已有空串／空列表兜底，不拒下载。
+        runCatching { response.bodyStringAtMost() }.getOrNull()
     }
 }
 
