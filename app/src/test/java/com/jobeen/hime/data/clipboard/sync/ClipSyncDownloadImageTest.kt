@@ -16,7 +16,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * G6-P3-1：OneClip 图片下载不得把服务端 dataName 原样拼进 URL path。
+ * G1-P3-1：OneClip 图片下载不得把服务端 dataName 原样拼进 URL path。
  *
  * 拦截器伪造服务端（不开真 socket）：只断言发出的请求 URL，
  * 服务端字符串里的 `/`、`?`、`#` 不得改写路径／注入 query／fragment。
