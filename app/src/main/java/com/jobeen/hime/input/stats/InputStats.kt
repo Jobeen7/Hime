@@ -159,6 +159,12 @@ object InputStats {
     )
 
     /**
+     * 五阶段位名（按 level 下标取；Lee 已定中文名，各语言同值，
+     * 见 [com.jobeen.hime.ui.screen.StatsLabels.rankNames]）。
+     */
+    fun rankNames(): List<String> = RANK_TABLE.map { it.second }
+
+    /**
      * 键盘热力网格集（与屏上 QWERTY 网格完全对应，有界存储）：
      * 26 字母（小写归一化）＋中文／符号占位外的功能键标签。
      * 标点折叠：全角“，”→“，”，全角“。”→“.”；“/”本身。
