@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 语音输入总开关存储：默认开、持久化、损坏默认开、单实例。 */
-class VoiceInputSwitchStoreTest {
+class VoiceInputSwitchStoreDefaultsTest {
 
     @Test
     fun defaultOn_whenFileMissing() {
