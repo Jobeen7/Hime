@@ -12,10 +12,11 @@ time from the single reject table
 assets test enforces; extending it is the one place names are spelled).
 If the table cannot be parsed, the scan fails instead of passing silently.
 
-Scope (G6-P2-B): *.lua / *.yaml / *.yml / *.md inside the zip.
+Scope (G7-G6-P3-B): *.lua / *.yaml / *.yml / *.md / *.txt / *.json
+inside the zip.
 Exempt (already decided): dictionary data files -- anything under
-shared/dicts/ or shared/lua/data/, and any *.dict.yaml (their entries
-are ordinary words, not layout/distribution names).
+shared/dicts/, shared/lua/data/ or shared/opencc/, and any *.dict.yaml
+(their entries are ordinary words, not layout/distribution names).
 Output lists only file:line + "命名命中", never the matched name.
 
 Usage: python3 tools/scan-resource-names.py [resource.zip]
@@ -32,7 +33,7 @@ REJECT_TABLE = (
     REPO_ROOT
     / "app/src/test/java/com/jobeen/hime/data/ai/assistant/rime/RimeKnowledgeAssetsTest.kt"
 )
-SCAN_SUFFIXES = (".lua", ".yaml", ".yml", ".md")
+SCAN_SUFFIXES = (".lua", ".yaml", ".yml", ".md", ".txt", ".json")
 
 
 def banned_names() -> list[str]:
@@ -50,6 +51,7 @@ def is_exempt(path: str) -> bool:
     return (
         path.startswith("shared/dicts/")
         or path.startswith("shared/lua/data/")
+        or path.startswith("shared/opencc/")
         or path.endswith(".dict.yaml")
     )
 
