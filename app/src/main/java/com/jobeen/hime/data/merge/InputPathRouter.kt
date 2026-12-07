@@ -6,14 +6,14 @@ package com.jobeen.hime.data.merge
  * 输入路径路由决策（纯函数，不依赖 Android）：
  * 决定一次提交文本／键序是否拦截、拦成哪类，其余一律透传。
  *
- * 窄拦截口径（与 KeyActionListener 的接线一致）：
+ * 窄拦截口径（与 KeyActionHandler 的接线一致）：
  * - 助手：仅当 AI 门控开启、密码字段已由调用方排除、且文本以明确
  *   触发起首（/summarize /translate /rewrite 或中文 总结/翻译/改写）
  *   并带非空上下文时拦截；触发词裸奔（无上下文）不拦。
  * - 外部回显/真 IPC：仅当外部门控开启、且文本以 "/external " 起首时走
  *   外部分支；其余不拦。默认端点未配置走编解码回显（PREVIEW 诚实化，
  *   见 [codecEcho]）；已配置端点走真实 Socket 握手 IPC（见 [externalIpc]），
- *   失败回退原文本。生产 KeyActionListener 接线前不得对外宣称外部引擎全可用（D S1）。
+ *   失败回退原文本。生产 KeyActionHandler 接线前不得对外宣称外部引擎全可用（D S1）。
  * - 多语言：提交路径不从这里标记（无第二提交引擎可切），提交命中一律
  *   透传原输入（D S2）；键序决策 [decideSequence] 在粤语方案激活且已安
  *   装时标记粤语引擎（不再恒透传），其余键序仍只作字符类别路由预览、

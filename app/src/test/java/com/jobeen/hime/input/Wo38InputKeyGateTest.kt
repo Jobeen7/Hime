@@ -18,7 +18,7 @@ import org.junit.Test
  * - epoch 推进后旧键失效；
  * - 合法键行为不变（高频放行路径零误拒、零拒绝日志）。
  *
- * 不覆盖：KeyActionListener 的接线（需 InputMethodService，
+ * 不覆盖：KeyActionHandler 的接线（需 InputMethodService，
  * 本仓单测无 Robolectric，见 InputKeyGate KDoc）；长按连发的
  * 按下戳（接线点在禁碰文件，见 InputKeyGate KDoc 的已知缺口）。
  */

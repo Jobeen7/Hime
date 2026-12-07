@@ -49,7 +49,7 @@ internal sealed interface InputKeyGateResult {
  *
  * 覆盖面（诚实口径）：同步按键在主线程内按下即分发，分发时即
  * 当前会话，复检恒放行——门控的实际拦截面是跨会话延迟分发，
- * 本批接线点是 KeyActionListener 的 RunScriptAction 回切分发
+ * 本批接线点是 KeyActionHandler 的 RunScriptAction 回切分发
  * （脚本结果在主线程分发前复检）。长按连发的过期键另有缺口，
  * 见下。
  *

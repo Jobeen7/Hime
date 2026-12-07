@@ -107,7 +107,7 @@ object EnterDecision {
 
 /**
  * 回车入队时的输入会话快照（纯数据，可单测；2026-11-05 审计 #1 项 4）：
- * 字段身份 InputFieldKey（分发时点由 KeyActionListener 侧的
+ * 字段身份 InputFieldKey（分发时点由 KeyActionHandler 侧的
  * EditorInfo 映射）＋输入框代次（引擎在 processEnter 入队时点
  * 取的 predictionFieldGen 现值；注入回车在 reduce 分发点取）。
  * 执行前（sendEnterJob）复检两者仍一致才执行——入队后换框

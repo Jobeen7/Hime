@@ -18,7 +18,7 @@ import java.lang.reflect.Proxy
  * 需真机验收（桥接模式下 AppKeyEventAction 后虚拟连接旧组字 span
  * 不残留）。
  */
-class KeyActionListenerSpanConnectionTest {
+class KeyActionHandlerSpanConnectionTest {
 
     private fun fakeConnection(): InputConnection =
         Proxy.newProxyInstance(

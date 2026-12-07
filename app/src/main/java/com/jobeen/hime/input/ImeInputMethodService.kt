@@ -78,7 +78,7 @@ class ImeInputMethodService : InputMethodService() {
     internal val engine: IEngine? get() = EngineFactory.current()
     internal var keyboardWindow: KeyboardWindow? = null
     private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
-    internal var keyActionListener: KeyActionListener? = null
+    internal var keyActionListener: KeyActionHandler? = null
     /** C05：单独轻按 Shift 跟踪（只在外接键盘按键流里喂事件）。 */
     private val shiftTapTracker = ShiftTapTracker()
 
@@ -199,8 +199,8 @@ class ImeInputMethodService : InputMethodService() {
                 }
             }
         }
-        // KeyActionListener & prefrece change listenter
-        keyActionListener = KeyActionListener(service = this)
+        // KeyActionHandler & prefrece change listenter
+        keyActionListener = KeyActionHandler(service = this)
         themePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         schemaPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         candidatePrefs.registerOnSharedPreferenceChangeListener(prefsListener)
@@ -262,7 +262,7 @@ class ImeInputMethodService : InputMethodService() {
         keyboardWindow = window
         // onCreate 已初始化；防御性兜底：若为空（不应发生）则重建，避免强制解包崩溃
         val listener = keyActionListener
-            ?: KeyActionListener(service = this).also { keyActionListener = it }
+            ?: KeyActionHandler(service = this).also { keyActionListener = it }
         window.setKeyActionListener(listener)
         // KeyboardStateManager 是进程级单例，其键盤注册表可能残留上一实例（旧配色）的键盘；
         // 新建窗口（销毁重建路径）时重建一次，让键盘用本次实例解析出的新配色生成。
@@ -843,7 +843,7 @@ class ImeInputMethodService : InputMethodService() {
         scope?.cancel()
         scope = null
         keyboardWindow = null
-        // KeyActionListener 持有 service，销毁后置空避免泄漏
+        // KeyActionHandler 持有 service，销毁后置空避免泄漏
         keyActionListener = null
 
         ClipboardManager.stopMonitoring(this)

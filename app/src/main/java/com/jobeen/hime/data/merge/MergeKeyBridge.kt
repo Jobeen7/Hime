@@ -6,7 +6,7 @@ import android.content.Context
 
 /**
  * 键序归一化桥：F02 邻近键纠错 + 模糊音归一化 接入真实输入路径的最小接线。
- * 输入路径（KeyActionListener 的 KeySequenceAction）调本桥后再进引擎；
+ * 输入路径（KeyActionHandler 的 KeySequenceAction）调本桥后再进引擎；
  * 本桥只做字符级纯变换，不碰模型/连接/热路径重功能，异常隔离回原串。
  * 模糊音已改为候选层，不在此改写原文，正确拼写原样通过。
  * 邻键仅单键纠错（距离<=1、已学达阈值），多键连错不整串改写，见 NeighborCorrection。

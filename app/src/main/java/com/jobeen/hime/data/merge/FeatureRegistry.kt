@@ -10,7 +10,7 @@ package com.jobeen.hime.data.merge
  * 移动/缩放把手，开关真切换，比例存取）；F08 浮动候选窗（状态机 +
  * 手势执行 + 常用句学习）已可经 MergeWiring 取到，但真浮动候选视图
  * 未接（视图宿主待 F07 组装），保持 PREVIEW；external_rime_ipc PREVIEW：已配置端点时
- * 生产热路径经 KeyActionListener 真建连（#112，握手/鉴权 Socket + 回环单测），未配置端点时
+ * 生产热路径经 KeyActionHandler 真建连（#112，握手/鉴权 Socket + 回环单测），未配置端点时
  * 只走编解码回显（回显不是真 IPC，只保留为未配置时的回退与测试桩）；真机对真实外部引擎
  * 尚未验证，核验通过后翻 READY；script_extension PREVIEW 经 /script 窄拦截 + 白名单执行可达。
  *
@@ -212,7 +212,7 @@ object FeatureRegistry {
         // 真机滑行手感尚未验证，核验通过后翻 READY。
         Entry("space_cursor_drag", Category.INPUT_STYLE, Status.PREVIEW),
         // C18 九宫格快捷符号：模型 + 轮换状态机 + 句号键接管 + 自定义
-        // 设置页已接通生产分发路径（KeyActionListener 句号键分支），
+        // 设置页已接通生产分发路径（KeyActionHandler 句号键分支），
         // 单测通过；真机点按轮换尚未验证，核验通过后翻 READY。
         Entry("t9_quick_symbols", Category.LAYOUT, Status.PREVIEW),
         // C01 九键词组自训：词组模型（数字线词组计数 + 三元搭配 +
@@ -254,7 +254,7 @@ object FeatureRegistry {
         Entry("ids_lookup", Category.INPUT_STYLE, Status.PREVIEW),
         // E09 符号补全：成对符号全/半角两套 + 3 个独立开关（总／半角／
         // 全角），右半边跳过、密码框禁用已接通生产分发路径
-        // （KeyActionListener.commitOrPair），单测通过；真机逐项
+        // （KeyActionHandler.commitOrPair），单测通过；真机逐项
         // 尚未验证，核验通过后翻 READY。
         Entry("symbol_pairing", Category.INPUT_STYLE, Status.PREVIEW),
         // F11 语音清单扩充：离线模型编目（8 模型）+ 模型管理（下载／切换／

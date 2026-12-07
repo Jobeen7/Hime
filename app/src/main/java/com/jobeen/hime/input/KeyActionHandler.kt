@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 /** SCRIPT 动作分隔（空白或逗号）：每次 SCRIPT 动作复用，不再每次构造（P2-21）。 */
 private val SCRIPT_SPLIT_REGEX = Regex("\\s+|,")
 
-class KeyActionListener(
+class KeyActionHandler(
     private val service: InputMethodService,
 ) : KeyActionListener {
 

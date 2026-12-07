@@ -70,7 +70,7 @@ class AssistantPanelController(
     private val repository: AiDataSource,
     /** 窄链旧端点（MergeWiring.assistantEndpoint），空＝未配置。 */
     private val legacyEndpoint: () -> String,
-    /** 结果／原文回填（触发词路径走 KeyActionListener.commitOrPair，选中路径走面板 listener）。 */
+    /** 结果／原文回填（触发词路径走 KeyActionHandler.commitOrPair，选中路径走面板 listener）。 */
     private val commitText: (String) -> Unit,
     private val onlineTranslator: OnlineTranslator = OnlineTranslator(OkHttpTranslationHttp()),
 ) : AiAssistantPanelHost {

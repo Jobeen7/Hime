@@ -145,7 +145,7 @@ class MessageHandler(
 
     /**
      * 密码框判定（E01 记账口径）：文本密码三变体＋数字密码均不记账；
-     * 与 KeyActionListener 的判定同口径，另补数字密码一格。
+     * 与 KeyActionHandler 的判定同口径，另补数字密码一格。
      */
     private fun isPasswordField(): Boolean {
         val info = service.currentInputEditorInfo ?: return false

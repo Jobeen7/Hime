@@ -1040,7 +1040,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
         // 会话绑定（2026-11-05 审计 #1 项 4）：本函数由
-        // KeyActionListener 在主线程同步调用，与调用方映射 field
+        // KeyActionHandler 在主线程同步调用，与调用方映射 field
         // 是同一调用栈、同一时点——此处取的字段身份与代次即分发
         // 时点的会话；执行前在 sendEnterJob 复检。
         dispatchAction(
@@ -1056,7 +1056,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     /**
      * 捕获当前输入会话（字段身份＋代次）：调用方须在分发时点
-     * 同步调用——KeyActionListener 的软回车与 reduce 的注入回车
+     * 同步调用——KeyActionHandler 的软回车与 reduce 的注入回车
      * 均满足（与 field 映射同一时点）。代次源为 prediction-
      * FieldGen（onStartInputView 换框即推进，含 restarting 型
      * 逻辑换框；同框重启不推进，在途回车仍属本框、照常执行）。
