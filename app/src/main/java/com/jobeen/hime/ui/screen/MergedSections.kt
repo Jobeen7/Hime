@@ -413,7 +413,9 @@ fun MergedMultilangSection() {
  * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点＋
  * 编解码演示。端点分 host:port（明文）与 token（掩码）两字段保存；
  * token 经系统密钥加密落盘（G7-P1-1），保存后回显只剩 host:port，
- * token 位永不回显（G7-P3-1）。
+ * token 位永不回显（G7-P3-1）。保存非空新端点时先弹明文风险确认，
+ * 已配置时常驻明文警示（G7-P1-2，复用剪贴板同步明文开关口径）；
+ * 清空配置直接生效，不弹确认。
  */
 @Composable
 fun MergedExternalSection() {
@@ -432,6 +434,8 @@ fun MergedExternalSection() {
     var hostPortInput by remember { mutableStateOf(storedHostPort) }
     var tokenInput by remember { mutableStateOf("") }
     var endpointNotice by remember { mutableStateOf<String?>(null) }
+    var pendingLiteral by remember { mutableStateOf<String?>(null) }
+    var showPlaintextConfirm by remember { mutableStateOf(false) }
     val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
     val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
@@ -469,6 +473,14 @@ fun MergedExternalSection() {
             },
             visualTransformation = PasswordVisualTransformation(),
         )
+        if (storedEndpoint.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.merged_external_plaintext_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Button(
             onClick = {
@@ -481,15 +493,22 @@ fun MergedExternalSection() {
                     endpointNotice = endpointInvalidText
                     return@Button
                 }
-                if (MergeWiring.setExternalEndpoint(context, literal)) {
-                    storedEndpoint = literal
-                    hostPortInput = EngineLink.parseTarget(literal)
-                        ?.let { "${it.host}:${it.port}" }.orEmpty()
-                    tokenInput = ""
-                    endpointNotice = endpointSavedText
-                } else {
-                    endpointNotice = endpointKeystoreUnavailableText
+                if (literal.isEmpty() || literal == storedEndpoint) {
+                    // 清配置或未改动：直接生效，不弹确认。
+                    if (MergeWiring.setExternalEndpoint(context, literal)) {
+                        storedEndpoint = literal
+                        hostPortInput = EngineLink.parseTarget(literal)
+                            ?.let { "${it.host}:${it.port}" }.orEmpty()
+                        tokenInput = ""
+                        endpointNotice = endpointSavedText
+                    } else {
+                        endpointNotice = endpointKeystoreUnavailableText
+                    }
+                    return@Button
                 }
+                // 保存非空新端点：先弹明文风险确认，确认后才写盘。
+                pendingLiteral = literal
+                showPlaintextConfirm = true
             },
         ) { Text(stringResource(R.string.merged_endpoint_save)) }
         if (endpointNotice != null) {
@@ -521,6 +540,29 @@ fun MergedExternalSection() {
             text = stringResource(R.string.merged_external_note),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (showPlaintextConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { showPlaintextConfirm = false },
+            title = stringResource(R.string.merged_external_plaintext_confirm_title),
+            text = stringResource(R.string.merged_external_plaintext_confirm_msg),
+            confirmText = stringResource(R.string.merged_external_plaintext_confirm_ok),
+            onConfirm = {
+                showPlaintextConfirm = false
+                val literal = pendingLiteral ?: return@SettingsConfirmDialog
+                pendingLiteral = null
+                if (MergeWiring.setExternalEndpoint(context, literal)) {
+                    storedEndpoint = literal
+                    hostPortInput = EngineLink.parseTarget(literal)
+                        ?.let { "${it.host}:${it.port}" }.orEmpty()
+                    tokenInput = ""
+                    endpointNotice = endpointSavedText
+                } else {
+                    endpointNotice = endpointKeystoreUnavailableText
+                }
+            },
+            dismissText = stringResource(R.string.user_dict_cancel),
         )
     }
 }
