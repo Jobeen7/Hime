@@ -152,4 +152,54 @@ class EngineSocketTest {
             assertNotNull(hit!!.throwable)
         }
     }
+
+    // G7-P3-2：TcpConnector／Client 只接回环，非回环在建 Socket 之前拒绝。
+
+    @Test fun isLoopbackHost_onlyLiteralLoopback() {
+        assertTrue(EngineSocket.isLoopbackHost("127.0.0.1"))
+        assertTrue(EngineSocket.isLoopbackHost("::1"))
+        assertFalse(EngineSocket.isLoopbackHost("localhost"))
+        assertFalse(EngineSocket.isLoopbackHost("192.168.1.1"))
+        assertFalse(EngineSocket.isLoopbackHost("8.8.8.8"))
+        assertFalse(EngineSocket.isLoopbackHost(""))
+    }
+
+    @Test fun tcpConnector_nonLoopback_returnsNullWithoutSocket() {
+        withCapturingLog { logged ->
+            // 守卫在 new Socket() 之前：沙箱代理接纳一切 TCP 也不影响本断言。
+            assertNull(EngineSocket.TcpConnector().connect("8.8.8.8", 9999, 100))
+            assertNull(EngineSocket.TcpConnector().connect("192.168.1.1", 9999, 100))
+            assertNull(EngineSocket.TcpConnector().connect("localhost", 9999, 100))
+            val hit = logged.firstOrNull { it.tag == "engine-link" && it.event == "engine_connect_non_loopback" }
+            assertNotNull("非回环拒绝须落日志", hit)
+        }
+    }
+
+    @Test fun client_nonLoopback_doesNotCallConnector() {
+        var calls = 0
+        val recording = object : EngineSocket.Connector {
+            override fun connect(h: String, p: Int): EngineSocket.Connection? {
+                calls++
+                return null
+            }
+        }
+        val client = EngineSocket.Client(recording)
+        assertFalse(client.connect("192.168.1.1", 9999))
+        assertEquals(0, calls)
+    }
+
+    @Test fun client_loopbackIpv6_passesGuardToConnector() {
+        var calls = 0
+        val conn = Loopback()
+        val recording = object : EngineSocket.Connector {
+            override fun connect(h: String, p: Int): EngineSocket.Connection? {
+                calls++
+                return conn
+            }
+        }
+        val client = EngineSocket.Client(recording)
+        assertTrue(client.connect("::1", 9999))
+        assertEquals(1, calls)
+        client.close()
+    }
 }
