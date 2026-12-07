@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.data.clipboard.sync
+
+import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.OneClipClient
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * G6-P3-1：OneClip 图片下载不得把服务端 dataName 原样拼进 URL path。
+ *
+ * 拦截器伪造服务端（不开真 socket）：只断言发出的请求 URL，
+ * 服务端字符串里的 `/`、`?`、`#` 不得改写路径／注入 query／fragment。
+ */
+class ClipSyncDownloadImageTest {
+
+    private val config = ClipSyncServerConfig(
+        serverAddress = "https://127.0.0.1",
+        username = "user",
+        password = "pass",
+    )
+
+    private var lastPath: String? = null
+    private var lastQuery: String? = null
+    private var lastFragment: String? = null
+
+    private fun client() = OneClipClient(
+        config,
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            lastPath = request.url.encodedPath
+            lastQuery = request.url.query
+            lastFragment = request.url.fragment
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("img".toResponseBody("image/png".toMediaType()))
+                .build()
+        }.build(),
+    )
+
+    @Test
+    fun downloadImage_pathTraversalName_fetchesBasenameOnly() = runBlocking {
+        val bytes = client().downloadImage("../../etc/passwd")
+        assertEquals("img".toByteArray(Charsets.UTF_8).toList(), bytes?.toList())
+        assertEquals("/api/image/passwd", lastPath)
+    }
+
+    @Test
+    fun downloadImage_queryAndFragmentChars_areEncodedNotInjected() = runBlocking {
+        client().downloadImage("a b?x=1#frag")
+        assertEquals("/api/image/a%20b%3Fx%3D1%23frag", lastPath)
+        assertNull(lastQuery)
+        assertNull(lastFragment)
+    }
+
+    @Test
+    fun downloadImage_plainName_unchanged() = runBlocking {
+        client().downloadImage("photo.png")
+        assertEquals("/api/image/photo.png", lastPath)
+    }
+}
