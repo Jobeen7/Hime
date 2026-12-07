@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.AiHttp
@@ -409,18 +411,32 @@ fun MergedMultilangSection() {
 
 /**
  * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点＋
- * 编解码演示。端点只保存、不联网；空端点表示未配置。
+ * 编解码演示。端点分 host:port（明文）与 token（掩码）两字段保存；
+ * token 经系统密钥加密落盘（G7-P1-1），保存后回显只剩 host:port，
+ * token 位永不回显（G7-P3-1）。
  */
 @Composable
 fun MergedExternalSection() {
     val context = LocalContext.current
     var externalInput by remember { mutableStateOf("") }
-    var externalEndpointInput by remember { mutableStateOf(MergeWiring.externalEndpoint(context)) }
+    // 设置页进入时迁移一次旧明文 token 存量（G7-P1-1）；读侧已解密，
+    // 迁移前后内存形态不变，故初值不受影响。
+    LaunchedEffect(Unit) { MergeWiring.migrateLegacyExternalEndpointIfNeeded(context) }
+    var storedEndpoint by remember { mutableStateOf(MergeWiring.externalEndpoint(context)) }
+    val preservedToken = remember(storedEndpoint) {
+        EngineLink.parseTarget(storedEndpoint)?.authToken
+    }
+    val storedHostPort = remember(storedEndpoint) {
+        EngineLink.parseTarget(storedEndpoint)?.let { "${it.host}:${it.port}" }.orEmpty()
+    }
+    var hostPortInput by remember { mutableStateOf(storedHostPort) }
+    var tokenInput by remember { mutableStateOf("") }
     var endpointNotice by remember { mutableStateOf<String?>(null) }
     val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
     val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
+    val endpointKeystoreUnavailableText = stringResource(R.string.merged_endpoint_keystore_unavailable)
 
     MergedGateRow(MergeFeatureGate.Feature.EXTERNAL_ENGINE)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
@@ -430,23 +446,50 @@ fun MergedExternalSection() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
-            value = externalEndpointInput,
-            onValueChange = { externalEndpointInput = it; endpointNotice = null },
+            value = hostPortInput,
+            onValueChange = { hostPortInput = it; endpointNotice = null },
             modifier = Modifier.fillMaxWidth()
                 .rowAnchor(stringResource(R.string.merged_external_endpoint)),
             label = { Text(stringResource(R.string.merged_external_endpoint)) },
             placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
         )
+        OutlinedTextField(
+            value = tokenInput,
+            onValueChange = { tokenInput = it; endpointNotice = null },
+            modifier = Modifier.fillMaxWidth()
+                .rowAnchor(stringResource(R.string.merged_external_token)),
+            label = { Text(stringResource(R.string.merged_external_token)) },
+            placeholder = {
+                Text(
+                    stringResource(
+                        if (preservedToken != null) R.string.merged_external_token_hint
+                        else R.string.merged_external_token_hint_empty,
+                    ),
+                )
+            },
+            visualTransformation = PasswordVisualTransformation(),
+        )
         Spacer(modifier = Modifier.height(4.dp))
         Button(
             onClick = {
-                val ext = externalEndpointInput.trim()
-                val extValid = ext.isEmpty() || EngineLink.parseTarget(ext) != null
-                if (extValid) {
-                    MergeWiring.setExternalEndpoint(context, ext)
-                    externalEndpointInput = ext
+                val literal = MergeWiring.buildExternalEndpointLiteral(
+                    hostPortInput,
+                    tokenInput,
+                    preservedToken,
+                )
+                if (literal == null) {
+                    endpointNotice = endpointInvalidText
+                    return@Button
                 }
-                endpointNotice = if (extValid) endpointSavedText else endpointInvalidText
+                if (MergeWiring.setExternalEndpoint(context, literal)) {
+                    storedEndpoint = literal
+                    hostPortInput = EngineLink.parseTarget(literal)
+                        ?.let { "${it.host}:${it.port}" }.orEmpty()
+                    tokenInput = ""
+                    endpointNotice = endpointSavedText
+                } else {
+                    endpointNotice = endpointKeystoreUnavailableText
+                }
             },
         ) { Text(stringResource(R.string.merged_endpoint_save)) }
         if (endpointNotice != null) {
