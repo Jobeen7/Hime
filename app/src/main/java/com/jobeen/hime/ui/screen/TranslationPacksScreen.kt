@@ -210,8 +210,13 @@ fun TranslationPacksScreen(
             } else {
                 Text(
                     text = "${stringResource(R.string.translation_packs_current_direction)}：" +
-                        "${languageName(source)} → ${languageName(target)}，约 $routeSizeMb MB" +
-                        if (requiredRoute.size > 1) "（经英语中转，需 2 个包）" else "",
+                        stringResource(
+                            R.string.translation_packs_route,
+                            languageName(source),
+                            languageName(target),
+                            routeSizeMb,
+                        ) +
+                        if (requiredRoute.size > 1) stringResource(R.string.translation_packs_via_english) else "",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
