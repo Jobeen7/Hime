@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.T9SelfTrainModel
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.FuzzySound
@@ -40,9 +41,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -388,7 +386,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 NavRow(
                     title = stringResource(R.string.t9_self_train_export),
                     onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                        val stamp = FileStamp.exportStamp(System.currentTimeMillis())
                         exportLauncher.launch("hime-t9-self-train-$stamp.txt")
                     },
                 )

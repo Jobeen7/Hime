@@ -2,10 +2,10 @@
 
 package com.jobeen.hime.base.util
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -42,15 +42,6 @@ class ResourceExtractFaultTest {
             }
         }
         return out.toByteArray()
-    }
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("resource-extract-fault-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
     }
 
     /** 占位：把 destDir/a.txt 建成含文件的非空目录，rename 必败且删不掉。 */

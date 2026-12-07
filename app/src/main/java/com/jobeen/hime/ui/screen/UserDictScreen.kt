@@ -35,14 +35,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -77,7 +75,7 @@ class UserDictUiState {
 
 private fun formatTime(time: Long, neverText: String): String {
     if (time <= 0L) return neverText
-    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(time))
+    return FileStamp.formatDisplay(time)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

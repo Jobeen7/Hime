@@ -2,12 +2,12 @@ package com.jobeen.hime.base.util
 
 import android.content.Context
 import com.jobeen.hime.base.net.ByteBudget
+import com.jobeen.hime.base.util.JsonUtil
 import java.io.File
 import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import timber.log.Timber
 
 /**
@@ -72,7 +72,7 @@ internal data class ResourceManifest(
     val entries: List<ManifestEntry> = emptyList(),
 )
 
-private val manifestJson = Json { ignoreUnknownKeys = true }
+private val manifestJson = JsonUtil.lenient
 
 /**
  * 解析清单：非法 JSON、版本非 1、条目为空时均返回 null

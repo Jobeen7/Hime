@@ -2,10 +2,10 @@
 package com.jobeen.hime.input.neural
 
 import com.jobeen.hime.data.merge.ModelFetch
+import com.jobeen.hime.testsupport.tempDir
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,8 +14,6 @@ import org.junit.Test
 
 /** 长句重排模型包单测：文件头分辨、导入、删除、偏好钳制（纯文件操作，无需 Context）。 */
 class NeuralRerankModelPackTest {
-
-    private fun tempDir(): File = Files.createTempDirectory("nnlm-test").toFile()
 
     private fun wtnnBytes(): ByteArray = "WTNN".toByteArray(Charsets.US_ASCII) + ByteArray(8)
 
