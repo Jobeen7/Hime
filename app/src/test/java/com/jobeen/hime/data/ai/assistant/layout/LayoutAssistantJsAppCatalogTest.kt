@@ -51,7 +51,7 @@ class LayoutAssistantJsAppCatalogTest {
         val empty = spec("empty", emptyList())
         val catalog = capture(
             listOf(formatter, silent, empty),
-            mapOf("formatter" to "foxy.plugin.register({})", "empty" to "x"),
+            mapOf("formatter" to "plugin.register({})", "empty" to "x"),
         )
         assertEquals(listOf("js.format"), catalog.actions.map { it.id })
         val action = catalog.actions.single()
