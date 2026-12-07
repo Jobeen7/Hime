@@ -261,7 +261,7 @@ object TypedUndoLedger {
     enum class HostUndoFallback { DONE, HOST_UNDO, NOOP }
 
     /**
-     * 纯判定：皮肤 #undo 落点真值表（KeyActionListener 的
+     * 纯判定：皮肤 #undo 落点真值表（KeyActionHandler 的
      * HostUndoAction 分支即按此表执行，调用方先按 !composing 门
      * 算出三账本命中——组字中账本不查，与下滑 .17 门一致）。
      * - 组字中三账本一律不查：本函数以 [composing] 为门，组字中
@@ -289,7 +289,7 @@ object TypedUndoLedger {
     enum class ComposingSwipeDown { HIDE_SPAN, UNDO_HIDDEN, DELEGATE }
 
     /**
-     * 纯判定：组字中下滑落点真值表（KeyActionListener 的
+     * 纯判定：组字中下滑落点真值表（KeyActionHandler 的
      * UndoAction 分支即按此表执行，.17 的「组字中＋内嵌开」
      * 空操作格由此表接管——RimeEngine Undo 分支不动）。
      * - 组字中＋污染（内嵌组字送进过编辑器）＋未藏 → HIDE_SPAN：

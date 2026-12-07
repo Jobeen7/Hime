@@ -504,7 +504,7 @@ object MergeWiring {
 
     /**
      * F02 生产学习入口：退格删错键后立即重打邻键时由输入分发调用
-     * （见 KeyActionListener 的删后重打观测）；计数先入内存、随即
+     * （见 KeyActionHandler 的删后重打观测）；计数先入内存、随即
      * 落盘，重启后仍在。注意：设置页自检演示不得调本函数（会污染
      * 真实学习计数），演示走按方案隔离的 NeighborCorrection 直调。
      */
@@ -919,7 +919,7 @@ object MergeWiring {
 
     /**
      * 外部编解码（门控默认关）：编码/解码纯函数。已配置端点时生产输入
-     * 热路径（KeyActionListener）经 runExternalAsync 异步真建连（握手/鉴权，
+     * 热路径（KeyActionHandler）经 runExternalAsync 异步真建连（握手/鉴权，
      * 见 InputPathRouter.externalIpc），未配置端点时只走 codecEcho 回显、
      * 不同步联网；回显本身不是真 IPC，只保留为未配置时的回退与测试桩。
      */

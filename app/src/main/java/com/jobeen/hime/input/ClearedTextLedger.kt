@@ -22,7 +22,7 @@ import com.jobeen.hime.base.speech.VoiceUndoLedger
  * 本账本补的就是这一格：清字时记，撤销时送回去。因为走的是
  * 直写而非 Ctrl+Z，污染会话里既不会让组字复活，清掉的文字也能找回。
  *
- * 登记口径：`#deleteText` 分发处（KeyActionListener）在删除**成功
+ * 登记口径：`#deleteText` 分发处（KeyActionHandler）在删除**成功
  * 之后**登记，登记的是编辑器里实际被删掉的那段文字，连同删除点
  * 紧邻的前文锚点（至多 [ANCHOR_CHARS] 字）。有选区时
  * getTextBeforeCursor 取的是选区之前的文本（与 VoiceUndoLedger
@@ -63,7 +63,7 @@ import com.jobeen.hime.base.speech.VoiceUndoLedger
  *   光标」，清掉会让旧路径的撤销立即失效；它们仍由锚点判定兜底。
  *
  * 接线（v1.1.16.18 已完成）：登记处把当前连接传给 [record]
- * （KeyActionListener 的 #deleteText 分支与 RimeEngine.clearInternal
+ * （KeyActionHandler 的 #deleteText 分支与 RimeEngine.clearInternal
  * 各一处），服务在 onUpdateSelection 里调 [onSelectionChanged]。
  * 删除动作自带的选区更新报的是删除点位置，与登记位置一致，不会
  * 误作废；恢复写回后条目已弹出，后续选区更新不再影响它。

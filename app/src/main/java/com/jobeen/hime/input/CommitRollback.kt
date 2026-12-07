@@ -24,7 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 编辑器）无法核验，删除指令仍然有效，按请求量记账。
  *
  * 调用方须在主线程调用（与输入连接同线程）；组字中的回退由调用方
- * 先清组字（见 KeyActionListener 的 CommitRollbackAction 分支），
+ * 先清组字（见 KeyActionHandler 的 CommitRollbackAction 分支），
  * 否则删除会先吃掉组字串。
  */
 object CommitRollback {
@@ -57,7 +57,7 @@ object CommitRollback {
     /**
      * 从光标左侧删除 [count] 个码点，返回实际删掉的码点数。
      * 唯一的回退删除实现；手动退格不走这里（手动退格只扣账，见
-     * KeyActionListener 的退格分支）。
+     * KeyActionHandler 的退格分支）。
      */
     suspend fun deleteCodePoints(ic: InputConnection, count: Int): Int {
         if (count <= 0) return 0

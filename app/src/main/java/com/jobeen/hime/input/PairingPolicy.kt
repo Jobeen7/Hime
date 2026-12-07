@@ -6,7 +6,7 @@ package com.jobeen.hime.input
  * 符号成对决策（纯函数，可 JVM 单测；E09，Hime 原生实现）。
  *
  * 两套成对表（全角／半角）各自由独立开关控制，另有总开关；三开关
- * 均开时才成对。只作用于键盘按键提交（KeyActionListener 的
+ * 均开时才成对。只作用于键盘按键提交（KeyActionHandler 的
  * CommitAction），不作用于候选栏选词与皮肤字面提交（LiteralCommitAction
  * 必须保持字面精确）。括号类无前文要求；同形引号（" '）需前文为空
  * （行首）/空白/标点——字母数字（含中文）后不成对，避免把缩写、

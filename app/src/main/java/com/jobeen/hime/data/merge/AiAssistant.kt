@@ -3,7 +3,7 @@ package com.jobeen.hime.data.merge
 
 /** F12 AI 文本助手与翻译（纯函数）：多服务商请求校验、预览-确认与焦点拦截、缓存隔离。真实网络由调用方承载，本模块不联网、不读密钥。
  * 未接线声明（D S8）：本对象零生产调用，生产输入路径走 InputPathRouter + AiRealClient/AiHttp，
- * 焦点守卫由 KeyActionListener 复用 InputKeyGate 纪元实现，与本文件 focusToken 思想对齐但不互通。
+ * 焦点守卫由 KeyActionHandler 复用 InputKeyGate 纪元实现，与本文件 focusToken 思想对齐但不互通。
  * 不得被新调用方误认为已接助手链。
  */
 object AiAssistant {
