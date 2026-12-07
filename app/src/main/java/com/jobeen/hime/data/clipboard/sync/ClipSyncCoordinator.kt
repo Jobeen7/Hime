@@ -536,6 +536,19 @@ object ClipSyncCoordinator {
 
     // ── 映射 ──
 
+    /**
+     * 本地条目实测大小（G5-P3-4）：FILE/IMAGE 且 localUri 是真实文件路径时取
+     * 文件字节数；content URI、缺失文件、文本/链接一律 0（未知大小时体积
+     * 判定跳过，与远端“size 缺失即 0”同口径）。只在 loadLocalItems
+     *（IO 线程）经 [ClipboardRecord.toSyncItem] 调用，不在热路径。
+     */
+    private fun ClipboardRecord.localFileSizeBytes(): Long {
+        if (kind != ClipKind.FILE.name && kind != ClipKind.IMAGE.name) return 0L
+        if (localUri.isEmpty()) return 0L
+        val file = File(localUri)
+        return if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+    }
+
     fun ClipboardRecord.toSyncItem(): ClipSyncItem = ClipSyncItem(
         id = if (id > 0) "c$id" else "cH" + ClipSyncWire.sha256Hex16(text.toByteArray(Charsets.UTF_8)),
         kind = ClipKind.entries.firstOrNull { it.name == kind } ?: ClipKind.TEXT,
@@ -545,6 +558,7 @@ object ClipSyncCoordinator {
         version = (timestamp / 1000).toInt().coerceAtLeast(0),
         isFavorite = isFavorite,
         groupId = groupId,
+        sizeBytes = localFileSizeBytes(),
     )
 
     fun ClipSyncWire.SyncClipboardItem.toSyncItem(): ClipSyncItem = ClipSyncItem(
