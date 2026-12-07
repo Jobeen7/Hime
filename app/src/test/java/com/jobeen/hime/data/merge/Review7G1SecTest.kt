@@ -77,13 +77,32 @@ class Review7G1SecTest {
 
     @Test
     fun strings_noLongerClaimCodecEchoOnly() {
-        // G7-P1-2：失实文案（“仅编解码回显”“未接入输入路径”）已改。
+        // G7-P1-2：外部引擎失实文案（“仅编解码回显”“未接入输入路径”）已改。
+        // 只断言外部引擎相关键：merged_script_sub 的“未接入输入路径”是脚本
+        // 执行器的真实状态（另一功能），不在本项范围内。
+        val externalKeys = listOf(
+            "merged_external_sub",
+            "merged_external_note",
+            "merged_external_input_hint",
+            "merged_external_endpoint_hint",
+            "merged_endpoint_note",
+        )
         val zh = read("app/src/main/res/values/strings.xml")
-        assertFalse(zh.contains("未接入输入路径"))
-        assertFalse(zh.contains("仅编解码回显"))
         val en = read("app/src/main/res/values-en/strings.xml")
-        assertFalse(en.contains("not wired into the input path"))
-        assertFalse(en.contains("codec echo only"))
+        for (key in externalKeys) {
+            val zhValue = stringValue(zh, key)
+            val enValue = stringValue(en, key)
+            assertFalse("$key zh", zhValue.contains("未接入输入路径"))
+            assertFalse("$key zh", zhValue.contains("仅编解码回显"))
+            assertFalse("$key en", enValue.contains("not wired into the input path"))
+            assertFalse("$key en", enValue.contains("codec echo only"))
+        }
+    }
+
+    private fun stringValue(xml: String, key: String): String {
+        val match = Regex("<string name=\"$key\">(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+            .find(xml) ?: throw AssertionError("missing string $key")
+        return match.groupValues[1]
     }
 
     @Test
