@@ -289,4 +289,51 @@ class T9SelfTrainModelTest {
             ),
         )
     }
+
+    @Test
+    fun externalFileChange_isPickedUpWithoutRestart() {
+        runWithTempDir { root ->
+            val model = T9SelfTrainModel(root, flushDelayMs = 200L)
+            model.learn("中", "946")
+            model.flush()
+            assertTrue(waitFor { model.flushCount == 1 })
+            // 设置页直接写盘（模拟导入）：引擎侧实例下次调用即看到
+            val bytes = ByteArrayOutputStream()
+            T9SelfTrainModel.exportFilesTo(root, bytes)
+            val text = bytes.toString(Charsets.UTF_8)
+                .replace("946\t中\t", "946\t行\t")
+            val importResult = T9SelfTrainModel.importFilesFrom(
+                root,
+                ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)),
+            )
+            assertTrue(importResult is T9SelfTrainModel.ImportResult.Success)
+            // 指纹是 (mtime, 长度)：“中”→“行”等长替换且同毫秒写入时指纹不变，
+            // 须把 mtime 推到不同值才算一次真实的外部改动（生产上导入与上次
+            // 落盘总隔着用户操作，不会同毫秒；此处显式模拟时间流逝）。
+            root.listFiles()?.forEach {
+                assertTrue(it.setLastModified(System.currentTimeMillis() + 5000))
+            }
+            assertEquals("行", model.preferredWord("946"))
+        }
+    }
+
+    @Test
+    fun externalFileChange_sameFingerprint_notReloaded() {
+        // G5-P3-1 对照组：指纹不变（同长替换＋mtime 复原）即不重载，仍见旧词。
+        runWithTempDir { root ->
+            val model = T9SelfTrainModel(root, flushDelayMs = 200L)
+            model.learn("中", "946")
+            model.flush()
+            assertTrue(waitFor { model.flushCount == 1 })
+            val wordsFile = File(root, T9SelfTrainModel.WORDS_FILE_NAME)
+            val mtime = wordsFile.lastModified()
+            val before = wordsFile.readText(Charsets.UTF_8)
+            assertTrue(before.contains("946\t中\t"))
+            val after = before.replace("946\t中\t", "946\t行\t")
+            assertTrue(after.contains("946\t行\t"))
+            wordsFile.writeText(after)
+            assertTrue(wordsFile.setLastModified(mtime))
+            assertEquals("中", model.preferredWord("946"))
+        }
+    }
 }
