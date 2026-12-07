@@ -288,7 +288,7 @@ object WanxiangUpdateManager {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class GhAsset(
+    internal data class GhAsset(
         val name: String = "",
         val browser_download_url: String = "",
         val size: Long = 0L,
@@ -297,7 +297,7 @@ object WanxiangUpdateManager {
     )
 
     @Serializable
-    private data class GhRelease(
+    internal data class GhRelease(
         val tag_name: String = "",
         val published_at: String = "",
         val assets: List<GhAsset> = emptyList(),
@@ -1287,7 +1287,12 @@ object WanxiangUpdateManager {
      * 覆盖的 client——镜像改写元数据后内嵌摘要可被改写，下载侧
      * 的 SHA 校验即被镜像架空。只用写死的 HTTPS 源站地址。
      */
-    private fun fetchRelease(apiPath: String): GhRelease {
+    /**
+     * P3-6：`fetchRelease` 的 1 MiB 有界读接线（单测可钉的接缝）：
+     * 生产入口仍走固定 client；测试经本重载注入拦截器假客户端，
+     * 不开真 socket、不碰网络。
+     */
+    internal fun fetchRelease(client: OkHttpClient, apiPath: String): GhRelease {
         val request = Request.Builder()
             .url("https://api.github.com/repos/$apiPath")
             .header("Accept", "application/vnd.github+json")
@@ -1300,6 +1305,8 @@ object WanxiangUpdateManager {
             return json.decodeFromString<GhRelease>(body)
         }
     }
+
+    private fun fetchRelease(apiPath: String): GhRelease = fetchRelease(client, apiPath)
 
     // 下载并应用更新（词库 + 语法模型配套）的全流程互斥：临时目录
     // 与 .part 路径都是固定名，并发更新会互相覆盖/删除。入口防重入

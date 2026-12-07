@@ -1,12 +1,19 @@
 package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
+import java.io.IOException
 import com.jobeen.hime.base.util.DigestUtil
 import java.io.File
 import java.nio.file.Files
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -418,6 +425,45 @@ class WanxiangUpdateManagerTest {
             assertEquals(NEW_GRAM, File(gramRoot, "wanxiang-lts-zh-hans.gram").readText())
             assertFalse(File(root, "wanxiang-update.intent").exists())
         }
+    }
+
+    // ---- P3-6：fetchRelease 1 MiB 有界读接线 ----
+
+    private fun fakeReleaseClient(body: String): OkHttpClient =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+    @Test
+    fun fetchRelease_over1MiB_throwsBodyTooLarge() {
+        // P3-6：超 1 MiB 的 Release 体即检查失败（不整读、不解析）。
+        // 注意：本接线用的是 ClipSyncTransport.bodyStringAtMost（copyBounded），
+        // 超限抛普通 IOException("Attachment exceeds limit: …")，不是
+        // BoundedRead.BodyTooLargeException——断言类型＋文案双钉。
+        val big = "x".repeat(WanxiangUpdateManager.MAX_RELEASE_BYTES.toInt() + 1)
+        val ex = assertThrows(IOException::class.java) {
+            WanxiangUpdateManager.fetchRelease(
+                fakeReleaseClient(big),
+                "owner/repo/releases/latest",
+            )
+        }
+        assertTrue(ex.message?.contains("exceeds limit") == true)
+    }
+
+    @Test
+    fun fetchRelease_smallValidBody_parses() {
+        // 对照组：限内合法 Release 体正常解析（只断言不抛，返回值类型为私有）。
+        val body = """{"tag_name":"v1","published_at":"2026-01-01T00:00:00Z","assets":[]}"""
+        WanxiangUpdateManager.fetchRelease(
+            fakeReleaseClient(body),
+            "owner/repo/releases/latest",
+        )
     }
 
     @Test
