@@ -2198,7 +2198,7 @@
     <string name="toolbar_value_missing">Value required</string>
     <string name="toolbar_voice_long_only">Long-press only</string>
     <string name="translation_packs_current_direction">Current direction</string>
-    <string name="translation_packs_route">%1$s → %2$s, about %3$d MB</string>
+    <string name="translation_packs_route_size">%1$s → %2$s, about %3$d MB</string>
     <string name="translation_packs_via_english">(via English, needs 2 packs)</string>
     <string name="translation_packs_delete_failed">Delete failed</string>
     <string name="translation_packs_delete_title">Delete language pack?</string>

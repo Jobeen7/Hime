@@ -802,7 +802,7 @@
     <string name="translation_packs_unsupported">离线翻译需要 Android 9 以上的 64 位 ARM 设备。此设备可使用在线翻译。</string>
     <string name="translation_packs_note">使用 Mozilla 官方模型，不上传文本。先选择原文与目标语言；部分方向会通过英语中转，需要两个语言包。</string>
     <string name="translation_packs_current_direction">当前方向</string>
-    <string name="translation_packs_route">%1$s → %2$s，约 %3$d MB</string>
+    <string name="translation_packs_route_size">%1$s → %2$s，约 %3$d MB</string>
     <string name="translation_packs_via_english">（经英语中转，需 2 个包）</string>
     <string name="translation_packs_download_current">下载当前方向语言包</string>
     <string name="translation_packs_downloading">下载中</string>

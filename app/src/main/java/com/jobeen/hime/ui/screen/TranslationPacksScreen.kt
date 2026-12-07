@@ -211,7 +211,7 @@ fun TranslationPacksScreen(
                 Text(
                     text = "${stringResource(R.string.translation_packs_current_direction)}：" +
                         stringResource(
-                            R.string.translation_packs_route,
+                            R.string.translation_packs_route_size,
                             languageName(source),
                             languageName(target),
                             routeSizeMb,
