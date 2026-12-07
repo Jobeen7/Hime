@@ -41,6 +41,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  wrapper-validation:
+    # G6-P3-D：gradle-wrapper.jar 已入库但从不校验；与 AntennaPod
+    # checks.yml:16-28 同款独立任务（SHA pin，与仓内其余 actions 同口径）。
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5
+
   test-and-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 60
