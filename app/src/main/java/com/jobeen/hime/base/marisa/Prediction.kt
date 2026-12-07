@@ -5,9 +5,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.ln
 
-class Prediction(private val modelFile: File) {
+/**
+ * 预测（marisa 前缀检索）：trie 经 [PredictionTrie] 注入（G4-P3-1），
+ * 默认走真实 [MarisaTrie]；单测注入内存假 trie 断言 limit 接线。
+ */
+class Prediction(
+    private val modelFile: File,
+    private val trie: PredictionTrie = MarisaTrie(),
+) {
 
-    private val trie = MarisaTrie()
     private val valueSeparator = 0xFF.toByte()
 
     private val Context
