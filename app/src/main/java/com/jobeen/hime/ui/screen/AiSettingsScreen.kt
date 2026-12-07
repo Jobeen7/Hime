@@ -87,6 +87,16 @@ fun AiSettingsScreen(
     var confirmDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val confirmDelete = providers.firstOrNull { it.id == confirmDeleteId }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    // EXT-P2-2：AI 首次使用一次性确认（做法同 P1-3 翻译提示）：首次进页
+    // 弹确认框，确认／关闭都记旗标，此后不再弹；rememberSaveable 保住
+    // 旋转中正开着的框（旗标已持久化，框本身只是本次进页的可见态）。
+    var showFirstUseConfirm by rememberSaveable {
+        mutableStateOf(!AiPrefs.isAiFirstUseConfirmShown(context))
+    }
+    fun dismissFirstUseConfirm() {
+        AiPrefs.setAiFirstUseConfirmShown(context)
+        showFirstUseConfirm = false
+    }
     // C-L-17：运行前确认——待确认的指令＋点击时快照的剪贴板文本。
     var confirmRunId by rememberSaveable { mutableStateOf<String?>(null) }
     val confirmRun = instructions.firstOrNull { it.id == confirmRunId }
@@ -574,6 +584,18 @@ fun AiSettingsScreen(
                     running = false
                 }
             },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    // EXT-P2-2：首次使用 AI 功能的一次性确认——确认与关闭都走
+    // dismissFirstUseConfirm（记旗标＋关框），只弹一次。
+    if (showFirstUseConfirm) {
+        SettingsConfirmDialog(
+            onDismissRequest = { dismissFirstUseConfirm() },
+            title = stringResource(R.string.ai_first_use_confirm_title),
+            text = stringResource(R.string.ai_first_use_confirm_text),
+            confirmText = stringResource(R.string.ai_first_use_confirm_ok),
+            onConfirm = { dismissFirstUseConfirm() },
             dismissText = stringResource(R.string.cancel),
         )
     }
