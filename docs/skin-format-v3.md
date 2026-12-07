@@ -14,16 +14,16 @@
 - 现行门（活代码）：`AppearanceJsonReader.kt:406`，外观／皮肤 JSON 只接受 `formatVersion` 1..2，其余返回 null（导入失败）；`CustomLayoutReader` 不读 `formatVersion`。
 - 结论：不要再给 v3 包补 `formatVersion == 3` 的校验——没有代码路径会读它，补了也是死代码；v3 包今天走导入嗅探即被拒绝（无对应解析器）。
 
-## 2. 顶层键（76 个）
+## 2. 顶层键（75 个）
 
-以下 76 个键为 v3 文档记载的顶层键（表内反引号 77 处，`floatingFallbackPosition` 在废弃注里重现一次，故唯一键 76 个；复核口径见 `SkinFormatDocTest`）。现行解析器各读各的键，不存在统一的顶层键消费登记，也没有“未消费键透传”的登记机制：
+以下 75 个键为 v3 文档记载的顶层键（表内反引号 76 处，`floatingFallbackPosition` 在废弃注里重现一次，故唯一键 75 个；复核口径见 `SkinFormatDocTest`）。现行解析器各读各的键，不存在统一的顶层键消费登记，也没有“未消费键透传”的登记机制：
 
 | 分组 | 顶层键 |
 |---|---|
 | 身份与版本 | `formatVersion`、`minAppVersion`、`meta`、`layoutId`、`layoutIdLandscape` |
 | 外观与样式 | `appearance`、`styles`、`stylesDark`、`derivation`、`derivationDark`、`derivationFormulas`、`geometry`、`fontFamily`、`fontFaces`、`fontRanges`、`roleFonts`、`textSizes`、`keyStyles`、`styleSets`、`keyShadow`、`keyAnimation`、`spaceAnimation`、`keyRipple`、`keyAnimations`、`hintSymbolsStyles`、`hintSymbolsGridStyles`、`hintSymbolNodes` |
 | 键盘与候选 | `keyboards`、`keyMappings`、`notifications`、`conditionStyles`、`swipeThresholdDp`、`bubbleOverflowCheck`、`candidateRadiusDp`、`candidateIndexSizeDp`、`candidateCommentSizeDp`、`preeditHeight`、`preeditStyle`、`toolbar`、`toolbarHeight`、`toolbarStyle`、`toolbarLayout`、`toolbarButtonBackgroundStyle`、`menuAction`、`sprites`、`horizontalCandidates`、`horizontalCandidatesLayout`、`horizontalCandidatesStyle`、`horizontalCandidateStyle`、`verticalCandidates`、`verticalCandidatesLayout`、`verticalCandidatesStyle`、`verticalCandidateStyle`、`verticalBottomRow`、`candidateContextMenu`、`predictionCloseBg`、`predictionCloseRadiusDp`、`audio`、`keySound`、`suppressKeyboard`、`suppressToolbar` |
-| 符号 | `symbolBar`、`subClassifiedSymbols`、`t9Symbols`、`t9HorizontalSymbols`、`numericSymbols`、`horizontalSymbols`、`horizontalSymbolsRtl`、`symbolBadge` |
+| 符号 | `subClassifiedSymbols`、`t9Symbols`、`t9HorizontalSymbols`、`numericSymbols`、`horizontalSymbols`、`horizontalSymbolsRtl`、`symbolBadge` |
 | 浮动候选窗 | `floatingCandidatePosition`、`floatingFallbackPosition`、`floating_fallback_position`（已废弃，用 `floatingFallbackPosition`）、`floatingCandidateBackgroundColorDark`、`floatingCandidateBackgroundColorLight`、`floatingCandidateCornerRadius`、`floatingCandidatePagingButtonDisplayed` |
 
 各键的值类型与取值范围以活代码的各解析器为准（本文档不逐字段复述；非法值一般记 issue 并回落，不拒包——白名单动作名除外，见 §3）。
@@ -75,7 +75,6 @@
 - `t9HorizontalSymbols`、`numericSymbols`、`horizontalSymbols`：横排／数字符号列表（各自由专用解析器解析）。
 - `horizontalSymbolsRtl`：布尔，横排符号是否从右向左。
 - `subClassifiedSymbols`：子分类符号（父分类＋子分类两级）。
-- `symbolBar`：符号栏规格（栏内键定义）。
 - `symbolBadge`：符号角标对象。
 
 符号项的三种形态（`SymbolItems.kt`）：

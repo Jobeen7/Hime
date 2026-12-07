@@ -33,7 +33,6 @@ import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.keyboard.key.resolveSwipeReleaseForward
 import com.jobeen.hime.input.keyboard.key.shouldInterceptHorizontalSwipe
 import com.jobeen.hime.skin.model.KeyboardTypes
-import com.jobeen.hime.skin.symbol.BarSide
 import com.jobeen.hime.skin.symbol.BoardAutoReturn
 import com.jobeen.hime.skin.symbol.SymbolItem
 import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
@@ -43,7 +42,6 @@ import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.skin.symbol.SubClassifiedBoardState
 import com.jobeen.hime.skin.symbol.SubClassifiedSymbols
 import com.jobeen.hime.skin.symbol.SymbolBarState
-import com.jobeen.hime.skin.symbol.SymbolBarTypeCycler
 import com.jobeen.hime.skin.symbol.SymbolGridResolver
 import com.jobeen.hime.skin.symbol.SymbolGridSpec
 import com.jobeen.hime.skin.symbol.SymbolParentCategory
