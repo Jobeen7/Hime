@@ -1,6 +1,8 @@
 package com.jobeen.hime.base.util
 
 import android.content.Context
+import com.jobeen.hime.base.net.BodyTooLargeException
+import com.jobeen.hime.base.net.ByteBudget
 import timber.log.Timber
 import java.io.File
 import java.io.InputStream
@@ -8,6 +10,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
 object ResourceExtractorUtil {
+
+    /**
+     * 单条目上限 256 MiB（与 SchemePackageImport.MAX_ENTRY_BYTES 同值；
+     * 现网最大单条目约 44 MiB，留 5 倍余量）。超限即整体失败。
+     */
+    const val MAX_ENTRY_BYTES = 256L * 1024 * 1024
+
+    /**
+     * 单次解压总量上限 512 MiB（现网总量约 97.5 MiB，留 5 倍余量）。
+     * 超限即整体失败。记账走 [ByteBudget]，与 BoundedRead 同口径。
+     */
+    const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 
     private val SKIP_PATTERNS = listOf(
         "__MACOSX",
@@ -23,7 +37,9 @@ object ResourceExtractorUtil {
      * 调用方（AppStartup）收到 false 时不得写版本标记，下次启动
      * 重走解压。跳过条目（白名单外的系统文件、非法路径）不算失败。
      * 流读写本身抛出的 IOException 同样是整体失败信号（异常上抛，
-     * 调用方按失败处理），与返回 false 语义一致。
+     * 调用方按失败处理），与返回 false 语义一致。单条目超
+     * [MAX_ENTRY_BYTES] 或总量超 [MAX_TOTAL_BYTES] 同样整体失败
+     *（zip 炸弹防护；现网包总量约 97.5 MiB、最大单条目约 44 MiB）。
      */
     fun extract(context: Context, assetName: String, destDir: File): Boolean {
         Timber.d("Extracting %s to: %s", assetName, destDir.absolutePath)
@@ -42,6 +58,7 @@ object ResourceExtractorUtil {
     private fun extractZip(input: InputStream, destDir: File): Boolean {
         return ZipInputStream(input).use { zip ->
             var fileCount = 0
+            val budget = ByteBudget(MAX_TOTAL_BYTES)
             val destCanonicalPath = destDir.canonicalPath
             var entry: ZipEntry? = zip.nextEntry
 
@@ -56,7 +73,7 @@ object ResourceExtractorUtil {
                 if (entry.isDirectory) {
                     destFile.mkdirs()
                 } else {
-                    if (!writeEntryFile(zip, destFile)) return false
+                    if (!writeEntryFile(zip, destFile, budget)) return false
                     fileCount++
                     Timber.d("  extracted: %s", entry.name)
                 }
@@ -94,14 +111,42 @@ object ResourceExtractorUtil {
     /**
      * 单文件落盘（全量与差量共用）：先写临时文件再原子 rename。
      * mmap 后的旧映射指向旧 inode，不会被原地截断覆写导致 SIGBUS。
+     * 单条目超 [MAX_ENTRY_BYTES] 或总量（[budget]）超
+     * [MAX_TOTAL_BYTES] 时删 tmp、返回 false，调用方按整体失败处理
+     *（不写版本标记，下次启动重解）。总量超限由 [ByteBudget] 抛
+     * [BodyTooLargeException]，此处接住转 false（不另立异常口径）。
      * rename 失败时先删目标再 rename 一次；二次失败返回 false，
-     * 调用方按整体失败处理（不写版本标记，下次启动重解）。
+     * 调用方不写版本标记，下次启动重解压。
      */
-    internal fun writeEntryFile(zip: ZipInputStream, destFile: File): Boolean {
+    internal fun writeEntryFile(zip: ZipInputStream, destFile: File, budget: ByteBudget): Boolean {
         destFile.parentFile?.mkdirs()
         val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
-        tmpFile.outputStream().use { out ->
-            zip.copyTo(out, 64 * 1024)
+        var entryTooLarge = false
+        try {
+            tmpFile.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var entryBytes = 0L
+                while (true) {
+                    val n = zip.read(buf)
+                    if (n < 0) break
+                    entryBytes += n
+                    if (entryBytes > MAX_ENTRY_BYTES) {
+                        entryTooLarge = true
+                        break
+                    }
+                    budget.addBytes(n.toLong())
+                    out.write(buf, 0, n)
+                }
+            }
+        } catch (e: BodyTooLargeException) {
+            Timber.w("  total exceeds limit, extraction aborted: %s", destFile.path)
+            tmpFile.delete()
+            return false
+        }
+        if (entryTooLarge) {
+            Timber.w("  entry exceeds limit, extraction aborted: %s", destFile.path)
+            tmpFile.delete()
+            return false
         }
         if (!tmpFile.renameTo(destFile)) {
             // rename 失败（极少见，同目录不可能跨文件系统）：

@@ -2,10 +2,10 @@
 
 package com.jobeen.hime.base.util
 
-import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
@@ -42,6 +42,15 @@ class ResourceExtractFaultTest {
             }
         }
         return out.toByteArray()
+    }
+
+    private fun runWithTempDir(block: (File) -> Unit) {
+        val root = Files.createTempDirectory("resource-extract-fault-").toFile()
+        try {
+            block(root)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     /** 占位：把 destDir/a.txt 建成含文件的非空目录，rename 必败且删不掉。 */
@@ -100,6 +109,78 @@ class ResourceExtractFaultTest {
             assertFalse(ok)
             // 失败即中止：后续条目不被解压，下次启动全量重解
             assertFalse(File(destDir, "b.txt").exists())
+        }
+    }
+
+    /**
+     * 磁盘根目录（build/ 下）：/tmp 是 512M tmpfs，大体积测试放
+     * 磁盘，finally 照常删。
+     */
+    private fun diskRoot(): File =
+        File("build", "resource-extract-disk-" + System.nanoTime()).apply { mkdirs() }
+
+    /** 零字节条目（DEFLATED 压缩后极小，解压后还原指定体积）。 */
+    private fun zipWithZeroEntries(entries: List<Pair<String, Long>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(1024 * 1024)
+        ZipOutputStream(out).use { zip ->
+            for ((name, size) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                var remaining = size
+                while (remaining > 0) {
+                    val n = minOf(chunk.size.toLong(), remaining).toInt()
+                    zip.write(chunk, 0, n)
+                    remaining -= n
+                }
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun singleEntry_overLimit_returnsFalse_noFileLeft() {
+        // G5-P3-5：单条目超 256 MiB 即整体失败，不落盘、不留半成品。
+        val root = diskRoot()
+        try {
+            val destDir = File(root, "dest")
+            val ok = ResourceExtractorUtil.extract(
+                ByteArrayInputStream(
+                    zipWithZeroEntries(listOf("big.bin" to 256L * 1024 * 1024 + 1)),
+                ),
+                destDir,
+            )
+            assertFalse(ok)
+            assertFalse(File(destDir, "big.bin").exists())
+            assertFalse(File(destDir, "big.bin.tmp").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun total_overLimit_returnsFalse_abortsRemainingEntries() {
+        // G5-P3-5：总量超 512 MiB 即整体失败（单条目均在限内），后续条目不解压。
+        val root = diskRoot()
+        try {
+            val destDir = File(root, "dest")
+            val ok = ResourceExtractorUtil.extract(
+                ByteArrayInputStream(
+                    zipWithZeroEntries(
+                        listOf(
+                            "a.bin" to 200L * 1024 * 1024,
+                            "b.bin" to 200L * 1024 * 1024,
+                            "c.bin" to 200L * 1024 * 1024,
+                            "d.txt" to 5L,
+                        ),
+                    ),
+                ),
+                destDir,
+            )
+            assertFalse(ok)
+            assertFalse(File(destDir, "d.txt").exists())
+        } finally {
+            root.deleteRecursively()
         }
     }
 

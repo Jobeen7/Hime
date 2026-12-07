@@ -1,12 +1,13 @@
 package com.jobeen.hime.base.util
 
 import android.content.Context
-import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.base.net.ByteBudget
 import java.io.File
 import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import timber.log.Timber
 
 /**
@@ -71,7 +72,7 @@ internal data class ResourceManifest(
     val entries: List<ManifestEntry> = emptyList(),
 )
 
-private val manifestJson = JsonUtil.lenient
+private val manifestJson = Json { ignoreUnknownKeys = true }
 
 /**
  * 解析清单：非法 JSON、版本非 1、条目为空时均返回 null
@@ -170,6 +171,7 @@ internal fun extractDifferential(
     val byPath = manifest.entries.associateBy { it.path }
     val streamPaths = mutableSetOf<String>()
     var written = 0
+    val budget = ByteBudget(ResourceExtractorUtil.MAX_TOTAL_BYTES)
     ZipInputStream(input).use { zip ->
         val destCanonicalPath = destDir.canonicalPath
         var entry = zip.nextEntry
@@ -193,7 +195,7 @@ internal fun extractDifferential(
                 if (skip) {
                     Timber.d("  differential skipped (unchanged/preserved): %s", name)
                 } else {
-                    if (!ResourceExtractorUtil.writeEntryFile(zip, destFile)) {
+                    if (!ResourceExtractorUtil.writeEntryFile(zip, destFile, budget)) {
                         return DifferentialResult.FAILED
                     }
                     written++
