@@ -62,6 +62,23 @@ class RimeAssistantViewModelTest {
     }
 
     @Test
+    fun release_resetsLoadGateSoReentryRecaptures() {
+        val vm = viewModel()
+        var captures = 0
+        val load: suspend () -> RimeAssistantPhase = {
+            captures++
+            RimeAssistantPhase.Error("boom-$captures")
+        }
+        vm.ensureLoaded(load)
+        assertEquals(1, captures)
+        vm.release()
+        assertTrue(vm.phase is RimeAssistantPhase.Loading)
+        vm.ensureLoaded(load)
+        assertEquals(2, captures)
+        assertEquals("boom-2", (vm.phase as RimeAssistantPhase.Error).message)
+    }
+
+    @Test
     fun screenRetainsHolderInViewModel() {
         val root = resolveProjectRoot()
         val source = File(root, "src/main/java/com/jobeen/hime/ui/screen/RimeAssistantScreen.kt").readText()
