@@ -176,6 +176,22 @@ class ResourceExtractFaultTest {
     }
 
     @Test
+    fun entries_overLimit_returnsFalse_abortsRemainingEntries() {
+        // G5-P3-3（第七遍）：条目数超 MAX_ENTRIES 即整体失败，后续条目不解压。
+        runWithTempDir { root ->
+            val destDir = File(root, "dest")
+            val names = (0 until ResourceExtractorUtil.MAX_ENTRIES).map { "f$it.txt" } + "sentinel.txt"
+            val ok = ResourceExtractorUtil.extract(
+                ByteArrayInputStream(zipWithZeroEntries(names.map { it to 0L })),
+                destDir,
+            )
+            assertFalse(ok)
+            assertTrue(File(destDir, "f0.txt").exists())
+            assertFalse(File(destDir, "sentinel.txt").exists())
+        }
+    }
+
+    @Test
     fun success_returnsTrue_writesFiles_noTmpLeft() {
         runWithTempDir { root ->
             val destDir = File(root, "dest")

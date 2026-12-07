@@ -360,4 +360,19 @@ class ResourceDifferentialTest {
             assertFalse(File(dest, "shared/stale.txt").exists())
         }
     }
+
+    @Test
+    fun tooManyEntries_returnsFailed() {
+        // G5-P3-3（第七遍）：条目数超 MAX_ENTRIES 即整体失败，后续条目不解压。
+        runWithTempDir { root ->
+            val dest = File(root, "dest")
+            val names = (0 until ResourceExtractorUtil.MAX_ENTRIES).map { "shared/f$it.txt" } +
+                "shared/sentinel.txt"
+            val entries = names.associateWith { ByteArray(0) }
+            val zip = zipBytes(entries)
+            assertEquals(DifferentialResult.FAILED, runDifferential(zip, entries, dest))
+            assertTrue(File(dest, "shared/f0.txt").exists())
+            assertFalse(File(dest, "shared/sentinel.txt").exists())
+        }
+    }
 }

@@ -161,7 +161,9 @@ private fun crcMatches(file: File, entry: ManifestEntry): Boolean {
  *
  * 清单外流条目照常解压（只朝多写偏）；修剪只删“清单外且流外”
  * 的文件（见文件头安全线）。任一单文件落盘失败即 FAILED 立返，
- * 不修剪、不写标记。
+ * 不修剪、不写标记。条目数超 ResourceExtractorUtil.MAX_ENTRIES
+ *（与 SchemePackageImport.MAX_EXTRACT_ENTRIES 同值 20000）
+ * 同样 FAILED 立返。
  */
 internal fun extractDifferential(
     input: InputStream,
@@ -171,11 +173,20 @@ internal fun extractDifferential(
     val byPath = manifest.entries.associateBy { it.path }
     val streamPaths = mutableSetOf<String>()
     var written = 0
+    var entryCount = 0
     val budget = ByteBudget(ResourceExtractorUtil.MAX_TOTAL_BYTES)
     ZipInputStream(input).use { zip ->
         val destCanonicalPath = destDir.canonicalPath
         var entry = zip.nextEntry
         while (entry != null) {
+            entryCount++
+            if (entryCount > ResourceExtractorUtil.MAX_ENTRIES) {
+                Timber.w(
+                    "Differential extraction aborted: too many entries (> %d)",
+                    ResourceExtractorUtil.MAX_ENTRIES,
+                )
+                return DifferentialResult.FAILED
+            }
             val rawName = entry.name
             val destFile = ResourceExtractorUtil.resolveDestFile(destDir, destCanonicalPath, rawName)
             if (destFile == null) {
