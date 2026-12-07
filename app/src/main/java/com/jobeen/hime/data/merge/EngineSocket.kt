@@ -2,8 +2,10 @@
 package com.jobeen.hime.data.merge
 import java.net.Socket
 import com.jobeen.hime.skin.diag.DiagLog
-/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活。生产仅单帧回环；握手形态走 sendWithHandshake。 */
+/** 外部引擎 Socket 客户端：长度前缀帧、退避重连、心跳探活。仅回环（G7-P3-2：删除等 Lee 定前先收敛）；生产真 IPC 走 EngineLink，握手形态走 sendWithHandshake。 */
 object EngineSocket {
+    /** 仅字面量回环地址（不含 localhost，不做 DNS 解析）。 */
+    fun isLoopbackHost(host: String): Boolean = host == "127.0.0.1" || host == "::1"
     interface Connection {
         fun write(bytes: ByteArray)
         fun readExactly(n: Int): ByteArray?
@@ -37,8 +39,13 @@ object EngineSocket {
     class TcpConnector : Connector {
         override fun connect(host: String, port: Int): Connection? =
             connect(host, port, ExternalEngine.CONNECT_TIMEOUT_MS.toInt())
-        /** 可配置超时建连：超时钳 100..5000ms，非法回默认 1500ms。 */
+        /** 可配置超时建连：超时钳 100..5000ms，非法回默认 1500ms。仅回环，非回环返 null。 */
         fun connect(host: String, port: Int, timeoutMs: Int): Connection? {
+            if (!EngineSocket.isLoopbackHost(host)) {
+                // 非回环拒绝：只记 host，不记内容，不建 Socket。
+                DiagLog.w("engine-link", "engine_connect_non_loopback", mapOf("host" to host))
+                return null
+            }
             val t = if (timeoutMs in 100..5000) timeoutMs else ExternalEngine.CONNECT_TIMEOUT_MS.toInt()
             return try {
                 val s = Socket()
@@ -59,6 +66,11 @@ object EngineSocket {
         private var conn: Connection? = null
         var attempts: Int = 0
         fun connect(host: String, port: Int): Boolean {
+            if (!EngineSocket.isLoopbackHost(host)) {
+                // 非回环拒绝：只记 host，不记内容，不调 Connector。
+                DiagLog.w("engine-link", "engine_connect_non_loopback", mapOf("host" to host))
+                return false
+            }
             if (EngineTransport.dialDescriptor(host, port) == null) return false
             var i = 0
             while (i < ExternalEngine.MAX_RETRY + 1) {
