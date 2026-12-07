@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -156,11 +157,25 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         t9Scope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    T9SelfTrainModel.importFilesFrom(context.filesDir, input)
-                }
-            }.getOrNull()
+            // G5-P2-1：SAF 声明的大小先拦一道（超 32 MiB 直接拒，不开流）；
+            // 声明缺失／不可信时由 importFilesFrom 的有界流式读兜底。
+            val declaredTooLarge = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        cursor.moveToFirst() &&
+                            cursor.getLong(cursor.getColumnIndexOrThrow(OpenableColumns.SIZE)) >
+                            T9SelfTrainModel.MAX_IMPORT_BYTES
+                    } ?: false
+            }.getOrDefault(false)
+            val result = if (declaredTooLarge) {
+                null
+            } else {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        T9SelfTrainModel.importFilesFrom(context.filesDir, input)
+                    }
+                }.getOrNull()
+            }
             withContext(Dispatchers.Main) {
                 when (val r = result) {
                     is T9SelfTrainModel.ImportResult.Success -> {

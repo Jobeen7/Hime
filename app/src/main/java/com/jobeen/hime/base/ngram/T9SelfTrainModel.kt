@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.base.ngram
 
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -27,6 +29,11 @@ import java.io.OutputStream
  * 实例）；引擎侧实例每次调用前按文件指纹（mtime + 大小）复核，
  * 文件被设置页改过即重载，不用重启键盘。
  */
+
+/** 导入文本超 [T9SelfTrainModel.MAX_IMPORT_BYTES]（分段流式读，超限即抛，不整读进内存）。 */
+internal class T9ImportTooLargeException(maxBytes: Long) :
+    IOException("T9 self-train import exceeds limit: $maxBytes")
+
 class T9SelfTrainModel(
     /** 模型文件所在目录（生产为 filesDir）。 */
     private val dir: File,
@@ -475,8 +482,13 @@ class T9SelfTrainModel(
      * 模型并落盘；任一行非法即整体失败，现有模型不动。
      */
     fun importFrom(input: InputStream): ImportResult {
-        val text = runCatching { input.readBytes().toString(Charsets.UTF_8) }.getOrNull()
-            ?: return ImportResult.Failure("read_failed")
+        val text = runCatching { readCappedImportText(input) }.getOrElse { e ->
+            return if (e is T9ImportTooLargeException) {
+                ImportResult.Failure("too_large")
+            } else {
+                ImportResult.Failure("read_failed")
+            }
+        }
         val parsed = parseExport(text) ?: return ImportResult.Failure("bad_format")
         synchronized(lock) {
             ensureLoadedLocked()
@@ -515,6 +527,35 @@ class T9SelfTrainModel(
         const val MAX_TRIGRAMS = 100_000
         const val FLUSH_EVERY = 40
         const val FLUSH_DELAY_MS = 30_000L
+
+        /**
+         * 导入文本上限 32 MiB：合法导出至多 [MAX_WORDS] 词＋
+         * [MAX_TRIGRAMS] 三元组（约 7 MiB），32 MiB 留有余量，
+         * 仍防无界读撑爆内存。两导入入口共用。
+         */
+        const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
+
+        /**
+         * 有界读导入文本：8 KiB 分段流式读，累计超 [maxBytes] 即抛
+         * [T9ImportTooLargeException]；流异常直接上抛，调用方按
+         * `read_failed` 计。两导入入口共用此接缝。
+         */
+        internal fun readCappedImportText(
+            input: InputStream,
+            maxBytes: Long = MAX_IMPORT_BYTES.toLong(),
+        ): String {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) throw T9ImportTooLargeException(maxBytes)
+                out.write(buf, 0, n)
+            }
+            return String(out.toByteArray(), Charsets.UTF_8)
+        }
     
         /** 九键数字串：只含 2–9。 */
         fun isValidDigits(digits: String): Boolean =
@@ -705,8 +746,13 @@ class T9SelfTrainModel(
 
         /** 不建实例导入：整段合法才原子写盘，否则原文件不动。 */
         fun importFilesFrom(dir: File, input: InputStream): ImportResult {
-            val text = runCatching { input.readBytes().toString(Charsets.UTF_8) }.getOrNull()
-                ?: return ImportResult.Failure("read_failed")
+            val text = runCatching { readCappedImportText(input) }.getOrElse { e ->
+                return if (e is T9ImportTooLargeException) {
+                    ImportResult.Failure("too_large")
+                } else {
+                    ImportResult.Failure("read_failed")
+                }
+            }
             val parsed = parseExport(text) ?: return ImportResult.Failure("bad_format")
             return runCatching {
                 dir.mkdirs()
