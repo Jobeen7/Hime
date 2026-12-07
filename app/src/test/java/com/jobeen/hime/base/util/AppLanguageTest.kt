@@ -74,6 +74,29 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/skin/compat/CrossDeviceJson.kt",
             // EXT-P2-2：AI 设置页首次使用确认的新增文案键同样须有英文。
             "src/main/java/com/jobeen/hime/ui/screen/AiSettingsScreen.kt",
+            // 第七遍 G3-P2-1～P2-5：性能页／开销模型／布局编辑动作名表／
+            // 统计页／零散片段／诊断来源文件的文案键同样须有英文。
+            "src/main/java/com/jobeen/hime/ui/screen/PerformanceSettingsScreen.kt",
+            "src/main/java/com/jobeen/hime/data/merge/PerformanceCosts.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/InputStatsScreen.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/TranslationPacksScreen.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/VoiceAiSettingsScreen.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/KeyboardSettingsScreen.kt",
+            "src/main/java/com/jobeen/hime/ui/settings/DictionaryLookupPanel.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/IconThemeEditorScreen.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/LayoutEditorScreen.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/LayoutYamlCodec.kt",
+            "src/main/java/com/jobeen/hime/skin/layout/LayoutEditorValidator.kt",
+            "src/main/java/com/jobeen/hime/skin/icon/HimeIconTheme.kt",
+            "src/main/java/com/jobeen/hime/skin/icon/IconThemeQrCodec.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/CrossDeviceJson.kt",
+            "src/main/java/com/jobeen/hime/skin/appearance/WallpaperPalette.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/AppearanceEditorScreen.kt",
+            "src/main/java/com/jobeen/hime/skin/editor/ThemeEditorPreview.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/BdsSkinParser.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/AppearanceJsonReader.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/ThemeModelBuilder.kt",
+            "src/main/java/com/jobeen/hime/skin/store/SkinImporter.kt",
         )
         val referenced = surfaceFiles.flatMap { rel ->
             val file = File(root, rel)

@@ -94,6 +94,36 @@ class RotationDraftStateTest {
         assertTrue("bindings 须有扁平化 Saver", source.contains("toolbarBindingsSaver"))
     }
 
+    // ---- 第七遍 G3-P3-1：键编辑对话框旋转仍丢草稿（红） ----
+    @Test
+    fun layoutEditKeyDialogSurvivesRotation() {
+        val source = screenSource("LayoutEditScreen.kt")
+        assertFalse("editingKey 不得再用 remember", source.contains("var editingKey by remember {"))
+        assertTrue("editingKey 须 rememberSaveable", source.contains("var editingKey by rememberSaveable"))
+        assertTrue("对话框 label 须带 key 的 rememberSaveable", source.contains("var label by rememberSaveable(key.stableId)"))
+        assertTrue("对话框 widthText 须带 key 的 rememberSaveable", source.contains("var widthText by rememberSaveable(key.stableId)"))
+        assertTrue("对话框 picking 须带 key 的 rememberSaveable", source.contains("var picking by rememberSaveable(key.stableId)"))
+        assertTrue("对话框动作编辑态须进 ViewModel", source.contains("dialogActionsFor"))
+        assertFalse("对话框 tap 不得再用 remember", source.contains("var tap by remember {"))
+        assertTrue("动作选择器字段须带 key 的 rememberSaveable", source.contains("rememberSaveable(dialogKey)"))
+    }
+
+    @Test
+    fun themeEditorPickerAndExportSurviveRotation() {
+        val source = screenSource("ThemeEditorScreen.kt")
+        assertFalse("pickerTarget 不得再用 remember", source.contains("var pickerTarget by remember {"))
+        assertTrue("pickerTarget 须 rememberSaveable", source.contains("var pickerTarget by rememberSaveable"))
+        assertFalse("exportContent 不得再用 remember", source.contains("var exportContent by remember {"))
+        assertTrue("exportContent 须 rememberSaveable", source.contains("var exportContent by rememberSaveable"))
+    }
+
+    // ---- 第七遍 G3-P3-2：图标主题编辑退出重进回到未保存草稿（红） ----
+    @Test
+    fun iconThemeEditorDiscardsDraftOnExit() {
+        val builtin = screenSource("BuiltinThemeScreen.kt")
+        assertTrue("退出图标主题编辑页时须清 editing", builtin.contains("discardEditing()"))
+    }
+
     private fun screenSource(name: String): String {
         val root = resolveProjectRoot()
         val file = File(root, "src/main/java/com/jobeen/hime/ui/screen/$name")
