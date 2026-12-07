@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
@@ -10,7 +11,6 @@ import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -47,7 +47,7 @@ object AppearanceJsonReader {
     private const val MAX_KEYS_TOTAL = 256
     private const val MAX_LONG_PRESS = 16
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     @Serializable
     data class LayoutActionDoc(

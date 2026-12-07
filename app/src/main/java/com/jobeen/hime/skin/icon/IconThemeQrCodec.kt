@@ -28,6 +28,8 @@ object IconThemeQrCodec {
     const val SCHEMA = "hime-icon-theme-qr-v1"
     const val PREFIX = "HIMEICONTHEME:"
 
+    // isLenient 保留，不收敛为 JsonUtil.lenient：解码对象是扫码/粘贴来的外部文本，
+    // 宽松解析（无引号键、尾随逗号等）是兼容口径；编码侧不受 isLenient 影响。
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     @OptIn(ExperimentalSerializationApi::class)

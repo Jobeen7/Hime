@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 package com.jobeen.hime.data.ai.assistant
 
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,7 +12,7 @@ internal object AssistantUnifiedDiff {
     private const val CONTEXT_LINES = 3
     private const val MAX_EDIT_DISTANCE = 512
     private const val MAX_SEARCH_STEPS = 2_000_000
-    private val prettyJson = Json { prettyPrint = true }
+    private val prettyJson = JsonUtil.pretty
 
     // Comparable keys also keep HashMap collision buckets bounded for crafted input.
     private data class Line(val text: String, val terminated: Boolean) : Comparable<Line> {

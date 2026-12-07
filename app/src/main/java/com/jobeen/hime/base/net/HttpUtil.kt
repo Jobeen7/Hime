@@ -1,10 +1,10 @@
 package com.jobeen.hime.base.net
 
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.base.util.appContext
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Request
@@ -41,7 +41,7 @@ object HttpUtil {
     /** 供单测断言总时长上限存在（B-L10 回归守门）。 */
     internal val clientCallTimeoutMs: Long get() = client.callTimeoutMillis.toLong()
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     class ApiException(val code: Int, message: String) : Exception(message)
 

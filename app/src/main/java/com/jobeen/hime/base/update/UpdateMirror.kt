@@ -5,9 +5,9 @@ package com.jobeen.hime.base.update
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.util.UUID
 
@@ -59,10 +59,7 @@ object UpdateMirror {
     const val SAMPLE_MIRROR_PATTERN = "github\\.com"
     const val SAMPLE_MIRROR_REPLACEMENT = "mirror.example"
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json = JsonUtil.lenientEncodeDefaults
 
     /** 编译后正则缓存：applyMirror 在每次下载/检查时都调，不再现编译。 */
     private const val MAX_CACHED_PATTERNS = 32

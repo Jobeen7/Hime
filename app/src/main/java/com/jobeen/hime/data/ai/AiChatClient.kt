@@ -8,6 +8,7 @@ import com.jobeen.hime.base.net.BodyTooLargeException
 import com.jobeen.hime.base.net.ByteBudget
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.LineTooLongException
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.database.AIProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -137,7 +138,7 @@ fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiCha
  * 解析失败的 chunk 跳过不中断流（服务端偶发脏行不应断掉整段回复）。
  */
 class SseParser {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     companion object {
         /** `data:` 行去前缀（非 data 行返回 null；行首空白容忍）。三处 SSE 解析共用（w5-http G2-C11）。 */

@@ -3,10 +3,10 @@ package com.jobeen.hime.data.keyboard.theme
 import android.graphics.Bitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.theme.CompactTheme
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import java.util.EnumMap
-import kotlinx.serialization.json.Json
 
 /**
  * 主题短码（IMEKBTHEME: 前缀 + CompactTheme JSON），由主题设置页
@@ -17,7 +17,7 @@ object ThemeCode {
 
     const val PREFIX = "IMEKBTHEME:"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun encode(theme: KeyboardTheme): String =
         PREFIX + json.encodeToString(CompactTheme.from(theme))

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.editor
 
+import com.jobeen.hime.base.util.FileStamp
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.AtomicFiles
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -31,7 +30,7 @@ object SkinOverrides {
     const val PATCH_VERSION = 1
     private const val MAX_PATCH_BYTES = 2 * 1024 * 1024
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun dirOf(libraryRoot: File, skinId: String): File =
         File(File(File(libraryRoot, "skins"), skinId), "overrides")

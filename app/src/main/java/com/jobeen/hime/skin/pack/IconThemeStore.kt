@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.pack
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.AtomicFiles
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -50,7 +50,7 @@ object IconThemeParser {
     /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；5 套均 < 300 KB）。 */
     const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     /**
      * 解析一份图标主题字节（纯函数，可 JVM 单测；只读键名与元数据，
@@ -132,7 +132,7 @@ object IconThemeStore {
     const val FILE_NAME = "icon_themes.json"
     const val MAX_CATALOG_BYTES = 1024L * 1024L
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = JsonUtil.lenientPretty
 
     fun fileFor(libraryDir: File): File = File(libraryDir, FILE_NAME)
 

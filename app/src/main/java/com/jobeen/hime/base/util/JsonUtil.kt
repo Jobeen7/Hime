@@ -8,9 +8,36 @@ import kotlinx.serialization.json.Json
  *
  * 原先各处 `Json { ignoreUnknownKeys = true }` 各建一份（20 余处），
  * 同文件甚至建两份；新代码直接用这里的单例，旧处随手边改动逐步收敛。
+ * （第六遍 w6-g2b C7：main 树 24 处已收敛到这里的 4 个实例；配置
+ * 不同的 4 处保留本地实例，见各文件 KDoc：ClipSyncWire 传输口径、
+ * CrossDeviceJson/ShuangpinHints 的 2 空格缩进、IconThemeQrCodec 的
+ * isLenient 外部文本容忍。）
  */
 object JsonUtil {
 
     /** 未知键忽略的共享实例（线程安全，可跨处复用）。 */
     val lenient: Json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * 未知键忽略＋写出默认值（与 [lenient] 的唯一差别是 encodeDefaults）。
+     * 共享方：UpdateHosts、UpdateMirror（编解码同一份远端配置/规则文件，
+     * 写出缺默认值会改变落盘字节，故不能降级为 [lenient]）。
+     */
+    val lenientEncodeDefaults: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    /**
+     * 未知键忽略＋美化写出（默认 4 空格缩进）。
+     * 共享方：ThemeStore、SkinCatalog、IconThemeStore（pack 版目录文件），
+     * 三处都以同一格式读＋写同一类落盘文件。
+     */
+    val lenientPretty: Json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+    }
+
+    /** 仅美化写出的共享实例（只编码，不解码）。共享方：AssistantUnifiedDiff。 */
+    val pretty: Json = Json { prettyPrint = true }
 }

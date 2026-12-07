@@ -1,9 +1,9 @@
 package com.jobeen.hime.data
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets
 import com.jobeen.hime.data.theme.ReadableTheme
-import kotlinx.serialization.json.Json
 import java.io.File
 import com.jobeen.hime.base.util.appScope
 import kotlinx.coroutines.CancellationException
@@ -21,10 +21,7 @@ object ThemeStore {
     // 只认这一种现行格式：两代旧格式（长 key+Int 颜色、紧凑短 key）的
     // 三级 fallback 兼容已于清点 S23 拆除——themes.json 只由本 App 自
     // 写，旧格式文件按解析失败处理（保留上一个可用状态，不落盘覆盖）。
-    private val readableJson = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-    }
+    private val readableJson = JsonUtil.lenientPretty
 
     fun refresh() {
         val file = File(App.themesDir, THEMES_FILE)

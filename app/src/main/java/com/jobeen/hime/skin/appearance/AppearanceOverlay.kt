@@ -2,11 +2,11 @@
 
 package com.jobeen.hime.skin.appearance
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -27,7 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
  */
 object SkinOverlayStore {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
@@ -93,7 +93,7 @@ object SkinOverlayStore {
  */
 object AppearanceJsonMerge {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun encodeStyle(style: SkinStyle): JsonObject =
         json.encodeToJsonElement(SkinStyle.serializer(), style) as JsonObject
