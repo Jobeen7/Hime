@@ -127,7 +127,7 @@ object SkinOverrides {
         appVersion: String,
         patch: JsonObject,
     ): String {
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val stamp = FileStamp.formatDisplaySeconds(System.currentTimeMillis(), Locale.US)
         val wrapper = JsonObject(
             mapOf(
                 "_format" to JsonPrimitive(PATCH_FORMAT),

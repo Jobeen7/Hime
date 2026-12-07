@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.merge.DictRegistry
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import kotlinx.coroutines.Dispatchers
@@ -264,4 +265,4 @@ private fun sourceLabel(entry: DictRegistry.DictEntry): String =
         },
     )
 
-private val dictDateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+private val dictDateFormat = SimpleDateFormat(FileStamp.DISPLAY_PATTERN, Locale.getDefault())

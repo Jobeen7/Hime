@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.FileStamp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -17,7 +18,7 @@ object ScriptExecutor {
      * 无共享 SimpleDateFormat 线程问题。生产仍零调用，真机脚本路径未验。
      */
     internal fun formatNow(now: Date): String =
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(now)
+        FileStamp.formatDisplaySeconds(now.time, Locale.CHINA)
 
     fun exec(
         commands: List<ScriptExtension.Command>,

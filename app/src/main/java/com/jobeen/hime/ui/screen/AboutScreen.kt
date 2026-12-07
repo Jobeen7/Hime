@@ -41,6 +41,7 @@ import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.update.AppUpdateManager
 import com.jobeen.hime.base.update.ApkDownloadService
 import com.jobeen.hime.base.update.ApkDownloadState
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
@@ -174,10 +175,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
         var step = "build-txt"
         runCatching {
-            val now = java.text.SimpleDateFormat(
-                "yyyyMMdd-HHmmss",
-                java.util.Locale.getDefault(),
-            ).format(java.util.Date())
+            val now = FileStamp.stamp(System.currentTimeMillis())
             var txt = DiagExport.buildDiagnosticText(
                 versionName = versionName,
                 packageName = context.packageName,

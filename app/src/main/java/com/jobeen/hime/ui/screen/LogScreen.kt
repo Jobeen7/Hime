@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.content.FileProvider
+import com.jobeen.hime.base.util.FileStamp
 import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -184,8 +185,7 @@ fun LogScreen(onBack: () -> Unit) {
             val crash = pendingCrash
             if (crash != null) {
                 val crashTimeText = remember(crash.occurredAtMs) {
-                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-                        .format(java.util.Date(crash.occurredAtMs))
+                    FileStamp.formatDisplay(crash.occurredAtMs)
                 }
                 Text(
                     text = stringResource(R.string.last_crash_time, crashTimeText),

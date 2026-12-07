@@ -19,6 +19,15 @@ object FileStamp {
     /** 文件名时间戳格式：`yyyyMMdd-HHmmss`。 */
     const val STAMP_PATTERN = "yyyyMMdd-HHmmss"
 
+    /** 导出文件名分钟戳格式：`yyyyMMdd-HHmm`（备份/T9 导出/规则导出共用）。 */
+    const val EXPORT_PATTERN = "yyyyMMdd-HHmm"
+
+    /** 界面展示用日期时间格式：`yyyy-MM-dd HH:mm`（各屏时间文案共用）。 */
+    const val DISPLAY_PATTERN = "yyyy-MM-dd HH:mm"
+
+    /** 界面/脚本用秒级日期时间格式：`yyyy-MM-dd HH:mm:ss`。 */
+    const val DISPLAY_SECONDS_PATTERN = "yyyy-MM-dd HH:mm:ss"
+
     /** 日戳，如 `20261205`。 */
     fun dayStamp(timeMs: Long): String =
         SimpleDateFormat(DAY_PATTERN, Locale.US).format(Date(timeMs))
@@ -26,4 +35,16 @@ object FileStamp {
     /** 时间戳，如 `20261205-153045`。 */
     fun stamp(timeMs: Long): String =
         SimpleDateFormat(STAMP_PATTERN, Locale.US).format(Date(timeMs))
+
+    /** 导出分钟戳，如 `20261205-1530`。 */
+    fun exportStamp(timeMs: Long): String =
+        SimpleDateFormat(EXPORT_PATTERN, Locale.US).format(Date(timeMs))
+
+    /** 展示用日期时间，如 `2026-12-05 15:30`（默认系统区域）。 */
+    fun formatDisplay(timeMs: Long, locale: Locale = Locale.getDefault()): String =
+        SimpleDateFormat(DISPLAY_PATTERN, locale).format(Date(timeMs))
+
+    /** 秒级展示用日期时间，如 `2026-12-05 15:30:45`（默认系统区域）。 */
+    fun formatDisplaySeconds(timeMs: Long, locale: Locale = Locale.getDefault()): String =
+        SimpleDateFormat(DISPLAY_SECONDS_PATTERN, locale).format(Date(timeMs))
 }

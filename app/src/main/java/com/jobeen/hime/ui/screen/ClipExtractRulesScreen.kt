@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
@@ -39,9 +40,6 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractRulesJson
 import com.jobeen.hime.data.clipboard.sync.PatternProbe
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,7 +165,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
             TextButton(
                 enabled = rules.isNotEmpty(),
                 onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                    val stamp = FileStamp.exportStamp(System.currentTimeMillis())
                     exportLauncher.launch("hime-clip-extract-rules-$stamp.json")
                 },
             ) {
