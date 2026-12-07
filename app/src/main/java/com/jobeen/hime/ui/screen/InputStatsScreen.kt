@@ -100,6 +100,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun InputStatsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val labels = statsLabels()
     // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
     val msgImportSuccess = stringResource(R.string.import_success)
     val msgImportFailedFormat = stringResource(R.string.stats_import_failed_format)
@@ -314,7 +315,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                             trackColor = onHero.copy(alpha = 0.25f),
                         )
                         Text(
-                            stageExpText(rank),
+                            stageExpText(rank, labels),
                             fontSize = 13.sp,
                             color = onHero,
                         )
@@ -332,19 +333,19 @@ fun InputStatsScreen(onBack: () -> Unit) {
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    stringResource(R.string.stats_speed_rating, speedRating(fastest)),
+                                    stringResource(R.string.stats_speed_rating, speedRating(fastest, labels)),
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
                                 Text(
-                                    formatSpeed(fastest),
+                                    formatSpeed(fastest, labels),
                                     fontSize = 12.sp,
                                     color = onHero,
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    stringResource(R.string.stats_accuracy_rating, accuracyRating(yearStats.accuracy)),
+                                    stringResource(R.string.stats_accuracy_rating, accuracyRating(yearStats.accuracy, labels)),
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
@@ -394,7 +395,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (p in InputStats.Period.entries) {
-                        val label = segmentLabel(p)
+                        val label = segmentLabel(p, labels)
                         if (p == period) {
                             Button(onClick = {}) { Text(label) }
                         } else {
@@ -414,7 +415,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(segmentLabel(period), fontWeight = FontWeight.Bold)
+                        Text(segmentLabel(period, labels), fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatMetric(
                                 stringResource(R.string.stats_commits),
@@ -454,12 +455,12 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatMetric(
                                 stringResource(R.string.stats_fastest),
-                                formatSpeed(fastest),
+                                formatSpeed(fastest, labels),
                                 Modifier.weight(1f),
                             )
                             StatMetric(
                                 stringResource(R.string.stats_avg_speed),
-                                formatSpeed(heroStats.avgSpeed),
+                                formatSpeed(heroStats.avgSpeed, labels),
                                 Modifier.weight(1f),
                             )
                         }
@@ -690,8 +691,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
     }
 
     if (showShareDialog) {
-        val shortText = shortStatsReport(rank, stats, fastest)
-        val longText = longStatsReport(segmentLabel(period), rank, stats, fastest)
+        val shortText = shortStatsReport(rank, stats, fastest, labels)
+        val longText = longStatsReport(segmentLabel(period, labels), rank, stats, fastest, labels)
         SettingsDialog(
             onDismissRequest = { showShareDialog = false },
             title = stringResource(R.string.stats_share_title),
@@ -845,3 +846,29 @@ private fun DistributionBar(fraction: Float, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * 统计页展示文案束：组合期从 strings.xml 一次解析（第七遍 G3-P2-4）。
+ * 五阶段位名取 [InputStats.rankNames]（Lee 已定中文名，各语言同值）。
+ */
+@Composable
+private fun statsLabels(): StatsLabels = StatsLabels(
+    periodDay = stringResource(R.string.stats_period_day),
+    periodWeek = stringResource(R.string.stats_period_week),
+    periodMonth = stringResource(R.string.stats_period_month),
+    periodYear = stringResource(R.string.stats_period_year),
+    speedUnit = stringResource(R.string.stats_speed_unit),
+    fullLevel = stringResource(R.string.stats_full_level),
+    rankNames = InputStats.rankNames(),
+    reportTitle = stringResource(R.string.stats_report_title),
+    rankLine = stringResource(R.string.stats_rank_line),
+    totalsLine = stringResource(R.string.stats_totals_line),
+    avgSpeedLine = stringResource(R.string.stats_avg_speed_line),
+    fastestLine = stringResource(R.string.stats_fastest_line),
+    accuracyLine = stringResource(R.string.stats_accuracy_line),
+    periodLine = stringResource(R.string.stats_period_line),
+    wordLenLine = stringResource(R.string.stats_word_len_line),
+    mistouchLine = stringResource(R.string.stats_mistouch_line),
+    heatLine = stringResource(R.string.stats_heat_line),
+    heatEmpty = stringResource(R.string.stats_heat_empty),
+)

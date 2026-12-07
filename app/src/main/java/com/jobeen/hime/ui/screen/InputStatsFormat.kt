@@ -10,19 +10,63 @@ import com.jobeen.hime.input.stats.InputStats
  * 空态一律显示“—”：typingMs 为 0 不等于“0 分钟”（慢速输入的间隙
  * 若都超过 5 秒则不计入打字时长），速度／准确率无数据时为 null，
  * 误触率＝误触修正数 ÷ 按键总数，0 按键时为“—”。
+ *
+ * 文案口径（第七遍 G3-P2-4）：本文件不直存中文——全部展示文案经
+ * [StatsLabels] 注入（运行时由 [statsLabels] 从 strings.xml 解析，
+ * 单测用与 strings.xml 同值的中文 fixture）；五阶段位名是 Lee 已定
+ * 段位名（炼气／筑基／金丹／元婴／化神），英文版保持中文不动。
  */
 
+/**
+ * 统计页展示文案束（注入式标签，与 PerfPanelLabels 同款）：
+ * 运行时由组合期的 [statsLabels] 从 strings.xml 解析；
+ * 纯函数缺省值不存在——调用方必须传入（单测用中文 fixture）。
+ */
+data class StatsLabels(
+    val periodDay: String,
+    val periodWeek: String,
+    val periodMonth: String,
+    val periodYear: String,
+    /** 速度单位模板：%1$.0f 取整字／分钟。 */
+    val speedUnit: String,
+    /** 已满级文案。 */
+    val fullLevel: String,
+    /** 五阶段位名（按 [InputStats.Rank.level] 下标取；Lee 已定中文名，各语言同值）。 */
+    val rankNames: List<String>,
+    val reportTitle: String,
+    /** 段位行模板：%1$s 段位名，%2$d 段位等级，%3$d 累计字数。 */
+    val rankLine: String,
+    /** 合计行模板：%1$d 提交次数，%2$d 字数，%3$d 按键次数。 */
+    val totalsLine: String,
+    /** 平均速度行模板：%1$s 速度文案。 */
+    val avgSpeedLine: String,
+    /** 最快速度行模板：%1$s 速度文案。 */
+    val fastestLine: String,
+    /** 准确率行模板：%1$s 准确率推断值文案。 */
+    val accuracyLine: String,
+    /** 分段行模板：%1$s 分段标签。 */
+    val periodLine: String,
+    /** 词长分布行模板：%1$s 单字占比，%2$s 双字词占比，%3$s 多字词占比。 */
+    val wordLenLine: String,
+    /** 误触率行模板：%1$s 误触率文案。 */
+    val mistouchLine: String,
+    /** 键盘热力行模板：%1$s 前 5 键热力串。 */
+    val heatLine: String,
+    /** 键盘热力空态。 */
+    val heatEmpty: String,
+)
+
 /** 分段标签：WEEK 沿用滚动 7 天聚合，仅标签按参考写作“本周”。 */
-fun segmentLabel(period: InputStats.Period): String = when (period) {
-    InputStats.Period.DAY -> "今日"
-    InputStats.Period.WEEK -> "本周"
-    InputStats.Period.MONTH -> "本月"
-    InputStats.Period.YEAR -> "今年"
+fun segmentLabel(period: InputStats.Period, labels: StatsLabels): String = when (period) {
+    InputStats.Period.DAY -> labels.periodDay
+    InputStats.Period.WEEK -> labels.periodWeek
+    InputStats.Period.MONTH -> labels.periodMonth
+    InputStats.Period.YEAR -> labels.periodYear
 }
 
 /** 速度：null → “—”，否则取整字／分钟。 */
-fun formatSpeed(speed: Double?): String =
-    speed?.let { "%.0f 字／分钟".format(it) } ?: "—"
+fun formatSpeed(speed: Double?, labels: StatsLabels): String =
+    speed?.let { String.format(labels.speedUnit, it) } ?: "—"
 
 /** 准确率：null → “—”，否则取整百分比。 */
 fun formatAccuracy(accuracy: Double?): String =
@@ -43,8 +87,8 @@ fun formatMistouchRate(corrections: Long, keypresses: Long): String {
  * 炼气期为 0 / 2000），不是图示的 0 / 100——图示分母无 Hime
  * 对应物，交回等否决。
  */
-fun stageExpText(rank: InputStats.Rank): String {
-    val next = rank.nextThreshold ?: return "已满级"
+fun stageExpText(rank: InputStats.Rank, labels: StatsLabels): String {
+    val next = rank.nextThreshold ?: return labels.fullLevel
     val cur = InputStats.stageFloor(rank.level)
     return "${rank.xp - cur} / ${next - cur} EXP"
 }
@@ -54,13 +98,13 @@ fun stageExpText(rank: InputStats.Rank): String {
  * 阈值（字／分钟）：化神≥400、元婴≥300、金丹≥200、筑基≥120、其余炼气；
  * 无数据为炼气期。
  */
-fun speedRating(speed: Double?): String = when {
-    speed == null -> "炼气期"
-    speed >= 400.0 -> "化神期"
-    speed >= 300.0 -> "元婴期"
-    speed >= 200.0 -> "金丹期"
-    speed >= 120.0 -> "筑基期"
-    else -> "炼气期"
+fun speedRating(speed: Double?, labels: StatsLabels): String = when {
+    speed == null -> labels.rankNames[0]
+    speed >= 400.0 -> labels.rankNames[4]
+    speed >= 300.0 -> labels.rankNames[3]
+    speed >= 200.0 -> labels.rankNames[2]
+    speed >= 120.0 -> labels.rankNames[1]
+    else -> labels.rankNames[0]
 }
 
 /**
@@ -68,13 +112,13 @@ fun speedRating(speed: Double?): String = when {
  * 阈值（推断准确率）：化神≥99%、元婴≥97%、金丹≥95%、筑基≥90%、其余炼气；
  * 无数据为炼气期。
  */
-fun accuracyRating(accuracy: Double?): String = when {
-    accuracy == null -> "炼气期"
-    accuracy >= 0.99 -> "化神期"
-    accuracy >= 0.97 -> "元婴期"
-    accuracy >= 0.95 -> "金丹期"
-    accuracy >= 0.90 -> "筑基期"
-    else -> "炼气期"
+fun accuracyRating(accuracy: Double?, labels: StatsLabels): String = when {
+    accuracy == null -> labels.rankNames[0]
+    accuracy >= 0.99 -> labels.rankNames[4]
+    accuracy >= 0.97 -> labels.rankNames[3]
+    accuracy >= 0.95 -> labels.rankNames[2]
+    accuracy >= 0.90 -> labels.rankNames[1]
+    else -> labels.rankNames[0]
 }
 
 /**
@@ -85,17 +129,20 @@ fun shortStatsReport(
     rank: InputStats.Rank,
     stats: InputStats.PeriodStats,
     fastest: Double?,
+    labels: StatsLabels,
 ): String {
     val t = stats.total
     return buildString {
-        appendLine("Hime 输入统计")
-        appendLine("段位：${rank.name} Lv.${rank.level + 1} · 累计 ${rank.xp} 字")
-        appendLine("提交 ${t.commits} 次 · ${t.chars} 字 · 按键 ${t.keypresses} 次")
-        appendLine("平均速度：" + (stats.avgSpeed?.let { "%.0f 字／分钟".format(it) } ?: "—"))
-        appendLine("最快速度：" + (fastest?.let { "%.0f 字／分钟".format(it) } ?: "—"))
+        appendLine(labels.reportTitle)
+        appendLine(String.format(labels.rankLine, rank.name, rank.level + 1, rank.xp))
+        appendLine(String.format(labels.totalsLine, t.commits, t.chars, t.keypresses))
+        appendLine(String.format(labels.avgSpeedLine, stats.avgSpeed?.let { String.format(labels.speedUnit, it) } ?: "—"))
+        appendLine(String.format(labels.fastestLine, fastest?.let { String.format(labels.speedUnit, it) } ?: "—"))
         append(
-            "准确率（推断值）：" +
-                (stats.accuracy?.let { "%.0f%%".format(it * 100) } ?: "—"),
+            String.format(
+                labels.accuracyLine,
+                stats.accuracy?.let { "%.0f%%".format(it * 100) } ?: "—",
+            ),
         )
     }
 }
@@ -109,6 +156,7 @@ fun longStatsReport(
     rank: InputStats.Rank,
     stats: InputStats.PeriodStats,
     fastest: Double?,
+    labels: StatsLabels,
 ): String {
     val t = stats.total
     val single = t.wordLen1
@@ -120,18 +168,21 @@ fun longStatsReport(
     val heatTotal = stats.heat.values.sum()
     val topHeat = stats.heat.entries.sortedByDescending { it.value }.take(5)
     return buildString {
-        appendLine(shortStatsReport(rank, stats, fastest))
-        appendLine("分段：$periodLabel")
-        appendLine("词长分布：单字 ${pct(single)} · 双字词 ${pct(double)} · 多字词 ${pct(multi)}")
-        appendLine("误触率：" + formatMistouchRate(t.corrections, t.keypresses))
+        appendLine(shortStatsReport(rank, stats, fastest, labels))
+        appendLine(String.format(labels.periodLine, periodLabel))
+        appendLine(String.format(labels.wordLenLine, pct(single), pct(double), pct(multi)))
+        appendLine(String.format(labels.mistouchLine, formatMistouchRate(t.corrections, t.keypresses)))
         if (heatTotal > 0L) {
             append(
-                "键盘热力：" + topHeat.joinToString(" · ") { (k, n) ->
-                    "$k ${"%.0f%%".format(n * 100.0 / heatTotal)}"
-                },
+                String.format(
+                    labels.heatLine,
+                    topHeat.joinToString(" · ") { (k, n) ->
+                        "$k ${"%.0f%%".format(n * 100.0 / heatTotal)}"
+                    },
+                ),
             )
         } else {
-            append("键盘热力：暂无数据")
+            append(labels.heatEmpty)
         }
     }
 }
@@ -142,4 +193,3 @@ data class CategoryShare(
     val count: Long,
     val percent: Double,
 )
-
