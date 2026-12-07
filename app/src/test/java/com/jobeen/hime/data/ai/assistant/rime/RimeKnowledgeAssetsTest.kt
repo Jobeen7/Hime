@@ -49,11 +49,15 @@ class RimeKnowledgeAssetsTest {
             "skills/schema-tester-config/examples/valid.json",
         )
 
-        /** 第三方输入法名与上游标识：重写文件里零命中。 */
+        /** 第三方输入法名与上游标识：重写文件里零命中。成品 resource.zip 的
+         * 命名扫描（tools/scan-resource-names.py）复用同一张表——分发名
+         * 也在这里登记，不另立第二张表。 */
         val BANNED_NAMES = listOf(
             "fcitx", "sandy", "zhongzhou", "boomker", "cyime",
             "bambooime", "typefree", "foxy", "rimeinn", "weasel",
             "squirrel", "ibus", "agent-skills", "rime-plum", "rime-weasel",
+            "trime", "hamster", "lyraime", "xime", "cobra",
+            "小狼毫", "同文输入法", "元书输入法", "仓输入法", "灵韵输入法", "曦码输入法", "超越输入法",
         )
     }
 
