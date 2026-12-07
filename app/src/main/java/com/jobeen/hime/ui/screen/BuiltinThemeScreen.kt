@@ -93,7 +93,7 @@ import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
-import com.jobeen.hime.skin.icon.IconThemeStore as EditorIconThemeStore
+import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.library.MiniPreviewKey
 import com.jobeen.hime.skin.library.SkinColorMode
@@ -231,7 +231,7 @@ fun BuiltinThemeScreen(
         val selectedPack =
             icons.iconThemes.firstOrNull { it.iconThemeId == activeIconTheme }
         if (activeIconTheme != null &&
-            selectedPack?.name != EditorIconThemeStore.getActiveName(context)
+            selectedPack?.name != IconThemeStore.getActiveName(context)
         ) {
             SkinLibraryPrefs.setActiveIconTheme(context, null)
             activeIconTheme = null

@@ -127,7 +127,7 @@ data class IconThemeCatalogFile(
  * 未激活 / 键缺失 / 文件损坏时返回 null（调用方保留默认图标，
  * 不以空白或他图标冒充）。
  */
-object IconThemeStore {
+object IconThemeRegistry {
 
     const val FILE_NAME = "icon_themes.json"
     const val MAX_CATALOG_BYTES = 1024L * 1024L
