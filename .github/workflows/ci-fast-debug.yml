@@ -55,6 +55,12 @@ jobs:
       - name: Rebuild resource.zip
         run: bash tools/wanxiang-builtin/build-resource.sh
 
+      - name: Scan resource.zip for third-party names
+        # G6-P2-B：成品 zip 是构建产物，仓库 grep 扫不到；重打后解包
+        # 扫描 lua/yaml/md 内容（词典数据文件除外），命中即失败。
+        # 名表取自 RimeKnowledgeAssetsTest.BANNED_NAMES 单一拒检表。
+        run: python3 tools/scan-resource-names.py
+
       - name: Verify resource.zip hash
         # P2-15：干净检出时 resource.zip 由上一步现打；成品 sha256 必须与
         # tools/verify_release.sh 的 EXPECTED_RESOURCE_SHA256 一致，否则拦住。
