@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.net.BoundedRead
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost as sharedBodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.WebDavTransport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncWire.ClipCascadeCrypto
@@ -26,6 +28,7 @@ import okhttp3.CookieJar
 import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -96,15 +99,9 @@ object ClipSyncTransport {
         .callTimeout(0, TimeUnit.SECONDS)
         .build()
 
-    /** 有界读正文：流式读、超 [ClipSyncWire.MAX_TRANSFER_BYTES] 即抛错（先比大小再分配，不整读进内存）。 */
-    fun Response.bodyStringAtMost(maxBytes: Long = ClipSyncWire.MAX_TRANSFER_BYTES): String {
-        val body = body ?: return ""
-        val out = ByteArrayOutputStream()
-        body.byteStream().use { input ->
-            ClipAttachmentTransfer.copyBounded(input, out, maxBytes)
-        }
-        return String(out.toByteArray(), Charsets.UTF_8)
-    }
+    /** 有界读正文：实现见共享 [BoundedRead]，此处只留 32 MiB 默认上限口径（调用方可显式传参）。 */
+    fun Response.bodyStringAtMost(maxBytes: Long = ClipSyncWire.MAX_TRANSFER_BYTES): String =
+        sharedBodyStringAtMost(maxBytes)
 
     /** 有界读小文档正文（登录/会话校验类，1 MiB）。 */
     fun Response.bodyStringSmall(): String =
@@ -346,7 +343,16 @@ object ClipSyncTransport {
         }
 
         suspend fun downloadImage(id: String): ByteArray? = withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(url("/api/image/$id")).get().build()
+            // 服务端 dataName 原样拼 path 会改写路径（../、?、#）：与 downloadFile
+            // 同口径先取 basename，再按路径段编码；空名／"."／".." 直接拒，
+            // 不让服务端字符串改写 URL 结构。
+            val safeId = id.substringAfterLast('/').substringAfterLast('\\')
+            if (safeId.isEmpty() || safeId == "." || safeId == "..") {
+                throw IOException("OneClip image name invalid")
+            }
+            val imageUrl = url("/api/image").toHttpUrl().newBuilder()
+                .addPathSegment(safeId).build()
+            val request = Request.Builder().url(imageUrl).get().build()
             client.newCall(request).execute().use { response ->
                 if (response.code == 404) return@withContext null
                 if (!response.isSuccessful) throw IOException("OneClip image download failed: ${response.code}")
@@ -413,7 +419,7 @@ object ClipSyncTransport {
             val data = StringBuilder()
             while (true) {
                 coroutineContext.ensureActive()
-                val line = readBoundedLine(reader, maxLineChars) ?: break
+                val line = BoundedRead.readBoundedLine(reader, maxLineChars) ?: break
                 when {
                     line.startsWith("data:") -> {
                         val chunk = line.removePrefix("data:").trimStart()
@@ -434,23 +440,6 @@ object ClipSyncTransport {
             }
         }
 
-        /** 有界读一行：超 [maxChars] 即抛错；行尾口径与 readLine 一致（\n、\r\n、\r）。 */
-        private fun readBoundedLine(reader: BufferedReader, maxChars: Int): String? {
-            val line = StringBuilder()
-            while (true) {
-                val c = reader.read()
-                if (c < 0) return if (line.isEmpty()) null else line.toString()
-                if (c == '\n'.code) break
-                if (c == '\r'.code) {
-                    reader.mark(1)
-                    if (reader.read() != '\n'.code) reader.reset()
-                    break
-                }
-                line.append(c.toChar())
-                if (line.length > maxChars) throw IOException("OneClip SSE line exceeds limit: $maxChars")
-            }
-            return line.toString()
-        }
     }
 
     // ── ClipCascade（HTTP 登录＋STOMP over WebSocket，AES-256-GCM） ──

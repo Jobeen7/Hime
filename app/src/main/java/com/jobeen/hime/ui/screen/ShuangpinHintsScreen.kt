@@ -54,6 +54,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** 导入文件／链接的读取上限（字节，与 ShuangpinHintCodec 同口径）。 */
@@ -82,10 +83,14 @@ private val shuangpinHttpClient = HttpClientFactory.noRedirects()
     .build()
 
 @Throws(IOException::class)
-internal fun fetchCappedBytes(url: String, cap: Int): ByteArray {
+internal fun fetchCappedBytes(
+    url: String,
+    cap: Int,
+    client: OkHttpClient = shuangpinHttpClient,
+): ByteArray {
     // 仅 HTTPS：手填链接不接受 http 首跳（与方案下载手填 URL 同口径）；
     // 只接受 2xx：404 错误页也会被当提示文档读入。重定向手动跟（最多 5 跳），
-    // https→http 跳变直接拒绝。
+    // https→http 跳变直接拒绝；每跳重验目标 host 与初始 host 一致、只接受 http(s) 目标。
     val initial = runCatching { URL(url) }.getOrNull()
         ?: throw IOException("Only https:// URLs are accepted")
     if (!initial.protocol.equals("https", ignoreCase = true)) {
@@ -95,7 +100,7 @@ internal fun fetchCappedBytes(url: String, cap: Int): ByteArray {
     var remainingRedirects = 5
     while (true) {
         val request = Request.Builder().url(current).get().build()
-        val bytes = shuangpinHttpClient.newCall(request).execute().use { response ->
+        val bytes = client.newCall(request).execute().use { response ->
             val code = response.code
             if (code in 300..399) {
                 val location = response.header("Location")
@@ -103,8 +108,16 @@ internal fun fetchCappedBytes(url: String, cap: Int): ByteArray {
                     throw IOException("Too many redirects or missing Location")
                 }
                 val next = URL(current, location)
+                if (!next.protocol.equals("https", ignoreCase = true) &&
+                    !next.protocol.equals("http", ignoreCase = true)
+                ) {
+                    throw IOException("Only http(s) redirect targets are accepted")
+                }
                 if (current.protocol == "https" && next.protocol == "http") {
                     throw IOException("Refusing an HTTPS to HTTP redirect")
+                }
+                if (!next.host.equals(initial.host, ignoreCase = true)) {
+                    throw IOException("Refusing a cross-host redirect")
                 }
                 current = next
                 return@use null

@@ -30,13 +30,14 @@ Hime 是一款开源的安卓输入法。输入法能看到你输入的一切，
 - GitHub（github.com / api.github.com 及其下载域名）：下载应用更新、万象方案与词库、语法模型、语音模型；下载以 SHA-256 摘要校验为主（GitHub 官方登记值或应用内置值），对不上拒绝安装；应用更新包在官方未提供摘要时，下载环节仅以文件大小校验，签名不一致由系统安装器在安装时拒绝（应用不再本地读包验签）；语音模型只接受官方仓库来源或与内置摘要一致的文件
 - `gh-proxy.org`（主用）与 `gh-proxy.com`（回落）：仅语音模型下载经此第三方代理中转获取 GitHub 上的公开模型文件（国内直连 GitHub 下载基本不可达）；请求只是普通 GET，不带任何个人标识与输入内容；文件完整性由 SHA-256 摘要校验保证，代理无法替换文件内容，至多能看到你的 IP 与下载时间
 - `api.deepseek.com`：AI 指令的默认服务商（DeepSeek，模型 deepseek-v4-flash）——只有你点“运行”后，才把剪贴板内容发给它；你也可以在 AI 设置里改填自己的服务商地址（baseURL），那时发往你填的地址；服务商返回的结果只显示给你，不另存、不上传别处
-- 在线翻译（翻译面板，默认微软；仅在你选在线服务商并点“运行”后才联网，发送内容只有待翻译的文字本身，不含其他输入内容；同语直通与离线翻译不联网）：
+- 在线翻译（翻译面板，默认微软；仅在你选在线服务商并点“运行”后才联网，发送内容只有待翻译的文字本身，不含其他输入内容；同语直通与离线翻译在翻译时不联网，语言包须先下载）：
   - `edge.microsoft.com`（微软）：待翻译文字＋源／目标语言
   - `transmart.qq.com`（腾讯交互翻译）：待翻译文字＋源／目标语言
   - `translate.volcengine.com`（火山翻译）：待翻译文字＋源／目标语言
   - `index-translate.bilibili.com`（哔哩哔哩 Index 翻译）：待翻译文字＋源／目标语言
   - `translate.googleapis.com`（Google）：待翻译文字＋源／目标语言
   - `aidemo.youdao.com`（有道）：待翻译文字＋源／目标语言；待翻译文字放 URL query（GET）发送，代理与服务端日志可见（该端点未提供 POST 方式，暂无法改走请求体）
+  - `firefox-settings-attachments.cdn.mozilla.net`（Mozilla 官方 CDN）：离线翻译语言包下载——仅在你于翻译包页主动触发安装语言包时才联网下载，下载的文件以 SHA-256 校验
 - `wss://openspeech.bytedance.com`：云端语音的豆包插件——开启云端语音并选用豆包插件后，音频与 API Key（X-Api-Key 请求头）发往该域名
 - 云端语音的阿里 NLS 插件——开启云端语音并选用阿里 NLS 插件后，先向 `https://nls-meta.cn-shanghai.aliyuncs.com` 换取临时 token（发送 AccessKeyId 与签名，密钥本身不发送），再把音频与 token 发往 `wss://nls-gateway-cn-shanghai.aliyuncs.com`
 - `wss://asr.cloud.tencent.com`：云端语音的腾讯插件——开启云端语音并选用腾讯插件后，音频与应用 ID、SecretId 及签名发往该域名（SecretKey 本身不发送）
