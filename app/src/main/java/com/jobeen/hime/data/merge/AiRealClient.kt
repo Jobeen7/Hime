@@ -15,7 +15,8 @@ object AiRealClient {
             return try {
                 // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
                 // 不跟随重定向：避免 Bearer 头被带去他站、https 被降级为 http。
-                val client = HttpClientFactory.noRedirects()
+                // G2-N-P3-B：共享客户端经 newBuilder() 派生定超时，共享同一连接池。
+                val client = HttpClientFactory.noRedirectsClient.newBuilder()
                     .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
                     .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
                     .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
