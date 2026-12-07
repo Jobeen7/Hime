@@ -7,6 +7,8 @@ import com.jobeen.hime.engine.rime.core.RimeMessage
 import com.jobeen.hime.engine.rime.core.whenReady
 import com.jobeen.hime.base.util.appScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.concurrent.locks.ReentrantLock
@@ -107,15 +109,32 @@ object RimeDaemon {
             // 启动中收到的重启请求不能直接执行：finalize 与 startup 都会被
             // 状态机以「状态不符」拒绝，重启被静默丢失。排队到就绪后重走流程。
             Timber.i("restartRime deferred until startup completes")
-            appScope.launch {
-                runCatching { realRime.lifecycle.whenReady { } }
-                if (realRime.lifecycle.currentState == RimeLifecycle.State.READY) {
-                    restartRime(fullCheck)
-                }
-            }
+            scheduleDeferredRestart(
+                scope = appScope,
+                awaitReady = { realRime.lifecycle.whenReady { } },
+                isReady = { realRime.lifecycle.currentState == RimeLifecycle.State.READY },
+                restart = { restartRime(fullCheck) },
+            )
             return
         }
         doRestartRime(fullCheck)
+    }
+
+    /**
+     * 延期重启的续执行（G4-P3-2 接缝）：就绪后重走重启，但续执行
+     * 必须不在主线程——[Rime.finalize] 经 dispatcher.stop() 内含最长
+     * 2 秒 runBlocking，随 appScope（MainScope）走即堵主线程。IO 上
+     * 续执行：finalize／startup 均无主线程要求（ReentrantLock＋线程
+     * 无关的 stop）。参数全部注入，单测可断言续执行线程。
+     */
+    internal fun scheduleDeferredRestart(
+        scope: CoroutineScope,
+        awaitReady: suspend () -> Unit,
+        isReady: () -> Boolean,
+        restart: () -> Unit,
+    ): Job = scope.launch(Dispatchers.IO) {
+        runCatching { awaitReady() }
+        if (isReady()) restart()
     }
 
     private fun doRestartRime(fullCheck: Boolean): Unit = lock.withLock {
