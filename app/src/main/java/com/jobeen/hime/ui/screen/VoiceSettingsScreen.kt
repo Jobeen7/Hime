@@ -38,7 +38,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.AsrLanguage
-import com.jobeen.hime.base.speech.AsrModelArch
 import com.jobeen.hime.base.speech.AsrModelCheck
 import com.jobeen.hime.base.speech.AsrModelManager
 import com.jobeen.hime.base.speech.AsrModelStore

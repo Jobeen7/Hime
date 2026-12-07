@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
-import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 
 /**

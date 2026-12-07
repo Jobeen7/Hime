@@ -19,7 +19,6 @@ import com.jobeen.hime.base.net.CleartextPrefs
 import com.jobeen.hime.base.net.WebDavHttpException
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.base.util.ToastUtil
-import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.engine.rime.daemon.RimeSession
 import com.jobeen.hime.engine.rime.data.userdict.RemoteTransferEvents

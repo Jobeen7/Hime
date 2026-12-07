@@ -48,9 +48,7 @@ import com.jobeen.hime.skin.store.SkinImporter
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 皮肤/BDS 选择器有界读：超 [SkinImporter.MAX_SKIN_IMPORT_BYTES] 即抛错，
