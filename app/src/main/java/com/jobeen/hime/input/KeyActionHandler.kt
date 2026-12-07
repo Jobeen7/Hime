@@ -18,8 +18,11 @@ import com.jobeen.hime.data.merge.InputPathRouter
 import com.jobeen.hime.data.merge.ScriptExecutor
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import com.jobeen.hime.engine.EngineFactory
@@ -1047,37 +1050,32 @@ class KeyActionHandler(
         val capturedEpoch = inputKeyGate.capture()
         assistantJob = appScope.launch {
             try {
-                val response = withContext(Dispatchers.IO) {
-                    runCatching { AiHttp.withRetry(AiRealClient.UrlClient(), request) }
-                        .getOrNull()
-                }
-                if (!inputKeyGate.isCurrent(capturedEpoch)) {
-                    DiagLog.w("keymap", "assistant_stale_dropped", emptyMap())
-                    return@launch
-                }
-                val cleaned = response?.takeIf { it.ok }?.let {
-                    com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
-                }.orEmpty()
-                if (cleaned.isNotBlank()) {
-                    if (engine == null) {
-                        DiagLog.w("keymap", "assistant_engine_null_fallback", emptyMap())
-                        commitOrPair(originalText)
-                    } else {
-                        commitOrPair(cleaned)
-                    }
-                } else {
-                    commitOrPair(originalText)
-                }
-            } catch (ex: Exception) {
-                if (inputKeyGate.isCurrent(capturedEpoch)) {
-                    DiagLog.w(
-                        "keymap", "assistant_async_failed",
-                        mapOf("error" to ex.javaClass.simpleName),
-                    )
-                    runCatching { commitOrPair(originalText) }
-                } else {
-                    DiagLog.w("keymap", "assistant_stale_dropped", emptyMap())
-                }
+                backfillAsyncText(
+                    work = {
+                        val response = AiHttp.withRetry(AiRealClient.UrlClient(), request)
+                        val cleaned = response?.takeIf { it.ok }?.let {
+                            com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
+                        }.orEmpty()
+                        when {
+                            cleaned.isBlank() -> null
+                            engine == null -> {
+                                DiagLog.w("keymap", "assistant_engine_null_fallback", emptyMap())
+                                null
+                            }
+                            else -> cleaned
+                        }
+                    },
+                    originalText = originalText,
+                    isCurrent = { inputKeyGate.isCurrent(capturedEpoch) },
+                    onStale = { DiagLog.w("keymap", "assistant_stale_dropped", emptyMap()) },
+                    onFailure = { ex ->
+                        DiagLog.w(
+                            "keymap", "assistant_async_failed",
+                            mapOf("error" to ex.javaClass.simpleName),
+                        )
+                    },
+                    commit = { text -> commitOrPair(text) },
+                )
             } finally {
                 assistantBusy.set(false)
             }
@@ -1119,27 +1117,22 @@ class KeyActionHandler(
     ) {
         val capturedEpoch = inputKeyGate.capture()
         appScope.launch {
-            try {
-                val reply = withContext(Dispatchers.IO) {
-                    runCatching { InputPathRouter.externalIpc(decision.payloadText, target) }
-                        .getOrNull()
-                }
-                if (!inputKeyGate.isCurrent(capturedEpoch)) {
-                    DiagLog.w("keymap", "external_stale_dropped", emptyMap())
-                    return@launch
-                }
-                commitOrPair(reply?.takeIf { it.isNotBlank() } ?: originalText)
-            } catch (ex: Exception) {
-                if (inputKeyGate.isCurrent(capturedEpoch)) {
+            backfillAsyncText(
+                work = {
+                    InputPathRouter.externalIpc(decision.payloadText, target)
+                        ?.takeIf { it.isNotBlank() }
+                },
+                originalText = originalText,
+                isCurrent = { inputKeyGate.isCurrent(capturedEpoch) },
+                onStale = { DiagLog.w("keymap", "external_stale_dropped", emptyMap()) },
+                onFailure = { ex ->
                     DiagLog.w(
                         "keymap", "external_async_failed",
                         mapOf("error" to ex.javaClass.simpleName),
                     )
-                    runCatching { commitOrPair(originalText) }
-                } else {
-                    DiagLog.w("keymap", "external_stale_dropped", emptyMap())
-                }
-            }
+                },
+                commit = { text -> commitOrPair(text) },
+            )
         }
     }
 
@@ -1487,4 +1480,48 @@ internal fun splitCombineAtDelay(actions: List<KeyboardAction>): CombineSplit {
         delayMs = delayMs,
         rest = actions.subList(index + 1, actions.size),
     )
+}
+
+/**
+ * 异步回填骨架（G4-P2-1 接缝）：助手直填与外部真 IPC 两处 launch 体共用，
+ * 取消语义只此一处实现——work 在 IO 上跑、取消显式重抛、回填前
+ * ensureActive＋复检纪元；取消后绝不再提交。失败仅当纪元仍当前时
+ * 回退原文。work 返回拟提交文本，null 即回退原文。
+ */
+internal suspend fun backfillAsyncText(
+    work: suspend () -> String?,
+    originalText: String,
+    isCurrent: () -> Boolean,
+    onStale: () -> Unit,
+    onFailure: (Throwable) -> Unit,
+    commit: (String) -> Unit,
+) {
+    try {
+        val text = withContext(Dispatchers.IO) {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        // 取消在 withContext 返回后、提交前到达亦须拦截：提交本身无挂起
+        // 点，一旦越过本行即同步提交，取消再也插不进来。
+        currentCoroutineContext().ensureActive()
+        if (!isCurrent()) {
+            onStale()
+            return
+        }
+        commit(text ?: originalText)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (ex: Exception) {
+        if (isCurrent()) {
+            onFailure(ex)
+            runCatching { commit(originalText) }
+        } else {
+            onStale()
+        }
+    }
 }
