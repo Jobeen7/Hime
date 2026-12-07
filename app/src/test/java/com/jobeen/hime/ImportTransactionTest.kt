@@ -1166,4 +1166,63 @@ class ImportTransactionTest {
             root.deleteRecursively()
         }
     }
+
+    private fun overLimitYaml(header: String): ByteArray {
+        // 2 MiB＋1 字节：头合法、正文以注释行填充，解析侧须有界拒收。
+        val sb = StringBuilder(header)
+        while (sb.length <= 2 * 1024 * 1024) sb.append("# pad\n")
+        return sb.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    @Test
+    fun oversizedSchemaYaml_verificationFailsBeforeSwap() {
+        // G5-P3-2：包内 .schema.yaml 超 2 MiB 时换位前校验失败，整单失败、不切指针。
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf(
+                    "big.schema.yaml" to overLimitYaml("schema:\n  name: big\n  version: 1.0\n"),
+                ),
+            )
+            val (outcome, cap) = runTx(zip, "newdir", roots, shared, cache)
+            val failed = outcome as ImportOutcome.Failed
+            assertEquals(ImportFailure.IO_ERROR, failed.failure)
+            assertNull(cap.currentDir)
+            assertNull(cap.mirror)
+            assertNull(cap.selected)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oversizedExistingCustomYaml_rejectedTooLarge() {
+        // G5-P3-2：既有 default.custom.yaml 超 2 MiB 时整单拒绝，不静默当缺失重建。
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val target = File(roots, "newdir").apply { mkdirs() }
+            File(target, "default.custom.yaml").writeBytes(
+                overLimitYaml("schema_list:\n  - schema: c\n"),
+            )
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf("c.schema.yaml" to schemaText("C").toByteArray()),
+            )
+            val (outcome, cap) = runTx(zip, "newdir", roots, shared, cache)
+            val failed = outcome as ImportOutcome.Failed
+            assertEquals(ImportFailure.TOO_LARGE, failed.failure)
+            assertNull(cap.currentDir)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
