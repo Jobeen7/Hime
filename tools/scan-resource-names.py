@@ -3,8 +3,8 @@
 
 The finished zip is a build product, not a repo file: the repo-wide grep
 cannot see inside it, so the neutralized upstream lua/config must be
-checked here, after every rebuild (see ci.yml / release.yml
-"Scan resource.zip for third-party names").
+checked here, after every rebuild (see ci.yml / ci-fast-debug.yml /
+release.yml "Scan resource.zip for third-party names").
 
 The banned-name list is NOT spelled in this script: it is parsed at run
 time from the single reject table
