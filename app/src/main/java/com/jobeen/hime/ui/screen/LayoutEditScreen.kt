@@ -585,11 +585,11 @@ private fun describeAction(edit: ActionEdit): String = when (edit) {
     is ActionEdit.Command -> if (edit.value != null) {
         stringResource(
             R.string.layout_editor_action_command_value,
-            edit.action.formatName,
+            edit.action.commandNameRes()?.let { stringResource(it) } ?: edit.action.formatName,
             edit.value,
         )
     } else {
-        edit.action.formatName
+        edit.action.commandNameRes()?.let { stringResource(it) } ?: edit.action.formatName
     }
     is ActionEdit.RimeOption -> stringResource(R.string.layout_editor_action_option, edit.name)
     is ActionEdit.Snippet -> stringResource(R.string.layout_editor_action_snippet)
@@ -615,6 +615,8 @@ private fun KeyEditorDialog(
     var longPress by remember { mutableStateOf(key.longPress?.firstOrNull().toEdit() ?: ActionEdit.None) }
     val longPressNote = (key.longPress?.size ?: 0) > 1
     var picking by remember { mutableStateOf<String?>(null) }
+    // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
+    val widthRangeError = stringResource(R.string.layout_editor_width_range)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -673,7 +675,7 @@ private fun KeyEditorDialog(
             TextButton(onClick = {
                 val width = widthText.trim().toDoubleOrNull()
                 if (width == null || width <= 0.0 || width > 1.0) {
-                    widthError = "宽度须在 (0, 1] 内"
+                    widthError = widthRangeError
                     return@TextButton
                 }
                 // 点按未设时默认输入标签文字（对话框里可见的规则）；
@@ -750,30 +752,34 @@ private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
     }
 }
 
-private val PICKABLE_COMMANDS: List<Pair<WhitelistAction, String>> = listOf(
-    WhitelistAction.DELETE to "退格",
-    WhitelistAction.SPACE to "空格",
-    WhitelistAction.ENTER to "回车",
-    WhitelistAction.CAPS to "大写锁定",
-    WhitelistAction.TOGGLE_ASCII_MODE to "中英切换",
-    WhitelistAction.SWITCH_SYSTEM_IME to "切换输入法",
-    WhitelistAction.HIDE_KEYBOARD to "收起键盘",
-    WhitelistAction.VOICE_INPUT to "语音输入",
-    WhitelistAction.UNDO to "撤销",
-    WhitelistAction.REDO to "重做",
-    WhitelistAction.CLEAR to "清空",
-    WhitelistAction.CURSOR_LEFT to "光标左移",
-    WhitelistAction.CURSOR_RIGHT to "光标右移",
-    WhitelistAction.TAB to "Tab",
-    WhitelistAction.ESCAPE to "Esc",
-    WhitelistAction.ROTATE_SCHEMA to "切换方案",
-    WhitelistAction.OPEN_SCHEMA_PICKER to "方案选择",
-    WhitelistAction.SWITCH_LAYOUT to "切换布局",
-    WhitelistAction.SWITCH_SCHEMA to "切换方案（指定）",
-    WhitelistAction.COMMIT_DIRECT to "直接上屏",
-    WhitelistAction.SYMBOL to "符号上屏",
-    WhitelistAction.OPEN_URL to "打开链接",
+private val PICKABLE_COMMANDS: List<Pair<WhitelistAction, Int>> = listOf(
+    WhitelistAction.DELETE to R.string.layout_editor_command_delete,
+    WhitelistAction.SPACE to R.string.layout_editor_command_space,
+    WhitelistAction.ENTER to R.string.layout_editor_command_enter,
+    WhitelistAction.CAPS to R.string.layout_editor_command_caps,
+    WhitelistAction.TOGGLE_ASCII_MODE to R.string.layout_editor_command_toggle_ascii_mode,
+    WhitelistAction.SWITCH_SYSTEM_IME to R.string.layout_editor_command_switch_system_ime,
+    WhitelistAction.HIDE_KEYBOARD to R.string.layout_editor_command_hide_keyboard,
+    WhitelistAction.VOICE_INPUT to R.string.layout_editor_command_voice_input,
+    WhitelistAction.UNDO to R.string.layout_editor_command_undo,
+    WhitelistAction.REDO to R.string.layout_editor_command_redo,
+    WhitelistAction.CLEAR to R.string.layout_editor_command_clear,
+    WhitelistAction.CURSOR_LEFT to R.string.layout_editor_command_cursor_left,
+    WhitelistAction.CURSOR_RIGHT to R.string.layout_editor_command_cursor_right,
+    WhitelistAction.TAB to R.string.layout_editor_command_tab,
+    WhitelistAction.ESCAPE to R.string.layout_editor_command_escape,
+    WhitelistAction.ROTATE_SCHEMA to R.string.layout_editor_command_rotate_schema,
+    WhitelistAction.OPEN_SCHEMA_PICKER to R.string.layout_editor_command_open_schema_picker,
+    WhitelistAction.SWITCH_LAYOUT to R.string.layout_editor_command_switch_layout,
+    WhitelistAction.SWITCH_SCHEMA to R.string.layout_editor_command_switch_schema,
+    WhitelistAction.COMMIT_DIRECT to R.string.layout_editor_command_commit_direct,
+    WhitelistAction.SYMBOL to R.string.layout_editor_command_symbol,
+    WhitelistAction.OPEN_URL to R.string.layout_editor_command_open_url,
 )
+
+/** 动作名资源：动作选择器与 describeAction 共用同一组键；未进选择器的动作回落 wire 格式名。 */
+private fun WhitelistAction.commandNameRes(): Int? =
+    PICKABLE_COMMANDS.firstOrNull { it.first == this }?.second
 
 @Composable
 private fun ActionPickerDialog(
@@ -854,7 +860,7 @@ private fun ActionPickerDialog(
                     )
                     2 -> {
                         Column {
-                            PICKABLE_COMMANDS.forEachIndexed { index, (_, label) ->
+                            PICKABLE_COMMANDS.forEachIndexed { index, (_, labelRes) ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -863,7 +869,7 @@ private fun ActionPickerDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(if (commandIndex == index) "● " else "○ ")
-                                    Text(label)
+                                    Text(stringResource(labelRes))
                                 }
                             }
                             if (needsValue) {
@@ -873,12 +879,14 @@ private fun ActionPickerDialog(
                                     onValueChange = { commandValue = it },
                                     label = {
                                         Text(
-                                            when (command) {
-                                                WhitelistAction.SWITCH_LAYOUT -> "目标布局（Qwerty／T9／custom:<id>）"
-                                                WhitelistAction.SWITCH_SCHEMA -> "方案 id"
-                                                WhitelistAction.OPEN_URL -> "链接（仅 http/https）"
-                                                else -> "内容"
-                                            },
+                                            stringResource(
+                                                when (command) {
+                                                    WhitelistAction.SWITCH_LAYOUT -> R.string.layout_editor_value_target_layout
+                                                    WhitelistAction.SWITCH_SCHEMA -> R.string.layout_editor_value_scheme_id
+                                                    WhitelistAction.OPEN_URL -> R.string.layout_editor_value_url
+                                                    else -> R.string.layout_editor_action_value
+                                                },
+                                            ),
                                         )
                                     },
                                     singleLine = true,
