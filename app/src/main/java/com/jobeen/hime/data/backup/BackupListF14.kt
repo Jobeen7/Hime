@@ -2,6 +2,8 @@
 
 package com.jobeen.hime.data.backup
 
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.data.merge.BackupIo
 
 /**
@@ -26,12 +28,14 @@ import com.jobeen.hime.data.merge.BackupIo
  *
  * 皮肤段（`themes`）：布局主题目录（旧主题目录 `themes/`）与
  * 皮肤库（`skin_library/`）两目录的文件逐项进包，相对路径 +
- * 字节数 + fnv1a 校验和 + base64 内容，逐行拼成一个字符串段；
+ * 字节数 + SHA-256 校验和 + base64 内容，逐行拼成一个字符串段；
  * 段整体超 8MB 时整段跳过（不阻塞整包），由采集方记日志。
  * 还原按“合并写回”：只覆盖同路径文件，不删除包里没有的现文件；
  * 空段（备份时库为空）不写；旧备份无此段时不碰现皮肤。
  * 路径只认 `themes/...` 与 `skin_library/...` 两前缀，`..`、
- * 绝对路径、反斜杠、空段一律拒收，整段判损坏。
+ * 绝对路径、反斜杠、空段一律拒收，整段判损坏。校验和为 SHA-256
+ * （与清单 manifest.digest 同口径）；旧版 fnv1a 校验和的段按
+ * 损坏处理，不兼容、不静默收。
  */
 object BackupListF14 {
 
@@ -106,11 +110,11 @@ object BackupListF14 {
     }
 
     /**
-     * 编码皮肤段：每行 `相对路径|字节数|fnv1a|base64`，行间 `\n`。
+     * 编码皮肤段：每行 `相对路径|字节数|sha256|base64`，行间 `\n`。
      * 空列表编为空字符串（段在场、库为空）。任一文件路径不合法、
      * 重复、总字节超上限时返回 null（调用方整段跳过）。
      */
-    fun encodeThemeFiles(files: List<ThemeFile>): String? {
+    fun encodeThemeFiles(files: List<ThemeFile>, codec: Base64Codec = AndroidBase64Codec): String? {
         var total = 0L
         val seen = HashSet<String>(files.size)
         for (f in files) {
@@ -120,16 +124,16 @@ object BackupListF14 {
             if (total > MAX_THEMES_BYTES) return null
         }
         return files.joinToString("\n") { f ->
-            "${f.relPath}|${f.bytes.size}|${BackupIo.fnv1a(f.bytes)}|${b64Encode(f.bytes)}"
+            "${f.relPath}|${f.bytes.size}|${BackupIo.sha256(f.bytes)}|${b64Encode(f.bytes, codec)}"
         }
     }
 
     /**
-     * 解码皮肤段：逐行验路径、字节数、fnv1a、base64，任一不符整段
+     * 解码皮肤段：逐行验路径、字节数、SHA-256、base64，任一不符整段
      * 返回 null（调用方按整包损坏处理，不写脏文件）。空字符串
      * 解为空列表（段在场、库为空）。总字节超上限同样判损坏。
      */
-    fun decodeThemeFiles(encoded: String): List<ThemeFile>? {
+    fun decodeThemeFiles(encoded: String, codec: Base64Codec = AndroidBase64Codec): List<ThemeFile>? {
         if (encoded.isEmpty()) return emptyList()
         val out = ArrayList<ThemeFile>()
         val seen = HashSet<String>()
@@ -141,10 +145,10 @@ object BackupListF14 {
             val (relPath, sizeText, checksum, b64) = parts
             if (!isSafeThemePath(relPath)) return null
             if (!seen.add(relPath)) return null
-            val bytes = b64Decode(b64) ?: return null
+            val bytes = b64Decode(b64, codec) ?: return null
             val size = sizeText.toIntOrNull() ?: return null
             if (size < 0 || size != bytes.size) return null
-            if (BackupIo.fnv1a(bytes) != checksum) return null
+            if (BackupIo.sha256(bytes) != checksum) return null
             total += bytes.size
             if (total > MAX_THEMES_BYTES) return null
             out += ThemeFile(relPath, bytes)
@@ -161,7 +165,7 @@ object BackupListF14 {
     /**
      * 用户词库段在备份载荷里的键：逐词库 `.userdb.txt` 文本快照
      * （引擎自带导出做逐库快照，合并还原则是引擎原生行为：导入
-     * 只增不减、逐条合并）。每行 `词库名|字节数|fnv1a|base64`，
+     * 只增不减、逐条合并）。每行 `词库名|字节数|sha256|base64`，
      * 与皮肤段同形；空字符串 = 段在场、备份时无词库。
      */
     const val USERDB_SECTION = "userdb"
@@ -196,7 +200,7 @@ object BackupListF14 {
      * 编码用户词库段：任一词库名不合法、重名、单库超上限、合计超
      * 上限时返回 null（调用方整段跳过）。空列表编为空字符串。
      */
-    fun encodeUserDbSnapshots(snapshots: List<UserDbSnapshot>): String? {
+    fun encodeUserDbSnapshots(snapshots: List<UserDbSnapshot>, codec: Base64Codec = AndroidBase64Codec): String? {
         var total = 0L
         val seen = HashSet<String>(snapshots.size)
         for (s in snapshots) {
@@ -209,17 +213,17 @@ object BackupListF14 {
         }
         return snapshots.joinToString("\n") { s ->
             val bytes = s.text.toByteArray(Charsets.UTF_8)
-            "${s.dictName}|${bytes.size}|${BackupIo.fnv1a(bytes)}|${b64Encode(bytes)}"
+            "${s.dictName}|${bytes.size}|${BackupIo.sha256(bytes)}|${b64Encode(bytes, codec)}"
         }
     }
 
     /**
-     * 解码用户词库段：逐行验词库名、字节数、fnv1a、base64，任一不符
+     * 解码用户词库段：逐行验词库名、字节数、SHA-256、base64，任一不符
      * 整段返回 null（调用方按整包损坏处理）。空字符串解为空列表。
      * 单库／合计超上限同样判损坏（采集侧已拦，超限只可能来自篡改
      * 或旧版包，不静默收）。
      */
-    fun decodeUserDbSnapshots(encoded: String): List<UserDbSnapshot>? {
+    fun decodeUserDbSnapshots(encoded: String, codec: Base64Codec = AndroidBase64Codec): List<UserDbSnapshot>? {
         if (encoded.isEmpty()) return emptyList()
         val out = ArrayList<UserDbSnapshot>()
         val seen = HashSet<String>()
@@ -231,10 +235,10 @@ object BackupListF14 {
             val (dictName, sizeText, checksum, b64) = parts
             if (!isSafeUserDbDictName(dictName)) return null
             if (!seen.add(dictName)) return null
-            val bytes = b64Decode(b64) ?: return null
+            val bytes = b64Decode(b64, codec) ?: return null
             val size = sizeText.toIntOrNull() ?: return null
             if (size < 0 || size != bytes.size) return null
-            if (BackupIo.fnv1a(bytes) != checksum) return null
+            if (BackupIo.sha256(bytes) != checksum) return null
             if (bytes.size > MAX_USERDB_DICT_BYTES) return null
             total += bytes.size
             if (total > MAX_USERDB_TOTAL_BYTES) return null
@@ -296,47 +300,37 @@ object BackupListF14 {
     fun userDbSkipSummary(skips: List<UserDbSkip>): Map<SectionSkipReason, Int> =
         skips.groupingBy { it.reason }.eachCount()
 
-    // ---------------- 纯 Kotlin base64（minSdk 24 无 java.util.Base64） ----------------
+    // ---------------- Base64（共享 Base64Codec；minSdk 24 无 java.util.Base64） ----------------
 
+    /**
+     * Base64 字母表（只作解码前校验用：非法字符／错位 `=` 先拦，
+     * 再交 [Base64Codec.decode]；编码本身直接走 codec，不手写）。
+     */
     private val B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-    fun b64Encode(data: ByteArray): String {
-        val sb = StringBuilder((data.size + 2) / 3 * 4)
-        var i = 0
-        while (i < data.size) {
-            val b0 = data[i].toInt() and 0xFF
-            val b1 = if (i + 1 < data.size) data[i + 1].toInt() and 0xFF else 0
-            val b2 = if (i + 2 < data.size) data[i + 2].toInt() and 0xFF else 0
-            sb.append(B64_ALPHABET[b0 ushr 2])
-            sb.append(B64_ALPHABET[((b0 and 0x03) shl 4) or (b1 ushr 4)])
-            sb.append(if (i + 1 < data.size) B64_ALPHABET[((b1 and 0x0F) shl 2) or (b2 ushr 6)] else '=')
-            sb.append(if (i + 2 < data.size) B64_ALPHABET[b2 and 0x3F] else '=')
-            i += 3
-        }
-        return sb.toString()
-    }
+    /**
+     * G2-C10：手写 b64Encode 改共享 [Base64Codec]。生产默认
+     * [AndroidBase64Codec]（NO_WRAP、带填充，与旧手写输出逐字节
+     * 一致）；JVM 单测传 [com.jobeen.hime.base.speech.cloud.JdkBase64Codec]。
+     */
+    fun b64Encode(data: ByteArray, codec: Base64Codec = AndroidBase64Codec): String =
+        codec.encodeToString(data)
 
-    fun b64Decode(s: String): ByteArray? {
+    /**
+     * G2-C10：手写 b64Decode 改共享 [Base64Codec]。先校验再解码：
+     * 空串解为空数组；长度 %4==1、尾部超过 2 个 `=`、非尾部 `=`、
+     * 字母表外字符一律 null；解码抛错（非法字符等）同样 null。
+     * 注意：无填充输入（如 JDK 编码器输出）是合法 Base64，旧实现
+     * 的“长度 %4!=0 即 null”已删——生产输入恒带填充，行为不变。
+     */
+    fun b64Decode(s: String, codec: Base64Codec = AndroidBase64Codec): ByteArray? {
         val clean = s.trim()
         if (clean.isEmpty()) return ByteArray(0)
-        if (clean.length % 4 != 0) return null
-        val out = ByteArray(clean.length / 4 * 3)
-        var o = 0
-        var i = 0
-        while (i < clean.length) {
-            val c0 = B64_ALPHABET.indexOf(clean[i])
-            val c1 = B64_ALPHABET.indexOf(clean[i + 1])
-            val c2c = clean[i + 2]
-            val c3c = clean[i + 3]
-            val c2 = if (c2c == '=') 0 else B64_ALPHABET.indexOf(c2c)
-            val c3 = if (c3c == '=') 0 else B64_ALPHABET.indexOf(c3c)
-            if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) return null
-            if (o < out.size) out[o++] = ((c0 shl 2) or (c1 ushr 4)).toByte()
-            if (c2c != '=' && o < out.size) out[o++] = (((c1 and 0x0F) shl 4) or (c2 ushr 2)).toByte()
-            if (c3c != '=' && o < out.size) out[o++] = (((c2 and 0x03) shl 6) or c3).toByte()
-            i += 4
-        }
-        val pad = clean.takeLast(2).count { it == '=' }
-        return if (pad > 0) out.copyOf(out.size - pad) else out
+        if (clean.length % 4 == 1) return null
+        val pad = clean.takeLastWhile { it == '=' }.length
+        if (pad > 2) return null
+        val body = clean.dropLast(pad)
+        if (body.any { it == '=' || it !in B64_ALPHABET }) return null
+        return runCatching { codec.decode(clean) }.getOrNull()
     }
 }

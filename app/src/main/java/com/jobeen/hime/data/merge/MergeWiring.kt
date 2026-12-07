@@ -3,6 +3,8 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.data.manager.SchemaManager
@@ -1031,24 +1033,26 @@ object MergeWiring {
 
     /**
      * F14：统一备份的加密清单打包——先经 [BackupCodec] 组装清单
-     * （含每条 fnv1a 校验和），再把清单明文整体用口令加密
+     * （含每条 SHA-256 校验和），再把清单明文整体用口令加密
      * （[BackupManager.encryptBytes]，与 .jbk 备份同一套 JSON 头部
      * 格式：PBKDF2 派生＋头部作 GCM AAD），以单个 `backup.enc` 落盘。
      * 篡改、口令错误、迭代数越界时加密返回 null，本函数返回 false，
-     * 磁盘不留半包。iterations 只供单测加速，生产用默认值。
+     * 磁盘不留半包。iterations 只供单测加速，生产用默认值。codec 只供
+     * JVM 单测注入 JDK 实现，生产默认 Android 实现。
      */
     fun backupPackEncrypted(
         entries: List<UnifiedBackup.Entry>,
         store: BackupIo.Store,
         password: CharArray,
         iterations: Int = BackupManager.DEFAULT_ITERATIONS,
+        codec: Base64Codec = AndroidBase64Codec,
     ): Boolean = MergeFeatureGate.runIfEnabled(
         MergeFeatureGate.Feature.BACKUP, false,
     ) {
         val tmp = BackupIo.MemoryStore()
         if (!BackupCodec.packEntries(entries, tmp)) return@runIfEnabled false
         val manifestBytes = tmp.read("manifest.txt") ?: return@runIfEnabled false
-        val blob = BackupManager.encryptBytes(manifestBytes, password, iterations)
+        val blob = BackupManager.encryptBytes(manifestBytes, password, iterations, codec)
             ?: return@runIfEnabled false
         store.write("backup.enc", blob)
     }
@@ -1059,22 +1063,30 @@ object MergeWiring {
      * 经 [BackupCodec] 二次校验清单摘要与结构。解密后先在内存
      * Store 里补写 manifest.digest，复用同一条校验链，不另发明格式。
      */
-    fun backupUnpackEncrypted(store: BackupIo.Store, password: CharArray): UnifiedBackup.Manifest? =
+    fun backupUnpackEncrypted(
+        store: BackupIo.Store,
+        password: CharArray,
+        codec: Base64Codec = AndroidBase64Codec,
+    ): UnifiedBackup.Manifest? =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.BACKUP, null,
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupManager.decryptBytes(blob, password) ?: return@runIfEnabled null
+            val plain = BackupManager.decryptBytes(blob, password, codec) ?: return@runIfEnabled null
             unpackDecryptedManifest(plain, BackupCodec::unpackVerified)
         }
 
     /** F14：加密清单的还原专用版——解密校验后去掉设备本地条目，调用方只写返回清单的条目。 */
-    fun backupUnpackEncryptedForRestore(store: BackupIo.Store, password: CharArray): UnifiedBackup.Manifest? =
+    fun backupUnpackEncryptedForRestore(
+        store: BackupIo.Store,
+        password: CharArray,
+        codec: Base64Codec = AndroidBase64Codec,
+    ): UnifiedBackup.Manifest? =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.BACKUP, null,
         ) {
             val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupManager.decryptBytes(blob, password) ?: return@runIfEnabled null
+            val plain = BackupManager.decryptBytes(blob, password, codec) ?: return@runIfEnabled null
             unpackDecryptedManifest(plain, BackupCodec::unpackForRestore)
         }
 
@@ -1103,7 +1115,9 @@ object MergeWiring {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
         return try {
             BackupManager.createBackup(password).bytes
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // EXT-P2-1：空 catch 吞异常——失败要留日志（事件＋异常类名），不只返回 null。
+            DiagLog.w("merge", "backup_full_create_failed", mapOf("error" to e.javaClass.simpleName), e)
             null
         }
     }
@@ -1117,7 +1131,9 @@ object MergeWiring {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
         return try {
             BackupManager.restoreBackup(bytes, password).skippedAiMessages
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // EXT-P2-1：空 catch 吞异常——失败要留日志（事件＋异常类名），不只返回 null。
+            DiagLog.w("merge", "backup_full_restore_failed", mapOf("error" to e.javaClass.simpleName), e)
             null
         }
     }
@@ -1358,7 +1374,17 @@ object MergeWiring {
         return try {
             val (w, _) = FloatingKeyboard.sized(scale, windowW, gridH)
             FloatingKeyboard.candidateFloatingFrame(w, gridH, anchorY, windowW, windowH)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // EXT-P2-1：空 catch 吞异常——失败要留日志（事件＋窗口／缩放上下文＋异常类名），不只返回 null。
+            DiagLog.w(
+                "merge", "floating_layout_failed",
+                mapOf(
+                    "error" to e.javaClass.simpleName,
+                    "scale" to scale, "gridH" to gridH,
+                    "window" to "${windowW}x$windowH", "anchorY" to anchorY,
+                ),
+                e,
+            )
             null
         }
     }
@@ -1405,10 +1431,10 @@ object MergeWiring {
     private fun encodeTypedPrefs(all: Map<String, *>): Map<String, String> =
         all.entries.associate { (k, v) -> k to typedPrefValue(v).replace("\n", " ") }
 
-    /** 编码后的偏好条目转清单条目（字节数与 fnv1a 与内容文件逐行一致）。 */
+    /** 编码后的偏好条目转清单条目（字节数与 SHA-256 与内容文件逐行一致）。 */
     private fun typedPrefsToEntries(encoded: Map<String, String>): List<UnifiedBackup.Entry> =
         encoded.entries.map { (k, text) ->
-            UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.fnv1a(text.toByteArray(Charsets.UTF_8)))
+            UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.sha256(text.toByteArray(Charsets.UTF_8)))
         }
 
     /** 类型标签值解回（标签，值）：标签缺失或非法返回 null，调用方跳过该条。 */
@@ -1420,7 +1446,7 @@ object MergeWiring {
 
     /**
      * 合并偏好快照（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
-     * 清单经 [backupPack] 打包（含每条 fnv1a 校验和）落盘到本地文件 Store。
+     * 清单经 [backupPack] 打包（含每条 SHA-256 校验和）落盘到本地文件 Store。
      * 只含合并偏好，不是整机备份；唯一全量备份入口是 [BackupManager] 的 .jbk 包。
      * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
      */
@@ -1448,7 +1474,7 @@ object MergeWiring {
 
     /**
      * 从快照还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
-     * 校验 fnv1a 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
+     * 校验 SHA-256 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
      * 须在 IO 线程调用；门控关或无快照返回说明。
      */
     fun restoreMergePrefsSnapshot(context: Context): String {
@@ -1466,7 +1492,7 @@ object MergeWiring {
             var restored = 0
             for (entry in manifest.entries) {
                 val typed = byPath[entry.path] ?: continue
-                if (BackupIo.fnv1a(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
+                if (BackupIo.sha256(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
                 val (tag, value) = parseTypedPref(typed) ?: continue
                 when (tag) {
                     "b" -> editor.putBoolean(entry.path, value.toBoolean())
