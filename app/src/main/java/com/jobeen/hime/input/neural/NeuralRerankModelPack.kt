@@ -136,35 +136,33 @@ object NeuralRerankModelPack {
      * [IllegalArgumentException]，不留半成品。拷贝带上限
      * （[ModelFetch.MAX_MODEL_BYTES]）：超限立即抛错并删临时文件，
      * 不等拷完才发现文件不对——误选超大文件不再把内部存储写满。
+     * 临时文件一律唯一名（G4-P3-3）：固定名 import.tmp 下并发导入
+     * 互踩同一文件；try/finally 全程兜底删 tmp（含 rename 回退分支
+     * 拷盘抛错），任何出口都不留临时文件。
      */
     fun installFromStream(dir: File, stream: InputStream): ModelKind {
         dir.mkdirs()
-        val tmp = File(dir, "import.tmp")
+        val tmp = File(dir, "import-${Thread.currentThread().id}-${System.nanoTime()}.tmp")
         try {
             stream.use { src ->
                 tmp.outputStream().use { dst ->
                     src.copyToWithLimit(dst, ModelFetch.MAX_MODEL_BYTES.toLong())
                 }
             }
-        } catch (e: Exception) {
-            tmp.delete()
-            throw e
-        }
-        val kind = detectKind(tmp)
-        if (kind == null) {
-            tmp.delete()
-            throw IllegalArgumentException("unrecognized neural rerank model file")
-        }
-        val dest = when (kind) {
-            ModelKind.WTNN -> wtnnFile(dir)
-            ModelKind.EXTERNAL -> externalFile(dir)
-        }
-        if (dest.exists()) dest.delete()
-        if (!tmp.renameTo(dest)) {
-            tmp.copyTo(dest, overwrite = true)
+            val kind = detectKind(tmp)
+                ?: throw IllegalArgumentException("unrecognized neural rerank model file")
+            val dest = when (kind) {
+                ModelKind.WTNN -> wtnnFile(dir)
+                ModelKind.EXTERNAL -> externalFile(dir)
+            }
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+            }
+            return kind
+        } finally {
             tmp.delete()
         }
-        return kind
     }
 
     /** 删除已装模型（不存在时返回 true，不报错）。 */
