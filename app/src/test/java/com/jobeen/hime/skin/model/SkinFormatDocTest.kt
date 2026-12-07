@@ -12,7 +12,7 @@ import org.junit.Test
  *
  * `docs/skin-format-v3.md` §3 白名单的标题、正文、三组计数必须与
  * `SkinActions.kt` 的 `WhitelistAction` 枚举一致（81/82/79 三处
- * 打架的事靠本测试拦下）；§2 顶层键表反引号 77 处、唯一键 76 个
+ * 打架的事靠本测试拦下）；§2 顶层键表反引号 76 处、唯一键 75 个
  *（`floatingFallbackPosition` 在废弃注里重现一次）。文档改计数
  * 不改代码、或改枚举不改文档，都会在这里失败。复核口径：
  * 白名单按 `formatName` 集合比对（不只比总数），§2 按表内反引号数。
@@ -52,9 +52,9 @@ class SkinFormatDocTest {
         val section2 = doc.substringAfter("## 2.").substringBefore("## 3.")
         val rows = section2.lines().filter { it.startsWith("|") }.drop(2)
         val keys = rows.flatMap { Regex("`([^`]+)`").findAll(it).map { m -> m.groupValues[1] } }
-        assertEquals("§2 表内反引号数", 77, keys.size)
-        assertEquals("§2 唯一顶层键数", 76, keys.toSet().size)
-        assertTrue("§2 标题须写 76 个", section2.trimStart().startsWith("顶层键（76 个）"))
+        assertEquals("§2 表内反引号数", 76, keys.size)
+        assertEquals("§2 唯一顶层键数", 75, keys.toSet().size)
+        assertTrue("§2 标题须写 75 个", section2.trimStart().startsWith("顶层键（75 个）"))
     }
 
     @Test fun noFictionalValidatorAuthority() {
