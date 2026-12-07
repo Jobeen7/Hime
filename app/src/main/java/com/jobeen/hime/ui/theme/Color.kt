@@ -61,3 +61,10 @@ val SurfaceContainerLowestDark = Color(0xFF0D1312)
 val SurfaceContainerLowDark = Color(0xFF1F2624)
 val SurfaceContainerHighDark = Color(0xFF2A3331)
 val SurfaceContainerHighestDark = Color(0xFF2A3331)
+/**
+ * 主页 FAB 品牌色（G3-P3-2）：2026-11-12 Lee 定稿（56dp 钮
+ * #54A0B8、星芒 #DBD9C5，见 FabMainButtonStateTest KDoc）；此处
+ * 只把两处重复字面量抽成具名色，不改色值。
+ */
+val FabTeal = Color(0xFF54A0B8)
+val FabCream = Color(0xFFDBD9C5)

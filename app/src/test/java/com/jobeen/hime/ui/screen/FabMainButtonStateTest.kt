@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui.screen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sqrt
@@ -92,5 +93,61 @@ class FabMainButtonStateTest {
         for ((x, y) in ends) {
             assertEquals("end=($x,$y)", dotR, sqrt(x * x + y * y), eps)
         }
+    }
+
+    // ---- G3-P2-3：主 FAB 须有 TalkBack 标签（静态断言；真机 TalkBack 未验）----
+
+    @Test
+    fun mainFabHasTalkBackLabel() {
+        val source = mainScreenSource()
+        assertTrue("主 FAB 须挂 contentDescription", source.contains("contentDescription"))
+        assertTrue("主 FAB 须声明 Role.Button", source.contains("Role.Button"))
+        assertTrue("主 FAB 标签文案须走资源串", source.contains("R.string.main_fab_actions"))
+        assertTrue("运行态标签文案须走资源串", source.contains("R.string.main_fab_running"))
+        assertTrue("主 FAB 标签须进 strings.xml", stringsXml().contains("name=\"main_fab_actions\""))
+        assertTrue("主 FAB 标签须进 values-en", stringsEnXml().contains("name=\"main_fab_actions\""))
+    }
+
+    // ---- G3-P3-2：FAB 标志色值只许在 Color.kt 出现一次，两处共用具名色 ----
+
+    @Test
+    fun fabBrandColorsAreNamedNotLiteral() {
+        val source = mainScreenSource()
+        assertTrue("主钮须用具名色 FabTeal", source.contains("FabTeal"))
+        assertTrue("星芒须用具名色 FabCream", source.contains("FabCream"))
+        assertFalse("MainScreen 不得再写蓝绿色值字面量", source.contains("0xFF54A0B8"))
+        assertFalse("MainScreen 不得再写米白色值字面量", source.contains("0xFFDBD9C5"))
+        val colors = readMainSource("ui/theme/Color.kt")
+        assertTrue("FabTeal 须定在 Color.kt（色值本身是 Lee 2026-11-12 已定）", colors.contains("val FabTeal = Color(0xFF54A0B8)"))
+        assertTrue("FabCream 须定在 Color.kt", colors.contains("val FabCream = Color(0xFFDBD9C5)"))
+    }
+
+    private fun mainScreenSource(): String = readMainSource("ui/screen/MainScreen.kt")
+
+    private fun stringsXml(): String = readRes("src/main/res/values/strings.xml")
+
+    private fun stringsEnXml(): String = readRes("src/main/res/values-en/strings.xml")
+
+    private fun readMainSource(rel: String): String {
+        val root = resolveProjectRoot()
+        val file = java.io.File(root, "src/main/java/com/jobeen/hime/$rel")
+        assertTrue("找不到 $rel（root=$root）", file.isFile)
+        return file.readText()
+    }
+
+    private fun readRes(rel: String): String {
+        val root = resolveProjectRoot()
+        val file = java.io.File(root, rel)
+        assertTrue("找不到 $rel（root=$root）", file.isFile)
+        return file.readText()
+    }
+
+    private fun resolveProjectRoot(): java.io.File {
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            if (java.io.File(dir, "src/main/res/values/strings.xml").isFile) return dir
+            dir = dir.parentFile
+        }
+        throw AssertionError("找不到模块根目录（user.dir=${System.getProperty("user.dir")}）")
     }
 }

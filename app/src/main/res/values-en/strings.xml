@@ -777,6 +777,8 @@
     <string name="fab_dict_sync_partial">User word sync complete: %1$d dictionaries failed</string>
     <string name="fab_dict_sync_success">User word sync complete</string>
     <string name="fab_sync">Sync</string>
+    <string name="main_fab_actions">Deploy and sync</string>
+    <string name="main_fab_running">Deploy or sync in progress</string>
     <string name="fab_sync_busy">Sync in progress; try again later</string>
     <string name="fab_sync_engine_not_ready">Dictionary service is not ready. Please try again later.</string>
     <string name="fab_sync_failed">Sync failed</string>

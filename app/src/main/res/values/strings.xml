@@ -345,6 +345,8 @@
     <!-- FAB 栈：部署 / 同步 -->
     <string name="fab_deploy">部署</string>
     <string name="fab_sync">同步</string>
+    <string name="main_fab_actions">部署与同步</string>
+    <string name="main_fab_running">部署或同步进行中</string>
     <string name="fab_deploy_done">部署完成</string>
     <string name="notif_channel_remote_transfer">远程传输</string>
     <string name="notif_channel_app_update">应用更新</string>
