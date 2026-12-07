@@ -4,7 +4,9 @@ package com.jobeen.hime.input.neural
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.data.merge.ModelFetch
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.engine.rime.data.userdict.copyToWithLimit
 import java.io.File
 import java.io.InputStream
 
@@ -67,8 +69,6 @@ object NeuralRerankModelPack {
 
     /** 模型选择：`auto`（优先自训）/ `wtnn`（只用自训）/ `external`（只用外部）。 */
     val MODEL_KINDS: List<String> = listOf("auto", "wtnn", "external")
-
-    private const val BUFFER_SIZE: Int = 256 * 1024
 
     enum class ModelKind { WTNN, EXTERNAL }
 
@@ -133,20 +133,22 @@ object NeuralRerankModelPack {
     /**
      * 从输入流导入模型：先落临时文件、按文件头分辨种类，再原子
      * 落到对应文件名；无法识别时删临时文件并抛
-     * [IllegalArgumentException]，不留半成品。
+     * [IllegalArgumentException]，不留半成品。拷贝带上限
+     * （[ModelFetch.MAX_MODEL_BYTES]）：超限立即抛错并删临时文件，
+     * 不等拷完才发现文件不对——误选超大文件不再把内部存储写满。
      */
     fun installFromStream(dir: File, stream: InputStream): ModelKind {
         dir.mkdirs()
         val tmp = File(dir, "import.tmp")
-        stream.use { src ->
-            tmp.outputStream().use { dst ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val n = src.read(buffer)
-                    if (n <= 0) break
-                    dst.write(buffer, 0, n)
+        try {
+            stream.use { src ->
+                tmp.outputStream().use { dst ->
+                    src.copyToWithLimit(dst, ModelFetch.MAX_MODEL_BYTES.toLong())
                 }
             }
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
         }
         val kind = detectKind(tmp)
         if (kind == null) {

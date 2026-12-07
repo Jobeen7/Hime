@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.input.neural
 
-import com.jobeen.hime.testsupport.tempDir
+import com.jobeen.hime.data.merge.ModelFetch
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +14,8 @@ import org.junit.Test
 
 /** 长句重排模型包单测：文件头分辨、导入、删除、偏好钳制（纯文件操作，无需 Context）。 */
 class NeuralRerankModelPackTest {
+
+    private fun tempDir(): File = Files.createTempDirectory("nnlm-test").toFile()
 
     private fun wtnnBytes(): ByteArray = "WTNN".toByteArray(Charsets.US_ASCII) + ByteArray(8)
 
@@ -95,6 +99,40 @@ class NeuralRerankModelPackTest {
         assertTrue(failed)
         assertFalse(NeuralRerankModelPack.anyInstalled(dir))
         assertFalse(File(dir, "import.tmp").exists())
+    }
+
+    /** 超限流：超限即抛错，不落模型、不留临时文件（流按需生成，不占大内存）。 */
+    @Test fun installFromStream_rejectsOverLimitStreamAndDeletesTemp() {
+        val dir = NeuralRerankModelPack.modelDir(tempDir())
+        var failed = false
+        try {
+            NeuralRerankModelPack.installFromStream(
+                dir,
+                RepeatingByteStream(ModelFetch.MAX_MODEL_BYTES.toLong() + 1),
+            )
+        } catch (e: IllegalStateException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertFalse(NeuralRerankModelPack.anyInstalled(dir))
+        assertFalse(File(dir, "import.tmp").exists())
+    }
+
+    /** 按需生成固定字节的输入流：读满 totalBytes 后返回 -1，不预分配大数组。 */
+    private class RepeatingByteStream(private var remaining: Long) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            remaining--
+            return 0
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val n = minOf(len.toLong(), remaining).toInt()
+            b.fill(0, off, off + n)
+            remaining -= n
+            return n
+        }
     }
 
     @Test fun delete_removesModelAndIsIdempotent() {
