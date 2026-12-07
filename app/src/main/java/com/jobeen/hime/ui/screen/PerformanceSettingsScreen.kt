@@ -53,31 +53,46 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private val tierNames = mapOf(
-    PerformanceTier.HIGH to "高配",
-    PerformanceTier.MEDIUM to "中配",
-    PerformanceTier.LOW to "低配",
+@Composable
+private fun tierName(tier: PerformanceTier): String = stringResource(
+    when (tier) {
+        PerformanceTier.HIGH -> R.string.perf_tier_high
+        PerformanceTier.MEDIUM -> R.string.perf_tier_medium
+        PerformanceTier.LOW -> R.string.perf_tier_low
+    },
 )
 
 /** 每档说明：先写核心三项，再写这档关掉的 extras（与预设值逐字一致）。 */
-private fun tierHint(tier: PerformanceTier): String = when (tier) {
-    PerformanceTier.HIGH -> "装饰特效和涟漪全开，语音模型常驻"
-    PerformanceTier.MEDIUM -> "保留装饰特效，关涟漪和打字统计，语音模型 5 分钟后释放"
-    PerformanceTier.LOW -> "关装饰特效和涟漪，语音模型 1 分钟后释放，音效／振动／联想／重排／统计全关"
-}
+@Composable
+private fun tierHint(tier: PerformanceTier): String = stringResource(
+    when (tier) {
+        PerformanceTier.HIGH -> R.string.perf_tier_hint_high
+        PerformanceTier.MEDIUM -> R.string.perf_tier_hint_medium
+        PerformanceTier.LOW -> R.string.perf_tier_hint_low
+    },
+)
 
-private fun idleLabel(minutes: Int) = if (minutes == 0) "永不" else "$minutes 分钟"
+@Composable
+private fun idleLabel(minutes: Int): String =
+    if (minutes == 0) stringResource(R.string.perf_idle_never)
+    else stringResource(R.string.perf_idle_minutes, minutes)
 
 /** 「自动」那一行：选哪档，卡在内存或还没测时括号里写一句。 */
+@Composable
 internal fun perfAutoLine(verdict: PerformanceTiers.Verdict, memoryBytes: Long?): String {
     val reason = when (verdict.limit) {
-        PerformanceTiers.Limit.UNMEASURED -> "CPU 未测"
+        PerformanceTiers.Limit.UNMEASURED -> stringResource(R.string.perf_limit_cpu_unmeasured)
         PerformanceTiers.Limit.MEMORY -> memoryBytes?.let {
-            if (it < PerformanceTiers.LOW_MEMORY_BYTES) "内存不到 4 GB" else "内存不到 8 GB"
+            if (it < PerformanceTiers.LOW_MEMORY_BYTES) stringResource(R.string.perf_limit_memory_4gb)
+            else stringResource(R.string.perf_limit_memory_8gb)
         }
         PerformanceTiers.Limit.CPU, PerformanceTiers.Limit.UNKNOWN -> null
     }
-    return "按本机配置选：" + tierNames.getValue(verdict.tier) + (reason?.let { " ($it)" } ?: "")
+    return stringResource(
+        R.string.perf_auto_line,
+        tierName(verdict.tier),
+        reason?.let { stringResource(R.string.perf_auto_reason, it) }.orEmpty(),
+    )
 }
 
 private fun msText(ns: Long) = "%.1f ms".format(ns / 1_000_000.0)
@@ -86,31 +101,36 @@ private fun msText(ns: Long) = "%.1f ms".format(ns / 1_000_000.0)
  * 「CPU 实测」那一行的说明：测出来的耗时；没测成写原因；
  * 以前测过、这次重测没测成，保留上次的数，后面写这次为什么没测。
  */
+@Composable
 internal fun perfCpuLine(
     measurement: CpuMeasurement?,
     skipped: String?,
     running: Boolean,
     retested: Boolean = false,
 ): String = when {
-    running -> "测试中…"
+    running -> stringResource(R.string.perf_cpu_running)
     measurement != null -> listOfNotNull(
-        "单线程 ${msText(measurement.singleNs)}",
-        "双线程 ${msText(measurement.dualNs)}",
-        "刚重测".takeIf { retested },
-        skipped?.let { "没重测：$it" },
+        stringResource(R.string.perf_cpu_single, msText(measurement.singleNs)),
+        stringResource(R.string.perf_cpu_dual, msText(measurement.dualNs)),
+        stringResource(R.string.perf_cpu_retested).takeIf { retested },
+        skipped?.let { stringResource(R.string.perf_cpu_not_retested, it) },
     ).joinToString(" · ")
-    else -> "未测" + (skipped?.let { "：$it" } ?: "")
+    else -> skipped?.let { stringResource(R.string.perf_cpu_unmeasured_with_reason, it) }
+        ?: stringResource(R.string.perf_cpu_unmeasured)
 }
 
-private fun describeDevice(device: DeviceCapabilities): String = buildList {
+@Composable
+private fun describeDevice(device: DeviceCapabilities): String {
+    val parts = mutableListOf<String>()
     device.totalMemoryBytes?.takeIf { it > 0 }?.let {
-        add("${Math.round(it.toDouble() / PerformanceTiers.GIB)} GB 内存")
+        parts += stringResource(R.string.perf_device_memory, Math.round(it.toDouble() / PerformanceTiers.GIB))
     }
-    device.processors?.let { add("$it 核") }
+    device.processors?.let { parts += stringResource(R.string.perf_device_cores, it) }
     device.maxCpuKHz?.takeIf { it >= 500_000 }?.let {
-        add("最高 ${"%.1f".format(it / 1_000_000.0)} GHz")
+        parts += stringResource(R.string.perf_device_max_ghz, "%.1f".format(it / 1_000_000.0))
     }
-}.ifEmpty { listOf("配置未知") }.joinToString(" · ")
+    return parts.ifEmpty { listOf(stringResource(R.string.perf_device_unknown)) }.joinToString(" · ")
+}
 
 /**
  * 性能与省电（C15）：一键选档；改任何一项自动变成“自定义”。
@@ -131,7 +151,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
 
     val verdict = PerformanceTiers.explain(device)
     val current = PerformanceProfile.matching(settings)
-    val powerSaveSkipped = "省电模式开着，测出来会偏低，关掉后再点重测"
+    val powerSaveSkipped = stringResource(R.string.perf_cpu_power_save_skipped)
 
     fun refresh() {
         settings = PerformancePrefs.load(context)
@@ -179,10 +199,12 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
 
     val currentLoad = loadFor(settings)
 
+    @Composable
     fun tierLine(tier: PerformanceTier): String {
         val load = loadFor(PerformanceProfile.applied(settings, tier))
-        val text = PerformanceCosts.describeLoad(load) ?: "没有额外开销"
-        return tierHint(tier) + "\n总开销：" + text
+        val text = PerformanceCosts.describeLoad(load)?.text()
+            ?: stringResource(R.string.performance_cost_none)
+        return stringResource(R.string.perf_tier_cost_line, tierHint(tier), text)
     }
 
     // 某一项的开关：和各自设置页写同一个值，改完本页即变“自定义”。
@@ -232,14 +254,16 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "${PerformanceProfile.score(settings)} 分" +
-                            (current?.let { "（${tierNames.getValue(it)}）" } ?: "（自定义）"),
+                        text = stringResource(R.string.perf_score_value, PerformanceProfile.score(settings)) +
+                            (current?.let { stringResource(R.string.perf_score_tier, tierName(it)) }
+                                ?: stringResource(R.string.perf_score_custom)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = listOf("低配", "中配", "高配").joinToString(" · "),
+                        text = listOf(PerformanceTier.LOW, PerformanceTier.MEDIUM, PerformanceTier.HIGH)
+                            .joinToString(" · ") { tierName(it) },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -261,7 +285,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             }
             listOf(PerformanceTier.HIGH, PerformanceTier.MEDIUM, PerformanceTier.LOW).forEach { tier ->
                 TierRow(
-                    title = tierNames.getValue(tier),
+                    title = tierName(tier),
                     subtitle = tierLine(tier),
                     selected = !auto && current == tier,
                 ) {
@@ -320,7 +344,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             }
         }
         SettingsGroup(title = stringResource(R.string.performance_group_cost)) {
-            val totalText = PerformanceCosts.describeLoad(currentLoad)
+            val totalText = PerformanceCosts.describeLoad(currentLoad)?.text()
             Text(
                 text = totalText ?: stringResource(R.string.performance_cost_none),
                 style = MaterialTheme.typography.bodyLarge,
@@ -340,8 +364,8 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             PerformanceCosts.Item.entries.forEach { item ->
                 val cost = PerformanceCosts.costs.getValue(item)
                 SwitchRow(
-                    title = item.title,
-                    subtitle = PerformanceCosts.describe(cost),
+                    title = stringResource(item.titleRes),
+                    subtitle = PerformanceCosts.describe(cost)?.text(),
                     checked = item in onItems,
                     onCheckedChange = { toggle(item, it) },
                 )

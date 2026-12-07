@@ -2,6 +2,12 @@
 
 package com.jobeen.hime.data.merge
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.jobeen.hime.R
+
 /**
  * 耗性能的开关各自的估算代价，以及当前开着的这些加起来的总代价
  * （C15，按来源“每个开关独立标一个代价，最后写总代价”的结构移植）。
@@ -10,20 +16,24 @@ package com.jobeen.hime.data.merge
  * （[Cost.estimated] 恒为 true），页面上一律标“估算”，并写明
  * “未经本机实测，仅供参考”；不写“慢百分之几”（没有全关基线，
  * 百分比算不出来，写了就是编数）。等以后有了实测再把估算换成实测。
+ *
+ * 文案口径（第七遍 G3-P2-1）：模型层不直存中文——标题／备注只存
+ * strings.xml 串 id，[describe]／[describeLoad] 只返回结构化
+ * [CostText]（模板 id＋结构化片段），由展示方按当前语言解析。
  */
 object PerformanceCosts {
 
     /** 登记了代价的开关：id 是 [PerformanceSettings] 对应项的键，改了要同步改表。 */
-    enum class Item(val id: String, val title: String) {
-        DECORATION("decoration", "键盘装饰特效"),
-        RIPPLE("ripple", "按键涟漪"),
-        SOUND("sound", "按键音效"),
-        VIBRATION("vibration", "按键振动"),
-        PREDICTION("prediction", "智能联想"),
-        RERANK("rerank", "候选重排"),
-        TYPING_STATS("typing_stats", "记录打字统计"),
+    enum class Item(val id: String, @StringRes val titleRes: Int) {
+        DECORATION("decoration", R.string.perf_cost_decoration),
+        RIPPLE("ripple", R.string.perf_cost_ripple),
+        SOUND("sound", R.string.perf_cost_sound),
+        VIBRATION("vibration", R.string.perf_cost_vibration),
+        PREDICTION("prediction", R.string.perf_cost_prediction),
+        RERANK("rerank", R.string.perf_cost_rerank),
+        TYPING_STATS("typing_stats", R.string.perf_cost_typing_stats),
         /** 语音模型常驻：只在空闲释放＝“永不”时计入，不按每键算。 */
-        SPEECH_RESIDENT("speech_resident", "语音模型常驻"),
+        SPEECH_RESIDENT("speech_resident", R.string.perf_cost_speech_resident),
     }
 
     /** 一项的估算代价（相对全关）。 */
@@ -32,8 +42,8 @@ object PerformanceCosts {
         val keyMs: Double? = null,
         /** 输入法进程多占几 MB（粗估）。 */
         val memoryMb: Double? = null,
-        /** 不按每键算的开销，原样写在数字后面（如常驻内存）。 */
-        val note: String? = null,
+        /** 不按每键算的开销：strings.xml 串 id，原样写在数字后面（如常驻内存）。 */
+        @StringRes val noteRes: Int? = null,
         /** true = 还没实测，是估算；本表目前全是估算。 */
         val estimated: Boolean = true,
     )
@@ -53,53 +63,98 @@ object PerformanceCosts {
         Item.PREDICTION to Cost(keyMs = 1.5, memoryMb = 8.0),
         Item.RERANK to Cost(keyMs = 0.8),
         Item.TYPING_STATS to Cost(keyMs = 0.1),
-        Item.SPEECH_RESIDENT to Cost(note = "语音模型常驻，多占数百 MB 内存"),
+        Item.SPEECH_RESIDENT to Cost(noteRes = R.string.perf_cost_speech_resident_note),
     )
 
     /** 当前开着的 [on] 合起来的总开销（估算相加；常驻项不进每键／内存数字，只进 note）。 */
     data class Load(
         val keyMs: Double,
         val memoryMb: Double,
-        val notes: List<String>,
+        /** 不按每键算的开销：strings.xml 串 id 列表。 */
+        val notes: List<Int>,
         val estimated: Boolean = true,
     )
 
     fun load(on: Set<Item>): Load {
         var keyMs = 0.0
         var memoryMb = 0.0
-        val notes = mutableListOf<String>()
+        val notes = mutableListOf<Int>()
         for (item in on) {
             val cost = costs[item] ?: continue
             keyMs += cost.keyMs ?: 0.0
             memoryMb += cost.memoryMb ?: 0.0
-            cost.note?.let { notes += it }
+            cost.noteRes?.let { notes += it }
         }
         return Load(keyMs, memoryMb, notes)
     }
 
     private fun oneDecimal(value: Double): String = "%.1f".format(value)
 
+    /** 代价行的一个片段（纯数据；文案在 [CostText.format] 里按当前语言解析）。 */
+    sealed interface CostPart {
+        /** 每键多花毫秒数。 */
+        data class PerKey(val ms: Double) : CostPart
+        /** 多占内存 MB 数。 */
+        data class Memory(val mb: Double) : CostPart
+        /** 不按每键算的备注：strings.xml 串 id。 */
+        data class Note(@StringRes val res: Int) : CostPart
+    }
+
+    /**
+     * 结构化代价行：外层模板 id＋片段列表。
+     * [format] 按当前语言解析：片段先拼成“ · ”分隔的串，再代入外层模板。
+     */
+    data class CostText(
+        @StringRes val template: Int,
+        val parts: List<CostPart>,
+    ) {
+        fun format(resources: Resources): String {
+            val joined = parts.joinToString(" · ") { part ->
+                when (part) {
+                    is CostPart.PerKey -> resources.getString(R.string.perf_cost_per_key, oneDecimal(part.ms))
+                    is CostPart.Memory -> resources.getString(R.string.perf_cost_memory, part.mb.toInt())
+                    is CostPart.Note -> resources.getString(part.res)
+                }
+            }
+            return resources.getString(template, joined)
+        }
+
+        /** 组合期解析（与 [format] 同值；组合内用此函数，不经 Context 读资源）。 */
+        @Composable
+        fun text(): String {
+            val rendered = mutableListOf<String>()
+            for (part in parts) {
+                rendered += when (part) {
+                    is CostPart.PerKey -> stringResource(R.string.perf_cost_per_key, oneDecimal(part.ms))
+                    is CostPart.Memory -> stringResource(R.string.perf_cost_memory, part.mb.toInt())
+                    is CostPart.Note -> stringResource(part.res)
+                }
+            }
+            return stringResource(template, rendered.joinToString(" · "))
+        }
+    }
+
     /**
      * 一项的代价行：“性能开销（估算）：每键约 +0.3 ms · 内存约 +1 MB”。
      * 每键低于 0.05 ms 且内存低于 1 MB 且无 note 的返回 null（不值得写）。
      */
-    fun describe(cost: Cost?, label: String = "性能开销（估算）"): String? {
+    fun describe(cost: Cost?, @StringRes label: Int = R.string.perf_cost_line): CostText? {
         cost ?: return null
-        val parts = mutableListOf<String>()
-        cost.keyMs?.let { ms -> if (ms >= 0.05) parts += "每键约 +${oneDecimal(ms)} ms" }
-        cost.memoryMb?.let { mb -> if (mb >= 1) parts += "内存约 +${mb.toInt()} MB" }
-        cost.note?.takeIf { it.isNotBlank() }?.let { parts += it }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let { "$label：$it" }
+        val parts = mutableListOf<CostPart>()
+        cost.keyMs?.let { ms -> if (ms >= 0.05) parts += CostPart.PerKey(ms) }
+        cost.memoryMb?.let { mb -> if (mb >= 1) parts += CostPart.Memory(mb) }
+        cost.noteRes?.let { parts += CostPart.Note(it) }
+        return parts.takeIf { it.isNotEmpty() }?.let { CostText(label, it) }
     }
 
     /** 总开销一行；什么都没开返回 null（页面写“没有额外开销”）。 */
-    fun describeLoad(load: Load): String? {
+    fun describeLoad(load: Load): CostText? {
         if (load.keyMs < 0.05 && load.memoryMb < 1 && load.notes.isEmpty()) return null
-        val parts = mutableListOf<String>()
-        if (load.keyMs >= 0.05) parts += "每键约 +${oneDecimal(load.keyMs)} ms"
-        if (load.memoryMb >= 1) parts += "内存约 +${load.memoryMb.toInt()} MB"
-        parts += load.notes
-        return "当前总开销（估算）：" + parts.joinToString(" · ")
+        val parts = mutableListOf<CostPart>()
+        if (load.keyMs >= 0.05) parts += CostPart.PerKey(load.keyMs)
+        if (load.memoryMb >= 1) parts += CostPart.Memory(load.memoryMb)
+        parts += load.notes.map { CostPart.Note(it) }
+        return CostText(R.string.perf_cost_total_line, parts)
     }
 
     /** [settings] 里开着的项（常驻项只在空闲释放＝“永不”时算开）。 */
