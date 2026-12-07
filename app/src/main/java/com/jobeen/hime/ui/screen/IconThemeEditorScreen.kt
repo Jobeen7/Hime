@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.ThemeCode
 import com.jobeen.hime.input.panel.toolbar.ToolbarConfig
@@ -77,15 +81,22 @@ import kotlinx.coroutines.withContext
 fun IconThemeEditorScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var themes by remember { mutableStateOf<List<HimeIconTheme>>(emptyList()) }
-    var activeName by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<HimeIconTheme?>(null) }
+    // G3-P2-1：主题列表与编辑中草稿（HimeIconTheme，非 Bundle 类型）
+    // 进 ViewModel；其余 String／Boolean／Int 字段态改 rememberSaveable。
+    val activity = context as? ComponentActivity
+    val editorVm = remember(activity) {
+        activity?.let { ViewModelProvider(it)[IconThemeEditorViewModel::class.java] }
+            ?: IconThemeEditorViewModel()
+    }
+    var themes by editorVm.themesState
+    var activeName by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by editorVm.editingState
     /** 打开编辑时的原名（null = 新建）：重名检查与改名后删旧文件用。 */
-    var originalName by remember { mutableStateOf<String?>(null) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showQrDialog by remember { mutableStateOf(false) }
-    var pasteCode by remember { mutableStateOf("") }
+    var originalName by rememberSaveable { mutableStateOf<String?>(null) }
+    var errorText by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showQrDialog by rememberSaveable { mutableStateOf(false) }
+    var pasteCode by rememberSaveable { mutableStateOf("") }
     // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用这些 val）。
     val msgQrWrongType = stringResource(R.string.icon_theme_qr_wrong_type)
     val msgQrInvalid = stringResource(R.string.icon_theme_qr_invalid)
@@ -97,8 +108,8 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     val msgCodeCopied = stringResource(R.string.icon_theme_code_copied)
     val msgScanPrompt = stringResource(R.string.skin_lib_scan_prompt)
     // 导入成功提示带动态名：名进 state，文案组合期解析，nonce 驱动 Toast。
-    var importedToastName by remember { mutableStateOf<String?>(null) }
-    var importedToastSeq by remember { mutableIntStateOf(0) }
+    var importedToastName by rememberSaveable { mutableStateOf<String?>(null) }
+    var importedToastSeq by rememberSaveable { mutableIntStateOf(0) }
     val importedToastText = importedToastName?.let {
         stringResource(R.string.icon_theme_qr_imported, it)
     }
@@ -445,4 +456,15 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * 图标主题编辑页的状态持有者（G3-P2-1）：主题列表与编辑中草稿
+ * （HimeIconTheme，非 Bundle 类型）活在 ViewModel 里，旋转不丢；
+ * 列表由屏内 refresh() 从盘重读（旋转重建后 LaunchedEffect(Unit)
+ * 会重跑，列表无用户未保存态可丢；草稿只由编辑操作写）。
+ */
+internal class IconThemeEditorViewModel : ViewModel() {
+    val themesState = mutableStateOf<List<HimeIconTheme>>(emptyList())
+    val editingState = mutableStateOf<HimeIconTheme?>(null)
 }

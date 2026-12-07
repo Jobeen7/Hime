@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
@@ -228,9 +229,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
     }
     val downloadEntries = remember { mutableStateListOf<SchemeDownload.DownloadEntry>() }
     var downloadPage by remember { mutableStateOf(false) }
-    var downloadFormOpen by remember { mutableStateOf(false) }
-    var downloadFormName by remember { mutableStateOf("") }
-    var downloadFormUrl by remember { mutableStateOf("") }
+    // G3-P2-1：下载表单开关与已填名／URL 改 rememberSaveable——旋转后
+    // 表单不关、已填内容不丢。
+    var downloadFormOpen by rememberSaveable { mutableStateOf(false) }
+    var downloadFormName by rememberSaveable { mutableStateOf("") }
+    var downloadFormUrl by rememberSaveable { mutableStateOf("") }
     val downloadFormHeaders = remember { mutableStateListOf<Pair<String, String>>() }
     // 正在编辑的条目名（null=新建）；预填与改名删键用它锚定 per-entry 键。
     var downloadFormEntryName by remember { mutableStateOf<String?>(null) }

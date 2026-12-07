@@ -2,6 +2,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.res.Configuration
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.data.ai.assistant.AssistantConversationState
@@ -48,6 +52,7 @@ import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantState
 import com.jobeen.hime.data.ai.assistant.layout.LayoutAssistantWorkspace
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.input.panel.AssistantConversationPanel
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutIssue
@@ -86,9 +91,18 @@ private sealed interface EditNotice {
 fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf<LayoutEditorDraft?>(null) }
+    // G3-P2-1：草稿＋读入诊断＋自创布局表进 ViewModel——remember 在
+    // Activity 重建（旋转）时即丢；nameText／heightText 是 String，
+    // 改 rememberSaveable。路子照抄 N-P2-1 的 RimeAssistantViewModel。
+    val activity = context as? ComponentActivity
+    val editVm = remember(activity) {
+        activity?.let { ViewModelProvider(it)[LayoutEditViewModel::class.java] }
+            ?: LayoutEditViewModel()
+    }
+    var draft by editVm.draftState
+    var loadIssues by editVm.loadIssuesState
+    var customLayouts by editVm.customLayoutsState
     var loadError by remember { mutableStateOf<String?>(null) }
-    var loadIssues by remember { mutableStateOf<List<String>>(emptyList()) }
     // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
     val msgLoadFailed = stringResource(R.string.layout_editor_load_failed, layoutId)
     var notice by remember { mutableStateOf<EditNotice?>(null) }
@@ -111,9 +125,8 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     }
     var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
     var editingKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var heightText by remember { mutableStateOf("") }
-    var nameText by remember { mutableStateOf("") }
-    var customLayouts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var heightText by rememberSaveable { mutableStateOf("") }
+    var nameText by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
     // AI 助手（S2）：来源是 View 页签＋独立面板；Hime 编辑器是
@@ -190,6 +203,9 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
     }
 
     LaunchedEffect(layoutId) {
+        // G3-P2-1：旋转重建后本 effect 会重跑；同一 layoutId 已加载过
+        // 就不再从盘重读，否则未保存的编辑会被盘上旧内容覆盖。
+        if (editVm.isLoaded(layoutId)) return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) {
             CustomLayoutStore.loadModel(context, layoutId) to
                 CustomLayoutStore.listIds(context).mapNotNull { id ->
@@ -200,11 +216,14 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         if (decoded == null) {
             loadError = msgLoadFailed
         } else {
-            draft = LayoutEditorDraft(decoded.model, decoded.sourceTree)
-            loadIssues = decoded.issues
+            editVm.setLoaded(
+                layoutId,
+                LayoutEditorDraft(decoded.model, decoded.sourceTree),
+                decoded.issues,
+                loaded.second.filter { it.first != layoutId },
+            )
             heightText = decoded.model.heightPercent?.let { trimNumber(it) } ?: ""
             nameText = decoded.model.name
-            customLayouts = loaded.second.filter { it.first != layoutId }
         }
     }
 
@@ -299,7 +318,9 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                     ScreenComponent.WarningCard {
                         Column {
                             Text(stringResource(R.string.layout_editor_file_issues_title))
-                            loadIssues.take(5).forEach { Text("· $it") }
+                            loadIssues.take(5).forEach {
+                                Text("· " + stringResource(it.template, *it.args.toTypedArray()))
+                            }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -436,6 +457,38 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+/**
+ * 编辑页的状态持有者（G3-P2-1）。
+ *
+ * 草稿＋读入诊断＋自创布局表活在 ViewModel 里，旋转（Activity 重建）
+ * 不丢；只有进程死亡才从盘重读。nameText／heightText 是 String，走
+ * rememberSaveable（见屏内）。[isLoaded] 是读入守门：旋转重建后
+ * LaunchedEffect(layoutId) 会重跑，同一 layoutId 已加载过就不再从
+ * 盘重读，否则未保存的编辑会被盘上旧内容覆盖；换布局或加载失败时
+ * （draft 为 null）才重读。
+ */
+internal class LayoutEditViewModel : ViewModel() {
+    val draftState = mutableStateOf<LayoutEditorDraft?>(null)
+    val loadIssuesState = mutableStateOf<List<LayoutModelJson.LayoutDecodeIssue>>(emptyList())
+    val customLayoutsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
+    private var loadedLayoutId: String? = null
+
+    fun isLoaded(layoutId: String): Boolean =
+        loadedLayoutId == layoutId && draftState.value != null
+
+    fun setLoaded(
+        layoutId: String,
+        draft: LayoutEditorDraft,
+        issues: List<LayoutModelJson.LayoutDecodeIssue>,
+        layouts: List<Pair<String, String>>,
+    ) {
+        draftState.value = draft
+        loadIssuesState.value = issues
+        customLayoutsState.value = layouts
+        loadedLayoutId = layoutId
     }
 }
 
