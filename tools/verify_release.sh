@@ -84,8 +84,7 @@ _pick_buildtools() {
     for cand in "$1" "${BUILDTOOLS:-}" \
         "${ANDROID_HOME:+$ANDROID_HOME/build-tools/37.0.0}" \
         "$HOME/android-sdk/build-tools/37.0.0" \
-        "$HOME/workspace/toolchain/android-sdk/build-tools/37.0.0" \
-        "/home/hatch/android-build/android-sdk/build-tools/37.0.0"; do
+        "$HOME/workspace/toolchain/android-sdk/build-tools/37.0.0"; do
         [ -n "$cand" ] && [ -x "$cand/aapt" ] && [ -x "$cand/apksigner" ] \
             && { echo "$cand"; return 0; }
     done
@@ -93,8 +92,7 @@ _pick_buildtools() {
 }
 _pick_javahome() {
     for cand in "$1" "${JAVA_HOME:-}" \
-        "$HOME/workspace/toolchain/jdk21" \
-        "/home/hatch/android-build/jdk21"; do
+        "$HOME/workspace/toolchain/jdk21"; do
         [ -n "$cand" ] && [ -x "$cand/bin/java" ] \
             && { echo "$cand"; return 0; }
     done
