@@ -1311,14 +1311,17 @@ class KeyActionHandler(
             engine?.clear(service)
         }
         appScope.launch {
-            val deleted = runCatching {
-                CommitRollback.revert(ic, MergeWiring.commitRollbackMaxCodePoints(service))
-            }.getOrDefault(0)
-            if (deleted <= 0 && CommitRollbackLedger.size() == 0) {
-                com.jobeen.hime.base.util.ToastUtil.showToast(
-                    service, service.getString(R.string.commit_rollback_empty),
-                )
-            }
+            handleRollbackOutcome(
+                revert = {
+                    CommitRollback.revert(ic, MergeWiring.commitRollbackMaxCodePoints(service))
+                },
+                ledgerSize = { CommitRollbackLedger.size() },
+                showEmptyToast = {
+                    com.jobeen.hime.base.util.ToastUtil.showToast(
+                        service, service.getString(R.string.commit_rollback_empty),
+                    )
+                },
+            )
         }
     }
 
@@ -1524,4 +1527,25 @@ internal suspend fun backfillAsyncText(
             onStale()
         }
     }
+}
+
+/**
+ * 上屏回退的删除＋空提示判定（G4-P3-4 接缝）：revert 是 suspend，
+ * 旧写法 runCatching 会吞掉 CancellationException——取消判 0 字、
+ * 账本空即误弹空回退提示。取消显式重抛；仅非取消异常才按 0 字计、
+ * 再按账本判空提示。
+ */
+internal suspend fun handleRollbackOutcome(
+    revert: suspend () -> Int,
+    ledgerSize: () -> Int,
+    showEmptyToast: () -> Unit,
+) {
+    val deleted = try {
+        revert()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        0
+    }
+    if (deleted <= 0 && ledgerSize() == 0) showEmptyToast()
 }
