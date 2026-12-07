@@ -22,7 +22,7 @@ import java.io.IOException
  *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
  * - 图标主题（5 套，最大 273 KB）：只在主题页首次打开时解析元数据
  *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
- *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeStore）。
+ *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeRegistry）。
  * 损坏的内置包：跳过该套并记错 + 进 [LoadReport.failures]（主题页
  * 如实展示），绝不静默回落到默认主题冒充该包可用。
  */
@@ -159,7 +159,7 @@ object ThemePackStore {
     fun loadIconThemes(context: Context): IconLoadReport {
         loadedIcons?.let { return it }
         val packs = ArrayList<IconThemePack>()
-        val seeds = ArrayList<IconThemeStore.IconThemeSeed>()
+        val seeds = ArrayList<IconThemeRegistry.IconThemeSeed>()
         val failures = ArrayList<PackFailure>()
         for ((fileName, iconThemeId) in BUNDLED_ICON_THEMES) {
             val assetPath = "$ICON_THEME_ASSET_DIR/$fileName"
@@ -173,7 +173,7 @@ object ThemePackStore {
                 is IconThemeResult.Ok -> {
                     packs.add(parsed.pack)
                     seeds.add(
-                        IconThemeStore.IconThemeSeed(parsed.pack, DigestUtil.sha256Hex(bytes)),
+                        IconThemeRegistry.IconThemeSeed(parsed.pack, DigestUtil.sha256Hex(bytes)),
                     )
                 }
                 is IconThemeResult.Failed -> {
@@ -186,13 +186,13 @@ object ThemePackStore {
             }
         }
         val catalog = runCatching {
-            IconThemeStore.seedBundled(App.skinLibraryDir, seeds)
+            IconThemeRegistry.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
             DiagLog.w(
                 "icon-theme", "catalog_seed_failed",
                 mapOf("error" to it.javaClass.simpleName),
             )
-            IconThemeStore.SeedResult(emptyList(), 0, 0, false)
+            IconThemeRegistry.SeedResult(emptyList(), 0, 0, false)
         }
         val report = IconLoadReport(
             iconThemes = packs,

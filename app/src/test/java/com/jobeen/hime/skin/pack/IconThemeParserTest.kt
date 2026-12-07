@@ -87,24 +87,55 @@ class IconThemeParserTest {
     }
 
     @Test fun svgForReturnsSvgOnlyForKnownKeys() {
-        IconThemeStore.clearCache()
+        IconThemeRegistry.clearCache()
         val bytes = resourceBytes("wuti.json")
         val hash = "test-hash-wuti"
         // 无题只有 5 个键（system./toolbar. 族，无 keys. 族）；值是带 <?xml 头的
         // SVG 原文，Store 原样返回、不做规范化。
-        val svg = IconThemeStore.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
+        val svg = IconThemeRegistry.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
         assertNotNull(svg)
         assertTrue(svg!!.contains("<svg"))
         // 缺失键返回 null（调用方保留默认图标，不冒充）。
-        assertNull(IconThemeStore.svgFor("icon:wuti", hash, bytes, "keys.nope"))
+        assertNull(IconThemeRegistry.svgFor("icon:wuti", hash, bytes, "keys.nope"))
         // 同主题同哈希走缓存；换哈希重解析（同一主题文件更新后不命中旧缓存）。
-        val again = IconThemeStore.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
+        val again = IconThemeRegistry.svgFor("icon:wuti", hash, bytes, "toolbar.cursor_move")
         assertEquals(svg, again)
-        IconThemeStore.clearCache()
+        IconThemeRegistry.clearCache()
     }
 
     @Test fun parseIconsRejectsBadBytes() {
-        assertNull(IconThemeStore.parseIcons("not json".toByteArray()))
-        assertNull(IconThemeStore.parseIcons("""{"name": "X"}""".toByteArray()))
+        assertNull(IconThemeRegistry.parseIcons("not json".toByteArray()))
+        assertNull(IconThemeRegistry.parseIcons("""{"name": "X"}""".toByteArray()))
+    }
+
+    @Test fun seedBundledRoundTripIsIdempotent() {
+        // G2-D10：pack 版登记对象改名 IconThemeRegistry 后，登记＋读回仍在；
+        // 本测试同时是改名的回归守门（改名前引用旧名即编译失败）。
+        val dir = java.nio.file.Files.createTempDirectory("icon-theme-registry-test").toFile()
+        try {
+            val pack = IconThemePack(
+                iconThemeId = "icon:wuti",
+                assetPath = "skin/bundled/icon_themes/wuti.json",
+                name = "无题",
+                author = "Hime",
+                version = 1,
+                iconKeys = setOf("toolbar.cursor_move"),
+            )
+            val seed = IconThemeRegistry.IconThemeSeed(pack, "hash-wuti")
+            val first = IconThemeRegistry.seedBundled(dir, listOf(seed))
+            assertEquals(1, first.upserted)
+            assertEquals(0, first.removed)
+            assertTrue(first.saved)
+            val loaded = IconThemeRegistry.load(dir)
+            assertEquals(1, loaded.size)
+            assertEquals("icon:wuti", loaded.single().iconThemeId)
+            assertEquals("hash-wuti", loaded.single().sourceHash)
+            // 同哈希再登记：零 upsert（幂等）。
+            val second = IconThemeRegistry.seedBundled(dir, listOf(seed))
+            assertEquals(0, second.upserted)
+            assertEquals(1, IconThemeRegistry.load(dir).size)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

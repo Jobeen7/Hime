@@ -66,7 +66,7 @@
   `sourceHash`（源文件 sha256）/ `assetPath` / `isDark` /
   `iconThemeId?`（同名图标主题，如 `icon:changri-jiangjin`）。
   激活态不在登记表内，唯一来源是偏好里的生效家族（不双源）。
-- 图标主题登记：`skin_library/icon_themes.json`（`IconThemeStore`），
+- 图标主题登记：`skin_library/icon_themes.json`（`IconThemeRegistry`），
   条目 = `iconThemeId` / `name` / `author` / `version` / `iconCount` /
   `sourceHash` / `assetPath` / `source="bundled-icon-theme"`。
   图标主题文件格式：`{name, author, version, thumbnail_svg,
