@@ -2,6 +2,7 @@
 package com.jobeen.hime.lint
 
 import com.android.tools.lint.client.api.IssueRegistry
+import com.android.tools.lint.client.api.Vendor
 import com.android.tools.lint.detector.api.Issue
 
 /**
@@ -10,6 +11,8 @@ import com.android.tools.lint.detector.api.Issue
  * app 由 lintChecks(project(":lint-checks")) 接入。
  */
 class HimeIssueRegistry : IssueRegistry() {
+    override val vendor: Vendor = Vendor("Hime")
+
     override val issues: List<Issue>
         get() = listOf(
             AdaptiveIconPainterDetector.ISSUE,
