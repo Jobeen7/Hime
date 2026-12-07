@@ -1,5 +1,6 @@
 package com.jobeen.hime
 
+import com.jobeen.hime.engine.rime.behavior.Backspace
 import com.jobeen.hime.engine.rime.behavior.InputString
 import com.jobeen.hime.engine.rime.behavior.Segmentation
 import com.jobeen.hime.engine.rime.behavior.SelectPinYin
@@ -93,5 +94,16 @@ class BehaviorHostMultiCodePointTest {
         // 已选拼音 "guan"（4 字符）已覆盖全部 4 字符输入：再插分词符无意义，
         // 拒绝后 build 不变；旧代码按条目数（2）比对判不相等而多插一个 '。
         assertEquals("guan'", host.build())
+    }
+
+    @Test
+    fun backspaceThenSegmentationAfterMultiCodePointInputDoesNotThrow() {
+        val host = BehaviorHost(FakeJob())
+        host.flowed(InputString("48"))
+        host.flowed(Backspace())
+        // 退格摘走整条行为、输入队只删一码点：行为队已空、输入队剩 "4"；
+        // 再按分词键不得抛 NoSuchElementException，且分词符正常插入。
+        host.flowed(Segmentation())
+        assertEquals("4'", host.build())
     }
 }
