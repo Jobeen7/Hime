@@ -5,7 +5,7 @@ package com.jobeen.hime
 import androidx.room.migration.Migration
 import com.jobeen.hime.data.database.AppDatabase
 import java.io.File
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
@@ -38,7 +38,7 @@ import org.junit.Test
  */
 class AppDatabaseMigrationExecTest {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     private lateinit var tempDir: File
 
