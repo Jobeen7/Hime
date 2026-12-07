@@ -18,7 +18,21 @@ private object MarisaJNI {
     external fun empty(ptr: Long): Boolean
 }
 
-class MarisaTrie {
+/**
+ * 预测用 trie 接缝（G4-P3-1）：[Prediction] 只依赖本接口，单测可注入
+ * 内存假 trie 断言 limit 接线；生产走 [MarisaTrie]。limit 无默认值——
+ * 调用方必须显式传上限，不留 limit=0 无界调用的缺口。
+ */
+interface PredictionTrie {
+    fun create()
+    fun mmap(filename: String)
+    fun destroy()
+    fun isEmpty(): Boolean
+    val empty: Boolean
+    fun predictiveSearchBytes(query: ByteArray, limit: Int): List<ByteArray>
+}
+
+class MarisaTrie : PredictionTrie {
 
     private var nativePtr: Long = 0
 
@@ -32,9 +46,9 @@ class MarisaTrie {
      */
     private val ptrLock = Any()
 
-    fun isEmpty(): Boolean = synchronized(ptrLock) { nativePtr == 0L }
+    override fun isEmpty(): Boolean = synchronized(ptrLock) { nativePtr == 0L }
 
-    fun create() {
+    override fun create() {
         synchronized(ptrLock) {
             if (nativePtr == 0L) {
                 nativePtr = MarisaJNI.create()
@@ -42,7 +56,7 @@ class MarisaTrie {
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         synchronized(ptrLock) {
             if (nativePtr != 0L) {
                 MarisaJNI.destroy(nativePtr)
@@ -58,15 +72,15 @@ class MarisaTrie {
         block(ptr)
     }
 
-    fun mmap(filename: String) {
+    override fun mmap(filename: String) {
         withPtr { MarisaJNI.mmap(it, filename) }
     }
 
-    fun predictiveSearchBytes(query: ByteArray, limit: Int = 0): List<ByteArray> {
+    override fun predictiveSearchBytes(query: ByteArray, limit: Int): List<ByteArray> {
         return withPtr { MarisaJNI.predictiveSearchBytes(it, query, limit) }?.toList() ?: emptyList()
     }
 
-    val empty: Boolean
+    override val empty: Boolean
         get() = withPtr { MarisaJNI.empty(it) }
 
     protected fun finalize() {
