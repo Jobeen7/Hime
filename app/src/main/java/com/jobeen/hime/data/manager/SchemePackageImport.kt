@@ -2,7 +2,10 @@
 
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.data.merge.LayoutImport
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipFile
 import com.jobeen.hime.skin.store.AtomicFiles
 import kotlinx.coroutines.CancellationException
@@ -988,13 +991,50 @@ object SchemePackageImport {
 
     private class ExtractAbortException(val reason: ExtractFailure) : Exception()
 
+    /** YAML 文本超 [LayoutImport.MAX_YAML_BYTES]。 */
+    class YamlTooLargeException(maxBytes: Long) :
+        IOException("YAML exceeds limit: $maxBytes")
+
+    /**
+     * 有界读 YAML 文本：8 KiB 分段流式读，累计超上限即抛
+     * [YamlTooLargeException]；文件缺失／不可读返回 null（不抛）。
+     * 超限与缺失必须区分：:1901 处超限是整单失败（TOO_LARGE），
+     * 不能当“无既有 custom”静默重建；其余三处超限按“读不到”计，
+     * 由换位前核验 fail-closed 兜底。
+     */
+    private fun readYamlText(
+        file: File,
+        maxBytes: Long = LayoutImport.MAX_YAML_BYTES.toLong(),
+    ): String? {
+        if (!file.isFile) return null
+        return try {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            file.inputStream().use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw YamlTooLargeException(maxBytes)
+                    out.write(buf, 0, n)
+                }
+            }
+            String(out.toByteArray(), Charsets.UTF_8)
+        } catch (e: YamlTooLargeException) {
+            throw e
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** 由暂存目录构造规划输入：条目按相对路径排序，读文本走文件。 */
     fun stagedPackageOf(stagingDir: File, entries: List<StagedEntry>): StagedPackage {
         val sorted = entries.sortedBy { it.relPath }
         return StagedPackage(
             entries = sorted,
             readText = { rel ->
-                runCatching { File(stagingDir, rel).readText() }.getOrNull()
+                runCatching { readYamlText(File(stagingDir, rel)) }.getOrNull()
             },
         )
     }
@@ -1458,7 +1498,7 @@ object SchemePackageImport {
         }
         for (rel in installed) {
             if (!rel.endsWith(".schema.yaml")) continue
-            val text = runCatching { File(candidateDir, rel).readText() }.getOrNull()
+            val text = runCatching { readYamlText(File(candidateDir, rel)) }.getOrNull()
             if (text.isNullOrBlank()) {
                 return failBeforeSwap(
                     TransactionFailure.VERIFICATION_FAILED,
@@ -1471,7 +1511,7 @@ object SchemePackageImport {
         }
         if (effectiveSchemaList.isNotEmpty()) {
             val roundTrip = runCatching {
-                parseSchemaListFromCustomYaml(customFile.readText())
+                readYamlText(customFile)?.let { parseSchemaListFromCustomYaml(it) }
             }.getOrNull()
             if (roundTrip != effectiveSchemaList) {
                 return failBeforeSwap(
@@ -1898,7 +1938,14 @@ object SchemePackageImport {
                 val enabled = (newSchemaIds + oldEnabled).distinct()
                 val existingCustomText = File(targetDir, "default.custom.yaml")
                     .takeIf { it.isFile }
-                    ?.let { runCatching { it.readText() }.getOrNull() }
+                    ?.let { file ->
+                        try {
+                            readYamlText(file)
+                        } catch (e: YamlTooLargeException) {
+                            // 既有 custom 超限不能当“无既有 custom”静默重建（会丢内容）：整单失败。
+                            return ImportOutcome.Failed(ImportFailure.TOO_LARGE, e)
+                        }
+                    }
                 val tx = installTransaction(
                     stagingDir = stagingDir,
                     targetDir = targetDir,
