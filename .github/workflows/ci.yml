@@ -98,13 +98,19 @@ jobs:
       - name: Lint
         run: ./gradlew lint
 
-      # P1-2：新增明文 http:// 端点字面量即失败。合法存量只有两类：
+      # P1-2 + T7-②：新增明文 http:// 端点字面量即失败。合法存量只有两类：
       # XML 解析特性开关（apache.org）与 ws://→http:// 协议映射；
       # 其余 http:// 只允许出现在 startsWith scheme 校验、注释与报错
       # 文案里（应用层门控本身），不得作为写死的请求地址出现。
+      # T7-② 加严：旧门只扫行首 `"http://`，字符串常量中间的地址
+      # （如 "… http://host/…"）会漏网；现改扫一切 `http://` + 主机字符，
+      # 范围扩到全部随包 Kotlin、随包 JS 与字符串资源。测试代码不扫
+      # （127.0.0.1/example.com 固件不随包）；drawable/mipmap 与
+      # assets JSON 不扫（SVG 命名空间，不是字符串常量）。排除项：
+      # 注释整行、XML 命名空间声明（xmlns）。
       - name: No hardcoded cleartext http:// endpoints
         run: |
-          VIOLATIONS=$(grep -rn '"http://[A-Za-z0-9]' app/src/main/java --include='*.kt' | grep -v 'apache.org/xml/features' || true)
+          VIOLATIONS=$({ grep -rn 'http://[A-Za-z0-9]' app/src/main/java app/src/debug/java --include='*.kt' || true; grep -rn 'http://[A-Za-z0-9]' app/src/main/assets --include='*.js' || true; grep -rn 'http://[A-Za-z0-9]' app/src/main/res/values app/src/main/res/values-en --include='*.xml' || true; } | grep -v 'apache.org/xml/features' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)' | grep -v 'xmlns' || true)
           if [ -n "$VIOLATIONS" ]; then echo "$VIOLATIONS"; echo "new cleartext http:// URL literal found" >&2; exit 1; fi
 
       - name: Install native deps
