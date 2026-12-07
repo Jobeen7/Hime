@@ -44,17 +44,18 @@ data class SymbolParentCategory(
 data class SubClassifiedSymbols(
     val parents: List<SymbolParentCategory>,
 ) {
-    /** 既有一级表转二级：每类成一父类，旗下仅一子类“全部”。 */
+    /** 既有一级表转二级：每类成一父类，旗下仅一子类（标签由调用方按当前语言传入）。 */
     companion object {
         fun fromSingleLevel(
             categories: List<Pair<Symbol.Category, Array<String>>>,
+            allLabel: String,
         ): SubClassifiedSymbols = SubClassifiedSymbols(
             parents = categories.map { (category, symbols) ->
                 SymbolParentCategory(
                     label = category.label,
                     subCategories = listOf(
                         SymbolSubCategory(
-                            label = "全部",
+                            label = allLabel,
                             items = symbols.map { SymbolItem.Plain(it) },
                         ),
                     ),

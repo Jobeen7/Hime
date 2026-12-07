@@ -15,6 +15,11 @@ data class SkinIssue(
      * 空 = 未分类（定稿前的旧口径只填 path/kind/detail）。
      */
     val code: String = "",
+    /**
+     * 模板参数（G3-P2-2）：展示方按 [code] 取 strings.xml 格式串解析时
+     * 用；[detail] 仍是旧口径直存文案（未抽资源的站位与备份记录用）。
+     */
+    val args: List<String> = emptyList(),
 ) {
     enum class Kind {
         /** 已知字段取值损坏，已按优先级链回填下一级（定稿九.2）。 */

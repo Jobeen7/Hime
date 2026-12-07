@@ -525,15 +525,23 @@ private fun ActionEdit.toAction(): SkinAction? = when (this) {
     is ActionEdit.Unsupported -> original
 }
 
+@Composable
 private fun describeAction(edit: ActionEdit): String = when (edit) {
-    ActionEdit.None -> "无动作"
-    is ActionEdit.Text -> "文字“${edit.value}”"
-    is ActionEdit.Command -> edit.action.formatName +
-        (edit.value?.let { "（$it）" } ?: "")
-    is ActionEdit.RimeOption -> "选项 ${edit.name}"
-    is ActionEdit.Snippet -> "片段"
-    is ActionEdit.KeyboardType -> "切键盘 ${edit.type}"
-    is ActionEdit.Unsupported -> "组合／按键序列（原样保留）"
+    ActionEdit.None -> stringResource(R.string.layout_editor_action_none)
+    is ActionEdit.Text -> stringResource(R.string.layout_editor_action_text, edit.value)
+    is ActionEdit.Command -> if (edit.value != null) {
+        stringResource(
+            R.string.layout_editor_action_command_value,
+            edit.action.formatName,
+            edit.value,
+        )
+    } else {
+        edit.action.formatName
+    }
+    is ActionEdit.RimeOption -> stringResource(R.string.layout_editor_action_option, edit.name)
+    is ActionEdit.Snippet -> stringResource(R.string.layout_editor_action_snippet)
+    is ActionEdit.KeyboardType -> stringResource(R.string.layout_editor_action_keyboard_type, edit.type)
+    is ActionEdit.Unsupported -> stringResource(R.string.layout_editor_action_unsupported)
 }
 
 @Composable
@@ -557,7 +565,12 @@ private fun KeyEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (key.label.isEmpty()) "编辑按键" else "编辑“${key.label}”") },
+        title = {
+            Text(
+                if (key.label.isEmpty()) stringResource(R.string.layout_editor_edit_key)
+                else stringResource(R.string.layout_editor_edit_key_named, key.label),
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -742,7 +755,16 @@ private fun ActionPickerDialog(
     var optionName by remember { mutableStateOf((initial as? ActionEdit.RimeOption)?.name ?: "") }
     var snippet by remember { mutableStateOf((initial as? ActionEdit.Snippet)?.template ?: "") }
     var keyboardType by remember { mutableStateOf((initial as? ActionEdit.KeyboardType)?.type ?: "") }
-    val kinds = listOf("无动作", "文字", "命令", "选项开关", "片段", "切换键盘类型")
+    // G3-P2-2：动作种类的单选标签同样是界面文案，进 strings（无动作／
+    // 片段复用 describeAction 的同义词键，其余四项单立 kind 键）。
+    val kinds = listOf(
+        stringResource(R.string.layout_editor_action_none),
+        stringResource(R.string.layout_editor_kind_text),
+        stringResource(R.string.layout_editor_kind_command),
+        stringResource(R.string.layout_editor_kind_option),
+        stringResource(R.string.layout_editor_action_snippet),
+        stringResource(R.string.layout_editor_kind_keyboard_type),
+    )
     val command = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
     val needsValue = command != null &&
         command.valueRule == WhitelistAction.ValueRule.REQUIRED
@@ -753,7 +775,7 @@ private fun ActionPickerDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (initial is ActionEdit.Unsupported) {
-                    Text("当前动作是组合／按键序列，编辑器不支持修改，保存时原样保留；选其它类型会替换它。")
+                    Text(stringResource(R.string.layout_editor_unsupported_note))
                     Spacer(Modifier.height(8.dp))
                 }
                 kinds.forEachIndexed { index, kindLabel ->
@@ -811,7 +833,7 @@ private fun ActionPickerDialog(
                                 )
                                 if (command == WhitelistAction.SWITCH_LAYOUT && customLayouts.isNotEmpty()) {
                                     Spacer(Modifier.height(8.dp))
-                                    Text("已有自创布局：")
+                                    Text(stringResource(R.string.layout_editor_existing_custom_layouts))
                                     customLayouts.forEach { (id, name) ->
                                         Row(
                                             modifier = Modifier
@@ -829,21 +851,21 @@ private fun ActionPickerDialog(
                     3 -> OutlinedTextField(
                         value = optionName,
                         onValueChange = { optionName = it },
-                        label = { Text("选项名") },
+                        label = { Text(stringResource(R.string.layout_editor_option_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     4 -> OutlinedTextField(
                         value = snippet,
                         onValueChange = { snippet = it },
-                        label = { Text("片段模板") },
+                        label = { Text(stringResource(R.string.layout_editor_snippet_template)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     5 -> OutlinedTextField(
                         value = keyboardType,
                         onValueChange = { keyboardType = it },
-                        label = { Text("键盘类型") },
+                        label = { Text(stringResource(R.string.layout_editor_keyboard_type_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

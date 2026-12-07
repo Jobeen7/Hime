@@ -14,6 +14,7 @@ import android.text.TextUtils
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
@@ -204,7 +205,10 @@ class SymbolKeyboard(
      * 空集不附加（不占侧栏位）。
      */
     private val twoStageSymbols: SubClassifiedSymbols =
-        SubClassifiedSymbols.fromSingleLevel(categorys)
+        SubClassifiedSymbols.fromSingleLevel(
+            categorys,
+            context.getString(R.string.symbol_category_all),
+        )
     private val boardState = SubClassifiedBoardState(twoStageSymbols)
 
 

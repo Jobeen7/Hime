@@ -20,7 +20,7 @@ import org.junit.Test
 class SymbolSwipeTest {
 
     private fun state() = SubClassifiedBoardState(
-        SubClassifiedSymbols.fromSingleLevel(Symbol.Symbol),
+        SubClassifiedSymbols.fromSingleLevel(Symbol.Symbol, "全部"),
     )
 
     // ── 方向判定（生产函数 resolveSwipeReleaseForward，未锁存，48dp）──

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
@@ -116,7 +117,9 @@ class LayoutModelJsonTest {
         val decoded = LayoutModelJson.decode(text, "layout-bad")
         assertNotNull(decoded)
         assertEquals(SkinAction.Text("q"), decoded!!.model.rows[0][0].tap)
-        assertTrue(decoded.issues.any { it.contains("tap") })
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_action_unparsable && it.args.contains("tap")
+        })
     }
 
     @Test fun invalidJson_returnsNull() {

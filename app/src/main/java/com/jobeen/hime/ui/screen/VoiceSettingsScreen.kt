@@ -764,7 +764,7 @@ fun VoiceSettingsScreen(
                         correctionSettings = correctionSettings.copy(rules = it)
                     },
                     label = { Text(stringResource(R.string.voice_correction_rules)) },
-                    placeholder = { Text("南崩 难绷\n塞伯朋克 赛博朋克") },
+                    placeholder = { Text(stringResource(R.string.voice_correction_example)) },
                     supportingText = {
                         Text(
                             stringResource(

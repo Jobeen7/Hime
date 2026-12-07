@@ -18,9 +18,10 @@ object EmojiBoardBuilder {
      */
     fun build(
         skinBoard: SubClassifiedSymbols? = null,
+        allLabel: String,
         baseCategories: List<Pair<Symbol.Category, Array<String>>> = Symbol.Emoji,
     ): SubClassifiedSymbols {
         if (skinBoard != null) return skinBoard
-        return SubClassifiedSymbols.fromSingleLevel(baseCategories)
+        return SubClassifiedSymbols.fromSingleLevel(baseCategories, allLabel)
     }
 }

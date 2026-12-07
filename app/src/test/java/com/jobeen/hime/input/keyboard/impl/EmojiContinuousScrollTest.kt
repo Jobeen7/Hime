@@ -82,7 +82,7 @@ class EmojiContinuousScrollTest {
         // 与 EmojiKeyboard 无皮肤表时的回落路径一致：
         // SkinSnapshotProvider 无表即 fromSingleLevel(Symbol.Emoji)。
         val state = SubClassifiedBoardState(
-            SubClassifiedSymbols.fromSingleLevel(Symbol.Emoji),
+            SubClassifiedSymbols.fromSingleLevel(Symbol.Emoji, "全部"),
         )
         assertEquals(9, state.parentLabels.size)
         val sizes = (0 until 9).map { index ->

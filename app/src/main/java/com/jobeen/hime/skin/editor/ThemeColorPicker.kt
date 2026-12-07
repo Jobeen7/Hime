@@ -37,9 +37,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jobeen.hime.R
 
 /**
  * 取色器（Hime 自有 Compose 实现）：
@@ -137,7 +139,7 @@ fun ThemeColorPicker(
         Spacer(modifier = Modifier.height(10.dp))
         // 透明度
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "透明度", fontSize = 12.sp)
+            Text(text = stringResource(R.string.theme_color_alpha), fontSize = 12.sp)
             Slider(
                 value = alpha.toFloat(),
                 onValueChange = {
@@ -225,10 +227,10 @@ fun ThemeColorPickerDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(current) }) { Text(text = "确定") }
+            TextButton(onClick = { onConfirm(current) }) { Text(text = stringResource(android.R.string.ok)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(text = "取消") }
+            TextButton(onClick = onDismiss) { Text(text = stringResource(android.R.string.cancel)) }
         },
     )
 }
