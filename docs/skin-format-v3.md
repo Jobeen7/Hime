@@ -29,7 +29,7 @@
 各键的值类型与取值范围以活代码的各解析器为准（本文档不逐字段复述；非法值一般记 issue 并回落，不拒包——白名单动作名除外，见 §3）。
 
 - `meta`：对象，含 `id`（皮肤唯一标识，校验器不强制）、`name`、`author`、`version`（缺省 `"1.0"`）。
-- `layoutId`／`layoutIdLandscape`：字符串。`layoutId` 取值见 §3.1 的 `switch_layout` 条目（出厂六布局名或 `custom:<id>`）；校验器此处只验字符串形态，引用解析与回退在快照工厂层。
+- `layoutId`／`layoutIdLandscape`：字符串。`layoutId` 取值见 §3.1 的 `switch_layout` 条目（出厂八布局名或 `custom:<id>`）；校验器此处只验字符串形态，引用解析与回退在快照工厂层。
 
 ## 3. 动作白名单（79 个）
 
@@ -39,7 +39,7 @@
 
 `commit_direct`（须带值）、`literal_newline`、`enter`、`delete`、`delete_forward`、`space`、`cursor_left`、`cursor_right`、`rotate_schema`、`open_schema_picker`、`switch_schema`（须带值：方案 ID 优先或方案名）、`switch_system_ime`、`open_system_ime_picker`、`hide_keyboard`、`caps`、`switch_layout`（须带值）、`resume`、`clear`、`undo`、`redo`、`voice_input`、`voice_to_ai`、`toggle_ascii_mode`、`tab`、`escape`、`home`、`end`、`command`、`control`、`option`、`settings`、`system_settings`、`none`、`dismiss_keyboard`、`open_url`（须带值）、`return_primary_keyboard`、`return_last_keyboard`、`shift`、`symbol`（须带值）。
 
-- `switch_layout` 的合法目标：出厂六布局 `Qwerty`、`T9`、`T15`、`Number`、`Symbol`、`Emoji`，或自创布局 `custom:<layoutId>`。
+- `switch_layout` 的合法目标：出厂八布局 `Qwerty`、`T9`、`T14`、`T15`、`T18`、`Number`、`Symbol`、`Emoji`，或自创布局 `custom:<layoutId>`。
 - `symbolic_lock_toggle`／`emoji_lock_toggle` **不在白名单内**（板锁功能已于 v1.1.16.22 删除，动作随之移除）；但为兼容旧皮肤，`fromFormatName` 把这两个名字作别名映射到 `NONE`（无操作，不拒包；WO45 P2-3）。
 
 ### 3.2 `#` 快捷指令（34 个）
@@ -95,7 +95,7 @@
 
 ## 8. 符号项动作（分发规则）
 
-`LabelActionStyle` 的 `action` 按 `SymbolItemActionResolver.resolve` 分发（`SymbolItems.kt`），共 36 个具名动作，要点如下（完整映射以该文件为准）：
+`LabelActionStyle` 的 `action` 按 `SymbolItemActionResolver.resolve` 分发（`SymbolItems.kt`），共 35 个具名动作，要点如下（完整映射以该文件为准）：
 
 | action | 效果 |
 |---|---|
@@ -103,7 +103,7 @@
 | `#cut`、`#copy`、`#paste`、`#clearSystemPasteboard` | 剪贴板剪切／复制／粘贴／清空 |
 | `#selectText`、`#deleteText` | 全选／删文本 |
 | `#undo`、`#redo` | 宿主撤销／重做 |
-| `#showPasteboardView`、`#showPhraseView`、`#keyboardMenu`、`#keyboardPerformance`、`#toggleSymbolBar`、`#toggleCommandView`、`#toggleScriptView`、`#toggleEmbeddedInputMode` | 打开剪贴板／常用语／键盘菜单／性能面板／符号栏／命令视图／脚本视图／切换内嵌输入 |
+| `#showPasteboardView`、`#showPhraseView`、`#keyboardMenu`、`#keyboardPerformance`、`#toggleSymbolBar`、`#toggleCommandView`、`#toggleEmbeddedInputMode` | 打开剪贴板／常用语／键盘菜单／性能面板／符号栏／命令视图／切换内嵌输入 |
 | `#简繁切换`、`#中英切换` | 繁简切换／中英切换 |
 | `#次选上屏`、`#三选上屏` | 上屏第 2／第 3 候选 |
 | `#方案切换`、`#RimeSwitcher` | 轮换方案／打开输入法选择器 |
