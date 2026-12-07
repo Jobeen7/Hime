@@ -2,6 +2,8 @@
 
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.net.BodyTooLargeException
+import com.jobeen.hime.base.net.LineTooLongException
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.OneClipClient
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringSmall
@@ -20,6 +22,7 @@ import okio.BufferedSource
 import okio.buffer
 import okio.source
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -86,6 +89,18 @@ class ClipSyncBoundedReadTest {
     }
 
     @Test
+    fun bodyStringAtMost_overLimit_throwsSharedBodyTooLarge() {
+        // G5-P3-7：ClipSyncTransport 版 bodyStringAtMost 改调共享 BoundedRead
+        // 版——超限抛共享的 BodyTooLargeException（仍是 IOException）。
+        val response = responseWith(
+            ByteArray(1025) { 'x'.code.toByte() }.toResponseBody("text/plain".toMediaType()),
+        )
+        assertThrows(BodyTooLargeException::class.java) {
+            response.bodyStringAtMost(1024)
+        }
+    }
+
+    @Test
     fun bodyStringSmall_overLimit_throws() {
         val response = responseWith(
             ByteArray(1 * 1024 * 1024 + 1) { 'a'.code.toByte() }
@@ -147,6 +162,21 @@ class ClipSyncBoundedReadTest {
             fail("单事件累积超限必须抛错")
         } catch (e: IOException) {
             assertTrue(e.message!!.contains("exceeds limit"))
+        }
+    }
+
+    @Test
+    fun sse_overlongLine_throwsSharedLineTooLong() {
+        // G2-N-P3-A：私有 readBoundedLine 改调共享 BoundedRead 版——
+        // 超长行抛共享的 LineTooLongException（仍是 IOException）。
+        assertThrows(LineTooLongException::class.java) {
+            runBlocking {
+                sseClient().readSseEvents(
+                    ("data: " + "a".repeat(16) + "\n\n").reader().buffered(),
+                    {},
+                    maxLineChars = 8,
+                )
+            }
         }
     }
 
