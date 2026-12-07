@@ -23,6 +23,7 @@ import timber.log.Timber
  * - WebDAV 密码：`hime_webdav`（经 UserDictPrefs 字符串口，落盘在偏好）；
  * - 剪贴板同步口令：`hime_clipsync`（经 ClipSyncPasswordCodec 字符串口，落盘在偏好）；
  * - 方案下载请求头：`hime_scheme_headers`（经设置页字符串口，落盘在偏好）。
+ * - 外部引擎 token：`hime_external`（经 ExternalEndpointCodec 字符串口，落盘在偏好）。
  *
  * 纪律：密钥值只在宿主内解密并即时使用，绝不进脚本、日志、诊断导出；
  * 日志只记别名与操作。Keystore 不可用时加密返回 null、解密返回空，
@@ -46,6 +47,9 @@ object KeystoreCrypto {
 
     /** 方案下载请求头 blob 的命名空间别名（见 SchemaSettingsScreen）。 */
     const val SCHEME_HEADERS_ALIAS = "hime_scheme_headers"
+
+    /** 外部引擎鉴权 token 的命名空间别名（见 ExternalEndpointCodec）。 */
+    const val EXTERNAL_ALIAS = "hime_external"
 
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"

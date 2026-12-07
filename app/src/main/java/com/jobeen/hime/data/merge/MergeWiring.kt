@@ -842,12 +842,17 @@ object MergeWiring {
         prefs(context).getString(MergePrefs.KEY_AI_ENDPOINT, "")?.trim().orEmpty()
 
     /**
-     * 外部引擎端点字面量（设置偏好 merge_external_endpoint，默认空＝未配置）。
+     * 外部引擎端点字面量（内存形态，见 [ExternalEndpointCodec]）。
      * 格式见 EngineLink.parseTarget：`host:port` 或 `host:port|token`。
-     * 未配置时输入路径走编解码回显、不建连；本函数只读偏好、不联网。
+     * 落盘形态是 `host:port` 或 `host:port|enc:v1:…`，此处已解密回内存形态；
+     * 旧明文存量原样返回（设置页进入时加密回写，见
+     * [migrateLegacyExternalEndpointIfNeeded]）。未配置时输入路径走
+     * 编解码回显、不建连；本函数只读偏好、不联网。
      */
     fun externalEndpoint(context: Context): String =
-        prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty()
+        ExternalEndpointCodec.decodeStored(
+            prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty(),
+        )
 
     /**
      * 外部引擎 Target（偏好解析，空/非法返回 null）：供异步调用方传入
@@ -867,9 +872,59 @@ object MergeWiring {
     /**
      * 写外部端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
      * 不联网、不自动连；合法性由设置页保存时校验（EngineLink 解析）。
+     * token 经 [ExternalEndpointCodec] 加密后落盘；非法格式或 Keystore
+     * 不可用时不写盘、返 false（绝不回退明文）；空清键返 true。
      */
-    fun setExternalEndpoint(context: Context, value: String) {
-        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, value.trim()).apply()
+    fun setExternalEndpoint(context: Context, value: String): Boolean {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) {
+            prefs(context).edit().remove(MergePrefs.KEY_EXTERNAL_ENDPOINT).apply()
+            return true
+        }
+        val stored = ExternalEndpointCodec.encodeStored(trimmed) ?: return false
+        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, stored).apply()
+        return true
+    }
+
+    /**
+     * 旧明文 token 存量一次性加密回写（G7-P1-1）：无 token／已是密文／
+     * 空时 no-op；加密失败（Keystore 不可用）原样保留，下次再试，绝不丢
+     * 配置。由设置页进入时调一次，不在 getter 里写回（与
+     * UserDictPrefs.migrateLegacyPasswordIfNeeded 同口径）。
+     */
+    fun migrateLegacyExternalEndpointIfNeeded(context: Context) {
+        val stored = prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty()
+        if (stored.isEmpty() || '|' !in stored) return
+        val idx = stored.indexOf('|')
+        val hostPort = stored.substring(0, idx)
+        val tokenPart = stored.substring(idx + 1)
+        if (tokenPart.isEmpty()) return
+        if (ExternalEndpointCodec.isEncrypted(tokenPart)) {
+            // 已是密文：只在旧别名下可解时才加密回写到新别名。
+            if (!ExternalEndpointCodec.needsAliasMigration(tokenPart)) return
+            val plain = ExternalEndpointCodec.decryptFromStorage(tokenPart)
+            if (plain.isEmpty()) return
+            val reEncrypted = ExternalEndpointCodec.encryptForStorage(plain) ?: return
+            prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "$hostPort|$reEncrypted").apply()
+            return
+        }
+        val encrypted = ExternalEndpointCodec.encryptForStorage(tokenPart) ?: return
+        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "$hostPort|$encrypted").apply()
+    }
+
+    /**
+     * 拼保存端点字面量（纯函数，G7-P3-1 设置页两字段共用）：
+     * 新 token 非空则替换、留空则沿用已存 token；host 与 token 均空
+     * 返回 ""（清配置）；host 空而 token 非空、或拼后非法，返回 null。
+     * 清 token 不单独提供：留空＝保持，须清 token 时清空 host 字段整体清配置。
+     */
+    fun buildExternalEndpointLiteral(hostPort: String, newToken: String, preservedToken: String?): String? {
+        val host = hostPort.trim()
+        val token = newToken.trim()
+        if (host.isEmpty()) return if (token.isEmpty()) "" else null
+        val kept = token.ifEmpty { preservedToken.orEmpty() }
+        val literal = if (kept.isEmpty()) host else "$host|$kept"
+        return if (EngineLink.parseTarget(literal) != null) literal else null
     }
 
     /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
@@ -1445,8 +1500,10 @@ object MergeWiring {
     }
 
     /**
-     * 合并偏好快照（门控 BACKUP 的可见反应）：merge_prefs 全部条目写内容文件、
-     * 清单经 [backupPack] 打包（含每条 SHA-256 校验和）落盘到本地文件 Store。
+     * 合并偏好快照（门控 BACKUP 的可见反应）：merge_prefs 除端点键外全部条目
+     * 写内容文件、清单经 [backupPack] 打包（含每条 SHA-256 校验和）落盘到
+     * 本地文件 Store。端点键（含已加密 token）永不进快照（G7-P1-1，与
+     * .jbk 剔键同口径），还原时旧快照里的端点键也丢弃。
      * 只含合并偏好，不是整机备份；唯一全量备份入口是 [BackupManager] 的 .jbk 包。
      * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
      */
@@ -1456,7 +1513,8 @@ object MergeWiring {
             val p = prefs(context)
             val all = p.all
             if (all.isEmpty()) return "合并偏好为空，未写盘"
-            val encoded = encodeTypedPrefs(all)
+            // G7-P1-1：端点键（含已加密 token）永不进快照文件，与 .jbk 剔键同口径。
+            val encoded = encodeTypedPrefs(all.filterKeys { it != MergePrefs.KEY_EXTERNAL_ENDPOINT })
             val entries = typedPrefsToEntries(encoded)
             val store = mergeBackupStore(context)
             val content = encoded.entries.joinToString("\n") { (k, v) -> "$k=$v" }
@@ -1491,6 +1549,8 @@ object MergeWiring {
             val editor = prefs(context).edit()
             var restored = 0
             for (entry in manifest.entries) {
+                // G7-P1-1：旧快照里的端点键还原时丢弃（须在新设备上重新填写）。
+                if (entry.path == MergePrefs.KEY_EXTERNAL_ENDPOINT) continue
                 val typed = byPath[entry.path] ?: continue
                 if (BackupIo.sha256(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
                 val (tag, value) = parseTypedPref(typed) ?: continue

@@ -28,6 +28,8 @@ import com.jobeen.hime.data.database.dedupeClipboardByText
 import com.jobeen.hime.data.database.PhraseRecord
 import com.jobeen.hime.data.manager.CandidatePreferCache
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.data.merge.MergePrefs
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.store.AtomicFiles
 import androidx.room.withTransaction
 import org.json.JSONArray
@@ -240,8 +242,12 @@ object BackupManager {
                     if (value == null) continue
                     // F14：剪贴板同步配置的口令键永不进备份（ClipSyncPrefs
                     // 自有规则，与 AI token 同口径）；其余表原样。
+                    // G7-P1-1：外部引擎端点键（含已加密 token）同样永不进备份。
                     if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
                         key in ClipSyncPrefs.backupExcludedKeys
+                    ) continue
+                    if (name == MergeWiring.PREFS_NAME &&
+                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
                     ) continue
                     entries.put(key, encodePrefValue(value))
                 }
@@ -1436,6 +1442,10 @@ object BackupManager {
                     // （口令永不进备份，与 AI token 同口径）。
                     if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
                         key in ClipSyncPrefs.backupExcludedKeys
+                    ) continue
+                    // G7-P1-1：旧备份里已有的外部引擎端点键还原时丢弃。
+                    if (name == MergeWiring.PREFS_NAME &&
+                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
                     ) continue
                     map[key] = parsePrefValue(entries.getJSONObject(key))
                 }

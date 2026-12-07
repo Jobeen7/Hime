@@ -3,6 +3,7 @@
   系统备份排除规则（API 31 以下的 Auto Backup 用此文件）：
   - WebDAV 配置（含明文密码）不进备份
   - 剪贴板同步配置（含口令，Keystore 加密后落盘仍不进备份，双保险）不进备份
+  - 外部引擎偏好（含鉴权 token，Keystore 加密后落盘仍不进备份，双保险）不进备份
   - 剪贴板历史（独立库 clipboard_database）不进备份
   - 应用数据库（ime_database：常用语／脚本／AI／剪贴板等 Room 表；
     B-A-1：Auto Backup 不再恢复它，改走 Hime 自有备份全链）
@@ -18,6 +19,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="user_dict_sync.xml" />
     <exclude domain="sharedpref" path="clipboard_sync.xml" />
+    <exclude domain="sharedpref" path="merge_prefs.xml" />
     <exclude domain="sharedpref" path="speech_model_prefs.xml" />
     <exclude domain="sharedpref" path="wanxiang_update.xml" />
     <exclude domain="external" path="shared/" />
