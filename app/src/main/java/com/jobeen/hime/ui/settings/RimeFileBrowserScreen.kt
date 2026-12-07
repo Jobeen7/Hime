@@ -54,9 +54,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -218,7 +215,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                             supportingContent = {
                                 Text(
                                     text = (if (!entry.isDirectory && entry.size > 0) formatFileSize(entry.size) + " · " else "") +
-                                        fileDateFormat.format(Date(entry.lastModified)),
+                                        FileStamp.formatDisplay(entry.lastModified),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -334,7 +331,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(
-                text = formatFileSize(file.length()) + " · " + fileDateFormat.format(Date(file.lastModified())),
+                text = formatFileSize(file.length()) + " · " + FileStamp.formatDisplay(file.lastModified()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -362,8 +359,6 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
 
 private const val MAX_VIEW_BYTES: Int = 200 * 1024
 private const val EXPORT_ARCHIVE_NAME = "rime-config.zip"
-
-private val fileDateFormat = SimpleDateFormat(FileStamp.DISPLAY_PATTERN, Locale.getDefault())
 
 fun formatFileSize(bytes: Long): String {
     return when {
