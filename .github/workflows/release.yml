@@ -95,7 +95,7 @@ jobs:
       # 注释整行、XML 命名空间声明（xmlns）。
       - name: No hardcoded cleartext http:// endpoints
         run: |
-          VIOLATIONS=$({ grep -rn 'http://[A-Za-z0-9]' app/src/main/java app/src/debug/java --include='*.kt' || true; grep -rn 'http://[A-Za-z0-9]' app/src/main/assets --include='*.js' || true; grep -rn 'http://[A-Za-z0-9]' app/src/main/res/values app/src/main/res/values-en --include='*.xml' || true; } | grep -v 'apache.org/xml/features' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)' | grep -v 'xmlns' || true)
+          VIOLATIONS=$({ grep -rni 'http://[A-Za-z0-9]' app/src/main/java app/src/debug/java --include='*.kt' || true; grep -rni 'http://[A-Za-z0-9]' app/src/main/assets --include='*.js' || true; grep -rni 'http://[A-Za-z0-9]' app/src/main/res/values app/src/main/res/values-en --include='*.xml' || true; } | grep -v 'apache.org/xml/features' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)' | grep -v 'xmlns' || true)
           if [ -n "$VIOLATIONS" ]; then echo "$VIOLATIONS"; echo "new cleartext http:// URL literal found" >&2; exit 1; fi
 
       - name: Install native deps
