@@ -6,7 +6,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 保持 OFFLINE：仅清单校验与白名单纯函数，生产零调用，不进输入真路径，不得假接 */
+/** 保持 OFFLINE：仅清单校验与白名单纯函数，生产调用见 KeyActionHandler（/script 路径）与 MergeWiring.scriptRun，不进输入真路径，不得假接 */
 /** 脚本执行器：仅白名单命令 log/echo/now/len/upper，参数来自 args 表，超步数即停。 */
 object ScriptExecutor {
     private val allowed = setOf("log", "echo", "now", "len", "upper")
@@ -15,7 +15,7 @@ object ScriptExecutor {
      * 真实时钟格式化（A3 收尾）：`now` 不再返回占位 "t"，返回本地时间
      * yyyy-MM-dd HH:mm:ss。用 java.util.Date 而不用 java.time（minSdk 24
      * 且未启用 desugaring，见 SnippetExpander）。每次调用新建格式器，
-     * 无共享 SimpleDateFormat 线程问题。生产仍零调用，真机脚本路径未验。
+     * 无共享 SimpleDateFormat 线程问题。生产已有调用（见文件头），真机脚本路径未验。
      */
     internal fun formatNow(now: Date): String =
         FileStamp.formatDisplaySeconds(now.time, Locale.CHINA)
