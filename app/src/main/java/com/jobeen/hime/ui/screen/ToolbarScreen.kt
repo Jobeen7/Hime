@@ -124,6 +124,35 @@ private val toolbarIconMapSaver: Saver<Map<String, String>, List<String>> = Save
     },
 )
 
+/**
+ * 自定义按钮绑定草稿的保存器（G3-P2-1）：map 展平成字符串表保存，
+ * 每项 4 个——槽位 json 名、动作 format 名、有值标志（1/0）、值；
+ * 与编辑草稿列的 toolbarEntryListSaver 同式（不拼分隔符，值含任意
+ * 字符也安全；null 值与空串以标志位区分）。
+ */
+private val toolbarBindingsSaver: Saver<Map<CustomButtonSlot, ToolbarActionBinding>, List<String>> = Saver(
+    save = { bindings ->
+        bindings.flatMap { (slot, binding) ->
+            listOf(
+                slot.jsonName,
+                binding.action.formatName,
+                if (binding.value != null) "1" else "0",
+                binding.value.orEmpty(),
+            )
+        }
+    },
+    restore = { flat ->
+        flat.chunked(4).mapNotNull { quad ->
+            val slot = CustomButtonSlot.entries.firstOrNull { it.jsonName == quad.getOrNull(0) }
+                ?: return@mapNotNull null
+            val action = WhitelistAction.fromFormatName(quad.getOrNull(1) ?: "")
+                ?: return@mapNotNull null
+            val value = if (quad.getOrNull(2) == "1") quad.getOrNull(3) else null
+            slot to ToolbarActionBinding(action, value)
+        }.toMap()
+    },
+)
+
 @Composable
 fun ToolbarScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -1557,22 +1586,27 @@ private fun ToolbarCustomFormDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var kind by remember { mutableStateOf(existing?.kind ?: CustomDisplayKind.TEXT) }
-    var display by remember { mutableStateOf(existing?.display ?: "") }
-    var imageFile by remember { mutableStateOf(existing?.imageFile) }
-    var iconSize by remember {
+    // G3-P2-1：新建／编辑自定义按钮对话框的字段态改 rememberSaveable——
+    // 旋转后对话框不关、已填字段不丢；bindings（Map，非 Bundle 类型）
+    // 经 toolbarBindingsSaver 展平成字符串表保存。
+    var kind by rememberSaveable { mutableStateOf(existing?.kind ?: CustomDisplayKind.TEXT) }
+    var display by rememberSaveable { mutableStateOf(existing?.display ?: "") }
+    var imageFile by rememberSaveable { mutableStateOf(existing?.imageFile) }
+    var iconSize by rememberSaveable {
         mutableStateOf((existing?.iconSizeDp ?: ToolbarUserStore.DEFAULT_ICON_DP).toFloat())
     }
-    var width by remember {
+    var width by rememberSaveable {
         mutableStateOf((existing?.widthDp ?: ToolbarUserStore.DEFAULT_WIDTH_DP).toFloat())
     }
-    var backgroundArgb by remember { mutableStateOf(existing?.backgroundArgb) }
-    var fontSizeSp by remember { mutableStateOf(existing?.fontSizeSp) }
-    var borderArgb by remember { mutableStateOf(existing?.borderArgb) }
-    var borderWidthDp by remember { mutableStateOf(existing?.borderWidthDp ?: 0f) }
-    var pressedArgb by remember { mutableStateOf(existing?.pressedArgb) }
-    var bindings by remember { mutableStateOf(existing?.bindings ?: emptyMap()) }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var backgroundArgb by rememberSaveable { mutableStateOf(existing?.backgroundArgb) }
+    var fontSizeSp by rememberSaveable { mutableStateOf(existing?.fontSizeSp) }
+    var borderArgb by rememberSaveable { mutableStateOf(existing?.borderArgb) }
+    var borderWidthDp by rememberSaveable { mutableStateOf(existing?.borderWidthDp ?: 0f) }
+    var pressedArgb by rememberSaveable { mutableStateOf(existing?.pressedArgb) }
+    var bindings by rememberSaveable(stateSaver = toolbarBindingsSaver) {
+        mutableStateOf(existing?.bindings ?: emptyMap())
+    }
+    var errorText by rememberSaveable { mutableStateOf<String?>(null) }
     var imageError by remember { mutableStateOf(false) }
     var actionSlot by remember { mutableStateOf<CustomButtonSlot?>(null) }
     var colorDialog by remember { mutableStateOf(false) }

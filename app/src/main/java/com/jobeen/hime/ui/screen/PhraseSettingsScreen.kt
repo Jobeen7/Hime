@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.database.PhraseVariable
 import com.jobeen.hime.data.manager.PhraseManager
@@ -64,8 +68,15 @@ fun PhraseSettingsScreen(
     var shortcutEnabled by remember { mutableStateOf(PhraseManager.isShortcutEnabled(context)) }
     var autoSortEnabled by remember { mutableStateOf(PhraseManager.isAutoSortEnabled(context)) }
     var refreshTick by remember { mutableStateOf(0) }
-    var editing by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    // G3-P2-1：编辑中短语（Phrase，非 Bundle 类型）进 ViewModel；
+    // creating 是 Boolean，改 rememberSaveable。路子同 N-P2-1。
+    val activity = context as? ComponentActivity
+    val phraseVm = remember(activity) {
+        activity?.let { ViewModelProvider(it)[PhraseSettingsViewModel::class.java] }
+            ?: PhraseSettingsViewModel()
+    }
+    var editing by phraseVm.editingState
+    var creating by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PhraseManager.Phrase?>(null) }
 
     // L-37：删内层 scope.launch，reload 改 suspend 直挂 LaunchedEffect。
@@ -218,6 +229,15 @@ fun PhraseSettingsScreen(
     }
 }
 
+/**
+ * 常用语页的状态持有者（G3-P2-1）：编辑中短语（Phrase，非 Bundle
+ * 类型）活在 ViewModel 里，旋转不丢；返回／保存／删除时调用方显式
+ * 置 null（屏内既有 onBack／onSaved／onDeleted 口径不变）。
+ */
+internal class PhraseSettingsViewModel : ViewModel() {
+    val editingState = mutableStateOf<PhraseManager.Phrase?>(null)
+}
+
 /** 常用语编辑页（新建／编辑同一张表）：内容、标签、输入码、分类、标签、变量。 */
 @Composable
 private fun PhraseEditPage(
@@ -228,11 +248,14 @@ private fun PhraseEditPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf(phrase?.text.orEmpty()) }
-    var label by remember { mutableStateOf(phrase?.label.orEmpty()) }
-    var shortcut by remember { mutableStateOf(phrase?.shortcut.orEmpty()) }
-    var category by remember { mutableStateOf(phrase?.category.orEmpty()) }
-    var tags by remember { mutableStateOf(phrase?.tags.orEmpty()) }
+    // G3-P2-1：编辑草稿字段是 String，改 rememberSaveable（键取短语 id，
+    // 换条编辑时重取初值；新建时 id 为 -1）。
+    val editKey = phrase?.id ?: -1L
+    var text by rememberSaveable(editKey) { mutableStateOf(phrase?.text.orEmpty()) }
+    var label by rememberSaveable(editKey) { mutableStateOf(phrase?.label.orEmpty()) }
+    var shortcut by rememberSaveable(editKey) { mutableStateOf(phrase?.shortcut.orEmpty()) }
+    var category by rememberSaveable(editKey) { mutableStateOf(phrase?.category.orEmpty()) }
+    var tags by rememberSaveable(editKey) { mutableStateOf(phrase?.tags.orEmpty()) }
     val variables = remember {
         mutableStateListOf<VariableDraft>().also { list ->
             phrase?.variables?.forEach { list.add(VariableDraft(it.key, it.value, it.isSecure)) }

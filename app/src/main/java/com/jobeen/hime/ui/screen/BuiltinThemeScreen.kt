@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +62,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,6 +120,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
+ * 对话框标题／正文对的保存器（G3-P2-1）：Pair 本身可进 Bundle，
+ * 仍显式展平成字符串表保存（与 ToolbarScreen 的 toolbarIconMapSaver
+ * 同式），不依赖自动保存器对 Pair 的处理。
+ */
+private val dialogTextSaver: Saver<Pair<String, String>?, List<String>> = Saver(
+    save = { pair -> pair?.let { listOf(it.first, it.second) } },
+    restore = { flat -> flat?.takeIf { it.size == 2 }?.let { it[0] to it[1] } },
+)
+
+/**
+ * 皮肤库页对话框内容态的持有者（G3-P2-1）：待导入的旧主题与待分享
+ * 的主题（KeyboardTheme，非 Bundle 类型）活在 ViewModel 里，旋转
+ * 不丢；可见态（showLegacyOverwriteDialog／showQrDialog）本身已是
+ * rememberSaveable，内容恢复后对话框才能真正恢复。
+ */
+internal class BuiltinThemeDialogViewModel : ViewModel() {
+    val pendingLegacyImportState = mutableStateOf<KeyboardTheme?>(null)
+    val qrThemeState = mutableStateOf<KeyboardTheme?>(null)
+}
+
+/**
  * 内置皮肤选择页——取回原代码（正式版 v1.1.20 皮肤库页 `SkinLibraryScreen`
  * 内置主题卡那段，`54211a5e^`；自定义皮肤随 11-16 删除令与库页一起删，
  * 本页只取内置主题卡选中态＋卡片切换＋旧主题扫码导入，不取皮肤卡、
@@ -155,10 +180,19 @@ fun BuiltinThemeScreen(
     var themeDarkId by remember {
         mutableStateOf(KeyboardManager.Keyboard.getDarkThemeId(context))
     }
-    // 对话框内容态仍用 remember：dialogText／pendingLegacyImport／qrTheme
-    // 的类型不可进 Bundle，可见态（下方 rememberSaveable）恢复后内容不恢复。
-    var dialogText by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var pendingLegacyImport by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // G3-P2-1：对话框内容态——dialogText 经 Saver 进 rememberSaveable；
+    // pendingLegacyImport／qrTheme（KeyboardTheme，非 Bundle 类型）进
+    // ViewModel；可见态（下方 rememberSaveable）恢复后内容也恢复。
+    // （旧注释自认的缺口本处已补。）
+    val activity = context as? ComponentActivity
+    val dialogVm = remember(activity) {
+        activity?.let { ViewModelProvider(it)[BuiltinThemeDialogViewModel::class.java] }
+            ?: BuiltinThemeDialogViewModel()
+    }
+    var dialogText by rememberSaveable(stateSaver = dialogTextSaver) {
+        mutableStateOf<Pair<String, String>?>(null)
+    }
+    var pendingLegacyImport by dialogVm.pendingLegacyImportState
     var showLegacyOverwriteDialog by rememberSaveable { mutableStateOf(false) }
     // 分享／导出用主题码与对话框态（简意 :149-151 同名 state）。
     var qrCodeText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -178,10 +212,10 @@ fun BuiltinThemeScreen(
     // G07 风景背景：素材缺失的背景 id（运行时逐张核对资产，缺失卡片置灰）。
     var sceneryMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 二维码对话框的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
-    var qrTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    var qrTheme by dialogVm.qrThemeState
     // 应用内子页：图标主题编辑与主题样式编辑收进皮肤库页内，不再各立 Activity。
-    var showIconEditor by remember { mutableStateOf(false) }
-    var showThemeEditor by remember { mutableStateOf(false) }
+    var showIconEditor by rememberSaveable { mutableStateOf(false) }
+    var showThemeEditor by rememberSaveable { mutableStateOf(false) }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
     LaunchedEffect(Unit) {

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,14 +106,16 @@ fun UserDictScreen(
     onPeriodicIntervalChange: (Int) -> Unit,
     onRetryDictList: () -> Unit = {},
 ) {
-    var showDictDialog by remember { mutableStateOf(false) }
-    var showHttpRiskConfirm by remember { mutableStateOf(false) }
-    var showRestoreConfirm by remember { mutableStateOf(false) }
-    var showIntervalDialog by remember { mutableStateOf(false) }
-    var serverText by remember { mutableStateOf(state.webdavServer) }
-    var usernameText by remember { mutableStateOf(state.webdavUsername) }
-    var passwordText by remember { mutableStateOf(state.webdavPassword) }
-    var syncPathText by remember { mutableStateOf(state.webdavSyncPath) }
+    // G3-P2-1：WebDAV 对话框开关与输入态改 rememberSaveable——旋转后
+    // 对话框不关、已填服务端／账号／口令／路径不丢（口令重输成本最高）。
+    var showDictDialog by rememberSaveable { mutableStateOf(false) }
+    var showHttpRiskConfirm by rememberSaveable { mutableStateOf(false) }
+    var showRestoreConfirm by rememberSaveable { mutableStateOf(false) }
+    var showIntervalDialog by rememberSaveable { mutableStateOf(false) }
+    var serverText by rememberSaveable { mutableStateOf(state.webdavServer) }
+    var usernameText by rememberSaveable { mutableStateOf(state.webdavUsername) }
+    var passwordText by rememberSaveable { mutableStateOf(state.webdavPassword) }
+    var syncPathText by rememberSaveable { mutableStateOf(state.webdavSyncPath) }
 
     val dicts = state.dicts
     val enabled = !state.busy && state.selectedDict != null
