@@ -196,7 +196,7 @@ enum class WhitelistAction(
         const val CUSTOM_LAYOUT_PREFIX = "custom:"
 
         /**
-         * switch_layout 合法目标全集（B3 §3.3 待核 2 定死）：出厂六布局，
+         * switch_layout 合法目标全集（B3 §3.3 待核 2 定死）：出厂八布局，
          * 或自创布局运行时名（前缀 + 非空 layoutId）。其余一律 VALUE_INVALID。
          */
         fun isLayoutTarget(value: String?): Boolean {

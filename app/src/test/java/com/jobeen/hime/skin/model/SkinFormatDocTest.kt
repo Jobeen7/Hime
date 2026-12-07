@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.model
 
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.symbol.SymbolItem
+import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +19,12 @@ import org.junit.Test
  *（`floatingFallbackPosition` 在废弃注里重现一次）。文档改计数
  * 不改代码、或改枚举不改文档，都会在这里失败。复核口径：
  * 白名单按 `formatName` 集合比对（不只比总数），§2 按表内反引号数。
+ * §3.1 的 `switch_layout` 合法目标与 §2 的 `layoutId` 取值须与
+ * `LAYOUT_TARGETS`（出厂八布局）集合一致（第六遍 G6-P3-B 防复发；
+ * 注意与 `KeyIds.kt` 的“六布局”区分：后者是 6 组可覆写键 ID，
+ * 正确，不在本护栏内）。§8 的具名动作须逐个在
+ * `SymbolItemActionResolver.resolve` 里有分支（第六遍 G6-P3-A
+ * 防复发：文档列出而代码无分支的动作点按无反应）。
  */
 class SkinFormatDocTest {
 
@@ -55,6 +64,42 @@ class SkinFormatDocTest {
         assertEquals("§2 表内反引号数", 77, keys.size)
         assertEquals("§2 唯一顶层键数", 76, keys.toSet().size)
         assertTrue("§2 标题须写 76 个", section2.trimStart().startsWith("顶层键（76 个）"))
+    }
+
+    @Test fun layoutTargetsMatchCode() {
+        val doc = readDoc()
+        val section31 = doc.substringAfter("### 3.1").substringBefore("### 3.2")
+        val targetLine = section31.lines().firstOrNull {
+            it.contains("switch_layout") && it.contains("合法目标")
+        } ?: throw AssertionError("§3.1 找不到 switch_layout 合法目标行")
+        assertTrue("§3.1 须写出厂八布局", targetLine.contains("出厂八布局"))
+        val docTargets = Regex("`([^`]+)`").findAll(targetLine).map { it.groupValues[1] }
+            .filter { it != "switch_layout" && it != "custom:<layoutId>" }.toSet()
+        assertEquals("代码 LAYOUT_TARGETS 与文档目标差集", emptySet<String>(), WhitelistAction.LAYOUT_TARGETS - docTargets)
+        assertEquals("文档目标与代码 LAYOUT_TARGETS 差集", emptySet<String>(), docTargets - WhitelistAction.LAYOUT_TARGETS)
+        val layoutIdLine = doc.lines().firstOrNull { it.contains("layoutId` 取值见") }
+            ?: throw AssertionError("§2 找不到 layoutId 取值行")
+        assertTrue("§2 layoutId 行须写出厂八布局", layoutIdLine.contains("出厂八布局"))
+    }
+
+    @Test fun section8ActionsMatchResolver() {
+        val doc = readDoc()
+        val section8 = doc.substringAfter("## 8.").substringBefore("## 9.")
+        assertTrue("§8 须写 35 个具名动作", section8.contains("共 35 个具名动作"))
+        assertFalse("§8 不得再列无分支的 #toggleScriptView", section8.contains("#toggleScriptView"))
+        val rows = section8.lines().filter { it.startsWith("| `") }
+        val docActions = rows.flatMap { row ->
+            val firstCell = row.split("|").getOrNull(1) ?: ""
+            Regex("`([^`]+)`").findAll(firstCell).map { it.groupValues[1] }
+        }.toSet()
+        assertEquals("§8 具名动作数", 35, docActions.size)
+        for (action in docActions) {
+            val resolved = SymbolItemActionResolver.resolve(SymbolItem.LabelActionStyle("x", action))
+            assertTrue("§8 动作 $action 在 resolve 里无分支（点按无反应）", resolved != KeyboardAction.NoOpAction)
+        }
+        // 已删的 #toggleScriptView 仍走未知 # 默认（删项是文档修正，不是行为改动）。
+        val dead = SymbolItemActionResolver.resolve(SymbolItem.LabelActionStyle("x", "#toggleScriptView"))
+        assertEquals("已删的 #toggleScriptView 须走未知 # 默认", KeyboardAction.NoOpAction, dead)
     }
 
     @Test fun noFictionalValidatorAuthority() {
