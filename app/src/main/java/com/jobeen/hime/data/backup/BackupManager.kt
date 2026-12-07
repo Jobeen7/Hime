@@ -190,8 +190,8 @@ object BackupManager {
             .put("createdAt", System.currentTimeMillis())
             .put("kdf", kdf)
             .put("iterations", DEFAULT_ITERATIONS)
-            .put("salt", salt.toBase64())
-            .put("iv", iv.toBase64())
+            .put("salt", BackupListF14.b64Encode(salt))
+            .put("iv", BackupListF14.b64Encode(iv))
         val headerBytes = header.toString().toByteArray(Charsets.UTF_8)
         return requireNotNull(
             encryptWithHeader(headerBytes, payload, password, salt, iv, kdf, DEFAULT_ITERATIONS),
@@ -1353,8 +1353,8 @@ object BackupManager {
         if (iterations !in KdfUtil.MIN_ITERATIONS..KdfUtil.MAX_ITERATIONS) {
             throw BackupException(backupString(R.string.backup_kdf_unsupported))
         }
-        val salt = header.optString("salt").fromBase64()
-        val iv = header.optString("iv").fromBase64()
+        val salt = BackupListF14.b64Decode(header.optString("salt"))
+        val iv = BackupListF14.b64Decode(header.optString("iv"))
         // salt/iv 只判非空会把超大值放进 PBKDF2/GCM 参数：写入侧恒为
         // 32 字节 salt、12 字节 iv（见 SALT_BYTES/IV_BYTES），不符即格式错。
         if (salt == null || iv == null || salt.size != SALT_BYTES || iv.size != IV_BYTES) {
@@ -2433,15 +2433,6 @@ object BackupManager {
         while (end < header.length && (header[end].isDigit() || header[end] == '-')) end++
         if (end == valueStart) return null
         return header.substring(valueStart, end).toLongOrNull()
-    }
-
-    private fun ByteArray.toBase64(): String =
-        android.util.Base64.encodeToString(this, android.util.Base64.NO_WRAP)
-
-    private fun String.fromBase64(): ByteArray? = try {
-        android.util.Base64.decode(this, android.util.Base64.NO_WRAP)
-    } catch (e: Exception) {
-        null
     }
 }
 
