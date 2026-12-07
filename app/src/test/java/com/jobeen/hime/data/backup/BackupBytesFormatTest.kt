@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.backup
 
+import com.jobeen.hime.base.speech.cloud.JdkBase64Codec
 import com.jobeen.hime.data.merge.KdfUtil
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -26,15 +27,15 @@ class BackupBytesFormatTest {
     @Test
     fun passwordRoundtrip() {
         val plain = "password protected".toByteArray(Charsets.UTF_8)
-        val enc = BackupManager.encryptBytes(plain, password, iterations)!!
-        assertArrayEquals(plain, BackupManager.decryptBytes(enc, password))
-        assertArrayEquals(plain, BackupManager.decryptBytes(enc, "secret-123".toCharArray()))
+        val enc = BackupManager.encryptBytes(plain, password, iterations, JdkBase64Codec)!!
+        assertArrayEquals(plain, BackupManager.decryptBytes(enc, password, JdkBase64Codec))
+        assertArrayEquals(plain, BackupManager.decryptBytes(enc, "secret-123".toCharArray(), JdkBase64Codec))
     }
 
     @Test
     fun wrongPasswordFails() {
-        val enc = BackupManager.encryptBytes("data".toByteArray(Charsets.UTF_8), "right".toCharArray(), iterations)!!
-        assertNull(BackupManager.decryptBytes(enc, "wrong".toCharArray()))
+        val enc = BackupManager.encryptBytes("data".toByteArray(Charsets.UTF_8), "right".toCharArray(), iterations, JdkBase64Codec)!!
+        assertNull(BackupManager.decryptBytes(enc, "wrong".toCharArray(), JdkBase64Codec))
     }
 
     @Test
@@ -44,56 +45,56 @@ class BackupBytesFormatTest {
         assertTrue(BackupManager.validIterations(KdfUtil.MAX_ITERATIONS))
         assertFalse(BackupManager.validIterations(9_999))
         assertFalse(BackupManager.validIterations(2_000_001))
-        assertNull(BackupManager.encryptBytes("x".toByteArray(), "p".toCharArray(), 9_999))
-        assertNull(BackupManager.encryptBytes("x".toByteArray(), "p".toCharArray(), 99_000_000))
+        assertNull(BackupManager.encryptBytes("x".toByteArray(), "p".toCharArray(), 9_999, JdkBase64Codec))
+        assertNull(BackupManager.encryptBytes("x".toByteArray(), "p".toCharArray(), 99_000_000, JdkBase64Codec))
     }
 
     @Test
     fun emptyPasswordOrOversizedPlainRejected() {
-        assertNull(BackupManager.encryptBytes("x".toByteArray(), CharArray(0), iterations))
-        assertNull(BackupManager.encryptBytes(ByteArray(8 * 1024 * 1024 + 1), password, iterations))
+        assertNull(BackupManager.encryptBytes("x".toByteArray(), CharArray(0), iterations, JdkBase64Codec))
+        assertNull(BackupManager.encryptBytes(ByteArray(8 * 1024 * 1024 + 1), password, iterations, JdkBase64Codec))
     }
 
     @Test
     fun tamperedCiphertextFails() {
-        val enc = BackupManager.encryptBytes("payload".toByteArray(Charsets.UTF_8), "pw".toCharArray(), iterations)!!
+        val enc = BackupManager.encryptBytes("payload".toByteArray(Charsets.UTF_8), "pw".toCharArray(), iterations, JdkBase64Codec)!!
         val tampered = enc.copyOf()
         tampered[tampered.size - 1] = (tampered[tampered.size - 1].toInt() xor 0x01).toByte()
-        assertNull(BackupManager.decryptBytes(tampered, "pw".toCharArray()))
+        assertNull(BackupManager.decryptBytes(tampered, "pw".toCharArray(), JdkBase64Codec))
     }
 
     @Test
     fun tamperedHeaderFails() {
         // 改头部首字节（JSON 左花括号）与改 iterations 数字：前者解析
         // 失败，后者头部作 AAD、GCM 校验失败，两路都应返回 null。
-        val enc = BackupManager.encryptBytes("payload".toByteArray(Charsets.UTF_8), "pw".toCharArray(), iterations)!!
+        val enc = BackupManager.encryptBytes("payload".toByteArray(Charsets.UTF_8), "pw".toCharArray(), iterations, JdkBase64Codec)!!
         val first = enc.copyOf()
         first[0] = (first[0].toInt() xor 0x01).toByte()
-        assertNull(BackupManager.decryptBytes(first, "pw".toCharArray()))
+        assertNull(BackupManager.decryptBytes(first, "pw".toCharArray(), JdkBase64Codec))
         val text = String(enc, Charsets.UTF_8)
         val marker = "\"iterations\":10000"
         val idx = text.indexOf(marker)
         assertTrue(idx >= 0)
         val second = enc.copyOf()
         second[idx + marker.length - 1] = '1'.code.toByte()
-        assertNull(BackupManager.decryptBytes(second, "pw".toCharArray()))
+        assertNull(BackupManager.decryptBytes(second, "pw".toCharArray(), JdkBase64Codec))
     }
 
     @Test
     fun nonJsonBlobRejected() {
         val blob = ByteArray(64) { (it + 1).toByte() }
-        assertNull(BackupManager.decryptBytes(blob, "pw".toCharArray()))
-        assertNull(BackupManager.decryptBytes(ByteArray(10), "pw".toCharArray()))
+        assertNull(BackupManager.decryptBytes(blob, "pw".toCharArray(), JdkBase64Codec))
+        assertNull(BackupManager.decryptBytes(ByteArray(10), "pw".toCharArray(), JdkBase64Codec))
         // 头部超 4KB 即格式错，不进解析。
         val hugeHeader = ByteArray(5000) { '{'.code.toByte() } + '\n'.code.toByte() + ByteArray(32)
-        assertNull(BackupManager.decryptBytes(hugeHeader, "pw".toCharArray()))
+        assertNull(BackupManager.decryptBytes(hugeHeader, "pw".toCharArray(), JdkBase64Codec))
     }
 
     @Test
     fun headerIsJbkJsonFormat() {
         // 与 .jbk 备份同一头部：首行是 JSON 对象，含 format/version/
         // createdAt/kdf/iterations/salt/iv 七字段。
-        val enc = BackupManager.encryptBytes("x".toByteArray(), password, iterations)!!
+        val enc = BackupManager.encryptBytes("x".toByteArray(), password, iterations, JdkBase64Codec)!!
         val nl = enc.indexOf('\n'.code.toByte())
         assertTrue(nl > 0)
         val header = String(enc.copyOfRange(0, nl), Charsets.UTF_8)
@@ -114,14 +115,14 @@ class BackupBytesFormatTest {
         val iv = ByteArray(12) { (it + 1).toByte() }
         val header = "{\"format\":\"hime-backup\",\"version\":1,\"createdAt\":1700000000000," +
             "\"kdf\":\"PBKDF2WithHmacSHA1\",\"iterations\":10000," +
-            "\"salt\":\"" + BackupListF14.b64Encode(salt) +
-            "\",\"iv\":\"" + BackupListF14.b64Encode(iv) + "\"}"
+            "\"salt\":\"" + BackupListF14.b64Encode(salt, JdkBase64Codec) +
+            "\",\"iv\":\"" + BackupListF14.b64Encode(iv, JdkBase64Codec) + "\"}"
         val headerBytes = header.toByteArray(Charsets.UTF_8)
         val key = KdfUtil.deriveKey(password, salt, 10_000, "PBKDF2WithHmacSHA1")!!
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         cipher.updateAAD(headerBytes)
         val blob = headerBytes + byteArrayOf('\n'.code.toByte()) + cipher.doFinal(plain)
-        assertArrayEquals(plain, BackupManager.decryptBytes(blob, password))
+        assertArrayEquals(plain, BackupManager.decryptBytes(blob, password, JdkBase64Codec))
     }
 }
