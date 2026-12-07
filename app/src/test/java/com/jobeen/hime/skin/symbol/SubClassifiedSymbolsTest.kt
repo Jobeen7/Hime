@@ -87,6 +87,7 @@ class SubClassifiedSymbolsTest {
     fun singleLevelAdapterKeepsAllItems() {
         val adapted = SubClassifiedSymbols.fromSingleLevel(
             listOf(Symbol.Category("常规") to arrayOf("a", "b")),
+            "全部",
         )
         assertEquals(1, adapted.parents.size)
         assertEquals("常规", adapted.parents[0].label)

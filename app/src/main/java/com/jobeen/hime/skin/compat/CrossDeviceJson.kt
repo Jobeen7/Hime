@@ -478,6 +478,7 @@ object CrossDeviceJson {
         issues += skinReadIssue(
             "action_no_wire_equivalent",
             "动作 ${action?.let { it::class.simpleName }} 无 wire 等价物，已回落为 label 文本",
+            args = listOf(action?.let { it::class.simpleName }.orEmpty()),
         )
         return WireAction("literal", label)
     }

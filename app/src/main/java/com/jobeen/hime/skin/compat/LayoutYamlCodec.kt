@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
@@ -65,7 +68,20 @@ object LayoutYamlCodec {
     /** Hime 布局 id 口径，与 [CustomLayoutStore] 的白名单同值。 */
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
 
-    data class YamlIssue(val line: Int?, val message: String)
+    /**
+     * 读入诊断（G3-P2-2）：与 [LayoutModelJson.LayoutDecodeIssue] 同款——
+     * 解码是纯函数，文案只存模板 id＋参数，由展示方按当前语言解析。
+     * 未抽资源的旧站位仍用 [message] 直存；带 [template] 时以模板为准。
+     */
+    data class YamlIssue(
+        val line: Int?,
+        val message: String,
+        @StringRes val template: Int? = null,
+        val args: List<Any> = emptyList(),
+    ) {
+        fun text(resources: Resources): String =
+            template?.let { resources.getString(it, *args.toTypedArray()) } ?: message
+    }
     data class DecodedYaml(val layouts: Map<String, LayoutModel>, val issues: List<YamlIssue>)
     class YamlException(message: String) : IllegalArgumentException(message)
 
@@ -360,14 +376,24 @@ object LayoutYamlCodec {
         fun metaAction(field: String): SkinAction? {
             val node = meta?.get(field) ?: return null
             return LayoutActionJson.decode(node) ?: run {
-                issues += YamlIssue(null, "布局“$layoutId”键“$label”的 hime.$field 无法解析，已用标准字段回落")
+                issues += YamlIssue(
+                    null,
+                    "",
+                    R.string.layout_issue_yaml_hime_field,
+                    listOf(layoutId, label, field),
+                )
                 null
             }
         }
         fun tokenAction(field: String): SkinAction? {
             val token = keyObj[field]?.jsonPrimitive?.contentOrNull ?: return null
             return resolveToken(token, presetKeys) ?: run {
-                issues += YamlIssue(null, "布局“$layoutId”键“$label”的 $field（$token）无法解析，已回落为输入标签文字")
+                issues += YamlIssue(
+                    null,
+                    "",
+                    R.string.layout_issue_yaml_token,
+                    listOf(layoutId, label, field, token),
+                )
                 null
             }
         }

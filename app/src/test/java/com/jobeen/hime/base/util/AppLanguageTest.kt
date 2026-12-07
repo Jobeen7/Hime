@@ -62,25 +62,40 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/ui/screen/MainSettingsCatalog.kt",
             // G3-N-P2-2：皮肤库页新增文案键同样须有英文（该页引用的键已全覆盖）。
             "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt",
+            // G3-P2-2：布局编辑页／取色器／符号板二级分类／语音页的
+            // 硬编码文案抽资源后，同样须有英文；诊断文案来源文件
+            // （布局 JSON／YAML／跨端）引用的格式串键亦然。
+            "src/main/java/com/jobeen/hime/ui/screen/LayoutEditScreen.kt",
+            "src/main/java/com/jobeen/hime/skin/editor/ThemeColorPicker.kt",
+            "src/main/java/com/jobeen/hime/skin/symbol/SubClassifiedSymbols.kt",
+            "src/main/java/com/jobeen/hime/ui/screen/VoiceSettingsScreen.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/LayoutModelJson.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/LayoutYamlCodec.kt",
+            "src/main/java/com/jobeen/hime/skin/compat/CrossDeviceJson.kt",
+            // EXT-P2-2：AI 设置页首次使用确认的新增文案键同样须有英文。
+            "src/main/java/com/jobeen/hime/ui/screen/AiSettingsScreen.kt",
         )
         val referenced = surfaceFiles.flatMap { rel ->
             val file = File(root, rel)
             assertTrue("找不到 $rel（root=$root）", file.isFile)
-            Regex("""R\.string\.([A-Za-z0-9_]+)""").findAll(file.readText())
+            // android.R.string.*（系统串，如 ok／cancel）不计入本仓英文覆盖。
+            Regex("""(?<!android\.)R\.string\.([A-Za-z0-9_]+)""").findAll(file.readText())
                 .map { it.groupValues[1] }
         }.toSet()
         assertTrue("设置面未引用任何文案键", referenced.isNotEmpty())
 
         val defaultKeys = mutableMapOf<String, String>()
         for (name in listOf("strings.xml", "strings_settings.xml", "strings_clipboard.xml",
-            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml")) {
+            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml",
+            "layout_assistant_strings.xml")) {
             val file = File(root, "src/main/res/values/$name")
             assertTrue("找不到 values/$name", file.isFile)
             defaultKeys += parseStrings(file.readText())
         }
         val enKeys = mutableMapOf<String, String>()
         for (name in listOf("strings.xml", "strings_settings.xml", "strings_clipboard.xml",
-            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml")) {
+            "strings_layout.xml", "strings_theme_pack.xml", "strings_userdict.xml",
+            "layout_assistant_strings.xml")) {
             val file = File(root, "src/main/res/values-en/$name")
             if (!file.isFile) continue
             enKeys += parseStrings(file.readText())

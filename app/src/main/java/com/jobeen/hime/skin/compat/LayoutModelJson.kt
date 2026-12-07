@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.compat
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
@@ -60,10 +63,24 @@ object LayoutModelJson {
     /** 单文件上限，与 [CustomLayoutStore] 同口径（1MB）。 */
     const val MAX_FILE_BYTES = 1024L * 1024L
 
+    /**
+     * 读入诊断（G3-P2-2）：解码是纯函数、无 Resources，文案不直接拼中文；
+     * 只存 strings.xml 模板 id＋参数，由展示方（编辑器页／导入流）按当前
+     * 语言解析（与 LayoutEditScreen 的 EditNotice 同款：只存参数，文案
+     * 在组合期／有 Context 处解析）。
+     */
+    data class LayoutDecodeIssue(
+        @StringRes val template: Int,
+        val args: List<Any> = emptyList(),
+    ) {
+        fun format(resources: Resources): String =
+            resources.getString(template, *args.toTypedArray())
+    }
+
     data class DecodedLayout(
         val model: LayoutModel,
         val sourceTree: JsonObject,
-        val issues: List<String>,
+        val issues: List<LayoutDecodeIssue>,
     )
 
     fun decode(text: String, layoutId: String): DecodedLayout? {
@@ -73,11 +90,14 @@ object LayoutModelJson {
     }
 
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
-        val issues = mutableListOf<String>()
+        val issues = mutableListOf<LayoutDecodeIssue>()
         val name = tree["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
         val heightPercent = tree["heightPercent"]?.jsonPrimitive?.doubleOrNull?.let { h ->
             if (h in 50.0..200.0) h else {
-                issues += "heightPercent $h 超出 50–200，已忽略"
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_height_percent,
+                    listOf(h),
+                )
                 null
             }
         }
@@ -126,16 +146,24 @@ object LayoutModelJson {
 
     private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
 
-    private fun decodeKey(keyObj: JsonObject, issues: MutableList<String>, rowIdx: Int): RawKey {
+    private fun decodeKey(keyObj: JsonObject, issues: MutableList<LayoutDecodeIssue>, rowIdx: Int): RawKey {
         val label = keyObj["label"]?.jsonPrimitive?.contentOrNull
             ?: keyObj["text"]?.jsonPrimitive?.contentOrNull
             ?: ""
         val text = keyObj["text"]?.jsonPrimitive?.contentOrNull ?: label
         val stableId = keyObj["stableId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: LayoutEditorDraft.newStableId().also { issues += "第 ${rowIdx + 1} 行有键缺 stableId，已现场生成" }
+            ?: LayoutEditorDraft.newStableId().also {
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_missing_stable_id,
+                    listOf(rowIdx + 1),
+                )
+            }
         val widthRaw = keyObj["width"]?.jsonPrimitive?.doubleOrNull
         val width = if (widthRaw == null || widthRaw <= 0.0) {
-            issues += "第 ${rowIdx + 1} 行键“$label”宽度非法，已按行内均分处理"
+            issues += LayoutDecodeIssue(
+                R.string.layout_issue_key_width_invalid,
+                listOf(rowIdx + 1, label),
+            )
             -1.0 // 哨兵：归一前由调用方按行均分
         } else {
             widthRaw
@@ -143,20 +171,29 @@ object LayoutModelJson {
         fun action(field: String): SkinAction? {
             val node = keyObj[field] ?: return null
             return LayoutActionJson.decode(node) ?: run {
-                issues += "第 ${rowIdx + 1} 行键“$label”的 $field 无法解析，已回落为输入标签文字"
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_action_unparsable,
+                    listOf(rowIdx + 1, label, field),
+                )
                 null
             }
         }
         fun actionList(field: String): List<SkinAction>? {
             val node = keyObj[field] ?: return null
             val arr = node as? JsonArray ?: run {
-                issues += "第 ${rowIdx + 1} 行键“$label”的 $field 不是数组，已忽略"
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_action_not_array,
+                    listOf(rowIdx + 1, label, field),
+                )
                 return null
             }
             val out = mutableListOf<SkinAction>()
             for (item in arr) {
                 val decoded = LayoutActionJson.decode(item)
-                if (decoded == null) issues += "第 ${rowIdx + 1} 行键“$label”的 $field 有一项无法解析，已跳过该项"
+                if (decoded == null) issues += LayoutDecodeIssue(
+                    R.string.layout_issue_action_item_unparsable,
+                    listOf(rowIdx + 1, label, field),
+                )
                 else out += decoded
             }
             return out.ifEmpty { null }
@@ -165,7 +202,10 @@ object LayoutModelJson {
         val styleOverrides = (keyObj["styleOverrides"] as? JsonObject)?.entries?.mapNotNull { (roleName, value) ->
             val role = runCatching { KeyStyleRole.valueOf(roleName) }.getOrNull()
             if (role == null) {
-                issues += "第 ${rowIdx + 1} 行键“$label”的样式角色 $roleName 未知，已忽略"
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_style_role_unknown,
+                    listOf(rowIdx + 1, label, roleName),
+                )
                 null
             } else {
                 role to (value.jsonPrimitive.contentOrNull ?: return@mapNotNull null)

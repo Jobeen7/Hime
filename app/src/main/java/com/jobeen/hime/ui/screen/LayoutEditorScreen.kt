@@ -594,7 +594,12 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         val overwrites = myEntriesNow.any { it.id == pending.id || it.name == pending.name }
         val conflictsPresetId = entries.any { it.isPreset && it.id == pending.id }
         val pendingIssues = pending.issues.map {
-            it.detail.ifBlank { it.code }.ifBlank { it.path }
+            // G3-P2-2：带模板参数的诊断按 code 取资源串解析，其余沿用直存文案。
+            if (it.code == "action_no_wire_equivalent" && it.args.isNotEmpty()) {
+                stringResource(R.string.skin_issue_action_no_wire_equivalent, it.args[0])
+            } else {
+                it.detail.ifBlank { it.code }.ifBlank { it.path }
+            }
         }.filter { it.isNotBlank() }
         SettingsDialog(
             onDismissRequest = { pendingCrossDevice = null },
@@ -696,7 +701,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 Column {
                     if (target.issues.isNotEmpty()) {
                         Text(stringResource(R.string.layout_editor_file_issues_title))
-                        target.issues.take(5).forEach { Text("· $it") }
+                        target.issues.take(5).forEach {
+                            Text("· " + stringResource(it.template, *it.args.toTypedArray()))
+                        }
                         Spacer(Modifier.height(8.dp))
                     }
                     Text(stringResource(R.string.layout_editor_meta, target.rows, target.keys))
@@ -796,7 +803,7 @@ private data class LayoutEntry(
     val name: String,
     val rows: Int,
     val keys: Int,
-    val issues: List<String>,
+    val issues: List<LayoutModelJson.LayoutDecodeIssue>,
     /** 预置布局包（F05b）：只读，不可编辑／重命名／删除／导出。 */
     val isPreset: Boolean = false,
 )
@@ -854,7 +861,7 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
             ?: ("layout-" + UUID.randomUUID().toString().replace("-", "").take(8))
         val decoded = LayoutModelJson.decode(text, name)
             ?: throw IllegalArgumentException("不是有效的布局 JSON 文件")
-        issues += decoded.issues
+        issues += decoded.issues.map { it.format(context.resources) }
         val id = if (CustomLayoutStore.loadModel(context, name) == null) name
         else "layout-" + UUID.randomUUID().toString().replace("-", "").take(8)
         val model = decoded.model.copy(layoutId = id)
@@ -864,7 +871,7 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
         imported = 1
     } else {
         val decoded = LayoutYamlCodec.decode(text)
-        issues += decoded.issues.map { it.message }
+        issues += decoded.issues.map { it.text(context.resources) }
         for ((id, model) in decoded.layouts) {
             val targetId = if (CustomLayoutStore.loadModel(context, id) == null) id
             else "layout-" + UUID.randomUUID().toString().replace("-", "").take(8)

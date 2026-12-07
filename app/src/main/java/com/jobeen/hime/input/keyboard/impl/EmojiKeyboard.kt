@@ -11,6 +11,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.PunctuationMode
@@ -112,7 +113,7 @@ class EmojiKeyboard(
      * 板在每次附着（reset）时重建。
      */
     private var twoStageSymbols: SubClassifiedSymbols =
-        EmojiBoardBuilder.build(null)
+        EmojiBoardBuilder.build(null, context.getString(R.string.symbol_category_all))
     private var boardState = SubClassifiedBoardState(twoStageSymbols)
 
     /**
@@ -166,7 +167,7 @@ class EmojiKeyboard(
 
     /** 板重建（附着／重置时重建）。 */
     private fun rebuildBoard() {
-        twoStageSymbols = EmojiBoardBuilder.build(null)
+        twoStageSymbols = EmojiBoardBuilder.build(null, context.getString(R.string.symbol_category_all))
         boardState = SubClassifiedBoardState(twoStageSymbols)
         boardState.selectParent(0)
         rebuildSidePanel()
