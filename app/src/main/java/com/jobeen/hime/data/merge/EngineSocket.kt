@@ -45,7 +45,14 @@ object EngineSocket {
                 s.connect(java.net.InetSocketAddress(host, port), t)
                 s.soTimeout = t
                 TcpConnection(s)
-            } catch (e: Exception) { null }
+            } catch (e: Exception) {
+                // EXT-P2-1：建连失败须落日志，不再空 catch（只记拨号元数据，不记内容）。
+                DiagLog.w(
+                    "engine-link", "engine_connect_failed",
+                    mapOf("host" to host, "port" to port, "error" to e.javaClass.simpleName), e,
+                )
+                null
+            }
         }
     }
     class Client(val connector: Connector) {
@@ -74,7 +81,14 @@ object EngineSocket {
             return try {
                 c.write(ExternalEngine.encode(text))
                 readOneFrame(c)
-            } catch (e: Exception) { null }
+            } catch (e: Exception) {
+                // EXT-P2-1：发送失败须落日志，不再空 catch（不记 text 内容）。
+                DiagLog.w(
+                    "engine-link", "engine_send_failed",
+                    mapOf("error" to e.javaClass.simpleName), e,
+                )
+                null
+            }
         }
         /**
          * 握手形态：先 HELLO（含鉴权字段）-> 校验 OK 应答 -> payload 帧。
@@ -89,7 +103,14 @@ object EngineSocket {
                 if (ExternalSession.parseServerHello(helloResp) == null) return null
                 c.write(ExternalEngine.encode(text))
                 readOneFrame(c)
-            } catch (e: Exception) { null }
+            } catch (e: Exception) {
+                // EXT-P2-1：握手失败须落日志，不再空 catch（不记 token／text 内容）。
+                DiagLog.w(
+                    "engine-link", "engine_handshake_failed",
+                    mapOf("error" to e.javaClass.simpleName), e,
+                )
+                null
+            }
         }
         fun ping(): Boolean = conn?.isAlive() == true
         fun close() { conn?.close(); conn = null }
