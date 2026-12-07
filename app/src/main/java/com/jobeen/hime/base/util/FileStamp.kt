@@ -19,6 +19,9 @@ object FileStamp {
     /** 文件名时间戳格式：`yyyyMMdd-HHmmss`。 */
     const val STAMP_PATTERN = "yyyyMMdd-HHmmss"
 
+    /** 截图文件名时间戳格式：`yyyyMMdd_HHmmss`（下划线分隔，KbScreenshot 沿用旧文件名）。 */
+    const val UNDERSCORE_STAMP_PATTERN = "yyyyMMdd_HHmmss"
+
     /** 导出文件名分钟戳格式：`yyyyMMdd-HHmm`（备份/T9 导出/规则导出共用）。 */
     const val EXPORT_PATTERN = "yyyyMMdd-HHmm"
 
@@ -35,6 +38,10 @@ object FileStamp {
     /** 时间戳，如 `20261205-153045`。 */
     fun stamp(timeMs: Long): String =
         SimpleDateFormat(STAMP_PATTERN, Locale.US).format(Date(timeMs))
+
+    /** 下划线时间戳，如 `20261205_153045`（截图文件名沿用）。 */
+    fun stampUnderscore(timeMs: Long): String =
+        SimpleDateFormat(UNDERSCORE_STAMP_PATTERN, Locale.US).format(Date(timeMs))
 
     /** 导出分钟戳，如 `20261205-1530`。 */
     fun exportStamp(timeMs: Long): String =
