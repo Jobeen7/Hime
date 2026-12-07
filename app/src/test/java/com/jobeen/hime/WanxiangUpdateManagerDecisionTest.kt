@@ -14,7 +14,7 @@ import org.junit.Test
  * 双方哈希都非空时以哈希为准（原地换包 published_at 不变也判得出），
  * 哈希缺失回落记录语义。全矩阵见各 gram_* 用例。
  */
-class WanxiangUpdateManagerTest {
+class WanxiangUpdateManagerDecisionTest {
 
     private fun info(
         schemaLocal: String? = null,

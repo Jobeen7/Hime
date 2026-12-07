@@ -16,7 +16,7 @@ import org.junit.Test
  * DownloadGate 是进程级单例，本类是其唯一测试使用者，抢放成对。
  * 更新/导入交叉闸与部署挡更新判定见本类后半用例（缺陷 1 规格）。
  */
-class GramModelDownloaderTest {
+class GramModelDownloaderGateTest {
 
     @Test
     fun downloadGate_secondAcquireRejectedUntilRelease() {
