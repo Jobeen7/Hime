@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +112,6 @@ import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.LauncherIcon
-import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -922,7 +922,9 @@ fun BuiltinThemeScreen(
                     },
                     leading = {
                         Image(
-                            painter = rememberLauncherIconPainter(LauncherIcon.DEFAULT_SLUG),
+                            painter = painterResource(
+                                LauncherIcon.iconRes(context, LauncherIcon.DEFAULT_SLUG),
+                            ),
                             contentDescription = null,
                             modifier = Modifier.size(32.dp),
                         )
