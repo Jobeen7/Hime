@@ -7,21 +7,14 @@ package com.jobeen.hime.skin.symbol
  *
  * - 类型记住、打开态不记住——类型经 [SymbolBarTypeStore] 持久化
  *   （接线层注入偏好实现），打开态只存在于 [SymbolBarState] 实例内；
- * - 类型切换按现有符号分类 label 顺序循环（[SymbolBarTypeCycler]）。
+ * - 类型切换走生产侧 [SymbolBarState.switchType]（第七遍 w7-g2
+ *   N7-P3-4：零生产调用的 SymbolBarTypeCycler 已删）。
  *
  * 注意：本文件曾经的 JSON 规格解析（`SymbolBarKey`／`SymbolBarSpec`／
  * `SymbolBarParser`，皮肤顶层 `symbolBar` 节点）已随 G2-N-P2-B 删除——
  * 全树无生产调用方、无皮肤文件用该节点；活的符号键模型在
  * [com.jobeen.hime.skin.symbolbar.SymbolBarConfig]（YAML 解析）。
  */
-object SymbolBarTypeCycler {
-
-    fun next(labels: List<String>, current: String?): String? {
-        if (labels.isEmpty()) return null
-        val index = labels.indexOf(current)
-        return if (index < 0) labels[0] else labels[(index + 1) % labels.size]
-    }
-}
 
 /**
  * 符号栏类型记忆存储（重点候选 8-6）：
