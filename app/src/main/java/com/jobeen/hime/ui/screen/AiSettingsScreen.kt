@@ -47,7 +47,6 @@ import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.ai.isAllowedBaseUrl
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
-import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.database.AiSeeds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
