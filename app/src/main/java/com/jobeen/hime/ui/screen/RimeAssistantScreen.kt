@@ -68,9 +68,10 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
     // phase 是非 Bundle 可存类型（holder／workspace 含 scope 与文件快照），
     // 不能用 rememberSaveable 存它；按 nowinandroid 路子进 ViewModel，
     // 配置变更存活，进程死亡才重 capture（此时 holder 本就无法保留）。
-    val activity = context as ComponentActivity
+    val activity = context as? ComponentActivity
     val viewModel = remember(activity) {
-        ViewModelProvider(activity)[RimeAssistantViewModel::class.java]
+        activity?.let { ViewModelProvider(it)[RimeAssistantViewModel::class.java] }
+            ?: RimeAssistantViewModel()
     }
     val phase = viewModel.phase
     // Lint（LocalContextGetResourceValueCall）：组合期一次解析文案，

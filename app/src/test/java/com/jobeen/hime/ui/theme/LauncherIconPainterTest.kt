@@ -2,6 +2,8 @@
 package com.jobeen.hime.ui.theme
 
 import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -73,8 +75,7 @@ class LauncherIconPainterTest {
     }
 
     @Test
-    fun painterResourceArgsAreSupportedTypes() {
-        val root = moduleRoot()
+    fun painterResourceArgsAreSupportedTypes() {        val root = moduleRoot()
         val javaDir = File(root, "java")
         val violations = mutableListOf<String>()
         javaDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
@@ -120,5 +121,24 @@ class LauncherIconPainterTest {
         if (violations.isNotEmpty()) {
             fail("painterResource got unsupported drawable types:\n" + violations.joinToString("\n"))
         }
+    }
+
+    /**
+     * G3-P3-3：手写光栅化（setBounds＋Canvas.draw）须改走 androidx core-ktx
+     * 官方 Drawable.toBitmap()（app 模块已直接依赖 core-ktx，
+     * app/build.gradle.kts:368）。加载路径不变，painter 类型仍是 BitmapPainter。
+     */
+    @Test
+    fun rasterizesViaOfficialDrawableToBitmap() {
+        val root = moduleRoot()
+        val file = File(root, "java/com/jobeen/hime/ui/theme/LauncherIconPainter.kt")
+        assertTrue("找不到 LauncherIconPainter.kt", file.isFile)
+        val source = file.readText(Charsets.UTF_8)
+        assertTrue("须用 core-ktx 官方 Drawable.toBitmap()", source.contains("toBitmap("))
+        assertTrue(
+            "须 import core-ktx 的 toBitmap 扩展",
+            source.contains("androidx.core.graphics.drawable.toBitmap"),
+        )
+        assertFalse("手写 setBounds＋Canvas.draw 须删", source.contains("setBounds"))
     }
 }
