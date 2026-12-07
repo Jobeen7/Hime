@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import org.junit.Assert.assertEquals
@@ -97,8 +98,11 @@ class AppearanceJsonReaderTest {
         assertNotNull(decoded)
         val issue = decoded!!.issues.firstOrNull { it.code == "unknown_keys_dropped" }
         assertNotNull(issue)
-        assertTrue(issue!!.detail.contains("unknownField"))
-        assertTrue(issue.detail.contains("nested"))
+        // G3-P2-3：诊断文案改模板＋参数，detail 为空；丢了哪些键记在 args 里。
+        assertEquals(R.string.skin_issue_unknown_keys_dropped, issue!!.template)
+        val shown = issue.args.firstOrNull()?.toString() ?: ""
+        assertTrue(shown.contains("unknownField"))
+        assertTrue(shown.contains("nested"))
     }
 
     @Test fun imageSubstringOutsideBackgroundDoesNotRaiseLimit() {
