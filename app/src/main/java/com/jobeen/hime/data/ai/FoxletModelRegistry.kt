@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.ai
 
 import android.content.Context
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -46,7 +46,7 @@ object FoxletModelRegistry {
     /** Mozilla 翻译模型只走官方 CDN；表外 host 的地址一律拒收。 */
     const val ALLOWED_HOST = "firefox-settings-attachments.cdn.mozilla.net"
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     /**
      * 解析注册表全文：结构非法／地址 host 不在白名单／文件缺 sha256 或

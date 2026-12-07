@@ -3,7 +3,7 @@ package com.jobeen.hime.data.clipboard
 
 import android.content.Context
 import androidx.core.content.edit
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,7 +78,7 @@ object ClearUrlsFilter {
 
     // ── 规则解析（纯函数） ──
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     /**
      * 从 ClearUrls 数据集 JSON 解析提供商表；文档损坏、顶层无 providers、

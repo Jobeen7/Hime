@@ -2,10 +2,10 @@
 package com.jobeen.hime.skin.pack
 
 import android.graphics.Color
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.model.SkinStyle
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -81,7 +81,7 @@ object ThemePackParser {
         "genericActiveForegroundColor",
     )
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     /**
      * 解析一份主题包字节（纯函数，可 JVM 单测；不读 assets、不碰磁盘）。

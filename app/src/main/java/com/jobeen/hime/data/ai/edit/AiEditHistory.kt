@@ -2,9 +2,9 @@
 
 package com.jobeen.hime.data.ai.edit
 
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
@@ -131,7 +131,7 @@ class InMemoryAiEditAudioCache : AiEditAudioCache {
 
 /** 文件历史记录表：`<dir>/ai_edit_history.json`（损坏时视为空表，不崩溃）。 */
 class JsonFileAiEditHistoryStore(private val dir: File) : AiEditHistoryStore {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
     private val file: File get() = File(dir, "ai_edit_history.json")
 
     override fun list(): List<AiEditHistoryRecord> {

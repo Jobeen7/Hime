@@ -5,12 +5,12 @@ package com.jobeen.hime.base.update
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,10 +51,7 @@ object UpdateHosts {
 
     internal const val KEY_HOSTS_CONFIG = "update_hosts_config_v1"
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val json = JsonUtil.lenientEncodeDefaults
 
     /** Hosts 源文件下载专用 client：只读源文件本身，不走它要改写的映射。 */
     private val fetchClient: OkHttpClient by lazy {

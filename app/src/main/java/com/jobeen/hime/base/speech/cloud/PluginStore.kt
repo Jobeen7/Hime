@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.speech.cloud
 
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.mozilla.javascript.NativeArray
 import org.mozilla.javascript.NativeObject
 import org.mozilla.javascript.ScriptableObject
@@ -302,7 +302,7 @@ class PluginStore(
         private const val KEY_BUDGET_DISABLED_PREFIX = "budget_disabled_"
         private const val SETTINGS_PREF_PREFIX = "plugin_settings_"
 
-        private val json = Json { ignoreUnknownKeys = true }
+        private val json = JsonUtil.lenient
 
         /**
          * register 参数形态（Hime 插件契约，单文件自包含）：

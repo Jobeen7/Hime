@@ -4,8 +4,8 @@ package com.jobeen.hime.data.ai.edit
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /**
  * AI 编辑面板的偏好（D06）：选中润色提示词 id、用户自定义预设、
@@ -26,7 +26,7 @@ object AiEditPrefs {
     const val DEFAULT_TO_LAST_ASR = true
     const val DEFAULT_PANEL_ENABLED = true
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun encodeCustomPresets(presets: List<AiEditPromptPreset>): String =
         json.encodeToString(ListSerializer(AiEditPromptPreset.serializer()), presets)

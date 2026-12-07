@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.net
 
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 @Serializable
 private data class GithubAsset(
@@ -47,7 +47,7 @@ sealed interface UpdateCheckResult {
 object VersionChecker {
     // /releases/latest 直接返回最新正式版；用列表接口时预览版发得多会把正式版挤出第一页
     private const val LATEST_URL = "https://api.github.com/repos/Jobeen7/Hime/releases/latest"
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     /**
      * 查询 GitHub 上的最新正式发行版（prerelease=false）。

@@ -4,11 +4,11 @@ package com.jobeen.hime.skin.icon
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.store.AtomicFiles
 import com.jobeen.hime.ui.theme.LauncherIcon
 import java.io.File
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 /**
  * 图标主题存储（C25，B1.6）：文件 + 活动主题偏好。
@@ -28,7 +28,7 @@ object IconThemeStore {
     const val KEY_ACTIVE = "active_icon_theme"
     const val MAX_FILE_BYTES = 64 * 1024
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun dir(context: Context): File = File(context.filesDir, DIR_NAME)
 

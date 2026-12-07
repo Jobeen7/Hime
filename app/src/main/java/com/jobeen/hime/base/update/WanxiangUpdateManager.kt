@@ -3,6 +3,7 @@ package com.jobeen.hime.base.update
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.DownloadRecord
@@ -22,7 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
@@ -285,7 +285,7 @@ object WanxiangUpdateManager {
         client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     @Serializable
     private data class GhAsset(

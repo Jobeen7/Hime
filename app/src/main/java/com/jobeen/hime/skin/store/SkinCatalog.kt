@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.store
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.pack.ThemePack
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
@@ -59,7 +59,7 @@ object SkinCatalog {
     @Serializable
     data class Catalog(val entries: List<Entry> = emptyList())
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = JsonUtil.lenientPretty
 
     // S14 内存缓存：stat（mtime + 长度）未变时 load() 不重读不解析。
     private val cacheLock = Any()
