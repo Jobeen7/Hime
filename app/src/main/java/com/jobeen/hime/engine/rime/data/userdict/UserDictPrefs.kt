@@ -2,6 +2,7 @@ package com.jobeen.hime.engine.rime.data.userdict
 
 import android.content.Context
 import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
+import com.jobeen.hime.base.speech.cloud.KeystoreStringCodec
 import com.jobeen.hime.base.util.appContext
 import timber.log.Timber
 
@@ -51,10 +52,10 @@ object UserDictPrefs {
         get() {
             val stored = prefs.getString(KEY_PASSWORD, "").orEmpty()
             if (stored.isEmpty()) return ""
-            if (KeystoreCrypto.isEncrypted(stored)) {
+            if (KeystoreStringCodec.isEncrypted(stored)) {
                 // 密钥丢失/损坏时解密失败：返回空而不是把密文当密码用；
                 // 旧单别名密文经回退仍可读，迁移见 migrateLegacyPasswordIfNeeded
-                return KeystoreCrypto.decryptWithLegacyFallback(KeystoreCrypto.WEBDAV_ALIAS, stored).orEmpty()
+                return KeystoreStringCodec.decryptFromStorage(KeystoreCrypto.WEBDAV_ALIAS, stored)
             }
             // 非密文存量（远古版明文）：按无密码处理，不再读路径回写
             // 迁移（清点 Q18 定论——该分支对现行设备不可达，getter 的
@@ -66,7 +67,7 @@ object UserDictPrefs {
                 prefs.edit().remove(KEY_PASSWORD).apply()
                 return
             }
-            val encrypted = KeystoreCrypto.encrypt(KeystoreCrypto.WEBDAV_ALIAS, value)
+            val encrypted = KeystoreStringCodec.encryptForStorage(KeystoreCrypto.WEBDAV_ALIAS, value)
             if (encrypted == null) {
                 // Keystore 不可用：宁可不保存也不写明文
                 Timber.w("WebDAV password not saved: Keystore unavailable")
@@ -84,10 +85,10 @@ object UserDictPrefs {
      */
     fun migrateLegacyPasswordIfNeeded() {
         val stored = prefs.getString(KEY_PASSWORD, "").orEmpty()
-        if (!KeystoreCrypto.isEncrypted(stored)) return
-        if (KeystoreCrypto.decrypt(KeystoreCrypto.WEBDAV_ALIAS, stored) != null) return
-        val plain = KeystoreCrypto.decrypt(KeystoreCrypto.LEGACY_ALIAS, stored) ?: return
-        KeystoreCrypto.encrypt(KeystoreCrypto.WEBDAV_ALIAS, plain)?.let {
+        if (!KeystoreStringCodec.needsAliasMigration(KeystoreCrypto.WEBDAV_ALIAS, stored)) return
+        val plain = KeystoreStringCodec.decryptFromStorage(KeystoreCrypto.WEBDAV_ALIAS, stored)
+        if (plain.isEmpty()) return
+        KeystoreStringCodec.encryptForStorage(KeystoreCrypto.WEBDAV_ALIAS, plain)?.let {
             prefs.edit().putString(KEY_PASSWORD, it).apply()
         }
     }
