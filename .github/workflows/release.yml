@@ -68,7 +68,7 @@ jobs:
 
       - name: Scan resource.zip for third-party names
         # G6-P2-B：成品 zip 是构建产物，仓库 grep 扫不到；重打后解包
-        # 扫描 lua/yaml/md 内容（词典数据文件除外），命中即失败。
+        # 扫描 lua/yaml/md/txt/json 文本内容（词典数据文件除外），命中即失败。
         # 名表取自 RimeKnowledgeAssetsTest.BANNED_NAMES 单一拒检表。
         run: python3 tools/scan-resource-names.py
 
