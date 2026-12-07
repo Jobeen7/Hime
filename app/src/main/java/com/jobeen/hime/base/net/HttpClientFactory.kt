@@ -14,6 +14,14 @@ import okhttp3.OkHttpClient
  *   http→http 仍跟随；固定地址下载类客户端的口径。
  * - [noRedirects]：禁一切跟随；只验初始 URL 的检查类客户端
  *   的口径（跟随后初始 URL 的校验即失效）。
+ *
+ * 共享 built 实例（G2-N-P3-B）：对照 square/okhttp 官方 KDoc
+ * “OkHttpClients should be shared…each client holds its own
+ * connection pool and thread pools”、“customize a shared
+ * OkHttpClient instance with newBuilder()”——每次请求现建客户端
+ * 等于每请求新建一套连接池＋线程池。[noRedirectsClient] 是禁跟随
+ * 口径的共享实例；调用方经 `newBuilder()` 派生定超时，仍共享
+ * 同一连接池。字段级一次 build 的调用方不动。
  */
 object HttpClientFactory {
     fun builder(): OkHttpClient.Builder = OkHttpClient.Builder()
@@ -23,4 +31,7 @@ object HttpClientFactory {
 
     fun noRedirects(): OkHttpClient.Builder =
         OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+
+    /** 禁一切跟随的共享客户端（见本文件 KDoc）。 */
+    val noRedirectsClient: OkHttpClient by lazy { noRedirects().build() }
 }

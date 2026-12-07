@@ -41,4 +41,23 @@ class HttpClientFactoryTest {
         assertFalse(client.followRedirects)
         assertFalse(client.followSslRedirects)
     }
+
+    @Test
+    fun noRedirectsClient_isSharedInstance() {
+        // G2-N-P3-B：工厂给共享 built 实例，每次请求不再现建客户端
+        // （每建一个客户端就多一套连接池＋线程池）。
+        assertTrue(HttpClientFactory.noRedirectsClient === HttpClientFactory.noRedirectsClient)
+    }
+
+    @Test
+    fun noRedirectsClient_newBuilderSharesPoolAndKeepsPolicy() {
+        // 对照 square/okhttp KDoc：shared 实例经 newBuilder() 定制，
+        // 仍共享同一连接池；重定向口径不变。
+        val derived = HttpClientFactory.noRedirectsClient.newBuilder()
+            .connectTimeout(5_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+        assertTrue(derived.connectionPool === HttpClientFactory.noRedirectsClient.connectionPool)
+        assertFalse(derived.followRedirects)
+        assertFalse(derived.followSslRedirects)
+    }
 }

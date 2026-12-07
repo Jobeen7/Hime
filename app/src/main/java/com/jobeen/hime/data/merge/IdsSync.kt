@@ -126,7 +126,8 @@ object IdsSync {
     fun httpFetch(url: String): ByteArray? {
         // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
         // 手动逐跳重定向与 resolveRedirect 重验保留（见 KDoc）。
-        val client = HttpClientFactory.noRedirects()
+        // G2-N-P3-B：共享客户端经 newBuilder() 派生定超时，共享同一连接池。
+        val client = HttpClientFactory.noRedirectsClient.newBuilder()
             .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
             .build()
