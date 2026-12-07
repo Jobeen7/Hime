@@ -9,14 +9,14 @@ import com.jobeen.hime.data.theme.ReadableColors
 import com.jobeen.hime.data.theme.ReadablePanel
 import com.jobeen.hime.data.theme.ReadablePinner
 import com.jobeen.hime.data.theme.ReadableTheme
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeCodeRoundTripTest {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     private fun sample() = CompactTheme(
         id = "custom_test",

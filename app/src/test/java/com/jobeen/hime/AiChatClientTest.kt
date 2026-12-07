@@ -13,7 +13,7 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -33,7 +33,7 @@ import org.junit.Test
  */
 class AiChatClientTest {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     private fun provider(
         token: String = "sk-test",

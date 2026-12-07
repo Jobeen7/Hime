@@ -5,7 +5,7 @@ package com.jobeen.hime
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.data.theme.CompactTheme
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,7 +76,7 @@ class SkinNativeThemeTest {
         assertEquals("fill", restored.colors.backgroundImageMode)
         assertTrue(restored.colors.glassEnabled)
 
-        val json = Json { ignoreUnknownKeys = true }
+        val json = JsonUtil.lenient
         val encoded = json.encodeToString(CompactTheme.serializer(), CompactTheme.from(theme))
         val decoded = json.decodeFromString<CompactTheme>(encoded).toKeyboardTheme()
         assertEquals("scenic", decoded.colors.backgroundImageAsset)
@@ -85,7 +85,7 @@ class SkinNativeThemeTest {
 
     @Test
     fun `old compact json without native fields decodes with defaults`() {
-        val json = Json { ignoreUnknownKeys = true }
+        val json = JsonUtil.lenient
         val base = CompactTheme.from(
             KeyboardTheme(id = "old", name = "旧", colors = sampleColors()),
         )
