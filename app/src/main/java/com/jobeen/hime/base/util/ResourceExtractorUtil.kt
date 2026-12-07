@@ -23,6 +23,12 @@ object ResourceExtractorUtil {
      */
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 
+    /**
+     * 解压条目数上限 20000（与 SchemePackageImport.MAX_EXTRACT_ENTRIES 同值；
+     * 现网包条目数远小于此）。超限即整体失败。
+     */
+    const val MAX_ENTRIES = 20000
+
     private val SKIP_PATTERNS = listOf(
         "__MACOSX",
         ".DS_Store",
@@ -40,6 +46,8 @@ object ResourceExtractorUtil {
      * 调用方按失败处理），与返回 false 语义一致。单条目超
      * [MAX_ENTRY_BYTES] 或总量超 [MAX_TOTAL_BYTES] 同样整体失败
      *（zip 炸弹防护；现网包总量约 97.5 MiB、最大单条目约 44 MiB）。
+     * 条目数超 [MAX_ENTRIES]（与 SchemePackageImport.MAX_EXTRACT_ENTRIES
+     * 同值 20000）同样整体失败，返回 false。
      */
     fun extract(context: Context, assetName: String, destDir: File): Boolean {
         Timber.d("Extracting %s to: %s", assetName, destDir.absolutePath)
@@ -58,11 +66,17 @@ object ResourceExtractorUtil {
     private fun extractZip(input: InputStream, destDir: File): Boolean {
         return ZipInputStream(input).use { zip ->
             var fileCount = 0
+            var entryCount = 0
             val budget = ByteBudget(MAX_TOTAL_BYTES)
             val destCanonicalPath = destDir.canonicalPath
             var entry: ZipEntry? = zip.nextEntry
 
             while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_ENTRIES) {
+                    Timber.w("Zip extraction aborted: too many entries (> %d)", MAX_ENTRIES)
+                    return false
+                }
                 val destFile = resolveDestFile(destDir, destCanonicalPath, entry.name)
                 if (destFile == null) {
                     zip.closeEntry()
