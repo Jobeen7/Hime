@@ -28,6 +28,17 @@ unexpected upstream text fails the build instead of silently shipping a
 half-renamed package. Dictionary data files are never touched (their
 entries are ordinary words, not layout names).
 
+Distribution names (G6-P2-B) are neutralized the same way, without
+spelling any of them either: the two lua files name other distributions
+in a display-name map and in branch conditions that are dead in Hime
+(Hime's distribution code name is always "Hime", so every such branch
+is false here). The literals are matched structurally
+(`lower_dist == "..."`, the `local names = {...}` table) and replaced
+with one neutral key; the count plus a "never Hime" guard fail the
+build if upstream adds a branch. Comments that name a distribution are
+cut at a fixed neutral anchor, and the one upstream-project URL in the
+algebra comments is dropped the same way.
+
 Usage (from build-resource.sh, always on a freshly extracted tree):
   python3 patch-upstream-names.py <shared-dir> <overlay-dir>
 """
@@ -39,11 +50,15 @@ from pathlib import Path
 NEW_NAME = "通用双拼"
 NEW_CODE = "/tysp"
 NEW_STEM = "tysp"
+# 分发名中性化的替换键（G6-P2-B）：与 Hime 的分发码名 "Hime" 永不相等，
+# 故原分支在 Hime 内恒假，替换不改行为。
+NEUTRAL_DIST = "hime-neutral"
 
 ALGEBRA = "wanxiang_algebra.yaml"
 SET_SCHEMA = "lua/wanxiang/set_schema.lua"
 WANXIANG_LUA = "lua/wanxiang/wanxiang.lua"
 STATS_LUA = "lua/wanxiang/input_statistics.lua"
+SYMBOLS_YAML = "wanxiang_symbols.yaml"
 CUSTOM_TEMPLATES = [
     "custom/wanxiang_english.custom.yaml",
     "custom/wanxiang_lite.custom.yaml",
@@ -194,7 +209,106 @@ def main(argv: list[str]) -> int:
         raise SystemExit(f"{schema_path}: expected 2 generic-name values (alias + new code)")
     if patched.count(f'"{NEW_CODE}"') != 1:
         raise SystemExit(f"{schema_path}: new code must appear exactly once")
-    print("patched: algebra + 4 custom templates + set_schema + wanxiang + statistics")
+
+    # 8. Distribution-name neutralization (G6-P2-B). The statistics
+    #    display-name map is keyed by distribution; in Hime the lookup
+    #    key is always the distribution code name ("Hime"), which is not
+    #    in the map, so the call falls through to the name itself -- the
+    #    whole table is dead here and collapses to the neutral default.
+    _replace_regex(
+        shared / STATS_LUA,
+        r"local names = \{[^}]*\}",
+        'local names = {\n        default="Hime",\n    }',
+        expect=1,
+    )
+
+    # 9. Distribution branch literals in wanxiang.lua: every
+    #    `lower_dist == "..."` comparison names another distribution.
+    #    All nine are false in Hime (distribution code name "Hime");
+    #    replacing each literal with the neutral key keeps every branch
+    #    result identical. Guard: the count must stay nine, and no
+    #    literal may ever be Hime itself (that would flip a branch).
+    wanxiang_path = shared / WANXIANG_LUA
+    literals = re.findall(r'lower_dist == "([^"]+)"', wanxiang_path.read_text(encoding="utf-8"))
+    if len(literals) != 9:
+        raise SystemExit(f"{wanxiang_path}: expected 9 lower_dist literals, found {len(literals)}")
+    if any(literal.lower() == "hime" for literal in literals):
+        raise SystemExit(f"{wanxiang_path}: lower_dist literal collides with Hime")
+    _replace_regex(
+        wanxiang_path,
+        r'lower_dist == "[^"]+"',
+        f'lower_dist == "{NEUTRAL_DIST}"',
+        expect=9,
+    )
+    # The three trailing comments on the neutralized lines named the
+    # distributions; the `or`/`then` they hung on stays, the comment goes.
+    _replace_regex(
+        wanxiang_path,
+        r'(lower_dist == "hime-neutral" (?:or|then)) *--[^\n]*',
+        r"\1",
+        expect=3,
+    )
+
+    # 10. Distribution names in wanxiang.lua comments: cut at a fixed
+    #     neutral anchor, never spelling the names.
+    #     - desktop-environment doc line: drop the parenthetical list.
+    _replace_regex(
+        wanxiang_path,
+        r"--- 判断是否为需要特殊处理的桌面环境（[^）]*）",
+        "--- 判断是否为需要特殊处理的桌面环境",
+        expect=1,
+    )
+    #     - get_user_id workaround note: drop the "as <names>" clause.
+    _replace_regex(
+        wanxiang_path,
+        r"---作为.*`rime_api\.get_user_id\(\)` 的一个 workaround",
+        "--- `rime_api.get_user_id()` 的一个 workaround",
+        expect=1,
+    )
+    #     - first reference link: an upstream pull-request URL; keep the
+    #       note that a reference exists, drop the link itself.
+    _replace_regex(
+        wanxiang_path,
+        r"---1\. https://github\.com/rime/[^\s]+",
+        "---1. 上游相关拉取请求（链接已略去）",
+        expect=1,
+    )
+    #     - regex-matcher rationale: drop the distribution clause, keep
+    #       the "avoids an interface-triggered crash" gist.
+    _replace_regex(
+        wanxiang_path,
+        r"-- 此做法缘起规避直接暴露的接口在一些Linux机型上导致[^，]*异常退出，",
+        "-- 此做法缘起规避接口异常退出，",
+        expect=1,
+    )
+
+    # 11. Symbols table provenance comment: the path names a desktop
+    #     app; keep "derived from the system table", drop the path.
+    _replace_regex(
+        shared / SYMBOLS_YAML,
+        r"# copy from /Library/Input Methods/[^\n]*",
+        "# 符号表源自系统符号表",
+        expect=1,
+    )
+
+    # 12. Algebra author-credit comments: the two identical lines point
+    #     at an upstream project URL; keep the credit note, drop the URL.
+    _replace_regex(
+        shared / ALGEBRA,
+        r"(  自然龙:  #原作者项目地址：) https://github\.com/[^\s]+",
+        r"\1（地址略）",
+        expect=2,
+    )
+
+    # 13. Positive re-check: the two lua files now carry only the
+    #     neutral distribution key (no spelling of old names anywhere).
+    wanxiang_text = wanxiang_path.read_text(encoding="utf-8")
+    if set(re.findall(r'lower_dist == "([^"]+)"', wanxiang_text)) != {NEUTRAL_DIST}:
+        raise SystemExit(f"{wanxiang_path}: lower_dist literals are not all neutral")
+    stats_text = (shared / STATS_LUA).read_text(encoding="utf-8")
+    if stats_text.count('local names = {\n        default="Hime",\n    }') != 1:
+        raise SystemExit(f"{shared / STATS_LUA}: neutral names table not found")
+    print("patched: algebra + 4 custom templates + set_schema + wanxiang + statistics + symbols + dist names")
     return 0
 
 

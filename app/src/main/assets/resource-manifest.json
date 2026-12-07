@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipSha256": "7e0c3e34fc7a6dadcf051d572d791bb719763750c8bc6575af63b0fe3e31c0d3",
+  "zipSha256": "7ba8af28b164be7ec8f0c19e0470d537997ff5f191b50a04294447f9f3c6c911",
   "preserve": [
     "shared/opencc/wanxiang/Custom_"
   ],
@@ -14,11 +14,6 @@
       "path": "shared/AGENTS.md",
       "size": 11055,
       "crc": "593998c0"
-    },
-    {
-      "path": "shared/README.md",
-      "size": 6834,
-      "crc": "cd0f6f36"
     },
     {
       "path": "shared/custom/wanxiang_abbrev.custom.yaml",
@@ -177,8 +172,8 @@
     },
     {
       "path": "shared/lua/wanxiang/input_statistics.lua",
-      "size": 32041,
-      "crc": "d3a983c0"
+      "size": 31830,
+      "crc": "687924b1"
     },
     {
       "path": "shared/lua/wanxiang/key_binder.lua",
@@ -267,8 +262,8 @@
     },
     {
       "path": "shared/lua/wanxiang/wanxiang.lua",
-      "size": 13587,
-      "crc": "7ec42734"
+      "size": 13483,
+      "crc": "c7721cdb"
     },
     {
       "path": "shared/opencc/wanxiang/Custom_Emoji.txt",
@@ -352,8 +347,8 @@
     },
     {
       "path": "shared/wanxiang_algebra.yaml",
-      "size": 136961,
-      "crc": "790adee8"
+      "size": 136913,
+      "crc": "33752306"
     },
     {
       "path": "shared/wanxiang_english.dict.yaml",
@@ -407,18 +402,13 @@
     },
     {
       "path": "shared/wanxiang_symbols.yaml",
-      "size": 98894,
-      "crc": "2a4b970a"
+      "size": 98843,
+      "crc": "751e6171"
     },
     {
       "path": "shared/wanxiang_t9.schema.yaml",
       "size": 21236,
       "crc": "a775534e"
-    },
-    {
-      "path": "shared/wanxiang_t9i.schema.yaml",
-      "size": 20549,
-      "crc": "3bc99afb"
     }
   ]
 }

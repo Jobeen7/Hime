@@ -3,9 +3,12 @@
 #
 # 流程：下载官方 lite zip（见下方缓存说明）→ 校验大小与 sha256 →
 # 解压（官方包为根目录平铺）→ 整体放入 shared/ → 用本目录五个适配
-# 文件覆盖 shared/ 同名文件 → 布局名中性化补丁（patch-upstream-names.py：
+# 文件覆盖 shared/ 同名文件 → 布局名与分发名中性化补丁（patch-upstream-names.py：
 # 上游一个双拼布局名与切换码含第三方名，改通用名与新码、旧码留兼容别名，
-# 见 README.md 第七处适配；文本不符即失败）→ 加入 model/predict.marisa
+# 见 README.md 第七处适配；两 lua 的分发名映射／分支字面量／注释与符号表
+# 来源注释、代数表作者链接一并中性化，见第八处适配；文本不符即失败）→
+# 剔除 Android 永不读的上游文件（桌面配置、README.md、未启用的
+# wanxiang_t9i.schema.yaml，见第八处适配）→ 加入 model/predict.marisa
 # （本目录受控文件 predict.marisa，官方 lite 包不含此文件，取后按
 # MARISA_SHA256 校验，不符即停）→ 以固定排序、固定时间戳打包 → 输出
 # 成品路径与 sha256 → 重算 resource-manifest.json（P3-5：清单与 zip
@@ -93,9 +96,20 @@ for f in default.yaml wanxiang_t9.schema.yaml wanxiang_lite.schema.yaml wanxiang
     cp "${SCRIPT_DIR}/${f}" "${WORK}/tree/shared/${f}"
 done
 
-# 布局名中性化（第七处适配）：对刚解压的上游树跑补丁，旧名与旧码由
-# 脚本从已改名的适配源推导，不符即失败，不静默出包。
+# 布局名中性化（第七处适配）与分发名中性化（第八处适配）：对刚解压的
+# 上游树跑补丁，旧名与旧码由脚本从已改名的适配源推导，不符即失败，
+# 不静默出包。
 python3 "${SCRIPT_DIR}/patch-upstream-names.py" "${WORK}/tree/shared" "${SCRIPT_DIR}"
+
+# 第八处适配后半：Android 永不读的上游文件不进成品包——桌面端配置
+# （顶格 shared/*.yaml 中非引擎集者，文件名不拼写，按
+# gen_resource_manifest.is_skipped 同口径在打包时跳过，见下）、上游
+# 说明 README.md，以及未启用方案 wanxiang_t9i.schema.yaml
+# （default.yaml 的 schema_list 未含它，方案集以 schema_list 为准，
+# 见 SchemeDisk；用户自带 t9i 文件的导入映射在 SchemeImport.kt，
+# 不受 bundled 文件缺失影响）。
+rm -f "${WORK}/tree/shared/README.md" \
+    "${WORK}/tree/shared/wanxiang_t9i.schema.yaml"
 
 # model/predict.marisa 取自本目录受控文件（官方 lite 包没有 model/）；
 # 文件缺失时直接失败，不静默产出残包
@@ -115,10 +129,14 @@ fi
 echo "predict.marisa 校验通过：${MARISA_ACTUAL_SHA256}"
 
 # 固定排序 + 固定时间戳（1980-01-01，zip 纪元）+ 不写额外字段，
-# 同输入必得同 sha256 的成品
-python3 - "${WORK}/tree" "${WORK}/resource.zip" <<'PY'
+# 同输入必得同 sha256 的成品。桌面端配置文件按
+# gen_resource_manifest.is_skipped 同口径在打包时跳过（只对文件条目
+# 用该规则——目录条目名尾带斜杠会误判；规则只有一份，不另写）。
+python3 - "${WORK}/tree" "${WORK}/resource.zip" "${SCRIPT_DIR}/.." <<'PY'
 import os, sys, zipfile
 tree, out = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3])
+from gen_resource_manifest import is_skipped
 entries = []
 for root, dirs, files in os.walk(tree):
     for name in dirs + files:
@@ -129,6 +147,8 @@ entries.sort(key=lambda e: e[0])
 FIXED = (1980, 1, 1, 0, 0, 0)
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for arc, full, is_dir in entries:
+        if not is_dir and is_skipped(arc):
+            continue
         info = zipfile.ZipInfo(arc + "/" if is_dir else arc, FIXED)
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = (0o40755 if is_dir else 0o100644) << 16
