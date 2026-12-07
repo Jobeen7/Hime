@@ -784,6 +784,7 @@
     <string name="fab_sync">Sync</string>
     <string name="main_fab_actions">Deploy and sync</string>
     <string name="main_fab_running">Deploy or sync in progress</string>
+    <string name="main_fab_dismiss">Close menu</string>
     <string name="fab_sync_busy">Sync in progress; try again later</string>
     <string name="fab_sync_engine_not_ready">Dictionary service is not ready. Please try again later.</string>
     <string name="fab_sync_failed">Sync failed</string>
@@ -1412,18 +1413,26 @@
     <string name="merged_dict_import">Import and write to disk</string>
     <string name="merged_empty_result">Parse result is empty (layout conversion not enabled, or invalid text)</string>
     <string name="merged_endpoint_invalid">Invalid format; not saved</string>
-    <string name="merged_endpoint_note">Writes the preference only; no network requests, no auto-connect. AI must pass AiHttp address admission; external must pass EngineLink endpoint resolution.</string>
+    <string name="merged_endpoint_keystore_unavailable">System keystore unavailable; endpoint not saved</string>
+    <string name="merged_endpoint_note">Writes the preference only; no network requests, no auto-connect. AI must pass AiHttp address admission; external must pass EngineLink endpoint resolution. The external endpoint transmits over plain TCP; see above.</string>
     <string name="merged_endpoint_save">Save endpoint</string>
     <string name="merged_endpoint_saved">Saved</string>
     <string name="merged_external_decoded">Decoded echo</string>
     <string name="merged_external_encoded">Encoded byte count</string>
     <string name="merged_external_endpoint">External engine endpoint</string>
-    <string name="merged_external_endpoint_hint">host:port or host:port|token; blank = not configured. Saving writes the preference only; no network access, no auto-connect.</string>
+    <string name="merged_external_endpoint_hint">host:port or host:port|token; blank = not configured. Saving writes the preference only; no network access, no auto-connect. The token is stored encrypted with the system keystore.</string>
     <string name="merged_external_input">Input text</string>
-    <string name="merged_external_input_hint">Test codec (empty while the gate is off); in production this is only an echo, not real engine IPC</string>
-    <string name="merged_external_note">Note: current production calls only reach the codec echo; EngineLink/EngineSocket are test loopback only and are not wired into the input path.</string>
-    <string name="merged_external_sub">Heavy feature (off by default). When on, codec echo only, not real engine IPC; requires the gate on and input starting with \"/external \".</string>
+    <string name="merged_external_input_hint">Input starting with /external … goes to the configured endpoint (plain TCP); without an endpoint it only does a codec echo</string>
+    <string name="merged_external_note">Note: with an endpoint configured, this uses real Socket IPC: a HELLO handshake frame (with your auth token) first, then the plain text. Without an endpoint it only does a codec echo and never connects.</string>
+    <string name="merged_external_plaintext_confirm_msg">Plain-text transfer is unencrypted: others on the same network may intercept your auth token and input text. Use only on a trusted LAN engine.</string>
+    <string name="merged_external_plaintext_confirm_ok">I understand the risk; save</string>
+    <string name="merged_external_plaintext_confirm_title">Connect to the external engine in plain text?</string>
+    <string name="merged_external_plaintext_warning">Endpoint configured: input starting with /external … is sent over plain TCP with your token and that text (no TLS). Use only a trusted LAN engine.</string>
+    <string name="merged_external_sub">Heavy feature (off by default). When on and an endpoint is configured, input starting with \"/external \" connects over plain TCP to your host:port, sending your auth token and that text (no TLS).</string>
     <string name="merged_external_title">External engine</string>
+    <string name="merged_external_token">Auth token</string>
+    <string name="merged_external_token_hint">Saved token kept when blank; type to replace it</string>
+    <string name="merged_external_token_hint_empty">No token set; blank means no auth. Type one to enable auth.</string>
     <string name="merged_floating_sub">Heavy feature (off by default). When on, the keyboard shows as a floating card that can be dragged and resized; turning it off returns to the normal full-width keyboard.</string>
     <string name="merged_floating_title">Floating keyboard</string>
     <string name="merged_fuzzy_fail">Fuzzy-sound patch not deployed (engine not running or deploy failed; the file is written and takes effect on the next deploy)</string>
