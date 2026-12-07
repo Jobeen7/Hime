@@ -47,6 +47,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,10 +144,10 @@ fun ThemeEditorScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showResetFactoryDialog by remember { mutableStateOf(false) }
-    var pickerTarget by remember { mutableStateOf<ColorTarget?>(null) }
+    var pickerTarget by rememberSaveable(stateSaver = colorTargetSaver) { mutableStateOf<ColorTarget?>(null) }
     var keyboardMenuOpen by remember { mutableStateOf(false) }
     var schemeMenuOpen by remember { mutableStateOf(false) }
-    var exportContent by remember { mutableStateOf<String?>(null) }
+    var exportContent by rememberSaveable { mutableStateOf<String?>(null) }
 
     val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
     val importFailedTemplate = stringResource(R.string.theme_editor_import_failed)
@@ -532,6 +534,43 @@ fun ThemeEditorScreen(
         )
     }
 }
+
+/** 取色目标的扁平化 Saver（第七遍 G3-P3-1）：RoleColor／KeyColor 展成字符串表进 Bundle，旋转后取色器仍指同一目标。 */
+private val colorTargetSaver: Saver<ColorTarget?, List<String>> = Saver(
+    save = { target ->
+        when (target) {
+            null -> emptyList()
+            is ColorTarget.RoleColor -> listOf("role", target.roleKey, target.label)
+            is ColorTarget.KeyColor -> listOf(
+                "key",
+                target.path.layoutId,
+                target.path.row.toString(),
+                target.path.column.toString(),
+                target.field,
+                target.label,
+            )
+        }
+    },
+    restore = { flat ->
+        when (flat.firstOrNull()) {
+            "role" -> if (flat.size == 3) ColorTarget.RoleColor(flat[1], flat[2]) else null
+            "key" -> if (flat.size == 6) {
+                ColorTarget.KeyColor(
+                    KeyLayoutGeometry.KeyPath(
+                        flat[1],
+                        flat[2].toIntOrNull() ?: 0,
+                        flat[3].toIntOrNull() ?: 0,
+                    ),
+                    flat[4],
+                    flat[5],
+                )
+            } else {
+                null
+            }
+            else -> null
+        }
+    },
+)
 
 /** 取色目标：整套配色角色键，或单键的某个字段。 */
 private sealed interface ColorTarget {

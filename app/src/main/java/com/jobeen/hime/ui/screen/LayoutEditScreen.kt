@@ -124,7 +124,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         }
     }
     var issues by remember { mutableStateOf<List<LayoutIssue>>(emptyList()) }
-    var editingKey by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var editingKey by rememberSaveable { mutableStateOf<Pair<Int, Int>?>(null) }
     var heightText by rememberSaveable { mutableStateOf("") }
     var nameText by rememberSaveable { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
@@ -437,15 +437,18 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         KeyEditorDialog(
             key = key,
             customLayouts = customLayouts,
-            onDismiss = { editingKey = null },
+            viewModel = editVm,
+            onDismiss = { editVm.clearDialogActions(); editingKey = null },
             onConfirm = { updated ->
                 val updatedDraft = draft!!.updateKey(rowIdx, colIdx, updated)
                 if (updatedDraft != null) draft = updatedDraft
+                editVm.clearDialogActions()
                 editingKey = null
             },
             onDelete = {
                 val updatedDraft = draft!!.removeKey(rowIdx, colIdx)?.withEqualWidths(rowIdx)
                 if (updatedDraft != null) draft = updatedDraft
+                editVm.clearDialogActions()
                 editingKey = null
             },
             onMove = { delta ->
@@ -470,8 +473,41 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
  * 盘重读，否则未保存的编辑会被盘上旧内容覆盖；换布局或加载失败时
  * （draft 为 null）才重读。
  */
+/** 键编辑对话框的动作编辑态（ActionEdit 不可进 Bundle，活在 ViewModel 里，旋转不丢）。 */
+internal data class KeyDialogActions(
+    val stableId: String,
+    val tap: ActionEdit,
+    val swipeUp: ActionEdit,
+    val swipeDown: ActionEdit,
+    val longPress: ActionEdit,
+) {
+    companion object {
+        fun fromKey(key: LayoutKeyModel) = KeyDialogActions(
+            stableId = key.stableId,
+            tap = key.tap.toEdit(),
+            swipeUp = key.swipeUp.toEdit(),
+            swipeDown = key.swipeDown.toEdit(),
+            longPress = key.longPress?.firstOrNull().toEdit() ?: ActionEdit.None,
+        )
+    }
+}
+
 internal class LayoutEditViewModel : ViewModel() {
     val draftState = mutableStateOf<LayoutEditorDraft?>(null)
+    val dialogActionsState = mutableStateOf<KeyDialogActions?>(null)
+
+    /** 取当前键的动作编辑态：已有同键草稿用草稿，否则按键的现值初始化（不写态）。 */
+    fun dialogActionsFor(key: LayoutKeyModel): KeyDialogActions =
+        dialogActionsState.value?.takeIf { it.stableId == key.stableId }
+            ?: KeyDialogActions.fromKey(key)
+
+    fun updateDialogActions(actions: KeyDialogActions) {
+        dialogActionsState.value = actions
+    }
+
+    fun clearDialogActions() {
+        dialogActionsState.value = null
+    }
     val loadIssuesState = mutableStateOf<List<LayoutModelJson.LayoutDecodeIssue>>(emptyList())
     val customLayoutsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var loadedLayoutId: String? = null
@@ -547,7 +583,7 @@ private fun trimNumber(v: Double): String {
 }
 
 /** 对话框里的动作编辑态（点按／上滑／下滑／长按共用）。 */
-private sealed interface ActionEdit {
+internal sealed interface ActionEdit {
     data object None : ActionEdit
     data class Text(val value: String) : ActionEdit
     data class Command(val action: WhitelistAction, val value: String?) : ActionEdit
@@ -601,20 +637,24 @@ private fun describeAction(edit: ActionEdit): String = when (edit) {
 private fun KeyEditorDialog(
     key: LayoutKeyModel,
     customLayouts: List<Pair<String, String>>,
+    viewModel: LayoutEditViewModel,
     onDismiss: () -> Unit,
     onConfirm: (LayoutKeyModel) -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
 ) {
-    var label by remember { mutableStateOf(key.label) }
-    var widthText by remember { mutableStateOf(trimNumber(key.widthWeight)) }
-    var widthError by remember { mutableStateOf<String?>(null) }
-    var tap by remember { mutableStateOf(key.tap.toEdit()) }
-    var swipeUp by remember { mutableStateOf(key.swipeUp.toEdit()) }
-    var swipeDown by remember { mutableStateOf(key.swipeDown.toEdit()) }
-    var longPress by remember { mutableStateOf(key.longPress?.firstOrNull().toEdit() ?: ActionEdit.None) }
+    var label by rememberSaveable(key.stableId) { mutableStateOf(key.label) }
+    var widthText by rememberSaveable(key.stableId) { mutableStateOf(trimNumber(key.widthWeight)) }
+    var widthError by rememberSaveable(key.stableId) { mutableStateOf<String?>(null) }
+    // 动作编辑态不可进 Bundle，活在 ViewModel 里（旋转不丢）；对话框只读
+    // 快照、经 updateDialogActions 写回，关闭时由调用方 clearDialogActions。
+    val dialogActions = viewModel.dialogActionsFor(key)
+    val tap = dialogActions.tap
+    val swipeUp = dialogActions.swipeUp
+    val swipeDown = dialogActions.swipeDown
+    val longPress = dialogActions.longPress
     val longPressNote = (key.longPress?.size ?: 0) > 1
-    var picking by remember { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable(key.stableId) { mutableStateOf<String?>(null) }
     // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
     val widthRangeError = stringResource(R.string.layout_editor_width_range)
 
@@ -705,30 +745,34 @@ private fun KeyEditorDialog(
         "tap" -> ActionPickerDialog(
             title = stringResource(R.string.layout_editor_tap),
             initial = tap,
+            dialogKey = key.stableId + ":tap",
             customLayouts = customLayouts,
             onDismiss = { picking = null },
-            onConfirm = { tap = it; picking = null },
+            onConfirm = { viewModel.updateDialogActions(dialogActions.copy(tap = it)); picking = null },
         )
         "swipeUp" -> ActionPickerDialog(
             title = stringResource(R.string.layout_editor_swipe_up),
             initial = swipeUp,
+            dialogKey = key.stableId + ":swipeUp",
             customLayouts = customLayouts,
             onDismiss = { picking = null },
-            onConfirm = { swipeUp = it; picking = null },
+            onConfirm = { viewModel.updateDialogActions(dialogActions.copy(swipeUp = it)); picking = null },
         )
         "swipeDown" -> ActionPickerDialog(
             title = stringResource(R.string.layout_editor_swipe_down),
             initial = swipeDown,
+            dialogKey = key.stableId + ":swipeDown",
             customLayouts = customLayouts,
             onDismiss = { picking = null },
-            onConfirm = { swipeDown = it; picking = null },
+            onConfirm = { viewModel.updateDialogActions(dialogActions.copy(swipeDown = it)); picking = null },
         )
         "longPress" -> ActionPickerDialog(
             title = stringResource(R.string.layout_editor_long_press),
             initial = longPress,
+            dialogKey = key.stableId + ":longPress",
             customLayouts = customLayouts,
             onDismiss = { picking = null },
-            onConfirm = { longPress = it; picking = null },
+            onConfirm = { viewModel.updateDialogActions(dialogActions.copy(longPress = it)); picking = null },
         )
         else -> Unit
     }
@@ -785,11 +829,12 @@ private fun WhitelistAction.commandNameRes(): Int? =
 private fun ActionPickerDialog(
     title: String,
     initial: ActionEdit,
+    dialogKey: String,
     customLayouts: List<Pair<String, String>>,
     onDismiss: () -> Unit,
     onConfirm: (ActionEdit) -> Unit,
 ) {
-    var kind by remember {
+    var kind by rememberSaveable(dialogKey) {
         mutableStateOf(
             when (initial) {
                 ActionEdit.None -> 0
@@ -802,18 +847,18 @@ private fun ActionPickerDialog(
             },
         )
     }
-    var textValue by remember { mutableStateOf((initial as? ActionEdit.Text)?.value ?: "") }
-    var commandIndex by remember {
+    var textValue by rememberSaveable(dialogKey) { mutableStateOf((initial as? ActionEdit.Text)?.value ?: "") }
+    var commandIndex by rememberSaveable(dialogKey) {
         mutableStateOf(
             (initial as? ActionEdit.Command)?.let { c ->
                 PICKABLE_COMMANDS.indexOfFirst { it.first == c.action }.takeIf { it >= 0 }
             } ?: 0,
         )
     }
-    var commandValue by remember { mutableStateOf((initial as? ActionEdit.Command)?.value ?: "") }
-    var optionName by remember { mutableStateOf((initial as? ActionEdit.RimeOption)?.name ?: "") }
-    var snippet by remember { mutableStateOf((initial as? ActionEdit.Snippet)?.template ?: "") }
-    var keyboardType by remember { mutableStateOf((initial as? ActionEdit.KeyboardType)?.type ?: "") }
+    var commandValue by rememberSaveable(dialogKey) { mutableStateOf((initial as? ActionEdit.Command)?.value ?: "") }
+    var optionName by rememberSaveable(dialogKey) { mutableStateOf((initial as? ActionEdit.RimeOption)?.name ?: "") }
+    var snippet by rememberSaveable(dialogKey) { mutableStateOf((initial as? ActionEdit.Snippet)?.template ?: "") }
+    var keyboardType by rememberSaveable(dialogKey) { mutableStateOf((initial as? ActionEdit.KeyboardType)?.type ?: "") }
     // G3-P2-2：动作种类的单选标签同样是界面文案，进 strings（无动作／
     // 片段复用 describeAction 的同义词键，其余四项单立 kind 键）。
     val kinds = listOf(
