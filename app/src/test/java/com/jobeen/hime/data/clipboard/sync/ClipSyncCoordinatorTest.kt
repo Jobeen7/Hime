@@ -3,8 +3,8 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import com.jobeen.hime.data.database.ClipboardRecord
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,21 +15,12 @@ import org.junit.Test
  */
 class ClipSyncCoordinatorTest {
 
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("clipsync-coordinator-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
     private fun record(kind: String, uri: String, text: String = "x.png") =
         ClipboardRecord(text = text, timestamp = 0L, kind = kind, localUri = uri)
 
     @Test
     fun toSyncItem_fileRecord_fillsSizeBytesFromLocalFile() {
-        runWithTempDir { root ->
+        runWithTempDir("clipsync-coordinator-") { root ->
             val file = File(root, "a.png").apply { writeBytes(ByteArray(5) { it.toByte() }) }
             val item = with(ClipSyncCoordinator) { record("FILE", file.absolutePath).toSyncItem() }
             assertEquals(5L, item.sizeBytes)
@@ -38,7 +29,7 @@ class ClipSyncCoordinatorTest {
 
     @Test
     fun toSyncItem_imageRecord_fillsSizeBytesFromLocalFile() {
-        runWithTempDir { root ->
+        runWithTempDir("clipsync-coordinator-") { root ->
             val file = File(root, "b.png").apply { writeBytes(ByteArray(1024)) }
             val item = with(ClipSyncCoordinator) { record("IMAGE", file.absolutePath).toSyncItem() }
             assertEquals(1024L, item.sizeBytes)
