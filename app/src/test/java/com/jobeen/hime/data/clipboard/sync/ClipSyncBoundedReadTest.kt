@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.base.util.CountingInputStream
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.OneClipClient
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringSmall
@@ -41,23 +42,6 @@ class ClipSyncBoundedReadTest {
             .build()
 
     /** 计数流：证明有界读在超限后就停，不把整条流读进内存。 */
-    private class CountingInputStream(private val delegate: InputStream) : InputStream() {
-        var bytesRead = 0L
-            private set
-
-        override fun read(): Int {
-            val n = delegate.read()
-            if (n >= 0) bytesRead++
-            return n
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val n = delegate.read(b, off, len)
-            if (n > 0) bytesRead += n
-            return n
-        }
-    }
-
     private fun streamingBody(stream: InputStream): ResponseBody =
         object : ResponseBody() {
             override fun contentType() = "text/plain".toMediaType()

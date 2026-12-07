@@ -2,8 +2,8 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
-import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -26,15 +26,6 @@ class DownloadToFileTest {
 
     private val content = "firstsecond".toByteArray()
 
-    private suspend fun runWithTempDir(block: suspend (File) -> Unit) {
-        val root = Files.createTempDirectory("download-to-file-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
-
     /** 恒回 200 整包的伪造服务端；[seenHeaders] 记下每次请求收到的自定义头。 */
     private fun okClient(seenHeaders: MutableList<String?> = mutableListOf()): OkHttpClient =
         OkHttpClient.Builder().addInterceptor { chain ->
@@ -56,7 +47,7 @@ class DownloadToFileTest {
 
     @Test
     fun download_successLandsTargetAndClearsStaging() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "pack.zip")
             var lastProgress = -1L to -1L
             val ok = DownloadToFile.download(
@@ -74,7 +65,7 @@ class DownloadToFileTest {
 
     @Test
     fun download_httpFailureThrowsWithCode() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "pack.zip")
             try {
                 DownloadToFile.download(
@@ -92,7 +83,7 @@ class DownloadToFileTest {
 
     @Test
     fun download_finalizeRefusedReturnsFalseAndKeepsTargetAbsent() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "pack.zip")
             val ok = DownloadToFile.download(
                 okClient(),
@@ -117,7 +108,7 @@ class DownloadToFileTest {
 
     @Test
     fun download_headersAndOnCallPassThrough() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val seenHeaders = mutableListOf<String?>()
             var callSeen = false
             val target = File(root, "pack.zip")

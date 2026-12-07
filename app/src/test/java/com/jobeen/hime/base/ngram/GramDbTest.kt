@@ -1,9 +1,9 @@
 package com.jobeen.hime.base.ngram
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -11,15 +11,6 @@ import org.junit.Test
 
 /** B-S3：GramDb 构造时校验文件头长度与数组边界，损坏模型判无效不崩溃。 */
 class GramDbTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("gram-db-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 按 .gram 文件头布局造文件：32 字节格式串＋36 处 int＋40 处 int。 */
     private fun gramFile(

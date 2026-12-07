@@ -3,11 +3,11 @@
 package com.jobeen.hime
 
 import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * prefs 枚举缺口（D-L2）：采集中途新建的 prefs 文件不在守卫跟踪表里，
@@ -18,9 +18,6 @@ import java.nio.file.Files
  * 覆盖（本批不跑 Gradle，见汇报）。
  */
 class BackupPrefsEnumSettleTest {
-
-    private fun tempDir(): File =
-        Files.createTempDirectory("prefs-enum-settle-test").toFile().also { it.deleteOnExit() }
 
     private fun prefsDir(): File {
         val root = tempDir()

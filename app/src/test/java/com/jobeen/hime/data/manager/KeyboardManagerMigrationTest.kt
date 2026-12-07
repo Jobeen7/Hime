@@ -2,12 +2,12 @@
 
 package com.jobeen.hime.data.manager
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.library.SkinColorMode
+import com.jobeen.hime.testsupport.FakeContext
+import com.jobeen.hime.testsupport.FakePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -188,57 +188,6 @@ class KeyboardManagerMigrationTest {
     // 内存版 SharedPreferences（JUnit-only、无 Robolectric/Mockito）。
     // 生产侧的 prefs.edit{} 走 FakeEditor.apply() → commit() 写 values，
     // 与真机 apply 语义一致（同文件写回、监听器不触发——迁移不注册监听）。
-    private class FakePrefs : SharedPreferences {
-        val values = mutableMapOf<String, Any?>()
-
-        override fun getAll(): Map<String, *> = values.toMap()
-        override fun getString(key: String, defValue: String?): String? =
-            values[key] as? String ?: defValue
-        override fun getStringSet(key: String, defValues: Set<String>?): Set<String>? =
-            @Suppress("UNCHECKED_CAST") (values[key] as? Set<String> ?: defValues)
-        override fun getInt(key: String, defValue: Int): Int = values[key] as? Int ?: defValue
-        override fun getLong(key: String, defValue: Long): Long =
-            values[key] as? Long ?: defValue
-        override fun getFloat(key: String, defValue: Float): Float =
-            values[key] as? Float ?: defValue
-        override fun getBoolean(key: String, defValue: Boolean): Boolean =
-            values[key] as? Boolean ?: defValue
-        override fun contains(key: String): Boolean = key in values
-        override fun edit(): SharedPreferences.Editor = FakeEditor()
-        override fun registerOnSharedPreferenceChangeListener(
-            listener: SharedPreferences.OnSharedPreferenceChangeListener,
-        ) = Unit
-        override fun unregisterOnSharedPreferenceChangeListener(
-            listener: SharedPreferences.OnSharedPreferenceChangeListener,
-        ) = Unit
-
-        private inner class FakeEditor : SharedPreferences.Editor {
-            private val pending = mutableMapOf<String, Any?>()
-            override fun putString(k: String, v: String?) = apply { pending[k] = v }
-            override fun putStringSet(k: String, v: Set<String>?) = apply { pending[k] = v }
-            override fun putInt(k: String, v: Int) = apply { pending[k] = v }
-            override fun putLong(k: String, v: Long) = apply { pending[k] = v }
-            override fun putFloat(k: String, v: Float) = apply { pending[k] = v }
-            override fun putBoolean(k: String, v: Boolean) = apply { pending[k] = v }
-            override fun remove(k: String) = apply { pending[k] = null }
-            override fun clear() = apply { pending.clear(); values.clear() }
-            override fun commit(): Boolean {
-                for ((k, v) in pending) {
-                    if (v == null) values.remove(k) else values[k] = v
-                }
-                return true
-            }
-            override fun apply() {
-                commit()
-            }
-        }
-    }
-
-    private class FakeContext(private val prefs: SharedPreferences) : ContextWrapper(null) {
-        override fun getApplicationContext(): Context = this
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = prefs
-    }
-
     // .21 偏好种子：三槽分别存绿 ID（主=浅绿、浅槽=浅绿、深槽=深绿），跟随关。
     private fun greenSeed(): FakePrefs {
         val prefs = FakePrefs()

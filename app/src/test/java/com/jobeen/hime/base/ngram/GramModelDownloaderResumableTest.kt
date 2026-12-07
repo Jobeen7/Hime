@@ -4,8 +4,8 @@ package com.jobeen.hime.base.ngram
 
 import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.ResumeCheckpoint
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
-import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,15 +29,6 @@ class GramModelDownloaderResumableTest {
     private val content = "firstsecond".toByteArray()
     private val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         .joinToString("") { "%02x".format(it) }
-
-    private suspend fun runWithTempDir(block: suspend (File) -> Unit) {
-        val root = Files.createTempDirectory("gram-resume-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 支持 Range/ETag/If-Range 的伪造服务端；[seenRanges] 记下每次请求的 Range 头。 */
     private fun rangeClient(seenRanges: MutableList<String?> = mutableListOf()): OkHttpClient =
@@ -102,7 +93,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun freshDownload_writesPartial() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
                 primaryUrl, partial, sha256, { _, _ -> }, rangeClient(),
@@ -114,7 +105,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun resume_sendsRangeAndCompletes() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val seenRanges = mutableListOf<String?>()
             val files = ResumableDownload.ResumableFiles(
@@ -135,7 +126,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun shaMismatch_returnsFalseWithoutPartial() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
                 "https://example.invalid/zh.gram",
@@ -148,7 +139,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun invalidSha_returnsFalse() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
                 "https://example.invalid/zh.gram",
@@ -161,7 +152,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun httpFailure_returnsFalse() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
                 "https://example.invalid/zh.gram",
@@ -174,7 +165,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun registeredSizeMismatch_returnsFalse() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // P2-1：清单登记大小与实收总量对不上即拒（第二锚）。
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
@@ -189,7 +180,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun registeredSizeMatch_downloads() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // P2-1：清单登记大小与实收一致即放行。
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
@@ -204,7 +195,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun stashPartialForResume_reusedWithoutRedownload() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             partial.writeBytes(content)
             // 改名失败后送回暂存：下次 downloadFile 直接复用，不再发请求。
@@ -224,7 +215,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun stashPartialForResume_withoutExpectedSha_reusedByDigest() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             partial.writeBytes(content)
             assertTrue(GramModelDownloader.stashPartialForResume(partial, ""))
@@ -243,7 +234,7 @@ class GramModelDownloaderResumableTest {
 
     @Test
     fun mirrorFallback_primaryFails_mirrorSucceeds() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val partial = File(root, "zh.gram.gmdl.part")
             val ok = GramModelDownloader.downloadFileWithMirror(
                 primaryUrl, partial, sha256, { _, _ -> }, mirrorClient(),

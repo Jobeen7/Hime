@@ -3,12 +3,12 @@
 package com.jobeen.hime
 
 import com.jobeen.hime.data.backup.RestoreJournal
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * journal 本身损坏（D-L1）：损坏不得按“无 journal”处理——NONE 分支的
@@ -19,12 +19,7 @@ import java.nio.file.Files
  */
 class RestoreJournalCorruptTest {
 
-    private fun tempDir(): File =
-        RestoreJournal.dir(
-            Files.createTempDirectory("restore-journal-corrupt-test").toFile()
-                .also { it.deleteOnExit() },
-        )
-
+    private fun tempDir(): File = RestoreJournal.dir(tempDir("restore-journal-corrupt-test"))
     private fun writeJournalText(dir: File, text: String) {
         RestoreJournal.journalFile(dir).apply {
             parentFile?.mkdirs()

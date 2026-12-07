@@ -3,6 +3,7 @@ package com.jobeen.hime
 import com.jobeen.hime.base.ngram.normalizeSha256
 import com.jobeen.hime.base.ngram.pickExpectedSha256
 import com.jobeen.hime.base.update.WanxiangUpdateManager
+import com.jobeen.hime.base.util.CountingInputStream
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.data.backup.readBackupBytes
 import com.jobeen.hime.ui.collectSearchMatches
@@ -13,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.InputStream
 import java.nio.file.Files
 import java.util.Properties
 
@@ -22,23 +22,6 @@ class AuditFixesTest {
     // ── 备份流式上限读取 ──
 
     /** 记录实际被读走字节数的输入流，用于验证超限时不会把整个流读完 */
-    private class CountingInputStream(private val delegate: InputStream) : InputStream() {
-        var bytesRead = 0
-            private set
-
-        override fun read(): Int {
-            val r = delegate.read()
-            if (r >= 0) bytesRead++
-            return r
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val n = delegate.read(b, off, len)
-            if (n > 0) bytesRead += n
-            return n
-        }
-    }
-
     @Test
     fun readBackupBytes_smallContent_roundTrips() {
         val data = ByteArray(100_000) { (it % 251).toByte() }

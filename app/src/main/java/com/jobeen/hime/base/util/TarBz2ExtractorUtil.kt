@@ -8,7 +8,6 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -176,18 +175,4 @@ object TarBz2ExtractorUtil {
         var extractedBytes: Long = 0L,
     )
 
-    private class CountingInputStream(private val src: InputStream) : InputStream() {
-        var bytesRead = 0L
-            private set
-
-        override fun read(): Int {
-            return src.read().also { if (it >= 0) bytesRead++ }
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            return src.read(b, off, len).also { if (it > 0) bytesRead += it }
-        }
-
-        override fun close() = src.close()
-    }
 }

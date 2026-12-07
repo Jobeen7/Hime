@@ -2,8 +2,8 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
-import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,15 +29,6 @@ class AppUpdateManagerTest {
     private val content = "firstsecond".toByteArray()
     private val sha256 = MessageDigest.getInstance("SHA-256").digest(content)
         .joinToString("") { "%02x".format(it) }
-
-    private suspend fun runWithTempDir(block: suspend (File) -> Unit) {
-        val root = Files.createTempDirectory("apk-resume-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 支持 Range/ETag/If-Range 的伪造服务端；[seenRanges] 记下每次请求的 Range 头。 */
     private fun rangeClient(seenRanges: MutableList<String?> = mutableListOf()): OkHttpClient =
@@ -82,7 +73,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_freshDownloadVerifiesSha() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
                 target, "https://example.invalid/hime.apk",
@@ -95,7 +86,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_resumesFromPartial() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "hime-update.apk")
             val seenRanges = mutableListOf<String?>()
             val files = ResumableDownload.ResumableFiles(
@@ -116,7 +107,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_shaMismatch_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
                 target, "https://example.invalid/hime.apk",
@@ -129,7 +120,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_sizeMismatch_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 服务端实收 11 字节、资产登记 12 字节：双关卡任一对不上即拒。
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
@@ -143,7 +134,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_missingExpectedSize_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // P2-3：登记大小缺失即拒应用内下载，不再只靠 Content-Length 放行。
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
@@ -157,7 +148,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_missingExpectedSha_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // P2-3：登记摘要缺失即拒应用内下载。
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
@@ -171,7 +162,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_malformedSha_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
                 target, "https://example.invalid/hime.apk",
@@ -184,7 +175,7 @@ class AppUpdateManagerTest {
 
     @Test
     fun downloadApkTo_httpFailure_returnsNull() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val target = File(root, "hime-update.apk")
             val file = AppUpdateManager.downloadApkTo(
                 target, "https://example.invalid/hime.apk",

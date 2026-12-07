@@ -3,8 +3,8 @@
 package com.jobeen.hime.ui.screen
 
 import com.jobeen.hime.base.speech.VoiceInputSwitchStore
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,15 +33,6 @@ class Wo36VoiceSwitchSaveToastTest {
     ): Pair<Boolean, Boolean> {
         val showToast = voiceSwitchSaveFailed(store.setEnabled(requested))
         return showToast to store.enabled
-    }
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("wo36-voice-switch-toast-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
     }
 
     /** 父路径是个普通文件：任何写盘都失败（与既有测试同款构造）。 */

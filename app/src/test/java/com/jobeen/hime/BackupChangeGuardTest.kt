@@ -4,13 +4,13 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.backup.BackupChangeGuard
 import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * 逐文件改动检测（D-M1）：读前取元数据、读后重验，变了即整个备份失败。
@@ -19,9 +19,6 @@ import java.nio.file.Files
 class BackupChangeGuardTest {
 
     private val guard = BackupChangeGuard()
-
-    private fun tempDir(): File =
-        Files.createTempDirectory("change-guard-test").toFile().also { it.deleteOnExit() }
 
     @Test
     fun unchangedFile_guardReturnsReadValue() {

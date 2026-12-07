@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.speech.cloud
 
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,7 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /** 内存偏好（单测替身，生产用 SharedPrefsStore）。 */
 class MapPrefsStore : PrefsStore {
@@ -56,8 +56,6 @@ class MapSecretStore : SecretStore {
 
 /** 插件库：导入确认门、静默升级、差异、卸载。 */
 class PluginStoreTest {
-
-    private fun tempDir(): File = Files.createTempDirectory("plugin-store-test").toFile()
 
     private fun script(
         id: String = "example.asr",

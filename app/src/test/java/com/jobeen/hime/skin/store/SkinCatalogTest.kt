@@ -3,20 +3,17 @@ package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.pack.ThemePack
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.nio.file.Files
 
 /**
  * 皮肤登记表单测（F09b，F10 登记表口径）：登记表读写与内置包登记的幂等/更新/stale清理。
  * 全部用临时目录，不碰 Context、不碰磁盘真实库目录。
  */
 class SkinCatalogTest {
-
-    private fun tempDir(): File = Files.createTempDirectory("skin-catalog-test").toFile()
 
     private fun samplePack(skinId: String, name: String, isDark: Boolean): ThemePack =
         ThemePack(

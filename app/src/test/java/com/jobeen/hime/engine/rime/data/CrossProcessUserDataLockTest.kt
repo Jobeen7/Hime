@@ -2,9 +2,9 @@
 
 package com.jobeen.hime.engine.rime.data
 
+import com.jobeen.hime.testsupport.tempDir
 import java.io.File
 import java.nio.channels.FileChannel
-import java.nio.file.Files
 import java.nio.file.StandardOpenOption
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,9 +21,6 @@ import org.junit.Test
  * 真机待验：两进程（应用进程 vs :ime 进程）交错取锁。
  */
 class CrossProcessUserDataLockTest {
-
-    private fun tempDir(prefix: String): File =
-        Files.createTempDirectory(prefix).toFile().also { it.deleteOnExit() }
 
     @After
     fun releaseLeftovers() {

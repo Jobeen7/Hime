@@ -6,23 +6,14 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.data.manager.effectiveEnabledIds
 import com.jobeen.hime.data.manager.parseDefaultYamlSchemaList
 import com.jobeen.hime.data.manager.parseSchemaFile
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** 磁盘方案发现与启用表回落链的纯逻辑测试。 */
 class SchemeDiskTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("scheme-disk-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     private fun writeSchemaFile(dir: File, fileName: String, body: String): File {
         val file = File(dir, fileName)

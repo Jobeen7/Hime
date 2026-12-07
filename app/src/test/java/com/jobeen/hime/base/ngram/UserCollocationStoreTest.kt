@@ -1,7 +1,7 @@
 package com.jobeen.hime.base.ngram
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,15 +12,6 @@ import org.junit.Test
  * 无需再调 flush() 即可把那批学习写盘。
  */
 class UserCollocationStoreTest {
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("collocation-test-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 等待条件成立（轮询），超时返回 false。 */
     private fun waitFor(timeoutMs: Long = 10_000L, condition: () -> Boolean): Boolean {

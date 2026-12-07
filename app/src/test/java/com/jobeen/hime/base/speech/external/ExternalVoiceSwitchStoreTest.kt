@@ -2,16 +2,14 @@
 
 package com.jobeen.hime.base.speech.external
 
+import com.jobeen.hime.testsupport.tempDir
 import java.io.File
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExternalVoiceSwitchStoreTest {
-
-    private fun tempDir(): File = Files.createTempDirectory("ext-voice-store").toFile()
 
     @Test fun defaultIsOffWhenFileMissing() {
         val dir = tempDir()

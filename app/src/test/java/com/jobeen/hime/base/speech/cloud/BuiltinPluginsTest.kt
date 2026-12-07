@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.speech.cloud
 
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
@@ -121,8 +121,6 @@ class BuiltinPluginsTest {
             ?: throw AssertionError("builtin asset missing for $id (tried $candidates)")
         return file.readBytes()
     }
-
-    private fun tempDir(): File = Files.createTempDirectory("builtin-test").toFile()
 
     private fun installedFromAsset(
         store: PluginStore,

@@ -4,13 +4,13 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.backup.BackupChangeGuard
 import com.jobeen.hime.data.backup.BackupManager
+import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
 
 /**
  * 结算重验（WO33 第 1 项，D-M1 残余窗口的缓解）：
@@ -22,9 +22,6 @@ import java.nio.file.Files
  * [writeAfterSettlePointEscapes] 的注释）。
  */
 class BackupSettlePassTest {
-
-    private fun tempDir(): File =
-        Files.createTempDirectory("settle-pass-test").toFile().also { it.deleteOnExit() }
 
     @Test
     fun reverifyAll_noTrackedFiles_passes() {

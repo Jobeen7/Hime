@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.speech
 
+import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -42,15 +43,6 @@ class ModelDownloaderFaultTest {
         "decoder.onnx",
         "joiner.onnx",
     )
-
-    private fun runWithTempDir(block: (File) -> Unit) {
-        val root = Files.createTempDirectory("model-downloader-fault-").toFile()
-        try {
-            block(root)
-        } finally {
-            root.deleteRecursively()
-        }
-    }
 
     /** 在 dir 里写一套完整模型，4 个文件内容均为 tag（区分 old/new/older）。 */
     private fun writeModel(dir: File, tag: String) {
