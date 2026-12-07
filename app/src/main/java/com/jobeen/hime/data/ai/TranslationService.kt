@@ -4,6 +4,7 @@ package com.jobeen.hime.data.ai
 
 import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.util.JsonStringEscape
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -139,20 +140,20 @@ object TranslationProtocol {
                     .addQueryParameter("from", if (source == "auto") "" else from)
                     .addQueryParameter("to", to)
                     .addQueryParameter("isEnterpriseClient", "false").build().toString()
-                BuiltRequest(url = url, jsonBody = "[\"${escapeJsonString(text)}\"]")
+                BuiltRequest(url = url, jsonBody = "[\"${JsonStringEscape.escape(text)}\"]")
             }
             TranslationVendor.TENCENT -> {
                 val body = buildString {
                     append("{\"header\":{\"fn\":\"auto_translation\",\"client_key\":\"hime-translate\"},")
                     append("\"type\":\"plain\",\"model_category\":\"normal\",")
-                    append("\"source\":{\"text_list\":[\"").append(escapeJsonString(text)).append("\"],\"lang\":\"").append(from).append("\"},")
+                    append("\"source\":{\"text_list\":[\"").append(JsonStringEscape.escape(text)).append("\"],\"lang\":\"").append(from).append("\"},")
                     append("\"target\":{\"lang\":\"").append(to).append("\"}}")
                 }
                 BuiltRequest(url = "https://transmart.qq.com/api/imt", jsonBody = body)
             }
             TranslationVendor.VOLCENGINE -> {
                 val body = buildString {
-                    append("{\"target_language\":\"").append(to).append("\",\"text\":\"").append(escapeJsonString(text)).append("\"")
+                    append("{\"target_language\":\"").append(to).append("\",\"text\":\"").append(JsonStringEscape.escape(text)).append("\"")
                     if (source != "auto") append(",\"source_language\":\"").append(from).append("\"")
                     append("}")
                 }
@@ -163,7 +164,7 @@ object TranslationProtocol {
                 val content = "Translate the following $name text into ${languageName(target)}. " +
                     "Preserve code, formulas, names and links. Output only the translation without explanation.\n\n$text"
                 val body = "{\"model\":\"Index-Translate-35B-A3B\",\"messages\":[{\"role\":\"user\",\"content\":\"" +
-                    escapeJsonString(content) + "\"}],\"temperature\":0,\"stream\":false,\"max_tokens\":4096," +
+                    JsonStringEscape.escape(content) + "\"}],\"temperature\":0,\"stream\":false,\"max_tokens\":4096," +
                     "\"chat_template_kwargs\":{\"enable_thinking\":false}}"
                 BuiltRequest(url = "https://index-translate.bilibili.com/v1/chat/completions", jsonBody = body)
             }
@@ -230,19 +231,6 @@ object TranslationProtocol {
     }
 
     private fun languageName(tag: String): String = Locale.forLanguageTag(tag).getDisplayName(Locale.ENGLISH)
-
-    private fun escapeJsonString(text: String): String = buildString {
-        for (c in text) {
-            when (c) {
-                '"' -> append("\\\"")
-                '\\' -> append("\\\\")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (c < ' ') append("\\u%04x".format(c.code)) else append(c)
-            }
-        }
-    }
 
     private fun decodeHtml(text: String): String = text
         .replace(Regex("&#(?:0*39);|&#x0*27;", RegexOption.IGNORE_CASE), "'")
