@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -166,24 +167,35 @@ class PerformanceProfileTest {
 
     @Test fun costDescribeIsHonest() {
         val text = PerformanceCosts.describe(PerformanceCosts.costs.getValue(PerformanceCosts.Item.PREDICTION))
-        assertTrue(text!!.contains("估算"))
-        assertTrue(text.contains("每键约 +1.5 ms"))
-        assertTrue(text.contains("内存约 +8 MB"))
+        assertEquals(R.string.perf_cost_line, text!!.template)
+        assertEquals(
+            listOf(PerformanceCosts.CostPart.PerKey(1.5), PerformanceCosts.CostPart.Memory(8.0)),
+            text.parts,
+        )
         // 常驻项只有 note，没有编出来的每键数字。
         val resident = PerformanceCosts.describe(PerformanceCosts.costs.getValue(PerformanceCosts.Item.SPEECH_RESIDENT))
-        assertTrue(resident!!.contains("数百 MB"))
-        assertTrue(!resident.contains("每键"))
+        assertEquals(
+            listOf(PerformanceCosts.CostPart.Note(R.string.perf_cost_speech_resident_note)),
+            resident!!.parts,
+        )
+        assertTrue(resident.parts.none { it is PerformanceCosts.CostPart.PerKey })
     }
 
     @Test fun totalLoadSumsEnabledItems() {
         val load = PerformanceCosts.load(PerformanceCosts.enabledItems(allOn))
         assertEquals(3.1, load.keyMs, 0.001)
         assertEquals(9.0, load.memoryMb, 0.001)
-        assertEquals(1, load.notes.size)
+        assertEquals(listOf(R.string.perf_cost_speech_resident_note), load.notes)
         val text = PerformanceCosts.describeLoad(load)
-        assertTrue(text!!.contains("每键约 +3.1 ms"))
-        assertTrue(text.contains("内存约 +9 MB"))
-        assertTrue(text.contains("数百 MB"))
+        assertEquals(R.string.perf_cost_total_line, text!!.template)
+        assertEquals(
+            listOf(
+                PerformanceCosts.CostPart.PerKey(3.1),
+                PerformanceCosts.CostPart.Memory(9.0),
+                PerformanceCosts.CostPart.Note(R.string.perf_cost_speech_resident_note),
+            ),
+            text.parts,
+        )
         // 全关：没有额外开销。
         assertNull(PerformanceCosts.describeLoad(PerformanceCosts.load(emptySet())))
     }
