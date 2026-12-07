@@ -2,9 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.jobeen.hime.base.util.FileStamp
 
 /**
  * 键盘内截图（E02）纯逻辑：授权判定、裁剪框运算、文件名。
@@ -48,7 +46,7 @@ object KbScreenshot {
 
     /** 保存文件名：hime_screenshot_yyyyMMdd_HHmmss.png（本地时区）。 */
     fun fileName(nowMs: Long): String {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(nowMs))
+        val stamp = FileStamp.stampUnderscore(nowMs)
         return "hime_screenshot_$stamp.png"
     }
 
