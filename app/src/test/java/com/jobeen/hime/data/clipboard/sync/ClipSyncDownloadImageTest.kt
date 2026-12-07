@@ -3,6 +3,7 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.OneClipClient
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -11,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -59,6 +61,14 @@ class ClipSyncDownloadImageTest {
         assertEquals("/api/image/a%20b%3Fx%3D1%23frag", lastPath)
         assertNull(lastQuery)
         assertNull(lastFragment)
+    }
+
+    @Test
+    fun downloadImage_dotDotName_rejected() {
+        val e = assertThrows(IOException::class.java) {
+            runBlocking { client().downloadImage("..") }
+        }
+        assertEquals("OneClip image name invalid", e.message)
     }
 
     @Test
