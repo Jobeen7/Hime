@@ -784,6 +784,7 @@
     <string name="fab_sync">Sync</string>
     <string name="main_fab_actions">Deploy and sync</string>
     <string name="main_fab_running">Deploy or sync in progress</string>
+    <string name="main_fab_dismiss">Close menu</string>
     <string name="fab_sync_busy">Sync in progress; try again later</string>
     <string name="fab_sync_engine_not_ready">Dictionary service is not ready. Please try again later.</string>
     <string name="fab_sync_failed">Sync failed</string>

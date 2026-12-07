@@ -178,6 +178,8 @@ fun MainScreen(
     // 空白点按收起 FAB 的指示源（W14-1）：无指示、无涟漪。
     // 必须无条件 remember——不可放在条件分支里。
     val fabDismissInteraction = remember { MutableInteractionSource() }
+    // 第七遍 G3-P3-5：全屏关闭层的无障碍描述，组合期预取。
+    val fabDismissText = stringResource(R.string.main_fab_dismiss)
     // 分组重组：主页只列 7 组卡片，点组进子页；搜索按行标题＋副标题
     // 过滤，无匹配的组自动隐藏；子页只列本组过滤后的行。
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -512,6 +514,12 @@ fun MainScreen(
                                 interactionSource = fabDismissInteraction,
                                 indication = null,
                             ) { fabExpanded = false }
+                                // 第七遍 G3-P3-5：全屏关闭层须有无障碍语义
+                                // （不 clearAndSetSemantics：那会连首页内容一起对 TalkBack 隐藏）。
+                                .semantics {
+                                    contentDescription = fabDismissText
+                                    role = Role.Button
+                                }
                         } else {
                             Modifier
                         },
