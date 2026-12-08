@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.engine
 
+import com.jobeen.hime.data.SymbolShortcode
 import com.jobeen.hime.data.manager.RareCharPolicy
 import com.jobeen.hime.data.merge.ContactCandidates
 import com.jobeen.hime.data.merge.ContactIndex
@@ -39,6 +40,26 @@ internal fun calculatorPrefixCandidates(rawInput: String, preedit: String): List
             text = result,
             comment = input.trim(),
             type = Candidate.TYPE_CALCULATOR,
+        )
+    )
+}
+
+/**
+ * 符号短码候选（§3.1-16，纯函数）：原始输入以 `/` 起首且其后为完整
+ * 短码时返回单条候选，text=符号、comment=`/码`、type=
+ * [Candidate.TYPE_SYMBOL_SHORTCODE]；序号自
+ * [Candidate.SYMBOL_SHORTCODE_INDEX_BASE] 起排，与 Rime 序号永不相撞。
+ * 未知短码／空码／码后带杂字符返回空表，普通组字零影响。
+ */
+internal fun symbolShortcodePrefixCandidates(rawInput: String, preedit: String): List<Candidate> {
+    val input = rawInput.ifBlank { preedit }
+    val hit = SymbolShortcode.resolveInput(input) ?: return emptyList()
+    return listOf(
+        Candidate(
+            index = Candidate.SYMBOL_SHORTCODE_INDEX_BASE,
+            text = hit.symbol,
+            comment = "/${hit.code}",
+            type = Candidate.TYPE_SYMBOL_SHORTCODE,
         )
     )
 }

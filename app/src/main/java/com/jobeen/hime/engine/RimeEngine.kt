@@ -1463,6 +1463,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             return
         }
 
+        if (candidate.type == Candidate.TYPE_SYMBOL_SHORTCODE) {
+            // 符号短码候选点选（§3.1-16）：合成候选不在 Rime 菜单里，不进
+            // Rime 选词；只把符号上屏（`/码` 在 comment，仅展示），
+            // 不记偏好、不学搭配；断链（与部件反查同口径），下一打字词
+            // 不跨短码配对
+            emitMessage(EngineMessage.Commit(candidate.text))
+            invalidateBeforeCursorCache()
+            lastLearnSegment = null
+            requestPrediction(candidate.text, learnable = false)
+            return
+        }
+
         if (candidate.type == Candidate.TYPE_POETRY) {
             // 诗词提示候选点选（E03）：合成候选不在 Rime 菜单里，不进
             // Rime 选词；只把整首上屏（包标题在 comment，仅展示），
@@ -1661,14 +1673,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             )
             // 输入码候选是按组字码临时拼到帧首的合成项，不进 Rime 菜单：
             // 不随拖拽保存进排序表，否则它的文本哈希会套到以后的
-            // 真实候选上（与长按删除的墓碑排除同口径）。计算器与部件反查
-            // 候选同为合成项，同口径排除。
+            // 真实候选上（与长按删除的墓碑排除同口径）。计算器、部件反查
+            // 与符号短码候选同为合成项，同口径排除。
             val snapshot = candidates.filterNot {
                 it.type == Candidate.TYPE_PHRASE_SHORTCUT ||
                     it.type == Candidate.TYPE_CALCULATOR ||
                     it.type == Candidate.TYPE_IDS_LOOKUP ||
                     it.type == Candidate.TYPE_POETRY ||
-                    it.type == Candidate.TYPE_CONTACT
+                    it.type == Candidate.TYPE_CONTACT ||
+                    it.type == Candidate.TYPE_SYMBOL_SHORTCODE
             }.toList()
             if (snapshot.isEmpty()) return@sendJob
             // 写库与选词偏好同走 preferDbScope 串行 IO 通道（与 28
@@ -2991,6 +3004,19 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
                 }.getOrDefault(emptyList())
 
+                // §3.1-16 符号短码候选：原始输入以 `/` 起首的完整短码
+                // 时，拼到候选帧首（计算器之后、Rime 候选之前）。未知短码／
+                // 空码时不注入，普通组字零影响；点选只上屏符号，
+                // 见 selectCandidateInternal。迟到批次与输入码候选
+                // 同口径，不注入。
+                val symbolShortcodePrefix: List<Candidate> = runCatching {
+                    if (state.latestCandidateRequestId.get() != requestId) {
+                        emptyList()
+                    } else {
+                        symbolShortcodePrefixCandidates(msg.composition.firstRawInput, msg.composition.preedit)
+                    }
+                }.getOrDefault(emptyList())
+
                 // E08 部件反查 IDS 候选：组字码以 `I` 开头时按部件/拼音混打反查
                 // （如 `I木木`→林、`Imumu`→林），拼到候选帧首（计算器之后、
                 // Rime 候选之前）。门控关 / 无数据 / 非反查输入 / 无命中时不注入，
@@ -3094,6 +3120,22 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         if (msg.highlighted < 0) msg.highlighted else msg.highlighted + calculatorPrefix.size,
                         msg.page,
                         total = if (msg.total < 0) msg.total else msg.total + calculatorPrefix.size,
+                        append = msg.append,
+                        revision = msg.revision,
+                        isLastPage = msg.isLastPage,
+                    )
+                }
+
+                /** 符号短码候选拼到帧首（计算器之后、Rime 之前）：纯展示
+                 * 注入，不做 text 去重——符号与 Rime 候选同文时仍保留短码条
+                 * （点选语义不同：只上屏符号）；高亮后移、总数同口径。 */
+                fun withSymbolShortcodePrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
+                    if (symbolShortcodePrefix.isEmpty()) return msg
+                    return EngineMessage.Candidates(
+                        symbolShortcodePrefix + msg.list,
+                        if (msg.highlighted < 0) msg.highlighted else msg.highlighted + symbolShortcodePrefix.size,
+                        msg.page,
+                        total = if (msg.total < 0) msg.total else msg.total + symbolShortcodePrefix.size,
                         append = msg.append,
                         revision = msg.revision,
                         isLastPage = msg.isLastPage,
@@ -3247,6 +3289,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             withContactsInsert(
                             withIdsPrefix(
                             withPoetryPrefix(
+                            withSymbolShortcodePrefix(
                             withCalculatorPrefix(
                                 withPhrasePrefix(
                                 supplementedCandidates(
@@ -3263,6 +3306,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                             )
                             )
                             )
+                            )
                         )
                     )
                 } else {
@@ -3274,7 +3318,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     val neuralHighlighted = if (neural.moved) 0 else filteredMsg.highlighted
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withContactsInsert(withIdsPrefix(withPoetryPrefix(withCalculatorPrefix(
+                            requestId, withContactsInsert(withIdsPrefix(withPoetryPrefix(withSymbolShortcodePrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
@@ -3307,6 +3351,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                         )
                                 }
                                 )
+                            )
                             )
                             )
                             )

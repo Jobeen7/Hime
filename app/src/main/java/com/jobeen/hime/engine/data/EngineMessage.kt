@@ -152,11 +152,23 @@ sealed class EngineMessage {
              */
             const val TYPE_CONTACT = "contact"
             /**
+             * 符号短码候选（§3.1-16）：输入以 `/` 起首的完整短码时拼到帧首，
+             * text 为符号、comment 为 `/码`；点选只把符号上屏，不进
+             * Rime 选词、不记偏好、不学搭配（与部件反查同口径）。
+             */
+            const val TYPE_SYMBOL_SHORTCODE = "symbolShortcode"
+            /**
              * 联系人联想候选序号基数（5_000_000）：位于诗词基数
              * （4_000_000）之后，Rime 序号占 0..n-1，五段永不相撞；
              * 点选先按 type 分流，不进排序表与学习链。
              */
             const val CONTACT_INDEX_BASE = 5_000_000
+            /**
+             * 符号短码候选序号基数（6_000_000）：位于联系人基数
+             * （5_000_000）之后，Rime 序号占 0..n-1，六段永不相撞；
+             * 点选先按 type 分流，不进排序表与学习链。
+             */
+            const val SYMBOL_SHORTCODE_INDEX_BASE = 6_000_000
             /**
              * 诗词提示候选序号基数（4_000_000）：位于部件反查基数
              * （3_000_000）之后，Rime 序号占 0..n-1，四段永不相撞；
