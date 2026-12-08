@@ -340,6 +340,83 @@ class ToolbarUserStoreTest {
     }
 
     @Test
+    fun load_skinButtons_duplicatePoolRefs_deduped() {
+        // N3：手改/旧版写盘的皮肤列含重复池引用，读盘时去重（留首次、保顺序），整列不丢。
+        val dir = Files.createTempDirectory("toolbar-user-n3-load").toFile()
+        try {
+            val file = File(dir, ToolbarUserStore.FILE_NAME)
+            file.writeText(
+                """{"version":1,"hideToolbar":false,"skins":{"skin-a":{"buttons":[
+                    {"ref":"emoji","enabled":true},
+                    {"ref":"copy","enabled":true},
+                    {"ref":"emoji","enabled":false}
+                ]}},"customButtons":{},"customToolbars":{}}""",
+            )
+            val loaded = ToolbarUserStore.load(file)
+            assertFalse(loaded.corrupt)
+            assertEquals(
+                listOf(ToolbarButtonEntry("emoji"), ToolbarButtonEntry("copy")),
+                loaded.data.skins["skin-a"]?.buttons,
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun save_skinButtons_duplicatePoolRefs_deduped() {
+        // N3：保存时去重后再写盘；重读文件应已无重复。
+        val dir = Files.createTempDirectory("toolbar-user-n3-save").toFile()
+        try {
+            val file = File(dir, ToolbarUserStore.FILE_NAME)
+            val data = ToolbarUserData(
+                skins = mapOf(
+                    "skin-a" to ToolbarSkinState(
+                        buttons = listOf(
+                            ToolbarButtonEntry("emoji"),
+                            ToolbarButtonEntry("copy"),
+                            ToolbarButtonEntry("emoji"),
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(ToolbarUserStore.save(file, data))
+            val loaded = ToolbarUserStore.load(file)
+            assertFalse(loaded.corrupt)
+            assertEquals(
+                listOf(ToolbarButtonEntry("emoji"), ToolbarButtonEntry("copy")),
+                loaded.data.skins["skin-a"]?.buttons,
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun dedupeButtons_poolDupRemoved_customRefsKept() {
+        // 去重口径与 validateButtons 一致：只去池引用重复（留首次），自定义引用不动。
+        val customId = "custom:abcd1234"
+        val result = ToolbarUserStore.dedupeButtons(
+            listOf(
+                ToolbarButtonEntry("emoji", enabled = false),
+                ToolbarButtonEntry(customId),
+                ToolbarButtonEntry("emoji"),
+                ToolbarButtonEntry("copy"),
+                ToolbarButtonEntry(customId),
+            ),
+        )
+        assertEquals(
+            listOf(
+                ToolbarButtonEntry("emoji", enabled = false),
+                ToolbarButtonEntry(customId),
+                ToolbarButtonEntry("copy"),
+                ToolbarButtonEntry(customId),
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun sanitizeImageFile_rules() {
         assertEquals("pic.png", ToolbarUserStore.sanitizeImageFile("pic.png"))
         assertNull(ToolbarUserStore.sanitizeImageFile("../evil.png"))

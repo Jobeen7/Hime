@@ -324,6 +324,24 @@ object ToolbarUserStore {
         return problems
     }
 
+    /**
+     * 皮肤列去重（N3）：池引用保留首次出现、其后重复项丢弃，与
+     * [validateButtons] 的“池按钮重复”同口径；自定义引用不动
+     * （定义表保证唯一，不判重）。顺序与启用开关保持原样。
+     */
+    fun dedupeButtons(buttons: List<ToolbarButtonEntry>): List<ToolbarButtonEntry> {
+        val seenPool = mutableSetOf<String>()
+        val out = ArrayList<ToolbarButtonEntry>(buttons.size)
+        for (entry in buttons) {
+            if (isCustomRef(entry.ref)) {
+                out += entry
+            } else if (seenPool.add(entry.ref)) {
+                out += entry
+            }
+        }
+        return out
+    }
+
     /** 校验自定义栏：名非空、按钮列合法。 */
     fun validateCustomToolbar(
         config: ToolbarCustomConfig,
@@ -632,8 +650,21 @@ object ToolbarUserStore {
         for ((skinId, element) in skinsObj) {
             val obj = element as? JsonObject ?: continue
             val buttons = parseEntries(obj["buttons"])
+            // N3：皮肤列读盘时同样调 validateButtons；手改/旧版写盘的重复池引用
+            // 去重并记一条日志（只记皮肤 id 与去重数，不记文件内容），整列不丢。
+            val deduped = if (validateButtons(buttons, customButtons).any { it.startsWith("池按钮重复") }) {
+                dedupeButtons(buttons)
+            } else {
+                buttons
+            }
+            if (deduped.size != buttons.size) {
+                com.jobeen.hime.skin.diag.DiagLog.w(
+                    "toolbar", "toolbar_skin_buttons_deduped",
+                    mapOf("skinId" to skinId, "removed" to (buttons.size - deduped.size)),
+                )
+            }
             val state = ToolbarSkinState(
-                buttons = buttons,
+                buttons = deduped,
                 activeToolbarId = (obj["activeToolbarId"] as? JsonPrimitive)?.contentOrNull,
                 iconOverrides = parseIconOverrides(
                     obj["iconOverrides"], buttons.map { it.ref }.toSet(),
@@ -677,7 +708,17 @@ object ToolbarUserStore {
     /** 写文件：版本号＋1、临时文件＋原子改名；失败返回 false（调用方记日志）。 */
     fun save(file: File, data: ToolbarUserData): Boolean {
         return try {
-            val next = data.copy(version = data.version + 1)
+            // N3：保存前同样调 validateButtons；皮肤列含重复池引用时去重后再写盘，
+            // 内存态不动（下次读盘即为去重后版本）。自定义栏不参与：读盘已整栏校验、
+            // 设置页保存前亦校验，写盘路径不再重复校验。
+            val cleanedSkins = data.skins.mapValues { (_, state) ->
+                if (validateButtons(state.buttons, data.customButtons).any { it.startsWith("池按钮重复") }) {
+                    state.copy(buttons = dedupeButtons(state.buttons))
+                } else {
+                    state
+                }
+            }
+            val next = data.copy(version = data.version + 1, skins = cleanedSkins)
             val text = kotlinx.serialization.json.Json.encodeToString(
                 kotlinx.serialization.json.JsonObject.serializer(), toJson(next),
             )
