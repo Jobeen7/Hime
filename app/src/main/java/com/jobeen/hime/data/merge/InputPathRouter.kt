@@ -258,7 +258,4 @@ object InputPathRouter {
         }
     }
 
-    /** @deprecated 改用 [codecEcho]：本函数从来不是真实 IPC。 */
-    @Deprecated("改用 codecEcho（编解码回显，非真实 IPC）")
-    fun externalRoundTrip(payload: String): String = codecEcho(payload)
 }

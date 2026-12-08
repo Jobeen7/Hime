@@ -332,13 +332,6 @@ class InputPathRouterTest {
     }
 
     @Test
-    fun externalRoundTripAlias_matchesCodecEcho() {
-        assertEquals(
-            InputPathRouter.codecEcho("hello"),
-            InputPathRouter.externalRoundTrip("hello"),
-        )
-    }
-@Test
     fun externalIpc_nullTarget_echo() {
         assertEquals("hello", InputPathRouter.externalIpc("hello", null))
     }
