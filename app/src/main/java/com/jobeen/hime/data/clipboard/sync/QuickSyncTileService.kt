@@ -4,7 +4,6 @@ package com.jobeen.hime.data.clipboard.sync
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import com.jobeen.hime.R
@@ -89,7 +88,6 @@ class QuickSyncTileService : TileService() {
     companion object {
         /** 设置页改动同步配置后调用，通知系统重读磁贴状态。 */
         fun requestTileRefresh(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
             requestListeningState(
                 context,
                 ComponentName(context, QuickSyncTileService::class.java),

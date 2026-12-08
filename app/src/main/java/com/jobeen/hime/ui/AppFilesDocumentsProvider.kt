@@ -4,7 +4,6 @@ import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Point
-import android.os.Build
 import android.provider.DocumentsContract
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -274,11 +273,7 @@ class AppFilesDocumentsProvider : DocumentsProvider() {
 
         val mimeType = file.mimeType
 
-        var flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            Document.FLAG_SUPPORTS_COPY
-        } else {
-            0
-        }
+        var flags = Document.FLAG_SUPPORTS_COPY
 
         if (file.canWrite()) {
             flags = flags or if (file.isDirectory) {
@@ -292,10 +287,7 @@ class AppFilesDocumentsProvider : DocumentsProvider() {
         // 不给它加这三个标志，避免文件管理器显示可操作、点了却报错
         if (file != filesRoot && file.parentFile?.canWrite() == true) {
             flags = flags or Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                flags = flags or Document.FLAG_SUPPORTS_MOVE
-            }
+            flags = flags or Document.FLAG_SUPPORTS_MOVE
         }
 
         if (mimeType.startsWith("image/")) {
