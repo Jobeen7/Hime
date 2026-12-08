@@ -133,6 +133,26 @@ object AnnotationDisplayRange {
     }
 
     /**
+     * 与点九内容区取交集（§3.1-23）：副标签显示区不得超出 chunk
+     * 内容区（键坐标系，同 [DisplayRect]）。交集为空／退化时返回
+     * 原区（不造空区，调用方按原区排）。
+     */
+    fun intersect(
+        area: DisplayRect,
+        contentLeft: Float,
+        contentTop: Float,
+        contentRight: Float,
+        contentBottom: Float,
+    ): DisplayRect {
+        val left = maxOf(area.left, contentLeft)
+        val top = maxOf(area.top, contentTop)
+        val right = minOf(area.right, contentRight)
+        val bottom = minOf(area.bottom, contentBottom)
+        if (right <= left || bottom <= top) return area
+        return DisplayRect(left, top, right, bottom)
+    }
+
+    /**
      * 给定墨迹高度的可用宽度（px）：显示区再按圆角间隙左右收窄，
      * 永不为负。调用方把注解文字排进这个宽度，超宽以省略号截断。
      */
