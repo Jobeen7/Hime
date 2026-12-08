@@ -17,9 +17,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 风景背景资产（F10b）单测：6 张图存在且可解码、资产 id 走既有
- * SkinImageStore 解析口径、快照链路逐张带到渲染层、缺失诚实报错。
+ * 风景背景资产（F10b / §3.2-3）单测：7 张真风景照片存在且可解码、资产
+ * id 走既有 SkinImageStore 解析口径、快照链路逐张带到渲染层、缺失诚实报错。
  * 只用主机 JVM（ImageIO 解码 PNG，不触 Android 运行时）。
+ * §3.2-3：7 张图是来源导入包各套的整幅底图（1448×1086），替换此前
+ * 6 张 160×160 线条图标；旧 6 张已删，登记与预设均为 7 套。
  */
 class SceneryBackgroundsTest {
 
@@ -33,22 +35,23 @@ class SceneryBackgroundsTest {
             ?: throw AssertionError("scenery assets dir missing (tried $candidates)")
     }
 
-    /** 预期尺寸：5 张 160×160，通用图 144×144。 */
+    /** 预期尺寸：7 张整幅底图均为 1448×1086。 */
     private val expectedSize = mapOf(
-        "yunxi_ruanyu" to (160 to 160),
-        "morong_gediao" to (160 to 160),
-        "shenkong_taiying" to (160 to 160),
-        "zhuyue_qingyou" to (160 to 160),
-        "jiyin_rouguang" to (160 to 160),
-        "float_generic" to (144 to 144),
+        "black_gold" to (1448 to 1086),
+        "ink_lotus" to (1448 to 1086),
+        "moon_sea" to (1448 to 1086),
+        "cherry_creek" to (1448 to 1086),
+        "koi_pond" to (1448 to 1086),
+        "spring_steed" to (1448 to 1086),
+        "crimson_wall" to (1448 to 1086),
     )
 
     @Test
-    fun `registry lists exactly six entries with unique ids and ascii names`() {
-        assertEquals(6, SceneryBackgrounds.ALL.size)
-        assertEquals(6, SceneryBackgrounds.ALL.map { it.id }.toSet().size)
-        assertEquals(6, SceneryBackgrounds.ALL.map { it.assetId }.toSet().size)
-        assertEquals(6, SceneryBackgrounds.ALL.map { it.fileName }.toSet().size)
+    fun `registry lists exactly seven entries with unique ids and ascii names`() {
+        assertEquals(7, SceneryBackgrounds.ALL.size)
+        assertEquals(7, SceneryBackgrounds.ALL.map { it.id }.toSet().size)
+        assertEquals(7, SceneryBackgrounds.ALL.map { it.assetId }.toSet().size)
+        assertEquals(7, SceneryBackgrounds.ALL.map { it.fileName }.toSet().size)
         for (entry in SceneryBackgrounds.ALL) {
             assertTrue("file name must be ASCII: ${entry.fileName}", entry.fileName.all { it.code < 128 })
             assertEquals("scenery/${entry.fileName}", entry.assetId)
@@ -59,17 +62,17 @@ class SceneryBackgroundsTest {
     }
 
     @Test
-    fun `all six assets exist in the source tree and none is missing`() {
+    fun `all seven assets exist in the source tree and none is missing`() {
         assertTrue(SceneryBackgrounds.missingInSourceTree(assetsRoot()).isEmpty())
         for (entry in SceneryBackgrounds.ALL) {
             val file = File(assetsRoot(), entry.assetPath)
             assertTrue("${entry.assetPath} must exist", file.isFile)
             assertTrue("${entry.assetPath} must be non-empty", file.length() > 0)
         }
-        // 空目录下 6 张全报缺失，不静默当作齐全。
+        // 空目录下 7 张全报缺失，不静默当作齐全。
         val empty = File(System.getProperty("java.io.tmpdir"), "hime-f10b-empty-${System.nanoTime()}").apply { mkdirs() }
         try {
-            assertEquals(6, SceneryBackgrounds.missingInSourceTree(empty).size)
+            assertEquals(7, SceneryBackgrounds.missingInSourceTree(empty).size)
         } finally {
             empty.delete()
         }
@@ -100,7 +103,7 @@ class SceneryBackgroundsTest {
         }
         assertFalse(SceneryBackgrounds.isSceneryAsset("scenic"))
         assertFalse(SceneryBackgrounds.isSceneryAsset("scenery/nope.png"))
-        assertFalse(SceneryBackgrounds.isSceneryAsset("../scenery/yunxi_ruanyu.png"))
+        assertFalse(SceneryBackgrounds.isSceneryAsset("../scenery/black_gold.png"))
     }
 
     @Test
@@ -118,13 +121,13 @@ class SceneryBackgroundsTest {
 
     @Test
     fun `unknown scenery id is honestly reported, never silently applied`() {
-        for (bad in listOf("no_such_scenery", "", "  ", "scenery/yunxi_ruanyu.png", "../secret")) {
+        for (bad in listOf("no_such_scenery", "", "  ", "scenery/black_gold.png", "../secret")) {
             val result = SceneryBackgrounds.applyToStyle(SkinStyle(), bad)
             assertTrue("id '$bad' must be UnknownId", result is SceneryBackgrounds.ApplyResult.UnknownId)
             assertEquals(bad, (result as SceneryBackgrounds.ApplyResult.UnknownId).id)
         }
         // 未知 id 不改样式：原样式原样保留，无背景图即无背景图。
-        val base = SkinStyle(backgroundImage = "scenery/yunxi_ruanyu.png")
+        val base = SkinStyle(backgroundImage = "scenery/black_gold.png")
         val result = SceneryBackgrounds.applyToStyle(base, "nope")
         assertTrue(result is SceneryBackgrounds.ApplyResult.UnknownId)
     }

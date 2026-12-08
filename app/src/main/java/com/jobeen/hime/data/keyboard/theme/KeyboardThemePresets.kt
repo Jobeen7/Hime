@@ -164,80 +164,91 @@ object KeyboardThemePresets {
         ),
     )
 
-    // ---- 风景背景主题（F10b）：与 Scenic 同一套半透明键面配色，只换
+    // ---- 风景背景主题（F10b / §3.2-3）：与 Scenic 同一套半透明键面配色，只换
     // 背景图，每张内置风景背景各一。背景图资产 id 以 SceneryBackgrounds
     // 登记为准（`skin/scenery/<file>`，经 SkinImageStore 的 `skin/`
-    // 前缀解析）；图缺失时窗口回落纯色底，6 张齐全由单测核对。----
+    // 前缀解析）；图缺失时窗口回落纯色底，7 张齐全由单测核对。----
 
-    /** 风景背景：云汐·软屿。 */
-    val SceneryYunxiRuanyu = KeyboardTheme(
-        id = "scenery_yunxi_ruanyu",
-        name = "云汐·软屿",
+    /** 风景背景：墨金流纹。 */
+    val SceneryBlackGold = KeyboardTheme(
+        id = "scenery_black_gold",
+        name = "墨金流纹",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("yunxi_ruanyu")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("black_gold")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 风景背景：墨绒·格调。 */
-    val SceneryMorongGediao = KeyboardTheme(
-        id = "scenery_morong_gediao",
-        name = "墨绒·格调",
+    /** 风景背景：水墨荷烟。 */
+    val SceneryInkLotus = KeyboardTheme(
+        id = "scenery_ink_lotus",
+        name = "水墨荷烟",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("morong_gediao")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("ink_lotus")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 风景背景：深空·钛影。 */
-    val SceneryShenkongTaiying = KeyboardTheme(
-        id = "scenery_shenkong_taiying",
-        name = "深空·钛影",
+    /** 风景背景：月海星澜。 */
+    val SceneryMoonSea = KeyboardTheme(
+        id = "scenery_moon_sea",
+        name = "月海星澜",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("shenkong_taiying")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("moon_sea")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 风景背景：竹月·青釉。 */
-    val SceneryZhuyueQingyou = KeyboardTheme(
-        id = "scenery_zhuyue_qingyou",
-        name = "竹月·青釉",
+    /** 风景背景：樱溪春影。 */
+    val SceneryCherryCreek = KeyboardTheme(
+        id = "scenery_cherry_creek",
+        name = "樱溪春影",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("zhuyue_qingyou")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("cherry_creek")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 风景背景：霁银·柔光。 */
-    val SceneryJiyinRouguang = KeyboardTheme(
-        id = "scenery_jiyin_rouguang",
-        name = "霁银·柔光",
+    /** 风景背景：碧池锦鲤。 */
+    val SceneryKoiPond = KeyboardTheme(
+        id = "scenery_koi_pond",
+        name = "碧池锦鲤",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("jiyin_rouguang")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("koi_pond")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 风景背景：通用。 */
-    val SceneryFloatGeneric = KeyboardTheme(
-        id = "scenery_float_generic",
-        name = "通用",
+    /** 风景背景：春野白驹。 */
+    val ScenerySpringSteed = KeyboardTheme(
+        id = "scenery_spring_steed",
+        name = "春野白驹",
         colors = Scenic.colors.copy(
-            backgroundImageAsset = SceneryBackgrounds.byId("float_generic")!!.assetId,
+            backgroundImageAsset = SceneryBackgrounds.byId("spring_steed")!!.assetId,
             backgroundImageMode = "fill",
         ),
     )
 
-    /** 6 个风景背景主题（与 SceneryBackgrounds 登记一一对应）。 */
+    /** 风景背景：赤焰长城。 */
+    val SceneryCrimsonWall = KeyboardTheme(
+        id = "scenery_crimson_wall",
+        name = "赤焰长城",
+        colors = Scenic.colors.copy(
+            backgroundImageAsset = SceneryBackgrounds.byId("crimson_wall")!!.assetId,
+            backgroundImageMode = "fill",
+        ),
+    )
+
+    /** 7 个风景背景主题（与 SceneryBackgrounds 登记一一对应）。 */
     val SceneryThemes: List<KeyboardTheme>
         get() = listOf(
-            SceneryYunxiRuanyu,
-            SceneryMorongGediao,
-            SceneryShenkongTaiying,
-            SceneryZhuyueQingyou,
-            SceneryJiyinRouguang,
-            SceneryFloatGeneric,
+            SceneryBlackGold,
+            SceneryInkLotus,
+            SceneryMoonSea,
+            SceneryCherryCreek,
+            SceneryKoiPond,
+            ScenerySpringSteed,
+            SceneryCrimsonWall,
         )
 
     /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
