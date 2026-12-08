@@ -13,6 +13,7 @@ import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.database.AIInstruction
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.database.ClipboardGroup
+import com.jobeen.hime.data.clipboard.ClipboardCapsule
 import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
@@ -124,6 +125,12 @@ class KawaiiPanel(
         data object ClosePredictions : TouchResult()
 
         /**
+         * 剪贴板胶囊（§3.1-17）：候选条首位胶囊被点按，提交剪贴板
+         * 建议全文（非显示截断文本）。
+         */
+        data object ClipboardCapsule : TouchResult()
+
+        /**
          * 自定义工具栏按钮的手势执行结果（工具栏编辑轮）：View 的
          * 自定义手势机按槽位抉择后发出，承载已转译的键盘动作；
          * 面板层只做触感反馈并经 [PanelListener.onSidePanelAction]
@@ -174,9 +181,11 @@ class KawaiiPanel(
                 (currentStateRender as? ComposingStateRender)?.highlightedIndex =
                     value.highlightedIndex
                 (currentStateRender as? ComposingStateRender)?.revision = value.revision
+                (currentStateRender as? ComposingStateRender)?.capsuleText = candidateCapsuleText
                 (view.currentRenderer as? ComposingRenderer)?.candidates = value.candidates
                 (view.currentRenderer as? ComposingRenderer)?.highlightedIndex =
                     value.highlightedIndex
+                (view.currentRenderer as? ComposingRenderer)?.capsuleText = candidateCapsuleText
                 if (view.isExpanded) candidateGrid.updateCandidates(value.candidates, value.revision)
                 confirmOverlay.dismiss()
                 field = value
@@ -187,9 +196,11 @@ class KawaiiPanel(
                 (currentStateRender as? PredictionStateRender)?.highlightedIndex =
                     value.highlightedIndex
                 (currentStateRender as? PredictionStateRender)?.revision = value.revision
+                (currentStateRender as? PredictionStateRender)?.capsuleText = candidateCapsuleText
                 (view.currentRenderer as? ComposingRenderer)?.candidates = value.candidates
                 (view.currentRenderer as? ComposingRenderer)?.highlightedIndex =
                     value.highlightedIndex
+                (view.currentRenderer as? ComposingRenderer)?.capsuleText = candidateCapsuleText
                 if (view.isExpanded) candidateGrid.updateCandidates(value.candidates, value.revision)
                 confirmOverlay.dismiss()
                 field = value
@@ -271,6 +282,67 @@ class KawaiiPanel(
         view.postDelayed(copyTimeoutRunnable, remaining)
     }
 
+    /**
+     * 候选条剪贴板胶囊（§3.1-17）：当前显示的胶囊文本与点按提交的
+     * 全文；null = 不显示。显示文本已截断（见 ClipboardCapsule），
+     * 提交全文另存——显示截断绝不截断提交内容。
+     */
+    private var candidateCapsuleText: String? = null
+    private var candidateCapsuleCommitText: String? = null
+
+    /**
+     * 胶囊超时收起：到时仅当仍在显示同一条（文本一致）才清掉，
+     * 用户已点按／已换新复制时迟到的回调是空操作（与复制提示条同口径）。
+     */
+    private var capsuleTimeoutToken: String? = null
+    private val capsuleTimeoutRunnable = Runnable {
+        if (candidateCapsuleText == capsuleTimeoutToken) {
+            candidateCapsuleText = null
+            candidateCapsuleCommitText = null
+            capsuleTimeoutToken = null
+            (view.currentRenderer as? ComposingRenderer)?.capsuleText = null
+            view.invalidate()
+        }
+    }
+
+    private fun scheduleCapsuleTimeout(copiedAt: Long, now: Long, timeoutSeconds: Int) {
+        view.removeCallbacks(capsuleTimeoutRunnable)
+        val remaining = ClipboardSuggestionTimeout.remainingMillis(copiedAt, now, timeoutSeconds)
+        if (remaining <= 0L || remaining == Long.MAX_VALUE) return
+        capsuleTimeoutToken = candidateCapsuleText
+        view.postDelayed(capsuleTimeoutRunnable, remaining)
+    }
+
+    /**
+     * 候选条剪贴板胶囊刷新（§3.1-17）：观察器驱动——剪贴板有新近
+     * 建议且在 F13d 有效期内时，组字／预测态的候选条首位显示一枚
+     * 胶囊；超时、关提示条、密码框内一律不显示。只更新字段与当前
+     * 渲染器，不切面板状态（组字不受影响）；渲染器重建时由
+     * createStateRender 从字段取值。
+     */
+    private fun refreshCandidateCapsule() {
+        val copiedAt = ClipboardManager.lastCopyTimestamp
+        val now = System.currentTimeMillis()
+        val timeoutSeconds = ClipboardManager.getSuggestionTimeoutSeconds(context)
+        val resolved = ClipboardCapsule.resolve(
+            promptState = ClipboardManager.promptState,
+            copiedAt = copiedAt,
+            now = now,
+            timeoutSeconds = timeoutSeconds,
+            promptEnabled = ClipboardManager.isPromptEnabled(context),
+            suppressCopyBanner = suppressCopyBanner,
+        )
+        candidateCapsuleText = resolved?.displayText
+        candidateCapsuleCommitText = resolved?.commitText
+        (view.currentRenderer as? ComposingRenderer)?.capsuleText = resolved?.displayText
+        if (resolved != null) {
+            scheduleCapsuleTimeout(copiedAt, now, timeoutSeconds)
+        } else {
+            view.removeCallbacks(capsuleTimeoutRunnable)
+            capsuleTimeoutToken = null
+        }
+    }
+
     // 全局静态回调：持有 KawaiiPanel 及 view 树，onFinishInputView 时必须清理，
     // 否则 service 销毁后旧 panel 泄漏；onStartInputView 时重新注册
     private val clipNewEntryCallback: (ClipboardManager.Entry) -> Unit =
@@ -294,9 +366,11 @@ class KawaiiPanel(
         State.Idle -> IdleStateRender(renderContext)
         is State.Composing -> ComposingStateRender(
             renderContext, state.candidates, state.highlightedIndex, state.revision,
+            capsuleText = candidateCapsuleText,
         )
         is State.Prediction -> PredictionStateRender(
             renderContext, state.candidates, state.highlightedIndex, state.revision,
+            capsuleText = candidateCapsuleText,
         )
             State.Menu -> MenuStateRender(renderContext)
             State.Clipboard -> ClipboardStateRender(renderContext, clipboardTab)
@@ -1567,6 +1641,25 @@ class KawaiiPanel(
                     listener?.onCandidateSelected(result.candidate)
                 }
 
+                // 剪贴板胶囊（§3.1-17）：点按提交建议全文（非显示截断
+                // 文本），与复制提示条点按同通道（onCopyTextCommit）；
+                // 提交后清提示态与胶囊，同一提示不再复现。
+                is TouchResult.ClipboardCapsule -> {
+                    val text = candidateCapsuleCommitText
+                    if (text != null) {
+                        InputFeedbacks.hapticFeedback(view)
+                        InputFeedbacks.soundEffect(context, InputFeedbacks.SoundEffect.Standard)
+                        listener?.onCopyTextCommit(text)
+                        ClipboardManager.promptState.clear()
+                    }
+                    candidateCapsuleText = null
+                    candidateCapsuleCommitText = null
+                    capsuleTimeoutToken = null
+                    view.removeCallbacks(capsuleTimeoutRunnable)
+                    (view.currentRenderer as? ComposingRenderer)?.capsuleText = null
+                    view.invalidate()
+                }
+
                 is TouchResult.ExpandCandidates -> v.setExpanded(true)
                 is TouchResult.CollapseCandidates -> v.setExpanded(false)
                 is TouchResult.LongPressExpand -> {
@@ -1913,6 +2006,10 @@ class KawaiiPanel(
     ) {
         // 代次重投（I-M4）：延迟重投只执行仍是最新代次的帧。
         val generation = ++candidateGeneration
+        // 候选条剪贴板胶囊（§3.1-17）：每批候选到达时按提示态与
+        // F13d 超时重算；状态切换时由 state setter／createStateRender
+        // 从字段取值同步到渲染器。
+        refreshCandidateCapsule()
         if (!view.isLaidOut) {
             view.post {
                 if (shouldApplyDeferredCandidates(generation, candidateGeneration)) {
@@ -1948,10 +2045,12 @@ class KawaiiPanel(
                     if (r is ComposingRenderer) {
                         r.candidates = displayList
                         r.highlightedIndex = visibleHighlighted
+                        r.capsuleText = candidateCapsuleText
                     } else {
                         view.currentRenderer =
                             ComposingStateRender(
                                 renderContext, displayList, visibleHighlighted, generation.toLong(),
+                                capsuleText = candidateCapsuleText,
                             ).createToolbarRenderer()
                     }
                 }
