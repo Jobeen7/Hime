@@ -65,9 +65,9 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（38 个；目录页 22 键全在内，另 scheme_update／rime／
+    /** 目录页键直配（37 个；目录页 22 键全在内，另 scheme_update／rime／
      * multilang／assistant／t9_quick_symbols 五键走重定向映射进父页分段，
-     * 再加 11 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
+     * 再加 10 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
@@ -80,7 +80,7 @@ object DeepLinkRouter {
         // 父页分段键（P2-1）：内跳可达，外链此前死链。
         "ids_lookup", "language_learning", "smart_prediction", "contacts",
         "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
-        "addon_api", "neural_rerank", "external_dir",
+        "neural_rerank", "external_dir",
     )
 
     fun resolve(action: String?, dataString: String?): Target? {

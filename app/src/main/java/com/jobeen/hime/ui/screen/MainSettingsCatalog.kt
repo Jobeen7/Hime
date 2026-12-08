@@ -132,7 +132,7 @@ fun parentPageKey(key: String): String = when (key) {
     "js_toolbar_plugins" -> "toolbar"
     "t9_quick_symbols" -> "symbol_bar"
     "clipboard_sync" -> "clipboard"
-    "addon_api", "neural_rerank", "assistant" -> "ai"
+    "neural_rerank", "assistant" -> "ai"
     "external_dir" -> "files"
     else -> key
 }

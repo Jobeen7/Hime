@@ -168,7 +168,7 @@ class MainSettingsCatalogTest {
         // 多语言；候选与预测页 ← smart_prediction／contacts；词库页 ←
         // dict_manage／poetry；工具栏页 ← js_toolbar_plugins；符号栏页 ←
         // t9_quick_symbols；剪贴板页 ← clipboard_sync；命令面板页 ←
-        // addon_api／neural_rerank／助手；文件页 ← external_dir；
+        // neural_rerank／助手；文件页 ← external_dir；
         // 合并功能页解散（merged 键删除）。
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
@@ -229,7 +229,6 @@ class MainSettingsCatalogTest {
             "js_toolbar_plugins" to "toolbar",
             "t9_quick_symbols" to "symbol_bar",
             "clipboard_sync" to "clipboard",
-            "addon_api" to "ai",
             "neural_rerank" to "ai",
             "assistant" to "ai",
             "external_dir" to "files",

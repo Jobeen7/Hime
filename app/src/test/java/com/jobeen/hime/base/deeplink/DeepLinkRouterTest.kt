@@ -190,24 +190,24 @@ class DeepLinkRouterTest {
             // 的同一别名回调进父页分段。
             "ids_lookup", "language_learning", "smart_prediction", "contacts",
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
-            "addon_api", "neural_rerank", "external_dir",
+            "neural_rerank", "external_dir",
         )
-        assertEquals(38, keys.size)
+        assertEquals(37, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
     }
 
     @Test
-    fun `eleven section keys resolve to themselves`() {
-        // P2-1：11 个分段键此前 resolve() 返回 null（死链），现逐个
+    fun `ten section keys resolve to themselves`() {
+        // P2-1：10 个分段键此前 resolve() 返回 null（死链），现逐个
         // 可达；落点与内跳一致由 rowClicks 同一回调保证（见 MainScreen）。
         val keys = listOf(
-            "addon_api", "clipboard_sync", "contacts", "dict_manage",
+            "clipboard_sync", "contacts", "dict_manage",
             "external_dir", "ids_lookup", "js_toolbar_plugins",
             "language_learning", "neural_rerank", "poetry", "smart_prediction",
         )
-        assertEquals(11, keys.size)
+        assertEquals(10, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }

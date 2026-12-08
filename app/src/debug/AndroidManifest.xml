@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 只在 debug 构建里合并：示例扩展服务，供真机联调 Hime 绑定扩展；
+<!-- 只在 debug 构建里合并：
      设备测试宿主 Activity（androidTest 用，见 AssistantTestHostActivity）。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
@@ -8,13 +8,5 @@
             android:name="com.jobeen.hime.data.ai.assistant.AssistantTestHostActivity"
             android:exported="false"
             android:theme="@style/Theme.Ime" />
-        <service
-            android:name="com.jobeen.hime.addon.sample.SampleAddonService"
-            android:exported="true"
-            android:label="@string/addon_sample_name">
-            <intent-filter>
-                <action android:name="com.jobeen.hime.addon.SERVICE" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

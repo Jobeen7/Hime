@@ -110,14 +110,6 @@ Hime 的 Kotlin 实现（`input/neural/`：模型包、重排决策纯逻辑、�
 
 Xiaolai Mono：Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font)，Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/)。以 SIL Open Font License 1.1 发布，许可证全文见 `licenses/OFL-1.1.txt`（官方文本主页 https://openfontlicense.org ）。随应用分发的为该字体的子集：仅含 5 个码位（6 字形，含 .notdef），文件已改名 `hime-mono-regular.ttf`，不以原保留字体名分发；字体内部 nameID 未改动。
 
-## 扩展接口
-
-| 组件 | 用途 | 许可证 |
-|---|---|---|
-| 扩展 AIDL API（addon-api） | 第三方 App 提供文本工具/语音/专属面板的跨进程接口 | Apache-2.0 |
-
-扩展 AIDL API（Apache-2.0）：四份 AIDL 接口的方法表与协议版本原样保留，包名、类名与宿主包名改为 Hime（`com.jobeen.hime.addon`），服务分发层抽为纯表实现以便单测；各源文件保留 SPDX Apache-2.0 头，许可证全文见 `licenses/Apache-2.0.txt`。
-
 ## 联系人联想
 
 联系人联想的权限模型与查找表机制（GPL-3.0，见 `licenses/GPL-3.0.txt`）：独立开关 + 打开时才申请通讯录权限 + 拒绝时提示；只读内存、不学习、不备份、不同步、不联网，关开关或收回权限即清表；人名拼音键／首字母键／九键数字键、号码归一。Hime 侧以自有命名重写（`data/merge/ContactIndex` / `ContactCandidates` / `ContactSuggestions` / `ContactsPrefs` / `ContactsPermissionGate`），读音源改为 Hime 自带的字卡单字拼音表（`assets/candidate-card/char-pinyin.tsv`），不做联系人插件本体（插件系统已剔除）；各源文件保留 SPDX GPL-3.0-or-later 头。

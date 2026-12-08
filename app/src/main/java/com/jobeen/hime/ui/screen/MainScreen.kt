@@ -352,7 +352,6 @@ fun MainScreen(
         "phrase" to onOpenPhrase,
         "ai" to onOpenAi,
         "assistant" to { onOpenSection("ai", "assistant") },
-        "addon_api" to { onOpenSection("ai", "addon_api") },
         "neural_rerank" to { onOpenSection("ai", "neural_rerank") },
         "voice" to onOpenVoiceSettings,
         "voice_ai" to onOpenVoiceAi,

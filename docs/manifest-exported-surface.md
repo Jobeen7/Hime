@@ -105,10 +105,8 @@ icon/label 各取对应 logo 变体。LauncherAlias（:76–88）为历史保留
 
 ## 范围外观察（不动）
 
-- `app/src/debug/AndroidManifest.xml`：`SampleAddonService` exported=true，
-  仅 debug 构建合并。其类注释已明示 debug 放行意图（`allowDebugCallers=true`，
-  发布扩展须填证书指纹并关掉放行），是故意的联调设计，release 不编译，
-  不在本轮收口内。
+- `app/src/debug/AndroidManifest.xml` 曾有的 `SampleAddonService` exported=true
+  已随 2026-12-08 S22 删除 addon/ 整包而移除（仅 debug 构建合并过）。
 - `app/src/offline/AndroidManifest.xml`：仅移除 INTERNET 权限，无组件声明。
 - `app/src/androidTest/AndroidManifest.xml`：仅 AssistantTestHostActivity，
   exported=false。
