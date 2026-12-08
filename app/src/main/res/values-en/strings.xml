@@ -885,6 +885,7 @@
     <string name="icon_theme_key_not_registered">Key icon not in registry: %1$s=%2$s</string>
     <string name="icon_theme_toolbar_unknown">Toolbar icon unknown: %1$s=%2$s</string>
     <string name="icon_theme_system_value_too_long">System icon value too long: %1$s</string>
+    <string name="icon_theme_unknown_category">Unknown icon category: %1$s</string>
     <string name="icon_theme_qr_empty">QR code content is empty</string>
     <string name="icon_theme_qr_theme_code">This is a theme code, not an icon theme code</string>
     <string name="icon_theme_qr_unsupported_schema">Unsupported icon theme share format: %1$s</string>

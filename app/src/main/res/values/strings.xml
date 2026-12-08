@@ -2419,6 +2419,7 @@
     <string name="icon_theme_key_not_registered">键图标不在注册表：%1$s=%2$s</string>
     <string name="icon_theme_toolbar_unknown">工具栏图标未知：%1$s=%2$s</string>
     <string name="icon_theme_system_value_too_long">系统图标值过长：%1$s</string>
+    <string name="icon_theme_unknown_category">未知图标分类：%1$s</string>
     <string name="icon_theme_qr_empty">二维码内容为空</string>
     <string name="icon_theme_qr_theme_code">这是主题码，不是图标主题码</string>
     <string name="icon_theme_qr_unsupported_schema">不支持的图标主题分享格式：%1$s</string>
