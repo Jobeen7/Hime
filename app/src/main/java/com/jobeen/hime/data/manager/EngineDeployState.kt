@@ -80,14 +80,6 @@ object EngineDeployState {
         _orphanRunning.value = false
     }
 
-    @Deprecated(
-        message = "孤儿部署位只由 deployAndAwait 置位／复位：抢占走 tryAcquireOrphanRunning，" +
-            "释放走 releaseOrphanRunning；任意置位会误清标志、使 DeployKeyGate 放行按键",
-        level = DeprecationLevel.WARNING,
-    )
-    fun setOrphanRunning(running: Boolean) {
-        _orphanRunning.value = running
-    }
 }
 
 /**

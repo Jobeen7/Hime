@@ -34,7 +34,7 @@ class EngineDeployStateTest {
     fun deployKeyGate_dropsWhenRunning() {
         try {
             EngineDeployState.setRunning(true)
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
             assertTrue(DeployKeyGate.shouldDrop())
         } finally {
             EngineDeployState.setRunning(false)
@@ -45,10 +45,10 @@ class EngineDeployStateTest {
     fun deployKeyGate_dropsWhenOrphan() {
         try {
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(true)
+            EngineDeployState.tryAcquireOrphanRunning()
             assertTrue(DeployKeyGate.shouldDrop())
         } finally {
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
         }
     }
 
@@ -56,11 +56,11 @@ class EngineDeployStateTest {
     fun deployKeyGate_passesWhenIdle() {
         try {
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
             assertFalse(DeployKeyGate.shouldDrop())
         } finally {
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
         }
     }
 
@@ -68,18 +68,18 @@ class EngineDeployStateTest {
     fun deployWindow_truthTable() {
         try {
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
             assertFalse(isDeployWindow())
             EngineDeployState.setRunning(true)
             assertTrue(isDeployWindow())
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(true)
+            EngineDeployState.tryAcquireOrphanRunning()
             assertTrue(isDeployWindow())
             EngineDeployState.setRunning(true)
             assertTrue(isDeployWindow())
         } finally {
             EngineDeployState.setRunning(false)
-            EngineDeployState.setOrphanRunning(false)
+            EngineDeployState.releaseOrphanRunning()
         }
     }
 
