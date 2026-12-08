@@ -302,6 +302,11 @@ open class KeyDef(
             border: Border = Border.Default,
             margin: Boolean = true,
             viewId: Int = -1,
+            /**
+             * 横屏双列（§3.1-7）：true 时横屏下条目按每行两列排、
+             * 竖屏仍单列；缺省 false，其余侧栏行为不变。
+             */
+            val dualColumnInLandscape: Boolean = false,
         ) : Appearance(percentWidth, variant, border, margin, viewId)
 
         class Image(

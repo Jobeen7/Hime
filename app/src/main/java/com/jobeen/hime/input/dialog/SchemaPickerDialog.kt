@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.data.schemaLayoutTag
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.ui.theme.OnPrimaryContainerDark
@@ -28,6 +29,7 @@ import com.jobeen.hime.ui.theme.TertiaryContainerLight
 import androidx.compose.ui.graphics.toArgb
 import splitties.dimensions.dp
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.ViewCompat
 import timber.log.Timber
 
 object SchemaPickerDialog {
@@ -104,6 +106,53 @@ object SchemaPickerDialog {
         )
     }
 
+    /**
+     * 分组头（§3.1-8）：只作分组标识，不可选、无单选圆圈、无点击。
+     * 标题与方案名对齐（空出与单选圆圈同宽的 36dp 槽位 + 12dp 间距），
+     * 并标记为无障碍标题，读屏可按标题导航。
+     */
+    private fun createGroupHeader(
+        context: Context,
+        groupKey: String,
+        colors: KeyboardColors.ColorScheme,
+    ): LinearLayout {
+        val title = when (groupKey) {
+            MultilangSchemes.SchemaPickerRow.GROUP_SHUANGPIN ->
+                context.getString(R.string.schema_picker_group_shuangpin)
+            else -> groupKey
+        }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setPadding(context.dp(18), context.dp(10), context.dp(18), context.dp(6))
+            // 分组头不可选：不设点击、不设焦点
+            isClickable = false
+            isFocusable = false
+        }
+        row.addView(FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                context.dp(36), ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        })
+        val titleView = TextView(context).apply {
+            text = title
+            textSize = 13f
+            setTextColor(colors.specialKeyText)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = context.dp(12)
+            }
+        }
+        ViewCompat.setAccessibilityHeading(titleView, true)
+        row.addView(titleView)
+        return row
+    }
+
     fun build(
         context: Context,
         schemas: List<EngineMessage.Schema>,
@@ -116,7 +165,8 @@ object SchemaPickerDialog {
         // 旧弹窗若不 dismiss 就失去引用、再也关不掉（其关闭收尾也
         // 靠 dismiss() 在引用还在时同步消费，见 dismiss() 注释）
         dismiss()
-        val selectedIndex = schemas.indexOfFirst { it.id == currentSchemaId }
+        // §3.1-8：先过滤再分组，双拼归到一个“双拼”分组头下
+        val rows = MultilangSchemes.buildSchemaPickerRows(schemas)
         val opaqueBackgroundColor = getOpaqueColor(colors.specialKeyBackground, colors.background)
         val innerLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -143,8 +193,14 @@ object SchemaPickerDialog {
                 )
             }
 
-            schemas.forEachIndexed { index, schema ->
-                val isChecked = (index == selectedIndex)
+            rows.forEach { row ->
+                if (row.isGroupHeader) {
+                    optionsContainer.addView(createGroupHeader(context, row.groupKey, colors))
+                    return@forEach
+                }
+                val schema = row.schema ?: return@forEach
+                // 选中态按 id 认，不按下标（分组后下标会变）
+                val isChecked = (schema.id == currentSchemaId)
 
                 val itemLayout = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -152,7 +208,9 @@ object SchemaPickerDialog {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     )
-                    setPadding(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
+                    // 分组子项多缩进 16dp，视觉上归到分组头之下
+                    val startPadding = if (row.isGroupChild) context.dp(34) else context.dp(18)
+                    setPadding(startPadding, context.dp(8), context.dp(18), context.dp(8))
                     isClickable = true
                     isFocusable = true
 

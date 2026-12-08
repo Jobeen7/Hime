@@ -166,17 +166,17 @@ class KeyIdReconciliationTest {
             "NUM_KEY_1", "NUM_KEY_2", "NUM_KEY_3", "NUM_KEY_4", "NUM_KEY_5",
             "NUM_KEY_6", "NUM_KEY_7", "NUM_KEY_8", "NUM_KEY_9", "NUM_KEY_0",
             "NUM_DELETE", "NUM_CLEAR", "NUM_SPACE", "NUM_RESUME", "NUM_SYMBOL",
-            "NUM_COMMA", "NUM_DOT", "NUM_AT", "NUM_ENTER",
+            "NUM_COMMA", "NUM_DOT", "NUM_AT", "NUM_PERCENT", "NUM_ENTER",
         )
-        assertEquals(19, expected.size)
+        assertEquals(20, expected.size)
         assertReconciled("Number", NumberKeyboard.buildLayout(Variant.Accent), expected, KeyIds.Number.ALL)
         assertNull(NumberKeyboard.buildLayout(Variant.Accent)[0][0].id)
     }
 
     @Test
     fun registryGovernance() {
-        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋25（18 键）＋19（数字）＝137。
-        assertEquals(137, KeyIds.OVERRIDABLE.size)
+        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋25（18 键）＋20（数字）＝138。
+        assertEquals(138, KeyIds.OVERRIDABLE.size)
         assertEquals(18, KeyIds.ANCHORS.size)
         assertTrue(KeyIds.OVERRIDABLE.intersect(KeyIds.ANCHORS).isEmpty())
         assertTrue(KeyIds.DEPRECATED.intersect(KeyIds.OVERRIDABLE + KeyIds.ANCHORS).isEmpty())

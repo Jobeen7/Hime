@@ -185,6 +185,18 @@ class SymbolKeyboard(
     private var barSwitchBtn: TextView? = null
     private val barPopup = KeyboardPopup(context)
 
+    /**
+     * §3.1-11 符号选择器弹窗手势状态：弹层显示期间的手指位移
+     * 由 [dispatchTouchEvent] 接管——滑动选手势解析走纯状态机
+     * [SymbolPopupGesture]（与 BaseKeyboard 长按弹窗同款
+     * SymbolGridSpec：单行、步距 itemStep、抖动半步、dy=0）。
+     */
+    private val popupGesture = SymbolPopupGesture()
+    private var popupKeys: List<KeyboardAction> = emptyList()
+    private var popupAnchor: View? = null
+    private var popupOriginX = 0f
+    private var popupInitialMove = true
+
     /** 用户自定义符号（2026-11-12 符号栏重做）：竖栏数据源，设置页改动下次打开即生效。 */
     private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
@@ -320,6 +332,56 @@ class SymbolKeyboard(
             applyCategory(label)
         }
         return changed
+    }
+
+    /**
+     * §3.1-11 弹窗手势接管：弹层显示期间，手指的 MOVE/UP/CANCEL
+     * 不再走翻页／切分类（也不落到子键点按），全部由弹窗手势消费——
+     * 对标来源提交 fb70e52 的 SymbolPanelPopupGestureTest：
+     * 滑动选（Move 解析高亮，变格时震动一次）、离开消耗（滑出界
+     * 高亮为 null，抬手只关闭不提交；回界内恢复后抬手照常提交恢复格）、
+     * 抬手提交（界内提交高亮项并关闭；直接抬手提交初始选中项）。
+     * 弹层未显示时原样透传，今日行为不变。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (barPopup.isShowing()) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    if (popupInitialMove) {
+                        popupOriginX = event.x
+                        popupInitialMove = false
+                    }
+                    val prev = popupGesture.currentHighlight
+                    val outcome = popupGesture.move(event.x - popupOriginX)
+                    if (outcome.highlight != prev) {
+                        if (outcome.highlight != null) {
+                            barPopup.selectIndex(outcome.highlight)
+                        } else {
+                            barPopup.clearSelection()
+                        }
+                        InputFeedbacks.hapticFeedback(this)
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val commitIndex = popupGesture.up(
+                        consumed = popupGesture.currentHighlight == null,
+                    )
+                    commitIndex?.let { index ->
+                        popupKeys.getOrNull(index)?.let(::commitPopupAction)
+                    }
+                    dismissBarPopup()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    popupGesture.cancel()
+                    dismissBarPopup()
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     /**
@@ -571,6 +633,58 @@ class SymbolKeyboard(
     }
 
     /**
+     * 符号选择器弹窗弹出（§3.1-11）：长按面板挂载时按此入口弹层，
+     * 手势由 [dispatchTouchEvent] 在弹层显示期间接管。初始选中沿用
+     * KeyboardPopup 的三分位规则（或调用方传入的下标）；无候选项
+     * 或规格非法时不弹层。颜色与 BaseKeyboard 长按弹窗同口径
+     * （符号键为 Alternative 变体）。
+     */
+    fun showBarPopup(
+        anchor: View,
+        keys: List<KeyboardAction>,
+        initialSelectedIndex: Int? = null,
+    ): Boolean {
+        if (keys.isEmpty()) return false
+        barPopup.show(
+            anchor = anchor,
+            items = keys,
+            textColor = colors.specialKeyText,
+            bgColor = colors.keyBackground,
+            keyBgColor = colors.specialKeyBackground,
+            keyPressedColor = colors.specialKeyPressed,
+            initialSelectedIndex = initialSelectedIndex,
+        )
+        popupGesture.start(
+            cells = keys.map { barPopup.itemLabel(it) },
+            initialSelectedIndex = barPopup.selectedIndex,
+            itemStepPx = barPopup.itemStep,
+        ) ?: run {
+            barPopup.dismiss()
+            return false
+        }
+        popupKeys = keys
+        popupAnchor = anchor
+        popupInitialMove = true
+        return true
+    }
+
+    /** 弹窗关闭：关层＋手势复位＋锚点按键抬起态复位。 */
+    private fun dismissBarPopup() {
+        barPopup.dismiss()
+        popupGesture.cancel()
+        popupKeys = emptyList()
+        popupAnchor?.isPressed = false
+        popupAnchor = null
+        popupInitialMove = true
+    }
+
+    /** 弹窗内提交（与网格点按同口径：提交后自动返回）。 */
+    private fun commitPopupAction(action: KeyboardAction) {
+        keyActionListener?.onKeyAction(action)
+        if (action is KeyboardAction.CommitAction) maybeAutoReturn()
+    }
+
+    /**
      * 板内提交（审计 G）：提交先转发（窗口层透传服务层上屏），
      * 再自动返回（板锁已删，提交恒返回）。
      */
@@ -594,7 +708,7 @@ class SymbolKeyboard(
 
     override fun onDetach() {
         rippleView.cancelRipple()
-        barPopup.dismiss()
+        dismissBarPopup()
     }
 
     fun reset() {
@@ -611,5 +725,68 @@ class SymbolKeyboard(
             rebuildSubStrip()
         }
         sidePanelKey.resetPosition()
+    }
+}
+
+/**
+ * 符号选择器弹窗手势状态机（§3.1-11，纯状态，可 JVM 单测）：
+ * 对标来源提交 fb70e52 的 SymbolPanelPopupGestureTest 两条用例——
+ * 滑动选（Move 按位移解析高亮）、离开消耗（滑出界即消耗手势，
+ * 抬手只关闭不提交；回界内恢复后抬手照常提交恢复格）、抬手提交
+ * （界内提交高亮项，直接抬手提交初始选中项；随后恒复位）。
+ * 位移解析与 BaseKeyboard 长按弹窗同款 SymbolGridSpec：单行、
+ * 步距 itemStep、抖动半步、dy=0。
+ */
+internal class SymbolPopupGesture {
+
+    /** Move 的一次解析结果：highlight 为 null = 已滑出界（取消态）。 */
+    data class MoveOutcome(val highlight: Int?, val consumed: Boolean)
+
+    private var spec: SymbolGridSpec? = null
+    private var highlight: Int? = null
+
+    val isActive: Boolean get() = spec != null
+    val currentHighlight: Int? get() = highlight
+
+    /** 建规格并取初始高亮；cells 为空或规格非法返回 null（调用方不弹层）。 */
+    fun start(cells: List<String?>, initialSelectedIndex: Int, itemStepPx: Float): Int? {
+        if (cells.isEmpty()) return null
+        val start = initialSelectedIndex.coerceIn(0, cells.lastIndex)
+        val created = SymbolGridSpec.create(
+            cells = cells,
+            columns = cells.size,
+            anchorIndex = start,
+            defaultIndex = start,
+            cellSizePx = itemStepPx,
+            sensitivity = 1f,
+            jitterPx = itemStepPx / 2f,
+        ) ?: return null
+        spec = created
+        highlight = start
+        return start
+    }
+
+    /** 位移 → 高亮；出界返回 null 且 consumed=true（离开弹窗消耗手势）。 */
+    fun move(dx: Float): MoveOutcome {
+        val s = spec ?: return MoveOutcome(null, true)
+        val h = SymbolGridResolver.highlightFor(s, dx, 0f)
+        highlight = h
+        return MoveOutcome(h, h == null)
+    }
+
+    /** 抬手：未消耗且界内返回待提交下标，否则 null；随后恒复位。 */
+    fun up(consumed: Boolean): Int? {
+        val commit = if (!consumed) highlight else null
+        reset()
+        return commit
+    }
+
+    fun cancel() {
+        reset()
+    }
+
+    private fun reset() {
+        spec = null
+        highlight = null
     }
 }

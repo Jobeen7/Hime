@@ -607,6 +607,16 @@ abstract class BaseKeyboard(
                                     }
                                 }
 
+                                android.view.MotionEvent.ACTION_CANCEL -> {
+                                    // §3.1-7 触摸取消后符号可再点：CANCEL 不走
+                                    // onTouchUpListener，弹窗不关会一直挡着本键；
+                                    // 先关弹窗、清高亮，不提交（与出界取消同口径）。
+                                    if (keyboardPopup.isShowing()) {
+                                        keyboardPopup.dismiss()
+                                        gridHighlight = null
+                                    }
+                                }
+
                                 else -> {}
                             }
                             false
@@ -661,6 +671,22 @@ abstract class BaseKeyboard(
                                     )
                                 )
                             })
+                            // §3.1-12 按键推测：按下（ACTION_DOWN）时先算。
+                            // 与点击同一解析（按下瞬间求值）；单槽位监听只
+                            // 追加不覆盖（按住上档的链式钩子在循环后仍会
+                            // 链上 prevDown）。长按/滑动不另处理：抬手非
+                            // 点按时 take 恒 miss，引擎侧自动撤回。
+                            val prevDown = onTouchDownListener
+                            onTouchDownListener = { v ->
+                                prevDown?.invoke(v)
+                                onKeyDown(
+                                    resolvePressAction(
+                                        behavior,
+                                        KeyboardStateManager.isComposingNow,
+                                        isUppercased,
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -978,6 +1004,11 @@ abstract class BaseKeyboard(
 
 
 
+
+    /** §3.1-12 按键推测：按下分发（只排队先算，不在主线程算）。 */
+    protected open fun onKeyDown(action: KeyboardAction) {
+        keyActionListener?.onKeyDown(action)
+    }
 
     protected open fun onAction(action: KeyboardAction) {
         // 性能埋点（2026-10-29 item-1 B）：按键分发起点，终点在

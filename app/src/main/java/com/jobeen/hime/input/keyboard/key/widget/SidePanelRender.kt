@@ -6,6 +6,7 @@ package com.jobeen.hime.input.keyboard.key.widget
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -105,17 +106,24 @@ abstract class SidePanelRender(
 
     fun itemHeight(panelHeight: Float): Float = panelHeight / visibleItemCount
 
-    fun contentHeight(panelHeight: Float): Float = itemHeight(panelHeight) * items.size
+    /**
+     * 横屏双列（§3.1-7）：仅当本侧栏声明 dualColumnInLandscape 且
+     * 当前为横屏时每行排 2 项，否则单列。其余侧栏缺省单列，行为不变。
+     */
+    private fun columnCount(): Int = sidePanelColumnCount(
+        dualColumnInLandscape = (appearance as? KeyDef.Appearance.SidePannel)?.dualColumnInLandscape == true,
+        isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+    )
 
-    fun maxScroll(panelHeight: Float): Float = max(0f, contentHeight(panelHeight) - panelHeight)
+    fun contentHeight(panelHeight: Float): Float =
+        sidePanelContentHeight(itemHeight(panelHeight), items.size, columnCount())
 
-    /** 触点所在条目下标；不在任何条目内时返回 -1。 */
-    fun itemIndexAt(panel: RectF, y: Float, scrollOffset: Float): Int {
-        val itemHeight = itemHeight(panel.height())
-        if (itemHeight <= 0f || !panel.contains(panel.centerX(), y)) return -1
-        return ((y - panel.top + scrollOffset) / itemHeight).toInt().takeIf { it in items.indices }
-            ?: -1
-    }
+    fun maxScroll(panelHeight: Float): Float =
+        sidePanelMaxScroll(panelHeight, itemHeight(panelHeight), items.size, columnCount())
+
+    /** 触点所在条目下标；不在任何条目内时返回 -1（x 只定列，y 定行）。 */
+    fun itemIndexAt(panel: RectF, x: Float, y: Float, scrollOffset: Float): Int =
+        sidePanelIndexAt(columnCount(), panel, x, y, scrollOffset, items.size, itemHeight(panel.height()))
 
     fun draw(
         canvas: Canvas,
@@ -191,8 +199,15 @@ abstract class SidePanelRender(
             }
             // 保存原始的对齐方式，以便恢复
             val originalAlign = textPaint.textAlign
+            // 横屏双列：每行两格，格宽为面板一半；单列时格宽即面板宽。
+            val columnCount = columnCount()
+            val cellWidth = panel.width() / columnCount
             items.forEachIndexed { index, item ->
-                val top = panel.top + itemHeight * index - scrollOffset
+                val row = index / columnCount
+                val column = index % columnCount
+                val cellLeft = panel.left + cellWidth * column
+                val cellRight = cellLeft + cellWidth
+                val top = panel.top + itemHeight * row - scrollOffset
                 val bottom = top + itemHeight
                 if (bottom < panel.top || top > panel.bottom) return@forEachIndexed
                 // I-L5：每条目只画在自己格内——多行标签越格时不叠到
@@ -201,7 +216,7 @@ abstract class SidePanelRender(
                 // 与绘制同坐标空间，拉伸态下仍一致；与面板裁剪取交集，
                 // 滑出面板的部分仍不画。选中／按下底色同在格内，不另扩。
                 canvas.save()
-                canvas.clipRect(panel.left, top, panel.right, bottom)
+                canvas.clipRect(cellLeft, top, cellRight, bottom)
 
                 //disabled selection background color
                 val isSelected = index == selectedIndex
@@ -210,7 +225,7 @@ abstract class SidePanelRender(
                     val c = style.pressedItemColor
                     panelPaint.color = Color.rgb(Color.red(c), Color.green(c), Color.blue(c))
                     panelPaint.alpha = if (isSelected) 255 else pressedAlpha
-                    drawRect(panel.left, top, panel.right, bottom, panelPaint)
+                    drawRect(cellLeft, top, cellRight, bottom, panelPaint)
                     panelPaint.alpha = 255
                 }
                 textPaint.color = item.textColor
@@ -222,7 +237,7 @@ abstract class SidePanelRender(
                 textPaint.textAlign = Paint.Align.LEFT
                 val bounds = textBounds
                 val text = item.label
-                val centerX = panel.centerX()
+                val centerX = (cellLeft + cellRight) / 2f
                 val centerY = (top + bottom) * 0.5f
                 // 多行标签（⊕\n自定义）按 '\n' 拆行逐行绘制、垂直居中
                 // （I-⊕）：单行 drawText 不拆行，'\n' 会被当成行内
@@ -239,7 +254,7 @@ abstract class SidePanelRender(
                         fontSpacingPx = textPaint.fontSpacing,
                         itemHeightPx = itemHeight,
                         maxLineWidthPx = maxLineWidth,
-                        cellWidthPx = panel.width(),
+                        cellWidthPx = cellWidth,
                     )
                 }
                 if (lines.size == 1) {
@@ -310,4 +325,53 @@ internal fun fitTextSizePx(
     val widthScale =
         if (maxLineWidthPx > 0f) cellWidthPx / maxLineWidthPx else 1f
     return baseTextSizePx * minOf(1f, heightScale, widthScale)
+}
+
+/**
+ * 侧栏列数（纯函数，可单测；§3.1-7 横屏双列）：仅声明了
+ * dualColumnInLandscape 的侧栏在横屏下排 2 列，其余一律单列。
+ */
+internal fun sidePanelColumnCount(dualColumnInLandscape: Boolean, isLandscape: Boolean): Int =
+    if (dualColumnInLandscape && isLandscape) 2 else 1
+
+/** 侧栏行数（纯函数，可单测）：末行不满也占一行。 */
+internal fun sidePanelRowCount(itemCount: Int, columnCount: Int): Int {
+    if (itemCount <= 0) return 0
+    return (itemCount + columnCount - 1) / columnCount
+}
+
+/** 侧栏内容高（纯函数，可单测）：行高 × 行数。 */
+internal fun sidePanelContentHeight(itemHeight: Float, itemCount: Int, columnCount: Int): Float =
+    itemHeight * sidePanelRowCount(itemCount, columnCount)
+
+/** 侧栏最大滚动（纯函数，可单测）：内容高出面板的部分，不足不滚。 */
+internal fun sidePanelMaxScroll(
+    panelHeight: Float,
+    itemHeight: Float,
+    itemCount: Int,
+    columnCount: Int,
+): Float = max(0f, sidePanelContentHeight(itemHeight, itemCount, columnCount) - panelHeight)
+
+/**
+ * 触点所在条目下标（纯函数，可单测；§3.1-7 横屏双列）：y 定行、
+ * x 定列（中线左侧第 0 列、右侧第 1 列；单列时 x 不参与），
+ * 不在任何条目内时返回 -1。y 的面板内外判定与旧口径一致。
+ */
+internal fun sidePanelIndexAt(
+    columnCount: Int,
+    panel: RectF,
+    x: Float,
+    y: Float,
+    scrollOffset: Float,
+    itemCount: Int,
+    itemHeight: Float,
+): Int {
+    if (itemHeight <= 0f) return -1
+    if (y < panel.top || y > panel.bottom) return -1
+    val row = ((y - panel.top + scrollOffset) / itemHeight).toInt()
+    if (row < 0) return -1
+    val centerX = (panel.left + panel.right) / 2f
+    val column = if (columnCount <= 1) 0 else if (x < centerX) 0 else 1
+    val index = row * columnCount + column
+    return index.takeIf { it in 0 until itemCount } ?: -1
 }

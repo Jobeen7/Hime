@@ -201,13 +201,14 @@ object KeyIds {
         const val NUM_COMMA = "NUM_COMMA"
         const val NUM_DOT = "NUM_DOT"
         const val NUM_AT = "NUM_AT"
+        const val NUM_PERCENT = "NUM_PERCENT"
         const val NUM_ENTER = "NUM_ENTER"
 
         val ALL: Set<String> = setOf(
             NUM_KEY_1, NUM_KEY_2, NUM_KEY_3, NUM_KEY_4, NUM_KEY_5,
             NUM_KEY_6, NUM_KEY_7, NUM_KEY_8, NUM_KEY_9, NUM_KEY_0,
             NUM_DELETE, NUM_CLEAR, NUM_SPACE, NUM_RESUME, NUM_SYMBOL,
-            NUM_COMMA, NUM_DOT, NUM_AT, NUM_ENTER,
+            NUM_COMMA, NUM_DOT, NUM_AT, NUM_PERCENT, NUM_ENTER,
         )
     }
 

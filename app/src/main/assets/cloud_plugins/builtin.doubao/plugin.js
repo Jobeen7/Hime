@@ -8,7 +8,7 @@
 
 register({
   id: 'builtin.doubao',
-  version: '1.4',
+  version: '1.5',
   hosts: ['openspeech.bytedance.com'],
   features: [{ type: 'voice.asr', sampleRate: 16000 }],
   settings: [
@@ -17,12 +17,21 @@ register({
       key: 'model',
       type: 'select',
       label: '识别模型',
-      options: ['豆包大模型流式 v2（推荐）', '豆包大模型流式 v1'],
+      options: ['豆包大模型流式 v2（推荐）', '豆包大模型流式 v2（并发）', '豆包大模型流式 v1', '豆包大模型流式 v1（并发）'],
       defaultValue: ''
     }
   ],
   auth: [{ header: 'X-Api-Key', field: 'api_key', prefix: '' }]
 });
+
+// Model label -> X-Api-Resource-Id. duration = 按时长计费，concurrent = 按并发
+// 计费；两者不是同一商品，选错会鉴权失败。空/未知沿用旧行为（v1 按时长）。
+var MODEL_RESOURCE_IDS = {
+  '豆包大模型流式 v2（推荐）': 'volc.seedasr.sauc.duration',
+  '豆包大模型流式 v2（并发）': 'volc.seedasr.sauc.concurrent',
+  '豆包大模型流式 v1': 'volc.bigasr.sauc.duration',
+  '豆包大模型流式 v1（并发）': 'volc.bigasr.sauc.concurrent'
+};
 
 var ws = null;
 var finished = false;
@@ -83,10 +92,8 @@ function start(ctx) {
   sessionUid = randHex(32);
   // Model setting only switches the resource id header; empty or unknown
   // keeps the previous resource (existing behavior). The request model
-  // name stays 'bigmodel' for both models.
-  var resourceId = ctx.settings.model === '豆包大模型流式 v2（推荐）'
-    ? 'volc.seedasr.sauc.duration'
-    : 'volc.bigasr.sauc.duration';
+  // name stays 'bigmodel' for all models.
+  var resourceId = MODEL_RESOURCE_IDS[ctx.settings.model] || 'volc.bigasr.sauc.duration';
   var r = net.websocketConnect('wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async', {
     'X-Api-Resource-Id': resourceId,
     'X-Api-Connect-Id': connectId

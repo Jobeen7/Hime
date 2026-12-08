@@ -19,6 +19,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
+import com.jobeen.hime.data.clipboard.sync.ClipKeywordGroups
 import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
@@ -598,12 +599,22 @@ class KawaiiPanel(
                         ClipExtractEngine.extractAll(entry.text, clipExtractRules())
                     } ?: emptyList()
                 }
+                // §3.1-5：分组库 Url 组命中即出浏览器建议入口（同在后台线程算，
+                // 与提取入口并列，不卡长按菜单）。
+                val firstUrl = withContext(Dispatchers.Default) {
+                    ClipKeywordGroups.firstUrl(entry.text)
+                }
                 val actions = baseActions.toMutableList()
                 // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
                 if (extractMatches.isNotEmpty()) {
                     actions += ConfirmOverlay.ActionItem(
                         context.getString(R.string.clipboard_extract_action),
                     ) { showExtractPicker(extractMatches) }
+                }
+                if (firstUrl != null) {
+                    actions += ConfirmOverlay.ActionItem(
+                        context.getString(R.string.clipboard_open_url_action),
+                    ) { openClipboardUrl(firstUrl) }
                 }
                 actions += tailActions
                 confirmOverlay.actions(
@@ -846,6 +857,23 @@ class KawaiiPanel(
      * ImeInputMethodService）时静默放弃——键盘窗口无 token 时
      * showDialog 本就会放弃显示。
      */
+    /**
+     * §3.1-5 浏览器网址建议入口：起浏览器意图打开网址（与 KeyActionHandler
+     * 的 openUrl 同一口径：ACTION_VIEW＋NEW_TASK；失败只记异常类名，不记链接）。
+     */
+    private fun openClipboardUrl(url: String) {
+        try {
+            context.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(url),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (ex: Exception) {
+            Timber.w("clipboard open_url_failed: ${ex.javaClass.simpleName}")
+        }
+    }
+
     /**
      * F13 提取引擎：把命中项（地址／链接／邮箱／自定义正则）列出，
      * 点一项即把该项上屏到宿主并回键盘（与分块粘贴同路径，不改历史）。

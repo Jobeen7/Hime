@@ -1849,6 +1849,14 @@ object SchemePackageImport {
         /** P2-10：新登记记录的包来源（默认本地导入）。 */
         packageSource: PackageSource = PackageSource.LOCAL,
         /**
+         * 导入为独立新数据目录（默认 false = 同名合并覆盖的旧口径）：
+         * 为 true 时目标目录名按 [SchemeDirs.newImportDirName] 分配——
+         * 导出名已被占用时顺延 -1、-2……，保证本次导入落进全新的独立
+         * 目录、不与既有目录合并；导出名空闲时即用该名、不加后缀。
+         * 旧口径（更新包同名合并，见 successMergeDir 的单测）不受影响。
+         */
+        asNewDirectory: Boolean = false,
+        /**
          * P2-10：导入成功后回传更新后的登记（含本次新记录；同包同目录
          * 旧记录已替换）。调用方须持久化（如写 scheme_import 偏好），
          * 否则下次导入仍查不到版本、门控退化为“未知保留现有”。
@@ -1883,7 +1891,18 @@ object SchemePackageImport {
                 } else {
                     null
                 }
-                val dirName = determineDirName(topDir, fallbackName)
+                // 导入为独立新目录（asNewDirectory）：导出名已被占用时
+                // 顺延 -1、-2……（SchemeDirs.newImportDirName），保证落点
+                // 是全新目录、不与既有目录合并；默认 false = 同名合并
+                // 覆盖的旧口径（更新包的既定行为）。
+                val dirName = if (asNewDirectory) {
+                    SchemeDirs.newImportDirName(
+                        schemeDirsRoot,
+                        determineDirName(topDir, fallbackName),
+                    )
+                } else {
+                    determineDirName(topDir, fallbackName)
+                }
                 val targetDir = File(schemeDirsRoot, dirName)
                 val existingUserFiles = listRelativeFiles(targetDir)
                 val existingSharedSchemeIds =

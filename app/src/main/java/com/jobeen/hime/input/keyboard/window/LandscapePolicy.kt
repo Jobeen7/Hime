@@ -23,11 +23,29 @@ object LandscapePolicy {
      * 横屏帧（x, 宽）：横屏且超宽时封顶居中，否则全宽。
      * [density] 为屏幕密度（dp→px）。
      */
-    fun frame(screenW: Int, screenH: Int, density: Float): Pair<Int, Int> {
+    fun frame(screenW: Int, screenH: Int, density: Float): Pair<Int, Int> =
+        frame(screenW, screenH, density, 0, 0)
+
+    /**
+     * 横屏帧（x, 宽），两侧对称让开挖孔/导航栏：
+     * [leftInsetPx]/[rightInsetPx] 为左右系统边距（挖孔、导航栏，
+     * 像素）；取两者大者，两侧各让出同样宽度，再在剩余可用区内
+     * 封顶居中——键盘不贴挖孔/导航栏一侧，也不偏向另一侧。
+     * 非横屏或密度非法时与旧口径一致，全宽，不让开。
+     */
+    fun frame(
+        screenW: Int,
+        screenH: Int,
+        density: Float,
+        leftInsetPx: Int,
+        rightInsetPx: Int,
+    ): Pair<Int, Int> {
         if (!isLandscape(screenW, screenH) || density <= 0f) return 0 to screenW
+        val clearance = minOf(maxOf(leftInsetPx, rightInsetPx).coerceAtLeast(0), screenW / 2)
+        val usableW = screenW - clearance * 2
         val maxW = (MAX_WIDTH_DP * density).toInt()
-        val width = minOf(screenW, maxW)
-        return ((screenW - width) / 2) to width
+        val width = minOf(usableW, maxW)
+        return (clearance + (usableW - width) / 2) to width
     }
 }
 

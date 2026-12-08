@@ -51,4 +51,57 @@ class MultilangSchemesTest {
         assertEquals("kana", MultilangSchemes.schemeForEngine("kana")?.hint)
         assertEquals("european", MultilangSchemes.schemeForEngine("hangul")?.hint)
     }
+    // §3.1-8：双拼分组与方案过滤（红：先写测试再实现）。
+    @Test fun isDoublePinyinKindMatchesSplitterPredicate() {
+        assertTrue(MultilangSchemes.isDoublePinyinKind("DoublePinyin"))
+        assertTrue(MultilangSchemes.isDoublePinyinKind("doublepinyin"))
+        assertTrue(MultilangSchemes.isDoublePinyinKind("DOUBLEPINYIN"))
+        assertTrue(MultilangSchemes.isDoublePinyinKind("DoublePinyinX"))
+        assertFalse(MultilangSchemes.isDoublePinyinKind("PinYin"))
+        assertFalse(MultilangSchemes.isDoublePinyinKind("English"))
+        assertFalse(MultilangSchemes.isDoublePinyinKind(""))
+    }
+    @Test fun filterSelectableSchemesDropsBlankAndDuplicates() {
+        val a = com.jobeen.hime.engine.data.EngineMessage.Schema("a", "全拼", "", "", "PinYin")
+        val b = com.jobeen.hime.engine.data.EngineMessage.Schema("b", "五笔", "", "", "")
+        val aDup = com.jobeen.hime.engine.data.EngineMessage.Schema("a", "全拼·重复", "", "", "PinYin")
+        val blank = com.jobeen.hime.engine.data.EngineMessage.Schema("", "无名", "", "", "")
+        assertEquals(listOf(a, b), MultilangSchemes.filterSelectableSchemes(listOf(a, b, aDup, blank)))
+        assertEquals(emptyList<com.jobeen.hime.engine.data.EngineMessage.Schema>(), MultilangSchemes.filterSelectableSchemes(emptyList()))
+    }
+    @Test fun groupPickerRowsNoShuangpinHasNoHeader() {
+        val pinyin = com.jobeen.hime.engine.data.EngineMessage.Schema("pinyin", "全拼", "", "", "PinYin")
+        val wubi = com.jobeen.hime.engine.data.EngineMessage.Schema("wubi", "五笔", "", "", "")
+        val rows = MultilangSchemes.buildSchemaPickerRows(listOf(pinyin, wubi))
+        assertEquals(listOf(pinyin, wubi), rows.map { it.schema })
+        assertTrue(rows.none { it.isGroupHeader || it.isGroupChild })
+    }
+    @Test fun groupPickerRowsGroupsShuangpinAtFirstPosition() {
+        val pinyin = com.jobeen.hime.engine.data.EngineMessage.Schema("pinyin", "全拼", "", "", "PinYin")
+        val sp1 = com.jobeen.hime.engine.data.EngineMessage.Schema("ziran", "自然码", "", "", "DoublePinyin")
+        val wubi = com.jobeen.hime.engine.data.EngineMessage.Schema("wubi", "五笔", "", "", "")
+        val sp2 = com.jobeen.hime.engine.data.EngineMessage.Schema("xiaohe", "小鹤", "", "", "doublepinyin")
+        val rows = MultilangSchemes.buildSchemaPickerRows(listOf(pinyin, sp1, wubi, sp2))
+        // 双拼归组到首个双拼位置，组内顺序不变，其余顺序不变
+        assertEquals(listOf(pinyin, null, sp1, sp2, wubi), rows.map { it.schema })
+        val header = rows[1]
+        assertTrue(header.isGroupHeader)
+        assertEquals(MultilangSchemes.SchemaPickerRow.GROUP_SHUANGPIN, header.groupKey)
+        assertNull(header.schema)
+        assertFalse(header.isGroupChild)
+        assertTrue(rows[2].isGroupChild)
+        assertTrue(rows[3].isGroupChild)
+        assertFalse(rows[0].isGroupChild)
+        assertFalse(rows[4].isGroupChild)
+    }
+    @Test fun groupPickerRowsAllShuangpinStartsWithHeader() {
+        val sp1 = com.jobeen.hime.engine.data.EngineMessage.Schema("ziran", "自然码", "", "", "DoublePinyin")
+        val sp2 = com.jobeen.hime.engine.data.EngineMessage.Schema("xiaohe", "小鹤", "", "", "DoublePinyin")
+        val rows = MultilangSchemes.buildSchemaPickerRows(listOf(sp1, sp2))
+        assertEquals(listOf(null, sp1, sp2), rows.map { it.schema })
+        assertTrue(rows[0].isGroupHeader)
+    }
+    @Test fun groupPickerRowsEmptyStaysEmpty() {
+        assertEquals(emptyList<MultilangSchemes.SchemaPickerRow>(), MultilangSchemes.buildSchemaPickerRows(emptyList()))
+    }
 }

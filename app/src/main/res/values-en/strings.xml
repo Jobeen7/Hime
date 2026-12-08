@@ -425,6 +425,7 @@
     <string name="clipboard_extract_action">Extract content</string>
     <string name="clipboard_extract_title">Extracted content</string>
     <string name="clipboard_extract_custom_kind">Custom rule</string>
+    <string name="clipboard_open_url_action">Open in browser</string>
     <string name="clipboard_group_all">All</string>
     <string name="clipboard_group_create">Create</string>
     <string name="clipboard_group_create_title">New group</string>

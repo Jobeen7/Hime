@@ -94,6 +94,7 @@ class ImportTransactionTest {
         deploy: (suspend (Long) -> DeployAwaitResult)? = null,
         luaScriptsDisabled: Boolean = false,
         forceSharedOverwrite: Boolean = false,
+        asNewDirectory: Boolean = false,
     ): Pair<ImportOutcome, TxCaptures> {
         val cap = TxCaptures()
         val outcome = runBlocking {
@@ -112,6 +113,7 @@ class ImportTransactionTest {
                 selectSchema = { cap.selected = it },
                 luaScriptsDisabled = luaScriptsDisabled,
                 forceSharedOverwrite = forceSharedOverwrite,
+                asNewDirectory = asNewDirectory,
             )
         }
         return outcome to cap
@@ -304,6 +306,90 @@ class ImportTransactionTest {
             assertEquals("stale build", File(old, "build/old.bin").readText())
             assertTrue(File(old, "a.schema.yaml").isFile)
             assertTrue(File(old, "c.schema.yaml").isFile)
+            noLeftovers(roots, cache)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newDirectory_collision_allocatesFreshDirAndLeavesOldUntouched() {
+        // 导入为独立新目录：导出名已被占用时顺延 -1，落点是全新目录、
+        // 不与既有目录合并；旧目录的方案与文件原样不动。
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val old = File(roots, "mydir").apply { mkdirs() }
+            File(old, "a.schema.yaml").writeText(schemaText("A"))
+            File(old, "b.schema.yaml").writeText(schemaText("B"))
+            File(old, "default.custom.yaml").writeText(
+                SchemeEnabled.patchSchemaListYaml(null, listOf("a", "b")),
+            )
+            File(old, "notes.txt").writeText("unique")
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf(
+                    "c.schema.yaml" to schemaText("C").toByteArray(),
+                    "d.schema.yaml" to schemaText("D").toByteArray(),
+                ),
+            )
+            val (outcome, cap) = runTx(zip, "mydir", roots, shared, cache, asNewDirectory = true)
+            val success = outcome as ImportOutcome.Success
+            assertEquals("mydir-1", success.dirName)
+            assertEquals(listOf("c", "d"), success.newSchemaIds)
+            assertEquals("mydir-1", cap.currentDir)
+            assertEquals(listOf("c", "d"), cap.mirror)
+            assertEquals("c", cap.selected)
+            // 旧目录原样不动：既有方案与文件一个不少、不多。
+            assertEquals(
+                listOf("a", "b"),
+                SchemePackageImport.parseSchemaListFromCustomYaml(
+                    File(old, "default.custom.yaml").readText(),
+                ),
+            )
+            assertTrue(File(old, "a.schema.yaml").isFile)
+            assertTrue(File(old, "b.schema.yaml").isFile)
+            assertFalse(File(old, "c.schema.yaml").exists())
+            assertEquals("unique", File(old, "notes.txt").readText())
+            // 新目录只含本次导入内容。
+            val fresh = File(roots, "mydir-1")
+            assertEquals(
+                listOf("c", "d"),
+                SchemePackageImport.parseSchemaListFromCustomYaml(
+                    File(fresh, "default.custom.yaml").readText(),
+                ),
+            )
+            assertTrue(File(fresh, "c.schema.yaml").isFile)
+            assertTrue(File(fresh, "d.schema.yaml").isFile)
+            assertFalse(File(fresh, "a.schema.yaml").exists())
+            noLeftovers(roots, cache)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newDirectory_freeName_usesDerivedNameWithoutSuffix() {
+        // 导出名空闲时不加后缀，与默认口径的新目录结果一致。
+        val root = Files.createTempDirectory("import-tx-test").toFile()
+        try {
+            val roots = File(root, "dirs").apply { mkdirs() }
+            val shared = File(root, "shared").apply { mkdirs() }
+            val cache = File(root, "cache").apply { mkdirs() }
+            val zip = File(root, "pkg.zip")
+            writeZip(
+                zip,
+                listOf("c.schema.yaml" to schemaText("C").toByteArray()),
+            )
+            val (outcome, cap) = runTx(zip, "newdir", roots, shared, cache, asNewDirectory = true)
+            val success = outcome as ImportOutcome.Success
+            assertEquals("newdir", success.dirName)
+            assertEquals("newdir", cap.currentDir)
+            assertEquals(listOf("c"), cap.mirror)
+            assertTrue(File(roots, "newdir/c.schema.yaml").isFile)
             noLeftovers(roots, cache)
         } finally {
             root.deleteRecursively()

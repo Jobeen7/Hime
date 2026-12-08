@@ -330,6 +330,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         data class ProcessKey(val service: InputMethodService, val key: KeyEvent) : Action
 
         /**
+         * §3.1-12 按键推测：按键按下时先算（控制类，队列满时异步补投、永不丢；
+         * 丢了只少一次先算，抬手仍走正常路径，结果恒正确）。
+         */
+        data class SpeculateKey(val keycode: Int, val tag: String) : Action
+
+        /**
          * 状态键（空格/回车/退格）的二次分发：分类在 [processKeyInternal]
          * 完成，但真正入 jobs 的动作推迟到 reduce 处理本 Action 时才做。
          * 普通键经 Action.Behavior 绕 actions 一圈后才在 reduce 里入
@@ -501,6 +507,61 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     private var session: RimeSession? = null
     private var behaviorHosted: BehaviorHost? = null
     private var context: Context? = null
+
+    // §3.1-12 按键推测：通用状态机（纯逻辑，见 KeySpeculation.kt）。
+    // 状态转移只在 rime-main 串行 job 内执行；reduce 侧只读 hasPending。
+    private val keySpeculation = KeySpeculation<SpeculatedInput>()
+
+    /**
+     * 推测代次：只由 settle 推进，begin/take 不碰（Hime 候选帧版本号会被
+     * 先算键自己的帧推进，不能作 take 校验，见 KeySpeculation.kt）。
+     * 只在 rime-main job 内读写。
+     */
+    private var speculationEpoch = 0L
+
+    /** RimeApi 到 SpeculationOps 的适配：只在 rime-main job 内构造使用。 */
+    private inner class RimeSpeculationOps(
+        private val api: RimeApi,
+    ) : SpeculationOps<SpeculatedInput> {
+        override suspend fun input(): String = api.getRawInput()
+
+        override suspend fun process(keycode: Int): Boolean =
+            api.processKey(keycode, 0u, true)
+
+        override suspend fun result(): SpeculatedInput =
+            SpeculatedInput(api.getRawInput(), api.selectedSchemaId())
+
+        // 上屏口径：送键后编码为空而按下前非空，即顶出了上屏文字。
+        // 单个字母在拼音方案里不会立即上屏；真上屏时 begin 会恢复。
+        override suspend fun committed(before: String): Boolean =
+            before.isNotEmpty() && api.getRawInput().isEmpty()
+
+        override suspend fun restore(input: String): Boolean {
+            if (!api.setInput(input)) return false
+            return api.getRawInput() == input
+        }
+
+        override suspend fun revision(): Long = speculationEpoch
+
+        override fun report(reason: String) {
+            Timber.d("KeySpeculation: $reason")
+        }
+    }
+
+    /**
+     * §3.1-12 settle：除取用那一次外，任何别的引擎访问都先撤掉挂起的
+     * 先算键。经 jobs 队列排在本次动作的 job 之前，rime-main 上顺序
+     * 即 reduce 的动作顺序。纯读/通知类动作不撤（见 reduce 顶部分流）：
+     * 先算键自己的候选帧（CandidatesReady）与 native 通知（RimeMessage）
+     * 不是新的引擎访问，撤了会杀掉每一次先算。
+     */
+    private fun settleSpeculation(reason: String) {
+        if (!KeySpeculationGate.enabled || !keySpeculation.hasPending) return
+        sendJob {
+            speculationEpoch++
+            keySpeculation.revert(RimeSpeculationOps(this), reason)
+        }
+    }
 
     /**
      * 当前紧凑键盘分组（14/18 键）：窗口切键盘时由 KeyboardWindowView
@@ -975,6 +1036,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 立即 FAILED，不等作业体 native 收尾（complete 幂等，多次
         // finalize 无害；等待方在调用方作用域，不被本处 scope.cancel 影响）。
         scopeDeathSignal.complete(Unit)
+        // §3.1-12：会话没了直接丢弃挂起的先算键，不碰引擎。
+        keySpeculation.drop()
         prefs?.unregisterOnSharedPreferenceChangeListener(prefsListener)
         prefs = null
         actions.close()
@@ -1022,6 +1085,17 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             }
             dispatchAction(Action.ProcessKey(service, key))
         }
+    }
+
+    /**
+     * §3.1-12 按键推测入口：键盘按下回调（主线程）只排队，不在主线程算；
+     * 准入核对在 rime-main 的 SpeculateKey job 内做。部署期同 processKey
+     * 口径丢弃；开关关时直接返回，热路径零开销。
+     */
+    override fun speculateKeyDown(keycode: Int) {
+        if (!KeySpeculationGate.enabled) return
+        if (DeployKeyGate.shouldDrop()) return
+        dispatchAction(Action.SpeculateKey(keycode, ""))
     }
 
     override fun processEnter(
@@ -1506,6 +1580,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     override fun moveCursor(service: InputMethodService, direction: Int) {
         sendJob {
+            // §3.1-12：移光标先撤掉挂起的先算键（已在 rime-main job 内，
+            // 直接撤；否则抬手 take 时光标已不在末尾，结果会错位）。
+            if (KeySpeculationGate.enabled && keySpeculation.hasPending) {
+                speculationEpoch++
+                keySpeculation.revert(RimeSpeculationOps(this), "move-cursor")
+            }
             if (compositionCached.preedit?.isNotEmpty() == true) {
                 // 正在输入拼音：交给 Rime 处理方向键，移动 preedit 内的 caret（Rime 原生行为）
                 processKeyInternal(
@@ -1678,10 +1758,46 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     private suspend fun reduce(action: Action) {
+        // §3.1-12 settle：除取用那一次外，任何别的引擎访问都先撤掉挂起的
+        // 先算键。ProcessKey 分支内先试 take（命中即跳过正常路径，miss
+        // 时 take 内已撤回），故不在此统一撤；SpeculateKey 自己 supersede；
+        // RimeMessage / CandidatesReady / PossibleCandidatePinYinSnapshot /
+        // PredictionReady / EmitMessage / DismissPredictions 是通知与纯读，
+        // 不发起新的引擎访问，不撤。
+        when (action) {
+            is Action.ProcessKey, is Action.SpeculateKey, is Action.RimeMessage,
+            is Action.CandidatesReady, is Action.PossibleCandidatePinYinSnapshot,
+            is Action.PredictionReady, is Action.EmitMessage,
+            Action.DismissPredictions -> {}
+
+            else -> settleSpeculation("action")
+        }
         when (action) {
             is Action.ProcessKey -> {
                 serviceRef = (action.service as? ImeInputMethodService)?.let(::WeakReference)
                 val key = action.key
+                // §3.1-12 取用：单字母点按先在 rime-main 上试 take。take job
+                // 与先算 job 同在 jobs 队列 FIFO：按下排的先算恒先于抬手排的
+                // 取用执行，begin 未跑完时 take 只会 miss，不会错取。命中即
+                // 键已在引擎里，不再走正常路径；miss（已撤回）或超时（默认
+                // false）都走正常路径，结果恒正确。开关关时零开销。
+                // 非取用路径（硬件键/多字符序列/回车）：先撤掉挂起的先算键
+                // 再正常处理——否则撤回会抹掉这把键的效果。
+                val takeCandidate = KeySpeculationGate.enabled &&
+                    key is KeyEvent.SequenceEvent &&
+                    key.sequence.length == 1 && key.sequence[0] in 'a'..'z'
+                if (takeCandidate) {
+                    val keycode = (key as KeyEvent.SequenceEvent).sequence[0].code
+                    val hit = awaitJob(false) {
+                        val api = this
+                        with(RimeSpeculationOps(api)) {
+                            keySpeculation.take(this, keycode, 0, "", api.selectedSchemaId()) != null
+                        }
+                    }
+                    if (hit) return
+                } else {
+                    settleSpeculation("process-key")
+                }
                 if (key is KeyEvent.CodeEvent && key.keyCode == KEYCODE_ENTER) {
                     // 注入的回车键（SendKeys 等）同样走精简决策：
                     // 字段属性在此由当前编辑框信息映射，长按与
@@ -1701,6 +1817,35 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                 } else {
                     processKeyInternal(key)
+                }
+            }
+
+            // §3.1-12 先算：准入检查逐项在 rime-main job 内做（读到的全是
+            // 执行时点的真值）。条件（缺一不可）：已初始化、有会话、非部署
+            // 期、非 ASCII 态、拼音类方案（T9/全拼，双拼随方案的 candidateKind
+            // 走 PinYin 口径）、光标在末尾（已确认位置 == 原始输入长度）、
+            // 候选在第一页。14 键合并键取组首字母、多指空闲等本轮未接（见报告
+            // 未核实项）；只收单字母序列，错过只少一次先算，不影响正确性。
+            is Action.SpeculateKey -> {
+                if (!KeySpeculationGate.enabled) return
+                sendJob {
+                    if (!state.initialized || session == null) {
+                        keySpeculation.drop()
+                        return@sendJob
+                    }
+                    if (DeployKeyGate.shouldDrop()) {
+                        keySpeculation.drop()
+                        return@sendJob
+                    }
+                    if (getRuntimeOption("ascii_mode")) return@sendJob
+                    if (!PinYinUtil.isValidType(schemaCached.candidateKind)) return@sendJob
+                    val raw = getRawInput()
+                    if (getInputConfirmedPosition() != raw.length) return@sendJob
+                    if (pagingPageNo != 0) return@sendJob
+                    val schemaId = selectedSchemaId()
+                    with(RimeSpeculationOps(this)) {
+                        keySpeculation.begin(this, action.keycode, action.tag, schemaId)
+                    }
                 }
             }
 

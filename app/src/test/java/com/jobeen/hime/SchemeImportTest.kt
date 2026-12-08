@@ -3,6 +3,7 @@
 package com.jobeen.hime
 
 import com.jobeen.hime.data.manager.SchemeEnabled
+import com.jobeen.hime.data.manager.bindImportedLayouts
 import com.jobeen.hime.data.manager.determineDirName
 import com.jobeen.hime.data.manager.injectOptionsSegments
 import com.jobeen.hime.data.manager.injectT9Fields
@@ -32,6 +33,162 @@ class SchemeImportTest {
         assertEquals(null, stripTopDir(emptyList()))
         assertEquals(null, stripTopDir(listOf("a.txt", "b.txt")))
         assertEquals(null, stripTopDir(listOf("/a.txt", "/b.txt")))
+    }
+
+    @Test
+    fun bindImportedLayouts_noLayoutFile_writesNothing() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: Qwerty\n",
+            )
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertTrue(result.bound.isEmpty())
+            assertTrue(result.skipped.isEmpty())
+            assertTrue(saved.isEmpty())
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_stemLayoutFile_savedUnderStem() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: Qwerty\n",
+            )
+            File(root, "plain.layout.json").writeText(
+                "{\"name\":\"My Layout\",\"rows\":[" +
+                    "{\"keys\":[{\"label\":\"q\",\"text\":\"q\",\"width\":1}," +
+                    "{\"label\":\"w\",\"text\":\"w\",\"width\":1}]}]}",
+            )
+            val saved = mutableListOf<com.jobeen.hime.skin.compat.CompatLayout>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout)
+                true
+            }
+            assertEquals(listOf("plain"), result.bound)
+            assertTrue(result.skipped.isEmpty())
+            assertEquals(1, saved.size)
+            assertEquals("plain", saved[0].layoutId)
+            assertEquals("My Layout", saved[0].name)
+            assertEquals(1, saved[0].rows.size)
+            assertEquals("q", saved[0].rows[0][0].label)
+            assertEquals("w", saved[0].rows[0][1].text)
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_customRef_bindsUnderReferencedId() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: custom:foo\n",
+            )
+            File(root, "foo.layout.json").writeText(
+                "{\"name\":\"Foo\",\"rows\":[{\"keys\":[{\"label\":\"a\",\"text\":\"a\"}]}]}",
+            )
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertEquals(listOf("foo"), result.bound)
+            assertTrue(result.skipped.isEmpty())
+            assertEquals(listOf("foo"), saved)
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_customRef_fallsBackToStemFile() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: custom:foo\n",
+            )
+            File(root, "plain.layout.json").writeText(
+                "{\"name\":\"Plain\",\"rows\":[{\"keys\":[{\"label\":\"a\",\"text\":\"a\"}]}]}",
+            )
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertEquals(listOf("foo"), result.bound)
+            assertTrue(result.skipped.isEmpty())
+            assertEquals(listOf("foo"), saved)
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_invalidJson_skippedNoWrite() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: Qwerty\n",
+            )
+            File(root, "plain.layout.json").writeText("{not json")
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertTrue(result.bound.isEmpty())
+            assertEquals(listOf("plain"), result.skipped)
+            assertTrue(saved.isEmpty())
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_saveReturnsFalse_skipped() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: Qwerty\n",
+            )
+            File(root, "plain.layout.json").writeText(
+                "{\"name\":\"Plain\",\"rows\":[{\"keys\":[{\"label\":\"a\",\"text\":\"a\"}]}]}",
+            )
+            val result = bindImportedLayouts(root, listOf("plain")) { false }
+            assertTrue(result.bound.isEmpty())
+            assertEquals(listOf("plain"), result.skipped)
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_invalidTargetId_skippedNoWrite() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: custom:bad id!\n",
+            )
+            File(root, "plain.layout.json").writeText(
+                "{\"name\":\"Plain\",\"rows\":[{\"keys\":[{\"label\":\"a\",\"text\":\"a\"}]}]}",
+            )
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertTrue(result.bound.isEmpty())
+            assertEquals(listOf("plain"), result.skipped)
+            assertTrue(saved.isEmpty())
+        }
+    }
+
+    @Test
+    fun bindImportedLayouts_oversizeLayoutFile_skippedNoWrite() {
+        runWithTempDir { root ->
+            File(root, "plain.schema.yaml").writeText(
+                "schema:\n  schema_id: plain\n  layout: Qwerty\n",
+            )
+            val layoutFile = File(root, "plain.layout.json")
+            RandomAccessFile(layoutFile, "rw").use { it.setLength(1024L * 1024L + 1) }
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("plain")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertTrue(result.bound.isEmpty())
+            assertEquals(listOf("plain"), result.skipped)
+            assertTrue(saved.isEmpty())
+        }
     }
 
     @Test

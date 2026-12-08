@@ -30,6 +30,28 @@ object FuzzyPatch {
         return out
     }
 
+    /**
+     * 左栏等权规则段（§3.1-18 引擎层）：启用组的 derive/ 规则原文，
+     * 不转 fuzz/。只供点选后的完整音节等权派生（点一次 shu/su 即
+     * 同时取两种读音的词）；数字阶段仍走 [algebraLines] 的 fuzz/
+     * 降权。复用 [FuzzySound.GROUP_RULES]，不另造规则表。
+     *
+     * 未接入部署：落盘点（MergeWiring 的补丁写入处）未定位，且同一
+     * algebra 表里 fuzz/ 与 derive/ 并存的语义未经验证（derive 若
+     * 在数字阶段也生效会吃掉降权）。本函数只产规则段 + 单测锁定，
+     * 接入方式由协调器定，接线后须真机/回放验收，不报成已可用。
+     */
+    fun railAlgebraLines(groups: Set<String>): List<String> {
+        val out = mutableListOf<String>()
+        for (g in FuzzySound.GROUP_IDS) {
+            if (g !in groups) continue
+            for (rule in FuzzySound.GROUP_RULES[g].orEmpty()) {
+                if (rule.startsWith("derive/")) out.add(rule)
+            }
+        }
+        return out
+    }
+
     /** 拼标记块（两空格缩进，位于 patch 段内）。空组返回空串。 */
     fun block(groups: Set<String>): String {
         val lines = algebraLines(groups)

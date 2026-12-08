@@ -2,6 +2,10 @@
 
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.skin.compat.CompatLayout
+import com.jobeen.hime.skin.compat.CustomLayoutJson
+import com.jobeen.hime.skin.compat.CustomLayoutStore
+import com.jobeen.hime.skin.model.WhitelistAction
 import java.io.File
 
 /**
@@ -487,5 +491,83 @@ fun repairSchemeFiles(dir: File) {
     if (stems.isEmpty()) return
     injectT9Fields(dir, stems)
     injectOptionsSegments(dir, stems)
+}
+
+/** 一次布局绑定的汇总：已落存储的布局 id，与有布局文件但未落存储的方案主干名。 */
+data class LayoutBindResult(
+    val bound: List<String>,
+    val skipped: List<String>,
+)
+
+/** 布局文件上限：与 [CustomLayoutStore] 读盘上限同口径，超限的布局不落存储（读盘侧同样拒收）。 */
+private const val MAX_LAYOUT_FILE_BYTES = 1024L * 1024L
+
+/**
+ * 导入方案绑定自定义布局（§3.1-15）：包内与方案同主干的 `<stem>.layout.json`
+ * （F10 JSON 形状，rows[].keys[]）经 [CustomLayoutJson.fromJson] 解析后
+ * 交 [saveLayout] 落自定义布局存储；方案 `layout:` 字段写了
+ * `custom:<id>` 时改按该 id 绑定（文件先找 `<id>.layout.json`，无则
+ * 回落 `<stem>.layout.json`）。运行时 `custom:<id>` 走同一存储建键盘，
+ * 引用至此才有东西可读；无此绑定时方案的自定义布局引用恒落空。
+ *
+ * 契约：
+ * - 无布局文件时不写存储（不计 bound、不计 skipped）。
+ * - 布局文件超限/读失败/解析失败、目标 id 非法、或 saveLayout 返回
+ *   false/抛异常时记 skipped，不抛异常、不中断其余方案。
+ * - 绑定是可选附加：调用方不得因 skipped 使整单导入失败（与注入
+ *   skipped 整单失败不同口径——布局坏了方案本身仍可用）。
+ * - 本文件不碰 Context：存储写盘由调用方以 lambda 传入
+ *   （生产传 `CustomLayoutStore.save(context, it)`）。
+ * - 布局字段与文件名来自包内文件，不可信：拼路径前只用
+ *   [CustomLayoutStore.isValidId] 通过的 id，非法 id 永不进路径。
+ */
+fun bindImportedLayouts(
+    dir: File,
+    schemaIds: List<String>,
+    saveLayout: (CompatLayout) -> Boolean,
+): LayoutBindResult {
+    val bound = mutableListOf<String>()
+    val skipped = mutableListOf<String>()
+    for (stem in schemaIds) {
+        val refId = parseSchemaFile(File(dir, "$stem.schema.yaml"))?.layout
+            ?.takeIf { it.startsWith(WhitelistAction.CUSTOM_LAYOUT_PREFIX) }
+            ?.removePrefix(WhitelistAction.CUSTOM_LAYOUT_PREFIX)
+            ?.takeIf { it.isNotBlank() }
+        val targetId = refId ?: stem
+        val stemFile = if (CustomLayoutStore.isValidId(stem)) {
+            File(dir, "$stem.layout.json").takeIf { it.isFile }
+        } else {
+            null
+        }
+        val layoutFile = if (refId != null && CustomLayoutStore.isValidId(refId)) {
+            File(dir, "$refId.layout.json").takeIf { it.isFile } ?: stemFile
+        } else {
+            stemFile
+        }
+        if (layoutFile == null) continue
+        if (!CustomLayoutStore.isValidId(targetId)) {
+            skipped.add(stem)
+            continue
+        }
+        val layout = readLayoutFile(layoutFile, targetId)
+        if (layout == null) {
+            skipped.add(stem)
+            continue
+        }
+        if (runCatching { saveLayout(layout) }.getOrDefault(false)) {
+            bound.add(targetId)
+        } else {
+            skipped.add(stem)
+        }
+    }
+    return LayoutBindResult(bound, skipped)
+}
+
+/** 读布局文件并解析：超限/读失败/解析失败返回 null（调用方记 skipped）。 */
+private fun readLayoutFile(file: File, layoutId: String): CompatLayout? {
+    return runCatching {
+        if (!file.isFile || file.length() > MAX_LAYOUT_FILE_BYTES) return null
+        CustomLayoutJson.fromJson(file.readText(Charsets.UTF_8), layoutId)
+    }.getOrNull()
 }
 

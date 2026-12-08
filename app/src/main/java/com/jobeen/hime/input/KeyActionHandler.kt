@@ -5,6 +5,7 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.view.inputmethod.EditorInfo
+import com.jobeen.hime.data.EmojiSearchSession
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.MergeKeyBridge
 import com.jobeen.hime.data.merge.InputPathRouter
@@ -13,6 +14,7 @@ import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.IEngine
+import com.jobeen.hime.engine.KeySpeculationGate
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
@@ -123,6 +125,17 @@ class KeyActionHandler(
     private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
     private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
+    // §3.1-12 按键推测：按下只排队、不算；准入在引擎侧 job 内再核。
+    // 只收单字母序列（14 键合并键组首字母、多指空闲、ASCII/方案等
+    // 不在本处判：多指与方案在引擎侧复核，ASCII 在 begin job 内核，
+    // 判错只少一次先算，不影响正确性）。
+    override fun onKeyDown(action: KeyboardAction) {
+        if (!KeySpeculationGate.enabled) return
+        val sequence = (action as? KeyboardAction.KeySequenceAction)?.sequence ?: return
+        if (sequence.length != 1 || sequence[0] !in 'a'..'z') return
+        engine?.speculateKeyDown(sequence[0].code)
+    }
+
     override fun onKeyAction(action: KeyboardAction) {
         // B1：引擎为空时需引擎的动作直接拦截（见 noteEngineNullKey），
         // 不再静默丢键；不依赖引擎的动作放行。
@@ -210,10 +223,14 @@ class KeyActionHandler(
 
             is KeyboardAction.BackspaceAction -> {
                 // 剪贴板搜索态：退格先问面板（删查询/吞掉），不归引擎才删拼音或文档
+                // §3.1-2：表情搜索捕获态同样截获退格（删查询/吞掉）；两者不共存。
                 val intercepted = (service as? ImeInputMethodService)?.keyboardWindow
                     ?.panel?.handleClipSearchBackspace(
                         com.jobeen.hime.input.keyboard.window.KeyboardStateManager.isComposingNow
-                    ) == true
+                    ) == true ||
+                    EmojiSearchSession.handleBackspace(
+                        com.jobeen.hime.input.keyboard.window.KeyboardStateManager.isComposingNow
+                    )
                 if (!intercepted) {
                     engine?.processKey(
                         service, KeyEvent.CodeEvent(

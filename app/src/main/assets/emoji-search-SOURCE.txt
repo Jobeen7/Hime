@@ -1,0 +1,32 @@
+Emoji search keyword index (emoji-search.json): source and derivation.
+
+The index maps each emoji in Hime's built-in EmojiTable to a list of
+search keywords (Chinese terms first, then English), plus the group
+name. It covers only the intersection of Hime's table with CLDR data:
+1,920 entries, 22,979 keywords (avg 11.97 per entry). Do not replace it
+with a full CLDR dump; regenerate with tools/gen-emoji-search-index.py.
+
+Sources (all Unicode CLDR, main branch, fetched 2026-12-08):
+- annotations (zh + en):
+  https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/zh.xml
+  https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/en.xml
+  Per emoji: the tts short name, then the keyword list.
+- territory names (zh + en):
+  https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/zh/territories.json
+  https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/en/territories.json
+  Flag entries carry the ISO region code plus the Chinese and English
+  territory names (e.g. CN / 中国 / China).
+
+Fallback chain per symbol (first hit wins; the group name is always
+appended last, so no entry is empty):
+1. exact CLDR annotation for the symbol;
+2. same symbol without VS16 (U+FE0F);
+3. first ZWJ component that has an annotation;
+4. regional-indicator pair -> ISO code + territory names;
+5. subdivision flag tag sequence -> England / Scotland / Wales names;
+6. group name only.
+
+Hand supplement (3 entries only, for keycap symbols CLDR does not
+annotate): #️⃣ -> 井号 / 井; *️⃣ -> 星号 / 星; 🔟 -> 十 / 10.
+
+License: Unicode License V3, see emoji-search-LICENSE.txt.

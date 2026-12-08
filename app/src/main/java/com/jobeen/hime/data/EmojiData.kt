@@ -1786,3 +1786,132 @@ internal val EmojiTable: List<Pair<Symbol.Category, Array<String>>> = listOf(
         "🏴󠁧󠁢󠁷󠁬󠁳󠁿",
     )
 )
+
+/**
+ * 旗帜表情排序（§3.1-10）：语言优先＋最近使用。
+ *
+ * 机制取自来源仓同功能提交的最小口径（使用记录 39 行＋语言标签→
+ * 地区码 38 行），按 Hime 改写，不照搬：
+ * - 语言→地区不用 android.icu（本模块纯 JVM 单测、无 Robolectric，
+ *   android.* 桩会抛 Stub!），改用 java.util.Locale＋裸语言显式表；
+ * - 使用记录只记最近一次点选的旗帜地区，不记次数（与来源仓同口径）。
+ */
+object FlagEmoji {
+
+    /** 旗帜分类在 [EmojiTable] 中的标签。 */
+    const val CATEGORY_LABEL = "🏁"
+
+    private val countryCodes: Set<String> by lazy { java.util.Locale.getISOCountries().toSet() }
+
+    /**
+     * 裸语言最可能地区（无 ICU likely-subtags 时的显式表；只列主导地区
+     * 明确的语种，未列出的语种不提权）。
+     */
+    private val likelyRegionForLanguage: Map<String, String> = mapOf(
+        "zh" to "CN",
+        "yue" to "HK",
+        "en" to "US",
+        "ja" to "JP",
+        "ko" to "KR",
+        "fr" to "FR",
+        "de" to "DE",
+        "es" to "ES",
+        "pt" to "BR",
+        "ru" to "RU",
+        "it" to "IT",
+        "nl" to "NL",
+        "sv" to "SE",
+        "da" to "DK",
+        "fi" to "FI",
+        "nb" to "NO",
+        "nn" to "NO",
+        "no" to "NO",
+        "pl" to "PL",
+        "uk" to "UA",
+        "ar" to "SA",
+        "he" to "IL",
+        "hi" to "IN",
+        "th" to "TH",
+        "vi" to "VN",
+        "id" to "ID",
+        "ms" to "MY",
+        "tr" to "TR",
+        "fa" to "IR",
+        "cs" to "CZ",
+        "hu" to "HU",
+        "ro" to "RO",
+        "el" to "GR",
+    )
+
+    /** 语言 tag 对应的地区码（两位 ISO 国家码）；无对应地区时为空串。 */
+    fun regionForLanguageTag(languageTag: String): String {
+        if (languageTag.isBlank()) return ""
+        val locale = runCatching {
+            java.util.Locale.forLanguageTag(languageTag.trim())
+        }.getOrNull() ?: return ""
+        val language = locale.language
+        if (language.isEmpty() || language == "und") return ""
+        val region = locale.country.ifEmpty { likelyRegionForLanguage[language].orEmpty() }
+        return region.takeIf { it in countryCodes }.orEmpty()
+    }
+
+    /** 地区码对应的旗帜表情；非法地区码返回 null。 */
+    fun countryFlag(region: String): String? =
+        region.takeIf { it in countryCodes }?.let {
+            buildString {
+                it.forEach { letter ->
+                    append(Character.toChars(0x1F1E6 + letter.code - 'A'.code))
+                }
+            }
+        }
+
+    /** 旗帜表情对应的地区码；非国家旗帜返回 null。 */
+    fun regionFromFlag(flag: String): String? {
+        if (flag.codePointCount(0, flag.length) != 2) return null
+        val first = flag.codePointAt(0)
+        val second = flag.codePointAt(flag.offsetByCodePoints(0, 1))
+        if (first !in 0x1F1E6..0x1F1FF || second !in 0x1F1E6..0x1F1FF) return null
+        val region =
+            "${('A'.code + first - 0x1F1E6).toChar()}${('A'.code + second - 0x1F1E6).toChar()}"
+        return region.takeIf { it in countryCodes }
+    }
+
+    /**
+     * 按“语言优先＋最近使用”排序旗帜列表：语言地区旗帜第一、最近使用
+     * 旗帜第二，其余保持原顺序（稳定排序）。非国家旗帜（🏁 等）与未列
+     * 入 ISO 国家码的旗帜不参与提权，只保序。
+     */
+    fun sortFlags(flags: List<String>, languageTag: String, recentRegion: String): List<String> {
+        val languageFlag = regionForLanguageTag(languageTag)
+            .takeIf { it.isNotEmpty() }?.let { countryFlag(it) }
+        val recentFlag = recentRegion.takeIf { it.isNotEmpty() }?.let { countryFlag(it) }
+        if (languageFlag == null && recentFlag == null) return flags
+        return flags.sortedWith(
+            compareBy { item ->
+                when (item) {
+                    languageFlag -> 0
+                    recentFlag -> 1
+                    else -> 2
+                }
+            },
+        )
+    }
+}
+
+/**
+ * §3.1-2 表情搜索：分类标签（单个 emoji 字形）→ 可搜索中文组名。
+ * 复用既有 `Category(label)`，不另造分组模型；只用于搜索匹配
+ * （组名命中整组），不改分类表本身。键须与上表标签一一对应。
+ */
+internal val EmojiGroupNames: Map<String, String> = mapOf(
+    "😀" to "表情符号",
+    "👋" to "人员",
+    "🌸" to "动物与自然",
+    "🎂" to "餐饮",
+    "🚘" to "旅行与地点",
+    "⚽" to "活动与事件",
+    "💡" to "物体",
+    "#️⃣" to "符号",
+    "🏁" to "旗子",
+)
+

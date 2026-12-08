@@ -223,5 +223,76 @@ class SplitConfigurationTest {
         assertEquals(listOf(0.1f, 0.2f), widths2)
     }
 
+    // §3.1-19 合拢拖动阈值：小于阈值不合拢，达到阈值合拢。
+    @Test fun mergeDragBelowThresholdDoesNotMerge() {
+        val cfg = SplitConfiguration()
+        assertFalse(cfg.shouldMergeOnDrag(0.0, 960.0))
+        assertFalse(cfg.shouldMergeOnDrag(23.9, 960.0))
+    }
+
+    @Test fun mergeDragAtAndAboveThresholdMerges() {
+        val cfg = SplitConfiguration()
+        assertTrue(cfg.shouldMergeOnDrag(24.0, 960.0))
+        assertTrue(cfg.shouldMergeOnDrag(100.0, 960.0))
+    }
+
+    @Test fun mergeDragNeedsActiveSplit() {
+        val cfg = SplitConfiguration()
+        // 窄面未分体：拖再远也不合拢。
+        assertFalse(cfg.shouldMergeOnDrag(100.0, 360.0))
+        // OFF：任何宽度都不合拢。
+        val off = SplitConfiguration(activation = SplitConfiguration.Activation.OFF)
+        assertFalse(off.shouldMergeOnDrag(100.0, 960.0))
+    }
+
+    @Test fun mergeDragRejectsInvalidDistance() {
+        val cfg = SplitConfiguration()
+        assertFalse(cfg.shouldMergeOnDrag(-5.0, 960.0))
+        assertFalse(cfg.shouldMergeOnDrag(Double.NaN, 960.0))
+    }
+
+    @Test fun mergeDragHonoursCustomThreshold() {
+        val cfg = SplitConfiguration()
+        assertFalse(cfg.shouldMergeOnDrag(30.0, 960.0, thresholdDp = 48.0))
+        assertTrue(cfg.shouldMergeOnDrag(48.0, 960.0, thresholdDp = 48.0))
+    }
+
+    // §3.1-19 确认卡中缝触摸收回：触点落入中缝（缺口）区间则收回。
+    @Test fun seamRangeIsCenteredGap() {
+        val cfg = SplitConfiguration()
+        // 960dp、10 键：缺口 400dp，中缝 [280, 680]。
+        val seam = cfg.seamRange(960.0, 10)
+        assertNotNull(seam)
+        assertEquals(280.0, seam!!.start, 0.001)
+        assertEquals(680.0, seam.endInclusive, 0.001)
+        // 不分时无中缝。
+        assertNull(cfg.seamRange(360.0, 10))
+        assertNull(cfg.seamRange(960.0, 1))
+    }
+
+    @Test fun seamTouchInsideRetracts() {
+        val cfg = SplitConfiguration()
+        assertTrue(cfg.seamTouchRetracts(280.0, 960.0, 10))
+        assertTrue(cfg.seamTouchRetracts(480.0, 960.0, 10))
+        assertTrue(cfg.seamTouchRetracts(680.0, 960.0, 10))
+    }
+
+    @Test fun seamTouchOutsideDoesNotRetract() {
+        val cfg = SplitConfiguration()
+        assertFalse(cfg.seamTouchRetracts(279.9, 960.0, 10))
+        assertFalse(cfg.seamTouchRetracts(680.1, 960.0, 10))
+        assertFalse(cfg.seamTouchRetracts(100.0, 960.0, 10))
+        assertFalse(cfg.seamTouchRetracts(900.0, 960.0, 10))
+        // 不分时任何触点都不收回。
+        assertFalse(cfg.seamTouchRetracts(480.0, 360.0, 10))
+    }
+
+    @Test fun seamTouchRespectsSpaceRowGap() {
+        val cfg = SplitConfiguration()
+        // 960dp、20 键、有空格：缺口 188dp，中缝 [386, 574]。
+        assertTrue(cfg.seamTouchRetracts(400.0, 960.0, 20, hasSpaceKey = true))
+        assertFalse(cfg.seamTouchRetracts(100.0, 960.0, 20, hasSpaceKey = true))
+    }
+
     private typealias Activation = SplitConfiguration.Activation
 }
