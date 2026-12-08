@@ -14,12 +14,16 @@ object ResourceExtractorUtil {
     /**
      * 单条目上限 256 MiB（与 SchemePackageImport.MAX_ENTRY_BYTES 同值；
      * 现网最大单条目约 44 MiB，留 5 倍余量）。超限即整体失败。
+     * 与 TarBz2ExtractorUtil（单条目 1GiB、总量 2GiB）有意不同：
+     * ZIP 通道只装内置资源包，tar 通道装约 1GB 的离线语音模型包；
+     * 两口径按载荷分，不得为“统一”而互相靠拢。
      */
     const val MAX_ENTRY_BYTES = 256L * 1024 * 1024
 
     /**
      * 单次解压总量上限 512 MiB（现网总量约 97.5 MiB，留 5 倍余量）。
      * 超限即整体失败。记账走 [ByteBudget]，与 BoundedRead 同口径。
+     * 口径差异见 [MAX_ENTRY_BYTES]：tar 通道上限另见 TarBz2ExtractorUtil。
      */
     const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 

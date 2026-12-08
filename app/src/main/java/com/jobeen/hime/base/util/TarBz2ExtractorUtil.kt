@@ -20,11 +20,19 @@ object TarBz2ExtractorUtil {
     private const val REPORT_STEP = 256 * 1024L
     private const val LOG_STEP = 16 * 1024 * 1024L
 
-    // 解压体积上限（防解压炸弹）：现用最大的编目语音模型包解压后约 1GB
-    // （FireRed2/Qwen3/FunASR 均约 1GB），上限取单文件 1GB、总量 2GB，
-    // 留足余量又不至于被恶意包撑爆磁盘
-    private const val MAX_ENTRY_BYTES = 1L * 1024 * 1024 * 1024
-    private const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
+    // 解压体积上限（防解压炸弹）。注意：本口径与
+    // ResourceExtractorUtil（单条目 256MiB、总量 512MiB）有意不同，
+    // 不得为“统一”而收紧——tar 通道装的是离线语音模型包，解压后约 1GB：
+    // 编目最大包 paraformer-streaming-zh-en 压缩包已 1,047,318,000 B，
+    // Qwen3-ASR 878,706,000 B、FunASR Nano 841,692,000 B、
+    // FireRed2-CTC 520,513,000 B（OfflineAsrModelCatalog），解压后只会更大；
+    // 收至 256MiB/512MiB 会使上述模型全部无法安装。调用方：
+    // ModelDownloader（编目模型 :516、标点模型 :701、语音模型 :841）。
+    // 上限取单文件 1GB、总量 2GB，留足余量又不至于被恶意包撑爆磁盘。
+    // internal 而非 private：单测以编目最大包体积守卫该下限
+    //（TarBz2ExtractorTest.tarLimits_coverLargestCatalogModel）。
+    internal const val MAX_ENTRY_BYTES = 1L * 1024 * 1024 * 1024
+    internal const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
 
     /** 解压体积超过上限时抛出，调用方按解压失败处理 */
     class ExtractLimitException(message: String) : java.io.IOException(message)

@@ -1,5 +1,6 @@
 package com.jobeen.hime.base.util
 
+import com.jobeen.hime.base.speech.OfflineAsrModelCatalog
 import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.io.FileOutputStream
@@ -123,5 +124,19 @@ class TarBz2ExtractorTest {
             assertEquals("a", File(dest, "a.txt").readText())
             assertEquals("b", File(dest, "sub/b.txt").readText())
         }
+    }
+
+    /**
+     * 口径守卫：tar 上限有意大于资源 ZIP 上限（256MiB/512MiB），因为 tar
+     * 通道装离线语音模型包。编目最大包压缩后已近 1GB（见
+     * OfflineAsrModelCatalog），解压后只会更大；总量上限若被收紧到
+     * 该包体积之下，该模型将永远无法安装。收紧 tar 上限前须先核对编目。
+     */
+    @Test
+    fun tarLimits_coverLargestCatalogModel() {
+        val largestArchive = OfflineAsrModelCatalog.MODELS.maxOf { it.sizeBytes }
+        assertTrue(TarBz2ExtractorUtil.MAX_TOTAL_BYTES > largestArchive)
+        assertTrue(TarBz2ExtractorUtil.MAX_ENTRY_BYTES > ResourceExtractorUtil.MAX_ENTRY_BYTES)
+        assertTrue(TarBz2ExtractorUtil.MAX_TOTAL_BYTES > ResourceExtractorUtil.MAX_TOTAL_BYTES)
     }
 }
