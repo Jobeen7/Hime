@@ -12,6 +12,7 @@ import com.jobeen.hime.base.util.isStorageAvailable
 import com.jobeen.hime.data.manager.isDeployWindow
 import com.jobeen.hime.engine.data.CommandSymbol
 import com.jobeen.hime.engine.data.EngineMessage
+import com.jobeen.hime.engine.encodeLeftContext
 import com.jobeen.hime.skin.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -418,6 +419,10 @@ class Rime : RimeApi, RimeLifecycleOwner {
         withRimeContext {
             Companion.t9SetPinyin(pinyin).also { if (it) emitResponse() }
         }
+
+    override suspend fun setT9LeftContext(leftContext: String?) = withRimeContext {
+        Companion.setT9LeftContext(encodeLeftContext(leftContext))
+    }
 
     override suspend fun setRuntimeOption(option: String, value: Boolean) = withRimeContext {
         setOption(option, value)
@@ -965,6 +970,13 @@ class Rime : RimeApi, RimeLifecycleOwner {
          */
         @JvmStatic
         external fun t9SetPinyin(pinyin: String): Boolean
+
+        /**
+         * 整句重排上文（§3.2-16）：把已编码的上文（"\u001E"+文本，
+         * 空串 = 未知）存入原生层；只许在 rime-main 上调用。
+         */
+        @JvmStatic
+        external fun setT9LeftContext(encodedLeftContext: String)
 
         /**
          * librime 通知回调的 JNI 入口：只把原始消息入队后立即返回，

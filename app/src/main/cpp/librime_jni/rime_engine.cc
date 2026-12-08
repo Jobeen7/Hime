@@ -20,6 +20,7 @@
 #include "jni_env.h"
 #include "rime_bridge.h"
 #include "rime_data.h"
+#include "t9_sentence_rescore.h"
 #include "t9_session.h"
 
 using namespace rime_jni;
@@ -258,6 +259,13 @@ namespace {
                 return false;
             }
             return setInput(next);
+        }
+
+        // 整句重排上文（§3.2-16）：已编码形（"\x1e"+文本；空串 =
+        // 未知）直接存入插件持有；重排栈移植后由翻译器调用点读
+        // 取。只在 rime-main 上调用，与 t9SetPinyin 同串行要求。
+        void setT9LeftContext(const std::string &encoded_left_context) {
+            hime::t9::SetLeftContext(encoded_left_context);
         }
 
         size_t caretPos() { return api_->get_caret_pos(sessionId()); }
@@ -673,6 +681,13 @@ Java_com_jobeen_hime_engine_rime_core_Rime_t9SetPinyin(JNIEnv *env, jclass,
                                                       jstring pinyin) {
     jni::StringChars p(env, pinyin);
     return RimeEngine::instance().t9SetPinyin(p.str());
+}
+
+JNIEXPORT void JNICALL
+Java_com_jobeen_hime_engine_rime_core_Rime_setT9LeftContext(
+        JNIEnv *env, jclass, jstring encoded_left_context) {
+    jni::StringChars encoded(env, encoded_left_context);
+    RimeEngine::instance().setT9LeftContext(encoded.str());
 }
 
 JNIEXPORT void JNICALL
