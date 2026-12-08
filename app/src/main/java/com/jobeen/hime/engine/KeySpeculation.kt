@@ -33,10 +33,6 @@ import java.util.concurrent.atomic.AtomicLong
 object KeySpeculationGate {
     @Volatile
     var enabled: Boolean = false
-
-    fun setEnabled(value: Boolean) {
-        enabled = value
-    }
 }
 
 /** 最近一次取用的结果，供延迟探针读走：hit / miss / none。 */

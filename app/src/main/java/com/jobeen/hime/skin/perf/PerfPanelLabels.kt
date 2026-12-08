@@ -19,7 +19,7 @@ import com.jobeen.hime.R
  */
 object PerfPanelLabels {
 
-    /** 事件 → strings.xml 串 ID（10 项全覆盖，见 [PerfMonitor.Event]）。 */
+    /** 事件 → strings.xml 串 ID（11 项全覆盖，见 [PerfMonitor.Event]）。 */
     fun labelResId(event: PerfMonitor.Event): Int = when (event) {
         PerfMonitor.Event.COLD_START -> R.string.perf_event_cold_start
         PerfMonitor.Event.KEY_TO_COMMIT -> R.string.perf_event_key_to_commit
@@ -31,6 +31,7 @@ object PerfPanelLabels {
         PerfMonitor.Event.KEY_ENGINE -> R.string.perf_event_key_engine
         PerfMonitor.Event.KEY_COMMIT -> R.string.perf_event_key_commit
         PerfMonitor.Event.MAIN_LAG -> R.string.perf_event_main_lag
+        PerfMonitor.Event.KEY_SPECULATION -> R.string.perf_event_key_speculation
     }
 
     /** 运行时从资源解析全部事件标签（面板显示与报告文本共用同一份）。 */
@@ -59,5 +60,6 @@ object PerfPanelLabels {
         PerfMonitor.Event.KEY_ENGINE to "引擎处理",
         PerfMonitor.Event.KEY_COMMIT to "提交上屏",
         PerfMonitor.Event.MAIN_LAG to "主线程卡顿",
+        PerfMonitor.Event.KEY_SPECULATION to "按键推测",
     )
 }
