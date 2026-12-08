@@ -1596,7 +1596,9 @@ internal object PinYinKeyDefCache {
         val defs = data.map { pinYin ->
             KeyDef(
                 appearance = KeyDef.Appearance.Text(
-                    displayText = pinYin.pinYin,
+                    // §3.1-18：双读音合并项显示标签（如 shu/su）；
+                    // pinYin 仍是主读音，点选只送主读音拼写。
+                    displayText = pinYin.label,
                     textSize = 15f,
                     percentWidth = 0.5f,
                     margin = false

@@ -1,6 +1,8 @@
 package com.jobeen.hime.base.util
 
 import com.jobeen.hime.data.merge.NineKeyFuzzyReadings
+import com.jobeen.hime.data.merge.SyllableOption
+import com.jobeen.hime.data.merge.railOptions
 import com.jobeen.hime.skin.layout.CompactGrouping
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import java.util.concurrent.ConcurrentHashMap
@@ -678,6 +680,37 @@ object PinYinUtil {
         }
 
         return result.toTypedArray()
+    }
+
+    /**
+     * 九键左栏双读音合并（§3.1-18 显示层）：对 T9 数字串取栏层合并后的
+     * 可点选项（主读音 + 近音别名，标签 shu/su 形）。复用
+     * [possibleT9Combinations] 的组码映射与 [NineKeyFuzzyReadings]
+     * 索引；模糊音关闭时返回空列表（调用方走原 plain 路径，行为不变）。
+     * 单字母 i/u/v 不产出（与 [possibleT9Combinations] 同口径）。
+     */
+    fun possibleT9RailOptions(
+        sequence: String,
+        fuzzyGroups: Set<String>,
+        selectedSpelling: String? = null,
+        selectedLength: Int = -1,
+    ): List<SyllableOption> {
+        if (fuzzyGroups.isEmpty()) return emptyList()
+        val mappedSequence = buildString(sequence.length) {
+            sequence.forEach { c ->
+                append(t9KeyMap[c.lowercaseChar()] ?: c)
+            }
+        }
+        val numString = mappedSequence.take(6)
+        if (numString.isEmpty()) return emptyList()
+        val options = railOptions(
+            fuzzyReadingsFor(fuzzyGroups).readings(numString),
+            selectedSpelling,
+            selectedLength,
+        )
+        return options.filterNot {
+            it.pinyin.length == 1 && it.pinyin in NO_SPELLING_SINGLE_LETTERS
+        }
     }
 
     private fun possibleFullCombinations(sequence: String): Array<String> {

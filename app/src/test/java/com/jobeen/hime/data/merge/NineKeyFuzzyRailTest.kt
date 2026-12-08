@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.base.util.PinYinUtil
+import com.jobeen.hime.engine.data.CandidatePinYin
+import com.jobeen.hime.engine.rime.host.applyRailOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,5 +120,89 @@ class NineKeyFuzzyRailTest {
         val digit = FuzzyPatch.algebraLines(setOf("s_sh"))
         assertEquals(listOf("fuzz/^sh/s/", "fuzz/^s([^h])/sh\$1/"), digit)
         assertTrue(FuzzyPatch.railAlgebraLines(emptySet()).isEmpty())
+    }
+
+    // ── §3.1-18 收尾：UI 接线（左栏显示合并项）──
+
+    @Test fun t9RailOptionsMergeShuSu() {
+        // 748743 + s_sh 组：左栏把 shu/su 并成一项（机制笔记例）。
+        val options = PinYinUtil.possibleT9RailOptions("748743", setOf("s_sh"))
+        val shu = options.first { it.pinyin == "shu" }
+        assertEquals(listOf("su"), shu.aliases)
+        assertEquals("shu/su", shu.label)
+        assertEquals("shu", shu.spelling)
+        assertTrue(options.none { it.pinyin == "su" })
+    }
+
+    @Test fun t9RailOptionsEmptyGroups() {
+        assertTrue(PinYinUtil.possibleT9RailOptions("748743", emptySet()).isEmpty())
+        assertTrue(PinYinUtil.possibleT9RailOptions("", setOf("s_sh")).isEmpty())
+    }
+
+    @Test fun applyRailOptionsKeepsLabelAndMainSpelling() {
+        // 合并项显示标签 shu/su、点选只送主读音 shu；su 不再单列。
+        val plain = listOf(
+            CandidatePinYin("shu", "748", 0),
+            CandidatePinYin("su", "748", 0),
+            CandidatePinYin("ru", "74", 0),
+        )
+        val options = railOptions(
+            listOf(exact("shu", "PGT"), near("su", "PGT", "shu"), exact("ru", "PT"))
+        )
+        val merged = applyRailOptions(plain, options)
+        assertEquals(listOf("shu", "ru"), merged.map { it.pinYin })
+        assertEquals("shu/su", merged.first().label)
+        assertEquals("748", merged.first().raw)
+        assertEquals(0, merged.first().position)
+        assertEquals("ru", merged[1].label)
+    }
+
+    @Test fun applyRailOptionsEmptyOptionsReturnsPlain() {
+        val plain = listOf(CandidatePinYin("shu", "748", 0))
+        assertEquals(plain, applyRailOptions(plain, emptyList()))
+    }
+
+    @Test fun applyRailOptionsDropsUnknownSpelling() {
+        // 主读音在 plain 里找不到时跳过；全部跳过回落到 plain（旧行为）。
+        val plain = listOf(CandidatePinYin("shu", "748", 0))
+        val options = listOf(SyllableOption("zzz", 3, "zzz", false))
+        assertEquals(plain, applyRailOptions(plain, options))
+    }
+
+    // ── §3.1-18 收尾：规则落盘（锚定 derive/ + xlit）──
+
+    @Test fun railDerivedLinesAnchorsCompleteSyllables() {
+        // 补丁层（机制笔记测试计划 3）：左栏规则段含锚定的 derive/ 双向、
+        // 段内无 fuzz/；末尾 xlit 把带圈字母换回。
+        val rail = FuzzyPatch.railDerivedLines(setOf("s_sh"))
+        assertTrue(rail.contains("derive/^(shu)\$/ⓢⓤ/"))
+        assertTrue(rail.contains("derive/^(su)\$/ⓢⓗⓤ/"))
+        assertTrue(rail.none { it.startsWith("fuzz/") })
+        val xlit = rail.last()
+        assertTrue(xlit.startsWith("xlit/"))
+        assertTrue(xlit.endsWith("/abcdefghijklmnopqrstuvwxyz/"))
+        val circled = xlit.removePrefix("xlit/").substringBeforeLast("/")
+        assertEquals(26, circled.length)
+        assertTrue(circled.none { it in 'a'..'z' })
+    }
+
+    @Test fun railDerivedLinesEmptyGroups() {
+        assertTrue(FuzzyPatch.railDerivedLines(emptySet()).isEmpty())
+    }
+
+    @Test fun blockIncludesRailRulesAndKeepsDigitFuzz() {
+        val block = FuzzyPatch.block(setOf("s_sh"))
+        assertTrue(block.contains("derive/^(shu)\$/"))
+        assertTrue(block.contains("xlit/"))
+        assertTrue(block.contains("fuzz/^sh/s/"))
+    }
+
+    @Test fun applyToCustomYamlRailIdempotent() {
+        // 重复写补丁不叠加：xlit 与 shu 规则各恰好一次。
+        val once = FuzzyPatch.applyToCustomYaml(null, setOf("s_sh"))
+        val twice = FuzzyPatch.applyToCustomYaml(once, setOf("s_sh"))
+        assertTrue(twice.contains("derive/^(shu)\$/"))
+        assertEquals(1, twice.split("xlit/").size - 1)
+        assertEquals(1, twice.split("derive/^(shu)\$/").size - 1)
     }
 }
