@@ -820,7 +820,10 @@ class KeyboardWindowView(
             }
             val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
             if (snapshot != null) {
-                val keyDefs = com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout)
+                val keyDefs = com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
+                    com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
+                    snapshot.style.keyStyles,
+                )
                 if (keyDefs.isNotEmpty()) {
                     val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
                     applySnapshotBackground(keyboard, snapshot)
