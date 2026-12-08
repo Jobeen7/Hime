@@ -161,10 +161,15 @@ class KeySpeculation<R> {
             KeySpeculationMeter.record("none")
             return null
         }
+        val input = ops.input()
         if (keycode != current.keycode || modifiers != 0 || tag != current.tag ||
             schemaId != current.schemaId || ops.revision() != current.revision ||
-            ops.input() != current.after
+            input != current.after
         ) {
+            // 背后被改编码：上报（异常）并仍恢复（来源 KeySpeculationTest 第 8 例）。
+            if (input != current.after) {
+                ops.report("take:input-changed")
+            }
             revert(ops, "take-mismatch")
             KeySpeculationMeter.record("miss")
             return null
