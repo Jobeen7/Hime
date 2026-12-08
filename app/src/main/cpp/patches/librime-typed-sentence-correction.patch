@@ -1,0 +1,288 @@
+diff --git a/src/rime/gear/script_translator.cc b/src/rime/gear/script_translator.cc
+index aef6217..6f3b9c9 100644
+@@ -97,6 +97,10 @@
+   string GetPreeditString(const Phrase& cand) const;
+   string GetOriginalSpelling(const Phrase& cand) const;
+   bool IsCorrection(const Code& code, size_t code_length) const;
++  // Span-aware check: whether `code` reads over the syllable graph from
++  // `start` to `end` through a correction spelling. The two-argument form
++  // only covers spans starting at the input start.
++  bool IsCorrection(const Code& code, size_t end, size_t start) const;
+ 
+   const SyllableGraph& syllable_graph() const { return syllable_graph_; }
+ 
+@@ -139,12 +143,22 @@
+   bool PrepareCandidate();
+   template <class QueryResult>
+   void EnrollEntries(map<int, DictEntryList>& entries_by_end_pos,
+-                     const an<QueryResult>& query_result);
++                     const an<QueryResult>& query_result,
++                     size_t start);
+   WordGraph PrepareForMakingSentence(Dictionary* dict,
+                                      UserDictionary* user_dict);
+   an<Sentence> MakeSentence(Dictionary* dict, UserDictionary* user_dict);
+   deque<an<Sentence>> MakeSentences(Dictionary* dict,
+                                     UserDictionary* user_dict);
++  bool HasCorrectionSpelling() const;
++  bool TypedGraph(const WordGraph& graph, WordGraph* typed) const;
++  an<Sentence> MakeTypedSentence(const WordGraph& graph,
++                                 size_t interpreted,
++                                 const string& preceding);
++  deque<an<Sentence>> WithTypedSentences(const WordGraph& graph,
++                                         deque<an<Sentence>> sentences,
++                                         size_t interpreted,
++                                         const string& preceding);
+ 
+   ScriptTranslator* translator_;
+   Poet* poet_;
+@@ -155,6 +169,11 @@
+   an<DictEntryCollector> phrase_;
+   an<UserDictEntryCollector> user_phrase_;
+   deque<an<Sentence>> sentences_;
++  // Hime: whether the input has a correction spelling anywhere; -1 until
++  // HasCorrectionSpelling looks. Best typed-only sentence, made by
++  // MakeTypedSentence / WithTypedSentences within one evaluation.
++  mutable int correction_spelling_ = -1;
++  an<Sentence> typed_best_;
+ 
+   an<Phrase> candidate_ = nullptr;
+   size_t candidate_index_ = 0;
+@@ -370,12 +389,13 @@
+ }
+ 
+ bool ScriptSyllabifier::IsCorrection(const Code& code,
+-                                     size_t code_length) const {
++                                     size_t end,
++                                     size_t start) const {
+   vector<bool> path_attributes;
+   path_attributes.reserve(8);
+ 
+   SyllabifyTask task{
+-      code, syllable_graph_, code_length,
++      code, syllable_graph_, end,
+       // push
+       [&](SyllabifyTask* task, size_t depth, size_t current_pos,
+           size_t next_pos) {
+@@ -398,7 +418,7 @@
+       // pop
+       [&](SyllabifyTask* task, size_t depth) { path_attributes.pop_back(); }};
+ 
+-  if (syllabify_dfs(&task, 0, 0)) {
++  if (syllabify_dfs(&task, 0, start)) {
+     for (bool is_correction : path_attributes) {
+       if (is_correction)
+         return true;
+@@ -407,6 +427,11 @@
+   return false;
+ }
+ 
++bool ScriptSyllabifier::IsCorrection(const Code& code,
++                                     size_t code_length) const {
++  return IsCorrection(code, code_length, 0);
++}
++
+ string ScriptSyllabifier::GetPreeditString(const Phrase& cand) const {
+   const auto& delimiters = translator_->delimiters();
+   std::stack<size_t> lengths;
+@@ -681,15 +706,53 @@
+ template <class QueryResult>
+ void ScriptTranslation::EnrollEntries(
+     map<int, DictEntryList>& entries_by_end_pos,
+-    const an<QueryResult>& query_result) {
++    const an<QueryResult>& query_result,
++    size_t start) {
+   if (query_result) {
+     for (auto& y : *query_result) {
+       DictEntryList& homophones = entries_by_end_pos[y.first];
+-      while (homophones.size() < translator_->max_homophones() &&
++      size_t limit = translator_->max_homophones();
++      // Hime: typed words keep their places exactly as with correction off,
++      // and corrected words have up to as many places of their own beside
++      // them. Otherwise a common corrected word (看 for lan) pushes the typed
++      // one (懒) out of the span and the typed sentence cannot be made.
++      // Words already in the span (the user dictionary is enrolled first)
++      // count as before, without the corrected ones.
++      size_t corrected_before = 0;
++      if (enable_correction_)
++        for (const auto& entry : homophones)
++          corrected_before +=
++              syllabifier_->IsCorrection(entry->code, y.first, start) ? 1 : 0;
++      size_t corrected_words = 0;
++      auto take_corrected = [&]() {
++        // Corrected words before the next typed one: kept while they have
++        // room, passed over otherwise. When the span has no typed word at all
++        // (a typo), the search stops once the corrected places are full and a
++        // few more were looked at.
++        constexpr size_t kScanAfterFull = 64;
++        size_t passed = 0;
++        while (enable_correction_ && !y.second.exhausted() &&
++               syllabifier_->IsCorrection(y.second.Peek()->code, y.first,
++                                          start)) {
++          if (corrected_before + corrected_words < limit) {
++            homophones.push_back(y.second.Peek());
++            ++corrected_words;
++          } else if (++passed > kScanAfterFull) {
++            return false;
++          }
++          if (!y.second.Next()) return false;
++        }
++        return !y.second.exhausted();
++      };
++      const auto typed_count = [&]() {
++        return homophones.size() - corrected_before - corrected_words;
++      };
++      while ((enable_correction_ ? typed_count() < limit
++                                 : homophones.size() < limit) &&
+              !y.second.exhausted()) {
++        if (!take_corrected()) break;
+         homophones.push_back(y.second.Peek());
+-        if (!y.second.Next())
+-          break;
++        if (!y.second.Next()) break;
+       }
+     }
+   }
+@@ -706,15 +769,98 @@
+     if (user_dict) {
+       EnrollEntries(same_start_pos,
+                     user_dict->Lookup(syllable_graph, x.first,
+-                                      kMaxSyllablesForUserPhraseQuery));
++                                      kMaxSyllablesForUserPhraseQuery),
++                    x.first);
+     }
+     // merge lookup results
+     EnrollEntries(same_start_pos, dict->Lookup(syllable_graph, x.first,
+-                                               &translator_->blacklist()));
++                                               &translator_->blacklist()),
++                  x.first);
+   }
+   return graph;
+ }
+ 
++bool ScriptTranslation::HasCorrectionSpelling() const {
++  if (correction_spelling_ < 0) {
++    correction_spelling_ = 0;
++    for (const auto& vertex : syllabifier_->syllable_graph().edges)
++      for (const auto& edge : vertex.second)
++        for (const auto& spelling : edge.second)
++          if (spelling.second.is_correction) correction_spelling_ = 1;
++  }
++  return correction_spelling_ > 0;
++}
++
++// Hime: typed readings as with correction off. The sentence search is a beam
++// (Poet keeps a few lines per position); with neighbour-key correction on,
++// corrected words compete for the same places, so a typed sentence can lose
++// its place to a corrected one (lan: 看 pushes out 懒). Search the graph
++// without corrected words and let the typed readings take their places as
++// with correction off; corrected sentences keep their own.
++bool ScriptTranslation::TypedGraph(const WordGraph& graph,
++                                   WordGraph* typed) const {
++  if (!enable_correction_ || !HasCorrectionSpelling()) return false;
++  bool dropped = false;
++  for (const auto& start : graph) {
++    for (const auto& end : start.second) {
++      for (const auto& entry : end.second) {
++        if (syllabifier_->IsCorrection(entry->code, end.first, start.first)) {
++          dropped = true;
++          continue;
++        }
++        (*typed)[start.first][end.first].push_back(entry);
++      }
++    }
++  }
++  return dropped;
++}
++
++an<Sentence> ScriptTranslation::MakeTypedSentence(const WordGraph& graph,
++                                                  size_t interpreted,
++                                                  const string& preceding) {
++  WordGraph typed_graph;
++  if (!TypedGraph(graph, &typed_graph)) return nullptr;
++  auto sentence = poet_->MakeSentence(typed_graph, interpreted, preceding);
++  if (sentence) {
++    sentence->Offset(start_);
++    sentence->set_syllabifier(syllabifier_);
++  }
++  typed_best_ = sentence;
++  return sentence;
++}
++
++deque<an<Sentence>> ScriptTranslation::WithTypedSentences(
++    const WordGraph& graph,
++    deque<an<Sentence>> sentences,
++    size_t interpreted,
++    const string& preceding) {
++  WordGraph typed_graph;
++  if (!TypedGraph(graph, &typed_graph)) return sentences;
++  auto typed = poet_->MakeSentences(typed_graph, interpreted, preceding,
++                                    max_sentences_,
++                                    sentence_cutoff_threshold_);
++  for (auto& sentence : typed) {
++    sentence->Offset(start_);
++    sentence->set_syllabifier(syllabifier_);
++  }
++  typed_best_ = typed.empty() ? nullptr : typed.front();
++  auto corrected = [&](const an<Sentence>& sentence) {
++    return syllabifier_->IsCorrection(sentence->code(),
++                                      sentence->end() - start_);
++  };
++  // Corrected sentences keep their places in the list. The places of typed
++  // sentences take the typed readings in the order of the search without
++  // corrections; the rest follow.
++  deque<an<Sentence>> merged;
++  size_t next = 0;
++  for (auto& sentence : sentences) {
++    if (corrected(sentence)) merged.push_back(sentence);
++    else if (next < typed.size()) merged.push_back(typed[next++]);
++  }
++  while (next < typed.size()) merged.push_back(typed[next++]);
++  return merged;
++}
++
+ deque<an<Sentence>> ScriptTranslation::MakeSentences(
+     Dictionary* dict,
+     UserDictionary* user_dict) {
+@@ -728,6 +874,10 @@
+     sentence->Offset(start_);
+     sentence->set_syllabifier(syllabifier_);
+   }
++  // Hime: typed readings as with correction off (WithTypedSentences).
++  sentences = WithTypedSentences(graph, std::move(sentences),
++                                 syllable_graph.interpreted_length,
++                                 translator_->GetPrecedingText(start_));
+   return sentences;
+ }
+ 
+@@ -735,14 +885,24 @@
+                                              UserDictionary* user_dict) {
+   const auto& syllable_graph = syllabifier_->syllable_graph();
+   WordGraph graph = PrepareForMakingSentence(dict, user_dict);
+-  if (auto sentence =
+-          poet_->MakeSentence(graph, syllable_graph.interpreted_length,
+-                              translator_->GetPrecedingText(start_))) {
+-    sentence->Offset(start_);
+-    sentence->set_syllabifier(syllabifier_);
+-    return sentence;
++  const size_t interpreted = syllable_graph.interpreted_length;
++  const string preceding = translator_->GetPrecedingText(start_);
++  an<Sentence> sentence;
++  if (auto best = poet_->MakeSentence(graph, interpreted, preceding)) {
++    best->Offset(start_);
++    best->set_syllabifier(syllabifier_);
++    sentence = best;
++  }
++  // Hime: typed readings as with correction off (MakeTypedSentence). A
++  // corrected best sentence stays (a typo still corrects back); any other
++  // best is replaced by the best typed-only sentence.
++  if (auto typed = MakeTypedSentence(graph, interpreted, preceding)) {
++    if (!sentence ||
++        !syllabifier_->IsCorrection(sentence->code(),
++                                    sentence->end() - start_))
++      sentence = typed;
+   }
+-  return nullptr;
++  return sentence;
+ }
+ 
+ }  // namespace rime

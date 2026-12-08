@@ -85,6 +85,32 @@ unset(_hime_sk_patch)
 unset(_hime_sk_content)
 unset(_hime_sk_patch_result)
 
+# Hime: typed-sentence correction ordering (neighbor-key correction): with
+# correction on, typed words keep their homophone places and corrected words
+# get places of their own, and the best typed sentence is searched on the
+# graph without corrected words, so a typed sentence is never pushed out by
+# a corrected homophone. See
+# patches/librime-typed-sentence-correction.patch.
+set(_hime_tsc_file "${CMAKE_CURRENT_SOURCE_DIR}/deps/librime/src/rime/gear/script_translator.cc")
+set(_hime_tsc_patch "${CMAKE_CURRENT_SOURCE_DIR}/patches/librime-typed-sentence-correction.patch")
+if(EXISTS "${_hime_tsc_file}" AND EXISTS "${_hime_tsc_patch}")
+  file(READ "${_hime_tsc_file}" _hime_tsc_content)
+  if(NOT _hime_tsc_content MATCHES "correction_spelling_")
+    message(STATUS "Hime: applying vendored librime patch (typed-sentence correction)")
+    execute_process(
+      COMMAND patch -p1 --forward --silent -i "${_hime_tsc_patch}"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/deps/librime"
+      RESULT_VARIABLE _hime_tsc_patch_result)
+    if(NOT _hime_tsc_patch_result EQUAL 0)
+      message(FATAL_ERROR "Hime: failed to apply librime typed-sentence correction patch")
+    endif()
+  endif()
+endif()
+unset(_hime_tsc_file)
+unset(_hime_tsc_patch)
+unset(_hime_tsc_content)
+unset(_hime_tsc_patch_result)
+
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 
 # general options
