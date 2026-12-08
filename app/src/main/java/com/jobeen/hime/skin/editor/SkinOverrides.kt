@@ -24,6 +24,21 @@ import java.util.Locale
  * 合并语义：对象逐键递归；数组与标量整体替换（覆盖层永远赢）；
  * 覆盖层里值为 null 的键 = 删除该键，回退给基线。
  * 写盘走原子写（先写临时文件再换名），不留半截文件。
+ *
+ * 分工（N2，勿合一）：本文件是键盘皮肤主题编辑器（F09b）的覆盖层——
+ * 按内置键盘主题编辑。写路径唯一调用方是
+ * `SkinSnapshotStore.applyDraft`，themeId 只取内置键盘主题 id
+ *（`amoled` / `light` / `monet` / `native_*` / `scenery_*`），落盘
+ * `skins/<themeId>/overrides/<themeId>.json`；读侧
+ * `SkinSnapshotStore.ensureLoaded` / `rebuild` 按同一 themeId 读。
+ * 另一路 `SkinOverlayStore` 是设置页外观（C26）的覆盖层，只写
+ * `("wallpaper", "wallpaper")`，即
+ * `skins/wallpaper/overrides/wallpaper.json`。两路 id 集合无交集
+ * （本路无 `wallpaper`、无 `preset-*`），落盘路径天然不重叠，不会
+ * 互相覆盖。两路分属两个编辑器、两套 id 命名空间、两种写语义（本路
+ * 整文件覆盖写，对方读-改-写深合并），不要合一。边界条件：若将来
+ * 新增内置主题 id 叫 `wallpaper` 或 `preset-*`，两路会撞同一文件
+ * ——改 id 前先核对另一路的 id 集合。
  */
 object SkinOverrides {
     const val PATCH_FORMAT = "hime-theme-patch"

@@ -24,6 +24,21 @@ import kotlinx.serialization.json.buildJsonObject
  * 覆盖层 mtime（见 [overlayRevision]），改了立即重载。
  * 覆盖层文件损坏时读侧返回 null（回落基线），并记一条诊断日志，
  * 不抛错、不让键盘无样式可用。
+ *
+ * 分工（N2，勿合一）：本文件是设置页外观（C26）的覆盖层——全局外观预设
+ * + 壁纸取色。写路径唯一调用方是
+ * `AppearanceEditorScreen.applyWallpaperDraft`，只写
+ * `("wallpaper", "wallpaper")`，即
+ * `skins/wallpaper/overrides/wallpaper.json`；读路径
+ * `AppearanceStore.resolveActiveStyle` 按激活 id 读（预设 id 或
+ * `wallpaper`），预设的覆盖层文件今天没有任何写方，读到 null 即用预设
+ * 基线。另一路 `SkinOverrides` 是键盘皮肤主题编辑器（F09b）的覆盖层，
+ * 写的是内置键盘主题 id（`amoled` / `light` / `monet` /
+ * `native_*` / `scenery_*`），与本路的 id 集合无交集，落盘路径天然
+ * 不重叠，不会互相覆盖。两路分属两个编辑器、两套 id 命名空间、两种写
+ * 语义（本路读-改-写深合并，对方整文件覆盖写），不要合一。边界条件：
+ * 若将来新增内置主题 id 叫 `wallpaper` 或 `preset-*`，或外观侧开始
+ * 写预设覆盖层，两路会撞同一文件——改 id 前先核对另一路的 id 集合。
  */
 object SkinOverlayStore {
 
