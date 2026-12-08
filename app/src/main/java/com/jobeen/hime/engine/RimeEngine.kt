@@ -943,8 +943,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         refreshCachedCandidateFlags(appContext)
         //以结束为号
         sendJob {
-            EngineDeployState.setRunning(true)
-            try {
+            runInitializeDeployGuarded {
                 // join 超时是防永久卡死的护栏，不是编译时限：600 秒取
                 // awaitSchemasReady 的既有默认值口径。超时只让本作业失败
                 // （转非取消异常，消费循环只丢本作业、不杀整条 jobs 队列；
@@ -967,8 +966,6 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                 )
                 currentSchema().applyOptions(this)
-            } finally {
-                EngineDeployState.releaseRunning()
             }
         }
     }
@@ -4249,6 +4246,25 @@ internal suspend fun awaitDeployOutcome(
     select {
         deferred.onAwait { it }
         scopeDeath.onAwait { DeployAwaitResult.FAILED }
+    }
+}
+
+/**
+ * initialize 作业的部署位抢占（S15）：部署进行中时直接丢弃本次
+ * 作业、不置位、不堵队列；空闲时抢占、执行 work、finally 释放。
+ * 抢占点在作业体内（原来 setRunning(true) 的位置），不要放在
+ * initialize() 入口——入口抢占会把排队等待时间也算进忙窗口，
+ * deployAndAwait 会无谓失败。丢弃安全：在途部署的 Finish 会交付
+ * 同一终态，部署失败有 pendingRedeploy 补跑，两路调用方
+ * （AppStartup、RimeMaintenanceService.ensureEngine）均为
+ * fire-and-forget，丢弃对调用方不可见。
+ */
+internal suspend fun runInitializeDeployGuarded(work: suspend () -> Unit) {
+    if (!EngineDeployState.tryAcquireRunning()) return
+    try {
+        work()
+    } finally {
+        EngineDeployState.releaseRunning()
     }
 }
 
