@@ -45,7 +45,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 67 项为准。C01 加 t9_self_train 后为 60 项；E07 加 neural_rerank 后为 64 项；E03 加 poetry_prompts 后为 65 项；E02 加 kb_screenshot 后为 66 项；C07 加 contacts_permission 后为 67 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 66 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
