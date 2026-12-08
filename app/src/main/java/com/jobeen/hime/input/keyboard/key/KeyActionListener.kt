@@ -10,6 +10,15 @@ fun interface KeyActionListener {
      */
     fun onKeyDown(action: KeyboardAction) {}
 
+    /**
+     * §3.1-12 多指 hold 追踪：按下时棋盘是否空闲（本指按下前无别指
+     * 按着，见 KeyPressOrder.pressDown 的返回值）。缺省转 1 参版；
+     * 只关心抬手动作的监听方不用改。
+     */
+    fun onKeyDown(action: KeyboardAction, boardIdle: Boolean) {
+        onKeyDown(action)
+    }
+
     companion object {
         val Empty = KeyActionListener {}
     }

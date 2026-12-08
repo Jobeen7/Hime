@@ -512,6 +512,10 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     // 状态转移只在 rime-main 串行 job 内执行；reduce 侧只读 hasPending。
     private val keySpeculation = KeySpeculation<SpeculatedInput>()
 
+    /** §3.1-12 收益实测 M1：推测计数器（hits/reverts/declined），诊断页/日志读。 */
+    internal val speculationCounters: KeySpeculation.Counters
+        get() = keySpeculation.counters
+
     /**
      * 推测代次：只由 settle 推进，begin/take 不碰（Hime 候选帧版本号会被
      * 先算键自己的帧推进，不能作 take 校验，见 KeySpeculation.kt）。

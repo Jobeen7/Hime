@@ -125,15 +125,21 @@ class KeyActionHandler(
     private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
     private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
-    // §3.1-12 按键推测：按下只排队、不算；准入在引擎侧 job 内再核。
-    // 只收单字母序列（14 键合并键组首字母、多指空闲、ASCII/方案等
-    // 不在本处判：多指与方案在引擎侧复核，ASCII 在 begin job 内核，
-    // 判错只少一次先算，不影响正确性）。
-    override fun onKeyDown(action: KeyboardAction) {
+    // §3.1-12 按键推测：按下只排队、不算；多指空闲在按下时点由调用方
+    // 随 boardIdle 传入（见 KeyPressOrder.pressDown），不在此处重判；
+    // 方案、ASCII 等准入仍在引擎侧 job 内复核。判错只少一次先算，
+    // 不影响正确性。
+    override fun onKeyDown(action: KeyboardAction, boardIdle: Boolean) {
         if (!KeySpeculationGate.enabled) return
+        if (!boardIdle) return
         val sequence = (action as? KeyboardAction.KeySequenceAction)?.sequence ?: return
         if (sequence.length != 1 || sequence[0] !in 'a'..'z') return
         engine?.speculateKeyDown(sequence[0].code)
+    }
+
+    override fun onKeyDown(action: KeyboardAction) {
+        // 1 参入口无 hold 状态（未知），按不空闲处理：不先算，只走正常路径。
+        onKeyDown(action, boardIdle = false)
     }
 
     override fun onKeyAction(action: KeyboardAction) {
