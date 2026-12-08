@@ -18,6 +18,7 @@ import com.jobeen.hime.data.ai.assistant.AssistantConversationState
 import com.jobeen.hime.data.ai.assistant.AssistantGeneralWorkspace
 import com.jobeen.hime.data.ai.edit.AiAssistantPanelHost
 import com.jobeen.hime.data.ai.edit.AiEditPanelFlow
+import com.jobeen.hime.data.ai.edit.AiEditPromptSelector
 import com.jobeen.hime.data.ai.edit.AiEditPanelRegistry
 import com.jobeen.hime.data.ai.edit.AiEditPhase
 import com.jobeen.hime.data.ai.edit.AiEditPolisher
@@ -199,7 +200,11 @@ class AssistantPanelController(
         editPolishJob?.cancel()
         val holder = mutableStateOf(session)
         editSessionHolder = holder
-        val flow = AiEditPanelFlow(AiEditPolisher(repository))
+        val flow = AiEditPanelFlow(
+            AiEditPolisher(repository),
+            AiEditPromptSelector(repository),
+            AiEditPrefs.isAutoSelectPreset(service),
+        )
         val composeView = ComposeView(service).apply {
             setContent {
                 MaterialTheme {

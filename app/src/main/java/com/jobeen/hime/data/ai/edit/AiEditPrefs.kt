@@ -22,9 +22,13 @@ object AiEditPrefs {
     private const val KEY_CUSTOM_PRESETS_JSON = "custom_polish_presets_json"
     private const val KEY_DEFAULT_TO_LAST_ASR = "default_to_last_asr"
     private const val KEY_PANEL_ENABLED = "panel_enabled"
+    private const val KEY_AUTO_SELECT_PRESET = "auto_select_polish_preset"
 
     const val DEFAULT_TO_LAST_ASR = true
     const val DEFAULT_PANEL_ENABLED = true
+
+    /** 自动选提示词开关：默认关闭，由用户显式开启（开启入口待设置页接线，本批不动设置页）。 */
+    const val DEFAULT_AUTO_SELECT_PRESET = false
 
     private val json = JsonUtil.lenient
 
@@ -84,6 +88,17 @@ object AiEditPrefs {
     fun setPanelEnabled(context: Context, value: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putBoolean(KEY_PANEL_ENABLED, value)
+        }
+    }
+
+    /** 自动选提示词开关：开时面板润色前先分类选预设（用户手动选过预设时不分类）。 */
+    fun isAutoSelectPreset(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_SELECT_PRESET, DEFAULT_AUTO_SELECT_PRESET)
+
+    fun setAutoSelectPreset(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_AUTO_SELECT_PRESET, value)
         }
     }
 }
