@@ -2,14 +2,19 @@
 package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.store.SkinImporter
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 /**
  * 快照存储单测（内存接缝，不读盘）：
@@ -116,6 +121,36 @@ class SkinSnapshotStoreTest {
         // 代次计数 +1：下次重建的 generation 会更大（rebuild 侧用
         // generations 表；此处只验证 invalidate 本身不抛且清内存）。
         assertNull(SkinSnapshotStore.currentIdentity())
+    }
+
+    @Test
+    fun invalidate_alsoDropsRuntimeFactoryCache() {
+        // S17：编辑器写路径（apply/resetFactory）经 invalidate() 失效；
+        // 运行期快照（Factory 缓存）须随之失效，下次 peek 从源文件重建。
+        // 否则编辑器应用后真机键盘仍读旧快照，直到下次导入/停用/重启。
+        val root = File(
+            System.getProperty("java.io.tmpdir"),
+            "hime-s17-${System.nanoTime()}",
+        ).apply { mkdirs() }
+        try {
+            SkinSnapshotFactory.configure(root)
+            val yaml = javaClass.classLoader!!
+                .getResourceAsStream("user_theme_ref.yaml")!!.readBytes()
+            val imported = SkinImporter.import(root, yaml, "theme.yaml", "yamlskin")
+            assertNotNull(imported.snapshot)
+            val cached = SkinSnapshotFactory.peek("yamlskin")
+            assertNotNull(cached)
+            // 编辑器失效同一 id 后，运行期缓存须丢弃：下次 peek 重建新实例。
+            SkinSnapshotStore.invalidate("yamlskin")
+            val rebuilt = SkinSnapshotFactory.peek("yamlskin")
+            assertNotNull(rebuilt)
+            assertNotSame(cached, rebuilt)
+            // 重建内容与缓存一致（同一份源文件），只丢了旧实例。
+            assertEquals(cached, rebuilt)
+        } finally {
+            SkinSnapshotFactory.invalidateAll()
+            root.deleteRecursively()
+        }
     }
 
     @Test

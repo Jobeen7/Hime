@@ -147,7 +147,13 @@ object SkinSnapshotStore {
         return rebuild(context, themeId, libraryRoot, stamp)
     }
 
-    /** 覆盖层变化后失效：下次 ensureLoaded 重建，代次 +1。 */
+    /**
+     * 覆盖层变化后失效：下次 ensureLoaded 重建，代次 +1。
+     * S17 成对失效：编辑器写路径（applyDraft/resetFactory）只调本函数，
+     * 运行期快照（SkinSnapshotFactory 缓存）须随同一 id 失效，否则
+     * 编辑器应用后真机键盘仍读旧快照，直到下次导入/停用/重启。
+     * 工厂侧无该 id 缓存时是空操作；有则下次 peek 从源文件重建。
+     */
     fun invalidate(themeId: String) {
         synchronized(lock) {
             if (current?.skinId == themeId) {
@@ -157,6 +163,7 @@ object SkinSnapshotStore {
             }
             generations[themeId] = (generations[themeId] ?: 0) + 1
         }
+        SkinSnapshotFactory.invalidate(themeId)
     }
 
     /** 编辑器「应用」：草稿写覆盖层 → 失效 → 下次取快照即新外观。 */
