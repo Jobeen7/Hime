@@ -104,6 +104,31 @@ object GlobalFonts {
         clearCaches()
     }
 
+    /** 全部角色当前选择（主题绑定快照用）。 */
+    fun getAllChoices(context: Context): Map<FontRole, FontChoice> =
+        FontRole.entries.associateWith { getChoice(context, it) }
+
+    /**
+     * 批量保存角色选择（主题绑定应用／恢复用）：给定角色一次写完，
+     * 版本只＋1、缓存只清一次（逐角色调 setChoice 会连 bump 多次）。
+     */
+    fun setChoices(context: Context, choices: Map<FontRole, FontChoice>) {
+        if (choices.isEmpty()) return
+        val p = prefs(context)
+        p.edit {
+            choices.forEach { (role, choice) ->
+                putString(keyFor(role), FontChoice.store(choice))
+            }
+            putInt(KEY_VERSION, p.getInt(KEY_VERSION, 0) + 1)
+        }
+        clearCaches()
+    }
+
+    /** 全 8 角色一次写成同一选择（主题绑定字体用）。 */
+    fun setAllChoices(context: Context, choice: FontChoice) {
+        setChoices(context, FontRole.entries.associateWith { choice })
+    }
+
     fun fontsDir(context: Context): File = File(context.filesDir, FONTS_DIR)
 
     /** 导入字体文件：扩展名＋大小＋平台可建三重校验，失败返回原因（不抛）。 */

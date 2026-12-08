@@ -3,6 +3,8 @@ package com.jobeen.hime.skin.library
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.pack.ThemeBindingApplier
+import com.jobeen.hime.skin.pack.ThemePackStore
 
 /**
  * 皮肤库页颜色模式与开发模式开关（第三组：库页改版＋开发模式）。
@@ -75,6 +77,9 @@ object SkinLibraryPrefs {
     /**
      * 设生效的内置主题包家族。S14 setter 去重：与当前值相同（含同为
      * null）时不写盘——激活主题 id 常驻内存，写盘只在切换时发生。
+     * 值真正变化后走 [ThemeBindingApplier.onThemeSwitch]：切到带绑定
+     * 的主题时应用绑定，换回时恢复用户全局选择（§3.2-9）；去重命
+     * 中的同值调用不触发绑定应用。
      */
     fun setActivePackFamily(context: Context, familyId: String?) {
         val normalized = familyId?.takeIf { it.isNotBlank() }
@@ -83,6 +88,11 @@ object SkinLibraryPrefs {
             if (normalized == null) remove(KEY_ACTIVE_PACK_FAMILY)
             else putString(KEY_ACTIVE_PACK_FAMILY, normalized)
         }
+        ThemeBindingApplier.onThemeSwitch(
+            context, normalized,
+            bindingOf = { id -> ThemePackStore.bindingForFamily(id) },
+            iconPackOf = { id -> ThemePackStore.iconPackFor(id) },
+        )
     }
 
     /** 生效的图标主题（null = 未选）。 */

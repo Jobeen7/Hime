@@ -20,7 +20,8 @@ import kotlinx.serialization.json.jsonObject
  * 21 个 ARGB 整数色角色 + 可选 waterRippleColor + 可选 8 个独立配色角色
  * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
- * backspaceKeyTextColor / backspaceKeyIconColor）。未知键一律忽略，
+ * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
+ * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
  * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
  *
@@ -42,6 +43,11 @@ data class ThemePack(
     val colors: Map<String, Int>,
     /** 背景图（14 套均为 null；非 null 时为包内资产逻辑 id）。 */
     val backgroundImage: String?,
+    /**
+     * 主题绑定（§3.2-9，可选；缺失＝无绑定）：切主题时应用绑定、
+     * 换回时恢复用户全局选择（见 [ThemeBindingApplier]）。
+     */
+    val binding: ThemeBinding = ThemeBinding(),
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
@@ -162,6 +168,13 @@ object ThemePackParser {
         for (role in OPTIONAL_COLOR_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
+        // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
+        val binding = when (val parsed = ThemeBindingParser.parse(root)) {
+            is ThemeBindingResult.Ok -> parsed.binding
+            is ThemeBindingResult.Failed -> return ThemePackResult.Failed(
+                parsed.reason, parsed.detail,
+            )
+        }
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -171,6 +184,7 @@ object ThemePackParser {
                 version = version,
                 colors = colors,
                 backgroundImage = backgroundImage,
+                binding = binding,
             ),
         )
     }
