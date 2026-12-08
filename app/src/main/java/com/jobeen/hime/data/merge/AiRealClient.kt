@@ -9,6 +9,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 /** AI 联网客户端：OkHttp 实现，Chat Completions 兼容（真实网络代码）。 */
 object AiRealClient {
+    /** §4-F4：OpenAI `reasoning_effort` 文档值；非法值在 buildChatBody 直接丢弃。 */
+    private val REASONING_EFFORTS = setOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
     class UrlClient(var timeoutMs: Int = AiHttp.TIMEOUT_MS.toInt()) : AiHttp.Client {
         override fun send(r: AiHttp.Request): AiHttp.Response {
             val err = AiHttp.validate(r)
@@ -31,8 +34,10 @@ object AiRealClient {
                         }
                     }
                     .post(
-                        buildChatBody(r.prompt, r.maxTokens, r.model.trim(), r.systemPrompt.trim())
-                            .toRequestBody("application/json".toMediaType()),
+                        buildChatBody(
+                            r.prompt, r.maxTokens, r.model.trim(), r.systemPrompt.trim(),
+                            reasoningEffort = r.reasoningEffort, enableThinking = r.enableThinking,
+                        ).toRequestBody("application/json".toMediaType()),
                     )
                     .build()
                 client.newCall(request).execute().use { resp ->
@@ -66,8 +71,21 @@ object AiRealClient {
      * `model`（空则省略）、`messages: [{role, content}]`、`stream: true`、
      * `stream_options.include_usage: true`、`max_tokens`。
      * `prompt` 放在单个 `user` 消息里（调用方已把指令与上下文拼好）。
+     * §4-F4 推理参数分支（两类 OpenAI 兼容写法，默认全不发，请求体与旧版等价）：
+     * `reasoningEffort` 仅取 OpenAI `reasoning_effort` 文档值
+     * （none/minimal/low/medium/high/xhigh/max）时发出，其余值丢弃——
+     * 非法值发给服务端只会得 400（AiHttp.withRetry 不重试 4xx），不如本地丢弃；
+     * `enableThinking` 非空时发出 `enable_thinking` 布尔值（Qwen/GLM 等兼容端点
+     * 的开关写法；与翻译路径硬编码的 `enable_thinking:false` 无关，那条不动）。
      */
-    fun buildChatBody(prompt: String, maxTokens: Int, model: String = "", systemPrompt: String = ""): String {
+    fun buildChatBody(
+        prompt: String,
+        maxTokens: Int,
+        model: String = "",
+        systemPrompt: String = "",
+        reasoningEffort: String = "",
+        enableThinking: Boolean? = null,
+    ): String {
         val out = StringBuilder()
         out.append("{")
         var first = true
@@ -88,6 +106,12 @@ object AiRealClient {
         out.append(",\"stream\":true")
         out.append(",\"stream_options\":{\"include_usage\":true}")
         out.append(",\"max_tokens\":").append(maxTokens)
+        if (reasoningEffort in REASONING_EFFORTS) {
+            out.append(",\"reasoning_effort\":\"").append(reasoningEffort).append("\"")
+        }
+        if (enableThinking != null) {
+            out.append(",\"enable_thinking\":").append(enableThinking)
+        }
         out.append("}")
         return out.toString()
     }
