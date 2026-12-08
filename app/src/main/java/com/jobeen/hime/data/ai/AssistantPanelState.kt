@@ -9,7 +9,7 @@ package com.jobeen.hime.data.ai
  * 面板只处理用户在面板输入框里 typed／粘贴的文字，或调用方显式传入的
  * 选中文字；绝不读剪贴板、绝不读周围正文、绝不读聊天记录。
  * 回填守卫：结果只在焦点 token 与当前 token 一致时才允许上屏
- *（与 [AiAssistant.commit] 的 token 思想一致），过期结果丢弃不脏写。
+ *（与 token 思想一致），过期结果丢弃不脏写。
  */
 enum class AssistantTab { HELP_WRITE, ASK_AI, TRANSLATE }
 
