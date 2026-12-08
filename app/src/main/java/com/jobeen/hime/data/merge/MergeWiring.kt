@@ -424,6 +424,23 @@ object MergeWiring {
         }
     }
 
+    /**
+     * 九键分体数字在右（§3.2-19：中缝对调按钮点一下换边并记住；
+     * 默认左数字、右字母）。不进设置页，偏好只由对调按钮写。
+     */
+    fun isT9SplitNumbersRight(context: Context): Boolean = runCatching {
+        prefs(context).getBoolean(MergePrefs.KEY_T9_SPLIT_NUMBERS_RIGHT, false)
+    }.getOrDefault(false)
+
+    /** 九键分体数字在右写盘（对调按钮用）。 */
+    fun setT9SplitNumbersRight(context: Context, right: Boolean) {
+        runCatching {
+            prefs(context).edit()
+                .putBoolean(MergePrefs.KEY_T9_SPLIT_NUMBERS_RIGHT, right)
+                .apply()
+        }
+    }
+
     /** F07 单手模式（读偏好真值，0 关、1 左、2 右；异常回关）。 */
     fun oneHandMode(context: Context): OneHandMode = runCatching {
         OneHandMode.fromInt(prefs(context).getInt(MergePrefs.KEY_ONE_HAND_MODE, 0))

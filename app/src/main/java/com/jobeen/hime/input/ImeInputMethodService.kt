@@ -43,6 +43,7 @@ import com.jobeen.hime.input.hardware.HardwareKeyboardPrefs
 import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
 import com.jobeen.hime.input.hardware.ShiftTapTracker
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.window.KeyboardFoldWatcher
 import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.panel.component.TextEditView
@@ -197,6 +198,14 @@ class ImeInputMethodService : InputMethodService() {
                         }
                     }
                 }
+            }
+        }
+        // §3.2-19 折叠屏：折痕位置和半折姿态（分体两半居中在折痕两边、
+        // 半折时键盘铺满下半屏）；读不到时一直是 null，键盘照旧。
+        // 折痕/姿态变了（半折、展开）→ 重测键盘（高度与分体缺口跟变）。
+        scope?.let {
+            KeyboardFoldWatcher.start(this, it) {
+                keyboardWindow?.view?.requestLayout()
             }
         }
         // KeyActionHandler & prefrece change listenter
@@ -848,6 +857,7 @@ class ImeInputMethodService : InputMethodService() {
 
         ClipboardManager.stopMonitoring(this)
         InputFeedbacks.releaseFeedbackCache(this)
+        KeyboardFoldWatcher.stop()
         KeyboardStateManager.onDestroy()
         themePrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         schemaPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)

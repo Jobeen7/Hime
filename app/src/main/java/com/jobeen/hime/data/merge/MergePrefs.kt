@@ -53,6 +53,8 @@ object MergePrefs {
     const val KEY_CALCULATOR = "merge_calculator"
     /** 分体激活态（F07；off/automatic/always，默认 automatic：仅宽面分）。 */
     const val KEY_SPLIT_ACTIVATION = "merge_split_activation"
+    /** 九键分体数字在右（§3.2-19；默认 false = 左数字、右字母，中缝对调按钮写盘）。 */
+    const val KEY_T9_SPLIT_NUMBERS_RIGHT = "merge_t9_split_numbers_right"
     /** 单手模式（F07；0 关、1 左、2 右，默认关）。 */
     const val KEY_ONE_HAND_MODE = "merge_one_hand_mode"
     /** 横屏封顶居中（F07；默认关，开后横屏超宽屏封顶 960dp 居中）。 */

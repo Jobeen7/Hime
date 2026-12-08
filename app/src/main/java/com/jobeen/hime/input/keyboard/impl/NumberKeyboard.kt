@@ -64,7 +64,12 @@ class NumberKeyboard(
         // （0.23333→0.20333），其余底行键不变
         // 布局按构造时主题现算（不再是类加载时单例）：回车变体
         // 随主题取，静态单例会在主题间串色——正是本次要修的根因
-        fun buildLayout(returnVariant: Variant): List<List<KeyDef>> = listOf(
+        // [splitHalf]（§3.2-19 九键分体数字半）：拆开后「返回」回九键
+        // 没用（九键就在旁边那半），去掉、0 补上它的宽。
+        fun buildLayout(
+            returnVariant: Variant,
+            splitHalf: Boolean = false,
+        ): List<List<KeyDef>> = listOf(
             listOf(
                 sidePannelKey(rowSpan = 3, visableRow = 4),
                 commitKey("1", percentWidth = 0.22333f, fontSize = 22f, id = KeyIds.Number.NUM_KEY_1),
@@ -84,11 +89,17 @@ class NumberKeyboard(
                 commitKey("9", percentWidth = 0.22333f, fontSize = 22f, id = KeyIds.Number.NUM_KEY_9),
                 miniSpaceKey(0.18f, id = KeyIds.Number.NUM_SPACE)
             ),
-            listOf(
-                resumeLayoutKey("返回", percentWidth = 0.15f, id = KeyIds.Number.NUM_RESUME),
+            listOfNotNull(
+                if (splitHalf) null
+                else resumeLayoutKey("返回", percentWidth = 0.15f, id = KeyIds.Number.NUM_RESUME),
                 symbolSwitchKey(0.13f, id = KeyIds.Number.NUM_SYMBOL),
                 commitKey(",", variant = Variant.Alternative, percentWidth = 0.10333f, id = KeyIds.Number.NUM_COMMA),
-                commitKey("0", percentWidth = 0.20333f, variant = Variant.Alternative, id = KeyIds.Number.NUM_KEY_0),
+                commitKey(
+                    "0",
+                    percentWidth = if (splitHalf) 0.35333f else 0.20333f,
+                    variant = Variant.Alternative,
+                    id = KeyIds.Number.NUM_KEY_0,
+                ),
                 commitKey(".", percentWidth = 0.13f, variant = Variant.Alternative, id = KeyIds.Number.NUM_DOT),
                 atKey(percentWidth = 0.10333f, id = KeyIds.Number.NUM_AT),
                 returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER),

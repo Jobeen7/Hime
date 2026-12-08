@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.layout
 
+import com.jobeen.hime.input.keyboard.window.FoldKeyboardGeometry
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 
@@ -137,8 +138,27 @@ data class SplitConfiguration(
      * 下的（拆点列号，缺口占比），不分返回 null。拆点列号 = 其左侧
      * 的行内键数，与行链 spacer 的列号同口径。
      */
-    fun gapSpacer(row: Int, inRowCount: Int, widthDp: Double, hasSpaceKey: Boolean = false): Pair<Int, Float>? {
-        val fraction = gapFractionFor(widthDp, inRowCount, hasSpaceKey)
+    fun gapSpacer(row: Int, inRowCount: Int, widthDp: Double, hasSpaceKey: Boolean = false): Pair<Int, Float>? =
+        gapSpacer(row, inRowCount, widthDp, hasSpaceKey, foldPanels = null)
+
+    /**
+     * 折叠屏竖折痕在键盘区内时（[foldPanels] 非空）的行链缺口：
+     * 缺口按折痕居中口径（[FoldKeyboardGeometry.defaultGap]，每半占
+     * 较窄那块屏的 72%）算，其余与旧口径一致；折痕不在区内时走旧口径。
+     */
+    fun gapSpacer(
+        row: Int,
+        inRowCount: Int,
+        widthDp: Double,
+        hasSpaceKey: Boolean = false,
+        foldPanels: Pair<Float, Float>? = null,
+    ): Pair<Int, Float>? {
+        val fraction = if (foldPanels != null) {
+            FoldKeyboardGeometry.defaultGap(widthDp.toFloat(), FoldKeyboardGeometry.GUTTER_DP, foldPanels)
+                .toDouble().coerceIn(0.0, MAX_GAP_FRACTION)
+        } else {
+            gapFractionFor(widthDp, inRowCount, hasSpaceKey)
+        }
         if (fraction <= 0.0) return null
         return breakIndex(row, inRowCount) to fraction.toFloat()
     }
