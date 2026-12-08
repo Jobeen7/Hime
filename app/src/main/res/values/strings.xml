@@ -570,6 +570,9 @@
     <string name="about_diag_share">导出诊断日志</string>
     <string name="about_diag_failed">导出失败，请重试</string>
     <string name="about_diag_empty">暂无日志可导出</string>
+    <string name="about_contact_repo">开源仓库</string>
+    <string name="about_contact_issues">反馈问题</string>
+    <string name="about_contact_open_failed">无法打开链接，请检查是否安装浏览器</string>
     <string name="about_reset">重置应用设置</string>
     <string name="about_reset_footnote">重置后回到默认安装状态：仅内置 Lite 方案可用，全部方案目录、WebDAV 绑定与学习词全部清除。</string>
     <string name="rime_title">RIME</string>
