@@ -105,6 +105,14 @@ sealed class EngineMessage {
          * 点选上屏后凭它记一次最近使用（自动排序键）。
          */
         val phraseId: Long = -1L,
+        /**
+         * 已上屏算式长度（F15 数字键盘补线）：仅 [TYPE_CALCULATOR]
+         * 候选携带（>0），表示点选时要先删掉的光标前已上屏算式
+         * 字符数（与 comment 所载算式等长）；其余恒为 0。
+         * Rime 组字路径的算式在 preedit 里、不在编辑器前文，恒为 0。
+         * 不参与内容判等（见 [candidatesContentEqual] 四字段口径）。
+         */
+        val committedLength: Int = 0,
     ) {
         companion object {
             const val TYPE_IME_PREDICTION = "imePrediction"

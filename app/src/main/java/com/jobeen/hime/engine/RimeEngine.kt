@@ -21,6 +21,7 @@ import com.jobeen.hime.base.util.TextUtil
 import com.jobeen.hime.engine.behavior.IBehavior
 import com.jobeen.hime.input.InputFieldKey
 import com.jobeen.hime.input.InputDropLog
+import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.isInputFieldChanged
 import com.jobeen.hime.engine.rime.behavior.Segmentation
 import com.jobeen.hime.data.database.AppDatabase
@@ -1352,6 +1353,26 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             // Rime 选词；只把计算结果上屏（表达式在 comment，仅展示，
             // 由注入侧 text=结果 保证），不记偏好、不学搭配；
             // 断链（与生僻字补字同口径），下一打字词不跨计算器配对
+            // 数字键盘补线：committedLength > 0 表示表达式已上屏，
+            // 点选先删掉光标前该算式再上屏结果；删前复核光标前确以
+            // 该算式结尾（过期候选不删，只上屏结果）。删段在主线程
+            // await 完成、并清前文缓存，再入队提交（与
+            // selectEmailSuffix 同模式）。Rime 组字路径
+            // committedLength 恒为 0，走原有只上屏结果。
+            if (candidate.committedLength > 0) {
+                val expr = candidate.comment
+                val before = runCatching {
+                    peekTextBeforeCursor(candidate.committedLength, expectedGen = null)
+                }.getOrNull()
+                if (expr.isNotEmpty() && before != null && before.endsWith(expr)) {
+                    withContext(Dispatchers.Main.immediate) {
+                        runCatching {
+                            inputConnection()?.deleteSurroundingText(expr.length, 0)
+                        }
+                    }
+                    invalidateBeforeCursorCache()
+                }
+            }
             emitMessage(EngineMessage.Commit(candidate.text))
             invalidateBeforeCursorCache()
             lastLearnSegment = null
@@ -3343,6 +3364,36 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         dispatchAction(Action.Predict(commit, predictionFieldGen.get()))
     }
 
+    /**
+     * 直送提交后的计算器候选（F15 数字键盘补线）：刚提交的是单字
+     * 算式字符（数字 / `.` / `+ - * / ( )` / `=`）且计算器门控开时，
+     * 读落屏后前文（peek 自带代次与隐私复检，切框／密码框返回
+     * null、整轮作废），尾部是合法算式则返回帧首候选（text=结果、
+     * comment=算式、committedLength=算式长度，点选先删已上屏算式
+     * 再上屏结果）；否则 null。
+     * 其余提交（选词、多字粘贴、非算式单字）不读前文、不做这次 IPC。
+     */
+    private suspend fun calculatorCandidateAfterCommit(
+        commit: String,
+        fieldGen: Long,
+    ): Candidate? {
+        if (commit.length != 1) return null
+        val c = commit[0]
+        if (!c.isDigit() && c != '.' && c != '+' && c != '-' && c != '*' && c != '/' &&
+            c != '(' && c != ')' && c != '='
+        ) return null
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CALCULATOR)) return null
+        val before = peekTextBeforeCursor(64, expectedGen = fieldGen) ?: return null
+        val resolved = CalculatorExpression.resolveCommittedCandidate(before) ?: return null
+        return Candidate(
+            index = Candidate.CALCULATOR_INDEX_BASE,
+            text = resolved.result,
+            comment = resolved.expression,
+            type = Candidate.TYPE_CALCULATOR,
+            committedLength = resolved.expression.length,
+        )
+    }
+
     private suspend fun requestPrediction(
         commit: String,
         learnable: Boolean = false,
@@ -3431,8 +3482,17 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         }
                     }
                 }
+                // F15 计算器（数字键盘直送提交补线）：直送提交不走
+                // Rime 组字，restoreCandidates 的计算器注入够不着；
+                // 此处在落屏后读前文，尾部是合法算式时把结果拼到本轮
+                // 候选帧首（预测之前）。门控独立（CALCULATOR），不受
+                // 预测开关影响；只在刚提交单字算式字符时才读前文
+                // （其余提交不做这次 IPC）。密码框／禁学习框由函数
+                // 头与 peek 代次／隐私复检兜底。
+                val calcCandidate: Candidate? =
+                    calculatorCandidateAfterCommit(commit, startFieldGen)
                 if (!cachedPredictionEnabled) {
-                    actions.send(Action.PredictionReady(requestId, emptyList(), startFieldGen))
+                    actions.send(Action.PredictionReady(requestId, listOfNotNull(calcCandidate), startFieldGen))
                     return@launch
                 }
                 // 复检一（用上下文之前）：发起后已切框（代次推进）或
@@ -3472,6 +3532,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         )
                     }
                 }
+                // F15 计算器候选拼到帧首（预测之前；繁体映射之后，
+                // 计算器文本是数字／运算符，不参与繁简转换）。
+                if (calcCandidate != null) candidates = listOf(calcCandidate) + candidates
                 // 复检二（出结果之前）：读前文与计算期间切了框，
                 // 同样整轮作废，不把旧框联想送去交付（交付侧还有
                 // 代次门控，此处提前丢弃省掉无谓的 actions 投递）
