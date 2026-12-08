@@ -121,7 +121,11 @@ object KeyboardColors {
             companion object {
                 fun from(c: ColorScheme) = PinnerColors(
                     background = c.keyBackground,
-                    textColor = c.accentKeyText,
+                    // 主文字色取 keyText（普通按键文字色，与 keyBackground
+                    // 同为一对、深浅配套），不用 accentKeyText——后者是
+                    // 彩色重音键上的文字色（白色），浅色底上白字 on 白底
+                    // 几乎不可见（2026-12-08 真机重影：组字行淡色重复）。
+                    textColor = c.keyText,
                     secondaryTextColor = c.altText,
                 )
             }

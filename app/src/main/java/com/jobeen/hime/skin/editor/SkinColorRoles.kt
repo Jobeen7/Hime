@@ -273,8 +273,13 @@ object SkinColorRoles {
         )
         put("control", SPECIAL_KEY_BACK)
         put("accent", ACCENT_KEY_BACK, TOOLBAR_ACTIVE)
-        put("accentText", ACCENT_KEY_TEXT, PINNER_TEXT)
-        put("text", KEY_TEXT, TEXT, CANDIDATE_TEXT, TOOLBAR_TEXT)
+        put("accentText", ACCENT_KEY_TEXT)
+        // 悬浮条主文字取 text（普通键文字色），不用 accentText：悬浮条底是
+        // key（普通键底），主文字须与 key 底深浅配套；accentText 是彩色
+        // 重音键上的文字色（白色），浅色底上白字 on 白底几乎不可见
+        // （2026-12-08 真机重影；与 PinnerColors.from / AppearanceStyleMapping
+        // 的 text 口径一致，预览与真机才不分叉）。
+        put("text", KEY_TEXT, TEXT, CANDIDATE_TEXT, TOOLBAR_TEXT, PINNER_TEXT)
         put(
             "secondaryText", SPECIAL_KEY_TEXT, ALT_TEXT, CANDIDATE_INDEX,
             TOOLBAR_ICON, PINNER_SECONDARY_TEXT,

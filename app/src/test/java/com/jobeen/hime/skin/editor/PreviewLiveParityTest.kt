@@ -52,6 +52,30 @@ class PreviewLiveParityTest {
     }
 
     @Test
+    fun wireRoles_pinnerTextFollowsTextNotAccentText() {
+        // 2026-12-08 真机重影：悬浮条主文字须取 text（普通键文字色，
+        // 与 key 底深浅配套），不用 accentText（彩色重音键白字，
+        // 浅色底上白字 on 白底几乎不可见）。wire → 编辑器角色翻译
+        // 须与 PinnerColors.from / AppearanceStyleMapping 的 text
+        // 口径一致，否则预览与真机分叉。
+        val roles = SkinColorRoles.wireRolesToEditorRoles(
+            mapOf("text" to "#FF778899", "accentText" to "#FF667788"),
+            null,
+        )
+        assertEquals("#FF778899", roles[SkinColorRoles.PINNER_TEXT])
+        assertEquals("#FF667788", roles[SkinColorRoles.ACCENT_KEY_TEXT])
+        // 只有 text 时 pinner 仍取 text；只有 accentText 时不设 pinner。
+        assertEquals(
+            "#FF778899",
+            SkinColorRoles.wireRolesToEditorRoles(mapOf("text" to "#FF778899"), null)[SkinColorRoles.PINNER_TEXT],
+        )
+        assertEquals(
+            null,
+            SkinColorRoles.wireRolesToEditorRoles(mapOf("accentText" to "#FF667788"), null)[SkinColorRoles.PINNER_TEXT],
+        )
+    }
+
+    @Test
     fun allLayouts_geometryAndFacesDeterministic() {
         val base = EditorTestFixtures.testScheme()
         for (layout in EditorKeyboards.ALL) {

@@ -37,4 +37,21 @@ object SyllableStrip {
 
     /** 条是否显示：至少一段。 */
     fun visible(segments: List<String>): Boolean = segments.isNotEmpty()
+
+    /**
+     * 音节条显示文本（2026-12-08 真机问题）：音节只以单个空格分隔，
+     * 不用“·”。“·”在组字区显得多余，Lee 要求去掉。
+     */
+    fun displayText(segments: List<String>): String = segments.joinToString(" ")
+
+    /**
+     * 音节条是否与组字串重复（2026-12-08 真机问题）：纯拼音组字时
+     * 条文本（空格分隔）与组字串去空白后相同，条与组字行显示同一拼音，
+     * 拼音在药丸里出现两遍（重影），此时应隐藏条；已确认汉字 + 剩余
+     * 拼音时条只含拼音段、组字串含汉字，不重复，应显示。
+     */
+    fun isDuplicateOfPreedit(segments: List<String>, preeditJoined: String): Boolean {
+        if (segments.isEmpty()) return false
+        return displayText(segments).trim() == preeditJoined.trim()
+    }
 }

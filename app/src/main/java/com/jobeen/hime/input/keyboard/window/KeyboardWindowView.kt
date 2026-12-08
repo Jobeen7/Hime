@@ -2380,9 +2380,15 @@ class KeyboardWindowView(
             preeditPinner.hide(wm)
         } else {
             // F02 音节条：组字串切音节后随药丸一起显示（药丸顶行）；
-            // 组字为空时切分为空、条随之隐藏。内嵌模式药丸不显示，
-            // 音节条由 hide() 一并清空（与药丸同限，见 FeatureRegistry）。
-            preeditPinner.view.syllables = SyllableStrip.segmentsFor(inlinePreeditJoined(items))
+            // 组字为空时切分为空、条随之隐藏。条与组字串重复（纯拼音
+            // 组字）时隐藏，避免拼音在药丸里出现两遍（2026-12-08
+            // 真机重影）。内嵌模式药丸不显示，音节条由 hide() 一并
+            // 清空（与药丸同限，见 FeatureRegistry）。
+            val joinedPreedit = inlinePreeditJoined(items)
+            val segments = SyllableStrip.segmentsFor(joinedPreedit)
+            preeditPinner.view.syllables =
+                if (SyllableStrip.isDuplicateOfPreedit(segments, joinedPreedit)) emptyList()
+                else segments
             preeditPinner.updateDynamicPreedit(items)
             // 行内联想：组字变化时先算幽灵文本，再按含幽灵文本的宽度显隐
             refreshInlineSuggestion()

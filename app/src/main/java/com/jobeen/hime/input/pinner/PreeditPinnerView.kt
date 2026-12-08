@@ -12,6 +12,7 @@ import android.view.ViewConfiguration
 import android.widget.OverScroller
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
+import com.jobeen.hime.data.merge.SyllableStrip
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.skin.model.PreeditStyleSpec
 import kotlin.math.abs
@@ -211,7 +212,7 @@ class PreeditPinnerView(context: Context) : View(context) {
         // F02 音节条：宽度与组字内容取大者（条比组字宽时药丸随条加宽，
         // 上限仍是 maxWidth，超宽随内容同滚）；高度另加一行。
         if (syllables.isNotEmpty()) {
-            val stripW = stripPaint.measureText(syllables.joinToString(" · ")) + pad * 2
+            val stripW = stripPaint.measureText(SyllableStrip.displayText(syllables)) + pad * 2
             if (stripW > contentWidth) contentWidth = stripW
         }
 
@@ -264,10 +265,10 @@ class PreeditPinnerView(context: Context) : View(context) {
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.translate(-scrollX, 0f)
 
-        // F02 音节条：顶行，副色小字，段间以 · 分隔；随内容同滚。
+        // F02 音节条：顶行，副色小字，段间以单个空格分隔；随内容同滚。
         val stripH = stripHeightPx
         if (syllables.isNotEmpty()) {
-            val stripText = syllables.joinToString(" · ")
+            val stripText = SyllableStrip.displayText(syllables)
             val stripY = stripH / 2f - (stripPaint.descent() + stripPaint.ascent()) / 2f
             canvas.drawText(stripText, pad, stripY, stripPaint)
         }
