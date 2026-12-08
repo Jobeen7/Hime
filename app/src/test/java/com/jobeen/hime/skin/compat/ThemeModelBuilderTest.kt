@@ -112,7 +112,7 @@ class ThemeModelBuilderTest {
         assertNull(ThemeModelBuilder.parseTheme(big, "big"))
     }
 
-    @Test fun themeYamlReaderThinEntry() {
+    @Test fun themeModelBuilderDirectEntry() {
         val yaml = """
             name: Mini
             preset_keyboards:
@@ -120,11 +120,11 @@ class ThemeModelBuilderTest {
                 width: 10
                 keys: [{click: q}, {click: w}]
         """.trimIndent()
-        val layout = ThemeYamlReader.parse(yaml, "mini")
+        val layout = ThemeModelBuilder.parseTheme(yaml, "mini")?.layout
         assertNotNull(layout)
         assertEquals(2, CompatLayoutMapper.toLayoutModel(layout!!).keyCount)
-        assertNull(ThemeYamlReader.parse("  ", "t"))
-        assertNull(ThemeYamlReader.parse("name: x\n", "t"))
+        assertNull(ThemeModelBuilder.parseTheme("  ", "t")?.layout)
+        assertNull(ThemeModelBuilder.parseTheme("name: x\n", "t")?.layout)
     }
 
     @Test fun compatMapperStableIdNoCollision() {

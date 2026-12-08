@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * 兼容读器旧口径：YAML 走真实 preset_keyboards 形（旧顶层 keys: 子集已随
- * ThemeYamlReader 删旧解析而失效）；BDS 验收已移入 BdsSkinParserTest；
+ * 旧解析删除而失效，现由 ThemeModelBuilder 直读）；BDS 验收已移入 BdsSkinParserTest；
  * 自有布局 JSON 口径不变。
  */
 class SkinCompatReadersTest {
@@ -23,7 +23,7 @@ class SkinCompatReadersTest {
                 width: 10
                 keys: [{click: q}, {click: w, width: 20}]
         """.trimIndent()
-        val layout = ThemeYamlReader.parse(yaml, "t1")
+        val layout = ThemeModelBuilder.parseTheme(yaml, "t1")?.layout
         assertNotNull(layout)
         assertEquals("TestTheme", layout!!.name)
         assertEquals(1, layout.rows.size)
@@ -35,8 +35,8 @@ class SkinCompatReadersTest {
     }
 
     @Test fun themeYamlBlankReturnsNull() {
-        assertNull(ThemeYamlReader.parse("  ", "t2"))
-        assertNull(ThemeYamlReader.parse("name: x\n", "t2"))
+        assertNull(ThemeModelBuilder.parseTheme("  ", "t2")?.layout)
+        assertNull(ThemeModelBuilder.parseTheme("name: x\n", "t2")?.layout)
     }
 
     @Test fun customJsonParses() {
