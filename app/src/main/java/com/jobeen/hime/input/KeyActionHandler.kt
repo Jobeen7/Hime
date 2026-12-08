@@ -4,42 +4,23 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
-import android.text.InputType
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
-import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.manager.CandidateManager
-import com.jobeen.hime.data.ai.AiRepository
 import com.jobeen.hime.data.merge.MergeKeyBridge
-import com.jobeen.hime.data.merge.AiHttp
-import com.jobeen.hime.data.merge.AiRealClient
-import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.InputPathRouter
 import com.jobeen.hime.data.merge.ScriptExecutor
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.IEngine
 import com.jobeen.hime.engine.event.KeyEvent
 import com.jobeen.hime.engine.event.KeyModifiers
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
-import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
-import com.jobeen.hime.input.t9.T9PunctuationCycle
-import com.jobeen.hime.input.t9.T9QuickSymbolPrefs
-import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.SherpaSpeechClient
-import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.SnippetExpander
@@ -132,15 +113,15 @@ class KeyActionHandler(
         }
     }
 
-    // 助手异步守卫（D S3）：同一时刻只跑一个任务，新触发取消旧任务；
-    // 回填前复检会话纪元，切框/切会话丢弃，杜绝错位上屏。
-    private val assistantBusy = AtomicBoolean(false)
-    @Volatile private var assistantJob: Job? = null
-
-    // 九宫格快捷符号循环（C18）：句号键空闲点按的轮换态。纪元只在
-    // 非句号键分发时推进——任何别的按键都让已布防的轮换失效。
-    private val t9PunctuationCycle = T9PunctuationCycle()
-    private var t9CycleRevision = 0
+    // 四域委托（核验确认项 2 拆分）：候选还原 / 助手 / 符号成对 /
+    // 外部 IPC 各自成域，热路径只留分发。纪元门仍由本类持有，
+    // 助手与外部域构造时传入同一实例；提交回调统一为符号成对域
+    // 的 commitOrPair（回填与各分支统一成对口径）。四域实例在
+    // 构造时一次建成，分发时只做直接方法调用，热路径不新增分配。
+    private val pairing = KeyActionPairing(service)
+    private val restore = KeyActionRestore(service)
+    private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
+    private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
     override fun onKeyAction(action: KeyboardAction) {
         // B1：引擎为空时需引擎的动作直接拦截（见 noteEngineNullKey），
@@ -164,8 +145,7 @@ class KeyActionHandler(
         // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉
         // 布防态。句号键本身由 KeySequenceAction 分支内的循环接管。
         if (action !is KeyboardAction.KeySequenceAction || action.sequence != ".") {
-            t9CycleRevision++
-            t9PunctuationCycle.reset()
+            pairing.noteNonDotKey()
         }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
@@ -175,7 +155,7 @@ class KeyActionHandler(
             is KeyboardAction.KeySequenceAction -> {
                 // 九宫格快捷符号（C18）：句号键空闲点按由循环接管，
                 // 成功即不再进引擎键序；门控不满足时走原键序。
-                if (action.sequence == "." && handleT9QuickSymbolTap()) {
+                if (action.sequence == "." && pairing.handleT9QuickSymbolTap()) {
                     // 已接管。
                 } else {
                     // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
@@ -243,14 +223,14 @@ class KeyActionHandler(
                     // E01：非组字退格删的是已上屏文字，按实删量扣回退账
                     // （组字中退格只删组字码，不扣账；被面板拦截时不删字，
                     // 也不扣账）。引擎异步删字与此处扣账的顺序不影响总量。
-                    noteManualBackspaceForRollback()
+                    restore.noteManualBackspaceForRollback()
                 }
             }
 
             // 上屏回退（E01）：退格右滑删最近一笔上屏（见
             // handleCommitRollback）。
             is KeyboardAction.CommitRollbackAction -> {
-                handleCommitRollback()
+                restore.handleCommitRollback()
             }
 
             // 向前删除（deleteForward，Wave-4 遗留缺口补齐）：
@@ -408,17 +388,7 @@ class KeyActionHandler(
                 // span（组字串移出编辑器显示，Rime 组字状态不动，
                 // 不提交），再下滑走账本撤销已上屏文字；其余一律
                 // 原样移交引擎 Undo 分支。RimeEngine Undo 分支不动。
-                when (
-                    TypedUndoLedger.decideComposingSwipeDown(
-                        composing = KeyboardStateManager.isComposingNow,
-                        poisoned = TypedUndoLedger.isPoisoned(),
-                        spanHidden = TypedUndoLedger.isComposingSpanHidden(),
-                    )
-                ) {
-                    TypedUndoLedger.ComposingSwipeDown.HIDE_SPAN -> hideComposingSpan()
-                    TypedUndoLedger.ComposingSwipeDown.UNDO_HIDDEN -> undoHiddenComposing()
-                    TypedUndoLedger.ComposingSwipeDown.DELEGATE -> engine?.undo(service)
-                }
+                restore.handleUndoAction()
             }
 
             is KeyboardAction.RedoAction -> {
@@ -441,37 +411,7 @@ class KeyActionHandler(
             // 的是 UndoAction），故改本分支即只改皮肤 #undo 路径，
             // 不存在需要保留的另一条非皮肤宿主撤销路径。
             is KeyboardAction.HostUndoAction -> {
-                try {
-                    val ic = service.currentInputConnection
-                    val composing = KeyboardStateManager.isComposingNow
-                    val clearedHit = !composing && ic != null &&
-                        ClearedTextLedger.tryRestore(ic)
-                    val voiceHit = !composing && !clearedHit && ic != null &&
-                        VoiceUndoLedger.tryUndo(ic)
-                    val poisoned = TypedUndoLedger.isPoisoned()
-                    val typedHit = !composing && !clearedHit && !voiceHit &&
-                        poisoned && ic != null && TypedUndoLedger.tryUndo(ic)
-                    when (
-                        TypedUndoLedger.decideHostUndoFallback(
-                            clearedHit = clearedHit,
-                            voiceHit = voiceHit,
-                            typedHit = typedHit,
-                            poisoned = poisoned,
-                            composing = composing,
-                        )
-                    ) {
-                        TypedUndoLedger.HostUndoFallback.DONE,
-                        TypedUndoLedger.HostUndoFallback.NOOP -> Unit
-                        TypedUndoLedger.HostUndoFallback.HOST_UNDO -> {
-                            ic?.performContextMenuAction(android.R.id.undo)
-                        }
-                    }
-                } catch (ex: Exception) {
-                    DiagLog.w(
-                        "keymap", "host_undo_failed",
-                        mapOf("error" to ex.javaClass.simpleName),
-                    )
-                }
+                restore.handleHostUndo()
             }
 
             // 宿主文本全选（P0-2：#selectText）：经当前输入连接
@@ -513,7 +453,7 @@ class KeyActionHandler(
                 // Reset job 随后做的事相同、幂等），再直发动作；
                 // 未组字时不碰编辑器（不干扰语音等其他组字态）。
                 val ic = (service as ImeInputMethodService).activeInputConnection() ?: return
-                clearEditorComposingSpanSync(ic)
+                restore.clearEditorComposingSpanSync(ic)
                 ic.performEditorAction(
                     when (action.text) {
                         "GO" -> EditorInfo.IME_ACTION_GO
@@ -576,7 +516,7 @@ class KeyActionHandler(
                         (service as? ImeInputMethodService)?.activeInputConnection(),
                         service.currentInputConnection,
                     )
-                    ic?.let { clearEditorComposingSpanSync(it) }
+                    ic?.let { restore.clearEditorComposingSpanSync(it) }
                     com.jobeen.hime.base.util.InputConnectionUtil.sendCombinationKeyEvent(
                         service, action.keyCode,
                         ctrl = action.ctrl, shift = action.shift,
@@ -909,14 +849,6 @@ class KeyActionHandler(
     }
 
     /**
-     * 按键提交：符号成对（2026-10-28 截图 6 项）只在此分支判定，
-     * LiteralCommitAction（皮肤字面提交）不受影响、保持字面精确。
-     * 门：开关开 + 非组字 + 非密码框 + 单开符号 + 引号前文守卫。
-     * 前文只在引号类且前门全过时读一次（跨进程 Binder 调用，括号
-     * 类不读）。成对路径抛错时回退普通提交，永不丢字；异常只记
-     * 元数据（操作 + 阶段 + 异常类名），不记提交文本。
-     */
-    /**
      * 合并功能输入路径接线（CommitAction 专用，窄拦截）：
      * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
@@ -927,8 +859,8 @@ class KeyActionHandler(
      */
     private fun handleMergedCommit(text: String) {
         try {
-            if (isPasswordField()) {
-                commitOrPair(text)
+            if (pairing.isPasswordField()) {
+                pairing.commitOrPair(text)
                 return
             }
             // 门控长居过期补同步（D S4）：节流复检偏好，避免设置后键盘侧过期。
@@ -950,14 +882,14 @@ class KeyActionHandler(
             )
             when (decision.action) {
                 InputPathRouter.RouteAction.ASSISTANT ->
-                    runAssistantAsync(decision, text)
+                    assistant.runAssistantAsync(decision, text)
                 InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
                     // 已配置端点走真实 Socket IPC（异步）；未配置回编解码回显（同步）。
                     val target = runCatching { MergeWiring.externalTarget(service) }.getOrNull()
                     if (target != null) {
-                        runExternalAsync(target, decision, text)
+                        external.runExternalAsync(target, decision, text)
                     } else {
-                        runExternalEcho(decision, text)
+                        external.runExternalEcho(decision, text)
                     }
                 }
                 InputPathRouter.RouteAction.SCRIPT -> {
@@ -965,232 +897,19 @@ class KeyActionHandler(
                     val arg = cmds.getOrNull(1).orEmpty()
                     val outcome = runCatching { ScriptExecutor.runBuiltin(cmds, arg) }.getOrNull()
                     val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
-                    commitOrPair(out ?: text)
+                    pairing.commitOrPair(out ?: text)
                 }
                 // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
                 InputPathRouter.RouteAction.MULTILANG_FLAG,
-                InputPathRouter.RouteAction.PASS_THROUGH -> commitOrPair(text)
+                InputPathRouter.RouteAction.PASS_THROUGH -> pairing.commitOrPair(text)
             }
         } catch (ex: Exception) {
             DiagLog.w(
                 "keymap", "merged_commit_fallback",
                 mapOf("error" to ex.javaClass.simpleName),
             )
-            runCatching { commitOrPair(text) }
+            runCatching { pairing.commitOrPair(text) }
         }
-    }
-
-    /**
-     * 助手异步执行（F12）：触发词命中后先弹助手面板（预览＋确认上屏），
-     * 面板打不开（无窗口 token，如键盘未展开）时回退旧直填路径
-     * [runAssistantDirect]，行为与合入前一致。未配端点时面板显示
-     * 未配置态、绝不联网；取消／失败时提交原文，不吞输入。
-     */
-    private fun runAssistantAsync(
-        decision: InputPathRouter.RouteDecision,
-        originalText: String,
-    ) {
-        val ims = service as? ImeInputMethodService
-        val panelShown = if (ims != null) {
-            runCatching {
-                assistantPanelController?.showForTrigger(
-                    intent = decision.intent,
-                    contextText = decision.contextText,
-                    originalText = originalText,
-                    epochCapture = { inputKeyGate.capture() },
-                    epochIsCurrent = { token -> inputKeyGate.isCurrent(token) },
-                ) ?: false
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-        if (!panelShown) runAssistantDirect(decision, originalText)
-    }
-
-    /** F12 助手面板控制器（触发词路径；与 KawaiiPanel 的工具栏入口各建实例，互不抢弹窗）。 */
-    private val assistantPanelController: AssistantPanelController? by lazy {
-        val ims = service as? ImeInputMethodService ?: return@lazy null
-        AssistantPanelController(
-            service = ims,
-            scope = appScope,
-            repository = AiRepository.get(ims),
-            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(ims) }.getOrDefault("") },
-            commitText = { text -> commitOrPair(text) },
-        )
-    }
-
-    /**
-     * 助手直填回退（D S3 原路径，面板打不开时用）：appScope（主线程）发起，
-     * 网络在 IO 线程。守卫：单任务（新触发取消旧任务）、处理中不重复触发、
-     * 回填前复检 InputKeyGate 纪元（切框/切会话丢弃，不写入新框）。
-     * 回填走 commitOrPair，与其余分支统一符号成对口径；
-     * engine 为空时回退原样提交并记日志，杜绝命中即丢字（A 修-3）。
-     * 未配置端点（request 为 null）直接原样提交，绝不联网。
-     */
-    private fun runAssistantDirect(
-        decision: InputPathRouter.RouteDecision,
-        originalText: String,
-    ) {
-        val endpoint = runCatching { MergeWiring.assistantEndpoint(service) }
-            .getOrDefault("")
-        val request = InputPathRouter.buildAssistantRequest(
-            decision.intent, decision.contextText, endpoint,
-        )
-        if (request == null) {
-            commitOrPair(originalText)
-            return
-        }
-        if (!assistantBusy.compareAndSet(false, true)) {
-            // 处理中重复触发：取消旧任务＋立即原样回退，不叠加第二次等待。
-            assistantJob?.cancel()
-            DiagLog.w("keymap", "assistant_busy_fallback", emptyMap())
-            commitOrPair(originalText)
-            return
-        }
-        val capturedEpoch = inputKeyGate.capture()
-        assistantJob = appScope.launch {
-            try {
-                backfillAsyncText(
-                    work = {
-                        val response = AiHttp.withRetry(AiRealClient.UrlClient(), request)
-                        val cleaned = response?.takeIf { it.ok }?.let {
-                            com.jobeen.hime.data.merge.Assistant.cleanReply(it.text)
-                        }.orEmpty()
-                        when {
-                            cleaned.isBlank() -> null
-                            engine == null -> {
-                                DiagLog.w("keymap", "assistant_engine_null_fallback", emptyMap())
-                                null
-                            }
-                            else -> cleaned
-                        }
-                    },
-                    originalText = originalText,
-                    isCurrent = { inputKeyGate.isCurrent(capturedEpoch) },
-                    onStale = { DiagLog.w("keymap", "assistant_stale_dropped", emptyMap()) },
-                    onFailure = { ex ->
-                        DiagLog.w(
-                            "keymap", "assistant_async_failed",
-                            mapOf("error" to ex.javaClass.simpleName),
-                        )
-                    },
-                    commit = { text -> commitOrPair(text) },
-                )
-            } finally {
-                assistantBusy.set(false)
-            }
-        }
-    }
-
-    /**
-     * 外部编解码回显（同步）：未配置端点时的同步路径。
-     * 回显与载荷不一致（8192 边界截断）时回退原样并记日志，
-     * 绝不静默提交截断尾巴。
-     */
-    private fun runExternalEcho(decision: InputPathRouter.RouteDecision, originalText: String) {
-        val decoded = InputPathRouter.codecEcho(decision.payloadText)
-        when {
-            decoded.isBlank() -> commitOrPair(originalText)
-            decoded != decision.payloadText -> {
-                DiagLog.w(
-                    "keymap", "external_echo_truncated",
-                    mapOf(
-                        "payloadChars" to decision.payloadText.length,
-                        "decodedChars" to decoded.length,
-                    ),
-                )
-                commitOrPair(originalText)
-            }
-            else -> commitOrPair(decoded)
-        }
-    }
-
-    /**
-     * 外部真 IPC（异步）：已配置端点时经 [InputPathRouter.externalIpc]
-     * 发真实 Socket 请求（IO 线程，回填前复检纪元，失败回退原样）。
-     * 与助手路径同守卫口径；未配置端点绝不走本路径。
-     */
-    private fun runExternalAsync(
-        target: EngineLink.Target,
-        decision: InputPathRouter.RouteDecision,
-        originalText: String,
-    ) {
-        val capturedEpoch = inputKeyGate.capture()
-        appScope.launch {
-            backfillAsyncText(
-                work = {
-                    InputPathRouter.externalIpc(decision.payloadText, target)
-                        ?.takeIf { it.isNotBlank() }
-                },
-                originalText = originalText,
-                isCurrent = { inputKeyGate.isCurrent(capturedEpoch) },
-                onStale = { DiagLog.w("keymap", "external_stale_dropped", emptyMap()) },
-                onFailure = { ex ->
-                    DiagLog.w(
-                        "keymap", "external_async_failed",
-                        mapOf("error" to ex.javaClass.simpleName),
-                    )
-                },
-                commit = { text -> commitOrPair(text) },
-            )
-        }
-    }
-
-    /**
-     * 九宫格快捷符号（C18）：九宫格句号键空闲点按。
-     *
-     * 接管条件（缺一即返回 false，调用方走原键序，不抢句号键）：
-     * 当前键盘是九宫格、未组字、非密码框、中文态（偏好 true＝中文，
-     * 见 asciiModeFromPreference）。符号列取用户存下的列，按当前
-     * 标点模式换算全／半角（与左竖栏符号同口径）。
-     *
-     * 轮换：首按打出列首符号；0.8 秒内再按则替换上一次打出的符号。
-     * 替换步经输入连接同步删光标前一符号（显示串长度，半角 "…" 为
-     * "..." 三字符），再把新符号投进引擎提交通道——同步删先行、
-     * 异步提交后行，顺序不倒挂。引擎退格通道是异步 native 往返，
-     * 不能用来做这一步。布防用写出前的上下文（提交是异步作业，
-     * 读到的仍是旧上下文时按预测文本布防，见 T9PunctuationCycle）。
-     * 任何一步失败都只记异常类名，不记提交文本。
-     */
-    private fun handleT9QuickSymbolTap(): Boolean {
-        fun decline(): Boolean {
-            t9PunctuationCycle.reset()
-            return false
-        }
-        val engine = engine ?: return decline()
-        if (KeyboardStateManager.currentKeyboard != T9Keyboard.NAME) return decline()
-        // 组字中、密码框、英文直输态一律原样进引擎。
-        // 偏好 true＝中文（asciiModeFromPreference 极性）。
-        if (KeyboardStateManager.isComposingNow || isPasswordField() ||
-            !CandidateManager.isAsciiModeEnabled(service)
-        ) {
-            return decline()
-        }
-        val ic = service.currentInputConnection ?: return decline()
-        // 有选区时不轮换：删周围文本会误伤选区。
-        val hasSelection = runCatching { !ic.getSelectedText(0).isNullOrEmpty() }
-            .getOrDefault(false)
-        if (hasSelection) return decline()
-        val mode = PunctuationMode.from(
-            KeyboardStateManager.getCurrentSchema()?.punctuation.orEmpty(),
-        )
-        val symbols = T9QuickSymbolPrefs.load(service).symbols.map { ch ->
-            UserSymbolBarOps.displaySymbol(ch.toString(), mode)
-        }.filter { it.isNotEmpty() }.distinct()
-        if (symbols.isEmpty()) return decline()
-        val now = SystemClock.uptimeMillis() / 1000.0
-        val context = runCatching {
-            ic.getTextBeforeCursor(T9PunctuationCycle.CONTEXT_LIMIT, 0)?.toString()
-        }.getOrNull()
-        val edit = t9PunctuationCycle.next(symbols, context, now, t9CycleRevision)
-            ?: return decline()
-        val replacing = edit.replacing
-        if (replacing != null) {
-            runCatching { ic.deleteSurroundingText(replacing.length, 0) }
-        }
-        engine.commit(edit.text)
-        t9PunctuationCycle.record(edit, symbols, context, now, t9CycleRevision)
-        return true
     }
 
     /**
@@ -1199,223 +918,6 @@ class KeyActionHandler(
      * 上下文与执行动作。密码框（含数字密码）一律原样提交。光标
      * 上下文只在成对可能生效时才读（密码框内不读光标前文本）。
      */
-    private fun commitOrPair(text: String) {
-        val e = engine ?: return
-        val settings = SymbolPairingPrefs.load(service)
-        val composing = KeyboardStateManager.isComposingNow
-        val password = isPasswordField() || isNumberPasswordField()
-        val active = settings.enabled && !composing && !password
-        val beforeCursor: String? =
-            if (active && text.length == 1 && PairingPolicy.isQuote(text[0])) {
-                try {
-                    service.currentInputConnection?.getTextBeforeCursor(1, 0)?.toString()
-                } catch (ex: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-        val afterCursor: String? =
-            if (active && text.length == 1 && PairingPolicy.isRightHalf(text[0])) {
-                try {
-                    service.currentInputConnection?.getTextAfterCursor(1, 0)?.toString()
-                } catch (ex: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-        when (val action = PairingPolicy.decide(text, settings, composing, password, beforeCursor, afterCursor)) {
-            PairingPolicy.Action.Pass -> e.commit(text)
-            PairingPolicy.Action.SkipRight -> skipCursorRight()
-            is PairingPolicy.Action.Insert -> {
-                try {
-                    e.commitPair(action.text, text)
-                } catch (ex: Exception) {
-                    DiagLog.e(
-                        "SkinDiag", "pair_commit_failed",
-                        mapOf("stage" to "commit_pair", "error" to ex.javaClass.simpleName),
-                        ex,
-                    )
-                    e.commit(text)
-                }
-            }
-        }
-    }
-
-    /** 右半边跳过：不提交，只把光标右移一格（与 RimeEngine.moveCursor 同口径）。 */
-    private fun skipCursorRight() {
-        val ic = service.currentInputConnection ?: return
-        runCatching {
-            ic.finishComposingText()
-            ic.sendKeyEvent(
-                android.view.KeyEvent(
-                    android.view.KeyEvent.ACTION_DOWN,
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-                ),
-            )
-            ic.sendKeyEvent(
-                android.view.KeyEvent(
-                    android.view.KeyEvent.ACTION_UP,
-                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
-                ),
-            )
-        }
-    }
-
-    /** 数字密码框判定（TYPE_NUMBER_VARIATION_PASSWORD 亦为密码框）。 */
-    private fun isNumberPasswordField(): Boolean {
-        val info = service.currentInputEditorInfo ?: return false
-        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        return inputClass == InputType.TYPE_CLASS_NUMBER &&
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-    }
-
-    /** 密码框判定（与 KeyboardStateManager.startInput 同口径）：文本类 + 三种密码 variation。 */
-    private fun isPasswordField(): Boolean {
-        val info = service.currentInputEditorInfo ?: return false
-        val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
-        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-        return inputClass == InputType.TYPE_CLASS_TEXT &&
-            (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
-    }
-
-    /**
-     * 直发前的同步清组字（I-S5）：组字中时在直发目标连接上先发空
-     * 组字串，把编辑器侧组字 span 同步清掉，再直发按键／动作——
-     * 与引擎 Reset job 随后做的事相同、幂等。未组字时不碰连接
-     * （不干扰语音等其他组字态）。只清 span、不提交组字（绝不
-     * 用 finishComposingText）。尽力而为：发送失败时不阻断直发，
-     * 引擎异步清组字仍在后面兜底。
-     */
-    private fun clearEditorComposingSpanSync(ic: InputConnection) {
-        if (!KeyboardStateManager.isComposingNow) return
-        runCatching { ic.setComposingText("", 1) }
-    }
-
-    /**
-     * 上屏回退（E01）：组字中先同步清掉编辑器侧组字 span（与直发前
-     * 的清组字同口径），再让引擎清组字态，删的才是已上屏文字；
-     * 随后在主线程协程里删账本栈顶一笔并按实删量扣账。账本空了
-     * 且删不动时提示一次。
-     */
-    private fun handleCommitRollback() {
-        // 上屏回退总开关（E01，G09）：关时右滑退格不回退、不提示。
-        if (!MergeWiring.isCommitRollbackEnabled(service)) return
-        val ic = service.currentInputConnection ?: return
-        if (KeyboardStateManager.isComposingNow) {
-            clearEditorComposingSpanSync(ic)
-            engine?.clear(service)
-        }
-        appScope.launch {
-            handleRollbackOutcome(
-                revert = {
-                    CommitRollback.revert(ic, MergeWiring.commitRollbackMaxCodePoints(service))
-                },
-                ledgerSize = { CommitRollbackLedger.size() },
-                showEmptyToast = {
-                    com.jobeen.hime.base.util.ToastUtil.showToast(
-                        service, service.getString(R.string.commit_rollback_empty),
-                    )
-                },
-            )
-        }
-    }
-
-    /**
-     * 手动退格的回退账本扣账（E01）：非组字退格删已上屏文字时，
-     * 按选区长度（有选区）或 1 字（光标前有字）扣账；组字中、
-     * 光标前无字、无连接时不扣。只记元数据、不崩溃。
-     */
-    private fun noteManualBackspaceForRollback() {
-        if (KeyboardStateManager.isComposingNow) return
-        val ic = service.currentInputConnection ?: return
-        runCatching {
-            val selected = ic.getSelectedText(0)?.toString().orEmpty()
-            if (selected.isNotEmpty()) {
-                CommitRollbackLedger.consume(selected.codePointCount(0, selected.length))
-                return
-            }
-            val before = ic.getTextBeforeCursor(1, 0)?.toString().orEmpty()
-            if (before.isNotEmpty()) CommitRollbackLedger.consume(1)
-        }
-    }
-
-    /**
-     * 藏起编辑器侧组字 span（藏 span 解第一步，只被 UndoAction
-     * 的 HIDE_SPAN 格调用）：经与内嵌直送同一连接
-     * （activeInputConnection，桥接态写虚拟连接）发空组字串，
-     * 组字串移出编辑器显示；Rime 组字状态不动，下一次组字更
-     * 新重发即恢复。绝不用 finishComposingText（会把组字提
-     * 交为正文，与「只藏不录」相反）。
-     * 藏没藏住不凭返回值（I-S4）：部分编辑器忽略空组字串、或
-     * 当作结束组字，返回值本身不可靠——发完按组字串长度读回
-     * 光标前文本复核，组字串仍在才置藏态；读回失败／组字仍在
-     * 时不置藏态，本次下滑即 .17 空操作格（不补发引擎撤销——
-     * 污染会话内引擎分支同样空操作，可见结果一致），下次下滑
-     * 重试藏步，绝不在组字仍在屏上时进账本删已上屏文字。
-     * 日志只记成败，不记组字文本。
-     */
-    private fun hideComposingSpan() {
-        val ic = (service as? ImeInputMethodService)?.activeInputConnection()
-            ?: service.currentInputConnection
-        val composing = TypedUndoLedger.composingText()
-        val sent = ic != null &&
-            runCatching { ic.setComposingText("", 1) }.getOrDefault(false)
-        val hidden = sent && runCatching {
-            TypedUndoLedger.isComposingSpanGone(
-                ic?.getTextBeforeCursor(composing.length, 0),
-                composing,
-            )
-        }.getOrDefault(false)
-        if (hidden) {
-            TypedUndoLedger.markComposingSpanHidden()
-            DiagLog.d("undo", "composing_span_hidden")
-        } else {
-            DiagLog.w("undo", "composing_span_hide_failed")
-        }
-    }
-
-    /**
-     * 藏态下再下滑（藏 span 解第二步，只被 UndoAction 的
-     * UNDO_HIDDEN 格调用）：编辑器里已无组字串，光标前只剩
-     * 已上屏文字，按无组字口径走三账本撤销（上滑清字账本原
-     * 样写回 → 语音账本直删 → 打字账本直删，顺序与引擎 Undo
-     * 分支的无组字链一致）；污染会话三账本都不命中时空操作，
-     * 绝不回落 Ctrl+Z（与 decideUndoFallback 同门——Ctrl+Z
-     * 会把藏起的组字以已上屏文本复活）。日志只记三账本命中，
-     * 不记文本。
-     */
-    private fun undoHiddenComposing() {
-        val ic = (service as? ImeInputMethodService)?.activeInputConnection()
-            ?: service.currentInputConnection
-        val clearedHit = ic != null && ClearedTextLedger.tryRestore(ic)
-        val voiceHit = !clearedHit && ic != null && VoiceUndoLedger.tryUndo(ic)
-        val poisoned = TypedUndoLedger.isPoisoned()
-        val typedHit = !clearedHit && !voiceHit && poisoned &&
-            ic != null && TypedUndoLedger.tryUndo(ic)
-        when (
-            TypedUndoLedger.decideUndoFallback(
-                voiceHit = voiceHit,
-                typedHit = typedHit,
-                clearedHit = clearedHit,
-                poisoned = poisoned,
-            )
-        ) {
-            // 污染会话内 SEND_CTRL_Z 不可达（真值表保证）；即使
-            // 将来表变，也绝不从本路径把 Ctrl+Z 发进被污染的栈。
-            TypedUndoLedger.UndoFallback.DONE,
-            TypedUndoLedger.UndoFallback.NOOP,
-            TypedUndoLedger.UndoFallback.SEND_CTRL_Z -> Unit
-        }
-        DiagLog.d(
-            "undo", "composing_span_undo_hidden",
-            mapOf("cleared" to clearedHit, "voice" to voiceHit, "typed" to typedHit),
-        )
-    }
 }
 
 /**
@@ -1451,19 +953,6 @@ internal data class ScriptRunSession(
     }
 }
 
-/**
- * 清组字 span 的连接选择（I-L4 纯函数）：桥接激活时组字 span 在
- * 虚拟连接上（active），否则在真实连接上（current）。active 为空
- * 即非桥接态，退回 current；两者皆空返回 null（调用方不清 span、
- * 按键照发）。键直发目标不在此函数内——它恒走真实连接（见
- * InputConnectionUtil.sendCombinationKeyEvent），有意与清 span
- * 的连接分开。
- */
-internal fun resolveSpanClearConnection(
-    active: InputConnection?,
-    current: InputConnection?,
-): InputConnection? = active ?: current
-
 /** combine 在首个 delay 处的切分（纯函数，可单测）。 */
 internal data class CombineSplit(
     /** delay 之前的子动作（同步分发）。 */
@@ -1485,67 +974,3 @@ internal fun splitCombineAtDelay(actions: List<KeyboardAction>): CombineSplit {
     )
 }
 
-/**
- * 异步回填骨架（G4-P2-1 接缝）：助手直填与外部真 IPC 两处 launch 体共用，
- * 取消语义只此一处实现——work 在 IO 上跑、取消显式重抛、回填前
- * ensureActive＋复检纪元；取消后绝不再提交。失败仅当纪元仍当前时
- * 回退原文。work 返回拟提交文本，null 即回退原文。
- */
-internal suspend fun backfillAsyncText(
-    work: suspend () -> String?,
-    originalText: String,
-    isCurrent: () -> Boolean,
-    onStale: () -> Unit,
-    onFailure: (Throwable) -> Unit,
-    commit: (String) -> Unit,
-) {
-    try {
-        val text = withContext(Dispatchers.IO) {
-            try {
-                work()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        }
-        // 取消在 withContext 返回后、提交前到达亦须拦截：提交本身无挂起
-        // 点，一旦越过本行即同步提交，取消再也插不进来。
-        currentCoroutineContext().ensureActive()
-        if (!isCurrent()) {
-            onStale()
-            return
-        }
-        commit(text ?: originalText)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (ex: Exception) {
-        if (isCurrent()) {
-            onFailure(ex)
-            runCatching { commit(originalText) }
-        } else {
-            onStale()
-        }
-    }
-}
-
-/**
- * 上屏回退的删除＋空提示判定（G4-P3-4 接缝）：revert 是 suspend，
- * 旧写法 runCatching 会吞掉 CancellationException——取消判 0 字、
- * 账本空即误弹空回退提示。取消显式重抛；仅非取消异常才按 0 字计、
- * 再按账本判空提示。
- */
-internal suspend fun handleRollbackOutcome(
-    revert: suspend () -> Int,
-    ledgerSize: () -> Int,
-    showEmptyToast: () -> Unit,
-) {
-    val deleted = try {
-        revert()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        0
-    }
-    if (deleted <= 0 && ledgerSize() == 0) showEmptyToast()
-}
