@@ -3,6 +3,7 @@ package com.jobeen.hime.input.keyboard.window
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import androidx.core.content.edit
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.InputModeResolver
 import com.jobeen.hime.base.util.appContext
@@ -20,7 +21,12 @@ import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.keyboard.impl.IKeyboard
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
+import com.jobeen.hime.input.keyboard.impl.T14Keyboard
+import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T18Keyboard
+import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
+import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.model.KeyboardTypes
 import com.jobeen.hime.skin.runtime.LayoutTypeRouting
 import com.jobeen.hime.base.util.appScope
@@ -105,6 +111,106 @@ object KeyboardStateManager {
     /** 当前类型所归属的皮肤 id（换肤复位判定用；null = 无皮肤/未确立）。 */
     private var lastTypeSkinId: String? = null
 
+    // ---- 按方案记忆键盘（§3.1-20）：方案 id → 键盘运行时名 ----
+    // 只记偏离方案默认的主键盘（中英主类型）；回到方案默认时忘掉。
+    // 恢复优先级见 resolveSchemeKeyboardTarget（主题显式选择 >
+    // 按方案记忆 > 全局记忆 > 默认）。开关默认开，读写口留给新
+    // 设置页接线，本轮不碰设置页。
+    private const val KEY_SCHEME_KEYBOARD_MEMORY_ENABLED = "scheme_keyboard_memory_enabled"
+    private const val KEY_SCHEME_KEYBOARD_PREFIX = "scheme_keyboard."
+    private val schemeKeyboardMemory: MutableMap<String, String> = hashMapOf()
+
+    /** 内置主键盘名（可用性校验：内置名恒可建，见 createKeyboard 回退链）。 */
+    private val builtinMainKeyboardIds: Set<String> = setOf(
+        QwertyKeyboard.NAME,
+        T9Keyboard.NAME,
+        T14Keyboard.NAME,
+        T15Keyboard.NAME,
+        T18Keyboard.NAME,
+    )
+
+    /** 按方案记忆开关（默认开）。 */
+    fun isSchemeKeyboardMemoryEnabled(): Boolean = runCatching {
+        appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SCHEME_KEYBOARD_MEMORY_ENABLED, true)
+    }.getOrDefault(true)
+
+    fun setSchemeKeyboardMemoryEnabled(enabled: Boolean) {
+        runCatching {
+            appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_SCHEME_KEYBOARD_MEMORY_ENABLED, enabled)
+            }
+        }
+    }
+
+    /** 本方案记过的键盘 id（内存缓存读穿 SharedPreferences）；无记忆/开关关时返回 null。 */
+    fun rememberedKeyboardId(schemeId: String?): String? {
+        if (schemeId.isNullOrBlank() || !isSchemeKeyboardMemoryEnabled()) return null
+        schemeKeyboardMemory[schemeId]?.let { return it }
+        val stored = runCatching {
+            appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_SCHEME_KEYBOARD_PREFIX + schemeId, null)
+        }.getOrNull() ?: return null
+        schemeKeyboardMemory[schemeId] = stored
+        return stored
+    }
+
+    /** 记忆键盘的可用名集合：内置主键盘名 + 现存自创布局名（custom:<id>）。 */
+    private fun availableKeyboardIds(): Set<String> =
+        builtinMainKeyboardIds + runCatching {
+            CustomLayoutStore.listIds(appContext)
+        }.getOrDefault(emptyList()).map { LayoutTypeRouting.nameFor(it) }
+
+    /** 本方案记过且仍可用的键盘名；无记忆/不可用时返回 null。内置名恒可用，免读盘。 */
+    private fun rememberedKeyboardUsableNow(schemeId: String?): String? {
+        val remembered = rememberedKeyboardId(schemeId) ?: return null
+        if (remembered in builtinMainKeyboardIds) return remembered
+        return remembered.takeIf { isRememberedKeyboardUsable(it, availableKeyboardIds()) }
+    }
+
+    private fun rememberKeyboardForScheme(schemeId: String, keyboardId: String) {
+        schemeKeyboardMemory[schemeId] = keyboardId
+        runCatching {
+            appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putString(KEY_SCHEME_KEYBOARD_PREFIX + schemeId, keyboardId)
+            }
+        }
+    }
+
+    private fun forgetKeyboardForScheme(schemeId: String) {
+        schemeKeyboardMemory.remove(schemeId)
+        runCatching {
+            appContext.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+                remove(KEY_SCHEME_KEYBOARD_PREFIX + schemeId)
+            }
+        }
+    }
+
+    /**
+     * 对当前方案应用一次记/忘决策（调用方已确认是用户切键盘动作，
+     * 见 schemeKeyboardMemoryAction 的口径）。
+     */
+    private fun applySchemeKeyboardMemory(keyboardName: String, keyboardType: String?, isForcedField: Boolean) {
+        val schemeId = currentSchema?.id ?: return
+        val schemeLayout = currentSchema?.layout ?: defaultKeyboardName
+        val explicitName = KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
+            .takeIf { it.isNotBlank() }
+            ?.let { LayoutTypeRouting.nameFor(it) }
+        when (val action = schemeKeyboardMemoryAction(
+            keyboardName = keyboardName,
+            keyboardType = keyboardType,
+            schemeId = schemeId,
+            schemeLayout = schemeLayout,
+            explicitKeyboardId = explicitName,
+            isForcedField = isForcedField,
+            memoryEnabled = isSchemeKeyboardMemoryEnabled(),
+        )) {
+            is SchemeKeyboardMemoryAction.Remember -> rememberKeyboardForScheme(schemeId, action.keyboardId)
+            SchemeKeyboardMemoryAction.Forget -> forgetKeyboardForScheme(schemeId)
+            SchemeKeyboardMemoryAction.None -> Unit
+        }
+    }
+
     /**
      * 板提交后自动返回（审计 G，对端 returnLastKeyboard 口径）：
      * 优先回上一类型（进板前的主键盘通常即上一类型），上一
@@ -134,11 +240,21 @@ object KeyboardStateManager {
      * 建好后 onAttach 首挂分支会重走本函数。
      */
     fun switchKeyboardType(type: String) {
+        // 场景强制字段的判定要在切换前取：漏斗入口会清 forcedKeyboardName
+        // （切走即不再是强制键盘），切换后再读恒为 null。
+        val wasForcedField = forcedKeyboardName != null
+        val beforeType = typeState.current
         val target = LayoutTypeRouting.resolveTypeTarget(
             type,
             currentSchema?.layout ?: defaultKeyboardName,
         )
         switchToResolvedWithType(target, type)
+        // 用户切类型且类型确实变了：按方案记下偏离方案默认的主键盘，
+        // 回到方案默认时清掉记忆（§3.1-20）。类型没变（去重早返、
+        // 首挂确立等）不记；场景强制字段不记不忘。
+        if (typeState.current != beforeType && currentKeyboardName == target) {
+            applySchemeKeyboardMemory(target, type, wasForcedField)
+        }
     }
 
     /**
@@ -171,6 +287,7 @@ object KeyboardStateManager {
         forcedKeyboardName = null
         keyboardAttached = false
         typeState.reset()
+        schemeKeyboardMemory.clear()
         lastTypeSkinId = null
         // factory 闭包持有 View、lastEditorInfo 持有输入框信息、keyActionListener 链条持有 View，
         // 服务销毁后不再需要，全部释放避免小泄漏
@@ -210,6 +327,21 @@ object KeyboardStateManager {
             val asciiMode = runCatching {
                 asciiModeFromPreference(CandidateManager.isAsciiModeEnabled(appContext))
             }.getOrDefault(false)
+            // 按方案记忆（§3.1-20）：无存活主类型时，首挂先恢复本方案
+            // 记过的键盘（名＋类型），不走初始类型；有存活主类型时
+            // 沿用它（见下 resolveFirstAttachRaw）。记忆须带回类型：
+            // 只按名切不改类型，下次重挂对账会把恢复的键盘翻回。
+            if (typeState.current !in KeyboardTypes.MAIN) {
+                val usableRemembered = rememberedKeyboardUsableNow(currentSchema?.id)
+                val rememberedType = usableRemembered?.let { LayoutTypeRouting.typeForLayoutName(it) }
+                if (usableRemembered != null && rememberedType != null) {
+                    typeState.establish(rememberedType)
+                    lastTypeSkinId = null
+                    persistType(rememberedType)
+                    switchToResolvedWithType(usableRemembered, rememberedType)
+                    return
+                }
+            }
             // 首挂恢复只认主类型：进程重建时存过的工具类型
             // （如收起前停在符号/表情板上留下的 symbolic/emojis）
             // 不得成为首挂键盘，须回落按输入模式的初始主类型；
@@ -259,6 +391,10 @@ object KeyboardStateManager {
             runCatching {
                 asciiModeFromPreference(CandidateManager.isAsciiModeEnabled(appContext))
             }.getOrDefault(false),
+            // 按方案记忆：当前类型就是本方案记过的键盘类型时不翻回——
+            // 恢复的记忆不得在重挂对账时被方案默认覆盖。
+            rememberedKeyboardUsableNow(currentSchema?.id)
+                ?.let { LayoutTypeRouting.typeForLayoutName(it) },
         )
         if (reconciledType != null && reconciledType != typeState.current) {
             switchKeyboardType(reconciledType)
@@ -277,6 +413,7 @@ object KeyboardStateManager {
             } else {
                 decideReattach(
                     currentName, typeState.current, targetLayout,
+                    rememberedKeyboardUsableNow(currentSchema?.id),
                 )
             }
         when (val action = reattachAction) {
@@ -492,25 +629,54 @@ object KeyboardStateManager {
     fun switchTo(name: String) {
         // F06：主键盘位请求（方案布局名或默认键盘名）且用户在布局
         // 编辑器里“设为当前布局”时，改指该自创布局（`custom:<id>`），
-        // 下次进键盘即生效；其余名（工具板／场景键盘／已是 custom:
-        // 名）原样直达。文件被删／损坏时 buildCustomKeyboard 走
+        // 下次进键盘即生效；文件被删／损坏时 buildCustomKeyboard 走
         // 既有回退链（记 ERROR 回方案默认），不空白。类型切换
         // （switchKeyboardType）仍走内置类型解析——中／EN 键切回
         // 出厂主键盘是既有行为，全量类型路由归 F10 的皮肤绑定层。
         val main = currentSchema?.layout ?: defaultKeyboardName
-        val requested = if (name == main) {
-            KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
-                .takeIf { it.isNotBlank() }
-                ?.let { LayoutTypeRouting.nameFor(it) }
-                ?: name
-        } else {
-            name
+        if (name != main) {
+            // 布局板直切自创布局：记为本方案的键盘（类型切换记不住
+            // custom: 名；显式“设为当前布局”除外，显式层已恢复它）。
+            // 场景强制键盘（数字／密码）不经 switchTo，不受影响；
+            // 强制字段内点布局键亦不记（非文本输入框不干预）。
+            // 只在确实切过去后记：factory 未注入致建键盘失败时不记。
+            val recordCustom = LayoutTypeRouting.layoutIdOf(name) != null && forcedKeyboardName == null
+            switchToResolved(LayoutTypeRouting.resolveSwitchTarget(name, main))
+            if (recordCustom && currentKeyboardName == name) {
+                applySchemeKeyboardMemory(name, KeyboardTypes.ALPHABETIC, isForcedField = false)
+            }
+            return
         }
-        val target = LayoutTypeRouting.resolveSwitchTarget(
-            requested,
-            currentSchema?.layout ?: defaultKeyboardName,
+        // 主键盘位请求：恢复优先级（§3.1-20）——主题显式选择 >
+        // 按方案记忆 > 全局记忆 > 默认；显式层即 F06 改指。
+        val explicitName = KeyboardManager.Keyboard.getActiveCustomLayoutId(appContext)
+            .takeIf { it.isNotBlank() }
+            ?.let { LayoutTypeRouting.nameFor(it) }
+        val schemeId = currentSchema?.id
+        val usableRemembered = rememberedKeyboardUsableNow(schemeId)
+        val target = resolveSchemeKeyboardTarget(
+            schemeLayout = main,
+            explicitKeyboardId = explicitName,
+            rememberedKeyboardId = usableRemembered,
+            rememberedUsable = usableRemembered != null,
+            globalType = typeState.current,
+            asciiMode = runCatching {
+                asciiModeFromPreference(CandidateManager.isAsciiModeEnabled(appContext))
+            }.getOrDefault(false),
+            memoryEnabled = isSchemeKeyboardMemoryEnabled(),
         )
-        switchToResolved(target)
+        // 记忆/全局层带回类型：按名直达不改类型，恢复的键盘会在下次
+        // onAttach 被对账翻回；显式与默认层沿用旧行为（类型不动）。
+        val targetType = if (target == explicitName || target == main) {
+            null
+        } else {
+            LayoutTypeRouting.typeForLayoutName(target)
+        }
+        if (targetType != null) {
+            switchToResolvedWithType(target, targetType)
+        } else {
+            switchToResolved(LayoutTypeRouting.resolveSwitchTarget(target, main))
+        }
     }
 
     private fun switchToResolved(name: String) {
@@ -681,7 +847,18 @@ object KeyboardStateManager {
                     updateCurrentSchema(first)
                     first.id?.let { EngineFactory.current()?.selectSchema(it) }
                 }
-                decision.targetType?.let { switchKeyboardType(it) }
+                decision.targetType?.let { targetType ->
+                    // 按方案记忆：首个方案记过键盘时恢复它（名＋类型），
+                    // 不走类型复位——类型复位会把记忆忘掉（见
+                    // switchKeyboardType 的 Forget 决策）。
+                    val usableRemembered = rememberedKeyboardUsableNow(first.id)
+                    val rememberedType = usableRemembered?.let { LayoutTypeRouting.typeForLayoutName(it) }
+                    if (usableRemembered != null && rememberedType != null) {
+                        switchToResolvedWithType(usableRemembered, rememberedType)
+                    } else {
+                        switchKeyboardType(targetType)
+                    }
+                }
             }
         }
     }
@@ -999,12 +1176,97 @@ internal fun resolveFirstAttachRaw(current: String?, stored: String?, asciiMode:
  * ascii 开着是主动英文，保留；否则以方案的主类型为准。工具板、自定义
  * 类型、未知方案布局与空类型一律不动，返回原值。
  */
-internal fun reconcileOpenType(schemeType: String?, current: String?, asciiMode: Boolean): String? {
+internal fun reconcileOpenType(
+    schemeType: String?,
+    current: String?,
+    asciiMode: Boolean,
+    rememberedType: String? = null,
+): String? {
     if (asciiMode) return current
+    // 按方案记忆（§3.1-20）：当前类型就是本方案记过的键盘类型时
+    // 不翻回——恢复的记忆不得在重挂对账时被方案默认覆盖。
+    if (rememberedType != null && rememberedType == current) return current
     if (schemeType in KeyboardTypes.MAIN && current in KeyboardTypes.MAIN && schemeType != current) {
         return schemeType
     }
     return current
+}
+
+/**
+ * 按方案记忆的可用性校验（纯函数，可单测）：记忆的键盘 id 只有仍
+ * 在可用名集合（内置主键盘名 + 现存自创布局名）内才可恢复；空/
+ * 空白/已删自创布局/未知名一律不可用，恢复时回落下一层。
+ */
+internal fun isRememberedKeyboardUsable(
+    keyboardId: String?,
+    availableKeyboardIds: Set<String>,
+): Boolean {
+    if (keyboardId.isNullOrBlank()) return false
+    return keyboardId in availableKeyboardIds
+}
+
+/**
+ * 按方案切键盘的恢复优先级（纯函数，可单测），来源仓-G a0376ae
+ * 口径的 Hime 映射：主题显式选择 > 按方案记忆 > 全局记忆 > 默认。
+ * - 主题显式选择：用户在布局编辑器“设为当前布局”的自创布局
+ *   （custom:<id>），Hime 既有 switchTo 改指行为，本函数只复述
+ *   该层，不新定语义。
+ * - 按方案记忆：本方案记过的键盘 id，开关关/无记忆/不可用时跳过。
+ * - 全局记忆：当前主类型；中文（pinyin）解析即方案默认，故只在
+ *   主动英文（asciiMode）下把 alphabetic 解析为 Qwerty——与
+ *   reconcileOpenType“ascii 开着保留、否则以方案为准”同口径。
+ * - 默认：方案默认布局名。
+ */
+internal fun resolveSchemeKeyboardTarget(
+    schemeLayout: String,
+    explicitKeyboardId: String?,
+    rememberedKeyboardId: String?,
+    rememberedUsable: Boolean,
+    globalType: String?,
+    asciiMode: Boolean,
+    memoryEnabled: Boolean,
+): String {
+    if (!explicitKeyboardId.isNullOrBlank()) return explicitKeyboardId
+    if (memoryEnabled && !rememberedKeyboardId.isNullOrBlank() && rememberedUsable) {
+        return rememberedKeyboardId
+    }
+    if (globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
+        return LayoutTypeRouting.resolveTypeTarget(globalType, schemeLayout)
+    }
+    return schemeLayout
+}
+
+/** 按方案记忆的记/忘决策（纯决策，可单测）。 */
+internal sealed interface SchemeKeyboardMemoryAction {
+    data object None : SchemeKeyboardMemoryAction
+    data class Remember(val keyboardId: String) : SchemeKeyboardMemoryAction
+    data object Forget : SchemeKeyboardMemoryAction
+}
+
+/**
+ * 记/忘决策（纯函数，可单测）：只记偏离方案默认的主键盘；回到方案
+ * 默认时忘掉旧记忆；其余一律不动。显式自创布局不记（显式层已恢复
+ * 它）；工具/数字板等非主类型不记（跨收起不得把板子当成主键盘）；
+ * 场景强制字段（数字/密码框）不记不忘（非文本输入框不干预）；无
+ * 方案或开关关时不动。
+ */
+internal fun schemeKeyboardMemoryAction(
+    keyboardName: String,
+    keyboardType: String?,
+    schemeId: String?,
+    schemeLayout: String,
+    explicitKeyboardId: String?,
+    isForcedField: Boolean,
+    memoryEnabled: Boolean,
+): SchemeKeyboardMemoryAction {
+    if (!memoryEnabled || isForcedField) return SchemeKeyboardMemoryAction.None
+    if (schemeId.isNullOrBlank()) return SchemeKeyboardMemoryAction.None
+    if (keyboardType !in KeyboardTypes.MAIN) return SchemeKeyboardMemoryAction.None
+    if (!explicitKeyboardId.isNullOrBlank() && keyboardName == explicitKeyboardId) {
+        return SchemeKeyboardMemoryAction.None
+    }
+    if (keyboardName == schemeLayout) return SchemeKeyboardMemoryAction.Forget
+    return SchemeKeyboardMemoryAction.Remember(keyboardName)
 }
 
 /** 新窗口复位决策（纯决策，可单测）。 */
@@ -1083,7 +1345,14 @@ internal fun decideReattach(
     currentName: String,
     currentType: String?,
     schemaLayout: String,
+    rememberedKeyboardId: String? = null,
 ): ReattachAction {
+    // 按方案记忆（§3.1-20）：当前键盘就是本方案记过的键盘时直接
+    // 重显——恢复的 custom: 键盘名无类型可查，类型解析会把它翻回
+    // 方案默认（既有 customSkinCollapse 行为只认无记忆的情形）。
+    if (rememberedKeyboardId != null && rememberedKeyboardId == currentName) {
+        return ReattachAction.Reshow
+    }
     return if (currentType != null) {
         // 非主类型不得在重挂时翻回（与首挂只认主类型同原则）：
         // 按名切换不改类型，文本字段的 startInput 先把名切回主键盘、
