@@ -4,11 +4,9 @@
 -->
 <resources>
     <string name="theme_pack_section">内置主题包</string>
-    <string name="theme_pack_section_note">点按切换；有深浅两变体的家族跟随颜色模式切换，单变体主题只有一侧。</string>
     <string name="theme_pack_failed">%1$d 套主题包损坏，未加载（见诊断日志）</string>
     <string name="theme_pack_failed_names">损坏的包：%1$s</string>
     <string name="scenery_theme_section">风景背景</string>
-    <string name="scenery_theme_section_note">内置风景图键盘背景</string>
     <string name="scenery_theme_pages">适用于全部键盘页面</string>
     <string name="scenery_theme_missing">素材缺失</string>
     <string name="scenery_theme_export">导出主题</string>

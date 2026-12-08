@@ -5,6 +5,5 @@
     <item name="button_lang" type="id" />
     <item name="button_space" type="id" />
     <item name="button_return" type="id" />
-    <item name="button_configurable_commit" type="id" />
     <item name="button_period" type="id" />
 </resources>

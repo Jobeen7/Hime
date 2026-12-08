@@ -565,7 +565,6 @@
     <string name="schema_download_error_incomplete">下载不完整，请重试</string>
     <string name="clipboard_manager">剪切板</string>
 
-    <string name="builtin_theme_bds_note">当前为内置皮肤；BDS 皮肤包仅支持清单读取，未支持直接套用，F05/F06 布局未真回写</string>
     <string name="about_us">关于我们</string>
     <!-- 诊断与复位卡 -->
     <string name="about_diag_export">导出诊断日志</string>
@@ -944,7 +943,6 @@
     <string name="dict_import_file_too_big">文件过大（超过 %1$d 字符），请分批导入</string>
     <string name="dict_import_file_unreadable">无法读取文件</string>
     <string name="merged_empty_result">解析结果为空（未开启布局转换或文本非法）</string>
-    <string name="merged_selfcheck_run">运行自检</string>
     <string name="merged_floating_title">悬浮键盘</string>
     <string name="merged_floating_sub">重功能（默认关）。开启后键盘以悬浮卡形态显示，可拖动与缩放；关闭回普通全宽键盘。</string>
     <string name="merged_clipboard_title">剪贴板同步</string>
@@ -1760,7 +1758,6 @@
     <string name="keyboard_theme_scan_gallery">从相册选取</string>
     <string name="keyboard_theme_copied">主题码已复制</string>
     <string name="builtin_theme_default">默认</string>
-    <string name="skin_lib_active">生效中</string>
     <string name="skin_lib_imported_active">导入皮肤“%1$s”生效中</string>
     <string name="skin_lib_switched">已切换到%1$s</string>
     <string name="skin_lib_deactivate_imported">停用导入皮肤</string>
@@ -2385,24 +2382,6 @@
     <string name="backup_db_main">主库</string>
     <string name="backup_db_clipboard">剪贴板库</string>
     <string name="backup_disk_write_failed">写盘失败</string>
-    <string name="merged_status_assistant">助手端点</string>
-    <string name="merged_status_configured">已配置（命中触发词时联网）</string>
-    <string name="merged_status_not_configured">未配置（不联网，命中仅回退原样）</string>
-    <string name="merged_status_external">外部引擎</string>
-    <string name="merged_status_ipc">真实 IPC（已配置端点，异步 Socket）</string>
-    <string name="merged_status_echo">编解码回显（未配置端点）</string>
-    <string name="merged_status_multilang_note">多语言引擎：粤语拼音已接——安装后可切换，键序按当前方案路由；其余目录项未接入，点后只提示“未接入”。</string>
-    <string name="merged_status_floating_note">悬浮键盘：候选栏按悬浮缩放收窄可见；整键盘真悬浮窗口（含拖动层）未接，仍为预览形态。</string>
-    <string name="merged_backup_now">立即备份</string>
-    <string name="merged_backup_restore">还原备份</string>
-    <string name="merged_backup_result">备份结果</string>
-    <string name="merged_backup_note">门控关闭时不写盘；备份对象为合并偏好清单（fnv1a 校验），还原逐条校验后写入。</string>
-    <string name="merged_script_arg">参数</string>
-    <string name="merged_script_run">运行脚本</string>
-    <string name="merged_script_result">脚本结果</string>
-    <string name="merged_clip_sync_run">执行同步快照</string>
-    <string name="merged_clip_sync_result">同步结果</string>
-    <string name="merged_clip_sync_note">本地快照：落盘剪贴板条目并计数新增；跨设备传输未接入。</string>
     <!-- C25 图标主题编辑／二维码导入 -->
     <string name="icon_theme_title">图标主题</string>
     <string name="icon_theme_new">新建图标主题</string>
