@@ -181,7 +181,7 @@ class NineKeyFuzzyRailTest {
         val xlit = rail.last()
         assertTrue(xlit.startsWith("xlit/"))
         assertTrue(xlit.endsWith("/abcdefghijklmnopqrstuvwxyz/"))
-        val circled = xlit.removePrefix("xlit/").substringBeforeLast("/")
+        val circled = xlit.removePrefix("xlit/").substringBefore("/")
         assertEquals(26, circled.length)
         assertTrue(circled.none { it in 'a'..'z' })
     }
