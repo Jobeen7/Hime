@@ -74,6 +74,68 @@ object ThemeStore {
         applyCustomThemes(current)
     }
 
+    /**
+     * 批量删除的失败汇总（§3.2-8）：删成的 id 与请求里找不到的 id
+     * 分开列，调用方（确认对话框后的删除动作）按此向用户汇总
+     * “删了 N 个、M 个失败”，失败不抛错、不中断其余删除。
+     */
+    data class BatchDeleteResult(
+        val deletedIds: List<String>,
+        val notFoundIds: List<String>,
+    )
+
+    /**
+     * 纯函数：对给定的自定义主题列表算一次批量删除的结果。不触
+     * Presets/App，可在主机 JVM 单测里验证（见 ThemeStoreDeleteTest）。
+     * 只删列表里的自定义主题：内置／风景／主题包主题从不在
+     * customThemes 里，请求删它们只进 [BatchDeleteResult.notFoundIds]。
+     * 请求去重后按请求顺序删，剩余列表保持原顺序。
+     */
+    fun computeBatchDelete(
+        current: List<KeyboardTheme>,
+        ids: Collection<String>,
+    ): Pair<List<KeyboardTheme>, BatchDeleteResult> {
+        val requested = ids.distinct()
+        val requestedSet = requested.toSet()
+        val remaining = current.filter { it.id !in requestedSet }
+        val currentIds = current.map { it.id }.toSet()
+        val deletedIds = requested.filter { it in currentIds }
+        val deletedSet = deletedIds.toSet()
+        val notFoundIds = requested.filter { it !in deletedSet }
+        return remaining to BatchDeleteResult(deletedIds, notFoundIds)
+    }
+
+    /**
+     * 逐个删：删一个自定义主题。返回 false 表示该 id 不在自定义
+     * 主题里（无事发生）；内置主题结构上删不到（见 computeBatchDelete）。
+     * 破坏性操作：调用方删除前必须先弹确认 UI，本函数自身不弹 UI。
+     * 落盘复用既有 [applyCustomThemes] 通道（原子写＋FIFO 单线程）。
+     * 若删的是当前生效主题，[KeyboardTheme.byId] 会回落到默认主题，
+     * 不崩；调用方应在确认前先提示“正在使用的主题将被换回默认”。
+     */
+    fun delete(id: String): Boolean {
+        val (remaining, result) = computeBatchDelete(
+            KeyboardThemePresets.customThemes, listOf(id),
+        )
+        if (result.deletedIds.isEmpty()) return false
+        applyCustomThemes(remaining)
+        return true
+    }
+
+    /**
+     * 多选删除：一次删多个自定义主题，返回失败汇总。空请求不写盘。
+     * 其余口径同 [delete]（确认 UI 由调用方负责、落盘复用既有通道、
+     * 生效主题被删时回落默认主题）。
+     */
+    fun deleteAll(ids: Collection<String>): BatchDeleteResult {
+        val (remaining, result) = computeBatchDelete(
+            KeyboardThemePresets.customThemes, ids,
+        )
+        if (result.deletedIds.isEmpty()) return result
+        applyCustomThemes(remaining)
+        return result
+    }
+
     /** 落盘串行：写 tmp 与 rename 在同一把锁内整体执行，防并发写交错 */
     private val writeMutex = Mutex()
 
