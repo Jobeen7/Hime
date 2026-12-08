@@ -17,7 +17,10 @@ import kotlinx.serialization.json.jsonObject
  * `skin/bundled/themes/` 目录下的 JSON 文件，来源记“内置主题包”）。
  *
  * 文件格式：单变体色表 JSON（name / isDark / version / backgroundImage /
- * 21 个 ARGB 整数色角色 + 可选 waterRippleColor）。未知键一律忽略，
+ * 21 个 ARGB 整数色角色 + 可选 waterRippleColor + 可选 8 个独立配色角色
+ * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
+ * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
+ * backspaceKeyTextColor / backspaceKeyIconColor）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
  * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
  *
@@ -43,7 +46,6 @@ data class ThemePack(
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
 }
-
 /** 主题包解析结果：成功带包，失败带稳定原因码与诊断细节（细节只记日志，不进 UI）。 */
 sealed class ThemePackResult {
     data class Ok(val pack: ThemePack) : ThemePackResult()
@@ -78,6 +80,22 @@ object ThemePackParser {
         "clipboardEntryColor",
         "genericActiveBackgroundColor",
         "genericActiveForegroundColor",
+    )
+
+    /**
+     * 可选色角色（§3.2-7：按键副字/图标/空格独立配色）：有且为整数时保留，
+     * 缺失不报错（色表完整性不依赖它）；非法值忽略，不失败
+     * （与 waterRippleColor 同口径）。
+     */
+    val OPTIONAL_COLOR_ROLES: List<String> = listOf(
+        "keyAltTextColor",
+        "keyIconColor",
+        "altKeyIconColor",
+        "accentKeyIconColor",
+        "spaceKeyTextColor",
+        "spaceKeyIconColor",
+        "backspaceKeyTextColor",
+        "backspaceKeyIconColor",
     )
 
     private val json = JsonUtil.lenient
@@ -141,6 +159,9 @@ object ThemePackParser {
         (root["waterRippleColor"] as? JsonPrimitive)?.intOrNull?.let {
             colors["waterRippleColor"] = it
         }
+        for (role in OPTIONAL_COLOR_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -181,6 +202,8 @@ fun compositeColors(foreground: Int, background: Int): Int {
  *   键区底为半透明色，须与窗底合成后才是不透明底色）；
  * - 候选栏/工具栏底 = barColor；候选底/字 = popupBackgroundColor/popupTextColor；
  * - 描边三项取透明（Hime 内置口径：2026-11-05 起内置描边全部去掉）；
+ * - 独立配色 8 项（§3.2-7）原样进方案可空字段（未指定为 null，
+ *   渲染读 `resolved*` 回落值）；
  * - 无对应槽位的角色（keyShadowColor / spaceBarColor / clipboardEntryColor /
  *   waterRippleColor）不在此投影内，它们完整保留在 [toSkinStyle] 的色表里。
  */
@@ -201,6 +224,14 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         specialKeyText = role("altKeyTextColor"),
         accentKeyText = role("accentKeyTextColor"),
         altText = role("candidateLabelColor"),
+        keyAltText = c["keyAltTextColor"],
+        keyIcon = c["keyIconColor"],
+        altKeyIcon = c["altKeyIconColor"],
+        accentKeyIcon = c["accentKeyIconColor"],
+        spaceKeyText = c["spaceKeyTextColor"],
+        spaceKeyIcon = c["spaceKeyIconColor"],
+        backspaceKeyText = c["backspaceKeyTextColor"],
+        backspaceKeyIcon = c["backspaceKeyIconColor"],
         background = compositeColors(role("keyboardColor"), role("backgroundColor")),
         backgroundImageAsset = backgroundImage,
         panel = KeyboardColors.ColorScheme.PanelColors(
