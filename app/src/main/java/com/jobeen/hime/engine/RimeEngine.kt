@@ -11,6 +11,8 @@ import android.view.inputmethod.InputConnection
 import androidx.core.content.edit
 import com.jobeen.hime.ImeApplication
 import com.jobeen.hime.R
+import com.jobeen.hime.base.learning.CommitLearningLog
+import com.jobeen.hime.base.learning.SmartLearningSettings
 import com.jobeen.hime.base.ngram.T9SelfTrainModel
 import com.jobeen.hime.base.ngram.UpdateImportGate
 import com.jobeen.hime.base.speech.VoiceUndoLedger
@@ -656,6 +658,19 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         context?.let { T9SelfTrainModel(it.filesDir) }
     }
     private val t9SelfTrainModel: T9SelfTrainModel? by t9SelfTrainModelDelegate
+
+    /**
+     * §3.2-1 词库自学习：采集日志与开关（懒加载；实例未建时不触发，
+     * 不影响打字主流程）。flush／落盘在日志层内部处理。
+     */
+    private val commitLearningLogDelegate = lazy {
+        context?.let { CommitLearningLog(File(it.filesDir, "learning")) }
+    }
+    private val commitLearningLog: CommitLearningLog? by commitLearningLogDelegate
+    private val smartLearningSettingsDelegate = lazy {
+        context?.let { SmartLearningSettings.fromContext(it) }
+    }
+    private val smartLearningSettings: SmartLearningSettings? by smartLearningSettingsDelegate
 
     /**
      * 最近一批候选的组字码（restoreCandidates 同步记下，随候选
@@ -2440,6 +2455,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             // 与开关再把关。
             val code = lastComposingCode
             lastComposingCode = ""
+            // §3.2-1 自学习采集：记待定样本，下一候选帧按剩余码对齐消耗段
+            recordLearningSample(text, code)
             requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
         }
         // 前端提交的预测发起点（见 pendingFrontendPredictions）：
@@ -2769,6 +2786,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     private fun restoreCandidates(msg: EngineMessage.Candidates) {
+        // §3.2-1 自学习 U1：本帧组字是上一条 Commit 后的剩余编码；
+        // 待定样本按剩余码对齐出消耗段（空 = 整词上屏）。非后缀则
+        // 丢弃样本、不猜。Commit 与 Candidates 经同一 Action 队列
+        // 串行分发，故本帧必在 Commit 尾部之后到达。
+        commitLearningLog?.resolvePending(msg.composition.preedit)
         // C01：同步记下本批组字码（非空才记）：候选还原 job 是异步
         // 的，记在 job 里会晚于随后的上屏消费；空组字（收起帧）
         // 不清——上屏前必有非空组字的候选帧先到。
@@ -3261,6 +3283,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         editorInfo = null
         lastLearnSegment = null
         lastComposingCode = ""
+        // §3.2-1 自学习：键盘收起时待定样本直接丢弃，不猜消耗段
+        commitLearningLog?.dropPending()
         // 联想可见标志是上一个输入框的状态：切框必须复位，否则新框
         // 非空（不触发 InputCleared 顺带清）时，第一次退格会只清掉
         // 这个残留标志而不删字。invalidatePendingPrediction 只取消
@@ -3389,6 +3413,25 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             type = Candidate.TYPE_CALCULATOR,
             committedLength = resolved.expression.length,
         )
+    }
+
+    /**
+     * §3.2-1 自学习采集（U1 口径）：
+     * - 编码源 = 最近一批候选帧的组字码 lastComposingCode。`predict(commit)`
+     *   只有文本、无编码，且在本树内无调用方，故钩子挂 Commit 尾部而非 predict。
+     * - 中间 commit（逐词上屏）先记待定样本，下一候选帧到达时按剩余码
+     *   对齐出消耗段；对不齐直接丢弃、不猜错码（见 CommitLearningLog）。
+     * - 隐私门与联系人排除与搭配学习同口径（密码框／禁止个性化学习／
+     *   联系人名字号码不学）；总开关关时不记。开关状态读的是懒加载
+     *   的 SmartLearningSettings，首次 Commit 时才建实例。
+     */
+    private fun recordLearningSample(text: String, fullCode: String) {
+        if (smartLearningSettings?.learningEnabled != true) return
+        val allowLearn = !isNoPersonalizedLearning(editorInfo) &&
+            !ContactSuggestions.isContactText(TraditionalConverter.toSimplified(text)) &&
+            !ContactSuggestions.isContactText(text)
+        val schemaId = runCatching { currentSchema().schemaId }.getOrNull().orEmpty()
+        commitLearningLog?.recordPending(text, fullCode, schemaId, allowLearn)
     }
 
     private suspend fun requestPrediction(

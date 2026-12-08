@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.ui.screen
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.jobeen.hime.R
+import com.jobeen.hime.base.learning.LearningAggregator
+import com.jobeen.hime.base.learning.LearningRunner
+import com.jobeen.hime.base.learning.LearningScheduler
+import com.jobeen.hime.base.learning.SmartLearningSettings
+import com.jobeen.hime.base.util.ToastUtil
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * §3.2-1 词库自学习设置页（新页面，不动现有设置页）。
+ *
+ * 入口暂未挂到设置目录（本批不许碰设置页/编辑器页文件；目录挂点等
+ * Lee 的新设置页，见 U7）：本屏与 [LearnedWordsScreen] 由父级在
+ * 设置目录就绪后接线，`onManageLearnedWords` 即为接线点。
+ * 总开关与后台任务排定联动（开 → schedule，关 → cancel）。
+ */
+@Composable
+fun SmartLearningScreen(
+    onBack: () -> Unit,
+    onManageLearnedWords: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val settings = remember { SmartLearningSettings.fromContext(context) }
+    val scope = rememberCoroutineScope()
+    var learningEnabled by remember { mutableStateOf(settings.learningEnabled) }
+    var corpusEnabled by remember { mutableStateOf(settings.corpusEnabled) }
+    var newWordEnabled by remember { mutableStateOf(settings.newWordEnabled) }
+    var predictionEnabled by remember { mutableStateOf(settings.wordPredictionEnabled) }
+    var threshold by remember { mutableIntStateOf(settings.newWordThreshold) }
+    var running by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    val summary = remember(refresh) {
+        val last = settings.lastLearningTime
+        val lastText = if (last == 0L) {
+            context.getString(R.string.smart_learning_never)
+        } else {
+            DateFormat.format("MM-dd HH:mm", last).toString()
+        }
+        context.getString(
+            R.string.smart_learning_summary,
+            settings.learnedWordCount, lastText, settings.lastImportedCount,
+        )
+    }
+    val lastDetail = remember(refresh) { settings.lastLearningDetail }
+
+    SettingsPageScaffold(
+        title = stringResource(R.string.smart_learning_title),
+        onBack = onBack,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.smart_learning_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            GroupCard {
+                SwitchRow(
+                    title = stringResource(R.string.smart_learning_enabled),
+                    subtitle = stringResource(R.string.smart_learning_enabled_desc),
+                    checked = learningEnabled,
+                    onCheckedChange = {
+                        learningEnabled = it
+                        settings.learningEnabled = it
+                        if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
+                    },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.smart_learning_new_word),
+                    subtitle = stringResource(R.string.smart_learning_new_word_desc),
+                    checked = newWordEnabled,
+                    onCheckedChange = {
+                        newWordEnabled = it
+                        settings.newWordEnabled = it
+                    },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.smart_learning_corpus),
+                    subtitle = stringResource(R.string.smart_learning_corpus_desc),
+                    checked = corpusEnabled,
+                    onCheckedChange = {
+                        corpusEnabled = it
+                        settings.corpusEnabled = it
+                    },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.smart_learning_prediction),
+                    subtitle = stringResource(R.string.smart_learning_prediction_desc),
+                    checked = predictionEnabled,
+                    onCheckedChange = {
+                        predictionEnabled = it
+                        settings.wordPredictionEnabled = it
+                    },
+                )
+            }
+            GroupCard {
+                Text(
+                    text = stringResource(R.string.smart_learning_threshold),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in SmartLearningSettings.THRESHOLD_OPTIONS) {
+                        val label = "$option" + stringResource(R.string.smart_learning_threshold_times)
+                        if (option == threshold) {
+                            Button(onClick = { settings.newWordThreshold = option }) { Text(label) }
+                        } else {
+                            OutlinedButton(onClick = {
+                                threshold = option
+                                settings.newWordThreshold = option
+                            }) { Text(label) }
+                        }
+                    }
+                }
+            }
+            GroupCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !running,
+                        onClick = {
+                            if (!settings.learningEnabled) {
+                                ToastUtil.showToast(context, context.getString(R.string.smart_learning_enable_first))
+                                return@Button
+                            }
+                            running = true
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) { LearningRunner.runRound(context) }
+                                }.getOrNull()
+                                running = false
+                                refresh++
+                                ToastUtil.showToast(
+                                    context,
+                                    result?.detail ?: context.getString(R.string.smart_learning_failed),
+                                )
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (running) stringResource(R.string.smart_learning_learning)
+                            else stringResource(R.string.smart_learning_learn_now),
+                        )
+                    }
+                    OutlinedButton(onClick = { showClearConfirm = true }) {
+                        Text(stringResource(R.string.smart_learning_clear))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (lastDetail.isNotEmpty()) {
+                    Text(
+                        text = lastDetail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            GroupCard {
+                NavRow(
+                    title = stringResource(R.string.smart_learning_learned_words),
+                    onClick = onManageLearnedWords,
+                )
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            text = { Text(stringResource(R.string.smart_learning_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearConfirm = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            LearningAggregator(File(context.filesDir, "learning")).clearAll()
+                        }
+                        settings.learnedWordCount = 0
+                        refresh++
+                        ToastUtil.showToast(context, context.getString(R.string.smart_learning_clear))
+                    }
+                }) { Text(stringResource(R.string.smart_learning_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(R.string.smart_learning_cancel))
+                }
+            },
+        )
+    }
+}
+
+/**
+ * §3.2-1 已学词管理（新页面，LazyColumn 列表 + 删除确认）。
+ * 删除 = 移出频表 + 向用户词典导入负频次 `-1` + deploy（见
+ * [LearningAggregator.removeLearnedWord]）；无词典方案只删频表，
+ * 并在结果里写明（不静默成功）。
+ */
+@Composable
+fun LearnedWordsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+
+    val words = remember(refresh) {
+        LearningAggregator(File(context.filesDir, "learning")).learnedWords()
+    }
+
+    SettingsPageLazyScaffold(
+        title = stringResource(R.string.smart_learning_learned_words),
+        onBack = onBack,
+    ) {
+        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+            item {
+                Text(
+                    text = stringResource(R.string.smart_learning_learned_count, words.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (words.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.smart_learning_learned_words_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            items(words, key = { it.word }) { learned ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = learned.word, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = "${learned.code} · ${learned.count}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { pendingDelete = learned.word }) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = stringResource(R.string.smart_learning_delete_word),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val toDelete = pendingDelete
+    if (toDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            text = { Text(stringResource(R.string.smart_learning_delete_confirm, toDelete)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    scope.launch {
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) { LearningRunner.removeWord(context, toDelete) }
+                        }.getOrNull()
+                        refresh++
+                        ToastUtil.showToast(context, result?.detail ?: toDelete)
+                    }
+                }) { Text(stringResource(R.string.smart_learning_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.smart_learning_cancel))
+                }
+            },
+        )
+    }
+}
