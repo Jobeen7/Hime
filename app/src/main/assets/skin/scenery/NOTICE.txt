@@ -1,11 +1,24 @@
-Scenery background assets shipped with Hime (F10b).
-The six PNG files under this directory come from an
-upstream open-source project (v3.8, app/src/debug/assets/
-legacy-floating-icons.zip), licensed GPL-3.0; see that
-project's LICENSE file. Hime itself is GPL-3.0-only.
-Only the six PNG files are included; the source ZIP
-archive itself is not shipped. File names were changed
-from the original Chinese names to ASCII (Gradle 9.3.1
-incremental hashing mangles non-ASCII asset names);
-the original-name mapping is recorded in
-SceneryBackgrounds (skin/image) and in the F10b commit.
+Scenery background assets shipped with Hime (F10b, §3.2-3).
+The seven PNG files under this directory are the full keyboard
+background images (1448x1086) of seven scenery theme packs from
+an upstream open-source project (themes/scenic-seven import pack,
+commit f9ac726). Each pack also ships a 3633-line theme YAML plus
+per-key images and a toolbar strip, which Hime does not ship:
+the YAML is a foreign theme format Hime cannot parse, and the
+per-key images belong to a separate item (§3.2-6). File names are
+the packs' directory slugs, underscored. The six line-icon PNGs
+shipped before §3.2-3 were removed with this import. Hime itself
+is GPL-3.0-only.
+
+Source files (verbatim copies, SHA-256):
+  black_gold.png    8de660090b4b6bef9513cebc8d69443dbd57aced5edb58d56548320711ad5a0a  (墨金流纹)
+  ink_lotus.png     32e1555c68451b66e6ad2d9bfa8449a080c547ea5415a12591d12e60b41e8337  (水墨荷烟)
+  moon_sea.png      a09de17ed9ec4f04593b444896cb897f774bc4d4aa7ed57092570e07d43f9f68  (月海星澜)
+  cherry_creek.png  debd087337f66b3030759c662477ff65dfbe8141308ac110574e90065cdb2b60  (樱溪春影)
+  koi_pond.png      879ffa902cb89679d2d2e622e2586c5a71020e9080b66dbf59546d9526005e92  (碧池锦鲤)
+  spring_steed.png  7de53b38d508fbd020c6eb1814e65c0c147554d8e054b37f189b1cc13f40fe8b  (春野白驹)
+  crimson_wall.png  9b7a778e0fe57b92ed074d1370fd78aa9df5181abcd75cf3e54f9ecc2292a913  (赤焰长城)
+
+License: GPL-3.0-or-later OR LicenseRef-Proprietary; Hime uses
+these files under the GPL-3.0 terms.
+SPDX-FileCopyrightText: 2026 qxm888 (luminous-spirit)

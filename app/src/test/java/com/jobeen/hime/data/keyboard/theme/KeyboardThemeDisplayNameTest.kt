@@ -60,7 +60,13 @@ class KeyboardThemeDisplayNameTest {
         assertEquals("Plain White", KeyboardTheme.displayNameFor("light", en))
         assertEquals("Monet (Keyboard)", KeyboardTheme.displayNameFor("monet", en))
         assertEquals("Scenery", KeyboardTheme.displayNameFor("native_scenic", en))
-        assertEquals("Cloud Tide · Soft Isle", KeyboardTheme.displayNameFor("scenery_yunxi_ruanyu", en))
+        assertEquals("Black Gold · Flowing Lines", KeyboardTheme.displayNameFor("scenery_black_gold", en))
+        assertEquals("Ink Wash · Lotus Mist", KeyboardTheme.displayNameFor("scenery_ink_lotus", en))
+        assertEquals("Moon Sea · Star Ripples", KeyboardTheme.displayNameFor("scenery_moon_sea", en))
+        assertEquals("Cherry Creek · Spring Shadows", KeyboardTheme.displayNameFor("scenery_cherry_creek", en))
+        assertEquals("Jade Pond · Koi", KeyboardTheme.displayNameFor("scenery_koi_pond", en))
+        assertEquals("Spring Field · White Steed", KeyboardTheme.displayNameFor("scenery_spring_steed", en))
+        assertEquals("Crimson Flame · Great Wall", KeyboardTheme.displayNameFor("scenery_crimson_wall", en))
         assertEquals("Glassmorphism", KeyboardTheme.displayNameFor("native_glass", en))
         assertEquals("Minimal", KeyboardTheme.displayNameFor("native_minimal", en))
     }
@@ -71,7 +77,13 @@ class KeyboardThemeDisplayNameTest {
         assertEquals("暗夜", KeyboardTheme.displayNameFor("amoled", zh))
         assertEquals("素白", KeyboardTheme.displayNameFor("light", zh))
         assertEquals("莫奈色（键盘）", KeyboardTheme.displayNameFor("monet", zh))
-        assertEquals("云汐·软屿", KeyboardTheme.displayNameFor("scenery_yunxi_ruanyu", zh))
+        assertEquals("墨金流纹", KeyboardTheme.displayNameFor("scenery_black_gold", zh))
+        assertEquals("水墨荷烟", KeyboardTheme.displayNameFor("scenery_ink_lotus", zh))
+        assertEquals("月海星澜", KeyboardTheme.displayNameFor("scenery_moon_sea", zh))
+        assertEquals("樱溪春影", KeyboardTheme.displayNameFor("scenery_cherry_creek", zh))
+        assertEquals("碧池锦鲤", KeyboardTheme.displayNameFor("scenery_koi_pond", zh))
+        assertEquals("春野白驹", KeyboardTheme.displayNameFor("scenery_spring_steed", zh))
+        assertEquals("赤焰长城", KeyboardTheme.displayNameFor("scenery_crimson_wall", zh))
     }
 
     @Test

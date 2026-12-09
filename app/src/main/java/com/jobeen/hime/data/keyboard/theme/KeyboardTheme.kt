@@ -25,7 +25,7 @@ data class KeyboardTheme(
          * 内置主题显示名（双语名表）：内置主题名是描述性名，按语言取
          * 显示名（英文环境取英文名，其余语言取中文名）；自定义主题名
          * 是用户自定专名，不在表内，显示时原样取 theme.name。风景背景
-         * 名同样是描述性名，直译（云汐·软屿＝Cloud Tide · Soft Isle 等）。
+         * 名同样是描述性名，直译（墨金流纹＝Black Gold · Flowing Lines 等）。
          * 落日已删（2026-12-05），不在表内。
          * 表放此处而不在 KeyboardThemePresets：预设对象初始化调
          * android.graphics.Color，主机单测跑不了；纯字符串表放这里
@@ -36,12 +36,13 @@ data class KeyboardTheme(
             "light" to ("素白" to "Plain White"),
             "monet" to ("莫奈色（键盘）" to "Monet (Keyboard)"),
             "native_scenic" to ("风景图片" to "Scenery"),
-            "scenery_yunxi_ruanyu" to ("云汐·软屿" to "Cloud Tide · Soft Isle"),
-            "scenery_morong_gediao" to ("墨绒·格调" to "Ink Velvet · Style"),
-            "scenery_shenkong_taiying" to ("深空·钛影" to "Deep Space · Titanium Shade"),
-            "scenery_zhuyue_qingyou" to ("竹月·青釉" to "Bamboo Moon · Celadon Glaze"),
-            "scenery_jiyin_rouguang" to ("霁银·柔光" to "Clearing Silver · Soft Light"),
-            "scenery_float_generic" to ("通用" to "Generic"),
+            "scenery_black_gold" to ("墨金流纹" to "Black Gold · Flowing Lines"),
+            "scenery_ink_lotus" to ("水墨荷烟" to "Ink Wash · Lotus Mist"),
+            "scenery_moon_sea" to ("月海星澜" to "Moon Sea · Star Ripples"),
+            "scenery_cherry_creek" to ("樱溪春影" to "Cherry Creek · Spring Shadows"),
+            "scenery_koi_pond" to ("碧池锦鲤" to "Jade Pond · Koi"),
+            "scenery_spring_steed" to ("春野白驹" to "Spring Field · White Steed"),
+            "scenery_crimson_wall" to ("赤焰长城" to "Crimson Flame · Great Wall"),
             "native_glass" to ("玻璃拟态" to "Glassmorphism"),
             "native_minimal" to ("简约" to "Minimal"),
         )
