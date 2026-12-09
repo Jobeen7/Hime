@@ -70,7 +70,34 @@ object KeyboardColors {
         val keyShadowColor: Int? = null,
         val keyShadowDp: Float = 0f,
         val keyShadowDyDp: Float = 0f,
+        /**
+         * 按键副字/图标/空格独立配色（§3.2-7，包角色 `keyAltTextColor`
+         * 等 8 项的方案槽位）：全部可空，null = 包/快照未指定，
+         * 渲染一律读下方 `resolved*` 解析值，不直接读原始字段。
+         * 旧包与旧快照无此 8 项时恒为 null，旧行为逐字节一致。
+         */
+        val keyAltText: Int? = null,
+        val keyIcon: Int? = null,
+        val altKeyIcon: Int? = null,
+        val accentKeyIcon: Int? = null,
+        val spaceKeyText: Int? = null,
+        val spaceKeyIcon: Int? = null,
+        val backspaceKeyText: Int? = null,
+        val backspaceKeyIcon: Int? = null,
     ) {
+        /**
+         * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
+         * 口径映射）：`altKeyTextColor` 在 Hime 是 `specialKeyText`
+         * （不是候选栏副文字 `altText`，后者来自 `candidateLabelColor`）。
+         */
+        val resolvedKeyAltText: Int get() = keyAltText ?: specialKeyText
+        val resolvedKeyIcon: Int get() = keyIcon ?: keyText
+        val resolvedAltKeyIcon: Int get() = altKeyIcon ?: specialKeyText
+        val resolvedAccentKeyIcon: Int get() = accentKeyIcon ?: accentKeyText
+        val resolvedSpaceKeyText: Int get() = spaceKeyText ?: keyText
+        val resolvedSpaceKeyIcon: Int get() = spaceKeyIcon ?: resolvedKeyIcon
+        val resolvedBackspaceKeyText: Int get() = backspaceKeyText ?: specialKeyText
+        val resolvedBackspaceKeyIcon: Int get() = backspaceKeyIcon ?: resolvedAltKeyIcon
         @Serializable
         data class PanelColors(
             val background: Int,
@@ -233,6 +260,16 @@ object KeyboardColors {
             specialKeyText = color("secondaryText") ?: base.specialKeyText,
             accentKeyText = color("accentText") ?: base.accentKeyText,
             altText = color("secondaryText") ?: base.altText,
+            // §3.2-7：快照色表里包角色名（`keyAltTextColor` 等 8 项，
+            // 由包转快照原样带入）写回方案字段；未给的角色保持基线值。
+            keyAltText = color("keyAltTextColor") ?: base.keyAltText,
+            keyIcon = color("keyIconColor") ?: base.keyIcon,
+            altKeyIcon = color("altKeyIconColor") ?: base.altKeyIcon,
+            accentKeyIcon = color("accentKeyIconColor") ?: base.accentKeyIcon,
+            spaceKeyText = color("spaceKeyTextColor") ?: base.spaceKeyText,
+            spaceKeyIcon = color("spaceKeyIconColor") ?: base.spaceKeyIcon,
+            backspaceKeyText = color("backspaceKeyTextColor") ?: base.backspaceKeyText,
+            backspaceKeyIcon = color("backspaceKeyIconColor") ?: base.backspaceKeyIcon,
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,

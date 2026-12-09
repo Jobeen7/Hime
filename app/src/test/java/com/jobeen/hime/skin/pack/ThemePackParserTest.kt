@@ -227,4 +227,128 @@ class ThemePackParserTest {
         assertEquals(darkStyle.colors["backgroundColor"], merged.darkColors["backgroundColor"])
         assertTrue(merged.colors["backgroundColor"] != merged.darkColors["backgroundColor"])
     }
+
+    // §3.2-7：8 个可选角色（副字/图标/空格独立配色）。可空 = 有且为整数时
+    // 保留，缺失不报错；非法值忽略（与 waterRippleColor 同口径，不失败）。
+    private val optionalEight = listOf(
+        "keyAltTextColor" to -11,
+        "keyIconColor" to -12,
+        "altKeyIconColor" to -13,
+        "accentKeyIconColor" to -14,
+        "spaceKeyTextColor" to -15,
+        "spaceKeyIconColor" to -16,
+        "backspaceKeyTextColor" to -17,
+        "backspaceKeyIconColor" to -18,
+    )
+
+    private fun packJsonWithOptional(extraRoles: List<Pair<String, String>>): String =
+        buildString {
+            append("""{"name": "X", "isDark": false""")
+            for (role in ThemePackParser.REQUIRED_COLOR_ROLES) append(""", "$role": -1""")
+            for ((role, value) in extraRoles) append(""", "$role": $value""")
+            append("}")
+        }
+
+    @Test fun optionalEightRolesParseWhenPresent() {
+        val result = ThemePackParser.parse(
+            packJsonWithOptional(optionalEight.map { (r, v) -> r to v.toString() })
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        val pack = (result as ThemePackResult.Ok).pack
+        assertEquals(
+            listOf(
+                "keyAltTextColor", "keyIconColor", "altKeyIconColor", "accentKeyIconColor",
+                "spaceKeyTextColor", "spaceKeyIconColor",
+                "backspaceKeyTextColor", "backspaceKeyIconColor",
+            ),
+            ThemePackParser.OPTIONAL_COLOR_ROLES,
+        )
+        for ((role, value) in optionalEight) assertEquals(value, pack.color(role))
+    }
+
+    @Test fun optionalEightRolesAbsentKeepsParseOk() {
+        // 14 套内置包均无 8 项：解析仍 Ok，角色缺失不报错。
+        val packs = parseAll()
+        for (pack in packs) {
+            for ((role, _) in optionalEight) assertNull(pack.color(role))
+        }
+        val result = ThemePackParser.parse(
+            packJsonWithOptional(emptyList()).toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+    }
+
+    @Test fun optionalEightRolesInvalidAreIgnoredNotFailed() {
+        // 可选角色非法值（非整数）只忽略，不失败——与 waterRippleColor 同口径。
+        val result = ThemePackParser.parse(
+            packJsonWithOptional(listOf("keyAltTextColor" to """"red""""))
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        assertNull((result as ThemePackResult.Ok).pack.color("keyAltTextColor"))
+    }
+
+    @Test fun toColorSchemeProjectsEightOptionalRoles() {
+        val result = ThemePackParser.parse(
+            packJsonWithOptional(optionalEight.map { (r, v) -> r to v.toString() })
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        val scheme = (result as ThemePackResult.Ok).pack.toColorScheme()
+        assertEquals(-11, scheme.keyAltText)
+        assertEquals(-12, scheme.keyIcon)
+        assertEquals(-13, scheme.altKeyIcon)
+        assertEquals(-14, scheme.accentKeyIcon)
+        assertEquals(-15, scheme.spaceKeyText)
+        assertEquals(-16, scheme.spaceKeyIcon)
+        assertEquals(-17, scheme.backspaceKeyText)
+        assertEquals(-18, scheme.backspaceKeyIcon)
+        // 显式值优先于回落。
+        assertEquals(-11, scheme.resolvedKeyAltText)
+        assertEquals(-12, scheme.resolvedKeyIcon)
+        assertEquals(-15, scheme.resolvedSpaceKeyText)
+        assertEquals(-17, scheme.resolvedBackspaceKeyText)
+    }
+
+    @Test fun toColorSchemeWithoutEightRolesFallsBack() {
+        // 内置包无 8 项：原始字段为 null，解析值按回落链取既有字段。
+        val pack = parseAll().first { it.name == "Chat Green Light" }
+        val scheme = pack.toColorScheme()
+        assertNull(scheme.keyAltText)
+        assertNull(scheme.keyIcon)
+        assertNull(scheme.altKeyIcon)
+        assertNull(scheme.accentKeyIcon)
+        assertNull(scheme.spaceKeyText)
+        assertNull(scheme.spaceKeyIcon)
+        assertNull(scheme.backspaceKeyText)
+        assertNull(scheme.backspaceKeyIcon)
+        // 回落链（来源仓同款语义，Hime 字段名映射）：
+        // 副字/特殊键图标/退格字色回落特殊键字色（altKeyTextColor →
+        // specialKeyText，不是候选栏副文字 altText）；图标回落主字色。
+        assertEquals(scheme.specialKeyText, scheme.resolvedKeyAltText)
+        assertEquals(scheme.keyText, scheme.resolvedKeyIcon)
+        assertEquals(scheme.specialKeyText, scheme.resolvedAltKeyIcon)
+        assertEquals(scheme.accentKeyText, scheme.resolvedAccentKeyIcon)
+        assertEquals(scheme.keyText, scheme.resolvedSpaceKeyText)
+        assertEquals(scheme.resolvedKeyIcon, scheme.resolvedSpaceKeyIcon)
+        assertEquals(scheme.specialKeyText, scheme.resolvedBackspaceKeyText)
+        assertEquals(scheme.resolvedAltKeyIcon, scheme.resolvedBackspaceKeyIcon)
+    }
+
+    @Test fun toSkinStyleKeepsEightOptionalRolesAsHex() {
+        val result = ThemePackParser.parse(
+            packJsonWithOptional(optionalEight.map { (r, v) -> r to v.toString() })
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        val style = (result as ThemePackResult.Ok).pack.toSkinStyle()
+        // 8 项原样进快照色表（#RRGGBB），快照层经 applySnapshotColors 接回方案。
+        assertEquals("#FFFFF5", style.colors["keyAltTextColor"])
+        assertEquals("#FFFFF4", style.colors["keyIconColor"])
+        assertEquals("#FFFFEE", style.colors["backspaceKeyIconColor"])
+    }
 }
