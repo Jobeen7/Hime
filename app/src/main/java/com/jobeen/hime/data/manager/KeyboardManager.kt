@@ -557,6 +557,34 @@ object KeyboardManager {
                     putBoolean(KEY, enabled)
                 }
             }
+
+            /**
+             * 生效描边：边框开关与描边开关须同时开。描边开关默认开，
+             * 故既有用户视觉不变；任一开关关 → 描边色取透明（只画填充）。
+             */
+            fun isStrokeDrawn(context: Context): Boolean =
+                isEnabled(context) && KeyBorderOutline.isEnabled(context)
+        }
+
+        /**
+         * 按键边框描边第二开关（C6：与“绘制按键边框”并列）：
+         * 只控制描边线是否画——关则只画填充不画描边，开则画描边。
+         * 默认开，与既有行为一致；设置页 UI 是后续项（等新设置页），
+         * 本项只落数据层（偏好键 + 默认值）。
+         */
+        object KeyBorderOutline {
+            const val KEY = "keyboard.key_border_outline"
+
+            fun isEnabled(context: Context): Boolean {
+                return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(KEY, true)
+            }
+
+            fun setEnabled(context: Context, enabled: Boolean) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                    putBoolean(KEY, enabled)
+                }
+            }
         }
 
         object ExpandBorder {
