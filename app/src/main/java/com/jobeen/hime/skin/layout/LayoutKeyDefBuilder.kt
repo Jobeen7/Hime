@@ -107,6 +107,12 @@ object LayoutKeyDefBuilder {
                 else KeyboardAction.CombineAction(longPress)
             behaviors += KeyDef.Behavior.LongPress(action)
         }
+        // 退格长按重复删除缺省：点按为退格且未显式配 repeat 时补 Repeat，
+        // 与出厂退格键同款；显式 repeat 优先（见下行）。与右滑回退
+        // 缺省（E01）同模式：一处修，全部布局源同效。
+        if (key.repeat == null && tapAction is KeyboardAction.BackspaceAction) {
+            behaviors += KeyDef.Behavior.Repeat(tapAction)
+        }
         key.repeat?.let { toRuntimeOrNull(it) }?.let { behaviors += KeyDef.Behavior.Repeat(it) }
         // C20 空格滑行移光标：点按为空格的键（与出厂空格同款）
         // 挂滑行移光标行为，走 BaseKeyboard 与出厂空格同一条手势路径。

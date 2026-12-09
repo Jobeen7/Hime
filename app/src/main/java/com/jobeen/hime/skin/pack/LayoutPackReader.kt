@@ -212,32 +212,47 @@ object LayoutPackReader {
                     secondaryLabel = alt,
                     tap = mapMacro(keyObj["tap"] as? JsonObject)
                         ?: SkinAction.Command(WhitelistAction.NONE),
-                    swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
-                    swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                    swipeUp = swipeUpOf(keyObj),
+                    swipeDown = swipeDownOf(keyObj),
+                    swipeLeft = swipeLeftOf(keyObj),
+                    swipeRight = swipeRightOf(keyObj),
                     longPress = mapMacro(keyObj["longPress"] as? JsonObject)?.let { listOf(it) },
                 )
             }
             "BackspaceKey" -> base.copy(
                 label = "删除",
                 tap = SkinAction.Command(WhitelistAction.DELETE),
-                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
-                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                swipeUp = swipeUpOf(keyObj),
+                swipeDown = swipeDownOf(keyObj),
+                swipeLeft = swipeLeftOf(keyObj),
+                swipeRight = swipeRightOf(keyObj),
             )
             "ReturnKey" -> base.copy(
                 label = "回车",
                 tap = SkinAction.Command(WhitelistAction.ENTER),
-                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
-                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                swipeUp = swipeUpOf(keyObj),
+                swipeDown = swipeDownOf(keyObj),
+                swipeLeft = swipeLeftOf(keyObj),
+                swipeRight = swipeRightOf(keyObj),
             )
             "SpaceKey", "MiniSpaceKey" -> {
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: "空格"
-                base.copy(label = label, tap = SkinAction.Command(WhitelistAction.SPACE))
+                base.copy(
+                    label = label,
+                    tap = SkinAction.Command(WhitelistAction.SPACE),
+                    swipeUp = swipeUpOf(keyObj),
+                    swipeDown = swipeDownOf(keyObj),
+                    swipeLeft = swipeLeftOf(keyObj),
+                    swipeRight = swipeRightOf(keyObj),
+                )
             }
             "CapsKey" -> base.copy(
                 label = "大写",
                 tap = SkinAction.Command(WhitelistAction.CAPS),
-                swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
-                swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                swipeUp = swipeUpOf(keyObj),
+                swipeDown = swipeDownOf(keyObj),
+                swipeLeft = swipeLeftOf(keyObj),
+                swipeRight = swipeRightOf(keyObj),
             )
             "CommaKey" -> base.copy(label = "，", tap = SkinAction.Text("，"))
             "LanguageKey" -> base.copy(
@@ -255,8 +270,10 @@ object LayoutPackReader {
                 base.copy(
                     label = label,
                     tap = SkinAction.Command(WhitelistAction.SYMBOL, label),
-                    swipeUp = mapMacro(keyObj["swipe"] as? JsonObject),
-                    swipeDown = mapMacro(keyObj["swipeDown"] as? JsonObject),
+                    swipeUp = swipeUpOf(keyObj),
+                    swipeDown = swipeDownOf(keyObj),
+                    swipeLeft = swipeLeftOf(keyObj),
+                    swipeRight = swipeRightOf(keyObj),
                 )
             }
             "NumPadKey" -> {
@@ -268,6 +285,24 @@ object LayoutPackReader {
             else -> null
         }
     }
+
+    /**
+     * 四向滑动读取：上滑读新键名 `swipeUp`，无则回落旧键名 `swipe`
+     *（水彩／9+18+26 键两套内置布局用 `swipeUp` 写上滑，旧口径
+     * 只读 `swipe` 会静默丢动作）；其余三向各读本名，无回落。
+     */
+    private fun swipeUpOf(keyObj: JsonObject): SkinAction? =
+        mapMacro(keyObj["swipeUp"] as? JsonObject)
+            ?: mapMacro(keyObj["swipe"] as? JsonObject)
+
+    private fun swipeDownOf(keyObj: JsonObject): SkinAction? =
+        mapMacro(keyObj["swipeDown"] as? JsonObject)
+
+    private fun swipeLeftOf(keyObj: JsonObject): SkinAction? =
+        mapMacro(keyObj["swipeLeft"] as? JsonObject)
+
+    private fun swipeRightOf(keyObj: JsonObject): SkinAction? =
+        mapMacro(keyObj["swipeRight"] as? JsonObject)
 
     /**
      * 宏映射：`{"macro": [步骤…]}` → 单个动作（单步直出，多步组合，

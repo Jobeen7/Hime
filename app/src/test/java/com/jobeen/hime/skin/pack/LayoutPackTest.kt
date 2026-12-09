@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.data.merge.FeatureRegistry
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.model.SkinAction
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -230,5 +231,50 @@ class LayoutPackTest {
             val text = file.readText(Charsets.UTF_8)
             assertTrue("${e.assetFile} must use the new key", text.contains("\"key\""))
         }
+    }
+
+    /** 最小单键布局：单 MacroKey／SpaceKey，便于直读四向滑动字段。 */
+    private fun parseMinimalKey(json: String): LayoutKeyModel {
+        val wrapped = """{"rime":{"default":[[$json]]}}"""
+        val result = LayoutPackReader.parse(wrapped.toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack.model.rows[0][0]
+    }
+
+    @Test
+    fun `swipeUp key maps to swipe-up action and wins over legacy swipe`() {
+        val tapA = """{"macro":[{"type":"tap","keys":[{"key":"A"}]}]}"""
+        val tapB = """{"macro":[{"type":"tap","keys":[{"key":"B"}]}]}"""
+        // 新键名 swipeUp 直读。
+        val up = parseMinimalKey("""{"type":"MacroKey","label":"q","tap":$tapA,"swipeUp":$tapB}""")
+        assertEquals(SkinAction.Text("B"), up.swipeUp)
+        // 旧键名 swipe 仍作上滑回落。
+        val legacy = parseMinimalKey("""{"type":"MacroKey","label":"q","tap":$tapA,"swipe":$tapB}""")
+        assertEquals(SkinAction.Text("B"), legacy.swipeUp)
+        // 两键同在时 swipeUp 优先。
+        val both = parseMinimalKey("""{"type":"MacroKey","label":"q","tap":$tapA,"swipe":$tapA,"swipeUp":$tapB}""")
+        assertEquals(SkinAction.Text("B"), both.swipeUp)
+        // 四向：左右滑直读。
+        val fourWay = parseMinimalKey(
+            """{"type":"MacroKey","label":"q","tap":$tapA,"swipeLeft":{"macro":[{"type":"text","text":"<"}]},"swipeRight":{"macro":[{"type":"text","text":">"}]}}""",
+        )
+        assertEquals(SkinAction.Text("<"), fourWay.swipeLeft)
+        assertEquals(SkinAction.Text(">"), fourWay.swipeRight)
+        // 空格键同样接上滑（与慢滑移光标共存，见 BaseKeyboard 双声明调和）。
+        val space = parseMinimalKey("""{"type":"SpaceKey","swipeUp":$tapB}""")
+        assertEquals(SkinAction.Text("B"), space.swipeUp)
+    }
+
+    @Test
+    fun `shipped packs keep their swipeUp actions`() {
+        // 水彩与 9+18+26 键的 rime.default 用 swipeUp 键名写上滑；
+        // 读不到该键名时 27+22 个上滑动作会静默丢失。
+        val packs = parseAll()
+        val shuicai = packs.first { it.layoutId == "pack-shuicai" }
+        val q = shuicai.model.rows[0].first { it.label == "q" }
+        assertEquals(SkinAction.Text("1"), q.swipeUp)
+        val multi = packs.first { it.layoutId == "pack-9-18-26keys" }
+        val bigQ = multi.model.rows[0].first { it.label == "Q" }
+        assertEquals(SkinAction.Text("1"), bigQ.swipeUp)
     }
 }
