@@ -125,7 +125,8 @@ object PortableBackup {
             throw PortableBackupException("not a portable backup (format mismatch)")
         }
         val schemaVersion = root["schemaVersion"] as? JsonPrimitive
-        if (schemaVersion?.intOrNull != SCHEMA_VERSION) {
+        // 字符串 "1" 的 intOrNull 同样是 1，必须先排除字符串，否则 "1" 会被当成数字 1 接受。
+        if (schemaVersion == null || schemaVersion.isString || schemaVersion.intOrNull != SCHEMA_VERSION) {
             throw PortableBackupException("unsupported portable backup schema: ${schemaVersion?.contentOrNull}")
         }
         val personalIncluded = root["personalDataIncluded"] as? JsonPrimitive
