@@ -466,6 +466,7 @@ object LayoutPackReader {
             "colon" -> return SkinAction.Text(":")
             "comma" -> return SkinAction.Text(",")
             "equal" -> return SkinAction.Text("=")
+            "ellipsis" -> return SkinAction.Text("...")
             "exclam" -> return SkinAction.Text("!")
             "grave" -> return SkinAction.Text("`")
             "greater" -> return SkinAction.Text(">")
