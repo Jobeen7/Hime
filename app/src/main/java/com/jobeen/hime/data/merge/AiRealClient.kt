@@ -14,7 +14,10 @@ object AiRealClient {
 
     class UrlClient(var timeoutMs: Int = AiHttp.TIMEOUT_MS.toInt()) : AiHttp.Client {
         override fun send(r: AiHttp.Request): AiHttp.Response {
-            val err = AiHttp.validate(r)
+            // §3.2-2：带完整请求体时只校验传输准入（地址 + token 数），
+            // 不按 prompt 长度拦；请求体用调用方拼好的非流式体。
+            val err = if (r.requestBodyOverride != null) AiHttp.validateTransport(r)
+            else AiHttp.validate(r)
             if (err != null) return AiHttp.Response(false, err, 0)
             return try {
                 // w5-http G2-D9：第二套 HttpURLConnection 栈并入 OkHttp 工厂；
@@ -34,10 +37,10 @@ object AiRealClient {
                         }
                     }
                     .post(
-                        buildChatBody(
+                        (r.requestBodyOverride ?: buildChatBody(
                             r.prompt, r.maxTokens, r.model.trim(), r.systemPrompt.trim(),
                             reasoningEffort = r.reasoningEffort, enableThinking = r.enableThinking,
-                        ).toRequestBody("application/json".toMediaType()),
+                        )).toRequestBody("application/json".toMediaType()),
                     )
                     .build()
                 client.newCall(request).execute().use { resp ->
@@ -85,6 +88,32 @@ object AiRealClient {
         systemPrompt: String = "",
         reasoningEffort: String = "",
         enableThinking: Boolean? = null,
+    ): String =
+        buildChatBodyInternal(prompt, maxTokens, model, systemPrompt, reasoningEffort, enableThinking, streaming = true)
+
+    /**
+     * §3.2-2 非流式请求体（主题助手窄链）：`stream: false`、
+     * `temperature: 0.2`、`max_tokens: 1800`，无 `stream_options`；
+     * 其余字段与 [buildChatBody] 同形。
+     */
+    fun buildNonStreamingChatBody(
+        prompt: String,
+        maxTokens: Int,
+        model: String = "",
+        systemPrompt: String = "",
+        reasoningEffort: String = "",
+        enableThinking: Boolean? = null,
+    ): String =
+        buildChatBodyInternal(prompt, maxTokens, model, systemPrompt, reasoningEffort, enableThinking, streaming = false)
+
+    private fun buildChatBodyInternal(
+        prompt: String,
+        maxTokens: Int,
+        model: String,
+        systemPrompt: String,
+        reasoningEffort: String,
+        enableThinking: Boolean?,
+        streaming: Boolean,
     ): String {
         val out = StringBuilder()
         out.append("{")
@@ -103,8 +132,13 @@ object AiRealClient {
         if (!msgFirst) out.append(",")
         out.append("{\"role\":\"user\",\"content\":\"").append(jsonEscape(prompt)).append("\"}")
         out.append("]")
-        out.append(",\"stream\":true")
-        out.append(",\"stream_options\":{\"include_usage\":true}")
+        if (streaming) {
+            out.append(",\"stream\":true")
+            out.append(",\"stream_options\":{\"include_usage\":true}")
+        } else {
+            out.append(",\"stream\":false")
+            out.append(",\"temperature\":0.2")
+        }
         out.append(",\"max_tokens\":").append(maxTokens)
         if (reasoningEffort in REASONING_EFFORTS) {
             out.append(",\"reasoning_effort\":\"").append(reasoningEffort).append("\"")

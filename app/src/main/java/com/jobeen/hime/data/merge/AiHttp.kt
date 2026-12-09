@@ -18,6 +18,13 @@ object AiHttp {
         val reasoningEffort: String = "",
         /** §4-F4：兼容端点 `enable_thinking` 开关，null = 不发。 */
         val enableThinking: Boolean? = null,
+        /**
+         * §3.2-2：调用方已拼好的完整请求体（非流式主题助手用）。
+         * 非空时发送方用它代替 [AiRealClient.buildChatBody] 拼出的
+         * 流式请求体；只校验传输准入，不按 prompt 长度拦（快照可超
+         * [MAX_BODY]，实际请求体由调用方限长）。
+         */
+        val requestBodyOverride: String? = null,
     )
     data class Response(val ok: Boolean, val text: String, val code: Int)
     interface Client { fun send(r: Request): Response }
@@ -34,8 +41,14 @@ object AiHttp {
         com.jobeen.hime.data.ai.isAllowedBaseUrl(raw)
 
     fun validate(r: Request): String? {
-        if (!isAllowedBaseUrl(r.endpoint)) return "base url not allowed"
+        validateTransport(r)?.let { return it }
         if (r.prompt.isBlank() || r.prompt.length > MAX_BODY) return "prompt invalid"
+        return null
+    }
+
+    /** 传输准入：只校验地址与 token 数（非流式窄链用，prompt 长度另由调用方限）。 */
+    fun validateTransport(r: Request): String? {
+        if (!isAllowedBaseUrl(r.endpoint)) return "base url not allowed"
         if (r.maxTokens < 32 || r.maxTokens > 4096) return "tokens invalid"
         return null
     }
