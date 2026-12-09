@@ -3430,7 +3430,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         val allowLearn = !isNoPersonalizedLearning(editorInfo) &&
             !ContactSuggestions.isContactText(TraditionalConverter.toSimplified(text)) &&
             !ContactSuggestions.isContactText(text)
-        val schemaId = runCatching { currentSchema().schemaId }.getOrNull().orEmpty()
+        val schemaId = schemaCached.schemaId
         commitLearningLog?.recordPending(text, fullCode, schemaId, allowLearn)
     }
 
