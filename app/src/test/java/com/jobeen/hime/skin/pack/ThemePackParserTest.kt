@@ -358,4 +358,61 @@ class ThemePackParserTest {
         assertEquals("#FFFFF4", style.colors["keyIconColor"])
         assertEquals("#FFFFEE", style.colors["backspaceKeyIconColor"])
     }
+
+    // C1+C2：背景模糊半径 + 背景亮度（可选字段，缺失回落现行值）。
+    // 口径勘查：16 套内置包均无此二键；外部模型用 blurRadius（0–25）
+    // 与 brightness（0–100，默认 70），Hime 取同一半径范围、亮度
+    // 改乘子语义（1.0 = 不变），旧包外观逐字节不变。
+    private fun packJsonWithBlurBrightness(blur: String?, brightness: String?): String =
+        buildString {
+            append("""{"name": "X", "isDark": false""")
+            for (role in ThemePackParser.REQUIRED_COLOR_ROLES) append(""", "$role": -1""")
+            if (blur != null) append(""", "backgroundBlurRadius": $blur""")
+            if (brightness != null) append(""", "backgroundBrightness": $brightness""")
+            append("}")
+        }
+
+    private fun parseBlurBrightness(blur: String?, brightness: String?): ThemePack {
+        val result = ThemePackParser.parse(
+            packJsonWithBlurBrightness(blur, brightness).toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        return (result as ThemePackResult.Ok).pack
+    }
+
+    @Test fun bundledPacksDefaultToNoBlurFullBrightness() {
+        for (pack in parseAll()) {
+            assertEquals(0f, pack.backgroundBlurRadius, 0f)
+            assertEquals(1f, pack.backgroundBrightness, 0f)
+            val scheme = pack.toColorScheme()
+            assertEquals(0f, scheme.backgroundBlurRadiusDp, 0f)
+            assertEquals(1f, scheme.backgroundBrightness, 0f)
+        }
+    }
+
+    @Test fun blurAndBrightnessParseWhenPresent() {
+        val pack = parseBlurBrightness("10", "0.7")
+        assertEquals(10f, pack.backgroundBlurRadius, 0f)
+        assertEquals(0.7f, pack.backgroundBrightness, 0f)
+        val scheme = pack.toColorScheme()
+        assertEquals(10f, scheme.backgroundBlurRadiusDp, 0f)
+        assertEquals(0.7f, scheme.backgroundBrightness, 0f)
+    }
+
+    @Test fun blurAndBrightnessClampedToRange() {
+        val pack = parseBlurBrightness("30", "3")
+        assertEquals(25f, pack.backgroundBlurRadius, 0f)
+        assertEquals(2f, pack.backgroundBrightness, 0f)
+        val dark = parseBlurBrightness("-5", "-1")
+        assertEquals(0f, dark.backgroundBlurRadius, 0f)
+        assertEquals(0f, dark.backgroundBrightness, 0f)
+    }
+
+    @Test fun blurAndBrightnessInvalidAreIgnoredNotFailed() {
+        // 非数值只忽略、回落默认值，不失败（与点九开关同口径）。
+        val pack = parseBlurBrightness("\"strong\"", "\"dim\"")
+        assertEquals(0f, pack.backgroundBlurRadius, 0f)
+        assertEquals(1f, pack.backgroundBrightness, 0f)
+    }
 }

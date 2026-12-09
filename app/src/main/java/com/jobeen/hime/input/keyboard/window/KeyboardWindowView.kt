@@ -172,6 +172,14 @@ class KeyboardWindowView(
     /** 当前已应用的背景图资产 id；解码完成前为请求中的 id，位图到手后不变。 */
     private var windowBackgroundAsset: String? = null
     private var windowBackgroundBitmap: android.graphics.Bitmap? = null
+    /**
+     * 背景图效果变换后的位图缓存（C1+C2）：原图仍在
+     * windowBackgroundBitmap；变换（模糊/亮度）只在主题刷新时做一次，
+     * 键 = 资产 + 半径 + 亮度（见 [BackgroundImageEffect.effectCacheKey]），
+     * 不进按键热路径。无效果时本字段恒 null，直接挂原图。
+     */
+    private var windowBackgroundEffectKey: String? = null
+    private var windowBackgroundTransformedBitmap: android.graphics.Bitmap? = null
     /** 玻璃模糊背景层（独立 ImageView，只在玻璃+背景图时出现）。 */
     private var glassBlurLayer: android.widget.ImageView? = null
 
@@ -1954,6 +1962,7 @@ class KeyboardWindowView(
         if (assetId == null) {
             windowBackgroundAsset = null
             windowBackgroundBitmap = null
+            clearTransformedBackground()
             hideGlassLayer()
             kbHost.background = null
             kbHost.setBackgroundColor(baseColor)
@@ -1962,11 +1971,19 @@ class KeyboardWindowView(
         }
         val cachedBitmap = windowBackgroundBitmap
         if (assetId == windowBackgroundAsset && cachedBitmap != null) {
-            applyBackgroundBitmap(cachedBitmap, glass, scheme.backgroundImageMode, baseColor)
+            applyBackgroundBitmap(
+                cachedBitmap,
+                glass,
+                scheme.backgroundImageMode,
+                baseColor,
+                scheme.backgroundBlurRadiusDp,
+                scheme.backgroundBrightness,
+            )
             return
         }
         windowBackgroundAsset = assetId
         windowBackgroundBitmap = null
+        clearTransformedBackground()
         hideGlassLayer()
         // 先铺底色，避免异步解码期间空白（背景归键盘卡，悬浮根保持透明）
         kbHost.background = null
@@ -1985,35 +2002,91 @@ class KeyboardWindowView(
                     cachedColors.glassEnabled,
                     cachedColors.backgroundImageMode,
                     baseColor,
+                    cachedColors.backgroundBlurRadiusDp,
+                    cachedColors.backgroundBrightness,
                 )
             }
         }
     }
 
     /**
-     * 背景位图挂载：玻璃开启且 Android 12+ 时，图片只上独立背景层并
+     * 背景位图挂载（C1+C2）：玻璃开启且 Android 12+ 时，图片只上独立背景层并
      * 挂 RenderEffect 模糊（只作用背景层，不进按键热路径）；其余直接
      * 设视图背景。低版本玻璃请调用方传 glass=false 走半透明回落。
+     * 背景图效果：主题模糊半径 > 0 时玻璃层用主题半径（= 0 时保留原有
+     * 写死 18px 玻璃半径）；亮度走色滤镜；非玻璃路在主题刷新时一次
+     * 生成变换位图（缓存见 windowBackgroundTransformedBitmap），
+     * 无效果时直接挂原图（旧行为逐字节一致）。
      */
     private fun applyBackgroundBitmap(
         bitmap: android.graphics.Bitmap,
         glass: Boolean,
         mode: String,
         baseColor: Int,
+        blurRadiusDp: Float,
+        brightness: Float,
     ) {
+        val blurRadiusPx = BackgroundImageEffect.blurRadiusPx(
+            blurRadiusDp, resources.displayMetrics.density,
+        )
+        val normalizedBrightness = BackgroundImageEffect.normalizeBrightness(brightness)
         if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 玻璃层自带 RenderEffect 模糊，不用变换位图；旧变换结果
+            // 不再展示即回收，不空占一份背景图内存。
+            clearTransformedBackground()
             kbHost.background = null
             kbHost.setBackgroundColor(baseColor)
             if (!floatingOn) setBackgroundColor(baseColor)
-            showGlassLayer(bitmap, mode)
+            showGlassLayer(bitmap, mode, blurRadiusPx, normalizedBrightness)
         } else {
             hideGlassLayer()
-            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+            val display = if (BackgroundImageEffect.needsTransform(blurRadiusDp, normalizedBrightness)) {
+                transformedBackgroundBitmap(bitmap, blurRadiusPx, normalizedBrightness)
+            } else {
+                clearTransformedBackground()
+                bitmap
+            }
+            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, display)
         }
     }
 
+    /**
+     * 背景图效果变换位图（C1+C2）：键命中即复用原变换结果，键变化
+     * 时旧图回收后重算；只在主题刷新调用的 applyBackgroundBitmap
+     * 内触发，不进按键热路径。
+     */
+    private fun transformedBackgroundBitmap(
+        bitmap: android.graphics.Bitmap,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        val key = BackgroundImageEffect.effectCacheKey(windowBackgroundAsset, blurRadiusPx, brightness)
+        val cached = windowBackgroundTransformedBitmap
+        if (cached != null && !cached.isRecycled && windowBackgroundEffectKey == key) return cached
+        clearTransformedBackground()
+        val transformed = BackgroundImageEffect.transformBitmap(bitmap, blurRadiusPx, brightness)
+        windowBackgroundEffectKey = key
+        windowBackgroundTransformedBitmap = transformed
+        return transformed
+    }
+
+    /** 回收效果变换位图（C1+C2）：回收前查 isRecycled；无效果时字段恒 null。 */
+    private fun clearTransformedBackground() {
+        val transformed = windowBackgroundTransformedBitmap
+        if (transformed != null && !transformed.isRecycled && transformed !== windowBackgroundBitmap) {
+            transformed.recycle()
+        }
+        windowBackgroundTransformedBitmap = null
+        windowBackgroundEffectKey = null
+    }
+
     /** 玻璃模糊背景层：独立 ImageView 垫底，只在玻璃+背景图时出现。 */
-    private fun showGlassLayer(bitmap: android.graphics.Bitmap, mode: String) {
+    private fun showGlassLayer(
+        bitmap: android.graphics.Bitmap,
+        mode: String,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ) {
         val layer = glassBlurLayer ?: android.widget.ImageView(context).also {
             glassBlurLayer = it
             it.isClickable = false
@@ -2033,20 +2106,37 @@ class KeyboardWindowView(
             else -> android.widget.ImageView.ScaleType.CENTER_CROP
         }
         layer.setImageBitmap(bitmap)
+        // C1+C2 亮度：ImageView 色滤镜只作用本背景层（按键层不受影响）；
+        // 亮度 = 1 时清除滤镜（旧行为一致）。
+        if (brightness != 1f) {
+            layer.colorFilter = android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix(
+                    BackgroundImageEffect.brightnessColorMatrix(brightness),
+                ),
+            )
+        } else {
+            layer.clearColorFilter()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // F09 玻璃材质策略：模糊后端由 GlassMaterialPolicy 决策，
             // 半径经 effectiveBlurRadius 计算（拖动降半）。拖动态钩子
             // 未接窗口拖动层，isDragging 恒 false，半径恒全值。
             // SYSTEM/WINDOW 两种后端在本背景层均走 RenderEffect。
+            // C1+C2：主题模糊半径 > 0 时用主题半径（dp 已转 px），
+            // = 0 时保留原有写死 18px 玻璃半径（玻璃路径语义不变）。
             val backend = GlassMaterialPolicy.blurBackend(
                 Build.VERSION.SDK_INT,
                 hasSystemBlur = true,
             )
             if (backend != GlassMaterialPolicy.BlurBackend.NONE) {
-                val radiusPx = GlassMaterialPolicy.effectiveBlurRadius(
-                    isDragging = false,
-                    fullRadiusPx = 18,
-                ).toFloat()
+                val radiusPx = if (blurRadiusPx > 0f) {
+                    blurRadiusPx
+                } else {
+                    GlassMaterialPolicy.effectiveBlurRadius(
+                        isDragging = false,
+                        fullRadiusPx = 18,
+                    ).toFloat()
+                }
                 layer.setRenderEffect(
                     android.graphics.RenderEffect.createBlurEffect(
                         radiusPx,
@@ -3153,4 +3243,101 @@ class KeyboardWindowView(
     }
 
     fun switchKeyboard(name: String) = keyboardStateManager.switchTo(name)
+}
+
+/**
+ * 背景图效果纯函数（C1+C2）：数值归一化、变换判定、亮度矩阵、
+ * 变换缓存键、非玻璃路一次位图变换。数值部分 JVM 单测覆盖；
+ * [transformBitmap] 涉 Bitmap，JVM 单测跑不起来（仓内禁
+ * Robolectric），接线由 BackgroundBlurBrightnessTest 的源码
+ * 护栏锁定。变换只在主题刷新时触发（见 KeyboardWindowView
+ * 的 applyBackgroundBitmap），不进 onMeasure / 按键热路径。
+ */
+internal object BackgroundImageEffect {
+
+    /** 背景图模糊半径上限（dp，与主题包格式 0–25 同口径）。 */
+    const val MAX_BLUR_RADIUS_DP = 25f
+
+    /** 背景图亮度乘子范围（1.0 = 不变）。 */
+    const val MIN_BRIGHTNESS = 0f
+    const val MAX_BRIGHTNESS = 2f
+
+    /** 模糊半径归一化：NaN/负数 = 0（不模糊），越界钳制到 0–25dp。 */
+    fun normalizeBlurRadiusDp(value: Float): Float =
+        if (value.isNaN()) 0f else value.coerceIn(0f, MAX_BLUR_RADIUS_DP)
+
+    /** 亮度归一化：NaN = 1（不变），越界钳制到 0–2。 */
+    fun normalizeBrightness(value: Float): Float =
+        if (value.isNaN()) 1f else value.coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS)
+
+    /** 是否需要位图变换：半径 > 0 或亮度 ≠ 1 时才变换，否则直接挂原图。 */
+    fun needsTransform(blurRadiusDp: Float, brightness: Float): Boolean =
+        normalizeBlurRadiusDp(blurRadiusDp) > 0f ||
+            normalizeBrightness(brightness) != 1f
+
+    /** 是否应模糊（外部模型 shouldApplyBlur 同款判定）：有图且半径 > 0。 */
+    fun shouldApplyBlur(hasImage: Boolean, blurRadiusDp: Float): Boolean =
+        hasImage && normalizeBlurRadiusDp(blurRadiusDp) > 0f
+
+    /** dp 半径转 px（RenderEffect / 下采样用 px）。 */
+    fun blurRadiusPx(blurRadiusDp: Float, density: Float): Float =
+        normalizeBlurRadiusDp(blurRadiusDp) * density
+
+    /** 亮度矩阵（4x5）：RGB 同乘亮度，Alpha 不变，偏移全 0。 */
+    fun brightnessColorMatrix(brightness: Float): FloatArray {
+        val b = normalizeBrightness(brightness)
+        return floatArrayOf(
+            b, 0f, 0f, 0f, 0f,
+            0f, b, 0f, 0f, 0f,
+            0f, 0f, b, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    }
+
+    /** 变换缓存键（含资产、半径、亮度；与外部模型模糊缓存键同款口径）。 */
+    fun effectCacheKey(assetId: String?, blurRadiusPx: Float, brightness: Float): String =
+        "blur|${assetId ?: ""}|$blurRadiusPx|$brightness"
+
+    /**
+     * 一次位图变换（非玻璃路，主题刷新时调用）：
+     * 先下采样再放大近似模糊（半径越大下采样越狠），再以亮度
+     * 矩阵画到新位图。返回恒为新位图（调用方可安全回收旧变换
+     * 结果）；中间临时位图内部回收。源位图来自 SkinImageStore
+     *（ARGB_8888 解码），不碰原图。
+     */
+    fun transformBitmap(
+        src: android.graphics.Bitmap,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        var working = src
+        var small: android.graphics.Bitmap? = null
+        var upscaled: android.graphics.Bitmap? = null
+        if (blurRadiusPx > 0f) {
+            val scale = (12f / blurRadiusPx).coerceIn(0.05f, 1f)
+            val w = (src.width * scale).toInt().coerceAtLeast(1)
+            val h = (src.height * scale).toInt().coerceAtLeast(1)
+            val down = android.graphics.Bitmap.createScaledBitmap(src, w, h, true)
+            small = down
+            val up = android.graphics.Bitmap.createScaledBitmap(down, src.width, src.height, true)
+            upscaled = up
+            working = up
+        }
+        val out = android.graphics.Bitmap.createBitmap(
+            src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val paint = android.graphics.Paint().apply {
+            isFilterBitmap = true
+            if (brightness != 1f) {
+                colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix(brightnessColorMatrix(brightness)),
+                )
+            }
+        }
+        android.graphics.Canvas(out).drawBitmap(working, 0f, 0f, paint)
+        // 中间位图只回收本次新建的实例（与源图同一实例时不回收）。
+        if (upscaled != null && upscaled !== src) upscaled.recycle()
+        if (small != null && small !== src && small !== upscaled) small.recycle()
+        return out
+    }
 }
