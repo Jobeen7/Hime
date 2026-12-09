@@ -13,14 +13,14 @@ import java.io.IOException
 /**
  * 内置主题包加载器（F09b）。
  *
- * 清单制，不扫 assets 目录：14 套主题包与 5 套图标主题的资产文件名
+ * 清单制，不扫 assets 目录：14 套主题包与 14 套图标主题的资产文件名
  * 与稳定 id 在 [BUNDLED_THEMES] / [BUNDLED_ICON_THEMES] 里显式列出
  * （启动期与热路径一律不做 assets 全量扫描）。
  *
  * 加载时机：
  * - 主题包（14 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
  *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
- * - 图标主题（5 套，最大 273 KB）：只在主题页首次打开时解析元数据
+ * - 图标主题（14 套，最大 478 KB）：只在主题页首次打开时解析元数据
  *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
  *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeRegistry）。
  * 损坏的内置包：跳过该套并记错 + 进 [LoadReport.failures]（主题页
@@ -46,13 +46,22 @@ object ThemePackStore {
         "shuicai.json" to "pack:shuicai",
     )
 
-    /** 资产文件 -> 稳定 id（5 套图标主题）。 */
+    /** 资产文件 -> 稳定 id（14 套图标主题）。 */
     val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
         "wuti.json" to "icon:wuti",
         "sise.json" to "icon:sise",
         "changri-jiangjin.json" to "icon:changri-jiangjin",
         "pulan.json" to "icon:pulan",
         "shuicai.json" to "icon:shuicai",
+        "zhijianshenghua.json" to "icon:zhijianshenghua",
+        "zuimoren.json" to "icon:zuimoren",
+        "xiangsumengchong.json" to "icon:xiangsumengchong",
+        "xiaobaihu.json" to "icon:xiaobaihu",
+        "tangguomengwu.json" to "icon:tangguomengwu",
+        "mitangcaihui.json" to "icon:mitangcaihui",
+        "lingshipu.json" to "icon:lingshipu",
+        "songniyiduoxiaohonghua.json" to "icon:songniyiduoxiaohonghua",
+        "fengchuihe.json" to "icon:fengchuihe",
     )
 
     const val THEME_ASSET_DIR = "skin/bundled/themes"
@@ -152,7 +161,7 @@ object ThemePackStore {
     }
 
     /**
-     * 加载 5 套图标主题的元数据（主题页首次打开时在 IO 线程调；
+     * 加载 14 套图标主题的元数据（主题页首次打开时在 IO 线程调；
      * 只解析元数据与键名，SVG 全文不进常驻内存）。
      */
     @Synchronized
