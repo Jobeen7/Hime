@@ -74,6 +74,14 @@ class ComposingRenderer(
      * 组字／预测态即生效（与 areaStyle 同口径）。
      */
     var wordSpacingDp: Float? = null,
+    /**
+     * 剪贴板胶囊文本（§3.1-17）：非空时在候选条首位画一枚胶囊，
+     * 点按即粘贴剪贴板建议；null = 不显示。var：同态新批次原地
+     * 更新，与 candidates 同口径复用。
+     */
+    var capsuleText: String? = null,
+    /** 剪贴板胶囊图标（剪贴板图）：null = 只画文字。 */
+    var capsuleIcon: Drawable? = null,
 ) : IRenderer {
 
     /** 边缘钮图标种：预测态为取消（×），组字态为展开（chevron）。 */
@@ -189,11 +197,86 @@ class ComposingRenderer(
     private var bgGradKey: BgGradKey? = null
     private data class BgGradKey(val height: Int, val bgColor: Int, val keyboardBg: Int)
 
+    // ---- 剪贴板胶囊（§3.1-17） ----
+
+    /** 胶囊几何：矩形（内容坐标，index 恒为 -1）＋绘制期缩放与分项宽。 */
+    private data class CapsuleLayout(
+        val rect: PillRect,
+        val scale: Float,
+        val iconW: Float,
+        val iconGap: Float,
+        val textW: Float,
+    )
+
+    /** 上次绘制的胶囊矩形（命中用；无胶囊时为 null）。 */
+    private var lastCapsuleRect: PillRect? = null
+
+    /** 候选布局缓存的胶囊键：胶囊文本／图标变化时候选布局重算（药丸起点后移）。 */
+    private var cachedCapsuleText: String? = null
+    private var cachedCapsuleIcon: Drawable? = null
+
+    /** 候选药丸区起点（与 draw() 内同名几何同口径，供胶囊布局与命中复用）。 */
+    private fun pillsStartX(width: Int, density: Float): Float {
+        val leftPad = effLeftPadPx(density)
+        return if (expandLeft) leftPad + 32f * density + 16f * density else leftPad
+    }
+
+    /** 候选药丸区终点（与 draw() 内同名几何同口径，供胶囊布局与命中复用）。 */
+    private fun pillsEndX(width: Int, density: Float): Float {
+        val rightPad = effRightPadPx(density)
+        return if (expandLeft) width.toFloat() - rightPad
+        else width.toFloat() - rightPad - 32f * density - 16f * density
+    }
+
+    /**
+     * 胶囊布局：占首个药丸槽，宽 = 图标＋间距＋文本＋两侧内边距；
+     * 超宽时与候选药丸同口径缩放（下限 12sp）。调用时 textPaint
+     * 须为候选字号（draw() 起始态）；hitTest 未绘制过时现算，
+     * 测宽桩返回 0 仍得有效矩形。
+     */
+    private fun layoutCapsule(width: Int, density: Float, measure: Boolean = true): CapsuleLayout? {
+        val text = capsuleText ?: return null
+        val pillPad = (areaStyle?.pillPadDp ?: 8f) * density
+        val start = pillsStartX(width, density)
+        val end = pillsEndX(width, density)
+        val maxW = (end - start).coerceAtLeast(0f)
+        // measure=false：纯 JUnit 下 Paint 是 stub，跳过一切 Paint 调用，测宽按 0 计。
+        val baseSize = if (measure) textPaint.textSize else 0f
+        val minScale = if (measure) (12f * density) / baseSize.coerceAtLeast(1f) else 1f
+        val iconW = capsuleIcon?.let { it.intrinsicWidth.toFloat() * iconScale } ?: 0f
+        val iconGap = if (capsuleIcon != null) 8f * density else 0f
+        val textW = if (measure) measureTextCached(textPaint, text) else 0f
+        val contentW = iconW + iconGap + textW + pillPad * 2
+        val scale =
+            if (contentW >= maxW && maxW > 0f) (maxW / contentW).coerceAtLeast(minScale) else 1f
+        val sTextW: Float
+        val sIconW: Float
+        val sIconGap: Float
+        if (scale == 1f) {
+            sTextW = textW
+            sIconW = iconW
+            sIconGap = iconGap
+        } else if (measure) {
+            textPaint.textSize = baseSize * scale
+            sTextW = textPaint.measureText(text)
+            textPaint.textSize = baseSize
+            sIconW = iconW * scale
+            sIconGap = iconGap * scale
+        } else {
+            sTextW = textW
+            sIconW = iconW * scale
+            sIconGap = iconGap * scale
+        }
+        val pillW = sIconW + sIconGap + sTextW + pillPad * 2
+        return CapsuleLayout(PillRect(start, start + pillW, -1), scale, sIconW, sIconGap, sTextW)
+    }
+
     override fun draw(
         canvas: Canvas, width: Int, height: Int, paints: Paints,
         scrollX: Float, isExpanded: Boolean, density: Float,
     ) {
         lastPills = emptyList()
+        lastCapsuleRect = null
         if (width <= 0 || height <= 0 || candidates.isEmpty()) return
 
         // 每帧从 paints 同步属性到复用 paint（recording 变暗直接作用于复用 paint，不再改 paints）
@@ -265,6 +348,13 @@ class ComposingRenderer(
         val minTextSize = 12f * density
         val minScale = minTextSize / minOf(textBaseSize, indexBaseSize)
 
+        // 剪贴板胶囊（§3.1-17）：首位胶囊占一枚药丸槽，候选药丸自其后
+        // 起排；胶囊几何每帧现算（文本 ≤33 字，一次测宽可忽略），
+        // 候选布局仍走缓存（胶囊文本／图标是缓存键的一部分）。
+        val capsuleLayout = layoutCapsule(width, density)
+        lastCapsuleRect = capsuleLayout?.rect
+        val layoutStartX = capsuleLayout?.let { it.rect.right + gap } ?: pillsStart
+
         // ---- 布局（命中缓存则跳过 measure） ----
         val layoutValid = candidates === cachedCandidates
             && width == cachedWidth
@@ -277,6 +367,8 @@ class ComposingRenderer(
             && areaStyle === cachedAreaStyle
             && maxColumns == cachedMaxColumns
             && wordSpacingDp == cachedWordSpacingDp
+            && capsuleText == cachedCapsuleText
+            && capsuleIcon === cachedCapsuleIcon
         // 横条上限（审计 I 项）：布局与绘制共用截断列表；截断后
         // 位置编号（1. 2. …）与引擎下标皆与原列表前 N 项一致。
         val layoutCandidates = maxColumns?.let { candidates.take(it) } ?: candidates
@@ -298,7 +390,7 @@ class ComposingRenderer(
             }
             val newLayouts = ArrayList<PillLayout>(layoutCandidates.size)
             val newPills = ArrayList<PillRect>(layoutCandidates.size)
-            var x = pillsStart
+            var x = layoutStartX
             for ((i, c) in layoutCandidates.withIndex()) {
                 val indexW = if (showIndex) {
                     indexWidthCache.getOrPut(i) { indexPaint.measureText("${i + 1}. ") }
@@ -358,6 +450,8 @@ class ComposingRenderer(
             cachedAreaStyle = areaStyle
             cachedMaxColumns = maxColumns
             cachedWordSpacingDp = wordSpacingDp
+            cachedCapsuleText = capsuleText
+            cachedCapsuleIcon = capsuleIcon
         }
 
         // 分隔线与渐隐镜像（审计 I 项）：左钮时分隔线在钮区与
@@ -373,6 +467,34 @@ class ComposingRenderer(
         canvas.withClip(clipLeft, 0f, clipRight, height.toFloat()) {
             withSave {
                 translate(scrollX, 0f)
+
+                // 剪贴板胶囊（§3.1-17）：常画底色（与边框模式无关），与
+                // Rime 候选区分；图标缺失时只画文字。候选循环每项都会
+                // 重置 textPaint 字号，这里改完不用恢复。
+                capsuleLayout?.let { cap ->
+                    val capText = capsuleText ?: ""
+                    textPaint.textSize = textBaseSize * cap.scale
+                    val capTextY =
+                        pillY + pillH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+                    drawRoundRect(
+                        cap.rect.left, pillY, cap.rect.right, pillY + pillH, pillR, pillR,
+                        pillBgPaint,
+                    )
+                    var capX = cap.rect.left + pillPad
+                    capsuleIcon?.let { d ->
+                        d.setTint(paints.toolbarIconColor)
+                        val iw = cap.iconW
+                        val ih = (d.intrinsicHeight.toFloat() * iconScale * cap.scale)
+                            .coerceAtLeast(0f)
+                        val iconTop = (pillY + pillH / 2f - ih / 2f).toInt()
+                        d.setBounds(
+                            capX.toInt(), iconTop, (capX + iw).toInt(), (iconTop + ih).toInt(),
+                        )
+                        d.draw(canvas)
+                        capX += iw + cap.iconGap
+                    }
+                    drawText(capText, capX, capTextY, textPaint)
+                }
 
                 // 可见区间裁剪：只绘制可见候选（lastPills 保持全量供 hitTest）
                 val visLeft = clipLeft - scrollX
@@ -559,6 +681,16 @@ class ComposingRenderer(
             if (edgeTapClosesPredictions) return KawaiiPanel.TouchResult.ClosePredictions
             return if (isExpanded) KawaiiPanel.TouchResult.CollapseCandidates
             else KawaiiPanel.TouchResult.ExpandCandidates
+        }
+
+        // 剪贴板胶囊（§3.1-17）：先于候选药丸命中；未绘制过时按当前
+        // 几何现算（与 draw() 同一 layoutCapsule 口径）。
+        val capRect = lastCapsuleRect ?: layoutCapsule(width, density, measure = false)?.rect
+        if (capRect != null) {
+            val adjustedX = x - scrollX
+            if (adjustedX >= capRect.left && adjustedX <= capRect.right) {
+                return KawaiiPanel.TouchResult.ClipboardCapsule
+            }
         }
 
         if (lastPills.isEmpty()) return null

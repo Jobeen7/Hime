@@ -110,6 +110,8 @@ class ComposingStateRender(
     // 候选帧代次（WO38 E1-10/1）：与 candidates 同批原地更新；
     // showExpand 凭它调网格代次门，迟到的旧 render 不再覆盖新表
     var revision: Long = 0L,
+    /** 剪贴板胶囊文本（§3.1-17）：非空时候选条首位显示胶囊。 */
+    var capsuleText: String? = null,
 ) : IStateRender {
 
     override fun createToolbarRenderer(): ComposingRenderer {
@@ -127,6 +129,8 @@ class ComposingStateRender(
             maxColumns = null,
             expandLeft = false,
             wordSpacingDp = settings.wordSpacingDp,
+            capsuleText = capsuleText,
+            capsuleIcon = ctx.idleResources.clipboard,
         ).also {
             it.recording = ctx.recording
             it.highlightedIndex = highlightedIndex
@@ -149,6 +153,8 @@ class PredictionStateRender(
     var highlightedIndex: Int = 0,
     // 候选帧代次（WO38 E1-10/1）：与组字态同口径，随 candidates 同批原地更新
     var revision: Long = 0L,
+    /** 剪贴板胶囊文本（§3.1-17）：非空时候选条首位显示胶囊。 */
+    var capsuleText: String? = null,
 ) : IStateRender {
     override fun createToolbarRenderer(): ComposingRenderer {
         val settings = ctx.candidateDisplaySettings()
@@ -172,6 +178,8 @@ class PredictionStateRender(
             // 取消钮画 ×（H2-2）：与组字态展开 chevron 区分开。
             cancelDrawable = ctx.cancelDrawable,
             wordSpacingDp = settings.wordSpacingDp,
+            capsuleText = capsuleText,
+            capsuleIcon = ctx.idleResources.clipboard,
         ).also {
             it.recording = ctx.recording
             it.highlightedIndex = highlightedIndex
