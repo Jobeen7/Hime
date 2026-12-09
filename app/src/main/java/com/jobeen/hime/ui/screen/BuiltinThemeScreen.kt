@@ -96,6 +96,8 @@ import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.image.SceneryBackgrounds
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.library.MiniPreviewKey
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
@@ -920,6 +922,9 @@ fun BuiltinThemeScreen(
                 }
             }
         }
+        // C3 用户自选背景图：风景背景组之后、图标主题组之前；自包含
+        // Section（选图＋落盘＋清除），不新开设置页。
+        UserBackgroundSection()
         // F09b 图标主题（5 套登记）：点行即选即应用（P1-2：按包名建成
         // 编辑器侧主题，经 IconThemeManager.applyTheme 走 C25 应用入口，
         // 不再只写包 id）；选中态圆底对勾；损坏的套数如实展示。首行
@@ -1404,6 +1409,119 @@ internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 204
     var sampleSize = 1
     while (maxOf(width, height) / sampleSize > maxDimension) sampleSize *= 2
     return sampleSize
+}
+
+/**
+ * C3 用户自选背景图组（自包含）：系统图库选图 → 落盘（UserBackgroundStore）
+ * → 键盘背景即时换图；清除回落主题图。不碰风景包、不新开设置页。
+ * 已有 galleryLauncher 是扫码专用（选图后解图中二维码），不复用。
+ */
+@Composable
+private fun UserBackgroundSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var overrideAsset by remember { mutableStateOf(UserBackgroundStore.getOverrideAssetId(context)) }
+    var saving by remember { mutableStateOf(false) }
+    // 回调里调 stringResource 会被 lint 拦，组合期取全。
+    val savedText = stringResource(R.string.user_background_saved)
+    val saveFailedText = stringResource(R.string.user_background_save_failed)
+    val clearedText = stringResource(R.string.user_background_cleared)
+    val pickLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null || saving) return@rememberLauncherForActivityResult
+        saving = true
+        scope.launch {
+            // 只读上限＋1 字节：超限即拒，不把整张大图读进内存
+            // （选图 URI 可能是上 GB 的原图，整读会 OOM）。
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val cap = SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES.toInt() + 1
+                        val buf = ByteArray(cap)
+                        var total = 0
+                        while (total < cap) {
+                            val n = input.read(buf, total, cap - total)
+                            if (n <= 0) break
+                            total += n
+                        }
+                        buf.copyOf(total)
+                    }
+                }.getOrNull()
+            }
+            val saved = bytes?.let {
+                withContext(Dispatchers.IO) { UserBackgroundStore.save(context, it) }
+            }
+            saving = false
+            if (saved != null) {
+                overrideAsset = saved
+                Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, saveFailedText, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    SettingsGroup(title = stringResource(R.string.user_background_section)) {
+        overrideAsset?.let { assetId ->
+            UserBackgroundThumbnail(assetId)
+        }
+        NavRow(
+            title = stringResource(R.string.user_background_pick),
+            subtitle = if (overrideAsset != null) {
+                stringResource(R.string.user_background_set)
+            } else {
+                stringResource(R.string.user_background_unset)
+            },
+            onClick = { pickLauncher.launch("image/*") },
+            enabled = !saving,
+        )
+        if (overrideAsset != null) {
+            NavRow(
+                title = stringResource(R.string.user_background_clear),
+                onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { UserBackgroundStore.clear(context) }
+                        overrideAsset = null
+                        Toast.makeText(context, clearedText, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 用户背景缩略图（SceneryThumbnail 同式：bounds 取尺寸＋采样解码，长边 ≤256）。 */
+@Composable
+private fun UserBackgroundThumbnail(assetId: String) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, assetId) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val file = UserBackgroundStore.fileFor(context, assetId) ?: return@runCatching null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = qrDecodeSampleSize(bounds.outWidth, bounds.outHeight, 256)
+                }
+                BitmapFactory.decodeFile(file.absolutePath, options)
+            }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(width = 64.dp, height = 40.dp)
+                .clip(MaterialTheme.shapes.small)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.shapes.small,
+                ),
+        )
+    }
 }
 
 // 从图库图片解码二维码文本（简意 decodeQrFromImage 原样，改采样解码：

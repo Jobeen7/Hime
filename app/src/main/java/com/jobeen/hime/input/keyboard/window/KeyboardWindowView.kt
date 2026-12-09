@@ -32,6 +32,7 @@ import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.SkinImageStore
+import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import com.jobeen.hime.skin.symbolbar.AppSymbolBarTypeStore
 import com.jobeen.hime.skin.symbolbar.SymbolBarConfig
@@ -171,6 +172,8 @@ class KeyboardWindowView(
 
     /** 当前已应用的背景图资产 id；解码完成前为请求中的 id，位图到手后不变。 */
     private var windowBackgroundAsset: String? = null
+    /** C3：上次应用的背景是否来自用户覆盖（refreshColorsIfChanged 门控用）。 */
+    private var windowBackgroundIsUserOverride: Boolean = false
     private var windowBackgroundBitmap: android.graphics.Bitmap? = null
     /** 玻璃模糊背景层（独立 ImageView，只在玻璃+背景图时出现）。 */
     private var glassBlurLayer: android.widget.ImageView? = null
@@ -721,7 +724,7 @@ class KeyboardWindowView(
                 requestLayout()
             }
 
-            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID -> scheduleRefreshColors()
+            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> scheduleRefreshColors()
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(
@@ -1950,9 +1953,12 @@ class KeyboardWindowView(
         } else {
             scheme.background
         }
-        val assetId = scheme.backgroundImageAsset?.takeIf { it.isNotBlank() }
+        // C3：用户自选背景优先于主题自带图（同一解码／挂载路径）。
+        val userOverride = UserBackgroundStore.getOverrideAssetId(context)
+        val assetId = userOverride ?: scheme.backgroundImageAsset?.takeIf { it.isNotBlank() }
         if (assetId == null) {
             windowBackgroundAsset = null
+            windowBackgroundIsUserOverride = false
             windowBackgroundBitmap = null
             hideGlassLayer()
             kbHost.background = null
@@ -1966,6 +1972,7 @@ class KeyboardWindowView(
             return
         }
         windowBackgroundAsset = assetId
+        windowBackgroundIsUserOverride = userOverride != null
         windowBackgroundBitmap = null
         hideGlassLayer()
         // 先铺底色，避免异步解码期间空白（背景归键盘卡，悬浮根保持透明）
@@ -1975,9 +1982,11 @@ class KeyboardWindowView(
         val reqW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
         val reqH = height.takeIf { it > 0 } ?: 480
         SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
-            // 回调恒主线程；资产已变化（主题切换）时丢弃
+            // 回调恒主线程；资产已变化（主题切换／用户改图）时丢弃。
+            // C3：比有效资产（用户覆盖 ?: 主题图），不是只比主题图——
+            // 否则覆盖图的解码结果恒被本 guard 丢弃。
             if (bitmap != null && windowBackgroundAsset == assetId &&
-                cachedColors.backgroundImageAsset == assetId
+                effectiveBackgroundAssetId(cachedColors.backgroundImageAsset) == assetId
             ) {
                 windowBackgroundBitmap = bitmap
                 applyBackgroundBitmap(
@@ -2112,11 +2121,29 @@ class KeyboardWindowView(
         }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
-        if (resolved != cachedColors || orientationChanged) {
+        // C3：用户覆盖图不在配色内，配色相等时仍须比有效背景资产——
+        // 否则选图／清图后下次开键盘不刷新。只认覆盖相关的变化：
+        // 有覆盖时比覆盖 id，未设覆盖且上次应用的是用户图时（刚清掉）
+        // 必刷新回落主题图；其余情况沿用旧门控，不多一次重建。
+        val userOverride = UserBackgroundStore.getOverrideAssetId(context)
+        val backgroundChanged = if (userOverride != null) {
+            userOverride != windowBackgroundAsset
+        } else {
+            windowBackgroundIsUserOverride
+        }
+        if (resolved != cachedColors || orientationChanged || backgroundChanged) {
             // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控
             refreshColors()
         }
     }
+
+    /**
+     * C3 用户自选背景的有效资产 id：用户图优先于主题自带图，走同一条
+     * 解码／挂载路径（C1+C2 的模糊／亮度也对其生效）；未设置回落主题图。
+     */
+    private fun effectiveBackgroundAssetId(schemeAsset: String?): String? =
+        UserBackgroundStore.getOverrideAssetId(context)
+            ?: schemeAsset?.takeIf { it.isNotBlank() }
 
     fun refreshLayout() = requestLayout()
 

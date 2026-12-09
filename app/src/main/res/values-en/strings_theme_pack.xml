@@ -18,4 +18,13 @@
     <string name="theme_add_new_subtitle">Create a blank theme using the current theme colors</string>
     <string name="theme_add_new_done">Theme created</string>
     <string name="theme_add_new_failed">Failed to create the theme. Please try again.</string>
+    <!-- C3 user-picked background image. -->
+    <string name="user_background_section">Background image</string>
+    <string name="user_background_pick">Choose image</string>
+    <string name="user_background_set">Custom background set</string>
+    <string name="user_background_unset">Not set — theme background is used</string>
+    <string name="user_background_clear">Remove background image</string>
+    <string name="user_background_saved">Background image set</string>
+    <string name="user_background_save_failed">Image is invalid or too large — try another</string>
+    <string name="user_background_cleared">Background image removed</string>
 </resources>
