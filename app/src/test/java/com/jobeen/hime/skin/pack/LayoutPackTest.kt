@@ -5,6 +5,7 @@ package com.jobeen.hime.skin.pack
 import com.jobeen.hime.data.merge.FeatureRegistry
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
 import com.jobeen.hime.skin.model.SkinAction
+import com.jobeen.hime.skin.model.WhitelistAction
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -270,5 +271,63 @@ class LayoutPackTest {
             assertNull(pack.model.heightPercentTablet)
             assertNull(pack.model.heightPercentTabletLandscape)
         }
+    }
+
+    // ---- aux_bar 左侧栏（14 键）：按名取分键盘，栏进模型 ----
+
+    /** 14 键分键盘（H 形：rime.<模式> 对象，__meta__.aux_bar + default 行数组）。 */
+    private fun fourteenKeyJson(): String = """{"rime":{
+        "default":[[{"type":"AlphabetKey","main":"q","weight":0.1}]],
+        "wanxiang_14key":{"__meta__":{"aux_bar":{"position":"left","size_percent":12}},
+        "default":[[{"type":"AlphabetKey","main":"q","weight":0.2}]]}
+    }}"""
+
+    private fun parseNamed(json: String, keyboardName: String): LayoutPack {
+        val result = LayoutPackReader.parse(
+            json.toByteArray(Charsets.UTF_8), "x", "X", "x.json", keyboardName = keyboardName,
+        )
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack
+    }
+
+    @Test fun `named keyboard parses aux bar with default symbols`() {
+        val pack = parseNamed(fourteenKeyJson(), "wanxiang_14key")
+        assertEquals("rime.wanxiang_14key", pack.mainKeyboard)
+        assertTrue(pack.keyboards.contains("rime.wanxiang_14key"))
+        assertEquals(1, pack.model.rows.size)
+        val bar = pack.model.auxBar
+        assertNotNull(bar)
+        assertEquals("left", bar!!.position)
+        assertEquals(12.0, bar.sizePercent, 1e-9)
+        assertEquals(listOf("，", "。", "？", "！", "、", "：", "；"), bar.keys.map { it.label })
+    }
+
+    @Test fun `named keyboard parses explicit aux bar keys`() {
+        val json = """{"rime":{"wanxiang_t9":{
+            "__meta__":{"aux_bar":{"position":"left","size_percent":18.0,"keys":[
+                {"displayText":"?","label":"？","type":"MacroKey","tap":{"macro":[{"type":"tap","keys":[{"key":"question"}]}]}},
+                {"displayText":"!","label":"!","type":"MacroKey","tap":{"macro":[{"type":"tap","keys":[{"key":"exclam"}]}]}},
+                {"type":"LayoutSwitchKey","label":"符","subLabel":"Symbol"}
+            ]}},
+            "default":[[{"type":"AlphabetKey","main":"a","weight":0.1}]]
+        }}}"""
+        val pack = parseNamed(json, "wanxiang_t9")
+        val bar = pack.model.auxBar
+        assertNotNull(bar)
+        assertEquals(18.0, bar!!.sizePercent, 1e-9)
+        assertEquals(listOf("?", "!", "符"), bar.keys.map { it.label })
+        assertEquals(SkinAction.Text("?"), bar.keys[0].tap)
+        assertEquals(SkinAction.Text("!"), bar.keys[1].tap)
+        assertEquals(SkinAction.Command(WhitelistAction.NONE), bar.keys[2].tap)
+    }
+
+    @Test fun `main keyboard without aux bar meta parses with null aux bar`() {
+        val result = LayoutPackReader.parse(
+            fourteenKeyJson().toByteArray(Charsets.UTF_8), "x", "X", "x.json",
+        )
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        val pack = (result as LayoutPackResult.Ok).pack
+        assertEquals("rime.default", pack.mainKeyboard)
+        assertNull(pack.model.auxBar)
     }
 }

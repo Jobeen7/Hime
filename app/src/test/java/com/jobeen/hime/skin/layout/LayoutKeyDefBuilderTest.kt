@@ -250,4 +250,75 @@ class LayoutKeyDefBuilderTest {
         assertEquals(2, appearance.spanCol)
         assertEquals(3, appearance.spanColEnd)
     }
+
+    // ---- aux_bar 左侧栏（14 键）：占位键进首行＋侧栏项直提 ----
+
+    private fun auxBarModel() = LayoutModel(
+        layoutId = "demo",
+        name = "Demo",
+        rows = listOf(
+            listOf(key("k1", "q", 1.0)),
+            listOf(key("k2", "a", 1.0)),
+        ),
+        auxBar = AuxBar(
+            position = "left",
+            sizePercent = 12.0,
+            keys = AuxBar.defaultKeys(),
+        ),
+    )
+
+    @Test fun auxBar_addsLeftSidePanelPlaceholder() {
+        val defs = LayoutKeyDefBuilder.toKeyDefs(auxBarModel())
+        assertEquals(2, defs.size)
+        assertEquals(2, defs[0].size)
+        val panel = defs[0][0]
+        assertEquals("demo:K-auxBar", panel.id)
+        val appearance = panel.appearance as KeyDef.Appearance.SidePannel
+        assertEquals(0.12f, appearance.percentWidth, 0.001f)
+        assertEquals(2, appearance.rowSpan)
+        assertTrue(panel.behaviors.isEmpty())
+        // 主行键不受影响（仍在占位键之后）。
+        assertEquals("demo:K-k1", defs[0][1].id)
+        assertEquals(1, defs[1].size)
+    }
+
+    @Test fun auxBar_sidePanelDefs_commitSymbols() {
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(auxBarModel())
+        assertEquals(
+            listOf("，", "。", "？", "！", "、", "：", "；"),
+            defs.map { (it.appearance as KeyDef.Appearance.Text).displayText },
+        )
+        for (def in defs) {
+            val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+            val label = (def.appearance as KeyDef.Appearance.Text).displayText
+            assertEquals(KeyboardAction.CommitAction(label), press.action)
+        }
+    }
+
+    @Test fun auxBar_sidePanelDefs_nonTextTap_mapsRuntimeAndSkipsUnmappable() {
+        val bar = AuxBar(
+            position = "left",
+            sizePercent = 12.0,
+            keys = listOf(
+                key("a0", "⌫", 0.1, tap = SkinAction.Command(WhitelistAction.DELETE)),
+                key("a1", "?", 0.1, tap = SkinAction.SequencePlaceholder),
+            ),
+        )
+        val model = LayoutModel(
+            layoutId = "demo",
+            name = "Demo",
+            rows = listOf(listOf(key("k1", "q", 1.0))),
+            auxBar = bar,
+        )
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(model)
+        assertEquals(1, defs.size)
+        val press = defs[0].behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.BackspaceAction, press.action)
+    }
+
+    @Test fun noAuxBar_noPlaceholderAndNoPanelDefs() {
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model())
+        assertTrue(defs.flatten().none { it.appearance is KeyDef.Appearance.SidePannel })
+        assertTrue(LayoutKeyDefBuilder.toSidePanelDefs(model()).isEmpty())
+    }
 }

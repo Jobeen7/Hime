@@ -212,4 +212,64 @@ class LayoutModelJsonTest {
         )
         assertNull(LayoutActionJson.decode(forbidden))
     }
+
+    // ---- aux_bar 左侧栏（14 键）：无显式 keys 时取默认 7 符号 ----
+
+    private fun auxBarJson(keysJson: String? = null): String {
+        val keys = if (keysJson == null) "" else ""","keys":[$keysJson]"""
+        return """{"name":"14 键","__meta__":{"aux_bar":{"position":"left","size_percent":12$keys}},
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+    }
+
+    @Test fun auxBar_withoutKeys_defaultsToSevenSymbols() {
+        val decoded = LayoutModelJson.decode(auxBarJson(), "layout-14")
+        assertNotNull(decoded)
+        val bar = decoded!!.model.auxBar
+        assertNotNull(bar)
+        assertEquals("left", bar!!.position)
+        assertEquals(12.0, bar.sizePercent, 1e-9)
+        assertEquals(listOf("，", "。", "？", "！", "、", "：", "；"), bar.keys.map { it.label })
+        assertTrue(bar.keys.all { it.tap == SkinAction.Text(it.label) })
+        assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun auxBar_withExplicitKeys_parsesTaps() {
+        val decoded = LayoutModelJson.decode(
+            auxBarJson(
+                """{"stableId":"a0","label":"？","width":0.1,"tap":{"kind":"text","value":"?"}},
+                {"stableId":"a1","label":"!","width":0.1,"tap":{"kind":"text","value":"!"}}""",
+            ),
+            "layout-t9",
+        )
+        assertNotNull(decoded)
+        val bar = decoded!!.model.auxBar
+        assertNotNull(bar)
+        assertEquals(12.0, bar!!.sizePercent, 1e-9)
+        assertEquals(listOf("？", "!"), bar.keys.map { it.label })
+        assertEquals(SkinAction.Text("?"), bar.keys[0].tap)
+        assertEquals(SkinAction.Text("!"), bar.keys[1].tap)
+        assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun auxBar_roundTrip_preservesBar() {
+        val decoded = LayoutModelJson.decode(auxBarJson(), "layout-14")
+        assertNotNull(decoded)
+        val first = decoded!!.model.auxBar
+        assertNotNull(first)
+        val again = LayoutModelJson.decode(
+            LayoutModelJson.encode(decoded.model, decoded.sourceTree),
+            "layout-14",
+        )
+        assertNotNull(again)
+        assertEquals(first, again!!.model.auxBar)
+    }
+
+    @Test fun auxBar_nonLeftPosition_ignored() {
+        val text = """{"name":"14 键","__meta__":{"aux_bar":{"position":"right","size_percent":12}},
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+        val decoded = LayoutModelJson.decode(text, "layout-14")
+        assertNotNull(decoded)
+        assertNull(decoded!!.model.auxBar)
+        assertEquals(1, decoded.model.rows.size)
+    }
 }
