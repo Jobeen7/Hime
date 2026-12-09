@@ -69,6 +69,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,22 @@ import okhttp3.OkHttpClient
 @Composable
 fun SchemeToolScreen() {
     val context = LocalContext.current
+    // 回调/协程里不能调 @Composable 的 stringResource：文案在组合时一次读出，
+    // 回调只用读好的值（CloudVoicePluginsScreen 同款写法；直接调
+    // context.getString 会触发 LocalContextGetResourceValueCall lint 错误）。
+    // 带参的三条只取模板，调用处再 String.format（显式 Locale，不触发 DefaultLocale）。
+    val strNotSynced = stringResource(R.string.scheme_tool_not_synced)
+    val strFetching = stringResource(R.string.scheme_tool_fetching)
+    val strUpToDate = stringResource(R.string.scheme_tool_up_to_date)
+    val strDownloading = stringResource(R.string.scheme_tool_downloading)
+    val strApplying = stringResource(R.string.scheme_tool_applying)
+    val strDictMissing = stringResource(R.string.scheme_tool_dict_missing)
+    val strPreselected = stringResource(R.string.scheme_tool_preselected)
+    val strNoAutoDeploy = stringResource(R.string.scheme_tool_no_auto_deploy)
+    val strCancelled = stringResource(R.string.scheme_tool_cancelled)
+    val strRepairRestartNote = stringResource(R.string.scheme_tool_repair_restart_note)
+    val strRestoreConfirm = stringResource(R.string.scheme_tool_restore_confirm)
+    val strDeleteConfirm = stringResource(R.string.scheme_tool_delete_confirm)
     val scope = rememberCoroutineScope()
     val hostClient = remember {
         SchemeHostClient(
@@ -137,7 +154,7 @@ fun SchemeToolScreen() {
         val dir = currentPackageDir()
         val manifest = SchemeManifestStore.read(dir)
         lastSyncText = if (manifest == null) {
-            context.getString(R.string.scheme_tool_not_synced)
+            strNotSynced
         } else {
             val whenText = FileStamp.formatDisplay(manifest.updatedAt)
             "上次同步 $whenText（${manifest.source}）"
@@ -164,7 +181,7 @@ fun SchemeToolScreen() {
         lastFailedRemote = emptyList()
         pendingMode = requestMode
         syncJob = scope.launch {
-            busyText = context.getString(R.string.scheme_tool_fetching)
+            busyText = strFetching
             try {
                 val remote = withContext(Dispatchers.IO) {
                     hostClient.fetchTree(entry.repo, entry.branch, entry.root)
@@ -190,7 +207,7 @@ fun SchemeToolScreen() {
                 if (requestMode == SyncMode.INCREMENTAL &&
                     plan.writesFor(SyncMode.INCREMENTAL).isEmpty()
                 ) {
-                    resultText = context.getString(R.string.scheme_tool_up_to_date)
+                    resultText = strUpToDate
                 } else {
                     val diff = SchemeDiff.compute(remote, local)
                     lastDiff = diff
@@ -226,8 +243,9 @@ fun SchemeToolScreen() {
                 var index = 0
                 for ((remotePath, targetRel) in mapping) {
                     index++
-                    busyText = context.getString(
-                        R.string.scheme_tool_downloading,
+                    busyText = String.format(
+                        Locale.getDefault(),
+                        strDownloading,
                         index,
                         total,
                     )
@@ -251,7 +269,7 @@ fun SchemeToolScreen() {
                         failed += "$remotePath: ${e.message}"
                     }
                 }
-                busyText = context.getString(R.string.scheme_tool_applying)
+                busyText = strApplying
                 val disposition = if (pendingMode == SyncMode.OVERWRITE) {
                     SchemeToolApplier.Disposition.BACKUP
                 } else {
@@ -297,24 +315,25 @@ fun SchemeToolScreen() {
                     lines.append("\n")
                     lines.append(
                         finish.selfCheckIssues.joinToString("\n") {
-                            context.getString(R.string.scheme_tool_dict_missing, it.dictionary)
+                            String.format(Locale.getDefault(), strDictMissing, it.dictionary)
                         },
                     )
                 }
                 if (finish.preselected.isNotEmpty()) {
                     lines.append("\n")
                     lines.append(
-                        context.getString(
-                            R.string.scheme_tool_preselected,
+                        String.format(
+                            Locale.getDefault(),
+                            strPreselected,
                             finish.preselected.joinToString("、"),
                         ),
                     )
                 }
-                lines.append("\n").append(context.getString(R.string.scheme_tool_no_auto_deploy))
+                lines.append("\n").append(strNoAutoDeploy)
                 resultText = lines.toString()
                 refreshStatusCard()
             } catch (e: CancellationException) {
-                resultText = context.getString(R.string.scheme_tool_cancelled)
+                resultText = strCancelled
             } catch (e: Exception) {
                 resultText = "同步失败：${e.message}"
             } finally {
@@ -348,14 +367,14 @@ fun SchemeToolScreen() {
         val dir = File(healthDir.trim())
         val root = SchemeZipRoot.findSchemeRoot(dir) ?: dir
         scope.launch {
-            busyText = context.getString(R.string.scheme_tool_applying)
+            busyText = strApplying
             try {
                 val result = withContext(Dispatchers.IO) { SchemeRepair.apply(root, plan) }
                 val lines = StringBuilder()
                 lines.append("写 ${result.written.size} 个文件")
                 if (result.backupDir != null) lines.append("，已备份 ${result.backupDir!!.name}")
                 if (result.failures.isNotEmpty()) lines.append("，失败 ${result.failures.size} 个")
-                lines.append("\n").append(context.getString(R.string.scheme_tool_repair_restart_note))
+                lines.append("\n").append(strRepairRestartNote)
                 resultText = lines.toString()
             } catch (e: Exception) {
                 resultText = "修复失败：${e.message}"
@@ -591,7 +610,7 @@ fun SchemeToolScreen() {
         SchemeToolBackupsDialog(
             backups = backups,
             onRestore = { backup ->
-                confirmMessage = context.getString(R.string.scheme_tool_restore_confirm)
+                confirmMessage = strRestoreConfirm
                 confirmAction = {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
@@ -605,7 +624,7 @@ fun SchemeToolScreen() {
                 }
             },
             onDelete = { backup ->
-                confirmMessage = context.getString(R.string.scheme_tool_delete_confirm)
+                confirmMessage = strDeleteConfirm
                 confirmAction = {
                     scope.launch {
                         SchemeBackups.delete(backup)
