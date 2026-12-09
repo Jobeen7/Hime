@@ -33,19 +33,19 @@ class LayoutPackTest {
 
     /** 清单顺序即 BUNDLED_LAYOUTS 顺序；行／键／映射数按真实文件实测值钉死。 */
     private val expected = listOf(
-        PackExpect("layout_zhaohua.json", "pack-zhaohua", "朝花", 5, 33, 32, 1),
+        PackExpect("layout_zhaohua.json", "pack-zhaohua", "朝花", 5, 33, 33, 0),
         PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 43, 3),
         PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
         PackExpect("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键", 4, 36, 35, 1),
-        PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 33, 3),
-        PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 33, 4),
+        PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 34, 2),
+        PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 34, 3),
         PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 35, 9),
         PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 34, 1),
         // 4 套恢复布局（#299 文件，登记项）：顶层 default 主键盘，非 rime.default。
         PackExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1, "default"),
         PackExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1, "default"),
         PackExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1, "default"),
-        PackExpect("default.json", "pack-default", "default", 5, 44, 43, 1, "default"),
+        PackExpect("default.json", "pack-default", "default", 5, 44, 44, 0, "default"),
     )
 
     private data class PackExpect(
@@ -120,10 +120,10 @@ class LayoutPackTest {
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
             assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains(e.mainKeyboard))
         }
-        // 合计：445 键，418 已映射，27 空操作（层切换／应用动作未接），0 跳过。
+        // 合计：445 键，422 已映射，23 空操作（层切换／应用动作未接），0 跳过。
         assertEquals(445, packs.sumOf { it.model.keyCount })
-        assertEquals(418, packs.sumOf { it.mappedKeys })
-        assertEquals(27, packs.sumOf { it.inertKeys })
+        assertEquals(422, packs.sumOf { it.mappedKeys })
+        assertEquals(23, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 

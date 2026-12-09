@@ -44,7 +44,7 @@ class RestoredLayoutsTest {
         RestoredExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1),
         RestoredExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1),
         RestoredExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1),
-        RestoredExpect("default.json", "pack-default", "default", 5, 44, 43, 1),
+        RestoredExpect("default.json", "pack-default", "default", 5, 44, 44, 0),
     )
 
     private data class RestoredExpect(
@@ -96,22 +96,29 @@ class RestoredLayoutsTest {
             assertEquals(0, pack.skippedKeys)
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
         }
-        // 合计：143 键，139 已映射，4 空操作，0 跳过。
+        // 合计：143 键，140 已映射，3 空操作，0 跳过。
         assertEquals(143, packs.sumOf { it.model.keyCount })
-        assertEquals(139, packs.sumOf { it.mappedKeys })
-        assertEquals(4, packs.sumOf { it.inertKeys })
+        assertEquals(140, packs.sumOf { it.mappedKeys })
+        assertEquals(3, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
     @Test
-    fun `the only inert key in each restored layout is the 123 key`() {
+    fun `pack-default 的 123 键接通后不再是空操作，其余三套仍各剩一个 123 空操作键`() {
         for (pack in parseAll()) {
             val inert = pack.model.rows.flatten().filter { key ->
                 key.tap is SkinAction.Command &&
                     (key.tap as SkinAction.Command).action == com.jobeen.hime.skin.model.WhitelistAction.NONE
             }
-            assertEquals(1, inert.size)
-            assertEquals("123", inert.single().label)
+            if (pack.layoutId == "pack-default") {
+                // 123 键的点按宏是单步 layer（to → Number → numeric），
+                // 修后不再是空操作；其余三套的 123 键是 LayoutSwitchKey，
+                // 不在本批修法内（#319／#320 的分支），仍各剩一个。
+                assertEquals(0, inert.size)
+            } else {
+                assertEquals(1, inert.size)
+                assertEquals("123", inert.single().label)
+            }
         }
     }
 
