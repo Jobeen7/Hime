@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- §3.2-13 富媒体粘贴暂存（cacheDir/rich_paste/，与同步附件 shared/ 分开） -->
+    <cache-path name="rich_paste" path="rich_paste/" />
     <!-- App 自更新下载的 APK（cacheDir/update/），供 FileProvider 授权给系统安装器 -->
     <cache-path name="update" path="update/" />
 </paths>

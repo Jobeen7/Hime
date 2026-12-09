@@ -514,6 +514,8 @@ class ImeInputConnection(private val context: Context? = null) : InputConnection
      * - 本连接只写内部 Editable 文本，不负责向真实编辑器发图片
      *   （图片提交无生产调用方，见 I-L3）；本方法只负责桥接态的
      *   诚实拒绝。行为与此前一致（恒 false），改动仅为说明原因。
+     * - 富媒体提交走另一条路：[RichMediaCommitter] 只绑系统真实连接
+     *   （绝不绑本虚拟连接），面板图片条目经它提交；本方法仍恒 false。
      */
     override fun commitContent(
         inputContentInfo: InputContentInfo,

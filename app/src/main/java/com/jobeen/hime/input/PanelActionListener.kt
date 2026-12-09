@@ -1,6 +1,7 @@
 package com.jobeen.hime.input
 
 import android.content.Intent
+import androidx.core.view.inputmethod.EditorInfoCompat
 import com.jobeen.hime.data.clipboard.sync.ClipAttachmentTransfer
 import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.manager.ClipboardManager
@@ -159,11 +160,52 @@ class PanelActionListener(
             )
             return
         }
+        // §3.2-13：图片／文件条目先试真实连接 commitContent（面板条目
+        // 落点，见 RichMediaCommitter 文件头）；门禁未过或无可用源时
+        // 返回 false，继续按旧行为提交文本。
+        if (tryRichMediaCommit(entry)) return
         service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(entry.text))
         // 粘贴后返回：收起剪贴板面板回键盘（默认关，不动旧行为）
         if (ClipboardManager.isReturnAfterPasteEnabled(service)) {
             service.keyboardWindow?.panel?.returnToKeyboard()
         }
+    }
+
+    /** §3.2-13 提交器：只绑真实连接（绝不绑 activeInputConnection）。 */
+    private val richMediaCommitter by lazy {
+        RichMediaCommitter(
+            service,
+            service.scope ?: appScope,
+            { service.currentInputConnection },
+            { service.currentInputEditorInfo },
+            { service.phraseAddBridgeActive },
+        )
+    }
+
+    /**
+     * §3.2-13：图片／文件条目走富媒体提交。返回 true＝已启动异步提交
+     * （面板按已粘贴收起）；false＝门禁未过，调用方继续旧行为。
+     * 桥接态、密码／数字／账号类字段、编辑器未声明匹配 MIME 时一律不启动。
+     */
+    private fun tryRichMediaCommit(entry: ClipboardManager.Entry): Boolean {
+        val info = service.currentInputEditorInfo ?: return false
+        if (service.phraseAddBridgeActive) return false
+        // MIME 须能从条目扩展名同步推断；推不出时不启动（不做异步查询）。
+        val entryMime = ClipMediaMime.mimeForEntry(entry.kind, entry.localUri) ?: return false
+        if (!RichMediaGate.allowsRichCommit(
+                info.inputType,
+                info.imeOptions,
+                false,
+                entry.kind,
+                EditorInfoCompat.getContentMimeTypes(info),
+                entryMime,
+            )
+        ) return false
+        if (!richMediaCommitter.commit(entry)) return false
+        if (ClipboardManager.isReturnAfterPasteEnabled(service)) {
+            service.keyboardWindow?.panel?.returnToKeyboard()
+        }
+        return true
     }
 
     override fun onPhraseClick(phrase: PhraseManager.Phrase) {
