@@ -7,6 +7,9 @@ import android.content.Context
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
+import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.backspaceKey
@@ -32,6 +35,11 @@ import com.jobeen.hime.input.keyboard.key.spaceKey
  * - 行 1：侧栏 .15＋5×.134＋换行 .18＝1.0
  * - 行 2：侧栏 .15＋5×.134＋回车 .18（跨行）＝1.0
  * - 行 3：.15＋.13＋.41＋.13＝.82＋回车跨行 .18＝1.0
+ *
+ * JSON aux_bar 接线（A2 口径）：构造时取 `pack-9-18-26keys` 的
+ * `wanxiang_14key` 模型转 7 个侧栏项传入 [CompactKeyboard]；无候选时
+ * 侧栏喂 7 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落
+ * 用户符号栏。栏宽仍为 15%（本批不动，见研究报告 §6）。
  */
 @SuppressLint("ViewConstructor")
 class T14Keyboard(
@@ -40,15 +48,35 @@ class T14Keyboard(
     layout: List<List<KeyDef>> = effectiveLayout(
         EnterKeyVariant.resolve(context),
     ),
+    /** JSON aux_bar 侧栏项（取不到传 null → 回落用户符号栏）。 */
+    auxBarDefs: List<KeyDef>? = resolveAuxBarDefs(context),
 ) : CompactKeyboard(
     context,
     colors,
     layout,
     NAME,
+    auxBarDefs = auxBarDefs,
 ) {
 
     companion object {
         const val NAME = "T14"
+
+        /**
+         * JSON aux_bar 取模型（现读现解，构造时调一次，不进热路径；
+         * 包未列／资产缺失／无此键盘返回 null → 回落用户符号栏）。
+         */
+        fun resolveAuxBarDefs(context: Context): List<KeyDef>? =
+            auxBarDefsFor(
+                LayoutPackStore.modelForKeyboard(context, "pack-9-18-26keys", "wanxiang_14key"),
+            )
+
+        /**
+         * 模型 → 侧栏项（纯映射，单测 T14AuxBarWiringTest 覆盖）：
+         * 无模型／无栏／空栏 → null（回落用户符号栏）；有栏 →
+         * [LayoutKeyDefBuilder.toSidePanelDefs] 的 7 项。
+         */
+        internal fun auxBarDefsFor(model: LayoutModel?): List<KeyDef>? =
+            model?.let { LayoutKeyDefBuilder.toSidePanelDefs(it) }?.takeIf { it.isNotEmpty() }
 
         /** 出厂布局（皮肤 v3 下线后无覆写）。 */
         fun effectiveLayout(returnVariant: Variant): List<List<KeyDef>> =
