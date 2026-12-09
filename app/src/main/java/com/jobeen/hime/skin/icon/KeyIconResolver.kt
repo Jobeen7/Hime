@@ -10,7 +10,7 @@ import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.pack.IconThemeRegistry
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.base.util.DigestUtil
-import kotlinx.serialization.json.Json
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonObject
@@ -72,7 +72,7 @@ class KeyIconResolver(
     }
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
+        private val json = JsonUtil.lenient
 
         /**
          * 主题 JSON 顶层缩放字段（纯函数，可 JVM 单测）：缺失／非数值
