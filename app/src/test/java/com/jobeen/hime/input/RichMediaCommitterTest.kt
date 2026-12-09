@@ -164,7 +164,7 @@ class RichMediaCommitterTest {
         try {
             val big = ByteArrayInputStream(ByteArray((RichMediaStaging.MAX_MEDIA_BYTES + 1).toInt()))
             assertNull(RichMediaStaging.stage(big, "image/png", dir))
-            assertEquals(0, dir.listFiles()?.size ?: 0)
+            assertEquals(0, RichMediaStaging.stagingDir(dir).listFiles()?.size ?: 0)
         } finally {
             dir.deleteRecursively()
         }
@@ -175,7 +175,7 @@ class RichMediaCommitterTest {
         val dir = kotlin.io.path.createTempDirectory(prefix = "rich-paste-test").toFile()
         try {
             assertNull(RichMediaStaging.stage(ByteArrayInputStream(ByteArray(0)), "image/png", dir))
-            assertEquals(0, dir.listFiles()?.size ?: 0)
+            assertEquals(0, RichMediaStaging.stagingDir(dir).listFiles()?.size ?: 0)
         } finally {
             dir.deleteRecursively()
         }
@@ -192,7 +192,7 @@ class RichMediaCommitterTest {
                 assertTrue(staged != null && staged!!.isFile)
                 Thread.sleep(2)
             }
-            assertEquals(RichMediaStaging.KEEP_RECENT_FILES, dir.listFiles()?.size ?: 0)
+            assertEquals(RichMediaStaging.KEEP_RECENT_FILES, RichMediaStaging.stagingDir(dir).listFiles()?.size ?: 0)
         } finally {
             dir.deleteRecursively()
         }
