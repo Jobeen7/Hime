@@ -24,12 +24,11 @@ import kotlin.math.roundToInt
  * - `data:image/png[;tint=1];base64,…`：base64 PNG；`tint=1` 时调用方
  *   传键文字色着色（无标记或无色值时不着色）。
  * - 内联 SVG（`<svg …>`，或 `<?xml …?>` 前缀 + `<svg`）：Android 原生
- *   不支持 SVG；构建依赖里没有 SVG 渲染库（app/build.gradle.kts 与
- *   gradle/libs.versions.toml 已查，无 Coil / Glide / AndroidSVG），
- *   本批不擅自加依赖——SVG 经 [SvgRenderer] 缝口分发，默认
- *   [NoOpSvgRenderer] 返回 null，待总协调器定库后替换为真实渲染器。
+ *   不支持 SVG；经 [SvgRenderer] 缝口分发，生产默认
+ *   [AndroidSvgRenderer]（com.caverock:androidsvg-aar 1.4，B3 接入）。
  * - Android Vector XML（`<vector xmlns:android=…>`，仅 1 处）：与 SVG
- *   同走 [SvgRenderer] 缝口。
+ *   同走 [SvgRenderer] 缝口（[AndroidSvgRenderer] 内转
+ *   VectorDrawableCompat 解析）。
  *
  * 缩放：`key_icon_scale` / `space_icon_scale` 是图标主题 JSON 顶层的
  * 字段（实测 0.95 / 1.15–1.32，缺失默认 1.0），HimeIconTheme.kt 里没有
@@ -160,12 +159,12 @@ interface PngIconRenderer {
     fun render(pngBytes: ByteArray, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable?
 }
 
-/** SVG / Vector 文本 → Drawable 的缝口（待总协调器定 SVG 库后替换 [NoOpSvgRenderer]）。 */
+/** SVG / Vector 文本 → Drawable 的缝口（生产默认 [AndroidSvgRenderer]）。 */
 interface SvgRenderer {
     fun render(svgText: String, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable?
 }
 
-/** 默认 SVG 渲染器：未定库之前 SVG 返回 null，调用方保留默认图标（不以空白冒充）。 */
+/** 兜底 SVG 渲染器：SVG 返回 null，调用方保留默认图标（不以空白冒充）。 */
 object NoOpSvgRenderer : SvgRenderer {
     override fun render(svgText: String, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable? = null
 }
@@ -218,11 +217,11 @@ class KeyIconLoader(
     private val svgRenderer: SvgRenderer = NoOpSvgRenderer,
     private val maxCacheEntries: Int = 64,
 ) {
-    /** 生产用构造：PNG 走 [AndroidPngIconRenderer]，SVG 待定库后换渲染器。 */
+    /** 生产用构造：PNG 走 [AndroidPngIconRenderer]，SVG 走 [AndroidSvgRenderer]。 */
     constructor(
         resources: Resources,
         codec: Base64Codec = AndroidBase64Codec,
-        svgRenderer: SvgRenderer = NoOpSvgRenderer,
+        svgRenderer: SvgRenderer = AndroidSvgRenderer(resources),
         maxCacheEntries: Int = 64,
     ) : this(codec, AndroidPngIconRenderer(resources), svgRenderer, maxCacheEntries)
 
@@ -232,8 +231,8 @@ class KeyIconLoader(
     }
 
     /**
-     * 加载图标值对应的 Drawable；SVG 未定库返回 null，非法值 / 解码失败
-     * 返回 null（调用方保留默认图标），不抛异常。
+     * 加载图标值对应的 Drawable；非法值 / 解码失败返回 null
+     * （调用方保留默认图标），不抛异常。
      */
     @Synchronized
     fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
