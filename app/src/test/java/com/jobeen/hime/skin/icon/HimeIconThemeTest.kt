@@ -99,6 +99,112 @@ class HimeIconThemeTest {
         )
     }
 
+    // ---- §3.2-10 图标分类与集合包校验（RED：以下 API 尚未实现） ----
+
+    @Test fun categoryForSlot_fourCategories() {
+        assertEquals(HimeIconTheme.CATEGORY_LETTERS, HimeIconTheme.categoryForSlot("keys.letter.a"))
+        assertEquals(HimeIconTheme.CATEGORY_TOOLBAR, HimeIconTheme.categoryForSlot("toolbar.undo"))
+        assertEquals(HimeIconTheme.CATEGORY_SYSTEM, HimeIconTheme.categoryForSlot("system.hide_keyboard"))
+        assertEquals(HimeIconTheme.CATEGORY_FUNCTION_KEYS, HimeIconTheme.categoryForSlot("keys.backspace"))
+        assertEquals(HimeIconTheme.CATEGORY_FUNCTION_KEYS, HimeIconTheme.categoryForSlot("keys.space"))
+    }
+
+    @Test fun disabledCategories_roundTripKeepsSlots() {
+        // 禁用只关开关，不删已配槽位（与来源仓同提交的往返口径一致）。
+        val icons = mapOf(
+            "keys.space" to "space",
+            "keys.backspace" to "delete",
+            "toolbar.undo" to "redo",
+            "system.hide_keyboard" to "keyboard_hide",
+        )
+        val theme = HimeIconTheme(
+            name = "categories",
+            icons = icons,
+            disabledCategories = setOf(
+                HimeIconTheme.CATEGORY_FUNCTION_KEYS,
+                HimeIconTheme.CATEGORY_LETTERS,
+            ),
+        )
+        val decoded = Json.decodeFromString<HimeIconTheme>(Json.encodeToString(theme))
+        assertEquals(icons, decoded.icons)
+        assertEquals(theme.disabledCategories, decoded.disabledCategories)
+        assertNull(decoded.resolveEnabledIcon("keys.space"))
+        assertNull(decoded.resolveEnabledIcon("keys.backspace"))
+        assertEquals("redo", decoded.resolveEnabledIcon("toolbar.undo"))
+        assertEquals("keyboard_hide", decoded.resolveEnabledIcon("system.hide_keyboard"))
+        assertEquals(
+            "space",
+            decoded.copy(disabledCategories = emptySet()).resolveEnabledIcon("keys.space"),
+        )
+    }
+
+    @Test fun isCategoryEnabled_disabledCategoryIsOff() {
+        val theme = valid().copy(disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR))
+        assertTrue(!theme.isCategoryEnabled(HimeIconTheme.CATEGORY_TOOLBAR))
+        assertTrue(theme.isCategoryEnabled(HimeIconTheme.CATEGORY_FUNCTION_KEYS))
+    }
+
+    @Test fun resolveEnabledIcon_blankValueIsNull() {
+        assertNull(valid().resolveEnabledIcon("toolbar.missing"))
+    }
+
+    @Test fun unknownDisabledCategory_rejected() {
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_unknown_category, listOf("nope")),
+            valid().copy(disabledCategories = setOf("nope")).validate(slugs, known),
+        )
+    }
+
+    @Test fun toolbarOverridesOf_disabledToolbarCategorySuppressed() {
+        val theme = valid().copy(disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR))
+        assertEquals(emptyMap<String, String>(), toolbarOverridesOf(theme))
+        assertEquals(
+            mapOf("undo" to "redo", "clipboard" to "content_paste"),
+            toolbarOverridesOf(theme.copy(disabledCategories = emptySet())),
+        )
+    }
+
+    @Test fun iconScaleFor_spaceFallsBackToKeyScale() {
+        val theme = HimeIconTheme(name = "t", keyIconScale = 1.5f)
+        assertEquals(1.5f, theme.iconScaleFor("keys.space"))
+        assertEquals(1.5f, theme.iconScaleFor("keys.backspace"))
+        assertEquals(1f, theme.iconScaleFor("toolbar.undo"))
+        assertEquals(0.8f, theme.copy(spaceIconScale = 0.8f).iconScaleFor("keys.space"))
+        assertEquals(1.5f, theme.copy(spaceIconScale = 0.8f).iconScaleFor("keys.backspace"))
+    }
+
+    @Test fun iconScaleFor_clampsAndNonFiniteFallback() {
+        val theme = HimeIconTheme(name = "t", toolbarIconScale = 5f, keyIconScale = 0.1f)
+        assertEquals(2f, theme.iconScaleFor("toolbar.undo"))
+        assertEquals(0.25f, theme.iconScaleFor("keys.backspace"))
+        assertEquals(1f, theme.copy(toolbarIconScale = Float.NaN).iconScaleFor("toolbar.undo"))
+        assertEquals(
+            1f,
+            theme.copy(keyIconScale = Float.POSITIVE_INFINITY).iconScaleFor("keys.backspace"),
+        )
+    }
+
+    @Test fun scalesAndCategories_jsonRoundTrip() {
+        val theme = valid().copy(
+            toolbarIconScale = 1.25f,
+            keyIconScale = 0.9f,
+            spaceIconScale = 1.1f,
+            disabledCategories = setOf(HimeIconTheme.CATEGORY_SYSTEM),
+        )
+        val decoded = Json.decodeFromString<HimeIconTheme>(Json.encodeToString(theme))
+        assertEquals(theme, decoded)
+    }
+
+    @Test fun codec_roundTrip_withCategoriesAndScales() {
+        val theme = valid().copy(
+            toolbarIconScale = 1.25f,
+            keyIconScale = 0.9f,
+            disabledCategories = setOf(HimeIconTheme.CATEGORY_TOOLBAR),
+        )
+        val code = IconThemeQrCodec.encode(theme)
+        assertEquals(theme.normalized(), IconThemeQrCodec.decode(code))
+    }
+
     @Test fun codec_roundTrip() {
         val theme = valid()
         val code = IconThemeQrCodec.encode(theme)

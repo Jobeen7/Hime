@@ -37,6 +37,17 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
  * 校验（[validate]）是纯函数：未知槽位、超长值、键槽位值不在
  * 注册表、工具栏值既非资产 id 又不在注册表，一律返回错误文案、
  * 拒绝保存与导入，绝不静默丢弃或回落。
+ *
+ * 分类与缩放（§3.2-10，来源仓-D 同提交 b65bdfcd 的 IconTheme
+ * 补丁口径照搬，名字为 Hime 槽位键而非来源仓名）：
+ * - 4 分类：function_keys / toolbar / system / letters，由槽位
+ *   前缀定（[categoryForSlot]）；`disabledCategories` 关掉整类，
+ *   已配槽位保留在 [icons] 内不删除，重开即恢复（往返不丢）。
+ * - 3 个缩放值：toolbar_icon_scale / key_icon_scale /
+ *   space_icon_scale（空 = 跟 key_icon_scale）；取用时按来源仓
+ *   口径夹到 [MIN_ICON_SCALE, MAX_ICON_SCALE]，非有限值取 1。
+ * - 本项只做分类与校验：缩放取用函数 [iconScaleFor] 是纯函数，
+ *   供将来接通键面时用；不碰 keys.* 键面绘制（待 Lee 定）。
  */
 @Serializable
 data class HimeIconTheme(
@@ -52,12 +63,53 @@ data class HimeIconTheme(
     /** 槽位 → 图标值：Material 名／内置资产 id（system 槽另可为短文本）。 */
     @SerialName("icons")
     val icons: Map<String, String> = emptyMap(),
+    /** 工具栏图标缩放（默认 1）。 */
+    @SerialName("toolbar_icon_scale")
+    val toolbarIconScale: Float = 1f,
+    /** 按键图标缩放（默认 1）。 */
+    @SerialName("key_icon_scale")
+    val keyIconScale: Float = 1f,
+    /** 空格图标缩放（空 = 跟 keyIconScale）。 */
+    @SerialName("space_icon_scale")
+    val spaceIconScale: Float? = null,
+    /** 禁用的图标分类（分类名见 companion 常量）。 */
+    @SerialName("disabled_categories")
+    val disabledCategories: Set<String> = emptySet(),
 ) {
     companion object {
         const val MAX_NAME_CHARS = 64
         const val MAX_VALUE_CHARS = 128
         const val MAX_ICONS = 64
         const val MAX_SYSTEM_TEXT_CHARS = 32
+
+        /** 图标缩放夹取范围（来源仓口径）。 */
+        const val MIN_ICON_SCALE = 0.25f
+        const val MAX_ICON_SCALE = 2f
+
+        /** 功能键分类（keys.* 除字母键外，含空格／退格／回车等）。 */
+        const val CATEGORY_FUNCTION_KEYS = "function_keys"
+        /** 工具栏分类（toolbar.*）。 */
+        const val CATEGORY_TOOLBAR = "toolbar"
+        /** 系统按钮分类（system.*）。 */
+        const val CATEGORY_SYSTEM = "system"
+        /** 字母键分类（keys.letter.*）。 */
+        const val CATEGORY_LETTERS = "letters"
+
+        /** 全部 4 个分类名。 */
+        val ALL_CATEGORIES: Set<String> = setOf(
+            CATEGORY_FUNCTION_KEYS,
+            CATEGORY_TOOLBAR,
+            CATEGORY_SYSTEM,
+            CATEGORY_LETTERS,
+        )
+
+        /** 槽位所属分类（按前缀定；未命中前缀一律归功能键）。 */
+        fun categoryForSlot(slot: String): String = when {
+            slot.startsWith("keys.letter.") -> CATEGORY_LETTERS
+            slot.startsWith("toolbar.") -> CATEGORY_TOOLBAR
+            slot.startsWith("system.") -> CATEGORY_SYSTEM
+            else -> CATEGORY_FUNCTION_KEYS
+        }
 
         /** 键盘键槽位（仅校验与保留，本批不接绘制）。 */
         val KEY_SLOTS: List<String> = listOf(
@@ -149,12 +201,38 @@ data class HimeIconTheme(
             slot.startsWith("toolbar.") || slot.startsWith("system.")
     }
 
+    /** 该分类是否启用（不在禁用集合内即启用）。 */
+    fun isCategoryEnabled(category: String): Boolean = category !in disabledCategories
+
+    /**
+     * 取槽位生效的图标值：槽位所在分类被禁用或值为空时返回 null，
+     * 调用方保留默认图标；禁用不删除 [icons] 内的配置。
+     */
+    fun resolveEnabledIcon(slot: String): String? =
+        icons[slot]?.takeIf { isCategoryEnabled(categoryForSlot(slot)) && it.isNotEmpty() }
+
+    /**
+     * 槽位图标缩放（来源仓口径）：空格取 spaceIconScale（空则跟
+     * keyIconScale），其余键槽位取 keyIconScale，其余取
+     * toolbarIconScale；非有限值取 1，夹到 0.25–2。
+     */
+    fun iconScaleFor(slot: String): Float {
+        val raw = when {
+            slot == "keys.space" -> spaceIconScale ?: keyIconScale
+            slot.startsWith("keys.") -> keyIconScale
+            else -> toolbarIconScale
+        }
+        return raw.takeIf { it.isFinite() }?.coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE) ?: 1f
+    }
+
     /**
      * 校验：返回 null 表示合法，否则返回结构化问题（模板 id＋参数）。
      * [launcherSlugs] 为 42 项桌面 Alias slug 全集；
      * [knownMaterialNames] 为 MaterialSymbols.NAMES.keys。
      * 空值条目视为未设置（调用方在保存前已过滤，此处仍按
      * 非法计——解码侧先过滤空值再调本函数）。
+     * 缩放值不在此拒绝：来源仓口径是取用时夹取（[iconScaleFor]），
+     * 超范围／非有限值取用即回落，不因一个数值拒掉整个主题。
      */
     fun validate(launcherSlugs: Set<String>, knownMaterialNames: Set<String>): IconThemeIssue? {
         if (name.isBlank()) return IconThemeIssue(R.string.icon_theme_name_blank)
@@ -162,6 +240,11 @@ data class HimeIconTheme(
         if (version < 1) return IconThemeIssue(R.string.icon_theme_version_invalid)
         if (launcherIcon.isNotEmpty() && launcherIcon !in launcherSlugs) {
             return IconThemeIssue(R.string.icon_theme_launcher_unknown, listOf(launcherIcon))
+        }
+        for (category in disabledCategories) {
+            if (category !in ALL_CATEGORIES) {
+                return IconThemeIssue(R.string.icon_theme_unknown_category, listOf(category))
+            }
         }
         if (icons.size > MAX_ICONS) return IconThemeIssue(R.string.icon_theme_too_many_icons)
         for ((slot, value) in icons) {
@@ -204,13 +287,16 @@ data class HimeIconTheme(
  * 活动主题中可交给 ToolbarRenderer 的覆盖（纯函数）：
  * `toolbar.<池钮 id>` → 池钮 id，只取 Hime 工具栏能画的 id；
  * 其余槽位（参考侧独有按钮名）不进入渲染接线。
+ * 工具栏分类被禁用时（[HimeIconTheme.disabledCategories] 含
+ * toolbar）整类覆盖为空，渲染回默认图标——分类开关在已接通的
+ * 工具栏面生效；keys.* 键面不在此接（待 Lee 定）。
  */
 fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> {
     val out = LinkedHashMap<String, String>()
     for ((slot, value) in theme.icons) {
         if (!slot.startsWith("toolbar.")) continue
         val id = slot.removePrefix("toolbar.")
-        if (id in HimeIconTheme.HIME_TOOLBAR_ICON_IDS && value.isNotBlank()) {
+        if (id in HimeIconTheme.HIME_TOOLBAR_ICON_IDS && theme.resolveEnabledIcon(slot) != null) {
             out[id] = value
         }
     }
