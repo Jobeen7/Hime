@@ -58,14 +58,30 @@ class AiEditUseCase(
  * 返回推进后的会话。宿主按返回会话的 [AiEditSession.textToCommit]
  * 回填（Failed 态不回填，原文保留）。
  */
-class AiEditPanelFlow(private val polisher: AiEditPolisher) {
+class AiEditPanelFlow(
+    private val polisher: AiEditPolisher,
+    private val selector: AiEditPromptSelector? = null,
+    private val autoSelectEnabled: Boolean = false,
+) {
     suspend fun polishSelected(
         session: AiEditSession,
         presets: List<AiEditPromptPreset>,
     ): AiEditSession {
         val started = session.startPolishing()
         if (started.phase != AiEditPhase.Polishing) return session
-        val resolution = resolvePolishPreset(presets, session.selectedPresetId)
+        // 自动选：仅当开关开、且用户本次未手动选过预设时跑分类；
+        // 手动优先，分类失败回落手动预设（默认校对润色），永不阻塞润色。
+        var selectedId = session.selectedPresetId
+        if (autoSelectEnabled && selectedId == null && selector != null) {
+            when (val result = selector.select(session.originalText)) {
+                is PromptSelectionResult.Selected -> selectedId = result.presetId
+                is PromptSelectionResult.SkipPolish ->
+                    return started.selectPreset(SKIP_POLISH_ID)
+
+                is PromptSelectionResult.Failed -> { /* 回落手动预设 */ }
+            }
+        }
+        val resolution = resolvePolishPreset(presets, selectedId)
         val preset = when (resolution) {
             is PolishPresetResolution.Preset -> resolution.preset
             // 跳过润色：不发请求，停在 Polishing 待宿主按原文回填。
