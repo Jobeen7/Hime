@@ -31,4 +31,10 @@
     <string name="user_background_saved">已设置背景图</string>
     <string name="user_background_save_failed">图片无效或过大，请换一张</string>
     <string name="user_background_cleared">已清除背景图</string>
+    <string name="random_theme_section">随机主题</string>
+    <string name="random_theme_hint">随机生成一套配色，评分达标后可直接应用到键盘。</string>
+    <string name="random_theme_generate">随机生成</string>
+    <string name="random_theme_regenerate">换一个</string>
+    <string name="random_theme_apply">应用主题</string>
+    <string name="random_theme_scores">对比度 %1$d · 色相 %2$d · 饱和度 %3$d · 明度 %4$d · 总分 %5$d</string>
 </resources>
