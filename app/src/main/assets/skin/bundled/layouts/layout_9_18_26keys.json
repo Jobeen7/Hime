@@ -187,6 +187,111 @@
           {"type":"ReturnKey","weight":0.13}
         ]
       ]
+    },
+    "wanxiang_14key": {
+      "__meta__": {
+        "aux_bar": {
+          "position": "left",
+          "size_percent": 12,
+          "code_choices": {
+            "full_width_bottom_row": true
+          }
+        }
+      },
+      "default": [
+        [
+          {"type":"NumPadKey","label":"1","sym":"KP_1"},
+          {"type":"NumPadKey","label":"2","sym":"KP_2"},
+          {"type":"NumPadKey","label":"3","sym":"KP_3"},
+          {"type":"NumPadKey","label":"4","sym":"KP_4"},
+          {"type":"NumPadKey","label":"5","sym":"KP_5"},
+          {"type":"NumPadKey","label":"6","sym":"KP_6"},
+          {"type":"NumPadKey","label":"7","sym":"KP_7"},
+          {"type":"NumPadKey","label":"8","sym":"KP_8"},
+          {"type":"NumPadKey","label":"9","sym":"KP_9"},
+          {"type":"NumPadKey","label":"0","sym":"KP_0"}
+        ],
+        [
+          {"type":"AlphabetKey","main":"Q","alt":"`","displayText":"Q W","weight":0.2,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"E","alt":"/","displayText":"E R","weight":0.2},
+          {"type":"AlphabetKey","main":"T","alt":"-","displayText":"T Y","weight":0.2},
+          {"type":"AlphabetKey","main":"U","alt":"=","displayText":"U I","weight":0.2},
+          {"type":"AlphabetKey","main":"O","alt":"'","displayText":"O P","weight":0.2}
+        ],
+        [
+          {"type":"AlphabetKey","main":"A","alt":"\\","displayText":"A S","weight":0.2,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"D","alt":":","displayText":"D F","weight":0.2},
+          {"type":"AlphabetKey","main":"G","alt":"+","displayText":"G H","weight":0.2},
+          {"type":"AlphabetKey","main":"J","alt":"`","displayText":"J K","weight":0.2},
+          {"type":"AlphabetKey","main":"L","alt":"/","weight":0.2}
+        ],
+        [
+          {"type":"CapsKey","weight":0.15,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"Z","alt":"'","displayText":"Z X","weight":0.175},
+          {"type":"AlphabetKey","main":"C","alt":"\"","displayText":"C V","weight":0.175},
+          {"type":"AlphabetKey","main":"B","alt":"?","displayText":"B N","weight":0.175},
+          {"type":"AlphabetKey","main":"M","alt":"\\","weight":0.175},
+          {"type":"BackspaceKey","weight":0.15}
+        ],
+        [
+          {"type":"LayoutSwitchKey","label":"符号","subLabel":"Symbol","weight":0.12,"backgroundColorMonet":"theme:role.symbols.altKeyBackgroundColor","shadowColorMonet":"theme:role.symbols.keyShadowColor","textColorMonet":"theme:role.symbols.altKeyTextColor"},
+          {"type":"LayoutSwitchKey","label":"123","subLabel":"Number","weight":0.12,"rowHeightPercent":21.1,"textColorMonet":"theme:role.number.altKeyTextColor","backgroundColorMonet":"theme:role.number.altKeyBackgroundColor","shadowColorMonet":"theme:role.number.keyShadowColor"},
+          {"type":"MacroKey","label":",","weight":0.1,"iconSlot":"keys.comma","tap":{"macro":[{"type":"tap","keys":[{"key":"comma"}]}]},"swipeUpLabel":"、","swipeUp":{"macro":[{"type":"text","text":"、","directText":"\\"}]},"backgroundColorMonet":"theme:altKeyBackgroundColor","textColorMonet":"theme:altKeyTextColor"},
+          {"type":"SpaceKey","weight":0,"swipe":{"macro":[{"type":"app","id":"ascii_mode_toggle"}]}},
+          {"type":"SymbolKey","label":"。","weight":0.1,"swipeUpLabel":"？","swipeUp":{"macro":[{"type":"tap","keys":[{"key":"question"}]}]}},
+          {"type":"MacroKey","weight":0.1,"label":"/","displayText":"/","tap":{"macro":[{"type":"tap","keys":[{"key":"slash"}]}]},"swipeUpLabel":"`","swipeUp":{"macro":[{"type":"tap","keys":[{"key":"grave"}]}]},"backgroundColorMonet":"theme:role.slash.altKeyBackgroundColor","shadowColorMonet":"theme:role.slash.keyShadowColor","textColorMonet":"theme:role.slash.altKeyTextColor"},
+          {"type":"ReturnKey","weight":0.15}
+        ]
+      ]
+    },
+    "wanxiang_17key": {
+      "default": [
+        [
+          {"type":"NumPadKey","label":"1","sym":"KP_1","rowHeightPercent":15.6},
+          {"type":"NumPadKey","label":"2","sym":"KP_2"},
+          {"type":"NumPadKey","label":"3","sym":"KP_3"},
+          {"type":"NumPadKey","label":"4","sym":"KP_4"},
+          {"type":"NumPadKey","label":"5","sym":"KP_5"},
+          {"type":"NumPadKey","label":"6","sym":"KP_6"},
+          {"type":"NumPadKey","label":"7","sym":"KP_7"},
+          {"type":"NumPadKey","label":"8","sym":"KP_8"},
+          {"type":"NumPadKey","label":"9","sym":"KP_9"},
+          {"type":"NumPadKey","label":"0","sym":"KP_0"}
+        ],
+        [
+          {"type":"AlphabetKey","main":"Q","alt":"`","displayText":"Q W","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"E","alt":"%","displayText":"E R","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"T","alt":"1","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"Y","alt":"2","displayText":"Y U","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"I","alt":"3","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"O","alt":"/","displayText":"O P","weight":0.16666666666666666}
+        ],
+        [
+          {"type":"AlphabetKey","main":"A","alt":"@","displayText":"A S","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"D","alt":"\\","displayText":"D F","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"G","alt":"4","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"H","alt":"5","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"J","alt":"6","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"K","alt":"0","displayText":"K L","weight":0.16666666666666666}
+        ],
+        [
+          {"type":"AlphabetKey","main":"Z","alt":"~","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"X","alt":"\"","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"C","alt":"7","displayText":"C V","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"B","alt":"8","displayText":"B N","weight":0.16666666666666666},
+          {"type":"AlphabetKey","main":"M","alt":"9","weight":0.16666666666666666},
+          {"type":"BackspaceKey","weight":0.16666666666666666}
+        ],
+        [
+          {"type":"LayoutSwitchKey","label":"符号","subLabel":"Symbol","weight":0.12,"backgroundColorMonet":"theme:role.symbols.altKeyBackgroundColor","shadowColorMonet":"theme:role.symbols.keyShadowColor","textColorMonet":"theme:role.symbols.altKeyTextColor"},
+          {"type":"LayoutSwitchKey","label":"123","subLabel":"Number","weight":0.12,"textColorMonet":"theme:role.number.altKeyTextColor","backgroundColorMonet":"theme:role.number.altKeyBackgroundColor","shadowColorMonet":"theme:role.number.keyShadowColor"},
+          {"type":"MacroKey","label":",","weight":0.1,"iconSlot":"keys.comma","tap":{"macro":[{"type":"tap","keys":[{"key":"comma"}]}]},"swipeUpLabel":"、","swipeUp":{"macro":[{"type":"text","text":"、","directText":"\\"}]},"backgroundColorMonet":"theme:altKeyBackgroundColor","textColorMonet":"theme:altKeyTextColor"},
+          {"type":"SpaceKey","weight":0,"swipe":{"macro":[{"type":"app","id":"ascii_mode_toggle"}]}},
+          {"type":"SymbolKey","label":"。","weight":0.1,"swipeUpLabel":"？","swipeUp":{"macro":[{"type":"tap","keys":[{"key":"question"}]}]}},
+          {"type":"MacroKey","weight":0.1,"label":"/","displayText":"/","tap":{"macro":[{"type":"tap","keys":[{"key":"slash"}]}]},"swipeUpLabel":"`","swipeUp":{"macro":[{"type":"tap","keys":[{"key":"grave"}]}]},"backgroundColorMonet":"theme:role.slash.altKeyBackgroundColor","shadowColorMonet":"theme:role.slash.keyShadowColor","textColorMonet":"theme:role.slash.altKeyTextColor"},
+          {"type":"ReturnKey","weight":0.15}
+        ]
+      ]
     }
   }
 }
