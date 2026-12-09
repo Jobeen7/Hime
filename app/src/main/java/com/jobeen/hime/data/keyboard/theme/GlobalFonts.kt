@@ -33,11 +33,13 @@ enum class FontRole(val stored: String) {
     SIDEPANEL("sidepanel"),
 }
 
-/** 字体选择：跟随／系统族／导入文件。 */
+/** 字体选择：跟随／系统族／导入文件／内置主题字体。 */
 sealed class FontChoice {
     data object Follow : FontChoice()
     data class System(val family: String) : FontChoice()
     data class Imported(val fileId: String) : FontChoice()
+    /** 内置主题字体（C7）：fontId 为 [BundledThemeFonts] 登记清单内的 id。 */
+    data class Bundled(val fontId: String) : FontChoice()
 
     companion object {
         fun parse(raw: String?): FontChoice {
@@ -47,6 +49,11 @@ sealed class FontChoice {
                 raw == "serif" -> System("serif")
                 raw == "mono" -> System("monospace")
                 raw.startsWith("file:") && raw.length > 5 -> Imported(raw.removePrefix("file:"))
+                raw.startsWith("bundled:") -> {
+                    val id = raw.removePrefix("bundled:").trim().lowercase()
+                    val known = com.jobeen.hime.skin.font.BundledThemeFonts.isKnown(id)
+                    if (known) Bundled(id) else Follow
+                }
                 else -> Follow
             }
         }
@@ -60,6 +67,7 @@ sealed class FontChoice {
                 else -> "follow"
             }
             is Imported -> "file:${choice.fileId}"
+            is Bundled -> "bundled:${choice.fontId}"
         }
     }
 }
@@ -385,6 +393,8 @@ object GlobalFonts {
             FontChoice.Follow -> null
             is FontChoice.System -> systemTypeface(choice.family, style)
             is FontChoice.Imported -> importedTypeface(context, choice.fileId, style)
+            is FontChoice.Bundled ->
+                com.jobeen.hime.skin.font.BundledThemeFonts.typeface(context, choice.fontId)
         }
     }
 

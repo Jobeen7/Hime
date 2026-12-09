@@ -22,6 +22,10 @@ class GlobalFontsTest {
             FontChoice.System("serif"),
             FontChoice.System("monospace"),
             FontChoice.Imported("abc123def456.otf"),
+            FontChoice.Bundled("fengchuihe"),
+            FontChoice.Bundled("xiaohonghua"),
+            FontChoice.Bundled("zhijianshenghua"),
+            FontChoice.Bundled("zuimoren"),
         )
         for (choice in choices) {
             assertEquals(choice, FontChoice.parse(FontChoice.store(choice)))
@@ -29,9 +33,19 @@ class GlobalFontsTest {
     }
 
     @Test
+    fun bundledFontIdLookupIsCaseInsensitive() {
+        assertEquals(
+            FontChoice.Bundled("fengchuihe"),
+            FontChoice.parse("bundled:Fengchuihe"),
+        )
+    }
+
+    @Test
     fun unknownStoredValueParsesAsFollow() {
         assertEquals(FontChoice.Follow, FontChoice.parse("bogus"))
         assertEquals(FontChoice.Follow, FontChoice.parse("file:"))
+        assertEquals(FontChoice.Follow, FontChoice.parse("bundled:nope"))
+        assertEquals(FontChoice.Follow, FontChoice.parse("bundled:"))
         assertEquals(FontChoice.Follow, FontChoice.parse(null))
     }
 
