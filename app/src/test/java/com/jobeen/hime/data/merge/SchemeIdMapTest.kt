@@ -6,9 +6,10 @@ import org.junit.Test
 class SchemeIdMapTest {
 
     @Test
-    fun builtinIds_include14And17Keys() {
-        // 登记：内置方案集在 lite/t9/english/mixedcode 之后追加两项，
+    fun builtinIds_include14And15And17Keys() {
+        // 登记：内置方案集在 lite/t9/english/mixedcode 之后追加三项，
         // 顺序与 tools/wanxiang-builtin/default.yaml 的 schema_list 一致。
+        // 15 键由 companion schema 批并入（#313）；14/17 键由 #312 登记。
         assertEquals(
             listOf(
                 "wanxiang_lite",
@@ -16,6 +17,7 @@ class SchemeIdMapTest {
                 "wanxiang_english",
                 "wanxiang_mixedcode",
                 "wanxiang_14key",
+                "wanxiang_15key",
                 "wanxiang_17key",
             ),
             SchemeIdMap.BUILTIN_IDS,
@@ -38,6 +40,20 @@ class SchemeIdMapTest {
         )
         // 大小写/空白归一后仍直通。
         assertEquals("wanxiang_14key", SchemeIdMap.resolve(" WanXiang_14Key "))
+    }
+
+    @Test
+    fun direct15Id_passthrough() {
+        assertEquals("wanxiang_15key", SchemeIdMap.resolve("wanxiang_15key"))
+        assertEquals("wanxiang_15key", SchemeIdMap.mappedId("wanxiang_15key"))
+        assertEquals(
+            "wanxiang_15key",
+            SchemeIdMap.startupTarget("wanxiang_15key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
+        assertEquals(
+            "wanxiang_15key",
+            SchemeIdMap.previewTarget("wanxiang_15key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
     }
 
     @Test
