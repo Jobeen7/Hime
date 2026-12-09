@@ -117,9 +117,47 @@ data class SkinStyle(
         val visualInsetY: Double? = null,
     )
 
-    /** 单键样式的一组角色取值（角色名 -> 颜色/数值字符串，按原值保留）。 */
+    /**
+     * 单键样式的一组角色取值（角色名 -> 颜色/数值字符串，按原值保留）。
+     *
+     * 逐键点九贴图（§3.2-6）：四态精灵图引用（sheet 资产逻辑 id + 子图名，
+     * 九宫格绘制复用既有 drawableFor）；null = 该态未配（选型时回落）。
+     * 颜色面（[values]）与贴图面互不取代：有贴图时贴图盖在颜色键面之上，
+     * 无贴图/解码失败时颜色键面即回退（KeyView 面层口径）。
+     */
     @Serializable
-    data class KeyFaceStyle(val values: Map<String, String> = emptyMap())
+    data class KeyFaceStyle(
+        val values: Map<String, String> = emptyMap(),
+        /** 常态点九贴图。 */
+        val normalImage: SkinImageRef? = null,
+        /** 按压态点九贴图；null = 按压回落连通/常态选型。 */
+        val pressedImage: SkinImageRef? = null,
+        /** 左连点九贴图：本键与左邻键贴图相接时用（左缘无缝）。 */
+        val leftConnectedImage: SkinImageRef? = null,
+        /** 右连点九贴图：本键与右邻键贴图相接时用（右缘无缝）。 */
+        val rightConnectedImage: SkinImageRef? = null,
+    ) {
+        /** 四态任一贴图已配（连通判定用：邻键有图才有缝可接）。 */
+        fun hasAnyImage(): Boolean =
+            normalImage != null || pressedImage != null ||
+                leftConnectedImage != null || rightConnectedImage != null
+
+        /**
+         * 按态选图（已定口径）：按压 > 左连 > 右连 > 常态，首个非空胜出；
+         * 左右皆连时左连胜出（中段键无专属变体，不另设）。
+         * 全空返回 null（调用方回落颜色键面）。
+         */
+        fun imageFor(
+            pressed: Boolean,
+            leftConnected: Boolean,
+            rightConnected: Boolean,
+        ): SkinImageRef? {
+            if (pressed) pressedImage?.let { return it }
+            if (leftConnected) leftConnectedImage?.let { return it }
+            if (rightConnected) rightConnectedImage?.let { return it }
+            return normalImage
+        }
+    }
 
     /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
     fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
@@ -179,6 +217,18 @@ data class SkinStyle(
         }
         range("spacing.visualInsetX", spacing.visualInsetX, 0.0..6.0)
         range("spacing.visualInsetY", spacing.visualInsetY, 0.0..6.0)
+        // 逐键贴图引用：空 file/image 只记问题（选型时按 null 计，不拒整包）。
+        for ((name, faceStyle) in keyStyles) {
+            fun checkRef(field: String, ref: SkinImageRef?) {
+                if (ref != null && (ref.file.isBlank() || ref.image.isBlank())) {
+                    issues += "keyStyles.$name.$field: 贴图引用为空"
+                }
+            }
+            checkRef("normalImage", faceStyle.normalImage)
+            checkRef("pressedImage", faceStyle.pressedImage)
+            checkRef("leftConnectedImage", faceStyle.leftConnectedImage)
+            checkRef("rightConnectedImage", faceStyle.rightConnectedImage)
+        }
         return issues
     }
 

@@ -1,5 +1,7 @@
 package com.jobeen.hime.skin.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * 图像描述机制（审计 D 项）：对端 fileImage / assetImage 的 Hime 模型。
  *
@@ -71,6 +73,7 @@ data class SpriteFrame(
 )
 
 /** 精灵图引用：sheet 资产逻辑 id + 子图名。 */
+@Serializable
 data class SkinImageRef(
     val file: String,
     val image: String,
