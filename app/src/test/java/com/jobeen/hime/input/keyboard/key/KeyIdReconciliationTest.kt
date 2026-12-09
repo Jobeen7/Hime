@@ -4,6 +4,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
@@ -107,6 +108,21 @@ class KeyIdReconciliationTest {
     }
 
     @Test
+    fun t17IdsReconciled() {
+        val expected = setOf(
+            "T17_KEY_1", "T17_KEY_2", "T17_KEY_3", "T17_KEY_4", "T17_KEY_5",
+            "T17_KEY_6", "T17_KEY_7", "T17_KEY_8", "T17_KEY_9", "T17_KEY_10",
+            "T17_KEY_11", "T17_KEY_12", "T17_KEY_13", "T17_KEY_14", "T17_KEY_15",
+            "T17_KEY_16", "T17_KEY_17",
+            "T17_DELETE", "T17_NEWLINE", "T17_ENTER", "T17_LAYOUT_NUMBER",
+            "T17_PERIOD", "T17_SPACE", "T17_SCHEMA",
+        )
+        assertEquals(24, expected.size)
+        assertReconciled("T17", T17Keyboard.buildLayout(Variant.Accent), expected, KeyIds.T17.ALL)
+        assertNull(T17Keyboard.buildLayout(Variant.Accent)[0][0].id)
+    }
+
+    @Test
     fun t18IdsReconciled() {
         val expected = setOf(
             "T18_KEY_1", "T18_KEY_2", "T18_KEY_3", "T18_KEY_4", "T18_KEY_5",
@@ -175,8 +191,8 @@ class KeyIdReconciliationTest {
 
     @Test
     fun registryGovernance() {
-        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋25（18 键）＋19（数字）＝137。
-        assertEquals(137, KeyIds.OVERRIDABLE.size)
+        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋24（17 键）＋25（18 键）＋19（数字）＝161。
+        assertEquals(161, KeyIds.OVERRIDABLE.size)
         assertEquals(18, KeyIds.ANCHORS.size)
         assertTrue(KeyIds.OVERRIDABLE.intersect(KeyIds.ANCHORS).isEmpty())
         assertTrue(KeyIds.DEPRECATED.intersect(KeyIds.OVERRIDABLE + KeyIds.ANCHORS).isEmpty())

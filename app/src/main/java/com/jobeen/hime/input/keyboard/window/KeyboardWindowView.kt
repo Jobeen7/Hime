@@ -123,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.panel.PanelListener
 import kotlin.math.roundToInt
@@ -818,6 +819,7 @@ class KeyboardWindowView(
                     T14Keyboard.NAME -> T14Keyboard(context, cachedColors)
                     T18Keyboard.NAME -> T18Keyboard(context, cachedColors)
                     T15Keyboard.NAME -> T15Keyboard(context, cachedColors)
+                    T17Keyboard.NAME -> T17Keyboard(context, cachedColors)
                     T9Keyboard.NAME -> T9Keyboard(context, cachedColors)
                     SymbolKeyboard.NAME -> SymbolKeyboard(context, cachedColors)
                     EmojiKeyboard.NAME -> EmojiKeyboard(context, cachedColors)
@@ -1011,14 +1013,15 @@ class KeyboardWindowView(
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
 
     /**
-     * 紧凑键盘分组推送（14/18 键侧栏拼音路由）：引擎本身不知道键盘，
-     * 切键盘时把当前分组推给引擎；T14/T18 按出厂分组（与键盘自身
+     * 紧凑键盘分组推送（14/17/18 键侧栏拼音路由）：引擎本身不知道键盘，
+     * 切键盘时把当前分组推给引擎；T14/T17/T18 按出厂分组（与键盘自身
      * buildLayout 用的 groupingFor 同值），其他键盘推 null 清除
      * （T9 走 native 表、26 键走全拼，都不走紧凑展开）。
      */
     private fun pushCompactGrouping(keyboard: IKeyboard) {
         val grouping = when (keyboard.name()) {
             T14Keyboard.NAME -> CompactLayoutGenerator.groupingFor(14)
+            T17Keyboard.NAME -> CompactLayoutGenerator.groupingFor(17)
             T18Keyboard.NAME -> CompactLayoutGenerator.groupingFor(18)
             else -> null
         }

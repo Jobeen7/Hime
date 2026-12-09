@@ -19,7 +19,7 @@ import org.junit.Test
  */
 class SchemeKeyboardMemoryTest {
 
-    private val available = setOf("Qwerty", "T9", "T14", "T15", "T18", "custom:my-layout")
+    private val available = setOf("Qwerty", "T9", "T14", "T15", "T17", "T18", "custom:my-layout")
 
     // ---------- 可用性校验 ----------
 
@@ -35,6 +35,7 @@ class SchemeKeyboardMemoryTest {
         assertTrue(isRememberedKeyboardUsable("T9", available))
         assertTrue(isRememberedKeyboardUsable("Qwerty", available))
         assertTrue(isRememberedKeyboardUsable("T14", available))
+        assertTrue(isRememberedKeyboardUsable("T17", available))
     }
 
     @Test

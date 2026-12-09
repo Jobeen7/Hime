@@ -9,7 +9,9 @@ import org.junit.Test
 
 /**
  * 紧凑布局自动生成（紧凑布局思路，自研）：
- * 9 键为既有 T9 分组锚点；14/18 键为 QWERTY 行内相邻合并。
+ * 9 键为既有 T9 分组锚点；14/18 键为 QWERTY 行内相邻合并；
+ * 17 键为万象原分组（逐项取自 layout_9_18_26keys.json 的
+ * wanxiang_17key 模式，非左起合并，见 t17GroupingMatchesWanxiangLayout）。
  */
 class CompactLayoutGeneratorTest {
 
@@ -45,6 +47,31 @@ class CompactLayoutGeneratorTest {
         assertNull(grouping.codeForInput('2'))
         assertEquals('Q', grouping.codeForInput('w'))
         assertEquals('B', grouping.codeForInput('n'))
+    }
+
+    @Test
+    fun t17GroupingMatchesWanxiangLayout() {
+        // 万象 17 键原分组：行内合并位置不是左起打包（第二行 G/H 单键
+        // 夹在合并对之间、第三行 CV/BN 在中部），左起合并算不出，
+        // 故用显式分组表；逐项取自 wanxiang_17key JSON 模式的
+        // main/displayText（Layout1417ModesTest 锁死同一来源）。
+        val grouping = CompactLayoutGenerator.groupingFor(17)!!
+        assertEquals(17, grouping.keyCount)
+        assertEquals(
+            listOf("qw", "er", "t", "yu", "i", "op", "as", "df", "g", "h", "j", "kl", "z", "x", "cv", "bn", "m"),
+            grouping.groups.map { it.letters },
+        )
+        // 26 个字母恰好一次，QWERTY 顺序。
+        assertEquals("qwertyuiopasdfghjklzxcvbnm", grouping.letters)
+        // 组码互不相同。
+        assertEquals(17, grouping.groups.map { it.code }.toSet().size)
+        // 数字不认（17 键无数字键）。
+        assertNull(grouping.codeForInput('2'))
+        // 合并对内字母归一到组首字母：u/y 同属 yu 组，l/k 同属 kl 组。
+        assertEquals('Y', grouping.codeForInput('u'))
+        assertEquals('Y', grouping.codeForInput('y'))
+        assertEquals('K', grouping.codeForInput('l'))
+        assertEquals('J', grouping.codeForInput('j'))
     }
 
     @Test
@@ -84,7 +111,6 @@ class CompactLayoutGeneratorTest {
 
     @Test
     fun unknownKeyCountAndBadAlphabetReturnNull() {
-        assertNull(CompactLayoutGenerator.groupingFor(17))
         assertNull(CompactLayoutGenerator.groupingFor(26))
         assertNull(CompactLayoutGenerator.groupingFor(14, "aabc"))
         // 字母表缺字母时组数不够 → null。
@@ -104,7 +130,7 @@ class CompactLayoutGeneratorTest {
 
     @Test
     fun groupingCoversAlphabetExactlyOnce() {
-        for (keyCount in listOf(9, 14, 18)) {
+        for (keyCount in listOf(9, 14, 17, 18)) {
             val grouping = CompactLayoutGenerator.groupingFor(keyCount)!!
             assertEquals(26, grouping.letters.length)
             assertEquals(26, grouping.letters.toSet().size)

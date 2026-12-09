@@ -15,6 +15,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
@@ -102,6 +103,7 @@ enum class BuiltinPreviewLayout(val label: String) {
     QWERTY("26键"),
     T15("十五键"),
     T14("十四键"),
+    T17("十七键"),
     T18("十八键"),
     NUMBER("数字"),
 }
@@ -115,6 +117,7 @@ fun previewLayoutForName(name: String): BuiltinPreviewLayout? = when (name) {
     QwertyKeyboard.NAME -> BuiltinPreviewLayout.QWERTY
     T14Keyboard.NAME -> BuiltinPreviewLayout.T14
     T15Keyboard.NAME -> BuiltinPreviewLayout.T15
+    T17Keyboard.NAME -> BuiltinPreviewLayout.T17
     T18Keyboard.NAME -> BuiltinPreviewLayout.T18
     NumberKeyboard.NAME -> BuiltinPreviewLayout.NUMBER
     else -> null
@@ -126,6 +129,7 @@ fun builtinPreviewRows(layout: BuiltinPreviewLayout): List<List<MiniPreviewKey>>
         BuiltinPreviewLayout.QWERTY -> QwertyKeyboard.buildLayout(Variant.Normal)
         BuiltinPreviewLayout.T15 -> T15Keyboard.buildLayout(Variant.Normal)
         BuiltinPreviewLayout.T14 -> T14Keyboard.buildLayout(Variant.Normal)
+        BuiltinPreviewLayout.T17 -> T17Keyboard.buildLayout(Variant.Normal)
         BuiltinPreviewLayout.T18 -> T18Keyboard.buildLayout(Variant.Normal)
         BuiltinPreviewLayout.NUMBER -> NumberKeyboard.buildLayout(Variant.Normal)
     }

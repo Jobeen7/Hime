@@ -12,7 +12,7 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * 14/18 键紧凑键盘出厂布局：分组、键动作、行和 1.0 不变量、
+ * 14/17/18 键紧凑键盘出厂布局：分组、键动作、行和 1.0 不变量、
  * T9 句号键长按进符号板。
  */
 class CompactKeyboardLayoutTest {
@@ -61,6 +61,33 @@ class CompactKeyboardLayoutTest {
         assertEquals(26, covered.length)
         assertEquals(26, covered.toSet().size)
         // 点按发首字母、长按发次字母（都进组字）。
+        for ((key, group) in keys.zip(grouping.groups)) {
+            assertEquals(group.first.toString(), pressSequence(key))
+            assertEquals(group.second.toString(), longPressSequence(key))
+        }
+        assertRowSumsAreOne(layout)
+        // 首键是侧栏（跨行 3），末行是底行四键。
+        assertTrue(layout[0][0].appearance is KeyDef.Appearance.SidePannel)
+        assertEquals(3, layout[0][0].appearance.rowSpan)
+        assertEquals(4, layout[3].size)
+    }
+
+    @Test
+    fun t17LayoutHasSeventeenGroupsCoveringAlphabet() {
+        // 万象 17 键原分组（与 groupingFor(17) 同值，即 JSON 模式分组）。
+        val layout = T17Keyboard.buildLayout(KeyDef.Appearance.Variant.Accent)
+        val keys = compactKeys(layout, "T17_KEY_")
+        assertEquals(17, keys.size)
+        val grouping = CompactLayoutGenerator.groupingFor(17)!!
+        assertEquals(
+            grouping.groups.map { it.letters },
+            keys.map { (it.appearance as KeyDef.Appearance.AltText).displayText },
+        )
+        val covered = keys.joinToString("") {
+            (it.appearance as KeyDef.Appearance.AltText).displayText
+        }
+        assertEquals(26, covered.length)
+        assertEquals(26, covered.toSet().size)
         for ((key, group) in keys.zip(grouping.groups)) {
             assertEquals(group.first.toString(), pressSequence(key))
             assertEquals(group.second.toString(), longPressSequence(key))

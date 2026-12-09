@@ -7,6 +7,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
@@ -37,6 +38,9 @@ object EditorKeyboards {
             BuiltinPreviewLayout.T14 -> T14Keyboard.NAME to T14Keyboard.buildLayout(
                 KeyDef.Appearance.Variant.Normal,
             )
+            BuiltinPreviewLayout.T17 -> T17Keyboard.NAME to T17Keyboard.buildLayout(
+                KeyDef.Appearance.Variant.Normal,
+            )
             BuiltinPreviewLayout.T18 -> T18Keyboard.NAME to T18Keyboard.buildLayout(
                 KeyDef.Appearance.Variant.Normal,
             )
@@ -50,6 +54,7 @@ object EditorKeyboards {
         BuiltinPreviewLayout.T9,
         BuiltinPreviewLayout.T14,
         BuiltinPreviewLayout.T15,
+        BuiltinPreviewLayout.T17,
         BuiltinPreviewLayout.T18,
         BuiltinPreviewLayout.NUMBER,
     )

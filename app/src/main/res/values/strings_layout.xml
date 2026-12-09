@@ -5,5 +5,6 @@
 -->
 <resources>
     <string name="tag_layout_t14">14键</string>
+    <string name="tag_layout_t17">17键</string>
     <string name="tag_layout_t18">18键</string>
 </resources>
