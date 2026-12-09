@@ -23,6 +23,10 @@
 | 21 个色角色 | ARGB 整数 | 见 §2 |
 
 - 可选字段：`waterRippleColor`（ARGB 整数；有则保留，无则不报错）。
+- 可选字段（C1+C2，背景图效果）：`backgroundBlurRadius`（数字，dp；
+  0 = 不模糊，钳制 0–25；缺失/非法 = 0）与 `backgroundBrightness`
+  （数字，乘子；1.0 = 不变，钳制 0–2；缺失/非法 = 1.0）。只在有
+  背景图时生效；16 套内置包均无此二键（外观不变）。
 
 ## 2. 色角色（21 个必填）
 
@@ -41,6 +45,7 @@
   `keyboardColor` src-over 合成 `backgroundColor`；候选栏/工具栏底 =
   `barColor`；候选底/字 = `popupBackgroundColor`/`popupTextColor`；
   描边三项取透明（Hime 内置口径：2026-11-05 起内置描边全部去掉）；
+  背景图效果两项（C1+C2）原样进方案（缺失 = 不模糊、亮度 1.0）；
   无对应槽位的角色（`keyShadowColor` / `spaceBarColor` /
   `clipboardEntryColor` / `waterRippleColor`）不在此投影内。
 - **快照外观半边**（`ThemePack.toSkinStyle()`）：全部角色原样保留为

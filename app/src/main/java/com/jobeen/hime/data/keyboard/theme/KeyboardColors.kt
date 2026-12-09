@@ -55,6 +55,18 @@ object KeyboardColors {
         val backgroundImageAsset: String? = null,
         /** 背景图内容模式：fill / center / fit，默认 fill。 */
         val backgroundImageMode: String = "fill",
+        /**
+         * 背景图模糊半径（C1+C2，dp）：0 = 不模糊，钳制 0–25；
+         * 缺失 = 0（旧包外观不变）。只在有背景图时生效
+         * （无图时纯色底不模糊）。
+         */
+        val backgroundBlurRadiusDp: Float = 0f,
+        /**
+         * 背景图亮度乘子（C1+C2）：1 = 不变，钳制 0–2；
+         * 缺失 = 1（旧包外观不变）。只在有背景图时生效
+         * （无图时纯色底不调亮暗）。
+         */
+        val backgroundBrightness: Float = 1f,
         /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
         val glassEnabled: Boolean = false,
         /**

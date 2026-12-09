@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
@@ -30,7 +31,9 @@ import java.io.File
  * 单独解析的可选角色，与 waterRippleColor 同口径）+ 可选绑定
  * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）+ 可选每皮按键音
- * keySounds（click / delete / modifier 三档，见 [ThemeKeySounds]）。未知键一律忽略，
+ * keySounds（click / delete / modifier 三档，见 [ThemeKeySounds]）+ 可选背景图效果
+ * backgroundBlurRadius（dp，0–25，缺失 = 0 不模糊）/
+ * backgroundBrightness（乘子，0–2，缺失 = 1.0 不变，C1+C2））。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
  * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
  *
@@ -64,6 +67,21 @@ data class ThemePack(
     val candidateBarUsesNinePatch: Boolean = false,
     /** 悬浮候选窗用点九贴图（§3.2-12，同上）。 */
     val floatingCandidatesUseNinePatch: Boolean = false,
+    /**
+     * 背景图模糊半径（C1+C2，包 JSON 可选数字，单位 dp；0 = 不模糊，
+     * 钳制 0–25，缺失/非法 = 0，外观不变）。
+     * 口径：外部模型同款字段为 `blurRadius`（0–25，0 = 不模糊），
+     * Hime 取同一范围；16 套内置包均无此键。
+     */
+    val backgroundBlurRadius: Float = 0f,
+    /**
+     * 背景图亮度乘子（C1+C2，包 JSON 可选数字；1.0 = 不变，
+     * 钳制 0–2，缺失/非法 = 1.0，外观不变）。
+     * 口径：外部模型同款字段为 `brightness`（0–100，默认 70 即
+     * 加深 30%），Hime 改乘子语义（0.7 ≈ 外部 70）；16 套内置包
+     * 均无此键。
+     */
+    val backgroundBrightness: Float = 1f,
     /**
      * 每皮按键音（C 项，可选；缺失＝该包无自带音效，各档播放时
      * 回退标准音）：三档引用的包内相对路径，见 [ThemeKeySounds]。
@@ -206,6 +224,13 @@ object ThemePackParser {
     /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；16 套均 < 1 KB）。 */
     const val MAX_THEME_BYTES = 256 * 1024
 
+    /** 背景图模糊半径上限（dp，C1+C2；与外部模型 blurRadius 0–25 同范围）。 */
+    const val MAX_BACKGROUND_BLUR_RADIUS_DP = 25f
+
+    /** 背景图亮度乘子范围（C1+C2；1.0 = 不变）。 */
+    const val MIN_BACKGROUND_BRIGHTNESS = 0f
+    const val MAX_BACKGROUND_BRIGHTNESS = 2f
+
     /** 必填色角色：缺任一即解析失败（缺失清单进 detail，不补默认值）。 */
     val REQUIRED_COLOR_ROLES: List<String> = listOf(
         "backgroundColor",
@@ -345,6 +370,15 @@ object ThemePackParser {
             (root["candidateBarUsesNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
         val floatingCandidatesUseNinePatch =
             (root["floatingCandidatesUseNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
+        // C1+C2 背景模糊半径 + 背景亮度：可选数字字段；缺失/非数字 =
+        // 现行值（不模糊、亮度 1.0），不因畸形值让整包解析失败
+        // （与点九开关同口径）；越界钳制到 0–25 / 0–2。
+        val backgroundBlurRadius =
+            (root["backgroundBlurRadius"] as? JsonPrimitive)?.doubleOrNull
+                ?.toFloat()?.coerceIn(0f, MAX_BACKGROUND_BLUR_RADIUS_DP) ?: 0f
+        val backgroundBrightness =
+            (root["backgroundBrightness"] as? JsonPrimitive)?.doubleOrNull
+                ?.toFloat()?.coerceIn(MIN_BACKGROUND_BRIGHTNESS, MAX_BACKGROUND_BRIGHTNESS) ?: 1f
         // C 项每皮按键音：可选对象；类型错误/越界路径即整包失败
         //（见 ThemeKeySoundsParser，不静默丢弃写错的引用）。
         val keySounds = when (val parsed = ThemeKeySoundsParser.parse(root["keySounds"])) {
@@ -365,6 +399,8 @@ object ThemePackParser {
                 binding = binding,
                 candidateBarUsesNinePatch = candidateBarUsesNinePatch,
                 floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+                backgroundBlurRadius = backgroundBlurRadius,
+                backgroundBrightness = backgroundBrightness,
                 keySounds = keySounds,
             ),
         )
@@ -402,6 +438,8 @@ fun compositeColors(foreground: Int, background: Int): Int {
  * - 回车两档底色：普通档原样进方案可空字段（未指定为 null，渲染
  *   回落重音键底色）；蓝档未指定时取缺省蓝（浅 #007AFF /
  *   深 #0A84FF），两档互补、漏档永不透明。
+ * - 背景图效果两项（C1+C2）原样进方案（缺失 = 不模糊、亮度 1.0，
+ *   旧包外观不变）；
  * - 无对应槽位的角色（keyShadowColor / spaceBarColor / clipboardEntryColor /
  *   waterRippleColor）不在此投影内，它们完整保留在 [toSkinStyle] 的色表里。
  */
@@ -435,6 +473,8 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         backspaceKeyIcon = c["backspaceKeyIconColor"],
         background = compositeColors(role("keyboardColor"), role("backgroundColor")),
         backgroundImageAsset = backgroundImage,
+        backgroundBlurRadiusDp = backgroundBlurRadius,
+        backgroundBrightness = backgroundBrightness,
         panel = KeyboardColors.ColorScheme.PanelColors(
             background = role("barColor"),
             toolbarText = role("keyTextColor"),
