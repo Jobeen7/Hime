@@ -57,6 +57,8 @@ data class CompactTheme(
                         candidateDivider = colors.panel.candidateDivider,
                         toolbarPressed = colors.panel.toolbarPressed,
                         selectedCandidateText = colors.panel.selectedCandidateText,
+                        candidateBarUsesNinePatch = colors.panel.candidateBarUsesNinePatch,
+                        floatingCandidatesUseNinePatch = colors.panel.floatingCandidatesUseNinePatch,
                     ),
                     pinner = CompactPinner(
                         background = colors.pinner.background,
@@ -138,6 +140,8 @@ data class CompactColors(
             candidateDivider = panel.candidateDivider,
             toolbarPressed = panel.toolbarPressed,
             selectedCandidateText = panel.selectedCandidateText,
+            candidateBarUsesNinePatch = panel.candidateBarUsesNinePatch,
+            floatingCandidatesUseNinePatch = panel.floatingCandidatesUseNinePatch,
         ),
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = pinner.background,
@@ -170,6 +174,10 @@ data class CompactPanel(
     @SerialName("cd") val candidateDivider: Int,
     @SerialName("tp") val toolbarPressed: Int,
     @SerialName("sct") val selectedCandidateText: Int = candidateText,
+    /** §3.2-12 候选栏用点九贴图（缺失 = 关，兼容旧码）。 */
+    @SerialName("cb9") val candidateBarUsesNinePatch: Boolean = false,
+    /** §3.2-12 悬浮候选窗用点九贴图（缺失 = 关，兼容旧码）。 */
+    @SerialName("fc9") val floatingCandidatesUseNinePatch: Boolean = false,
 )
 
 @Serializable

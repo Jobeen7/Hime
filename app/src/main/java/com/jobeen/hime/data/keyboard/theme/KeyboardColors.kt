@@ -137,6 +137,18 @@ object KeyboardColors {
              * candidateDivider）。横条分隔线不走此字段。
              */
             val verticalSeparator: Int? = null,
+            /**
+             * 候选栏用点九贴图（§3.2-12）：true = 候选栏背景改画
+             * 主题的点九贴图而非纯色 candidateBackground；false =
+             * 现行纯色（默认）。贴图来源属 §3.2-6 主题表面工作，
+             * 未落地前开关只进决议层、不改渲染。
+             */
+            val candidateBarUsesNinePatch: Boolean = false,
+            /**
+             * 悬浮候选窗用点九贴图（§3.2-12）：同上，针对悬浮
+             * 候选窗外框；false = 现行纯色（默认）。
+             */
+            val floatingCandidatesUseNinePatch: Boolean = false,
         )
 
         @Serializable

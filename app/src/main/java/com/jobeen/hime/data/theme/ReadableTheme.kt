@@ -98,6 +98,8 @@ data class ReadableTheme(
                         candidateDivider = colors.panel.candidateDivider,
                         toolbarPressed = colors.panel.toolbarPressed,
                         selectedCandidateText = colors.panel.selectedCandidateText,
+                        candidateBarUsesNinePatch = colors.panel.candidateBarUsesNinePatch,
+                        floatingCandidatesUseNinePatch = colors.panel.floatingCandidatesUseNinePatch,
                     ),
                     pinner = ReadablePinner(
                         background = colors.pinner.background,
@@ -149,6 +151,8 @@ data class ReadableColors(
             candidateDivider = panel.candidateDivider,
             toolbarPressed = panel.toolbarPressed,
             selectedCandidateText = panel.selectedCandidateText,
+            candidateBarUsesNinePatch = panel.candidateBarUsesNinePatch,
+            floatingCandidatesUseNinePatch = panel.floatingCandidatesUseNinePatch,
         )
         val pinnerColors = KeyboardColors.ColorScheme.PinnerColors(
             background = pinner.background,
@@ -199,6 +203,10 @@ data class ReadablePanel(
     @Serializable(with = HexColorSerializer::class) val candidateDivider: Int,
     @Serializable(with = HexColorSerializer::class) val toolbarPressed: Int,
     @Serializable(with = HexColorSerializer::class) val selectedCandidateText: Int = candidateText,
+    /** §3.2-12 候选栏用点九贴图（缺失 = 关，兼容旧码）。 */
+    val candidateBarUsesNinePatch: Boolean = false,
+    /** §3.2-12 悬浮候选窗用点九贴图（缺失 = 关，兼容旧码）。 */
+    val floatingCandidatesUseNinePatch: Boolean = false,
 )
 
 @Serializable
