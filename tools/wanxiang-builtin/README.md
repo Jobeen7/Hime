@@ -31,8 +31,8 @@
 
 当前 `app/src/main/assets/resource.zip`（官方 lite 18.1.14 ＋ 本目录九处适配）：
 
-- 大小：58,029,599 字节
-- sha256：`f7d87ab740febbedbd5047186bb849b830387eb6bcf7b25c56d0d08e36eaed7a`
+- 大小：58,030,303 字节
+- sha256：`3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48`
 - 登记日期：2026-12-10（包内八文件与适配源逐字节复测一致；与上游 v18.1.14 的唯一差异即八适配文件、布局名与分发名补丁改动的九个上游文件——代数表、切换脚本、主 lua、输入统计 lua、符号表、四个自定义模板——以及剔除的三个上游文件（桌面端配置、上游说明 README.md、未启用方案 wanxiang_t9i.schema.yaml）；predict.marisa 未变）
 - 生成环境：Python 3.12.3 / zlib 1.3（deflate 输出与 zlib 实现有关，跨机器核对成品时连同此项一起比对）
 
