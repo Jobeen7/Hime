@@ -78,6 +78,7 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.jobeen.hime.R
+import com.jobeen.hime.data.App
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.EngineFactory
@@ -107,6 +108,7 @@ import com.jobeen.hime.skin.library.previewLayoutForName
 import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.pack.UserThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
@@ -295,6 +297,9 @@ fun BuiltinThemeScreen(
     // G3-N-P2-2：图标主题应用失败提示进 strings.xml（组合期取全）。
     val iconThemeApplyFailedText = stringResource(R.string.icon_theme_apply_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
+    // C5 新增主题：创建成功／失败提示进 strings.xml（组合期取全）。
+    val addThemeDoneText = stringResource(R.string.theme_add_new_done)
+    val addThemeFailedText = stringResource(R.string.theme_add_new_failed)
     // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
     val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
@@ -791,6 +796,29 @@ fun BuiltinThemeScreen(
                 title = stringResource(R.string.layout_editor_title),
                 subtitle = stringResource(R.string.row_sub_layout_editor),
                 onClick = onOpenLayout,
+            )
+            // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
+            // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
+            NavRow(
+                title = stringResource(R.string.theme_add_new),
+                subtitle = stringResource(R.string.theme_add_new_subtitle),
+                onClick = {
+                    // 点按时取当前生效主题配色与深浅（回调在主线程跑）。
+                    val baseScheme = currentTheme().colors
+                    val dark = effectiveDark
+                    scope.launch {
+                        val pack = withContext(Dispatchers.IO) {
+                            UserThemePack.create(App.skinLibraryDir, baseScheme, dark)
+                        }
+                        if (pack != null) {
+                            ThemePackStore.addUserPack(pack)
+                            packFamilies = ThemePackStore.families()
+                            toast(addThemeDoneText)
+                        } else {
+                            toast(addThemeFailedText)
+                        }
+                    }
+                },
             )
         }
         // F09b 内置主题包（11 个家族，14 套）：与内置卡同形（迷你预览＋
