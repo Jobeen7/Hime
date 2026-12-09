@@ -2,7 +2,7 @@
 # 可复现打包 app/src/main/assets/resource.zip（内置万象方案）。
 #
 # 流程：下载官方 lite zip（见下方缓存说明）→ 校验大小与 sha256 →
-# 解压（官方包为根目录平铺）→ 整体放入 shared/ → 用本目录五个适配
+# 解压（官方包为根目录平铺）→ 整体放入 shared/ → 用本目录八个适配
 # 文件覆盖 shared/ 同名文件 → 布局名与分发名中性化补丁（patch-upstream-names.py：
 # 上游一个双拼布局名与切换码含第三方名，改通用名与新码、旧码留兼容别名，
 # 见 README.md 第七处适配；两 lua 的分发名映射／分支字面量／注释与符号表
@@ -91,8 +91,8 @@ with zipfile.ZipFile(src) as z:
     z.extractall(dest)
 PY
 
-# 适配的载体：本目录五文件覆盖 shared/ 同名文件
-for f in default.yaml wanxiang_t9.schema.yaml wanxiang_lite.schema.yaml wanxiang_english.schema.yaml wanxiang_mixedcode.schema.yaml; do
+# 适配的载体：本目录八文件覆盖 shared/ 同名文件
+for f in default.yaml wanxiang_t9.schema.yaml wanxiang_lite.schema.yaml wanxiang_english.schema.yaml wanxiang_mixedcode.schema.yaml wanxiang_14key.schema.yaml wanxiang_15key.schema.yaml wanxiang_17key.schema.yaml; do
     cp "${SCRIPT_DIR}/${f}" "${WORK}/tree/shared/${f}"
 done
 

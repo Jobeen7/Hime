@@ -8,7 +8,8 @@ package com.jobeen.hime.data.merge
  * 背景：偏好默认 "wanxiang"（见 MergePrefs.KEY_SCHEME）是方案预设的目录
  * ID（SchemePresets），不是引擎的 schema_id；内置资源（tools/wanxiang-builtin）
  * 的 schema_list 首项与 schema_id 分别为 wanxiang_lite / wanxiang_t9 /
- * wanxiang_english / wanxiang_mixedcode。本函数只做纯逻辑映射，
+ * wanxiang_english / wanxiang_mixedcode / wanxiang_14key / wanxiang_15key /
+ * wanxiang_17key。本函数只做纯逻辑映射，
  * 不读引擎、不改偏好、不接输入启动，落空时回退到安全默认。
  *
  * 统一口径（a2，H4/S5；a14 双口径统一）：判定顺序只有一条——
@@ -34,6 +35,7 @@ object SchemeIdMap {
         "wanxiang_english",
         "wanxiang_mixedcode",
         "wanxiang_14key",
+        "wanxiang_15key",
         "wanxiang_17key",
     )
 
