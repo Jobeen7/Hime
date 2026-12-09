@@ -45,12 +45,13 @@ class EnterKeySplitTest {
         )
         assertEquals(-101, pack.color("enterKeyNeutralBackgroundColor"))
         assertEquals(-102, pack.color("enterKeyAccentBackgroundColor"))
+        // 回车两档底色单独解析，不进 OPTIONAL_COLOR_ROLES：
+        // 该表只含 §3.2-7 的 8 个按键副字/图标角色。
         assertEquals(
             listOf(
                 "keyAltTextColor", "keyIconColor", "altKeyIconColor", "accentKeyIconColor",
                 "spaceKeyTextColor", "spaceKeyIconColor",
                 "backspaceKeyTextColor", "backspaceKeyIconColor",
-                "enterKeyNeutralBackgroundColor", "enterKeyAccentBackgroundColor",
             ),
             ThemePackParser.OPTIONAL_COLOR_ROLES,
         )

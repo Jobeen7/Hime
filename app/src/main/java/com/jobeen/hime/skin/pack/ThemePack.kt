@@ -23,7 +23,7 @@ import kotlinx.serialization.json.jsonObject
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选回车两档底色
  * （enterKeyNeutralBackgroundColor / enterKeyAccentBackgroundColor，
- * 见 [ThemePackParser.OPTIONAL_COLOR_ROLES]）+ 可选绑定
+ * 单独解析的可选角色，与 waterRippleColor 同口径）+ 可选绑定
  * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
@@ -113,6 +113,14 @@ object ThemePackParser {
         "spaceKeyIconColor",
         "backspaceKeyTextColor",
         "backspaceKeyIconColor",
+    )
+
+    /**
+     * 回车两档底色（单独的可选角色，不进 [OPTIONAL_COLOR_ROLES]：
+     * 该表只含 §3.2-7 的 8 个按键副字/图标角色）：有且为整数时保留，
+     * 缺失不报错；非法值忽略，不失败（与 waterRippleColor 同口径）。
+     */
+    val ENTER_KEY_BACKGROUND_ROLES: List<String> = listOf(
         "enterKeyNeutralBackgroundColor",
         "enterKeyAccentBackgroundColor",
     )
@@ -179,6 +187,11 @@ object ThemePackParser {
             colors["waterRippleColor"] = it
         }
         for (role in OPTIONAL_COLOR_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
+        // 回车两档底色：单独解析（不进 OPTIONAL_COLOR_ROLES），
+        // 有且为整数时保留，缺失不报错、非法值忽略。
+        for (role in ENTER_KEY_BACKGROUND_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
         // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
