@@ -43,7 +43,7 @@ object LayoutEditorValidator {
     /** 浮点比较容差：导出／导入的百分比换算允许此量级的舍入误差。 */
     const val EPSILON = 1e-6
 
-    /** 布局高度百分比域（[LayoutModel.heightPercent] 的既有域 50–200）。 */
+    /** 布局高度百分比域（[LayoutModel] 四档总高字段的既有域 50–200）。 */
     const val MIN_HEIGHT_PERCENT = 50.0
     const val MAX_HEIGHT_PERCENT = 200.0
 
@@ -55,6 +55,19 @@ object LayoutEditorValidator {
         }
         model.heightPercent?.let { h ->
             if (h.isNaN() || h < MIN_HEIGHT_PERCENT || h > MAX_HEIGHT_PERCENT) {
+                issues += LayoutIssue(
+                    -1, -1, "bad_height_percent",
+                    R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),
+                )
+            }
+        }
+        // 总高分档字段（D 项）：与 heightPercent 同域（50–200），同码。
+        listOf(
+            model.heightPercentLandscape,
+            model.heightPercentTablet,
+            model.heightPercentTabletLandscape,
+        ).forEach { h ->
+            if (h != null && (h.isNaN() || h < MIN_HEIGHT_PERCENT || h > MAX_HEIGHT_PERCENT)) {
                 issues += LayoutIssue(
                     -1, -1, "bad_height_percent",
                     R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),

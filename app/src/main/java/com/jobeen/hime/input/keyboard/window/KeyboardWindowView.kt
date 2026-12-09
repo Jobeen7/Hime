@@ -103,6 +103,7 @@ import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
@@ -763,6 +764,38 @@ class KeyboardWindowView(
         (view.parent as? ViewGroup)?.removeView(view)
     }
 
+    /**
+     * 当前键盘所用的布局模型（D 项）：切换回调（onShowKeyboard／
+     * onKeyboardChanged）按键盘名解析后赋值，收起回调
+     * （onHideKeyboard）清零；内置出厂键盘／解析失败时为 null。
+     * contentHeight 读它取布局总高分档。按名解析而不用构建时
+     * 赋值：键盘实例有缓存，切回已建键盘不重建（create 不走
+     * factory），构建时赋值会在切回时丢档；切换回调每次切换都
+     * 到，缓存命中也不漏。分档值本身与方向无关（四档全在模型
+     * 里），旋转只重测不重建时仍有效。
+     */
+    private var currentLayoutModel: LayoutModel? = null
+
+    /**
+     * 按键盘名解析布局模型（D 项）：与 buildCustomKeyboard 同一条
+     * 回退链（快照 → 预置布局包 → 编辑器存盘 → 附加预设），只取
+     * 模型不建键盘；非自创布局名返回 null。切换时调一次，不进
+     * onMeasure 热路径。
+     */
+    private fun layoutModelForHeight(name: String): LayoutModel? {
+        val layoutId = LayoutTypeRouting.layoutIdOf(name) ?: return null
+        runCatching {
+            com.jobeen.hime.data.App.skinLibraryDir
+        }.onSuccess { libraryDir ->
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(libraryDir)
+        }
+        com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)?.layout?.let { return it }
+        LayoutPackStore.ensureLoaded(context)
+        LayoutPackStore.model(layoutId)?.let { return it }
+        CustomLayoutStore.loadModel(context, layoutId)?.model?.let { return it }
+        return com.jobeen.hime.skin.layout.ExtraLayouts.byId(layoutId)
+    }
+
     private fun createKeyboard(name: String): IKeyboard {
         val b = try {
             when {
@@ -969,6 +1002,7 @@ class KeyboardWindowView(
     }
 
     fun onShowKeyboard(keyboard: IKeyboard) {
+        currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -977,10 +1011,12 @@ class KeyboardWindowView(
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
+        currentLayoutModel = null
         removeKeyboardView(keyboard)
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
+        currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -2455,26 +2491,33 @@ class KeyboardWindowView(
             }
         }
         // 高度百分比优先级（2026-10-28 布局专用高度加入；2026-11-01
-        // 横屏专属高度加入；多主槽一期加入类型高度）：
+        // 横屏专属高度加入；多主槽一期加入类型高度；D 项接通布局分档）：
         // 0. 当前类型的表项高度（keyboards 表该类型该方向，横屏
         //    无专属值时回落竖屏值；无类型/无表项/无高度时跳过）；
-        // 1. 当前布局的布局专用 heightPercent（内置覆盖/自创布局
-        //    文件顶层，50–200；横屏取横屏绑定，无则取竖屏绑定）；
+        // 1. 当前布局的布局专用高度（切换回调按键盘名解析的
+        //    LayoutModel 四档分档，手机/平板 × 竖/横，未指定的档
+        //    逐级回落，全未指定跳过）；
         // 2. 皮肤 geometry 横屏专属 heightPercentLandscape（仅横屏，
         //    优先于通用 heightPercent）；
         // 3. 皮肤 geometry heightPercent（竖横屏同值覆盖 App 设置）；
-        // 4. 未指定时按方向读原有竖/横屏设置。peek() 不触发快照
-        // 加载（应用事务的强制 refreshColors 已先装好快照并重建
-        // 键盘，重测时快照必已就位）；快照缺失 = 无皮肤生效，
-        // 走原路径。当前键盘为空（尚未显示）时布局项取不到，
-        // 安全回退到皮肤级/App 设置，显示后重测即生效。
+        // 4. 未指定时按方向读原有竖/横屏设置。0/2/3 级皮肤 v3 死壳
+        //    删除后恒缺席（快照无 geometry 字段）；1 级由切换回调
+        //    （onShowKeyboard／onKeyboardChanged）按键盘名解析的
+        //    currentLayoutModel 供给，内置出厂键盘／收起／解析失败
+        //    时为 null，走 App 设置。
+        // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
+        // App 设置，显示后重测即生效。
         // 类型取自状态管理器当前类型：场景键盘（数字/密码直达）
         // 不改类型，故场景键盘高度不受上一个类型高度牵连，仍走
         // 既有链；类型高度只在类型键盘显示时生效。
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // 皮肤 v3 死壳删除后快照恒为 null，全部皮肤级高度恒缺席，走 App 设置。
+        // 平板判定：最小宽度 ≥ 600dp（Android sw600dp 口径）。
+        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+        val layoutPercent = currentLayoutModel
+            ?.heightPercentFor(isTablet, isLandscape)
+            ?.roundToInt()
         val percent = resolveHeightPercent(
-            null,
+            layoutPercent,
             null,
             null,
             isLandscape,

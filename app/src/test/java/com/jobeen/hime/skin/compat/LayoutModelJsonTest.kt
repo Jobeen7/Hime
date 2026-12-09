@@ -48,6 +48,9 @@ class LayoutModelJsonTest {
             ),
         ),
         heightPercent = 120.0,
+        heightPercentLandscape = 90.0,
+        heightPercentTablet = 150.0,
+        heightPercentTabletLandscape = 110.0,
     )
 
     @Test fun roundTrip_preservesLabelWidthActions() {
@@ -59,6 +62,9 @@ class LayoutModelJsonTest {
         assertEquals(model.layoutId, back.layoutId)
         assertEquals(model.name, back.name)
         assertEquals(model.heightPercent, back.heightPercent)
+        assertEquals(model.heightPercentLandscape, back.heightPercentLandscape)
+        assertEquals(model.heightPercentTablet, back.heightPercentTablet)
+        assertEquals(model.heightPercentTabletLandscape, back.heightPercentTabletLandscape)
         assertEquals(2, back.rows.size)
         assertEquals(3, back.rows[0].size)
         assertEquals(2, back.rows[1].size)
@@ -74,6 +80,35 @@ class LayoutModelJsonTest {
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), backspace.tap)
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
         assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun heightTiers_outOfRange_ignoredWithIssue() {
+        val text = """{"name":"越界分档","heightPercent":100,
+            "heightPercentLandscape":250,"heightPercentTablet":10,"heightPercentTabletLandscape":201,
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+        val decoded = LayoutModelJson.decode(text, "layout-range")
+        assertNotNull(decoded)
+        val model = decoded!!.model
+        assertEquals(100.0, model.heightPercent!!, 1e-9)
+        assertNull(model.heightPercentLandscape)
+        assertNull(model.heightPercentTablet)
+        assertNull(model.heightPercentTabletLandscape)
+        assertEquals(3, decoded.issues.size)
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_landscape && it.args == listOf(250.0)
+        })
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_tablet && it.args == listOf(10.0)
+        })
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_tablet_landscape && it.args == listOf(201.0)
+        })
+        // 编码不复活已丢弃的越界值：再解一次仍为空。
+        val again = LayoutModelJson.decode(LayoutModelJson.encode(model), "layout-range")
+        assertNotNull(again)
+        assertNull(again!!.model.heightPercentLandscape)
+        assertNull(again.model.heightPercentTablet)
+        assertNull(again.model.heightPercentTabletLandscape)
     }
 
     @Test fun legacyFile_labelTextWidth_readsWithTextTap() {

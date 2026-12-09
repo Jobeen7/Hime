@@ -120,6 +120,31 @@ class LayoutEditorDraftTest {
         )
     }
 
+    @Test fun heightTiers_outOfRange_rejected() {
+        val base = model(listOf(key("a", "q", 1.0)))
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentLandscape = 201.0))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentTablet = 10.0))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentTabletLandscape = Double.NaN))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(
+                base.copy(
+                    heightPercentLandscape = 80.0,
+                    heightPercentTablet = 140.0,
+                    heightPercentTabletLandscape = 120.0,
+                ),
+            ).isEmpty(),
+        )
+    }
+
     // ---- 草稿操作 ----
 
     @Test fun seeded26_rowsAre10_9_7_andLettersOnce() {

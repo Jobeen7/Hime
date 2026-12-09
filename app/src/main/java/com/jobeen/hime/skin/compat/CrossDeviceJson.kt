@@ -397,7 +397,10 @@ object CrossDeviceJson {
         longPressDelay: Double? = null,
     ): CrossDeviceLayout {
         val issues = mutableListOf<SkinIssue>()
-        if (model.heightPercent != null) {
+        // 总高分档字段（D 项）同样是 Hime 自有字段：任一在位即记一条诊断。
+        if (model.heightPercent != null || model.heightPercentLandscape != null ||
+            model.heightPercentTablet != null || model.heightPercentTabletLandscape != null
+        ) {
             issues += skinReadIssue(
                 "height_percent_not_in_wire",
                 "",

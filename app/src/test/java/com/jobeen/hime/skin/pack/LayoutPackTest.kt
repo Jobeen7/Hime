@@ -231,4 +231,44 @@ class LayoutPackTest {
             assertTrue("${e.assetFile} must use the new key", text.contains("\"key\""))
         }
     }
+
+    /** 最小包 + 顶层总高分档字段（D 项）：四档一次给全／缺省／越界。 */
+    private fun parsePackWithHeights(heightsJson: String): LayoutPack {
+        val json = """{"heightPercent":100.0$heightsJson,"rime":{"default":[[{"type":"MacroKey","label":"A","tap":{"macro":[{"type":"tap","keys":[{"key":"A"}]}]}}]]}}"""
+        val result = LayoutPackReader.parse(json.toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack
+    }
+
+    @Test fun `pack top-level height tiers parse into the model`() {
+        val pack = parsePackWithHeights(
+            """, "heightPercentLandscape":80.0, "heightPercentTablet":140.0, "heightPercentTabletLandscape":120.0""",
+        )
+        assertEquals(100.0, pack.model.heightPercent!!, 1e-9)
+        assertEquals(80.0, pack.model.heightPercentLandscape!!, 1e-9)
+        assertEquals(140.0, pack.model.heightPercentTablet!!, 1e-9)
+        assertEquals(120.0, pack.model.heightPercentTabletLandscape!!, 1e-9)
+    }
+
+    @Test fun `pack height tiers out of range are ignored with a note`() {
+        val pack = parsePackWithHeights(
+            """, "heightPercentLandscape":250.0, "heightPercentTablet":10.0, "heightPercentTabletLandscape":201.0""",
+        )
+        assertEquals(100.0, pack.model.heightPercent!!, 1e-9)
+        assertNull(pack.model.heightPercentLandscape)
+        assertNull(pack.model.heightPercentTablet)
+        assertNull(pack.model.heightPercentTabletLandscape)
+        assertTrue(pack.notes.any { it.contains("heightPercentLandscape") })
+        assertTrue(pack.notes.any { it.contains("heightPercentTablet") })
+    }
+
+    @Test fun `bundled packs carry no height tiers`() {
+        // 8 套内置布局不写总高：旧行为不变，总高走 App 设置。
+        for (pack in parseAll()) {
+            assertNull(pack.model.heightPercent)
+            assertNull(pack.model.heightPercentLandscape)
+            assertNull(pack.model.heightPercentTablet)
+            assertNull(pack.model.heightPercentTabletLandscape)
+        }
+    }
 }
