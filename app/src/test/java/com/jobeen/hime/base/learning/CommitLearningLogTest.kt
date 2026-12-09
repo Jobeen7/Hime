@@ -207,6 +207,7 @@ class CommitLearningLogTest {
             assertEquals(0L, log.lastEntryTimeMs())
             log.recordPending("你好", "nihao", "luna_pinyin", allowLearn = true)
             log.resolvePending("")
+            log.awaitWrites()
             assertEquals(1_700_000_000_000L, log.lastEntryTimeMs())
         }
     }
