@@ -132,6 +132,11 @@ object ThemePackStore {
                 }
             }
         }
+        // C5：用户新建主题包（登记表来源 `user-theme-pack` 的 ThemePack
+        // JSON）与内置包进同一 families() 列表：主题页清单的唯一数据源
+        // 是 families()，用户包不走这里就永远进不了清单；损坏的用户包
+        // 由 UserThemePack.loadAll 跳过，不影响内置包加载与登记。
+        packs.addAll(UserThemePack.loadAll(App.skinLibraryDir))
         val catalog = runCatching {
             SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
@@ -149,6 +154,18 @@ object ThemePackStore {
         )
         loadedReport = report
         return report
+    }
+
+    /**
+     * C5：新建主题落盘后把新包并进已缓存的报告（下次 load() 本就从磁盘
+     * 回读，无须处理未加载态；重复调用方在创建成功后调一次）。
+     * 只改缓存，不写盘、不动内置包。
+     */
+    @Synchronized
+    fun addUserPack(pack: ThemePack) {
+        val report = loadedReport ?: return
+        val packs = report.packs + pack
+        loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
     }
 
     /**
