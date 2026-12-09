@@ -41,7 +41,8 @@ class SchemeToolSnapshotTest {
             val entries = SchemeSnapshot.fromDirectory(
                 root,
                 SchemeDigest.ShaKind.SHA256,
-            ) { path -> com.jobeen.hime.data.scheme.SchemeFilter.keep(path) }
+                filter = { path -> com.jobeen.hime.data.scheme.SchemeFilter.keep(path) },
+            )
             assertEquals(listOf("keep.yaml"), entries.map { it.path })
         } finally {
             root.deleteRecursively()

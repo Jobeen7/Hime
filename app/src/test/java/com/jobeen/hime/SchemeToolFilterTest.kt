@@ -64,14 +64,14 @@ class SchemeToolFilterTest {
     }
 
     @Test
-    fun keep_excludeGlob starIsSingleSegment() {
+    fun keep_excludeGlob_starIsSingleSegment() {
         val exclude = listOf("lua/*.lua")
         assertFalse(SchemeFilter.keep("lua/a.lua", exclude))
         assertTrue(SchemeFilter.keep("lua/sub/a.lua", exclude))
     }
 
     @Test
-    fun keep_excludeGlob doubleStarCrossesLevels() {
+    fun keep_excludeGlob_doubleStarCrossesLevels() {
         val exclude = listOf("lua/**")
         assertFalse(SchemeFilter.keep("lua/a.lua", exclude))
         assertFalse(SchemeFilter.keep("lua/sub/deep/a.lua", exclude))
@@ -79,7 +79,7 @@ class SchemeToolFilterTest {
     }
 
     @Test
-    fun keep_excludeGlob noSlashMatchesBasename() {
+    fun keep_excludeGlob_noSlashMatchesBasename() {
         val exclude = listOf("*.txt")
         assertFalse(SchemeFilter.keep("a/b/c.txt", exclude))
         assertTrue(SchemeFilter.keep("a/b/c.yaml", exclude))
