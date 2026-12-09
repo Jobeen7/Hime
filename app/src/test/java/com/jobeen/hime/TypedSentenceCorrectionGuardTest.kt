@@ -1,6 +1,7 @@
 package com.jobeen.hime
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -161,7 +162,7 @@ class TypedSentenceCorrectionGuardTest {
         }
         assumeTrue("vendored librime 不在树内时跳过 dry-run", source != null)
         val patch = patchFile()
-        val work = createTempDir("typed-sentence-dry-run")
+        val work = Files.createTempDirectory("typed-sentence-dry-run").toFile()
         try {
             val targetDir = File(work, "src/rime/gear").apply { mkdirs() }
             val copied = File(targetDir, "script_translator.cc")
