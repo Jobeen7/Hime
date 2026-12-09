@@ -372,6 +372,7 @@
     <string name="candidate_swipe_paging_desc">On: swipe to turn pages (appends candidates in batches). Off: native paging (switches candidates page by page). When the floating candidate window is on, native paging is always used.</string>
     <string name="candidate_window">Window display</string>
     <string name="choose_schema">Choose input scheme</string>
+    <string name="schema_picker_group_shuangpin">Shuangpin</string>
     <string name="clear_logs">Clear logs</string>
     <string name="clipboard_auto_extract_code">Auto-extract verification codes</string>
     <string name="clipboard_auto_extract_code_requires_banner">Enable the clipboard banner first.</string>
