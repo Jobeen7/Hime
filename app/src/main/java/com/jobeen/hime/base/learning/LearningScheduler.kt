@@ -34,9 +34,9 @@ object LearningScheduler {
         val component = ComponentName(context, LearningJobService::class.java)
         val builder = JobInfo.Builder(JOB_ID, component)
             .setPeriodic(INTERVAL_MS, FLEX_MS)
-            .setRequiresBatteryNotLow(true)
             .setPersisted(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder.setRequiresBatteryNotLow(true)
             builder.setRequiresStorageNotLow(true)
         }
         val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
