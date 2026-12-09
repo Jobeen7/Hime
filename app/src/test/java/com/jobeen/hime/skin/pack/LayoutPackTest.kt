@@ -373,6 +373,84 @@ class LayoutPackTest {
         assertEquals(SkinAction.Text("B"), space.swipeUp)
     }
 
+    /** 最小 layer 宏布局：单 MacroKey，tap 为单步 layer 宏（mode/target 给定）。 */
+    private fun parseMinimalLayer(mode: String, target: String): LayoutKeyModel {
+        val json = """{"rime":{"default":[[{"type":"MacroKey","label":"A","tap":{"macro":[{"type":"layer","mode":"$mode","target":"$target"}]}}]]}}"""
+        val result = LayoutPackReader.parse(json.toByteArray(Charsets.UTF_8), "x", "X", "x.json")
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack.model.rows[0][0]
+    }
+
+    @Test
+    fun `chinese layer targets map to factory keyboards`() {
+        // 研究报告 §3.1：14 个中文目标按同名键盘内容翻成出厂类型／回主键盘。
+        // 数字板。
+        assertEquals(SkinAction.KeyboardType("numeric"), parseMinimalLayer("to", "数字").tap)
+        assertEquals(SkinAction.KeyboardType("numeric"), parseMinimalLayer("to", "[公共] 数字键盘").tap)
+        assertEquals(SkinAction.KeyboardType("numeric"), parseMinimalLayer("to", "Number").tap)
+        assertEquals(SkinAction.KeyboardType("numeric"), parseMinimalLayer("to", "rime:数字").tap)
+        // 符号板。
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("to", "符号").tap)
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("to", "[公共] 中符键盘").tap)
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("to", "[公共] 英符键盘").tap)
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("to", "[公共] symbol 键盘").tap)
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("to", "symbol").tap)
+        // 表情板。
+        assertEquals(SkinAction.KeyboardType("emojis"), parseMinimalLayer("to", "表情").tap)
+        // 回主键盘（㞢／九键与 #320 的 ABC 同理：label 命名目的地）。
+        assertEquals(
+            SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD),
+            parseMinimalLayer("to", "rime").tap,
+        )
+        assertEquals(
+            SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD),
+            parseMinimalLayer("to", "rime:中文九键").tap,
+        )
+        // 全 26 键板。
+        assertEquals(SkinAction.KeyboardType("alphabetic"), parseMinimalLayer("to", "full_26").tap)
+        assertEquals(SkinAction.KeyboardType("alphabetic"), parseMinimalLayer("to", "临时26").tap)
+    }
+
+    @Test
+    fun `osl layer targets reuse the to mapping`() {
+        // 方案 A：osl（一次层）复用同一张目标表；Hime 无一次层机制，
+        // 按 "to" 处理即变粘性切换（符号／表情板均有返回路径）。
+        assertEquals(SkinAction.KeyboardType("symbolic"), parseMinimalLayer("osl", "符号").tap)
+        assertEquals(SkinAction.KeyboardType("emojis"), parseMinimalLayer("osl", "表情").tap)
+        assertEquals(SkinAction.KeyboardType("numeric"), parseMinimalLayer("osl", "数字").tap)
+    }
+
+    @Test
+    fun `unmappable layer targets stay inert`() {
+        // 研究报告 §3.2：无等价板／无板可渲的目标留死，不接错板。
+        // 注意目标原文即“编缉”（错字），不要改成“编辑”。
+        val none = SkinAction.Command(WhitelistAction.NONE)
+        assertEquals(none, parseMinimalLayer("to", "常用语").tap)
+        assertEquals(none, parseMinimalLayer("to", "编缉").tap)
+        assertEquals(none, parseMinimalLayer("to", "test").tap)
+        assertEquals(none, parseMinimalLayer("to", "[公共] symbol 键盘 2").tap)
+        assertEquals(none, parseMinimalLayer("osl", "常用语").tap)
+    }
+
+    @Test
+    fun `shipped packs wire their dead 123 keys to the number board`() {
+        // 4 个死点按（研究报告 §2.2）：主键盘 123/?123 键的点按宏
+        // 是单步 layer（to → Number／数字／[公共] 数字键盘）。
+        val packs = parseAll()
+        val default = packs.first { it.layoutId == "pack-default" }
+        assertEquals("123", default.model.rows[4][0].label)
+        assertEquals(SkinAction.KeyboardType("numeric"), default.model.rows[4][0].tap)
+        val pulan = packs.first { it.layoutId == "pack-pulan" }
+        assertEquals("?123", pulan.model.rows[3][0].label)
+        assertEquals(SkinAction.KeyboardType("numeric"), pulan.model.rows[3][0].tap)
+        val shuicai = packs.first { it.layoutId == "pack-shuicai" }
+        assertEquals("?123", shuicai.model.rows[3][0].label)
+        assertEquals(SkinAction.KeyboardType("numeric"), shuicai.model.rows[3][0].tap)
+        val zhaohua = packs.first { it.layoutId == "pack-zhaohua" }
+        assertEquals("123", zhaohua.model.rows[4][0].label.trim())
+        assertEquals(SkinAction.KeyboardType("numeric"), zhaohua.model.rows[4][0].tap)
+    }
+
     @Test
     fun `shipped packs keep their swipeUp actions`() {
         // 水彩与 9+18+26 键的 rime.default 用 swipeUp 键名写上滑；
