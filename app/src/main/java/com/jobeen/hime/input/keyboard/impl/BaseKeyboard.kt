@@ -36,6 +36,7 @@ import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
+import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
@@ -202,6 +203,14 @@ abstract class BaseKeyboard(
     /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
     private var lastEnterKeyView: ImageKeyView? = null
     private var lastEnterBackground: Int? = null
+
+    /**
+     * B3 主题图标解析器：建键时按 Press 动作取槽位画主题图标；
+     * 回车／大小写的状态态由 updateEditorInfo／子类刷新。
+     * 懒加载：首次取图时才读活动图标主题（无主题／读失败时
+     * 全回落，见 KeyIconResolver.forActiveTheme）。
+     */
+    protected val keyIconResolver: KeyIconResolver by lazy { KeyIconResolver.forActiveTheme(context) }
     /** G1 动态文字运行时跟随：可原地刷新文本的动态键（setter + 来源 + 静态回退）。 */
     private data class DynamicView(
         val setText: (String) -> Unit,
@@ -237,6 +246,25 @@ abstract class BaseKeyboard(
                 KeyActionMapping.resolveForegroundLiveText(dynamic.template, values),
             )
         }
+    }
+
+    /**
+     * B3：单键主题图标初态。取第一个 Press 行为的动作查槽位；
+     * 有图则画到键面中央（ImageKeyView.applyThemeIcon），无图、
+     * 无 Press 行为、加载失败时一律不动（回落现有逻辑）。
+     * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
+     */
+    private fun applyKeyThemeIcon(view: ImageKeyView, def: KeyDef) {
+        val action = def.behaviors.firstNotNullOfOrNull { behavior ->
+            (behavior as? KeyDef.Behavior.Press)?.action
+        } ?: return
+        val drawable = keyIconResolver.drawableFor(
+            action = action,
+            tintColor = view.themeIconTintColor,
+            baseWidthPx = view.themeIconBasePx,
+            baseHeightPx = view.themeIconBasePx,
+        ) ?: return
+        view.applyThemeIcon(drawable)
     }
 
     private fun textSetter(view: KeyView): ((String) -> Unit)? = when (view) {
@@ -508,6 +536,12 @@ abstract class BaseKeyboard(
                 spaceKeyView = this
                 spaceKeySkinText =
                     (def.appearance as? KeyDef.Appearance.Text)?.displayText
+            }
+            // B3 主题图标（建键初态）：按 Press 动作取槽位画主题图标；
+            // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
+            // 大小写的状态态分别由 updateEditorInfo 与子类刷新。
+            if (this is ImageKeyView) {
+                applyKeyThemeIcon(this, def)
             }
             borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
             // 手势可调口径（2026-10-29 批量第 4 项）：建键时按偏好注入，
@@ -1197,9 +1231,35 @@ abstract class BaseKeyboard(
             // 上屏候选、插换行在显示上都落回车图标／换行文案。
             else -> R.drawable.ic_keyboard_return to "换行"
         }
-        if (icon != returnKeyIcon) {
-            returnKeyIcon = icon
-            returnKeyView?.img?.imageResource = returnKeyIcon
+        // B3 回车主题图标：按当前回车态（7 态）取槽位，有图则画
+        // 主题图标（ImageKeyView 内去重），无图则回落既有
+        // imageResource 口径；主题图消失时强制重贴当前态图标
+        // （clearThemeIcon 贴回的是建键默认图，未必是当前态）。
+        val returnEditorAction = when (displayOutcome) {
+            is EnterOutcome.PerformAction ->
+                EnterFieldBoundary.toEditorAction(displayOutcome.action)
+            else -> EditorInfo.IME_ACTION_UNSPECIFIED
+        }
+        val returnThemeDrawable = returnKeyView?.let { view ->
+            keyIconResolver.drawableFor(
+                action = KeyboardAction.ReturnAction(),
+                editorAction = returnEditorAction,
+                tintColor = view.themeIconTintColor,
+                baseWidthPx = view.themeIconBasePx,
+                baseHeightPx = view.themeIconBasePx,
+            )
+        }
+        if (returnThemeDrawable != null) {
+            returnKeyView?.applyThemeIcon(returnThemeDrawable)
+        } else {
+            if (returnKeyView?.isThemeIconShown == true) {
+                returnKeyView?.clearThemeIcon()
+                returnKeyIcon = 0
+            }
+            if (icon != returnKeyIcon) {
+                returnKeyIcon = icon
+                returnKeyView?.img?.imageResource = returnKeyIcon
+            }
         }
         enterTextSetters.forEach { it(enterLabel) }
         // 回车两档底色：按编辑框动作分档（蓝档 = 提交类动作，其余

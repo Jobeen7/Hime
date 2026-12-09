@@ -358,6 +358,8 @@ dependencies {
     implementation(files("libs/foxlet-v0.5.0.aar"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.timber)
+    // B3：图标主题 SVG→Drawable（AndroidSvgRenderer）。
+    implementation(libs.androidsvg)
     implementation(libs.okhttp)
     implementation(libs.rhino)
     implementation(libs.commons.compress)
