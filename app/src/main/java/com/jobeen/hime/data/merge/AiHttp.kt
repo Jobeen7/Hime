@@ -14,6 +14,10 @@ object AiHttp {
         val model: String = "",
         val apiToken: String = "",
         val systemPrompt: String = "",
+        /** §4-F4：OpenAI `reasoning_effort`（none/minimal/low/medium/high/xhigh/max），空 = 不发。 */
+        val reasoningEffort: String = "",
+        /** §4-F4：兼容端点 `enable_thinking` 开关，null = 不发。 */
+        val enableThinking: Boolean? = null,
     )
     data class Response(val ok: Boolean, val text: String, val code: Int)
     interface Client { fun send(r: Request): Response }
