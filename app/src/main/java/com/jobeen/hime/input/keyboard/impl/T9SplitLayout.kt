@@ -7,6 +7,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.window.FoldKeyboardGeometry
 import com.jobeen.hime.input.keyboard.window.KeyboardFoldState
 import com.jobeen.hime.input.keyboard.window.OneHandMode
+import com.jobeen.hime.input.keyboard.window.T9SplitPlacement
 import com.jobeen.hime.skin.layout.SplitConfiguration
 
 /**

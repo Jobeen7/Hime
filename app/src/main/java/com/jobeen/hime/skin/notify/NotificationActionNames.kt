@@ -82,6 +82,7 @@ object NotificationActionNames {
         is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.RimeDeployAction -> "RimeDeployAction"
         is KeyboardAction.RimeSyncAction -> "RimeSyncAction"
+        is KeyboardAction.ToggleT9SplitNumbersSideAction -> "ToggleT9SplitNumbersSideAction"
     }
 
     /**
