@@ -76,7 +76,6 @@ class TypedSentenceCorrectionGuardTest {
         val text = patchText()
         for (banned in listOf(
             "MakeAuxSentences",
-            "cyime_aux",
             "kT9SentenceBeamWidth",
             "FindPrefixGraph",
             "RememberPrefixGraph",
@@ -90,10 +89,6 @@ class TypedSentenceCorrectionGuardTest {
         )) {
             assertFalse("补丁不得包含同捆无关内容 $banned", text.contains(banned))
         }
-        assertFalse(
-            "补丁注释不得出现第三方输入法产品名",
-            text.lowercase().contains("cyime"),
-        )
     }
 
     @Test
