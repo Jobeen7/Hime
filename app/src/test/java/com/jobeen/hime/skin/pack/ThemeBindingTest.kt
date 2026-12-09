@@ -124,6 +124,19 @@ class ThemeBindingTest {
         assertFalse(pack.binding.isEmpty)
     }
 
+    @Test fun bindFontBundledParses() {
+        val pack = okPack(""""bindFont": "bundled:xiaohonghua"""")
+        assertEquals(FontChoice.Bundled("xiaohonghua"), pack.binding.font)
+        assertFalse(pack.binding.isEmpty)
+    }
+
+    @Test fun bindFontBundledUnknownFallsBackToFollow() {
+        // 未知串按既有口径落为跟随，不另立失败码（见 ThemeBindingParser）。
+        val pack = okPack(""""bindFont": "bundled:nope"""")
+        assertEquals(FontChoice.Follow, pack.binding.font)
+        assertFalse(pack.binding.isEmpty)
+    }
+
     @Test fun bindSoundEmptyObjectIsEmpty() {
         val pack = okPack(""""bindSound": {}""")
         assertTrue(pack.binding.isEmpty)
@@ -290,6 +303,39 @@ class ThemeBindingTest {
     @Test fun switchBackRestoresUserGlobals() {
         setUserGlobals()
         switchToBound()
+        ThemeBindingApplier.onThemeSwitch(
+            context, null,
+            bindingOf = { null },
+            iconPackOf = { null },
+        )
+        assertUserGlobals()
+        assertNull(ThemeBindingApplier.loadSnapshot(context))
+    }
+
+    @Test fun switchToBundledFontThemeAppliesAndRestores() {
+        setUserGlobals()
+        val binding = ThemeBinding(font = FontChoice.Bundled("fengchuihe"))
+        ThemeBindingApplier.onThemeSwitch(
+            context, "fam-font",
+            bindingOf = { binding },
+            iconPackOf = { null },
+        )
+        // 切主题应用绑定：全 8 角色写同一内置主题字体。
+        for (role in FontRole.entries) {
+            assertEquals(
+                "role $role",
+                FontChoice.Bundled("fengchuihe"),
+                GlobalFonts.getChoice(context, role),
+            )
+        }
+        val snapshot = ThemeBindingApplier.loadSnapshot(context)
+        assertEquals("fam-font", snapshot?.first)
+        assertEquals(FontChoice.System("serif"), snapshot?.second?.fonts?.get(FontRole.KEY))
+        assertEquals(
+            FontChoice.System("monospace"),
+            snapshot?.second?.fonts?.get(FontRole.CANDIDATE),
+        )
+        // 换回：恢复切前用户全局选择，快照清除。
         ThemeBindingApplier.onThemeSwitch(
             context, null,
             bindingOf = { null },

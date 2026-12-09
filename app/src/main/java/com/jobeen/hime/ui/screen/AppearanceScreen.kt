@@ -43,6 +43,7 @@ import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
+import com.jobeen.hime.skin.font.BundledThemeFonts
 import android.text.format.Formatter
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -424,6 +425,9 @@ fun AppearanceScreen(
                 else -> 0
             }
             is FontChoice.Imported -> 4
+            // 主题绑定字体（C7）：不在 5 个可选项内，沿用未知族名回跟随的
+            // 既有口径不高亮专属项；对话框里选任一项即覆盖绑定值。
+            is FontChoice.Bundled -> 0
         }
         SingleChoiceDialog(
             title = fontRoleLabel(role),
@@ -480,6 +484,8 @@ private fun fontChoiceLabel(choice: FontChoice?): String = when (choice) {
         else -> stringResource(R.string.font_follow)
     }
     is FontChoice.Imported -> stringResource(R.string.font_imported)
+    // 主题绑定字体（C7）：显示登记清单里的中性文件名（去扩展名）。
+    is FontChoice.Bundled -> BundledThemeFonts.displayName(choice.fontId)
 }
 
 private enum class AppearanceCategory { FONTS, APP, EDITOR }
