@@ -729,6 +729,7 @@ class KeyboardWindowView(
             }
 
             KeyboardManager.Keyboard.KeyBorderStroke.KEY,
+            KeyboardManager.Keyboard.KeyBorderOutline.KEY,
             KeyboardManager.Keyboard.ExpandBorder.KEY,
             KeyboardManager.Keyboard.Mnemonic.KEY,
             KeyboardManager.Keyboard.Decoration.KEY,

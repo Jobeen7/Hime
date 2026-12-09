@@ -188,7 +188,7 @@ class GridKeyboardView(
                 )
             )
         }.apply {
-            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context)
+            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
             hMargin = 0
             vMargin = 0
             setOnClickListener {

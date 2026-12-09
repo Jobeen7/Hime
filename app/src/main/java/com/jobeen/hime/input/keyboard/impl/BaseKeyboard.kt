@@ -477,7 +477,7 @@ abstract class BaseKeyboard(
                 spaceKeySkinText =
                     (def.appearance as? KeyDef.Appearance.Text)?.displayText
             }
-            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context)
+            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
             // 手势可调口径（2026-10-29 批量第 4 项）：建键时按偏好注入，
             // 与滑动阈值同口径（建键时取值，下次键盘重建生效）
             longPressDelayMs = KeyboardManager.Keyboard.Gesture.getLongPressTimeoutMs(context).toLong()
