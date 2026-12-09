@@ -173,18 +173,75 @@ class RestoredLayoutsTest {
     }
 
     @Test
-    fun `hex two letter keys are preserved in file and stay inert`() {
+    fun `hex two letter keys wire to their letter pairs`() {
         // 0x0100e100-0x0100e107 是虎整句18键中文板 8 个双字母键（QW/ER/YU/AS/FG/KL/ZX/VB）
         // 的自定义码（XKB 口径 = Unicode 私用区 U+E100-U+E107，无标准键名）；
-        // 解析器无映射，文件原样保留、键显示为空操作，不删、不猜；待父级定 18 键接线。
+        // 解析器按双字母键口径接线：点按喂双字母进组字，与连打两键等价。
+        // 文件原样保留（码值仍在文件内），只改解析口径。
         val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/TextKeyboardLayout.虎整句18键.json")
         val text = file.readText(Charsets.UTF_8)
         for (i in 0..7) {
             assertTrue("hex key 0x0100e10$i must be preserved", text.contains("0x0100e10$i"))
         }
-        assertEquals(
-            SkinAction.Command(com.jobeen.hime.skin.model.WhitelistAction.NONE),
-            parseMinimalTap("""[{"key":"0x0100e100"}]""").model.rows[0][0].tap,
+        val pairs = mapOf(
+            "0x0100e100" to "qw",
+            "0x0100e101" to "er",
+            "0x0100e102" to "yu",
+            "0x0100e103" to "as",
+            "0x0100e104" to "fg",
+            "0x0100e105" to "kl",
+            "0x0100e106" to "zx",
+            "0x0100e107" to "vb",
         )
+        for ((code, letters) in pairs) {
+            assertEquals(
+                SkinAction.Text(letters),
+                parseMinimalTap("""[{"key":"$code"}]""").model.rows[0][0].tap,
+            )
+        }
+        // 真实文件中文板：25 键，24 已映射，仅 123 键（分板切换未接）为空操作；
+        // 8 个双字母键的点按即双字母组字。
+        val board = parseBoard("restored-huzhengju-18", "中文")
+        assertEquals("中文", board.mainKeyboard)
+        assertEquals(25, board.model.keyCount)
+        assertEquals(24, board.mappedKeys)
+        assertEquals(1, board.inertKeys)
+        assertEquals(0, board.skippedKeys)
+        val byLabel = board.model.rows.flatten().associateBy { it.label }
+        for ((label, letters) in mapOf(
+            "QW" to "qw",
+            "ER" to "er",
+            "YU" to "yu",
+            "AS" to "as",
+            "FG" to "fg",
+            "KL" to "kl",
+            "ZX" to "zx",
+            "VB" to "vb",
+        )) {
+            assertEquals(SkinAction.Text(letters), byLabel.getValue(label).tap)
+        }
+        val inert = board.model.rows.flatten().filter { key ->
+            key.tap is SkinAction.Command &&
+                (key.tap as SkinAction.Command).action == com.jobeen.hime.skin.model.WhitelistAction.NONE
+        }
+        assertEquals(1, inert.size)
+        assertEquals("123", inert.single().label)
+        // 未知分板名：Fail，不静默回落主键盘。
+        val unknown = LayoutPackReader.parse(
+            file.readBytes(), "restored-huzhengju-18", "虎整句18键",
+            "skin/bundled/layouts/TextKeyboardLayout.虎整句18键.json", keyboardName = "不存在",
+        )
+        assertTrue("expected Fail for unknown board, got $unknown", unknown is LayoutPackResult.Fail)
+    }
+
+    /** 解析真实文件指定分板（接线验证用；主键盘仍走默认口径）。 */
+    private fun parseBoard(layoutId: String, board: String): LayoutPack {
+        val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/TextKeyboardLayout.虎整句18键.json")
+        val result = LayoutPackReader.parse(
+            file.readBytes(), layoutId, "虎整句18键",
+            "skin/bundled/layouts/TextKeyboardLayout.虎整句18键.json", keyboardName = board,
+        )
+        assertTrue("expected Ok for board $board, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack
     }
 }
