@@ -19,6 +19,9 @@
   S3 Rime AI 助手 1 键（rime_assistant_title）已按字母序并入。
 -->
 <resources>
+    <string name="about_contact_issues">Report an issue</string>
+    <string name="about_contact_open_failed">Couldn’t open the link. Check whether a browser is installed.</string>
+    <string name="about_contact_repo">Open-source repository</string>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
     <string name="about_diag_empty">No logs to export</string>
     <string name="about_diag_export">Export diagnostic logs</string>
