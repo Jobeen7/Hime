@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.base.learning
 
-import com.jobeen.hime.testsupport.runWithTempDir
+import com.jobeen.hime.testsupport.runWithTempDirSuspend
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,7 +36,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_emptyLog_returnsZeroEntries() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val result = agg(root).runOnce(listOf("luna_pinyin.userdb")) { _, _ -> 0 }
             assertEquals(0, result.entriesRead)
             assertTrue(result.newlyImported.isEmpty())
@@ -46,7 +46,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_fiveOccurrences_importsTsvWithWordCodeCount() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val dir = File(root, "learning").also { it.mkdirs() }
             writeLog(root, *Array(5) { Triple("你好", "nihao", 1_000L + it) })
             var capturedName = ""
@@ -67,7 +67,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_belowThreshold_onlyFreqNoImport() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(root, *Array(3) { Triple("你好", "nihao", 1_000L + it) })
             var called = false
             val result = agg(root).runOnce(listOf("luna_pinyin.userdb")) { _, _ ->
@@ -86,7 +86,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_sameWordMultipleCodes_modeCodeWins() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val rows = Array(4) { Triple("你好", "nihao", 1_000L + it) } +
                 Triple("你好", "nihaoo", 2_000L)
             writeLog(root, *rows)
@@ -102,7 +102,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_secondRun_noDoubleCount_R3() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(root, *Array(5) { Triple("你好", "nihao", 1_000L + it) })
             var calls = 0
             val a = agg(root)
@@ -118,7 +118,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_badLineSkipped() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val dir = File(root, "learning").also { it.mkdirs() }
             val good = (0 until 5).joinToString("\n") {
                 "{\"t\":${1_000L + it},\"w\":\"你好\",\"c\":\"nihao\",\"s\":\"luna_pinyin\"}"
@@ -132,7 +132,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_sessionSplit_gapOver5s() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             // 两词间隔 6s：不在同一会话 → 不产生 bigram 对、语料分两行
             writeLog(
                 root,
@@ -148,7 +148,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_sameSession_producesBigramAndCorpusLine() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(
                 root,
                 Triple("你好", "nihao", 1_000L),
@@ -163,7 +163,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_corruptFreqTable_skipsRoundWithoutOverwrite() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val dir = File(root, "learning").also { it.mkdirs() }
             writeLog(root, *Array(5) { Triple("你好", "nihao", 1_000L + it) })
             val freq = File(dir, "learning_freq.tsv")
@@ -184,7 +184,7 @@ class LearningAggregatorTest {
 
     @Test
     fun learnedWords_descendingOnlyThreshold() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val rows = Array(6) { Triple("世界", "shijie", 1_000L + it) } +
                 Array(5) { Triple("你好", "nihao", 2_000L + it) } +
                 Array(3) { Triple("明天", "mingtian", 3_000L + it) }
@@ -197,7 +197,7 @@ class LearningAggregatorTest {
 
     @Test
     fun removeLearnedWord_removesFromFreqAndImportsNegative() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(root, *Array(5) { Triple("你好", "nihao", 1_000L + it) })
             val a = agg(root)
             a.runOnce(listOf("luna_pinyin.userdb")) { _, _ -> 1 }
@@ -215,7 +215,7 @@ class LearningAggregatorTest {
 
     @Test
     fun removeLearnedWord_noDict_onlyFreqRemovedAndVisible() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(root, *Array(5) { Triple("你好", "nihao", 1_000L + it) })
             val a = agg(root)
             a.runOnce(emptyList()) { _, _ -> 1 }
@@ -234,7 +234,7 @@ class LearningAggregatorTest {
 
     @Test
     fun predictNext_topOrderAndSelfLoopExcluded() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             val rows = mutableListOf<Triple<String, String, Long>>()
             var t = 1_000L
             repeat(3) {
@@ -263,7 +263,7 @@ class LearningAggregatorTest {
 
     @Test
     fun runOnce_thresholdThree_importsAtThree() = runBlocking {
-        runWithTempDir { root ->
+        runWithTempDirSuspend { root ->
             writeLog(root, *Array(3) { Triple("你好", "nihao", 1_000L + it) })
             val result = agg(root, threshold = 3).runOnce(listOf("luna_pinyin.userdb")) { _, _ -> 1 }
             assertEquals(mapOf("你好" to 3), result.newlyImported)
