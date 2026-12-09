@@ -183,6 +183,9 @@ object LayoutYamlCodec {
                 "layout_id" to JsonPrimitive(id),
             )
             model.heightPercent?.let { kbMeta["height_percent"] = JsonPrimitive(it) }
+            model.heightPercentLandscape?.let { kbMeta["height_percent_landscape"] = JsonPrimitive(it) }
+            model.heightPercentTablet?.let { kbMeta["height_percent_tablet"] = JsonPrimitive(it) }
+            model.heightPercentTabletLandscape?.let { kbMeta["height_percent_tablet_landscape"] = JsonPrimitive(it) }
             keyboardNodes[id] = obj(
                 "name" to model.name,
                 "width" to 10,
@@ -307,9 +310,14 @@ object LayoutYamlCodec {
         issues: MutableList<YamlIssue>,
     ): LayoutModel? {
         val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id
-        val heightPercent = (node["hime"] as? JsonObject)
-            ?.get("height_percent")?.jsonPrimitive?.doubleOrNull
-            ?.takeIf { it in 50.0..200.0 }
+        val himeMeta = node["hime"] as? JsonObject
+        /** 总高分档字段（D 项）：hime.height_percent_*，域 50–200，越界静默忽略（与 height_percent 同口径）。 */
+        fun heightTier(field: String): Double? =
+            himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.takeIf { it in 50.0..200.0 }
+        val heightPercent = heightTier("height_percent")
+        val heightPercentLandscape = heightTier("height_percent_landscape")
+        val heightPercentTablet = heightTier("height_percent_tablet")
+        val heightPercentTabletLandscape = heightTier("height_percent_tablet_landscape")
         val items = node["keys"]?.jsonArray
         if (items == null) {
             issues += YamlIssue(null, "", R.string.layout_issue_yaml_missing_keys, listOf(id))
@@ -362,7 +370,15 @@ object LayoutYamlCodec {
                 )
             }
         }.filter { it.isNotEmpty() }
-        return LayoutModel(layoutId = id, name = name, rows = grouped, heightPercent = heightPercent)
+        return LayoutModel(
+            layoutId = id,
+            name = name,
+            rows = grouped,
+            heightPercent = heightPercent,
+            heightPercentLandscape = heightPercentLandscape,
+            heightPercentTablet = heightPercentTablet,
+            heightPercentTabletLandscape = heightPercentTabletLandscape,
+        )
     }
 
     private fun widthOf(keyObj: JsonObject, issues: MutableList<YamlIssue>, layoutId: String): Double {

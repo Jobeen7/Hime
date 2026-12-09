@@ -92,15 +92,27 @@ object LayoutModelJson {
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
         val issues = mutableListOf<LayoutDecodeIssue>()
         val name = tree["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
-        val heightPercent = tree["heightPercent"]?.jsonPrimitive?.doubleOrNull?.let { h ->
-            if (h in 50.0..200.0) h else {
-                issues += LayoutDecodeIssue(
-                    R.string.layout_issue_height_percent,
-                    listOf(h),
-                )
-                null
+        /** 总高分档字段（D 项）：域 50–200，越界记 issue 后忽略（null）。 */
+        fun heightTier(field: String, template: Int): Double? =
+            tree[field]?.jsonPrimitive?.doubleOrNull?.let { h ->
+                if (h in 50.0..200.0) h else {
+                    issues += LayoutDecodeIssue(template, listOf(h))
+                    null
+                }
             }
-        }
+        val heightPercent = heightTier("heightPercent", R.string.layout_issue_height_percent)
+        val heightPercentLandscape = heightTier(
+            "heightPercentLandscape",
+            R.string.layout_issue_height_percent_landscape,
+        )
+        val heightPercentTablet = heightTier(
+            "heightPercentTablet",
+            R.string.layout_issue_height_percent_tablet,
+        )
+        val heightPercentTabletLandscape = heightTier(
+            "heightPercentTabletLandscape",
+            R.string.layout_issue_height_percent_tablet_landscape,
+        )
         val patchOf = tree["patchOf"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val rowsNode = tree["rows"]?.jsonArray ?: return null
         val rawRows = mutableListOf<List<RawKey>>()
@@ -137,6 +149,9 @@ object LayoutModelJson {
                 name = name,
                 rows = rows,
                 heightPercent = heightPercent,
+                heightPercentLandscape = heightPercentLandscape,
+                heightPercentTablet = heightPercentTablet,
+                heightPercentTabletLandscape = heightPercentTabletLandscape,
                 patchOf = patchOf,
             ),
             sourceTree = tree,
@@ -244,6 +259,12 @@ object LayoutModelJson {
         root["name"] = JsonPrimitive(model.name)
         if (model.heightPercent != null) root["heightPercent"] = JsonPrimitive(model.heightPercent)
         else root.remove("heightPercent")
+        if (model.heightPercentLandscape != null) root["heightPercentLandscape"] = JsonPrimitive(model.heightPercentLandscape)
+        else root.remove("heightPercentLandscape")
+        if (model.heightPercentTablet != null) root["heightPercentTablet"] = JsonPrimitive(model.heightPercentTablet)
+        else root.remove("heightPercentTablet")
+        if (model.heightPercentTabletLandscape != null) root["heightPercentTabletLandscape"] = JsonPrimitive(model.heightPercentTabletLandscape)
+        else root.remove("heightPercentTabletLandscape")
         if (model.patchOf != null) root["patchOf"] = JsonPrimitive(model.patchOf)
         else root.remove("patchOf")
         // 单键级未知节点：按 stableId 从原树找回，原样带回。

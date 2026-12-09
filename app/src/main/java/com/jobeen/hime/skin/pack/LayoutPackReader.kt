@@ -61,6 +61,11 @@ object LayoutPackReader {
         var inert = 0
         var skipped = 0
         val notes = ArrayList<String>()
+        // 总高分档字段（D 项）：顶层标量，与行数组键盘互不干扰。
+        val heightPercent = heightTier(tree, "heightPercent", notes)
+        val heightPercentLandscape = heightTier(tree, "heightPercentLandscape", notes)
+        val heightPercentTablet = heightTier(tree, "heightPercentTablet", notes)
+        val heightPercentTabletLandscape = heightTier(tree, "heightPercentTabletLandscape", notes)
         val rows = ArrayList<List<LayoutKeyModel>>()
         for ((rowIndex, rowNode) in rowsNode.withIndex()) {
             val keysNode = rowNode as? JsonArray ?: continue
@@ -88,7 +93,15 @@ object LayoutPackReader {
             LayoutPack(
                 layoutId = layoutId,
                 name = name,
-                model = LayoutModel(layoutId = layoutId, name = name, rows = rows),
+                model = LayoutModel(
+                    layoutId = layoutId,
+                    name = name,
+                    rows = rows,
+                    heightPercent = heightPercent,
+                    heightPercentLandscape = heightPercentLandscape,
+                    heightPercentTablet = heightPercentTablet,
+                    heightPercentTabletLandscape = heightPercentTabletLandscape,
+                ),
                 assetPath = assetPath,
                 mainKeyboard = mainName,
                 keyboards = keyboards,
@@ -124,6 +137,19 @@ object LayoutPackReader {
             out[key] = items
         }
         return out.ifEmpty { null }
+    }
+
+    /**
+     * 总高分档字段（D 项）：顶层 heightPercent／heightPercentLandscape／
+     * heightPercentTablet／heightPercentTabletLandscape，域 50–200；
+     * 缺失／非数字 → null；越界记 note 后忽略。顶层标量不是行数组，
+     * 不干扰 [keyboardNames]／[selectMainKeyboard] 的键盘选取。
+     */
+    private fun heightTier(tree: JsonObject, field: String, notes: MutableList<String>): Double? {
+        val raw = (tree[field] as? JsonPrimitive)?.doubleOrNull ?: return null
+        if (raw in 50.0..200.0) return raw
+        notes.add("$field $raw 超出 50–200，已忽略")
+        return null
     }
 
     /** 文件内全部键盘名（顶层行数组键盘 + `rime` 子键盘）。 */

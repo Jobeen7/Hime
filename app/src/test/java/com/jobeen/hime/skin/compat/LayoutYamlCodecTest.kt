@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -67,6 +68,51 @@ class LayoutYamlCodecTest {
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), back.rows[0][1].tap)
         assertEquals(SkinAction.Text("你好"), back.rows[0][2].tap)
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
+    }
+
+    @Test fun roundTrip_heightTiers() {
+        val model = LayoutModel(
+            layoutId = "layout-tiers",
+            name = "分档",
+            rows = listOf(listOf(key("k1", "q", 1.0))),
+            heightPercent = 100.0,
+            heightPercentLandscape = 80.0,
+            heightPercentTablet = 140.0,
+            heightPercentTabletLandscape = 120.0,
+        )
+        val yaml = LayoutYamlCodec.encode(mapOf(model.layoutId to model))
+        val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-tiers")
+        assertEquals(100.0, back.heightPercent!!, 1e-9)
+        assertEquals(80.0, back.heightPercentLandscape!!, 1e-9)
+        assertEquals(140.0, back.heightPercentTablet!!, 1e-9)
+        assertEquals(120.0, back.heightPercentTabletLandscape!!, 1e-9)
+    }
+
+    @Test fun decode_heightTierOutOfRange_ignored() {
+        val yaml = """
+            name: "越界"
+            config_version: "1.0"
+            preset_keyboards:
+              layout-range:
+                name: "越界"
+                width: 10
+                height: 60
+                columns: -1
+                hime:
+                  height_percent: 100
+                  height_percent_landscape: 250
+                  height_percent_tablet: 10
+                keys:
+                  - label: "a"
+                    width: 100
+                    height: 60
+                    click: "a"
+        """.trimIndent()
+        val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-range")
+        assertEquals(100.0, back.heightPercent!!, 1e-9)
+        assertNull(back.heightPercentLandscape)
+        assertNull(back.heightPercentTablet)
+        assertNull(back.heightPercentTabletLandscape)
     }
 
     @Test fun roundTrip_twoLayouts() {

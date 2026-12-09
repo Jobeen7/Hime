@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
@@ -187,6 +188,38 @@ class CrossDeviceJsonTest {
         // 合并键首字母仍是 code 动作。
         assertEquals("code", back.rows[0].keys[0].action.type)
         assertEquals("q", back.rows[0].keys[0].action.value)
+    }
+
+    @Test fun layoutFromModel_flagsHeightTiersNotInWire() {
+        val key = LayoutKeyModel(
+            stableId = "k1",
+            label = "q",
+            widthWeight = 1.0,
+            rowSpan = 1,
+            alignSpanEnd = false,
+            tap = SkinAction.Text("q"),
+            swipeUp = null,
+            swipeDown = null,
+            longPress = null,
+        )
+        val withTier = LayoutModel(
+            layoutId = "layout-wire-height",
+            name = "高度",
+            rows = listOf(listOf(key)),
+            heightPercentLandscape = 80.0,
+        )
+        val rebuilt = CrossDeviceJson.layoutFromModel(
+            withTier,
+            CrossDeviceJson.WireInput(builtinLayout = "merged18"),
+        )
+        // 任一分档字段在位都只记一条“高度百分比不进 wire”诊断。
+        assertEquals(1, rebuilt.issues.count { it.code == "height_percent_not_in_wire" })
+        val plain = withTier.copy(heightPercentLandscape = null)
+        val rebuiltPlain = CrossDeviceJson.layoutFromModel(
+            plain,
+            CrossDeviceJson.WireInput(builtinLayout = "merged18"),
+        )
+        assertTrue(rebuiltPlain.issues.none { it.code == "height_percent_not_in_wire" })
     }
 
     // MARK: - 布局拒收

@@ -84,8 +84,25 @@ data class LayoutModel(
      * 布局专用高度百分比（2026-10-28 编辑器布局改版）：文件顶层
      * heightPercent，域 50–200；null = 未指定（走皮肤级 geometry /
      * App 设置）。键盘显示该布局时覆盖皮肤级 geometry 高度。
+     * 分档口径（D 项）：本字段是手机竖屏档，也是其余三档的回落基线。
      */
     val heightPercent: Double? = null,
+    /**
+     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 50–200；
+     * null = 回落 [heightPercent]。
+     */
+    val heightPercentLandscape: Double? = null,
+    /**
+     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 50–200；
+     * null = 回落 [heightPercent]。
+     */
+    val heightPercentTablet: Double? = null,
+    /**
+     * 平板横屏档（D 项）：文件顶层 heightPercentTabletLandscape，域
+     * 50–200；null = 回落顺序 heightPercentLandscape →
+     * heightPercentTablet → [heightPercent]。
+     */
+    val heightPercentTabletLandscape: Double? = null,
     /**
      * 横屏补丁声明（2026-11-02 工具项 6）：文件顶层 patchOf，
      * 指向本布局作为横屏补丁的竖屏布局 id；仅快照工厂的横屏
@@ -95,6 +112,22 @@ data class LayoutModel(
     val patchOf: String? = null,
 ) {
     val keyCount: Int get() = rows.sumOf { it.size }
+
+    /**
+     * 按设备/方向取布局总高（D 项）：手机/平板 × 竖/横四档，
+     * 未指定的档逐级回落；全未指定返回 null（调用方回落 App 设置）。
+     * 平板判定由调用方按 smallestScreenWidthDp ≥ 600dp 给出。
+     */
+    fun heightPercentFor(isTablet: Boolean, isLandscape: Boolean): Double? =
+        if (isTablet) {
+            if (isLandscape) {
+                heightPercentTabletLandscape ?: heightPercentLandscape ?: heightPercentTablet ?: heightPercent
+            } else {
+                heightPercentTablet ?: heightPercent
+            }
+        } else {
+            if (isLandscape) heightPercentLandscape ?: heightPercent else heightPercent
+        }
 
     fun logicalId(key: LayoutKeyModel): String = logicalId(layoutId, key.stableId)
 
