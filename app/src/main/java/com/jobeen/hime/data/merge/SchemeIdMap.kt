@@ -33,6 +33,8 @@ object SchemeIdMap {
         "wanxiang_t9",
         "wanxiang_english",
         "wanxiang_mixedcode",
+        "wanxiang_14key",
+        "wanxiang_17key",
     )
 
     /** 安全默认：schema_list 首项。 */

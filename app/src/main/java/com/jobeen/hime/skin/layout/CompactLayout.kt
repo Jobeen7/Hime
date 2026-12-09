@@ -15,6 +15,11 @@ package com.jobeen.hime.skin.layout
  *   18 键每行合并 (3, 3, 2) 对；同一词库、同一组字逻辑，
  *   组合消歧见 [com.jobeen.hime.base.util.PinYinUtil.possibleCompactCombinations]
  *   与 native CompactPinyinMap（同一算法、同一音节表）。
+ * - 17 键：万象原分组（显式表，非左起合并）——行内合并位置
+ *   不是左起打包（第二行 G/H 单键夹在合并对之间、第三行 CV/BN
+ *   在中部），左起合并算不出；分组逐项取自
+ *   layout_9_18_26keys.json 的 wanxiang_17key 模式
+ *   （main/displayText，Layout1417ModesTest 锁死同一来源）。
  *
  * 分组码：每组首字母的大写（qw→Q、er→E……）；同一分组内字母
  * 互不相同、组码互不相同（生成器校验，不满足返回 null）。
@@ -84,18 +89,35 @@ object CompactLayoutGenerator {
     )
 
     /**
-     * @param keyCount 只接受 9 / 14 / 18，其余返回 null。
+     * 万象 17 键原分组（显式表，QWERTY 顺序）：qw/er/t/yu/i/op/
+     * as/df/g/h/j/kl/z/x/cv/bn/m。来源见类注释——左起合并算不出
+     * 此分组（G/H 单键位置），不走 [mergeRow]。
+     */
+    private val T17_GROUPS: List<String> = listOf(
+        "qw", "er", "t", "yu", "i", "op",
+        "as", "df", "g", "h", "j", "kl",
+        "z", "x", "cv", "bn", "m",
+    )
+
+    /**
+     * @param keyCount 只接受 9 / 14 / 17 / 18，其余返回 null。
      * @param alphabet 方案字母表：缺字母时按剩余字母合并（仍要求
      *   生成组数恰为 keyCount，否则 null）；重复字母直接 null。
+     *   17 键不用 alphabet 缩减（显式分组表与字母表逐项绑定，
+     *   缺字母即 null，见实现）。
      */
     fun groupingFor(keyCount: Int, alphabet: String = DEFAULT_ALPHABET): CompactGrouping? {
-        if (keyCount != 9 && keyCount !in MERGES_PER_ROW) return null
+        if (keyCount != 9 && keyCount != 17 && keyCount !in MERGES_PER_ROW) return null
         if (alphabet.length != alphabet.toSet().size) return null
         val alphabetSet = alphabet.toSet()
         val groups: List<CompactKeyGroup> = when (keyCount) {
             9 -> {
                 if (!T9_GROUPS.all { group -> group.all { it in alphabetSet } }) return null
                 T9_GROUPS.map { CompactKeyGroup(it) }
+            }
+            17 -> {
+                if (!T17_GROUPS.all { group -> group.all { it in alphabetSet } }) return null
+                T17_GROUPS.map { CompactKeyGroup(it) }
             }
             else -> {
                 val merges = MERGES_PER_ROW.getValue(keyCount)

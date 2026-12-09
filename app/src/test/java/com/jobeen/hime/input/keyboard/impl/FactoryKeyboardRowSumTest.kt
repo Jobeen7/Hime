@@ -16,7 +16,7 @@ import org.junit.Test
  * 不变量成立时 spanScale = 1，旧布局逐像素不变；违反时行内键被等比
  * 缩放、行视觉错位。任一出厂键盘改键宽都必须先过本测试。
  *
- * 覆盖全部带 companion buildLayout 的出厂键盘（10 把）＋兜底布局
+ * 覆盖全部带 companion buildLayout 的出厂键盘（12 把）＋兜底布局
  * BuiltinFallbackLayout（与 Qwerty 同构）；SymbolKeyboard
  * 是 FrameLayout、不走 BaseKeyboard 行布局路径，不在本测试内。
  */
@@ -34,6 +34,7 @@ class FactoryKeyboardRowSumTest {
             "Number-normal" to NumberKeyboard.buildLayout(Variant.Normal),
             "T14-accent" to T14Keyboard.buildLayout(Variant.Accent),
             "T15-accent" to T15Keyboard.buildLayout(Variant.Accent),
+            "T17-accent" to T17Keyboard.buildLayout(Variant.Accent),
             "T18-accent" to T18Keyboard.buildLayout(Variant.Accent),
             "FloatPanel" to FloatPanelKeyboard.buildLayout(),
             "LayoutSwitch" to LayoutSwitchKeyboard.buildLayout(),

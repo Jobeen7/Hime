@@ -121,6 +121,29 @@ private val T9_FIELD_INJECTIONS: Map<String, Map<String, String>> = mapOf(
         "kind" to "PinYin",
         "candidateKind" to "PinYin",
     ),
+    // 14/17 键 companion schema（随本批新增，见 T9_FIELD_INJECTIONS
+    // 顶注）：14 键布局即既有 T14Keyboard——其分组与万象 14 键逐项
+    // 一致（CompactLayoutGenerator.groupingFor(14) 合并 (5,4,3)，
+    // 与 wanxiang_14key JSON 模式同值）；17 键布局为新增 T17Keyboard
+    // （万象原分组，见 CompactLayoutGenerator.T17_GROUPS）。
+    // 两者皆为紧凑拼音：candidateKind 与 t9/t9i 同口径 "T9PinYin"
+    // （左列“可能拼音”门控与紧凑展开共用此值），kind PinYin，
+    // 标点 FullWidth。注入是方案→布局绑定的保证：上游方案文件大多
+    // 不写 layout（SchemeDisk.parseSchemaFile 兜底只认 t9/t9i 整段，
+    // 14key/17key 无字段时得空串、回落全键盘），设置页加载与目录
+    // 切换时 repairSchemeFiles 靠本表补字段。
+    "wanxiang_14key" to mapOf(
+        "layout" to "T14",
+        "punctuation" to "FullWidth",
+        "kind" to "PinYin",
+        "candidateKind" to "T9PinYin",
+    ),
+    "wanxiang_17key" to mapOf(
+        "layout" to "T17",
+        "punctuation" to "FullWidth",
+        "kind" to "PinYin",
+        "candidateKind" to "T9PinYin",
+    ),
 )
 
 /** 一次注入的汇总：注入后正确的文件数（已改写或原本已正确），与读/写失败而跳过的文件主干名。 */

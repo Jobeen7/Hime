@@ -182,6 +182,41 @@ object KeyIds {
         )
     }
 
+    object T17 {
+        const val T17_KEY_1 = "T17_KEY_1"
+        const val T17_KEY_2 = "T17_KEY_2"
+        const val T17_KEY_3 = "T17_KEY_3"
+        const val T17_KEY_4 = "T17_KEY_4"
+        const val T17_KEY_5 = "T17_KEY_5"
+        const val T17_KEY_6 = "T17_KEY_6"
+        const val T17_KEY_7 = "T17_KEY_7"
+        const val T17_KEY_8 = "T17_KEY_8"
+        const val T17_KEY_9 = "T17_KEY_9"
+        const val T17_KEY_10 = "T17_KEY_10"
+        const val T17_KEY_11 = "T17_KEY_11"
+        const val T17_KEY_12 = "T17_KEY_12"
+        const val T17_KEY_13 = "T17_KEY_13"
+        const val T17_KEY_14 = "T17_KEY_14"
+        const val T17_KEY_15 = "T17_KEY_15"
+        const val T17_KEY_16 = "T17_KEY_16"
+        const val T17_KEY_17 = "T17_KEY_17"
+        const val T17_DELETE = "T17_DELETE"
+        const val T17_NEWLINE = "T17_NEWLINE"
+        const val T17_ENTER = "T17_ENTER"
+        const val T17_LAYOUT_NUMBER = "T17_LAYOUT_NUMBER"
+        const val T17_PERIOD = "T17_PERIOD"
+        const val T17_SPACE = "T17_SPACE"
+        const val T17_SCHEMA = "T17_SCHEMA"
+
+        val ALL: Set<String> = setOf(
+            T17_KEY_1, T17_KEY_2, T17_KEY_3, T17_KEY_4, T17_KEY_5,
+            T17_KEY_6, T17_KEY_7, T17_KEY_8, T17_KEY_9, T17_KEY_10,
+            T17_KEY_11, T17_KEY_12, T17_KEY_13, T17_KEY_14, T17_KEY_15,
+            T17_KEY_16, T17_KEY_17,
+            T17_DELETE, T17_NEWLINE, T17_ENTER, T17_LAYOUT_NUMBER, T17_PERIOD, T17_SPACE, T17_SCHEMA,
+        )
+    }
+
     object Number {
         const val NUM_KEY_1 = "NUM_KEY_1"
         const val NUM_KEY_2 = "NUM_KEY_2"
@@ -253,7 +288,7 @@ object KeyIds {
     }
 
     /** 全部可覆写键 ID（六布局）。 */
-    val OVERRIDABLE: Set<String> = Qwerty.ALL + T9.ALL + T15.ALL + T14.ALL + T18.ALL + Number.ALL
+    val OVERRIDABLE: Set<String> = Qwerty.ALL + T9.ALL + T15.ALL + T14.ALL + T17.ALL + T18.ALL + Number.ALL
 
     /** 全部功能锚点 ID（只登记不覆写）。 */
     val ANCHORS: Set<String> = Symbol.ALL + Emoji.ALL

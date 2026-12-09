@@ -43,6 +43,21 @@ class BehaviorHostCompactPinYinTest {
     }
 
     @Test
+    fun t17CompactPinYinExpandsWo() {
+        // 17 键同样有 qw 组与 op 组：qw+op 的首字母串 "qo" 展开出 wo。
+        val grouping = CompactLayoutGenerator.groupingFor(17)
+        assertNotNull(grouping)
+        val host = BehaviorHost(FakeJob())
+        host.flowed(InputString("q"))
+        host.flowed(InputString("o"))
+        val options = host.possibleCompactPinYin(grouping!!, host.build(), 0)
+        val wo = options.firstOrNull { it.pinYin == "wo" }
+        assertNotNull("compact T17 should contain 'wo' for keys qw+op", wo)
+        assertEquals("qo", wo!!.raw)
+        assertEquals(0, wo.position)
+    }
+
+    @Test
     fun t18CompactPinYinExpandsWo() {
         val grouping = CompactLayoutGenerator.groupingFor(18)
         assertNotNull(grouping)

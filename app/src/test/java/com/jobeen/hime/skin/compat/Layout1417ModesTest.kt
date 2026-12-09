@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.pack.LayoutPackReader
+import com.jobeen.hime.skin.pack.LayoutPackResult
 import java.io.File
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,6 +13,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -147,6 +154,42 @@ class Layout1417ModesTest {
                 numRow.map { (it["sym"] as? JsonPrimitive)?.contentOrNull },
             )
         }
+    }
+
+    @Test fun `real 14key aux bar yields seven committable side panel defs`() {
+        // aux_bar 接线（#310）的实际产出：真实资产文件的 wanxiang_14key
+        // 模式按名解析，__meta__.aux_bar（默认 7 符号）进模型，
+        // toSidePanelDefs 产出 7 项、点按均为 CommitAction（直提上屏）。
+        // 核查级别：纯 JVM 解析＋构建，未到渲染像素／真机。
+        val bytes = layoutFile().readBytes()
+        val parsed = LayoutPackReader.parse(
+            bytes, "pack-9-18-26keys", "9+18+26键",
+            "skin/bundled/layouts/layout_9_18_26keys.json",
+            keyboardName = "wanxiang_14key",
+        )
+        assertTrue("expected Ok, got $parsed", parsed is LayoutPackResult.Ok)
+        val model = (parsed as LayoutPackResult.Ok).pack.model
+        val bar = model.auxBar
+        assertNotNull("wanxiang_14key must carry aux_bar", bar)
+        assertEquals("left", bar!!.position)
+        assertEquals(12.0, bar.sizePercent, 1e-9)
+        assertEquals(listOf("，", "。", "？", "！", "、", "：", "；"), bar.keys.map { it.label })
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(model)
+        assertEquals(7, defs.size)
+        for ((def, symbol) in defs.zip(listOf("，", "。", "？", "！", "、", "：", "；"))) {
+            val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
+            assertEquals("aux_bar $symbol must commit on tap", KeyboardAction.CommitAction(symbol), press)
+        }
+        // 17 键模式无 aux_bar 声明：不伪造侧栏。
+        val parsed17 = LayoutPackReader.parse(
+            bytes, "pack-9-18-26keys", "9+18+26键",
+            "skin/bundled/layouts/layout_9_18_26keys.json",
+            keyboardName = "wanxiang_17key",
+        )
+        assertTrue("expected Ok, got $parsed17", parsed17 is LayoutPackResult.Ok)
+        val model17 = (parsed17 as LayoutPackResult.Ok).pack.model
+        assertNull(model17.auxBar)
+        assertTrue(LayoutKeyDefBuilder.toSidePanelDefs(model17).isEmpty())
     }
 
     @Test fun `converted weights and row heights are kept verbatim`() {

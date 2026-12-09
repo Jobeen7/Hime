@@ -31,7 +31,7 @@ class ToolBoardsTest {
         val layout = LayoutSwitchKeyboard.buildLayout()
         assertEquals(listOf(1f, 1f), rowWidths(layout))
         assertEquals(
-            listOf("9键", "14键", "15键", "18键", "26键", "注音", "仓颉", "罗马字", "假名"),
+            listOf("9键", "14键", "15键", "17键", "18键", "26键", "注音", "仓颉", "罗马字", "假名"),
             texts(layout),
         )
         assertEquals(
@@ -39,6 +39,7 @@ class ToolBoardsTest {
                 KeyboardAction.LayoutSwitchAction("T9"),
                 KeyboardAction.LayoutSwitchAction("T14"),
                 KeyboardAction.LayoutSwitchAction("T15"),
+                KeyboardAction.LayoutSwitchAction("T17"),
                 KeyboardAction.LayoutSwitchAction("T18"),
                 KeyboardAction.LayoutSwitchAction("Qwerty"),
                 // C21：次行四钮切附加布局预设（custom:<id>）。

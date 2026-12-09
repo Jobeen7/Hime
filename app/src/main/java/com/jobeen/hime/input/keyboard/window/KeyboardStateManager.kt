@@ -23,6 +23,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
@@ -126,6 +127,7 @@ object KeyboardStateManager {
         T9Keyboard.NAME,
         T14Keyboard.NAME,
         T15Keyboard.NAME,
+        T17Keyboard.NAME,
         T18Keyboard.NAME,
     )
 

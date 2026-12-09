@@ -150,6 +150,50 @@ class SchemeImportTest {
     }
 
     @Test
+    fun injectT9Fields_14key_insertsT14FullWidthPinYin() {
+        // 14/17 键登记：companion schema 按 schema_id 命中注入，
+        // 布局指到对应紧凑键盘（T14 与万象 14 键分组逐项一致）。
+        runWithTempDir { root ->
+            val file = File(root, "wanxiang_14key.schema.yaml")
+            file.writeText(
+                "schema:\n" +
+                    "  schema_id: wanxiang_14key\n" +
+                    "  name: \"14key\"\n" +
+                    "  version: \"LTS\"\n"
+            )
+            val result = injectT9Fields(root, listOf("wanxiang_14key"))
+            assertEquals(1, result.injected)
+            assertTrue(result.skipped.isEmpty())
+            val text = file.readText()
+            assertTrue(text.contains("  layout: \"T14\"\n"))
+            assertTrue(text.contains("  punctuation: \"FullWidth\"\n"))
+            assertTrue(text.contains("  kind: \"PinYin\"\n"))
+            assertTrue(text.contains("  candidateKind: \"T9PinYin\""))
+        }
+    }
+
+    @Test
+    fun injectT9Fields_17key_insertsT17FullWidthPinYin() {
+        runWithTempDir { root ->
+            val file = File(root, "wanxiang_17key.schema.yaml")
+            file.writeText(
+                "schema:\n" +
+                    "  schema_id: wanxiang_17key\n" +
+                    "  name: \"17key\"\n" +
+                    "  version: \"LTS\"\n"
+            )
+            val result = injectT9Fields(root, listOf("wanxiang_17key"))
+            assertEquals(1, result.injected)
+            assertTrue(result.skipped.isEmpty())
+            val text = file.readText()
+            assertTrue(text.contains("  layout: \"T17\"\n"))
+            assertTrue(text.contains("  punctuation: \"FullWidth\"\n"))
+            assertTrue(text.contains("  kind: \"PinYin\"\n"))
+            assertTrue(text.contains("  candidateKind: \"T9PinYin\""))
+        }
+    }
+
+    @Test
     fun injectT9Fields_jyutping_insertsQwertyFullWidthPinYin() {
         runWithTempDir { root ->
             val file = File(root, "jyutping.schema.yaml")

@@ -9,6 +9,7 @@ import com.jobeen.hime.input.keyboard.impl.ReturnPathKeyboard
 import com.jobeen.hime.input.keyboard.impl.SymbolKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.skin.model.KeyboardTypes
@@ -74,7 +75,7 @@ object LayoutTypeRouting {
         if (layoutIdOf(name) != null) return KeyboardTypes.ALPHABETIC
         return when (name) {
             QwertyKeyboard.NAME -> KeyboardTypes.ALPHABETIC
-            T9Keyboard.NAME, T14Keyboard.NAME, T15Keyboard.NAME, T18Keyboard.NAME -> KeyboardTypes.PINYIN
+            T9Keyboard.NAME, T14Keyboard.NAME, T15Keyboard.NAME, T17Keyboard.NAME, T18Keyboard.NAME -> KeyboardTypes.PINYIN
             SymbolKeyboard.NAME -> KeyboardTypes.SYMBOLIC
             EmojiKeyboard.NAME -> KeyboardTypes.EMOJIS
             NumberKeyboard.NAME -> KeyboardTypes.NUMERIC

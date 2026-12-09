@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipSha256": "651892f881f19209257314e4c7182554f94cff5917d0a4d7de793659fd844b0c",
+  "zipSha256": "2351bcef3d5de127aec6cb0798f8f72b88365649af325bc9fcc29aafacd47b73",
   "preserve": [
     "shared/opencc/wanxiang/Custom_"
   ],
@@ -62,8 +62,8 @@
     },
     {
       "path": "shared/default.yaml",
-      "size": 6424,
-      "crc": "6ec60146"
+      "size": 6478,
+      "crc": "b8b42afb"
     },
     {
       "path": "shared/dicts/abbrev.dict.yaml",
