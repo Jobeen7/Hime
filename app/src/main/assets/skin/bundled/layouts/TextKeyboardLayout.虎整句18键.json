@@ -10,7 +10,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "q"
+                  "key": "q"
                 }
               ]
             }
@@ -22,7 +22,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "1"
+                  "key": "1"
                 }
               ]
             }
@@ -34,7 +34,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "!"
+                  "key": "exclam"
                 }
               ]
             }
@@ -53,7 +53,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "w"
+                  "key": "w"
                 }
               ]
             }
@@ -65,7 +65,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "2"
+                  "key": "2"
                 }
               ]
             }
@@ -77,7 +77,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "@"
+                  "key": "at"
                 }
               ]
             }
@@ -96,7 +96,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "e"
+                  "key": "e"
                 }
               ]
             }
@@ -108,7 +108,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "3"
+                  "key": "3"
                 }
               ]
             }
@@ -120,7 +120,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "#"
+                  "key": "numbersign"
                 }
               ]
             }
@@ -139,7 +139,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "r"
+                  "key": "r"
                 }
               ]
             }
@@ -151,7 +151,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "4"
+                  "key": "4"
                 }
               ]
             }
@@ -163,7 +163,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "$"
+                  "key": "$"
                 }
               ]
             }
@@ -183,7 +183,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "t"
+                  "key": "t"
                 }
               ]
             }
@@ -195,7 +195,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "5"
+                  "key": "5"
                 }
               ]
             }
@@ -207,7 +207,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "%"
+                  "key": "percent"
                 }
               ]
             }
@@ -227,7 +227,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "y"
+                  "key": "y"
                 }
               ]
             }
@@ -239,7 +239,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "6"
+                  "key": "6"
                 }
               ]
             }
@@ -251,7 +251,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "^"
+                  "key": "asciicircum"
                 }
               ]
             }
@@ -270,7 +270,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "u"
+                  "key": "u"
                 }
               ]
             }
@@ -282,7 +282,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "7"
+                  "key": "7"
                 }
               ]
             }
@@ -294,7 +294,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "&"
+                  "key": "&"
                 }
               ]
             }
@@ -313,7 +313,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "i"
+                  "key": "i"
                 }
               ]
             }
@@ -325,7 +325,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "8"
+                  "key": "8"
                 }
               ]
             }
@@ -337,7 +337,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "*"
+                  "key": "asterisk"
                 }
               ]
             }
@@ -356,7 +356,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "o"
+                  "key": "o"
                 }
               ]
             }
@@ -368,7 +368,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "9"
+                  "key": "9"
                 }
               ]
             }
@@ -380,7 +380,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "("
+                  "key": "parenleft"
                 }
               ]
             }
@@ -399,7 +399,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "p"
+                  "key": "p"
                 }
               ]
             }
@@ -411,7 +411,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0"
+                  "key": "0"
                 }
               ]
             }
@@ -423,7 +423,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ")"
+                  "key": "parenright"
                 }
               ]
             }
@@ -444,7 +444,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "a"
+                  "key": "a"
                 }
               ]
             }
@@ -465,7 +465,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "grave"
+                  "key": "grave"
                 }
               ]
             }
@@ -477,7 +477,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "~"
+                  "key": "asciitilde"
                 }
               ]
             }
@@ -496,7 +496,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "s"
+                  "key": "s"
                 }
               ]
             }
@@ -508,7 +508,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "-"
+                  "key": "minus"
                 }
               ]
             }
@@ -520,7 +520,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "_"
+                  "key": "underscore"
                 }
               ]
             }
@@ -539,7 +539,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "d"
+                  "key": "d"
                 }
               ]
             }
@@ -551,7 +551,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "="
+                  "key": "equal"
                 }
               ]
             }
@@ -563,7 +563,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "+"
+                  "key": "plus"
                 }
               ]
             }
@@ -582,7 +582,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "f"
+                  "key": "f"
                 }
               ]
             }
@@ -594,7 +594,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "["
+                  "key": "bracketleft"
                 }
               ]
             }
@@ -606,7 +606,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "{"
+                  "key": "braceleft"
                 }
               ]
             }
@@ -625,7 +625,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "g"
+                  "key": "g"
                 }
               ]
             }
@@ -646,7 +646,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "]"
+                  "key": "bracketright"
                 }
               ]
             }
@@ -658,7 +658,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "}"
+                  "key": "braceright"
                 }
               ]
             }
@@ -677,7 +677,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "h"
+                  "key": "h"
                 }
               ]
             }
@@ -689,7 +689,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "\\"
+                  "key": "backslash"
                 }
               ]
             }
@@ -701,7 +701,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "|"
+                  "key": "|"
                 }
               ]
             }
@@ -720,7 +720,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "j"
+                  "key": "j"
                 }
               ]
             }
@@ -732,7 +732,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "slash"
+                  "key": "slash"
                 }
               ]
             }
@@ -744,7 +744,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "?"
+                  "key": "question"
                 }
               ]
             }
@@ -763,7 +763,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "k"
+                  "key": "k"
                 }
               ]
             }
@@ -775,7 +775,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "semicolon"
+                  "key": "semicolon"
                 }
               ]
             }
@@ -787,7 +787,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ":"
+                  "key": "colon"
                 }
               ]
             }
@@ -806,7 +806,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "l"
+                  "key": "l"
                 }
               ]
             }
@@ -818,7 +818,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "'"
+                  "key": "apostrophe"
                 }
               ]
             }
@@ -830,7 +830,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "\""
+                  "key": "quotedbl"
                 }
               ]
             }
@@ -851,7 +851,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "Shift_L"
+                  "key": "Shift_L"
                 }
               ]
             }
@@ -866,7 +866,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "Tab"
+                    "key": "Tab"
                   }
                 ]
               }
@@ -883,7 +883,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "z"
+                  "key": "z"
                 }
               ]
             }
@@ -919,7 +919,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "x"
+                  "key": "x"
                 }
               ]
             }
@@ -955,7 +955,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "c"
+                  "key": "c"
                 }
               ]
             }
@@ -999,7 +999,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "v"
+                  "key": "v"
                 }
               ]
             }
@@ -1020,7 +1020,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "<"
+                  "key": "less"
                 }
               ]
             }
@@ -1047,7 +1047,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "b"
+                  "key": "b"
                 }
               ]
             }
@@ -1059,7 +1059,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ">"
+                  "key": "greater"
                 }
               ]
             }
@@ -1086,7 +1086,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "n"
+                  "key": "n"
                 }
               ]
             }
@@ -1099,7 +1099,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ";"
+                  "key": "semicolon"
                 }
               ]
             }
@@ -1126,7 +1126,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "m"
+                  "key": "m"
                 }
               ]
             }
@@ -1139,7 +1139,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "'"
+                  "key": "apostrophe"
                 }
               ]
             }
@@ -1170,7 +1170,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "Delete"
+                  "key": "Delete"
                 }
               ]
             }
@@ -1194,7 +1194,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "."
+                  "key": "period"
                 }
               ]
             }
@@ -1208,7 +1208,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ","
+                  "key": "comma"
                 }
               ]
             }
@@ -1239,7 +1239,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ":"
+                  "key": "colon"
                 }
               ]
             }
@@ -1255,7 +1255,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "2"
+                    "key": "2"
                   }
                 ]
               }
@@ -1267,7 +1267,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": ":"
+                    "key": "colon"
                   }
                 ]
               }
@@ -1284,7 +1284,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ";"
+                  "key": "semicolon"
                 }
               ]
             }
@@ -1319,7 +1319,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e100"
+                  "key": "0x0100e100"
                 }
               ]
             }
@@ -1331,7 +1331,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "1"
+                  "key": "1"
                 }
               ]
             }
@@ -1343,7 +1343,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "!"
+                  "key": "exclam"
                 }
               ]
             }
@@ -1358,7 +1358,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "2"
+                  "key": "2"
                 }
               ]
             }
@@ -1375,7 +1375,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e101"
+                  "key": "0x0100e101"
                 }
               ]
             }
@@ -1387,7 +1387,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "3"
+                  "key": "3"
                 }
               ]
             }
@@ -1399,7 +1399,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "#"
+                  "key": "numbersign"
                 }
               ]
             }
@@ -1414,7 +1414,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "4"
+                  "key": "4"
                 }
               ]
             }
@@ -1432,7 +1432,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "t"
+                  "key": "t"
                 }
               ]
             }
@@ -1444,7 +1444,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "5"
+                  "key": "5"
                 }
               ]
             }
@@ -1456,7 +1456,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "%"
+                  "key": "percent"
                 }
               ]
             }
@@ -1475,7 +1475,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e102"
+                  "key": "0x0100e102"
                 }
               ]
             }
@@ -1487,7 +1487,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "6"
+                  "key": "6"
                 }
               ]
             }
@@ -1499,7 +1499,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "^"
+                  "key": "asciicircum"
                 }
               ]
             }
@@ -1513,7 +1513,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "7"
+                  "key": "7"
                 }
               ]
             }
@@ -1530,7 +1530,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "i"
+                  "key": "i"
                 }
               ]
             }
@@ -1542,7 +1542,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "8"
+                  "key": "8"
                 }
               ]
             }
@@ -1554,7 +1554,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "*"
+                  "key": "asterisk"
                 }
               ]
             }
@@ -1573,7 +1573,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "o"
+                  "key": "o"
                 }
               ]
             }
@@ -1585,7 +1585,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "9"
+                  "key": "9"
                 }
               ]
             }
@@ -1597,7 +1597,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "("
+                  "key": "parenleft"
                 }
               ]
             }
@@ -1616,7 +1616,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "p"
+                  "key": "p"
                 }
               ]
             }
@@ -1628,7 +1628,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0"
+                  "key": "0"
                 }
               ]
             }
@@ -1640,7 +1640,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ")"
+                  "key": "parenright"
                 }
               ]
             }
@@ -1661,7 +1661,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e103"
+                  "key": "0x0100e103"
                 }
               ]
             }
@@ -1682,7 +1682,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "grave"
+                  "key": "grave"
                 }
               ]
             }
@@ -1694,7 +1694,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "~"
+                  "key": "asciitilde"
                 }
               ]
             }
@@ -1713,7 +1713,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "d"
+                  "key": "d"
                 }
               ]
             }
@@ -1725,7 +1725,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "="
+                  "key": "equal"
                 }
               ]
             }
@@ -1737,7 +1737,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "+"
+                  "key": "plus"
                 }
               ]
             }
@@ -1756,7 +1756,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e104"
+                  "key": "0x0100e104"
                 }
               ]
             }
@@ -1768,7 +1768,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "["
+                  "key": "bracketleft"
                 }
               ]
             }
@@ -1780,7 +1780,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "{"
+                  "key": "braceleft"
                 }
               ]
             }
@@ -1808,7 +1808,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "h"
+                  "key": "h"
                 }
               ]
             }
@@ -1820,7 +1820,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "\\"
+                  "key": "backslash"
                 }
               ]
             }
@@ -1832,7 +1832,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "|"
+                  "key": "|"
                 }
               ]
             }
@@ -1851,7 +1851,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "j"
+                  "key": "j"
                 }
               ]
             }
@@ -1863,7 +1863,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "slash"
+                  "key": "slash"
                 }
               ]
             }
@@ -1875,7 +1875,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "?"
+                  "key": "question"
                 }
               ]
             }
@@ -1894,7 +1894,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e105"
+                  "key": "0x0100e105"
                 }
               ]
             }
@@ -1906,7 +1906,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "semicolon"
+                  "key": "semicolon"
                 }
               ]
             }
@@ -1918,7 +1918,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ":"
+                  "key": "colon"
                 }
               ]
             }
@@ -1933,7 +1933,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "'"
+                  "key": "apostrophe"
                 }
               ]
             }
@@ -1952,7 +1952,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "Shift_L"
+                  "key": "Shift_L"
                 }
               ]
             }
@@ -1967,7 +1967,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "Tab"
+                    "key": "Tab"
                   }
                 ]
               }
@@ -1984,7 +1984,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e106"
+                  "key": "0x0100e106"
                 }
               ]
             }
@@ -2028,7 +2028,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "c"
+                  "key": "c"
                 }
               ]
             }
@@ -2072,7 +2072,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "0x0100e107"
+                  "key": "0x0100e107"
                 }
               ]
             }
@@ -2093,7 +2093,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "<"
+                  "key": "less"
                 }
               ]
             }
@@ -2120,7 +2120,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "n"
+                  "key": "n"
                 }
               ]
             }
@@ -2133,7 +2133,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ";"
+                  "key": "semicolon"
                 }
               ]
             }
@@ -2160,7 +2160,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "m"
+                  "key": "m"
                 }
               ]
             }
@@ -2173,7 +2173,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "'"
+                  "key": "apostrophe"
                 }
               ]
             }
@@ -2204,7 +2204,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "Delete"
+                  "key": "Delete"
                 }
               ]
             }
@@ -2228,7 +2228,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": "."
+                  "key": "period"
                 }
               ]
             }
@@ -2242,7 +2242,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ","
+                  "key": "comma"
                 }
               ]
             }
@@ -2273,7 +2273,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ":"
+                  "key": "colon"
                 }
               ]
             }
@@ -2289,7 +2289,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": "2"
+                    "key": "2"
                   }
                 ]
               }
@@ -2301,7 +2301,7 @@
                 "type": "tap",
                 "keys": [
                   {
-                    "fcitx": ":"
+                    "key": "colon"
                   }
                 ]
               }
@@ -2318,7 +2318,7 @@
               "type": "tap",
               "keys": [
                 {
-                  "fcitx": ";"
+                  "key": "semicolon"
                 }
               ]
             }
