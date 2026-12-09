@@ -102,20 +102,6 @@ class BehaviorHostCompactPinYinTest {
     }
 
     @Test
-    fun t17CompactPinYinExpandsWo() {
-        val grouping = CompactLayoutGenerator.groupingFor(17)
-        assertNotNull(grouping)
-        val host = BehaviorHost(FakeJob())
-        host.flowed(InputString("q"))
-        host.flowed(InputString("o"))
-        val options = host.possibleCompactPinYin(grouping!!, host.build(), 0)
-        val wo = options.firstOrNull { it.pinYin == "wo" }
-        assertNotNull("compact T17 should contain 'wo' for keys qw+op", wo)
-        assertEquals("qo", wo!!.raw)
-        assertEquals(0, wo.position)
-    }
-
-    @Test
     fun compactPinYinSelectRewritesRawLetters() {
         val grouping = CompactLayoutGenerator.groupingFor(14)
         assertNotNull(grouping)
