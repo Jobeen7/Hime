@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * 内置主题包（F09b）：随包发行的 14 套主题包文件（assets 内
+ * 内置主题包（F09b）：随包发行的 16 套主题包文件（assets 内
  * `skin/bundled/themes/` 目录下的 JSON 文件，来源记“内置主题包”）。
  *
  * 文件格式：单变体色表 JSON（name / isDark / version / backgroundImage /
@@ -50,7 +50,7 @@ data class ThemePack(
     val version: String,
     /** 角色名 -> ARGB 整数（含可选 waterRippleColor；顺序与文件一致）。 */
     val colors: Map<String, Int>,
-    /** 背景图（14 套均为 null；非 null 时为包内资产逻辑 id）。 */
+    /** 背景图（16 套均为 null；非 null 时为包内资产逻辑 id）。 */
     val backgroundImage: String?,
     /**
      * 主题绑定（§3.2-9，可选；缺失＝无绑定）：切主题时应用绑定、
@@ -203,7 +203,7 @@ sealed class ThemePackResult {
 
 object ThemePackParser {
 
-    /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；14 套均 < 1 KB）。 */
+    /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；16 套均 < 1 KB）。 */
     const val MAX_THEME_BYTES = 256 * 1024
 
     /** 必填色角色：缺任一即解析失败（缺失清单进 detail，不补默认值）。 */
@@ -534,7 +534,7 @@ fun familyBaseDisplayName(name: String): String {
     return stripTrailingVariantMarkers(words).joinToString(" ").ifEmpty { name }
 }
 
-/** 14 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
+/** 16 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
 fun groupFamilies(packs: List<ThemePack>): List<ThemePackFamily> {
     val byFamily = LinkedHashMap<String, MutableList<ThemePack>>()
     for (pack in packs) {
