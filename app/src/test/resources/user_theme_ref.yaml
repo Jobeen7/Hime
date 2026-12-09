@@ -949,7 +949,7 @@ preset_keys:
     send: F4
   Google:
     command: run
-    label: "谷歌"
+    label: "搜索"
     option: "https://www.google.com/search?q=%s"
     send: function
   Help:
