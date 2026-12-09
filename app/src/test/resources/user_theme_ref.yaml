@@ -525,206 +525,206 @@ preedit:
   top_end_radius: 4
 preset_color_schemes:
   00BDboheYJ:
-    AAHa: "百度/薄荷夜间/2ah.png"
-    AAHal: "百度/薄荷夜间/2bh.png"
-    AAHl: "百度/薄荷夜间/2ch.png"
-    AAHp: "百度/薄荷夜间/1ch.png"
-    AAHq: "百度/薄荷夜间/1ah.png"
-    AAHqp: "百度/薄荷夜间/1bh.png"
-    AAHzm: "百度/薄荷夜间/3bh.png"
-    A_A: "百度/薄荷夜间/2a.9.png"
-    A_AL: "百度/薄荷夜间/2b.9.png"
-    A_L: "百度/薄荷夜间/2c.9.png"
-    A_P: "百度/薄荷夜间/1c.9.png"
-    A_Q: "百度/薄荷夜间/1a.9.png"
-    A_QP: "百度/薄荷夜间/1b.9.png"
-    A_ZM: "百度/薄荷夜间/3b.9.png"
-    SSH: "百度/薄荷夜间/aj1h.png"
-    S_: "百度/薄荷夜间/aj1.9.png"
-    S_gnb: "百度/薄荷夜间/aj2.9.png"
-    S_gnbh: "百度/薄荷夜间/aj2h.png"
+    AAHa: "内置/薄荷夜间/2ah.png"
+    AAHal: "内置/薄荷夜间/2bh.png"
+    AAHl: "内置/薄荷夜间/2ch.png"
+    AAHp: "内置/薄荷夜间/1ch.png"
+    AAHq: "内置/薄荷夜间/1ah.png"
+    AAHqp: "内置/薄荷夜间/1bh.png"
+    AAHzm: "内置/薄荷夜间/3bh.png"
+    A_A: "内置/薄荷夜间/2a.9.png"
+    A_AL: "内置/薄荷夜间/2b.9.png"
+    A_L: "内置/薄荷夜间/2c.9.png"
+    A_P: "内置/薄荷夜间/1c.9.png"
+    A_Q: "内置/薄荷夜间/1a.9.png"
+    A_QP: "内置/薄荷夜间/1b.9.png"
+    A_ZM: "内置/薄荷夜间/3b.9.png"
+    SSH: "内置/薄荷夜间/aj1h.png"
+    S_: "内置/薄荷夜间/aj1.9.png"
+    S_gnb: "内置/薄荷夜间/aj2.9.png"
+    S_gnbh: "内置/薄荷夜间/aj2h.png"
     author: "夜澜听雨"
     back_color: 0xff3b4234
-    candidate_background: "百度/薄荷夜间/cand.png"
+    candidate_background: "内置/薄荷夜间/cand.png"
     candidate_text_color: 0xffc6e4a4
     comment_text_color: 0xffc6e4a4
-    dxb: "百度/薄荷夜间/3x.9.png"
-    dxbh: "百度/薄荷夜间/3xh.png"
-    fhb1: "百度/薄荷夜间/4x.9.png"
-    fhb2: "百度/薄荷夜间/4x2.9.png"
-    fhbh1: "百度/薄荷夜间/4xh.png"
-    fhbh2: "百度/薄荷夜间/4x2h.png"
-    hcb: "百度/薄荷夜间/4ac.9.png"
-    hcbh: "百度/薄荷夜间/4ach.png"
+    dxb: "内置/薄荷夜间/3x.9.png"
+    dxbh: "内置/薄荷夜间/3xh.png"
+    fhb1: "内置/薄荷夜间/4x.9.png"
+    fhb2: "内置/薄荷夜间/4x2.9.png"
+    fhbh1: "内置/薄荷夜间/4xh.png"
+    fhbh2: "内置/薄荷夜间/4x2h.png"
+    hcb: "内置/薄荷夜间/4ac.9.png"
+    hcbh: "内置/薄荷夜间/4ach.png"
     hilited_candidate_back_color: 0x00
     hilited_candidate_text_color: 0xffe7f2e2
-    hilited_key_back_color: "百度/薄荷夜间/aj1h.png"
+    hilited_key_back_color: "内置/薄荷夜间/aj1h.png"
     hilited_key_symbol_color: 0x00
     hilited_key_text_color: 0x00
-    hilited_off_key_back_color: "百度/薄荷夜间/aj3h.png"
+    hilited_off_key_back_color: "内置/薄荷夜间/aj3h.png"
     hilited_off_key_text_color: 0x00
-    hilited_on_key_back_color: "百度/薄荷夜间/3xh.png"
+    hilited_on_key_back_color: "内置/薄荷夜间/3xh.png"
     hilited_on_key_text_color: 0x00
     hilited_popup_back_color: 0xffa6be8c
-    key_back_color: "百度/薄荷夜间/aj1.9.png"
+    key_back_color: "内置/薄荷夜间/aj1.9.png"
     key_symbol_color: 0xffe6f1e1
     key_text_color: 0xffe6f1e1
-    keyboard_background: "百度/薄荷夜间/bj.png"
-    kgb: "百度/薄荷夜间/4k.9.png"
-    kgbh: "百度/薄荷夜间/4kh.png"
+    keyboard_background: "内置/薄荷夜间/bj.png"
+    kgb: "内置/薄荷夜间/4k.9.png"
+    kgbh: "内置/薄荷夜间/4kh.png"
     kgs: 0x00
     kgt: 0x00
     kgth: 0x00
     light_scheme: default
-    name: "百度·薄荷·夜间"
-    off_key_back_color: "百度/薄荷夜间/aj3.9.png"
+    name: "内置·薄荷·夜间"
+    off_key_back_color: "内置/薄荷夜间/aj3.9.png"
     off_key_text_color: 0xffc1c5aa
-    on_key_back_color: "百度/薄荷夜间/3xh.png"
+    on_key_back_color: "内置/薄荷夜间/3xh.png"
     on_key_text_color: 0x00
-    scb: "百度/薄荷夜间/3y.9.png"
-    scbh: "百度/薄荷夜间/3yh.png"
-    szb: "百度/薄荷夜间/4ac.9.png"
-    szbh: "百度/薄荷夜间/4ach.png"
+    scb: "内置/薄荷夜间/3y.9.png"
+    scbh: "内置/薄荷夜间/3yh.png"
+    szb: "内置/薄荷夜间/4ac.9.png"
+    szbh: "内置/薄荷夜间/4ach.png"
     text_back_color: 0xff2e322a
     text_color: 0xffe6f3e1
   01BDmwgvYJ:
-    AAHa: "百度/玫瑰夜间/2ah.png"
-    AAHal: "百度/玫瑰夜间/2bh.png"
-    AAHe: "百度/玫瑰夜间/1abh.png"
-    AAHj: "百度/玫瑰夜间/2bch.png"
-    AAHk: "百度/玫瑰夜间/2bch.png"
-    AAHl: "百度/玫瑰夜间/2c26h.png"
-    AAHm: "百度/玫瑰夜间/3y26h.png"
-    AAHn: "百度/玫瑰夜间/3bch.png"
-    AAHp: "百度/玫瑰夜间/1ch.png"
-    AAHq: "百度/玫瑰夜间/1ah.png"
-    AAHqp: "百度/玫瑰夜间/1bh.png"
-    AAHw: "百度/玫瑰夜间/1abh.png"
-    AAHzm: "百度/玫瑰夜间/3bh.png"
-    A_A: "百度/玫瑰夜间/2a.9.png"
-    A_AL: "百度/玫瑰夜间/2b.9.png"
-    A_E: "百度/玫瑰夜间/1ab.9.png"
-    A_J: "百度/玫瑰夜间/2bc.9.png"
-    A_K: "百度/玫瑰夜间/2bc.9.png"
-    A_L: "百度/玫瑰夜间/2c26.9.png"
-    A_M: "百度/玫瑰夜间/3y26.9.png"
-    A_N: "百度/玫瑰夜间/3bc.9.png"
-    A_P: "百度/玫瑰夜间/1c.9.png"
-    A_Q: "百度/玫瑰夜间/1a.9.png"
-    A_QP: "百度/玫瑰夜间/1b.9.png"
-    A_W: "百度/玫瑰夜间/1ab.9.png"
-    A_ZM: "百度/玫瑰夜间/3b.9.png"
+    AAHa: "内置/玫瑰夜间/2ah.png"
+    AAHal: "内置/玫瑰夜间/2bh.png"
+    AAHe: "内置/玫瑰夜间/1abh.png"
+    AAHj: "内置/玫瑰夜间/2bch.png"
+    AAHk: "内置/玫瑰夜间/2bch.png"
+    AAHl: "内置/玫瑰夜间/2c26h.png"
+    AAHm: "内置/玫瑰夜间/3y26h.png"
+    AAHn: "内置/玫瑰夜间/3bch.png"
+    AAHp: "内置/玫瑰夜间/1ch.png"
+    AAHq: "内置/玫瑰夜间/1ah.png"
+    AAHqp: "内置/玫瑰夜间/1bh.png"
+    AAHw: "内置/玫瑰夜间/1abh.png"
+    AAHzm: "内置/玫瑰夜间/3bh.png"
+    A_A: "内置/玫瑰夜间/2a.9.png"
+    A_AL: "内置/玫瑰夜间/2b.9.png"
+    A_E: "内置/玫瑰夜间/1ab.9.png"
+    A_J: "内置/玫瑰夜间/2bc.9.png"
+    A_K: "内置/玫瑰夜间/2bc.9.png"
+    A_L: "内置/玫瑰夜间/2c26.9.png"
+    A_M: "内置/玫瑰夜间/3y26.9.png"
+    A_N: "内置/玫瑰夜间/3bc.9.png"
+    A_P: "内置/玫瑰夜间/1c.9.png"
+    A_Q: "内置/玫瑰夜间/1a.9.png"
+    A_QP: "内置/玫瑰夜间/1b.9.png"
+    A_W: "内置/玫瑰夜间/1ab.9.png"
+    A_ZM: "内置/玫瑰夜间/3b.9.png"
     author: "夜澜听雨"
     back_color: 0xff232323
-    candidate_background: "百度/玫瑰夜间/cand.png"
+    candidate_background: "内置/玫瑰夜间/cand.png"
     candidate_border_color: 0xff63add0
     candidate_text_color: 0xffcccccc
     comment_text_color: 0xffcccccc
-    dxb: "百度/玫瑰夜间/3x.9.png"
-    dxbh: "百度/玫瑰夜间/3xh.png"
+    dxb: "内置/玫瑰夜间/3x.9.png"
+    dxbh: "内置/玫瑰夜间/3xh.png"
     dxs: 0x00
     dxt: 0x00
-    fhb1: "百度/玫瑰夜间/4x.9.png"
-    fhb2: "百度/玫瑰夜间/4y.9.png"
-    fhbh1: "百度/玫瑰夜间/4xh.png"
-    fhbh2: "百度/玫瑰夜间/4yh.png"
-    hcb: "百度/玫瑰夜间/4achc.9.png"
-    hcbh: "百度/玫瑰夜间/4achch.png"
+    fhb1: "内置/玫瑰夜间/4x.9.png"
+    fhb2: "内置/玫瑰夜间/4y.9.png"
+    fhbh1: "内置/玫瑰夜间/4xh.png"
+    fhbh2: "内置/玫瑰夜间/4yh.png"
+    hcb: "内置/玫瑰夜间/4achc.9.png"
+    hcbh: "内置/玫瑰夜间/4achch.png"
     hcs: 0x00
     hct: 0x00
     hilited_candidate_back_color: 0x00
     hilited_candidate_text_color: 0xffffffff
-    hilited_key_back_color: "百度/玫瑰夜间/4ach.png"
+    hilited_key_back_color: "内置/玫瑰夜间/4ach.png"
     hilited_key_symbol_color: 0x00
     hilited_key_text_color: 0x00
-    hilited_off_key_back_color: "百度/玫瑰夜间/4ach.png"
+    hilited_off_key_back_color: "内置/玫瑰夜间/4ach.png"
     hilited_off_key_text_color: 0x00
-    hilited_on_key_back_color: "百度/玫瑰夜间/4acDh.png"
+    hilited_on_key_back_color: "内置/玫瑰夜间/4acDh.png"
     hilited_on_key_text_color: 0x00
     hilited_popup_back_color: 0xff696969
-    key_back_color: "百度/玫瑰夜间/4ac.9.png"
+    key_back_color: "内置/玫瑰夜间/4ac.9.png"
     key_symbol_color: 0xffcccccc
     key_text_color: 0xffffffff
-    keyboard_background: "百度/玫瑰夜间/bj.png"
-    kgb: "百度/玫瑰夜间/4k.9.png"
-    kgbh: "百度/玫瑰夜间/4kh.png"
+    keyboard_background: "内置/玫瑰夜间/bj.png"
+    kgb: "内置/玫瑰夜间/4k.9.png"
+    kgbh: "内置/玫瑰夜间/4kh.png"
     kgs: 0x00
     kgt: 0x00
     kgth: 0x00
     name: "玫瑰之恋·夜间"
-    off_key_back_color: "百度/玫瑰夜间/4ac.9.png"
+    off_key_back_color: "内置/玫瑰夜间/4ac.9.png"
     off_key_text_color: 0xffffffff
-    on_key_back_color: "百度/玫瑰夜间/蓝咩h.png"
+    on_key_back_color: "内置/玫瑰夜间/蓝咩h.png"
     on_key_text_color: 0x00
-    scb: "百度/玫瑰夜间/3y.9.png"
-    scbh: "百度/玫瑰夜间/3yh.png"
+    scb: "内置/玫瑰夜间/3y.9.png"
+    scbh: "内置/玫瑰夜间/3yh.png"
     scs: 0x00
     sct: 0x00
-    szb: "百度/玫瑰夜间/4ac.9.png"
-    szbh: "百度/玫瑰夜间/4ach.png"
+    szb: "内置/玫瑰夜间/4ac.9.png"
+    szbh: "内置/玫瑰夜间/4ach.png"
     text_back_color: 0xff3c3c3c
     text_color: 0xfff7f7f7
   default:
-    AAHa: "百度/薄荷/2ah.png"
-    AAHal: "百度/薄荷/2bh.png"
-    AAHl: "百度/薄荷/2ch.png"
-    AAHp: "百度/薄荷/1ch.png"
-    AAHq: "百度/薄荷/1ah.png"
-    AAHqp: "百度/薄荷/1bh.png"
-    AAHzm: "百度/薄荷/3bh.png"
-    A_A: "百度/薄荷/2a.9.png"
-    A_AL: "百度/薄荷/2b.9.png"
-    A_L: "百度/薄荷/2c.9.png"
-    A_P: "百度/薄荷/1c.9.png"
-    A_Q: "百度/薄荷/1a.9.png"
-    A_QP: "百度/薄荷/1b.9.png"
-    A_ZM: "百度/薄荷/3b.9.png"
-    SSH: "百度/薄荷/aj1h.png"
-    S_: "百度/薄荷/aj1.9.png"
-    S_gnb: "百度/薄荷/aj2.9.png"
-    S_gnbh: "百度/薄荷/aj2h.png"
+    AAHa: "内置/薄荷/2ah.png"
+    AAHal: "内置/薄荷/2bh.png"
+    AAHl: "内置/薄荷/2ch.png"
+    AAHp: "内置/薄荷/1ch.png"
+    AAHq: "内置/薄荷/1ah.png"
+    AAHqp: "内置/薄荷/1bh.png"
+    AAHzm: "内置/薄荷/3bh.png"
+    A_A: "内置/薄荷/2a.9.png"
+    A_AL: "内置/薄荷/2b.9.png"
+    A_L: "内置/薄荷/2c.9.png"
+    A_P: "内置/薄荷/1c.9.png"
+    A_Q: "内置/薄荷/1a.9.png"
+    A_QP: "内置/薄荷/1b.9.png"
+    A_ZM: "内置/薄荷/3b.9.png"
+    SSH: "内置/薄荷/aj1h.png"
+    S_: "内置/薄荷/aj1.9.png"
+    S_gnb: "内置/薄荷/aj2.9.png"
+    S_gnbh: "内置/薄荷/aj2h.png"
     author: "夜澜听雨"
     back_color: 0xffdef0d8
-    candidate_background: "百度/薄荷/cand.png"
+    candidate_background: "内置/薄荷/cand.png"
     candidate_text_color: 0xff5e752d
     comment_text_color: 0xff5e752d
     dark_scheme: 00BDboheYJ
-    dxb: "百度/薄荷/3x.9.png"
-    dxbh: "百度/薄荷/3xh.png"
-    fhb1: "百度/薄荷/4x.9.png"
-    fhb2: "百度/薄荷/4x2.9.png"
-    fhbh1: "百度/薄荷/4xh.png"
-    fhbh2: "百度/薄荷/4x2h.png"
-    hcb: "百度/薄荷/4ac.9.png"
-    hcbh: "百度/薄荷/4ach.png"
+    dxb: "内置/薄荷/3x.9.png"
+    dxbh: "内置/薄荷/3xh.png"
+    fhb1: "内置/薄荷/4x.9.png"
+    fhb2: "内置/薄荷/4x2.9.png"
+    fhbh1: "内置/薄荷/4xh.png"
+    fhbh2: "内置/薄荷/4x2h.png"
+    hcb: "内置/薄荷/4ac.9.png"
+    hcbh: "内置/薄荷/4ach.png"
     hilited_candidate_back_color: 0x00
     hilited_candidate_text_color: 0xff515c3c
-    hilited_key_back_color: "百度/薄荷/aj1h.png"
+    hilited_key_back_color: "内置/薄荷/aj1h.png"
     hilited_key_symbol_color: 0x00
     hilited_key_text_color: 0x00
-    hilited_off_key_back_color: "百度/薄荷/aj3h.png"
+    hilited_off_key_back_color: "内置/薄荷/aj3h.png"
     hilited_off_key_text_color: 0x00
-    hilited_on_key_back_color: "百度/薄荷/3xh.png"
+    hilited_on_key_back_color: "内置/薄荷/3xh.png"
     hilited_on_key_text_color: 0x00
     hilited_popup_back_color: 0xffc4cd98
-    key_back_color: "百度/薄荷/aj1.9.png"
+    key_back_color: "内置/薄荷/aj1.9.png"
     key_symbol_color: 0xff5e605d
     key_text_color: 0xff5e605d
-    keyboard_background: "百度/薄荷/bj.png"
-    kgb: "百度/薄荷/4k.9.png"
-    kgbh: "百度/薄荷/4kh.png"
+    keyboard_background: "内置/薄荷/bj.png"
+    kgb: "内置/薄荷/4k.9.png"
+    kgbh: "内置/薄荷/4kh.png"
     kgs: 0x00
     kgt: 0x00
     kgth: 0x00
-    name: "百度·薄荷"
-    off_key_back_color: "百度/薄荷/aj3.9.png"
+    name: "内置·薄荷"
+    off_key_back_color: "内置/薄荷/aj3.9.png"
     off_key_text_color: 0xff5e605d
-    on_key_back_color: "百度/薄荷/3xh.png"
+    on_key_back_color: "内置/薄荷/3xh.png"
     on_key_text_color: 0x00
-    scb: "百度/薄荷/3y.9.png"
-    scbh: "百度/薄荷/3yh.png"
-    szb: "百度/薄荷/4ac.9.png"
-    szbh: "百度/薄荷/4ach.png"
+    scb: "内置/薄荷/3y.9.png"
+    scbh: "内置/薄荷/3yh.png"
+    szb: "内置/薄荷/4ac.9.png"
+    szbh: "内置/薄荷/4ach.png"
     text_back_color: 0xffe4ebd9
     text_color: 0xff475733
 preset_keyboards:
