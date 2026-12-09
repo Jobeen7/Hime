@@ -2,6 +2,8 @@
 package com.jobeen.hime.skin.pack
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -97,21 +99,27 @@ class DerivedColorsTest {
         assertEquals(0xFF71586E.toInt(), dark.stonePressed)
     }
 
+    /**
+     * Rose 家族的中性色（与对照皮肤的中性色表同值；见 [DerivedColors.ThemeNeutrals]）。
+     * 供 [deriveThemeRolesCoversAllRequiredRoles] 与
+     * [roseThemeJsonEqualsDerivedRoles] 共用。
+     */
+    private fun roseNeutrals() = DerivedColors.ThemeNeutrals(
+        weaveLight = 0xFFE9E6EF.toInt(), weaveDark = 0xFF15141A.toInt(),
+        cloudLight = cloudLight, cloudDark = cloudDark,
+        paperLight = 0xFFF5F3F9.toInt(), paperDark = 0xFF2E2A38.toInt(),
+        graphiteLight = graphiteLight, graphiteDark = graphiteDark,
+        dividerLight = 0xFFDDD9E7.toInt(), dividerDark = 0xFF211E2A.toInt(),
+        inkFaceLight = 0xFF413B4F.toInt(), inkFaceDark = 0xFFE4DFEE.toInt(),
+        inkQuietLight = 0xFF7A7391.toInt(), inkQuietDark = 0xFFA9A2BC.toInt(),
+        inkFaintLight = 0xFFA49CB6.toInt(), inkFaintDark = 0xFF8B84A0.toInt(),
+        inkOnColorLight = 0xFFFFFFFF.toInt(), inkOnColorDark = 0xFFF6F2FB.toInt(),
+    )
+
     @Test fun deriveThemeRolesCoversAllRequiredRoles() {
-        val neutrals = DerivedColors.ThemeNeutrals(
-            weaveLight = 0xFFE9E6EF.toInt(), weaveDark = 0xFF15141A.toInt(),
-            cloudLight = cloudLight, cloudDark = cloudDark,
-            paperLight = 0xFFF5F3F9.toInt(), paperDark = 0xFF2E2A38.toInt(),
-            graphiteLight = graphiteLight, graphiteDark = graphiteDark,
-            dividerLight = 0xFFDDD9E7.toInt(), dividerDark = 0xFF211E2A.toInt(),
-            inkFaceLight = 0xFF413B4F.toInt(), inkFaceDark = 0xFFE4DFEE.toInt(),
-            inkQuietLight = 0xFF7A7391.toInt(), inkQuietDark = 0xFFA9A2BC.toInt(),
-            inkFaintLight = 0xFFA49CB6.toInt(), inkFaintDark = 0xFF8B84A0.toInt(),
-            inkOnColorLight = 0xFFFFFFFF.toInt(), inkOnColorDark = 0xFFF6F2FB.toInt(),
-        )
         for (isDark in listOf(false, true)) {
             val roles = DerivedColors.deriveThemeRoles(
-                isDark, roseLight, roseDark, neutrals,
+                isDark, roseLight, roseDark, roseNeutrals(),
             )
             assertEquals(
                 "roles must cover every required role",
@@ -127,6 +135,36 @@ class DerivedColorsTest {
             assertEquals(expectedBase, roles["genericActiveBackgroundColor"])
             val expectedStone = if (isDark) 0xFF5E415A.toInt() else 0xFF503349.toInt()
             assertEquals(expectedStone, roles["altKeyBackgroundColor"])
+        }
+    }
+
+    /**
+     * 入库的 Rose 主题 JSON 与运算器输出逐项一致：手写色值已被运算层替代，
+     * 渲染读到的就是运算值（渲染一致性的凭证；渲染本身仍走既有
+     * [ThemePack.toColorScheme] 投影，零改动）。
+     */
+    @Test fun roseThemeJsonEqualsDerivedRoles() {
+        for ((file, isDark, skinId) in listOf(
+            Triple("Rose Dawn.json", false, "pack:rose-dawn"),
+            Triple("Rose Ember.json", true, "pack:rose-ember"),
+        )) {
+            val stream = DerivedColorsTest::class.java
+                .getResourceAsStream("/bundled-themes/$file")
+            assertNotNull("missing test resource: $file", stream)
+            val result = ThemePackParser.parse(
+                stream!!.readBytes(), skinId, "skin/bundled/themes/$file",
+            )
+            assertTrue("expected Ok for $file, got $result", result is ThemePackResult.Ok)
+            val pack = (result as ThemePackResult.Ok).pack
+            assertEquals(
+                DerivedColors.deriveThemeRoles(isDark, roseLight, roseDark, roseNeutrals()),
+                pack.colors,
+            )
+            // 投影后渲染取到的也是同一组值（键面字 = 运算字色，强调键底 = 原色）。
+            val scheme = pack.toColorScheme()
+            val expectedInk = if (isDark) 0xFFD595A6.toInt() else 0xFFEB4F77.toInt()
+            assertEquals(expectedInk, scheme.keyText)
+            assertEquals(if (isDark) roseDark else roseLight, scheme.accentKeyBackground)
         }
     }
 }

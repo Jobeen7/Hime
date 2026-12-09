@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 内置主题包解析与映射单测（F09b）：解析用随包发行的 14 套真实文件
+ * 内置主题包解析与映射单测（F09b）：解析用随包发行的 16 套真实文件
  *（`src/test/resources/bundled-themes/`，与 assets 内文件同字节）。
  */
 class ThemePackParserTest {
@@ -24,6 +24,8 @@ class ThemePackParserTest {
     private val allFiles = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
+        "Rose Dawn.json" to "pack:rose-dawn",
+        "Rose Ember.json" to "pack:rose-ember",
         "Chat Green Dark.json" to "pack:chat-green-dark",
         "minimal-dark.json" to "pack:minimal-dark",
         "minimal-light.json" to "pack:minimal-light",
@@ -44,12 +46,13 @@ class ThemePackParserTest {
         (result as ThemePackResult.Ok).pack
     }
 
-    @Test fun allFourteenPacksParse() {
+    @Test fun allSixteenPacksParse() {
         val packs = parseAll()
-        assertEquals(14, packs.size)
+        assertEquals(16, packs.size)
         assertEquals(
             listOf(
-                "Caramel Dawn", "Caramel Ember", "Chat Green Dark",
+                "Caramel Dawn", "Caramel Ember", "Rose Dawn", "Rose Ember",
+                "Chat Green Dark",
                 "Minimal Dark", "Minimal Light", "Slate Dark Dim",
                 "Industrial Orange Light", "Light Gray", "Sage Journey",
                 "Chat Green Light", "森林集·write", "长日将烬", "普蓝", "水彩",
@@ -58,7 +61,7 @@ class ThemePackParserTest {
         )
         assertEquals(
             listOf(
-                false, true, true, true, false, true,
+                false, true, false, true, true, true, false, true,
                 false, false, false, false, false, false, false, false,
             ),
             packs.map { it.isDark },
@@ -73,11 +76,11 @@ class ThemePackParserTest {
         assertEquals(listOf("普蓝", "水彩"), withRipple)
     }
 
-    @Test fun familiesGroupIntoElevenWithThreePairs() {
+    @Test fun familiesGroupIntoTwelveWithFourPairs() {
         val families = groupFamilies(parseAll())
-        assertEquals(11, families.size)
+        assertEquals(12, families.size)
         val paired = families.filter { it.hasBothVariants }.map { it.familyId }.sorted()
-        assertEquals(listOf("caramel", "chat-green", "minimal"), paired)
+        assertEquals(listOf("caramel", "chat-green", "minimal", "rose"), paired)
         val singleDark = families.filter { it.light == null }.map { it.familyId }
         assertEquals(listOf("slate"), singleDark)
         // 双变体家族按深浅取对应一侧；单变体家族取唯一一侧（不伪造变体）。
@@ -87,6 +90,9 @@ class ThemePackParserTest {
         val slate = families.first { it.familyId == "slate" }
         assertEquals("Slate Dark Dim", slate.packFor(false).name)
         assertEquals("Slate Dark Dim", slate.packFor(true).name)
+        val rose = families.first { it.familyId == "rose" }
+        assertEquals("Rose Dawn", rose.packFor(false).name)
+        assertEquals("Rose Ember", rose.packFor(true).name)
     }
 
     @Test fun dualVariantFamiliesShowBaseNameNotLightVariantName() {
@@ -97,6 +103,7 @@ class ThemePackParserTest {
         assertEquals("Caramel", names["caramel"])
         assertEquals("Chat Green", names["chat-green"])
         assertEquals("Minimal", names["minimal"])
+        assertEquals("Rose", names["rose"])
         // 单变体家族：仍用唯一那套的原名，不动。
         assertEquals("Slate Dark Dim", names["slate"])
         assertEquals("Industrial Orange Light", names["industrial-orange"])
@@ -269,7 +276,7 @@ class ThemePackParserTest {
     }
 
     @Test fun optionalEightRolesAbsentKeepsParseOk() {
-        // 14 套内置包均无 8 项：解析仍 Ok，角色缺失不报错。
+        // 16 套内置包均无 8 项：解析仍 Ok，角色缺失不报错。
         val packs = parseAll()
         for (pack in packs) {
             for ((role, _) in optionalEight) assertNull(pack.color(role))
