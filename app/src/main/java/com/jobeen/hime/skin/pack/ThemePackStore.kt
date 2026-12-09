@@ -234,6 +234,26 @@ object ThemePackStore {
         }
     }
 
+    /**
+     * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：只读已加载
+     * 缓存，未加载／家族不存在返回 null（启动步已加载包；切换入口
+     * 调用前包已就绪——切换路径上不做 assets IO，不把加载失败变成
+     * 切换失败）。
+     */
+    fun bindingForFamily(familyId: String): ThemeBinding? {
+        val report = loadedReport ?: return null
+        return report.families.firstOrNull { it.familyId == familyId }?.binding()
+    }
+
+    /**
+     * 按图标主题 id 取包（供绑定应用）：只读已加载缓存，未加载／
+     * 不存在返回 null（图标主题在主题页首次打开时已加载）。
+     */
+    fun iconPackFor(iconThemeId: String): IconThemePack? {
+        val report = loadedIcons ?: return null
+        return report.iconThemes.firstOrNull { it.iconThemeId == iconThemeId }
+    }
+
     // ---- 内部 ----
 
     /**
