@@ -3425,12 +3425,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
      *   联系人名字号码不学）；总开关关时不记。开关状态读的是懒加载
      *   的 SmartLearningSettings，首次 Commit 时才建实例。
      */
-    private fun recordLearningSample(text: String, fullCode: String) {
+    private suspend fun recordLearningSample(text: String, fullCode: String) {
         if (smartLearningSettings?.learningEnabled != true) return
         val allowLearn = !isNoPersonalizedLearning(editorInfo) &&
             !ContactSuggestions.isContactText(TraditionalConverter.toSimplified(text)) &&
             !ContactSuggestions.isContactText(text)
-        val schemaId = schemaCached.schemaId
+        val schemaId = runCatching { currentSchema().schemaId }.getOrNull().orEmpty()
         commitLearningLog?.recordPending(text, fullCode, schemaId, allowLearn)
     }
 
