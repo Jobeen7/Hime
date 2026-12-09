@@ -88,6 +88,15 @@ class LayoutKeyDefBuilderTest {
         assertTrue(defs[0].none { def -> def.behaviors.any { it is KeyDef.Behavior.SwipeMoveCursor } })
     }
 
+    @Test fun backspaceTapWithoutExplicitRepeat_repeatsBackspace() {
+        // 退格长按重复删除：未显式配 repeat 的退格点按键缺省挂 Repeat，
+        // 与出厂退格键同款；显式 repeat 优先（见 mapsTapSwipeLongPressRepeat）。
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model())
+        val backspace = defs[0][1]
+        val repeat = backspace.behaviors.filterIsInstance<KeyDef.Behavior.Repeat>().single()
+        assertEquals(KeyboardAction.BackspaceAction, repeat.action)
+    }
+
     @Test fun emptyRowsDropped() {
         val empty = LayoutModel(layoutId = "e", name = "E", rows = listOf(emptyList(), listOf(
             LayoutKeyModel(
