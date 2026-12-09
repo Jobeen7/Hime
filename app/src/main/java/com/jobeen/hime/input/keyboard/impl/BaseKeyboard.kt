@@ -62,6 +62,35 @@ import timber.log.Timber
 // 长按弹窗选中条目的高亮蓝（新定值；全仓无现行选中蓝可复用）
 private const val LONG_PRESS_HIGHLIGHT_BLUE: Int = 0xFF0A84FF.toInt()
 
+/**
+ * 回车两档条件样式：按编辑框动作分档（纯函数，可单测）。
+ *
+ * 蓝档 = 提交类动作（前往/搜索/发送/完成/下一个）；其余一切
+ * （未指定/无动作/上一个/未知动作）一律普通档——缺省档恒为
+ * 普通档，两档互补，漏档不得透明。
+ */
+enum class EnterKeyTier { Neutral, Accent }
+
+/** 编辑框动作 → 回车档位（纯函数，可单测；见 [EnterKeyTier]）。 */
+fun enterKeyTierFor(editorAction: Int): EnterKeyTier = when (editorAction) {
+    EditorInfo.IME_ACTION_GO,
+    EditorInfo.IME_ACTION_SEARCH,
+    EditorInfo.IME_ACTION_SEND,
+    EditorInfo.IME_ACTION_DONE,
+    EditorInfo.IME_ACTION_NEXT -> EnterKeyTier.Accent
+    else -> EnterKeyTier.Neutral
+}
+
+/**
+ * 档位 → 回车底色（纯函数，可单测）：取自当前配色方案的回车两档
+ * 槽位；包/方案未指定时解析值回落重音键底色，永不透明。
+ */
+fun enterKeyBackgroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier): Int =
+    when (tier) {
+        EnterKeyTier.Accent -> colors.resolvedEnterKeyAccentBackground
+        EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralBackground
+    }
+
 abstract class BaseKeyboard(
     context: Context,
     protected val colors: KeyboardColors.ColorScheme,
@@ -170,6 +199,9 @@ abstract class BaseKeyboard(
      * 精简决策后不再决定行为——onAction 不许再读它做变换。
      */
     private var returnKeyIcon: Int = 0
+    /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
+    private var lastEnterKeyView: ImageKeyView? = null
+    private var lastEnterBackground: Int? = null
     /** G1 动态文字运行时跟随：可原地刷新文本的动态键（setter + 来源 + 静态回退）。 */
     private data class DynamicView(
         val setText: (String) -> Unit,
@@ -1170,7 +1202,26 @@ abstract class BaseKeyboard(
             returnKeyView?.img?.imageResource = returnKeyIcon
         }
         enterTextSetters.forEach { it(enterLabel) }
-        // 回车底色跟皮肤走：不设 backgroundOverride（分色已撤）。
+        // 回车两档底色：按编辑框动作分档（蓝档 = 提交类动作，其余
+        // 普通档，见 [enterKeyTierFor]）；底色取自当前配色方案的
+        // 回车两档槽位（包未写时普通档回落重音键底色、蓝档回落
+        // 缺省蓝，永不透明）。只在档位底色或回车视图变化时重建
+        // 背景，避免每次编辑框信息刷新都重绘回车键；无回车键的
+        // 布局（returnKeyView 为 null）不做任何事。
+        val enterTier = when (val outcome = displayOutcome) {
+            is EnterOutcome.PerformAction ->
+                enterKeyTierFor(EnterFieldBoundary.toEditorAction(outcome.action))
+            else -> EnterKeyTier.Neutral
+        }
+        val enterBackground = enterKeyBackgroundFor(colors, enterTier)
+        if (returnKeyView !== lastEnterKeyView || enterBackground != lastEnterBackground) {
+            lastEnterKeyView = returnKeyView
+            lastEnterBackground = enterBackground
+            returnKeyView?.let {
+                it.backgroundOverride = enterBackground
+                it.refreshBackground()
+            }
+        }
     }
 
     override fun updatePunctuationMode(mode: PunctuationMode) {

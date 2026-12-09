@@ -22,7 +22,9 @@ import kotlinx.serialization.json.jsonObject
  * preferredCandidateTextColor + 可选 8 个独立配色角色
  * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
- * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
+ * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选回车两档底色
+ * （enterKeyNeutralBackgroundColor / enterKeyAccentBackgroundColor，
+ * 单独解析的可选角色，与 waterRippleColor 同口径）+ 可选绑定
  * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
@@ -114,6 +116,16 @@ object ThemePackParser {
         "backspaceKeyIconColor",
     )
 
+    /**
+     * 回车两档底色（单独的可选角色，不进 [OPTIONAL_COLOR_ROLES]：
+     * 该表只含 §3.2-7 的 8 个按键副字/图标角色）：有且为整数时保留，
+     * 缺失不报错；非法值忽略，不失败（与 waterRippleColor 同口径）。
+     */
+    val ENTER_KEY_BACKGROUND_ROLES: List<String> = listOf(
+        "enterKeyNeutralBackgroundColor",
+        "enterKeyAccentBackgroundColor",
+    )
+
     private val json = JsonUtil.lenient
 
     /**
@@ -184,6 +196,11 @@ object ThemePackParser {
         for (role in OPTIONAL_COLOR_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
+        // 回车两档底色：单独解析（不进 OPTIONAL_COLOR_ROLES），
+        // 有且为整数时保留，缺失不报错、非法值忽略。
+        for (role in ENTER_KEY_BACKGROUND_ROLES) {
+            (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
+        }
         // 可选绑定：类型错误即整包失败（见 ThemeBindingParser，不静默丢弃）。
         val binding = when (val parsed = ThemeBindingParser.parse(root)) {
             is ThemeBindingResult.Ok -> parsed.binding
@@ -242,6 +259,9 @@ fun compositeColors(foreground: Int, background: Int): Int {
  * - 描边三项取透明（Hime 内置口径：2026-11-05 起内置描边全部去掉）；
  * - 独立配色 8 项（§3.2-7）原样进方案可空字段（未指定为 null，
  *   渲染读 `resolved*` 回落值）；
+ * - 回车两档底色：普通档原样进方案可空字段（未指定为 null，渲染
+ *   回落重音键底色）；蓝档未指定时取缺省蓝（浅 #007AFF /
+ *   深 #0A84FF），两档互补、漏档永不透明。
  * - 无对应槽位的角色（keyShadowColor / spaceBarColor / clipboardEntryColor /
  *   waterRippleColor）不在此投影内，它们完整保留在 [toSkinStyle] 的色表里。
  */
@@ -258,6 +278,9 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         accentKeyBackground = role("accentKeyBackgroundColor"),
         accentKeyPressed = role("keyPressHighlightColor"),
         accentKeyBorderStroke = Color.TRANSPARENT,
+        enterKeyNeutralBackground = c["enterKeyNeutralBackgroundColor"],
+        enterKeyAccentBackground = c["enterKeyAccentBackgroundColor"]
+            ?: if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt(),
         keyText = role("keyTextColor"),
         specialKeyText = role("altKeyTextColor"),
         accentKeyText = role("accentKeyTextColor"),
