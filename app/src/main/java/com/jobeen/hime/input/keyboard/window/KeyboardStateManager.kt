@@ -1230,7 +1230,7 @@ internal fun resolveSchemeKeyboardTarget(
     if (memoryEnabled && !rememberedKeyboardId.isNullOrBlank() && rememberedUsable) {
         return rememberedKeyboardId
     }
-    if (globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
+    if (globalType != null && globalType in KeyboardTypes.MAIN && (globalType == KeyboardTypes.PINYIN || asciiMode)) {
         return LayoutTypeRouting.resolveTypeTarget(globalType, schemeLayout)
     }
     return schemeLayout
