@@ -881,7 +881,10 @@ class KeyboardWindowView(
                     snapshot.style.keyStyles,
                 )
                 if (keyDefs.isNotEmpty()) {
-                    val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    val keyboard = GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toSidePanelDefs(snapshot.layout),
+                    )
                     applySnapshotBackground(keyboard, snapshot)
                     return keyboard
                 }
@@ -896,7 +899,10 @@ class KeyboardWindowView(
             if (packModel != null) {
                 val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel)
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(packModel),
+                    )
                 }
                 DiagLog.e(
                     "layout", "layout_keyboard_build_failed",
@@ -918,7 +924,10 @@ class KeyboardWindowView(
                             ),
                         )
                     }
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(model),
+                    )
                 }
             }
             // C21 附加布局预设（快照／用户文件未命中时）：同一构建器
@@ -928,7 +937,10 @@ class KeyboardWindowView(
             if (preset != null) {
                 val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset)
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(preset),
+                    )
                 }
             }
         }

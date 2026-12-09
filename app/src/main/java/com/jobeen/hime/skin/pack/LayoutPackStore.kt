@@ -72,6 +72,21 @@ object LayoutPackStore {
 
     fun model(layoutId: String): LayoutModel? = packById(layoutId)?.model
 
+    /**
+     * 按名取包内分键盘模型（如 `pack-9-18-26keys` 的 `wanxiang_14key`，
+     * 其 `__meta__.aux_bar` 随模型带出）：现读现解，不进常驻缓存——
+     * 键盘构建按名缓存，切换时才调一次；包未列／资产缺失／无此键盘返回 null。
+     */
+    fun modelForKeyboard(context: Context, layoutId: String, keyboardName: String): LayoutModel? {
+        val entry = BUNDLED_LAYOUTS.firstOrNull { it.layoutId == layoutId } ?: return null
+        val assetPath = "$LAYOUT_ASSET_DIR/${entry.assetFile}"
+        val bytes = readAssetBytes(context, assetPath) ?: return null
+        val parsed = LayoutPackReader.parse(
+            bytes, layoutId, entry.displayName, assetPath, keyboardName = keyboardName,
+        )
+        return (parsed as? LayoutPackResult.Ok)?.pack?.model
+    }
+
     fun popupPreset(): Map<String, List<String>> = loadedPopupPreset.orEmpty()
 
     fun isLoaded(): Boolean = loadedReport != null

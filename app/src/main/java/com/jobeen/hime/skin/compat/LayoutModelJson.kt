@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.compat
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.jobeen.hime.R
+import com.jobeen.hime.skin.layout.AuxBar
 import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutKeyModel
@@ -114,6 +115,23 @@ object LayoutModelJson {
             R.string.layout_issue_height_percent_tablet_landscape,
         )
         val patchOf = tree["patchOf"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        // aux_bar 左侧栏（14 键）：顶层 __meta__.aux_bar；无则 null。
+        // 栏键不参与行宽归一：缺 stableId／宽度时就地补 `aux<下标>`／0.1，
+        // 不走 decodeKey 的现场生成口径（不记无谓的 issue、不产随机 id）。
+        val auxBar = AuxBar.parse(
+            (tree["__meta__"] as? JsonObject)?.get("aux_bar") as? JsonObject,
+        ) { keyObj, index ->
+            val patched = keyObj.toMutableMap().apply {
+                if ((this["stableId"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) {
+                    this["stableId"] = JsonPrimitive("aux$index")
+                }
+                if ((this["width"] as? JsonPrimitive)?.doubleOrNull == null) {
+                    this["width"] = JsonPrimitive(0.1)
+                }
+            }
+            val raw = decodeKey(JsonObject(patched), issues, 0)
+            raw.model.copy(widthWeight = if (raw.widthWeight > 0) raw.widthWeight else 0.1)
+        }
         val rowsNode = tree["rows"]?.jsonArray ?: return null
         val rawRows = mutableListOf<List<RawKey>>()
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
@@ -153,6 +171,7 @@ object LayoutModelJson {
                 heightPercentTablet = heightPercentTablet,
                 heightPercentTabletLandscape = heightPercentTabletLandscape,
                 patchOf = patchOf,
+                auxBar = auxBar,
             ),
             sourceTree = tree,
             issues = issues,
@@ -267,6 +286,20 @@ object LayoutModelJson {
         else root.remove("heightPercentTabletLandscape")
         if (model.patchOf != null) root["patchOf"] = JsonPrimitive(model.patchOf)
         else root.remove("patchOf")
+        // aux_bar：模型有栏时写回 __meta__.aux_bar（与原树 __meta__ 其余字段合并，
+        // 不剥除）；模型无栏时原树 __meta__ 原样保留（未知节点不剥除口径）。
+        if (model.auxBar != null) {
+            val bar = model.auxBar
+            val meta = (root["__meta__"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+            meta["aux_bar"] = JsonObject(
+                mapOf(
+                    "position" to JsonPrimitive(bar.position),
+                    "size_percent" to JsonPrimitive(bar.sizePercent),
+                    "keys" to JsonArray(bar.keys.map { encodeKey(it, null) }),
+                ),
+            )
+            root["__meta__"] = JsonObject(meta)
+        }
         // 单键级未知节点：按 stableId 从原树找回，原样带回。
         val baseKeys = mutableMapOf<String, JsonObject>()
         baseTree?.get("rows")?.jsonArray?.forEach { rowNode ->

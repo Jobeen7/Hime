@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 /**
  * 自创布局强类型模型（B3 详设 §2.1/§2.2）：layout.json 校验通过后的
@@ -74,6 +75,70 @@ data class LayoutKeyModel(
     val secondaryLabel: String? = null,
 )
 
+/**
+ * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
+ * 形状（与来源文件同款）：`{"position":"left","size_percent":12,
+ * "keys":[{...与主行键同形...}]}`；`keys` 缺失时栏取默认 7 符号。
+ * `code_choices` 是来源仓的布局提示（底行是否通栏等），本模型不消费。
+ * 渲染：[LayoutKeyDefBuilder] 据此在首行首位补一个 SidePannel 占位键
+ * （宽 = sizePercent，跨全部行），项定义经同一构建器转侧栏项；
+ * 位置只接 `left`，其他值解析时直接忽略（键盘仍可用，只是不出栏）。
+ */
+data class AuxBar(
+    val position: String,
+    /** 栏宽占键盘宽百分比，如 12.0；解析期钳制在 5–30。 */
+    val sizePercent: Double,
+    val keys: List<LayoutKeyModel>,
+) {
+    companion object {
+        const val POSITION_LEFT = "left"
+
+        /** 无显式 keys 时的默认符号栏（14 键 aux_bar 只给位置与宽度时的符号）。 */
+        val DEFAULT_SYMBOLS: List<String> = listOf("，", "。", "？", "！", "、", "：", "；")
+
+        /** 默认符号键（点按即提交该符号本身；stableId `aux0…`）。 */
+        fun defaultKeys(): List<LayoutKeyModel> = DEFAULT_SYMBOLS.mapIndexed { index, symbol ->
+            LayoutKeyModel(
+                stableId = "aux$index",
+                label = symbol,
+                widthWeight = 0.1,
+                rowSpan = 1,
+                alignSpanEnd = false,
+                tap = SkinAction.Text(symbol),
+                swipeUp = null,
+                swipeDown = null,
+                longPress = null,
+            )
+        }
+
+        /**
+         * 解析 `__meta__.aux_bar` 节点：null 节点 → null（无栏）；
+         * 位置非 left → null（不支持，不抛）；`size_percent` 缺失取 12、
+         * 越界钳制 5–30；显式 `keys` 全不可解析时回落默认符号（栏仍显示，
+         * 不因个别坏键丢整栏）；`keys` 缺失直接取默认符号。
+         * [parseKey] 由调用方提供（各读器的键形不同），入参为键节点与下标。
+         */
+        fun parse(
+            auxNode: JsonObject?,
+            parseKey: (JsonObject, Int) -> LayoutKeyModel?,
+        ): AuxBar? {
+            val node = auxNode ?: return null
+            val position = (node["position"] as? JsonPrimitive)?.contentOrNull
+                ?.takeIf { it.isNotBlank() } ?: POSITION_LEFT
+            if (position != POSITION_LEFT) return null
+            val sizePercent = (node["size_percent"] as? JsonPrimitive)?.doubleOrNull
+                ?.coerceIn(5.0, 30.0) ?: 12.0
+            val keys = (node["keys"] as? JsonArray)
+                ?.mapIndexedNotNull { index, item ->
+                    (item as? JsonObject)?.let { parseKey(it, index) }
+                }
+                ?.takeIf { it.isNotEmpty() }
+                ?: defaultKeys()
+            return AuxBar(position = position, sizePercent = sizePercent, keys = keys)
+        }
+    }
+}
+
 /** 校验通过的布局（行序 = 文件数组序）。 */
 data class LayoutModel(
     val layoutId: String,
@@ -110,6 +175,11 @@ data class LayoutModel(
      * null = 完整布局（非补丁）。
      */
     val patchOf: String? = null,
+    /**
+     * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
+     * null = 该布局无侧栏（既有布局全是 null，行为不变）。
+     */
+    val auxBar: AuxBar? = null,
 ) {
     val keyCount: Int get() = rows.sumOf { it.size }
 
