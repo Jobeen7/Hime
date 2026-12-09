@@ -535,6 +535,17 @@ class KeyboardWindowView(
                 null
             }
 
+            is KeyboardAction.ToggleT9SplitNumbersSideAction -> {
+                // §3.2-19 九键分体中缝对调：数字/字母两半换边并记住，
+                // 重建九键即生效（只在分体九键上出现该按钮）。
+                MergeWiring.setT9SplitNumbersRight(
+                    context,
+                    !MergeWiring.isT9SplitNumbersRight(context),
+                )
+                keyboardStateManager.switchTo(T9Keyboard.NAME)
+                null
+            }
+
             is KeyboardAction.ResumeAction -> {
                 // Wave-4：显式返回键 = 回主键盘（returnPrimary 口径）；
                 // 主类型未确立时退旧按方案布局返回。
@@ -2426,6 +2437,23 @@ class KeyboardWindowView(
     }
 
     private fun contentHeight(): Int {
+        // §3.2-19 半折铺满下半屏（翻盖机立在桌上）：横折痕半折时固定键盘
+        // 高 = 折痕下沿到窗口底（去导航条）；悬浮/单手/横屏封顶不铺满
+        // 窗口，不适用；读不到折痕时 null，走原高度百分比口径。
+        if (!floatingOn &&
+            MergeWiring.oneHandMode(context) == OneHandMode.OFF &&
+            !MergeWiring.isLandscapeCentered(context)
+        ) {
+            val fold = KeyboardFoldState.fold
+            val density = resources.displayMetrics.density.takeIf { it > 0f }
+            if (fold != null && density != null) {
+                val tabletopPx = FoldKeyboardGeometry.tabletopKeyboardHeight(
+                    fold,
+                    resolveBottomInset() / density,
+                )?.let { dpToPx(it) }
+                if (tabletopPx != null) return tabletopPx.coerceAtLeast(minimumHeight)
+            }
+        }
         // 高度百分比优先级（2026-10-28 布局专用高度加入；2026-11-01
         // 横屏专属高度加入；多主槽一期加入类型高度）：
         // 0. 当前类型的表项高度（keyboards 表该类型该方向，横屏

@@ -30,6 +30,9 @@ import com.jobeen.hime.input.keyboard.key.KeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardRippleView
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.keyboard.key.SidePanelKeyView
+import com.jobeen.hime.input.keyboard.window.FoldKeyboardGeometry
+import com.jobeen.hime.input.keyboard.window.KeyboardFoldState
+import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
@@ -298,6 +301,17 @@ abstract class BaseKeyboard(
             val cfg = splitConfiguration
             val dm = resources.displayMetrics
             val widthDp = (dm.widthPixels / dm.density).toDouble()
+            // §3.2-19 折叠屏竖折痕：键盘铺满窗口时两半按折痕居中，缺口走
+            // 折痕口径；悬浮/单手/横屏封顶不铺满窗口，折痕口径不适用
+            // （[FoldKeyboardGeometry.splitPanels] 的 0.85 铺满规则再把一道关）。
+            val foldPanels = if (MergeWiring.isFloatingOn(context) ||
+                MergeWiring.oneHandMode(context) != OneHandMode.OFF ||
+                MergeWiring.isLandscapeCentered(context)
+            ) {
+                null
+            } else {
+                FoldKeyboardGeometry.splitPanels(KeyboardFoldState.fold, 0f, widthDp.toFloat())
+            }
             layout.indices.map { rowIndex ->
                 val inRowCount = layout[rowIndex].count { it.appearance.rowSpan <= 1 }
                 // S13：空格行按每半 ≥44dp 留底（空格优先于中缝），其余行旧口径。
@@ -306,7 +320,7 @@ abstract class BaseKeyboard(
                         it is KeyDef.Behavior.Press && it.action is KeyboardAction.SpaceAction
                     }
                 }
-                cfg?.gapSpacer(rowIndex, inRowCount, widthDp, hasSpaceKey)
+                cfg?.gapSpacer(rowIndex, inRowCount, widthDp, hasSpaceKey, foldPanels)
             }
         }.getOrDefault(List(layout.size) { null })
         val rowSpanScales = layout.indices.map { rowIndex ->

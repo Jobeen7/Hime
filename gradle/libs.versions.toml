@@ -21,6 +21,8 @@ commonsCompress = "1.27.1"
 zxing = "4.3.0"
 rhino = "1.8.0"
 autofill = "1.1.0"
+# 折叠屏折痕和半折姿态（FoldingFeature，§3.2-19）。
+androidxWindow = "1.5.1"
 # Lint API 版本与 AGP 同步：AGP X.Y.Z → lint (X+23).Y.Z（googlesamples
 # android-custom-lint-rules 口径）；AGP 9.1.1 → lint 32.1.1。
 lint = "32.1.1"
@@ -29,6 +31,7 @@ lint = "32.1.1"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version.ref = "autofill" }
+androidx-window = { group = "androidx.window", name = "window", version.ref = "androidxWindow" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }

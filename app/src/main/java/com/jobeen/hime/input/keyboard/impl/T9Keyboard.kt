@@ -4,8 +4,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.TextView
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -23,6 +27,7 @@ import com.jobeen.hime.input.keyboard.key.mixedAlphabetKey
 import com.jobeen.hime.input.keyboard.key.peroidKey
 import com.jobeen.hime.input.keyboard.key.returnKey
 import com.jobeen.hime.skin.runtime.EnterKeyVariant
+import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.input.keyboard.key.schemaSwitchKey
 import com.jobeen.hime.input.keyboard.key.segmentKey
 import com.jobeen.hime.input.keyboard.key.sidePannelKey
@@ -44,10 +49,25 @@ class T9Keyboard(
 ), ISidePanelKeyboard {
     /** 九宫格有专用换行键（第二行那颗）：回车键决策与显示据此去换行。 */
     override val hasDedicatedNewlineKey: Boolean = true
+
+    /**
+     * §3.2-19 九键分体：拼合行按拼合拆点分（恒分），不走宽面激活规则；
+     * 不分体时沿用偏好配置。只读偏好与布局工厂，不碰视图。
+     */
+    override val splitConfiguration: SplitConfiguration?
+        get() = runCatching {
+            if (!T9SplitLayout.shouldSplit(context)) super.splitConfiguration
+            else T9SplitLayout.splitConfiguration(
+                T9SplitLayout.rowBreaks(MergeWiring.isT9SplitNumbersRight(context)),
+            )
+        }.getOrNull()
     private val fullWidthPunctuations = listOf("，", "。", "？", "！", "：", "~", "...")
     private val halfWidthPunctuations = listOf(",", ".", "!", "?", ":", "~", "...")
     var punctuations = fullWidthPunctuations
     private var state: PunctuationMode = PunctuationMode.FullWidth
+
+    /** §3.2-19 中缝对调按钮（分体启用时才建）：点一下数字/字母两半换边并记住。 */
+    private var swapButton: TextView? = null
 
     /**
      * 最近一次下发的候选拼音（P1-7 重放）：updatePunctuationMode
@@ -65,6 +85,39 @@ class T9Keyboard(
     init {
         this.updatePunctuationMode(state)
         this.setSidePanelItemListener { action -> this.onAction(action) }
+        // §3.2-19 中缝对调按钮：圆形 40dp，落在中缝正中（位置见 onLayout，
+        // 与渲染侧同一道缺口口径算）；点一下换边并记住、重建九键。
+        if (T9SplitLayout.shouldSplit(context)) {
+            swapButton = TextView(context).apply {
+                text = "⇄"
+                contentDescription = "左右对调"
+                gravity = Gravity.CENTER
+                textSize = 20f
+                setTextColor(colors.specialKeyText)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(colors.specialKeyBackground)
+                }
+                setOnClickListener {
+                    onAction(KeyboardAction.ToggleT9SplitNumbersSideAction)
+                }
+            }.also { addView(it) }
+        }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val button = swapButton ?: return
+        val density = resources.displayMetrics.density
+        if (density <= 0f) return
+        val placement = T9SplitLayout.placement(
+            (right - left) / density,
+            MergeWiring.isT9SplitNumbersRight(context),
+        )
+        val size = (T9SplitLayout.SWAP_BUTTON_DP * density).toInt()
+        val cx = (placement.middle * density).toInt()
+        val cy = (bottom - top) / 2
+        button.layout(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
     }
 
     /**
@@ -136,8 +189,16 @@ class T9Keyboard(
          * 显式 layout 时不走此路（不碰全局快照槽，详设 §10.2-7）。
          * 回车变体按 EnterKeyVariant 现算（皮肤生效跟皮肤、无皮肤
          * 跟内置主题），覆写在其结果上做。
+         * §3.2-19 九键分体：宽面开分体时九键拆成数字、字母两半
+         * 拼进同一条行链（缺口仍是行链占位格）；窄面照旧整块九键。
          */
         fun effectiveLayout(context: Context, returnVariant: Variant): List<List<KeyDef>> {
+            if (T9SplitLayout.shouldSplit(context)) {
+                return T9SplitLayout.combine(
+                    returnVariant,
+                    MergeWiring.isT9SplitNumbersRight(context),
+                ).rows
+            }
             // 句号键长按进符号板（正式版原行为）：不挂弹窗，不读偏好。
             return buildLayout(returnVariant)
         }
@@ -145,8 +206,11 @@ class T9Keyboard(
         // 布局按构造时现算（不再是类加载时单例）：回车变体由调用方
         // 经 EnterKeyVariant 传入，静态单例会在主题间串色
         // 句号键不挂弹窗：长按直进符号板（正式版原行为）。
+        // [splitHalf]（§3.2-19 九键分体字母半）：拆开后「123」切数字
+        // 没用（数字就在旁边那半），去掉、空格补上它的宽。
         fun buildLayout(
             returnVariant: Variant,
+            splitHalf: Boolean = false,
         ): List<List<KeyDef>> = listOf(
             listOf(
                 sidePannelKey(rowSpan = 3, visableRow = 4),
@@ -167,10 +231,11 @@ class T9Keyboard(
                 mixedAlphabetKey("9", "WXYZ", 0.22333f, id = KeyIds.T9.T9_KEY_9),
                 returnKey(percentWidth = 0.18f, rowSpan = 2, variant = returnVariant, id = KeyIds.T9.T9_ENTER),
             ),
-            listOf(
-                layoutSwitchKey("?123", NumberKeyboard.NAME, percentWidth = 0.15f, id = KeyIds.T9.T9_LAYOUT_NUMBER),
+            listOfNotNull(
+                if (splitHalf) null
+                else layoutSwitchKey("?123", NumberKeyboard.NAME, percentWidth = 0.15f, id = KeyIds.T9.T9_LAYOUT_NUMBER),
                 peroidKey(percentWidth = 0.13f, id = KeyIds.T9.T9_PERIOD),
-                spaceKey(percentWidth = 0.41f, id = KeyIds.T9.T9_SPACE),
+                spaceKey(percentWidth = if (splitHalf) 0.56f else 0.41f, id = KeyIds.T9.T9_SPACE),
                 schemaSwitchKey(0.13f, id = KeyIds.T9.T9_SCHEMA),
             ),
         )

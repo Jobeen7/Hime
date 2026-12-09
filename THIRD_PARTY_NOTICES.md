@@ -62,7 +62,7 @@ Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构
 
 | 组件 | 用途 | 版权 | 许可证 |
 |---|---|---|---|
-| AndroidX（core-ktx、lifecycle、activity-compose、Compose UI/Material3、Room 等） | 安卓基础与界面 | Copyright (C) The Android Open Source Project | Apache-2.0 |
+| AndroidX（core-ktx、lifecycle、activity-compose、Compose UI/Material3、Room、window 等） | 安卓基础与界面 | Copyright (C) The Android Open Source Project | Apache-2.0 |
 | Material Components for Android | 界面组件 | Copyright (C) The Android Open Source Project | Apache-2.0 |
 | Kotlin 标准库 | 语言运行时 | Copyright 2010-2024 JetBrains s.r.o. 与 Kotlin 贡献者 | Apache-2.0 |
 | kotlinx.coroutines | 协程 | Copyright 2016-2024 JetBrains s.r.o. | Apache-2.0 |

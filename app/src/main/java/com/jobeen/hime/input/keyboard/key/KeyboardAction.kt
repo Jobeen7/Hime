@@ -39,6 +39,9 @@ sealed class KeyboardAction {
 
     data class LayoutSwitchAction(val target: String) : KeyboardAction()
 
+    /** 九键分体中缝对调：数字/字母两半换边并记住，重建九键即生效（§3.2-19）。 */
+    data object ToggleT9SplitNumbersSideAction : KeyboardAction()
+
     /**
      * 键盘类型切换（纠正 2：与中英切换并存的独立机制）：
      * 皮肤 keyboardType 动作绑定，目标为类型名（含自定义名），
