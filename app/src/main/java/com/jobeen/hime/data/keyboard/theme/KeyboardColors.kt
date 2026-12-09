@@ -84,6 +84,17 @@ object KeyboardColors {
         val spaceKeyIcon: Int? = null,
         val backspaceKeyText: Int? = null,
         val backspaceKeyIcon: Int? = null,
+        /**
+         * 回车两档底色（主题包可选角色 `enterKeyNeutralBackgroundColor` /
+         * `enterKeyAccentBackgroundColor` 的方案槽位）：全部可空，
+         * null = 包/快照未指定，渲染一律读下方 `resolved*` 解析值，
+         * 不直接读原始字段。回落链保证两档永不透明：普通档回落
+         * 重音键底色，蓝档回落重音键底色（包投影另给蓝档缺省蓝，
+         * 见 ThemePack.toColorScheme）；旧包与旧快照无此两项时恒为
+         * null，旧行为逐字节一致。
+         */
+        val enterKeyNeutralBackground: Int? = null,
+        val enterKeyAccentBackground: Int? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
@@ -98,6 +109,10 @@ object KeyboardColors {
         val resolvedSpaceKeyIcon: Int get() = spaceKeyIcon ?: resolvedKeyIcon
         val resolvedBackspaceKeyText: Int get() = backspaceKeyText ?: specialKeyText
         val resolvedBackspaceKeyIcon: Int get() = backspaceKeyIcon ?: resolvedAltKeyIcon
+        val resolvedEnterKeyNeutralBackground: Int get() =
+            enterKeyNeutralBackground ?: accentKeyBackground
+        val resolvedEnterKeyAccentBackground: Int get() =
+            enterKeyAccentBackground ?: accentKeyBackground
         @Serializable
         data class PanelColors(
             val background: Int,
@@ -282,6 +297,12 @@ object KeyboardColors {
             spaceKeyIcon = color("spaceKeyIconColor") ?: base.spaceKeyIcon,
             backspaceKeyText = color("backspaceKeyTextColor") ?: base.backspaceKeyText,
             backspaceKeyIcon = color("backspaceKeyIconColor") ?: base.backspaceKeyIcon,
+            // 回车两档：快照色表里包角色名（由包转快照原样带入）写回
+            // 方案字段；未给的角色保持基线值（含包投影的缺省蓝）。
+            enterKeyNeutralBackground = color("enterKeyNeutralBackgroundColor")
+                ?: base.enterKeyNeutralBackground,
+            enterKeyAccentBackground = color("enterKeyAccentBackgroundColor")
+                ?: base.enterKeyAccentBackground,
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,

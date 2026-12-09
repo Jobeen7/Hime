@@ -21,7 +21,9 @@ import kotlinx.serialization.json.jsonObject
  * 21 个 ARGB 整数色角色 + 可选 waterRippleColor + 可选 8 个独立配色角色
  * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
- * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
+ * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选回车两档底色
+ * （enterKeyNeutralBackgroundColor / enterKeyAccentBackgroundColor，
+ * 见 [ThemePackParser.OPTIONAL_COLOR_ROLES]）+ 可选绑定
  * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
  * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
@@ -111,6 +113,8 @@ object ThemePackParser {
         "spaceKeyIconColor",
         "backspaceKeyTextColor",
         "backspaceKeyIconColor",
+        "enterKeyNeutralBackgroundColor",
+        "enterKeyAccentBackgroundColor",
     )
 
     private val json = JsonUtil.lenient
@@ -235,6 +239,9 @@ fun compositeColors(foreground: Int, background: Int): Int {
  * - 描边三项取透明（Hime 内置口径：2026-11-05 起内置描边全部去掉）；
  * - 独立配色 8 项（§3.2-7）原样进方案可空字段（未指定为 null，
  *   渲染读 `resolved*` 回落值）；
+ * - 回车两档底色：普通档原样进方案可空字段（未指定为 null，渲染
+ *   回落重音键底色）；蓝档未指定时取缺省蓝（浅 #007AFF /
+ *   深 #0A84FF），两档互补、漏档永不透明。
  * - 无对应槽位的角色（keyShadowColor / spaceBarColor / clipboardEntryColor /
  *   waterRippleColor）不在此投影内，它们完整保留在 [toSkinStyle] 的色表里。
  */
@@ -251,6 +258,9 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
         accentKeyBackground = role("accentKeyBackgroundColor"),
         accentKeyPressed = role("keyPressHighlightColor"),
         accentKeyBorderStroke = Color.TRANSPARENT,
+        enterKeyNeutralBackground = c["enterKeyNeutralBackgroundColor"],
+        enterKeyAccentBackground = c["enterKeyAccentBackgroundColor"]
+            ?: if (isDark) 0xFF0A84FF.toInt() else 0xFF007AFF.toInt(),
         keyText = role("keyTextColor"),
         specialKeyText = role("altKeyTextColor"),
         accentKeyText = role("accentKeyTextColor"),
