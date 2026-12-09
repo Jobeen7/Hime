@@ -7,9 +7,9 @@ import android.graphics.drawable.Drawable
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
-import com.jobeen.hime.skin.pack.IconThemeStore
+import com.jobeen.hime.skin.pack.IconThemeRegistry
 import com.jobeen.hime.skin.pack.ThemePackStore
-import com.jobeen.hime.skin.store.SkinCatalog
+import com.jobeen.hime.base.util.DigestUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
@@ -19,7 +19,7 @@ import kotlinx.serialization.json.jsonObject
  * B3 键图标解析（外观全接批）：键动作＋状态 → 活动图标主题的 Drawable。
  *
  * 链路：[KeyIconSlotMap.slotFor] 取槽位 → 图标值取图口
- * （[com.jobeen.hime.skin.pack.IconThemeStore.svgFor]，按需解析并缓存
+ * （[com.jobeen.hime.skin.pack.IconThemeRegistry.svgFor]，按需解析并缓存
  * 单套主题）→ [KeyIconLoader] 解码成 Drawable。任一步无结果返回
  * null，调用方（KeyView／BaseKeyboard 键路径）回落现有文字／icon
  * 逻辑，绝不留空白键。
@@ -91,7 +91,7 @@ class KeyIconResolver(
 
         /**
          * 生产用解析器：活动图标主题的包内资产按需读一次（解析缓存
-         * 在 [IconThemeStore.svgFor] 内）；无活动主题／非内置主题／
+         * 在 [IconThemeRegistry.svgFor] 内）；无活动主题／非内置主题／
          * 资产损坏时返回恒 null 的解析器（调用方全回落）。
          */
         fun forActiveTheme(context: Context): KeyIconResolver {
@@ -105,10 +105,10 @@ class KeyIconResolver(
             val bytes = runCatching {
                 context.assets.open(assetPath).use { it.readBytes() }
             }.getOrNull() ?: return noIcon
-            val sourceHash = SkinCatalog.sha256Hex(bytes)
+            val sourceHash = DigestUtil.sha256Hex(bytes)
             return KeyIconResolver(
                 iconValueForSlot = { slot ->
-                    IconThemeStore.svgFor(activeId, sourceHash, bytes, slot)
+                    IconThemeRegistry.svgFor(activeId, sourceHash, bytes, slot)
                 },
                 loader = loader,
                 scales = scalesFromThemeBytes(bytes),

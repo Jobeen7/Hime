@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
  * B2 图标加载（外观全接批）：把图标主题里的图标值转成 Android Drawable。
  *
  * 只建加载器，不接渲染：调用方（B3，KeyView / BaseKeyboard 的键路径）
- * 传图标值字符串（[com.jobeen.hime.skin.pack.IconThemeStore.svgFor]
+ * 传图标值字符串（[com.jobeen.hime.skin.pack.IconThemeRegistry.svgFor]
  * 返回的原始值）与键槽位，拿 Drawable 去画。本文件不动 KeyView /
  * BaseKeyboard，不碰设置页 / 编辑器页。
  *
