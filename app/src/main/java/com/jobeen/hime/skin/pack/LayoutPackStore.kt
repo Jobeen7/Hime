@@ -10,7 +10,7 @@ import java.io.IOException
 /**
  * 内置预置键盘布局包加载器（F05b）。
  *
- * 清单制，不扫 assets 目录：8 套布局包的资产文件名与稳定 id、
+ * 清单制，不扫 assets 目录：12 套布局包的资产文件名与稳定 id、
  * 显示名在 [BUNDLED_LAYOUTS] 里显式列出（启动期与热路径一律不做
  * assets 全量扫描）。显示名取来源布局名（原文件名去前后缀），
  * 不由 ASCII 资产文件名现算；文件字节与来源一致。
@@ -23,7 +23,7 @@ import java.io.IOException
  */
 object LayoutPackStore {
 
-    /** 资产文件 → 稳定 id → 显示名（8 套；映射是清单的一部分，不现算）。 */
+    /** 资产文件 → 稳定 id → 显示名（12 套；映射是清单的一部分，不现算）。 */
     data class PackEntry(
         val assetFile: String,
         val layoutId: String,
@@ -39,6 +39,12 @@ object LayoutPackStore {
         PackEntry("layout_shuicai.json", "pack-shuicai", "水彩"),
         PackEntry("layout_26key.json", "pack-26key", "26键"),
         PackEntry("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键"),
+        // 4 套恢复布局（#299 文件，登记项）：文件名沿用来源原样，id 用 pack- 口径；
+        // 显示名取来源布局名，虎整句18键是 Rime 方案名（豁免，全名保留）。
+        PackEntry("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘"),
+        PackEntry("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士"),
+        PackEntry("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键"),
+        PackEntry("default.json", "pack-default", "default"),
     )
 
     const val LAYOUT_ASSET_DIR = "skin/bundled/layouts"
@@ -104,7 +110,7 @@ object LayoutPackStore {
     }
 
     /**
-     * 加载 8 套布局包 + 弹出定义（进程内一次；重复调用返回缓存报告）。
+     * 加载 12 套布局包 + 弹出定义（进程内一次；重复调用返回缓存报告）。
      * 读 assets -> 解析；任一环节对单套失败只影响该套。
      */
     @Synchronized

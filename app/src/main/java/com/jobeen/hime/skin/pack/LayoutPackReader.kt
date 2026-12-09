@@ -503,7 +503,7 @@ data class LayoutPack(
     val name: String,
     val model: LayoutModel,
     val assetPath: String,
-    /** 实际取用的键盘（恒为 `rime.default`，8 套全有；回落时为所取键盘名）。 */
+    /** 实际取用的键盘（8 套为 `rime.default`；4 套恢复布局为顶层 `default`；回落时为所取键盘名）。 */
     val mainKeyboard: String,
     /** 文件内全部键盘名（主键盘之外各分板，供后续多键盘包扩展参考）。 */
     val keyboards: List<String>,

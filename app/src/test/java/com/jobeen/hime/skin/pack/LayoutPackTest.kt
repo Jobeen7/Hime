@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 预置键盘布局包单测（F05b）：8 套真实文件逐套解析为 LayoutModel、
+ * 预置键盘布局包单测（F05b）：12 套真实文件逐套解析为 LayoutModel、
  * 逐套经 LayoutKeyDefBuilder 建键定义（与真机同一构建路径）、
  * 清单与资产一致、缺失／损坏诚实失败。只用主机 JVM，不触 Android 运行时。
  */
@@ -41,6 +41,11 @@ class LayoutPackTest {
         PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 33, 4),
         PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 35, 9),
         PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 34, 1),
+        // 4 套恢复布局（#299 文件，登记项）：顶层 default 主键盘，非 rime.default。
+        PackExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1, "default"),
+        PackExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1, "default"),
+        PackExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1, "default"),
+        PackExpect("default.json", "pack-default", "default", 5, 44, 43, 1, "default"),
     )
 
     private data class PackExpect(
@@ -51,6 +56,7 @@ class LayoutPackTest {
         val keys: Int,
         val mapped: Int,
         val inert: Int,
+        val mainKeyboard: String = "rime.default",
     )
 
     private fun parseAll(): List<LayoutPack> = expected.map { e ->
@@ -62,21 +68,24 @@ class LayoutPackTest {
     }
 
     @Test
-    fun `registry lists exactly eight packs with unique ids files and names`() {
-        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.size)
+    fun `registry lists exactly twelve packs with unique ids files and names`() {
+        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.size)
         assertEquals(expected.map { it.assetFile }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile })
         assertEquals(expected.map { it.layoutId }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId })
         assertEquals(expected.map { it.displayName }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.displayName })
         for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
-            assertTrue("file name must be ASCII: ${entry.assetFile}", entry.assetFile.all { it.code < 128 })
+            // 资产文件名不必 ASCII：4 套恢复布局沿用来源文件名原样（含中文），
+            // 与 TextKeyboardLayout.企鹅.json 同口径；只要求单路径段、无控制字符。
+            assertTrue("asset file must be a single path segment: ${entry.assetFile}", !entry.assetFile.contains('/') && entry.assetFile.isNotEmpty())
+            assertTrue("asset file must contain no control characters: ${entry.assetFile}", entry.assetFile.none { it.code < 0x20 })
             assertTrue("layout id must use pack- prefix: ${entry.layoutId}", entry.layoutId.startsWith("pack-"))
         }
-        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId }.toSet().size)
-        assertEquals(8, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile }.toSet().size)
+        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId }.toSet().size)
+        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile }.toSet().size)
     }
 
     @Test
-    fun `all eight assets exist in the source tree and none is missing`() {
+    fun `all twelve assets exist in the source tree and none is missing`() {
         assertTrue(LayoutPackStore.missingInSourceTree(assetsRoot()).isEmpty())
         for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
             val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${entry.assetFile}")
@@ -86,35 +95,35 @@ class LayoutPackTest {
         val popup = File(assetsRoot(), LayoutPackStore.POPUP_PRESET_ASSET)
         assertTrue("popup_preset.json must exist", popup.isFile)
         assertTrue("popup_preset.json must be non-empty", popup.length() > 0)
-        // 空目录下 8 套 + 弹出定义全报缺失，不静默当作齐全。
+        // 空目录下 12 套 + 弹出定义全报缺失，不静默当作齐全。
         val empty = File(System.getProperty("java.io.tmpdir"), "hime-f05b-empty-${System.nanoTime()}").apply { mkdirs() }
         try {
-            assertEquals(9, LayoutPackStore.missingInSourceTree(empty).size)
+            assertEquals(13, LayoutPackStore.missingInSourceTree(empty).size)
         } finally {
             empty.delete()
         }
     }
 
     @Test
-    fun `all eight packs parse to models with expected rows keys and mapping`() {
+    fun `all twelve packs parse to models with expected rows keys and mapping`() {
         val packs = parseAll()
-        assertEquals(8, packs.size)
+        assertEquals(12, packs.size)
         for ((pack, e) in packs.zip(expected)) {
             assertEquals(e.layoutId, pack.layoutId)
             assertEquals(e.displayName, pack.name)
-            assertEquals("rime.default", pack.mainKeyboard)
+            assertEquals(e.mainKeyboard, pack.mainKeyboard)
             assertEquals(e.rows, pack.model.rows.size)
             assertEquals(e.keys, pack.model.keyCount)
             assertEquals(e.mapped, pack.mappedKeys)
             assertEquals(e.inert, pack.inertKeys)
             assertEquals(0, pack.skippedKeys)
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
-            assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains("rime.default"))
+            assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains(e.mainKeyboard))
         }
-        // 合计：302 键，279 已映射，23 空操作（层切换／应用动作未接），0 跳过。
-        assertEquals(302, packs.sumOf { it.model.keyCount })
-        assertEquals(279, packs.sumOf { it.mappedKeys })
-        assertEquals(23, packs.sumOf { it.inertKeys })
+        // 合计：445 键，418 已映射，27 空操作（层切换／应用动作未接），0 跳过。
+        assertEquals(445, packs.sumOf { it.model.keyCount })
+        assertEquals(418, packs.sumOf { it.mappedKeys })
+        assertEquals(27, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
@@ -226,7 +235,7 @@ class LayoutPackTest {
 
     @Test
     fun `bundled layouts use the new key`() {
-        // S6 改名一次改全：8 套内置布局不得残留旧键名。
+        // S6 改名一次改全：12 套内置布局不得残留旧键名。
         for (e in expected) {
             val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${e.assetFile}")
             val text = file.readText(Charsets.UTF_8)
@@ -265,7 +274,7 @@ class LayoutPackTest {
     }
 
     @Test fun `bundled packs carry no height tiers`() {
-        // 8 套内置布局不写总高：旧行为不变，总高走 App 设置。
+        // 12 套内置布局不写总高：旧行为不变，总高走 App 设置。
         for (pack in parseAll()) {
             assertNull(pack.model.heightPercent)
             assertNull(pack.model.heightPercentLandscape)

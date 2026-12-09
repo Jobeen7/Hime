@@ -21,8 +21,9 @@ import org.junit.Test
  * dollar/ampersand/bar，按单字符分支保留原字符，见
  * [unrecognizedKeyNamesStayInertAndRawPunctuationMaps]）。
  *
- * 4 套文件尚未登记进 [LayoutPackStore.BUNDLED_LAYOUTS]（登记需另定
- * layoutId／显示名并改 8 套清单测试，不在本项范围），本测试只验：
+ * 4 套文件已登记进 [LayoutPackStore.BUNDLED_LAYOUTS]（登记项：layoutId／
+ * 显示名按 pack- 口径定为 pack-qilie／pack-zhishi／pack-huzhengju-18／
+ * pack-default，清单测试见 [LayoutPackTest]），本测试保留文件级核查：
  * 文件在源码树、解析器能解析、映射数钉死、构建路径与真机一致。
  * 只用主机 JVM，不触 Android 运行时。
  */
@@ -38,12 +39,12 @@ class RestoredLayoutsTest {
             ?: throw AssertionError("layout pack assets dir missing (tried $candidates)")
     }
 
-    /** layoutId 为测试内稳定号；正式登记时的最终 id 由登记项另定。 */
+    /** layoutId 为登记后的最终 id（与 BUNDLED_LAYOUTS 一致）。 */
     private val expected = listOf(
-        RestoredExpect("TextKeyboardLayout.七列键盘.json", "restored-qilie", "七列键盘", 5, 33, 32, 1),
-        RestoredExpect("TextKeyboardLayout.芝士.json", "restored-zhishi", "芝士", 4, 33, 32, 1),
-        RestoredExpect("TextKeyboardLayout.虎整句18键.json", "restored-huzhengju-18", "虎整句18键", 4, 33, 32, 1),
-        RestoredExpect("default.json", "restored-default", "default", 5, 44, 43, 1),
+        RestoredExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1),
+        RestoredExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1),
+        RestoredExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1),
+        RestoredExpect("default.json", "pack-default", "default", 5, 44, 43, 1),
     )
 
     private data class RestoredExpect(
