@@ -7,6 +7,7 @@ import com.jobeen.hime.data.manager.parseDefaultYamlSchemaList
 import com.jobeen.hime.data.manager.parseSchemaFile
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -19,8 +20,10 @@ import org.junit.Test
  * prism/user_dict、纠错开关与（15 键）拼写字母表；其余引擎管线、
  * 开关、语法、反查、表情、简繁转换与 lua 处理器与 lite 逐字节同
  * 口径。读的是 tools/wanxiang-builtin 的适配源文件，不是生成后
- * 的方案文件。15 键文件头另注：键面/输出错位为结构现状，音节表
- * 待定（见报告），本测试只守结构不断言音节映射。
+ * 的方案文件。15 键的音节映射已落地：speller/algebra 在 lite 全拼
+ * 后追加 15jian 规则组（23 条 xform + 1 条 xlit + 5 条 erase），
+ * 规则与研究报告 §7 的逐条对应及投影推演见 Wanxiang15KeyAlgebraTest，
+ * 本文件只在 15 键上加一道存在性与顺序冒烟断言。
  */
 class WanxiangCompanionSchemaGuardTest {
 
@@ -127,6 +130,30 @@ class WanxiangCompanionSchemaGuardTest {
             assertTrue(
                 "${spec.id} 拼写代数须引 lite 全拼",
                 text.contains("wanxiang_algebra:/lite/全拼"),
+            )
+        }
+    }
+
+    @Test
+    fun companion15KeyAlgebraAppends15JianAfterLite() {
+        val text = schemaFile("wanxiang_15key.schema.yaml").readText()
+        val lite = text.indexOf("wanxiang_algebra:/lite/全拼")
+        val append = text.indexOf("- __append:")
+        assertTrue("15 键代数须先引 lite 全拼", lite >= 0)
+        assertTrue("15jian __append 须接在 lite 补丁之后", append > lite)
+        assertTrue(
+            "15 键代数须含 15jian 终末 xlit",
+            text.contains("- xlit/QWERTASDFGZXCVB/qwertasdfgzxcvb/"),
+        )
+        assertTrue(
+            "15 键代数须含多字母拼写擦除",
+            text.contains("- erase/^[a-z]{2,}$/"),
+        )
+        // 14/17 键仍为结构版：只有 lite 补丁，无 __append。
+        for (name in listOf("wanxiang_14key.schema.yaml", "wanxiang_17key.schema.yaml")) {
+            assertFalse(
+                "$name 不得含 15jian 规则",
+                schemaFile(name).readText().contains("__append:"),
             )
         }
     }

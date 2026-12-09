@@ -7,9 +7,15 @@
 # (only the 15 send letters); the rest of the engine pipeline matches lite.
 # Layout mode t15 lives in layout_9_18_26keys.json.
 # NOTE: the 15-key board is an initials board (key faces are initials,
-# key sends are letters) and the syllables mapping is undecided: this file
-# only guarantees the scheme loads and registers, not a one-to-one
-# face-to-candidate match. Coordinator to decide.
+# key sends are letters). Syllable mapping is the 15jian rule group in
+# speller/algebra, appended after wanxiang_algebra:/lite/全拼: each
+# syllable first derives its initial letter via lite abbrev, then 23
+# anchored xform rules map initials to uppercase placeholders and one
+# xlit maps placeholders to the 15 send letters; 5 erase rules drop the
+# zero-initial spellings (a/e/o/er) and every multi-letter spelling, so
+# a 15-key input always segments as one key per syllable. Zero-initial
+# syllables (12) are not typeable on this board — known gap, see
+# research-t15-algebra-2026-12-10 §6.2/§7.
 schema:
   schema_id: wanxiang_15key
   name: 万象十五键
@@ -258,6 +264,43 @@ speller:
   algebra:
     __patch:
       - wanxiang_algebra:/lite/全拼
+      # 15jian：声母 → 发送字母（research-t15-algebra-2026-12-10 §7 方案 A）。
+      # 落点形式：__append 作为 __patch 列表的字面元素——librime
+      # data/test/config_merge_test.yaml 的 create_list_with_inplace_patch
+      # 用法；同映射内 __patch 与 __append 并列写会使 lite 补丁失败
+      # （空映射才能转列表，见 AppendToList），故不用并列写法。
+      # 顺序不可乱：零声母 erase 在前，xform 在 xlit 之前，末尾 erase
+      # 擦除全部多字母拼写（此条须实测后定去留，见报告 §7）。
+      - __append:
+        - erase/^a$/
+        - erase/^e$/
+        - erase/^o$/
+        - erase/^er$/
+        - xform/^zh$/T/
+        - xform/^ch$/G/
+        - xform/^sh$/B/
+        - xform/^b$/Q/
+        - xform/^p$/W/
+        - xform/^m$/E/
+        - xform/^r$/R/
+        - xform/^f$/R/
+        - xform/^z$/T/
+        - xform/^d$/A/
+        - xform/^t$/S/
+        - xform/^n$/D/
+        - xform/^l$/F/
+        - xform/^c$/G/
+        - xform/^g$/Z/
+        - xform/^j$/Z/
+        - xform/^k$/X/
+        - xform/^q$/X/
+        - xform/^h$/C/
+        - xform/^x$/C/
+        - xform/^y$/V/
+        - xform/^w$/V/
+        - xform/^s$/B/
+        - xlit/QWERTASDFGZXCVB/qwertasdfgzxcvb/
+        - erase/^[a-z]{2,}$/
 
 # 处理符合特定规则的输入码，如网址、反查
 recognizer:
