@@ -257,6 +257,9 @@ object KeyboardColors {
             candidateIndex = color("secondaryText") ?: base.panel.candidateIndex,
             candidateDivider = color("border") ?: base.panel.candidateDivider,
             toolbarPressed = color("pressed") ?: base.panel.toolbarPressed,
+            // 选中候选文字色：快照色表有该角色时覆盖，否则保持包/内置值。
+            selectedCandidateText = color("preferredCandidateTextColor")
+                ?: base.panel.selectedCandidateText,
         )
         val result = base.copy(
             keyBackground = color("key") ?: base.keyBackground,

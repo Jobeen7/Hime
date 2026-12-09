@@ -18,7 +18,8 @@ import kotlinx.serialization.json.jsonObject
  * `skin/bundled/themes/` 目录下的 JSON 文件，来源记“内置主题包”）。
  *
  * 文件格式：单变体色表 JSON（name / isDark / version / backgroundImage /
- * 21 个 ARGB 整数色角色 + 可选 waterRippleColor + 可选 8 个独立配色角色
+ * 21 个 ARGB 整数色角色 + 可选 waterRippleColor + 可选选中候选文字色
+ * preferredCandidateTextColor + 可选 8 个独立配色角色
  * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
@@ -174,6 +175,12 @@ object ThemePackParser {
         (root["waterRippleColor"] as? JsonPrimitive)?.intOrNull?.let {
             colors["waterRippleColor"] = it
         }
+        // 选中候选文字色（可选角色）：有且为整数时保留，缺失不报错、
+        // 非法值忽略（与 waterRippleColor 同口径）；缺失时投影回落
+        // 通用激活背景色（见 toColorScheme），旧包行为不变。
+        (root["preferredCandidateTextColor"] as? JsonPrimitive)?.intOrNull?.let {
+            colors["preferredCandidateTextColor"] = it
+        }
         for (role in OPTIONAL_COLOR_ROLES) {
             (root[role] as? JsonPrimitive)?.intOrNull?.let { colors[role] = it }
         }
@@ -275,7 +282,8 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
             candidateIndex = role("candidateLabelColor"),
             candidateDivider = role("dividerColor"),
             toolbarPressed = role("keyPressHighlightColor"),
-            selectedCandidateText = role("genericActiveBackgroundColor"),
+            selectedCandidateText = c["preferredCandidateTextColor"]
+                ?: role("genericActiveBackgroundColor"),
             candidateComment = role("candidateCommentColor"),
             candidateBarUsesNinePatch = candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
