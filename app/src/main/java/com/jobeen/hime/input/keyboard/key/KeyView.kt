@@ -1780,18 +1780,42 @@ class ImageKeyView(
     colors: KeyboardColors.ColorScheme,
     def: KeyDef.Appearance.Image,
 ) : KeyView(ctx, colors, def) {
+    /**
+     * 图标染色（B3，与 img.imageTintList 同口径）：G1 icon 角色优先于
+     * 文字色，无则按变体取色。加载器 tint=1 的 PNG 用它着色；
+     * 主题图标显示时 imageTintList 会暂清（见 [applyThemeIcon]），
+     * 清除时用此值恢复。
+     */
+    private val iconTintColor: Int = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
+        Variant.Normal, Variant.AltForeground -> colors.keyText
+        Variant.Alternative -> colors.specialKeyText
+        Variant.Accent -> colors.accentKeyText
+        Variant.None -> colors.keyText
+    }
+
+    /** 主题图标着色（B3 调用方传入加载器作 tintColor）。 */
+    val themeIconTintColor: Int get() = iconTintColor
+
+    /**
+     * 本键的 Image 外观：构造参数 def（Image 型）只在属性初始化器与
+     * init 块可见，成员函数里的 def 是基类 KeyView.def（Appearance
+     * 型，无 iconSizeDp／src），故此处转回 Image 型再用。
+     */
+    private val imageAppearance: KeyDef.Appearance.Image get() = def as KeyDef.Appearance.Image
+
+    /**
+     * 主题图标基准边（px）：iconSizeDp 有值时按它，否则 24dp；
+     * 供加载器缩放算目标尺寸（加载器再乘 key_icon_scale）。
+     */
+    val themeIconBasePx: Int
+        get() = ((imageAppearance.iconSizeDp ?: 24f) *
+            (resources.displayMetrics.density.takeIf { it > 0f } ?: 1f))
+            .roundToInt().coerceAtLeast(1)
+
     val img = imageView {
         isClickable = false
         isFocusable = false
-        imageTintList = ColorStateList.valueOf(
-            // G1 图标染色角色优先于文字色（无 icon 角色时与旧口径一致）
-            def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-                Variant.Normal, Variant.AltForeground -> colors.keyText
-                Variant.Alternative -> colors.specialKeyText
-                Variant.Accent -> colors.accentKeyText
-                Variant.None -> colors.keyText
-            },
-        )
+        imageTintList = ColorStateList.valueOf(iconTintColor)
         imageResource = def.src
     }
 
@@ -1904,6 +1928,69 @@ class ImageKeyView(
         if (isTextLabelShown) {
             textLabel.visibility = android.view.View.GONE
             displayedIconView.visibility = initialIconVisibility
+        }
+    }
+
+    /** 是否正在显示主题图标（B3 回车／大小写刷新去重与回落判断用）。 */
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    /** 主题图标是否在显示（见 [applyThemeIcon]）。 */
+    private var themeIconShown = false
+
+    /** 主题图标是否由本方法把 img 挂进键面（有字形视图时 img 原本不在键面内）。 */
+    private var themeIconAddedImg = false
+
+    /**
+     * 显示主题图标（B3）：把加载器给的 Drawable 画到键面中央。
+     * - 有字形视图（symbolView）时藏字形、把 img 挂进键面中央；
+     *   无字形时直接换 img 资源。
+     * - 主题图标自带颜色（PNG 全彩／SVG 显式 fill），img 的
+     *   imageTintList 会把全彩图染成单色，故暂清；清除时恢复。
+     * - 隐藏按键符号设置下图标不可见（与既有口径一致）。
+     * - 同一 Drawable 实例重复传入时不重设（刷新去重）。
+     */
+    fun applyThemeIcon(drawable: Drawable) {
+        if (themeIconShown && img.drawable === drawable) return
+        if (symbolView != null) {
+            symbolView.visibility = android.view.View.GONE
+            if (img.parent == null) {
+                appearanceView.apply {
+                    val iconSize = imageAppearance.iconSizeDp
+                    if (iconSize != null) {
+                        add(img, lParams(dp(iconSize).toInt(), dp(iconSize).toInt()) {
+                            centerInParent()
+                        })
+                    } else {
+                        add(img, lParams(wrapContent, wrapContent) {
+                            centerInParent()
+                        })
+                    }
+                }
+                themeIconAddedImg = true
+            }
+        }
+        img.imageTintList = null
+        img.setImageDrawable(drawable)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    /**
+     * 清除主题图标，恢复建键时的图标（字形或工厂图＋染色）。
+     * 未显示主题图标时无操作。回车／大小写键的状态刷新在主题图
+     * 消失时调它，再由调用方贴回当前态的既有图标。
+     */
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        if (themeIconAddedImg) {
+            appearanceView.removeView(img)
+            themeIconAddedImg = false
+            symbolView?.visibility = initialIconVisibility
+        } else {
+            img.setImageResource(imageAppearance.src)
+            img.imageTintList = ColorStateList.valueOf(iconTintColor)
+            img.visibility = initialIconVisibility
         }
     }
 

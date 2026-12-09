@@ -17,6 +17,7 @@ import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.icon.KeyIconSlotMap
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import com.jobeen.hime.input.keyboard.key.alphabetKey
@@ -124,6 +125,17 @@ class QwertyKeyboard(
          */
         internal fun momentaryUpTarget(state: CapsState, active: Boolean): CapsState? =
             if (active && state == CapsState.Momentary) CapsState.None else null
+
+        /**
+         * CapsState → 图标槽位态（B3，B1 口径）：Momentary 按住期间
+         * 大写生效，显示与 Once 同态。纯函数，可单测。
+         */
+        internal fun capsIconStateOf(state: CapsState): KeyIconSlotMap.CapsIconState =
+            when (state) {
+                CapsState.None -> KeyIconSlotMap.CapsIconState.NONE
+                CapsState.Once, CapsState.Momentary -> KeyIconSlotMap.CapsIconState.ONCE
+                CapsState.Lock -> KeyIconSlotMap.CapsIconState.LOCK
+            }
 
         /**
          * 出厂 26 键布局（.19 原样，施工单 4：默认分支恢复此口径）：
@@ -273,14 +285,29 @@ class QwertyKeyboard(
             val text = kv.mainText.text.toString()
             kv.updateText(if (uppercase) text.uppercase() else text.lowercase())
         }
-        capsKeyView?.img?.setImageResource(
-            when (state) {
-                CapsState.None -> R.drawable.ic_keyboard_capslock_none
-                // 按住上档与点按一次同图标（均为临时大写）。
-                CapsState.Once, CapsState.Momentary -> R.drawable.ic_keyboard_capslock_once
-                CapsState.Lock -> R.drawable.ic_keyboard_capslock_lock
-            }
+        // B3 大小写主题图标：按 3 态取槽位，有图则画主题图标，
+        // 无图则清主题图标、回落既有 3 态工厂图标。
+        val capsView = capsKeyView ?: return
+        val themeDrawable = keyIconResolver.drawableFor(
+            action = KeyboardAction.CapsAction,
+            capsState = capsIconStateOf(state),
+            tintColor = capsView.themeIconTintColor,
+            baseWidthPx = capsView.themeIconBasePx,
+            baseHeightPx = capsView.themeIconBasePx,
         )
+        if (themeDrawable != null) {
+            capsView.applyThemeIcon(themeDrawable)
+        } else {
+            capsView.clearThemeIcon()
+            capsView.img.setImageResource(
+                when (state) {
+                    CapsState.None -> R.drawable.ic_keyboard_capslock_none
+                    // 按住上档与点按一次同图标（均为临时大写）。
+                    CapsState.Once, CapsState.Momentary -> R.drawable.ic_keyboard_capslock_once
+                    CapsState.Lock -> R.drawable.ic_keyboard_capslock_lock
+                },
+            )
+        }
     }
 
     /** 大写激活口径：None 之外（含 Momentary）均视为大写。 */
