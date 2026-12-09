@@ -124,4 +124,20 @@ class AnnotationDisplayRangeTest {
             0.001f,
         )
     }
+
+    @Test
+    fun intersectWithNinePatchContent_keepsSublabelInsideKeyFace() {
+        // §3.1-23：点九键面时，滑动副标签只能在 chunk 内容区内显示。
+        val area = AnnotationDisplayRange.DisplayRect(12f, 6f, 288f, 114f)
+        // 内容区 (24, 11, 276, 109) 比显示区更窄：四边各取交集。
+        assertEquals(
+            AnnotationDisplayRange.DisplayRect(24f, 11f, 276f, 109f),
+            AnnotationDisplayRange.intersect(area, 24f, 11f, 276f, 109f),
+        )
+        // 内容区比显示区宽：不放宽，原区不变。
+        assertEquals(area, AnnotationDisplayRange.intersect(area, 0f, 0f, 300f, 120f))
+        // 内容区与显示区无交集（退化）：原区不变，不造空区。
+        assertEquals(area, AnnotationDisplayRange.intersect(area, 400f, 400f, 500f, 500f))
+        assertEquals(area, AnnotationDisplayRange.intersect(area, 288f, 6f, 12f, 114f))
+    }
 }

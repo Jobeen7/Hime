@@ -32,7 +32,17 @@ import kotlinx.serialization.Serializable
  *   normal；normal 缺失或失败时整描述失效（不画，不崩溃）。
  * - 子图查无的回退：帧查无 = 整张精灵图（rect = 全图，insets = 0），
  *   而非失效——与旧整图口径一致；样式层 insets 若存在仍生效。
+ * - 点九 chunk 解析（§3.1-23，新增能力）：编译后 .9.png 内嵌的
+ *   npTc 块（AOSP Res_png_9patch 布局）可解析为 [NinePatchChunk]，
+ *   分段 → cap 边框（[NinePatchChunk.toCapInsets]）、padding →
+ *   内容区（[NinePatchChunk.contentRect]，滑动副标签只许落在
+ *   内容区内）。解析失败／超限一律返回 null，调用方回退旧口径
+ *   （样式／帧 insets 的切片绘制），不崩溃、不丢图。
  */
+
+/** 点九图单边上限（px）与文件上限（字节），与来源口径一致。 */
+const val NINE_PATCH_MAX_SIDE_PX = 2048
+const val NINE_PATCH_MAX_BYTES = 16 * 1024 * 1024
 
 /** 精灵图子图矩形（源图像素；x/y 为左上角）。 */
 data class SpriteRect(
@@ -277,4 +287,204 @@ fun contentModeDstRect(
             )
         }
     }
+}
+
+/**
+ * 点九 chunk（§3.1-23）：编译后 .9.png 内嵌 npTc 块的解析结果。
+ *
+ * 字节布局（AOSP `Res_png_9patch` 序列化口径，int32 小端）：
+ * `wasDeserialized(1B) numXDivs(1B) numYDivs(1B) numColors(1B)
+ * xDivs[numXDivs] yDivs[numYDivs] colors[numColors]
+ * paddingLeft paddingRight paddingTop paddingBottom`。
+ * xDivs/yDivs 成对出现（每对 = 一段拉伸区的起／止）；colors 为
+ * 区域实色提示，绘制不用、解析保留；padding 为内容区内边距
+ * （源图像素），缺失时为 0。
+ */
+data class NinePatchChunk(
+    val xDivs: List<Int>,
+    val yDivs: List<Int>,
+    val colors: List<Int>,
+    /** 内容区内边距（源图像素；左／上／右／下）。 */
+    val padding: SpriteInsets = SpriteInsets.ZERO,
+) {
+    /**
+     * cap 边框（源图像素）：左 = 首个 xDiv，右 = 宽 − 末个 xDiv，
+     * 上／下同理；无分段时全为 0。任一分段越界返回 null（脏数据，
+     * 调用方按整描述失效计，不静默钳制）。
+     */
+    fun toCapInsets(imageWidth: Int, imageHeight: Int): SpriteInsets? {
+        if (imageWidth <= 0 || imageHeight <= 0) return null
+        if (xDivs.any { it < 0 || it > imageWidth }) return null
+        if (yDivs.any { it < 0 || it > imageHeight }) return null
+        return SpriteInsets(
+            left = xDivs.firstOrNull() ?: 0,
+            top = yDivs.firstOrNull() ?: 0,
+            right = imageWidth - (xDivs.lastOrNull() ?: imageWidth),
+            bottom = imageHeight - (yDivs.lastOrNull() ?: imageHeight),
+        )
+    }
+
+    /**
+     * 内容区（源图像素）：padding 内缩后的矩形；padding 盖满
+     * 整图（退化）返回 null（调用方按无约束计，不造空区）。
+     */
+    fun contentRect(imageWidth: Int, imageHeight: Int): SpriteRect? {
+        if (imageWidth <= 0 || imageHeight <= 0) return null
+        val w = imageWidth - padding.left - padding.right
+        val h = imageHeight - padding.top - padding.bottom
+        if (w <= 0 || h <= 0) return null
+        return SpriteRect(padding.left, padding.top, w, h)
+    }
+
+    /**
+     * 内容区映射到键面像素：源像素按每轴均匀缩放（与平台
+     * NinePatchDrawable 取 padding 的口径一致：padding 只按
+     * density 缩放，不随拉伸段二次缩放）。退化／尺寸非法返回 null。
+     */
+    fun contentRectPx(
+        imageWidth: Int,
+        imageHeight: Int,
+        boundsWidth: Float,
+        boundsHeight: Float,
+    ): ContentModeRect? =
+        ninePatchContentRectPx(padding, imageWidth, imageHeight, boundsWidth, boundsHeight)
+}
+
+/**
+ * 内容区（padding 内缩）映射到键面像素：源像素按每轴均匀缩放
+ * （与平台 NinePatchDrawable 取 padding 的口径一致：padding 只按
+ * density 缩放，不随拉伸段二次缩放）。退化／尺寸非法返回 null。
+ */
+fun ninePatchContentRectPx(
+    padding: SpriteInsets,
+    imageWidth: Int,
+    imageHeight: Int,
+    boundsWidth: Float,
+    boundsHeight: Float,
+): ContentModeRect? {
+    if (boundsWidth <= 0f || boundsHeight <= 0f) return null
+    if (imageWidth <= 0 || imageHeight <= 0) return null
+    val w = imageWidth - padding.left - padding.right
+    val h = imageHeight - padding.top - padding.bottom
+    if (w <= 0 || h <= 0) return null
+    val scaleX = boundsWidth / imageWidth
+    val scaleY = boundsHeight / imageHeight
+    return ContentModeRect(
+        padding.left * scaleX,
+        padding.top * scaleY,
+        (padding.left + w) * scaleX,
+        (padding.top + h) * scaleY,
+    )
+}
+
+/** 点九图上限：单边 ≤ [NINE_PATCH_MAX_SIDE_PX]、文件 ≤ [NINE_PATCH_MAX_BYTES]。 */
+fun isWithinNinePatchLimits(byteSize: Long, width: Int, height: Int): Boolean {
+    if (byteSize < 0 || byteSize > NINE_PATCH_MAX_BYTES) return false
+    if (width <= 0 || height <= 0) return false
+    return width <= NINE_PATCH_MAX_SIDE_PX && height <= NINE_PATCH_MAX_SIDE_PX
+}
+
+private fun List<Int>.isStrictlyIncreasingNonNegative(): Boolean {
+    var prev = -1
+    for (v in this) {
+        if (v <= prev) return false
+        prev = v
+    }
+    return true
+}
+
+/**
+ * 解析 npTc 块载荷（不含 PNG 外壳）。任一脏数据返回 null：
+ * wasDeserialized != 1、分段不成对、长度不足、分段不严格递增
+ * 或为负、padding 为负、padding 残尾 1–15 字节。
+ * padding 须整 16 字节才认；无尾字节 = 无 padding（全 0）。
+ */
+fun parseNinePatchChunk(bytes: ByteArray): NinePatchChunk? {
+    if (bytes.size < 4) return null
+    if (bytes[0] != 1.toByte()) return null
+    val numXDivs = bytes[1].toInt() and 0xFF
+    val numYDivs = bytes[2].toInt() and 0xFF
+    val numColors = bytes[3].toInt() and 0xFF
+    if (numXDivs % 2 != 0 || numYDivs % 2 != 0) return null
+    val need = 4 + 4 * (numXDivs + numYDivs + numColors)
+    if (bytes.size < need) return null
+    var at = 4
+    fun intLE(): Int {
+        val v = (bytes[at].toInt() and 0xFF) or
+            ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[at + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[at + 3].toInt() and 0xFF) shl 24)
+        at += 4
+        return v
+    }
+    val xDivs = List(numXDivs) { intLE() }
+    val yDivs = List(numYDivs) { intLE() }
+    val colors = List(numColors) { intLE() }
+    if (!xDivs.isStrictlyIncreasingNonNegative()) return null
+    if (!yDivs.isStrictlyIncreasingNonNegative()) return null
+    val padding = when (val rest = bytes.size - at) {
+        0 -> SpriteInsets.ZERO
+        in 16..Int.MAX_VALUE -> {
+            val left = intLE()
+            val right = intLE()
+            val top = intLE()
+            val bottom = intLE()
+            if (left < 0 || right < 0 || top < 0 || bottom < 0) return null
+            SpriteInsets(left = left, top = top, right = right, bottom = bottom)
+        }
+        else -> return null
+    }
+    return NinePatchChunk(xDivs, yDivs, colors, padding)
+}
+
+/**
+ * 在 PNG 字节里找 npTc 块并返回其载荷（拷贝）。CRC 不校验
+ * （只找块，不验图完整性；解码层另有像素预算）。
+ * 非 PNG、无 npTc、块长度越界、输入超 [NINE_PATCH_MAX_BYTES]
+ * 一律返回 null。
+ */
+fun findNinePatchChunk(pngBytes: ByteArray): ByteArray? {
+    if (pngBytes.size > NINE_PATCH_MAX_BYTES) return null
+    val signature = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+    )
+    if (pngBytes.size < signature.size) return null
+    if (!signature.indices.all { pngBytes[it] == signature[it] }) return null
+    var at = signature.size
+    while (at + 8 <= pngBytes.size) {
+        val length = ((pngBytes[at].toLong() and 0xFF) shl 24) or
+            ((pngBytes[at + 1].toLong() and 0xFF) shl 16) or
+            ((pngBytes[at + 2].toLong() and 0xFF) shl 8) or
+            (pngBytes[at + 3].toLong() and 0xFF)
+        val type = String(pngBytes, at + 4, 4, Charsets.US_ASCII)
+        val dataStart = at + 8
+        // 数据 + CRC 须完整落在输入内，否则不越界读。
+        if (length > (pngBytes.size - dataStart - 4).toLong()) return null
+        if (type == "npTc") {
+            return pngBytes.copyOfRange(dataStart, dataStart + length.toInt())
+        }
+        if (type == "IEND") return null
+        at = dataStart + length.toInt() + 4
+    }
+    return null
+}
+
+/**
+ * PNG 字节 + 图尺寸 → chunk：先过上限门（2048px／16MB），再找
+ * npTc 块解析；分段越界返回 null（坐标与解出位图对不上）。
+ * padding 退化（盖满整图）不拒：内容区只在副标签钳制时用，
+ * 退化按无约束计。
+ */
+fun parseNinePatchPng(
+    pngBytes: ByteArray,
+    imageWidth: Int,
+    imageHeight: Int,
+): NinePatchChunk? {
+    if (!isWithinNinePatchLimits(pngBytes.size.toLong(), imageWidth, imageHeight)) {
+        return null
+    }
+    val payload = findNinePatchChunk(pngBytes) ?: return null
+    val chunk = parseNinePatchChunk(payload) ?: return null
+    if (chunk.toCapInsets(imageWidth, imageHeight) == null) return null
+    return chunk
 }

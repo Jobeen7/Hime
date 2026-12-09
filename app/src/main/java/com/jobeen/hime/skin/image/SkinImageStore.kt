@@ -7,6 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.jobeen.hime.data.App
+import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
+import com.jobeen.hime.skin.model.NinePatchChunk
+import com.jobeen.hime.skin.model.parseNinePatchPng
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -162,13 +166,7 @@ object SkinImageStore {
             }
             if (bitmap != null && requestedGeneration == generation) {
                 synchronized(lock) {
-                    val key = CacheKey(assetId, reqW, reqH)
-                    val old = cache.put(key, bitmap)
-                    cachedBytes.addAndGet(
-                        SkinImageStoreLogic.bitmapBytes(bitmap.width, bitmap.height) -
-                            (old?.let { SkinImageStoreLogic.bitmapBytes(it.width, it.height) } ?: 0),
-                    )
-                    trimToBudgetLocked()
+                    putLocked(CacheKey(assetId, reqW, reqH), bitmap)
                 }
                 mainHandler.post { onBitmap(bitmap) }
             } else {
@@ -203,6 +201,59 @@ object SkinImageStore {
                 mainHandler.post { onBitmap(bitmap) }
             } else {
                 mainHandler.post { onBitmap(null) }
+            }
+        }
+    }
+
+    /** 进缓存（须持 [lock]；与 [request] 同一 32 MiB 预算、同一 LRU）。 */
+    private fun putLocked(key: CacheKey, bitmap: Bitmap) {
+        val old = cache.put(key, bitmap)
+        cachedBytes.addAndGet(
+            SkinImageStoreLogic.bitmapBytes(bitmap.width, bitmap.height) -
+                (old?.let { SkinImageStoreLogic.bitmapBytes(it.width, it.height) } ?: 0),
+        )
+        trimToBudgetLocked()
+    }
+
+    /** 点九表：解出位图 + 解析出的 chunk（无 npTc 块时 chunk 为 null）。 */
+    data class NinePatchSheet(
+        val bitmap: Bitmap,
+        val chunk: NinePatchChunk?,
+        /** chunk 解析时的图尺寸；与 bitmap 一致时 chunk 坐标才有效。 */
+        val imageWidth: Int,
+        val imageHeight: Int,
+    )
+
+    /**
+     * 异步请求点九表（§3.1-23）：读原始字节 → 解析 npTc chunk →
+     * 解码位图，同一解码线程、同一像素预算、同一 32 MiB 缓存
+     * （缓存键按请求尺寸分：有 chunk 时按图尺寸足额解码、不降采样，
+     * chunk 坐标才对得上；无 chunk 时走旧口径 1024 封顶）。
+     * 回调恒在主线程；失败／世代已变回调 null，调用方回退
+     * [request] 的纯位图路径。
+     */
+    fun requestNinePatchSheet(
+        context: Context,
+        assetId: String,
+        onSheet: (NinePatchSheet?) -> Unit,
+    ) {
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
+            onSheet(null)
+            return
+        }
+        val appContext = context.applicationContext
+        val requestedGeneration = generation
+        decoder.execute {
+            val sheet = try {
+                decodeNinePatchSheet(appContext, assetId)
+            } catch (t: Throwable) {
+                Log.w(TAG, "decode nine-patch failed for $assetId", t)
+                null
+            }
+            if (sheet != null && requestedGeneration == generation) {
+                mainHandler.post { onSheet(sheet) }
+            } else {
+                mainHandler.post { onSheet(null) }
             }
         }
     }
@@ -269,6 +320,54 @@ object SkinImageStore {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    /**
+     * 点九表解码（后台线程）：读原始字节 → bounds 取尺寸＋像素预算
+     * → 上限门内解析 chunk → 足额／封顶解码 → 进同一 32 MiB 缓存。
+     * 字节超 16MB、尺寸非法、像素超预算、解码失败一律返回 null。
+     */
+    private fun decodeNinePatchSheet(context: Context, assetId: String): NinePatchSheet? {
+        val bytes = readAssetBytes(context, assetId) ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
+            Log.w(TAG, "decode nine-patch rejected over pixel budget for $assetId")
+            return null
+        }
+        // chunk 在上限门内才解析；超限按无 chunk 计，不丢图。
+        val chunk = parseNinePatchPng(bytes, bounds.outWidth, bounds.outHeight)
+        val reqW = if (chunk != null) bounds.outWidth else 0
+        val reqH = if (chunk != null) bounds.outHeight else 0
+        val key = CacheKey(assetId, reqW, reqH)
+        synchronized(lock) {
+            cache[key]?.let { return NinePatchSheet(it, chunk, bounds.outWidth, bounds.outHeight) }
+        }
+        val bitmap = decodeBytes(bytes, reqW, reqH) ?: return null
+        synchronized(lock) { putLocked(key, bitmap) }
+        return NinePatchSheet(bitmap, chunk, bounds.outWidth, bounds.outHeight)
+    }
+
+    /**
+     * 读资产原始字节（与 [openStream] 同一供给顺序；总量超
+     * [NINE_PATCH_MAX_BYTES] 返回 null，不把超大文件读进内存）。
+     */
+    private fun readAssetBytes(context: Context, assetId: String): ByteArray? {
+        openStream(context, assetId)?.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = stream.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > NINE_PATCH_MAX_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+        return null
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {

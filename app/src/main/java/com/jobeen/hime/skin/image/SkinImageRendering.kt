@@ -9,8 +9,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
+import com.jobeen.hime.skin.model.ContentModeRect
 import com.jobeen.hime.skin.model.ImageContentMode
+import com.jobeen.hime.skin.model.NinePatchChunk
 import com.jobeen.hime.skin.model.NinePatchSlice
+import com.jobeen.hime.skin.model.ninePatchContentRectPx
 import com.jobeen.hime.skin.model.SkinImageDescriptor
 import com.jobeen.hime.skin.model.SpriteFrame
 import com.jobeen.hime.skin.model.SpriteInsets
@@ -33,8 +36,17 @@ import com.jobeen.hime.skin.model.ninePatchSlices
  *   NinePatchDrawable 的等价实现，不依赖 chunk 二进制格式：
  *   角部按源像素宽绘制，边与中段拉伸；切片几何复用纯层
  *   [ninePatchSlices]，边框盖满致无拉伸段时回退整图拉伸）。
+ *   chunk 解析是另一条输入：[drawableForNinePatch] 把解析出的
+ *   chunk 分段／padding 喂给同一切片绘制器，不改绘制口径；
+ *   无 chunk 时旧的样式／帧 insets 路径不变。
  * - [drawableFor]：描述 + 精灵图位图 → 可绘制对象（常态／高亮
  *   各调一次；高亮缺失时调用方用常态结果，不在此回退）。
+ * - [drawableForNinePatch]：位图 + 已解析 chunk → 可绘制对象；
+ *   位图尺寸须与 chunk 解析时的图尺寸一致（降采样过的位图
+ *   坐标对不上，返回 null，调用方回退 [drawableFor]）。
+ *   [NinePatchBitmapDrawable.contentRectFor] 给出内容区在键面
+ *   像素内的矩形（padding 为 0 时返回 null = 无约束），供副标签
+ *   钳制用。
  *
  * 像素空间约定：cap 边框与 bounds 皆以像素计（精灵图位图为
  * 自然像素、bounds 为 View 像素）；源像素与 View 像素的
@@ -94,6 +106,8 @@ class NinePatchBitmapDrawable(
     private val bitmap: Bitmap,
     private val frame: SpriteRect,
     private val insets: SpriteInsets,
+    /** chunk 内容区内边距（源图像素；0 = 无约束，副标签不钳制）。 */
+    private val contentPadding: SpriteInsets = SpriteInsets.ZERO,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val srcRect = Rect()
@@ -101,6 +115,17 @@ class NinePatchBitmapDrawable(
     private var slices: List<NinePatchSlice> = emptyList()
     private var lastWidth: Int = -1
     private var lastHeight: Int = -1
+
+    /**
+     * 内容区在 bounds 内的矩形（键面像素）：副标签只许落在此区内。
+     * padding 为 0 或内容区退化（padding 盖满图）时返回 null（无约束）。
+     */
+    fun contentRectFor(boundsWidth: Float, boundsHeight: Float): ContentModeRect? {
+        if (contentPadding.isZero) return null
+        return ninePatchContentRectPx(
+            contentPadding, bitmap.width, bitmap.height, boundsWidth, boundsHeight,
+        )
+    }
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
@@ -193,4 +218,41 @@ fun drawableFor(
         // 边框盖满：落到 contentMode 绘制（不丢图）。
     }
     return SkinImageDrawable(cropped, descriptor.contentMode)
+}
+
+/**
+ * 位图 + 已解析 chunk → 可绘制对象（§3.1-23）。
+ *
+ * chunk 分段即 cap 边框（无分段 = 全图固定，落到 contentMode
+ * 绘制）；chunk padding 随 drawable 带到键面，供副标签钳制。
+ *
+ * @param imageWidth imageHeight chunk 解析时的图尺寸；位图尺寸
+ *   与之不一致（解码时被降采样，chunk 坐标对不上）返回 null，
+ *   调用方回退 [drawableFor]，不静默错绘。
+ * @return null = 位图无效／chunk 分段越界／尺寸不一致。
+ */
+fun drawableForNinePatch(
+    sheetBitmap: Bitmap,
+    chunk: NinePatchChunk,
+    imageWidth: Int,
+    imageHeight: Int,
+    contentMode: ImageContentMode,
+): Drawable? {
+    if (sheetBitmap.isRecycled || sheetBitmap.width <= 0 || sheetBitmap.height <= 0) {
+        return null
+    }
+    if (sheetBitmap.width != imageWidth || sheetBitmap.height != imageHeight) return null
+    val caps = chunk.toCapInsets(imageWidth, imageHeight) ?: return null
+    val frame = SpriteRect(0, 0, sheetBitmap.width, sheetBitmap.height)
+    if (!caps.isZero) {
+        val slices = ninePatchSlices(
+            sheetBitmap.width, sheetBitmap.height, frame, caps,
+            sheetBitmap.width.toFloat(), sheetBitmap.height.toFloat(),
+        )
+        if (slices.isNotEmpty()) {
+            return NinePatchBitmapDrawable(sheetBitmap, frame, caps, chunk.padding)
+        }
+        // 边框盖满：落到 contentMode 绘制（不丢图）。
+    }
+    return SkinImageDrawable(sheetBitmap, contentMode)
 }

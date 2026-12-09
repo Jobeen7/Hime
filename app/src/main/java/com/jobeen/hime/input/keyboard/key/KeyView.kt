@@ -338,6 +338,21 @@ abstract class KeyView(
         }
     }
 
+    /**
+     * 点九键面内容区（§3.1-23）：常态面是带 chunk padding 的
+     * NinePatchBitmapDrawable 时，返回内容区在键面像素内的矩形；
+     * 否则返回 null（无约束，副标签按原区排）。按压面不参与：
+     * 副标签按常态面排版，按压只换面不换标签位置。
+     */
+    protected fun faceContentRect(): com.jobeen.hime.skin.model.ContentModeRect? {
+        val drawable = faceView?.background
+            as? com.jobeen.hime.skin.image.NinePatchBitmapDrawable ?: return null
+        if (appearanceView.width <= 0 || appearanceView.height <= 0) return null
+        return drawable.contentRectFor(
+            appearanceView.width.toFloat(), appearanceView.height.toFloat(),
+        )
+    }
+
     /** 按压图片面请求（无精灵图引用、或精灵图 sheet 解失败时回落）。 */
     private fun requestPressedFaceBitmap() {
         def.skinPressedImageAssetId?.let { assetId ->
@@ -397,14 +412,30 @@ abstract class KeyView(
      * sheet 解失败时回调 null（调用方回落图片面）。裁剪用的
      * spriteMaps 取回调时刻的当前快照——代次已变时请求层已丢
      * 弃回调，不会用新快照的表裁旧 sheet。
+     * §3.1-23：优先走点九表请求——PNG 自带 npTc chunk 时按
+     * chunk 分段／padding 建面（副标签钳制用同一份 padding）；
+     * 无 chunk／表请求失败时回退旧的纯位图路径。
      */
     private fun requestSpriteFace(
         ref: com.jobeen.hime.skin.model.SkinImageRef,
         mode: com.jobeen.hime.skin.model.ImageContentMode?,
         onDrawable: (Drawable?) -> Unit,
     ) {
-        requestKeyImage(ref.file) { bitmap ->
-            onDrawable(bitmap?.let { spriteDrawableFor(it, ref, mode) })
+        com.jobeen.hime.skin.image.SkinImageStore.requestNinePatchSheet(context, ref.file) { sheet ->
+            if (sheet == null) {
+                requestKeyImage(ref.file) { bitmap ->
+                    onDrawable(bitmap?.let { spriteDrawableFor(it, ref, mode) })
+                }
+                return@requestNinePatchSheet
+            }
+            val contentMode = mode
+                ?: com.jobeen.hime.skin.model.ImageContentMode.SCALE_ASPECT_FILL
+            val ninePatchDrawable = sheet.chunk?.let { chunk ->
+                com.jobeen.hime.skin.image.drawableForNinePatch(
+                    sheet.bitmap, chunk, sheet.imageWidth, sheet.imageHeight, contentMode,
+                )
+            }
+            onDrawable(ninePatchDrawable ?: spriteDrawableFor(sheet.bitmap, ref, mode))
         }
     }
 
@@ -1648,16 +1679,23 @@ class AltTextKeyView(
      * 行越贴近键顶／键底，可用宽度越小；超宽由 ellipsize 以
      * 省略号截断。左右对称留白，不动视图盒与偏置，短文本的
      * 布局与改前一致。只在留白变化时重设，避免布局循环。
+     * §3.1-23：点九键面时再与 chunk 内容区取交集——滑动副标签
+     * 留在点九键面内，不出内容区；无点九面时本段不生效。
      */
     private fun applyAnnotationPadding(view: TextView, isTop: Boolean) {
         val keyWidth = appearanceView.width
         val keyHeight = appearanceView.height
         if (keyWidth <= 0 || keyHeight <= 0 || view.height <= 0) return
         val density = resources.displayMetrics.density
-        val area = AnnotationDisplayRange.displayRect(
+        val rawArea = AnnotationDisplayRange.displayRect(
             keyWidth.toFloat(), keyHeight.toFloat(), isTop,
             AnnotationDisplayRange.DEFAULT, density,
         )
+        val area = faceContentRect()?.let { content ->
+            AnnotationDisplayRange.intersect(
+                rawArea, content.left, content.top, content.right, content.bottom,
+            )
+        } ?: rawArea
         val available = AnnotationDisplayRange.availableWidth(
             area, view.top.toFloat(), view.bottom.toFloat(),
             radius.toFloat(), keyWidth.toFloat(), keyHeight.toFloat(),
