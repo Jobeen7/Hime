@@ -206,6 +206,24 @@ class SharedLearnedLexicon(
             dirtyCount = 0
             lastFlushMs = System.currentTimeMillis()
         }
+        // 写盘前复核指纹：与异步路径（scheduleFlushLocked）同款逻辑——
+        // 外部导入/清除改过文件时，本次快照已过期，丢弃本次写盘并
+        // 按磁盘重载、恢复脏计数，返回 false 由调用方重试。
+        val stale = synchronized(lock) {
+            loadedFingerprint != null && fingerprint() != loadedFingerprint
+        }
+        if (stale) {
+            synchronized(lock) {
+                val reloaded = runCatching { parseFile(lexiconFile(), words) }.isSuccess
+                if (reloaded) {
+                    loadedFingerprint = fingerprint()
+                } else {
+                    loadFailed = true
+                }
+                dirtyCount += pendingDirty
+            }
+            return false
+        }
         val ok = writeSnapshotToDisk(text)
         synchronized(lock) {
             if (ok) {
@@ -475,7 +493,7 @@ class SharedLearnedLexicon(
             return runCatching {
                 dir.mkdirs()
                 val file = File(dir, FILE_NAME)
-                val tmp = File(dir, FILE_NAME + ".tmp")
+                val tmp = File(dir, FILE_NAME + ".import.tmp")
                 tmp.writeText(serializeFile(parsed), Charsets.UTF_8)
                 if (!tmp.renameTo(file)) {
                     file.writeText(serializeFile(parsed), Charsets.UTF_8)
@@ -492,6 +510,7 @@ class SharedLearnedLexicon(
             runCatching {
                 File(dir, FILE_NAME).delete()
                 File(dir, FILE_NAME + ".tmp").delete()
+                File(dir, FILE_NAME + ".import.tmp").delete()
             }
         }
     }

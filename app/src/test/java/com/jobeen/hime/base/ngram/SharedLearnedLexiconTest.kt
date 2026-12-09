@@ -190,7 +190,7 @@ class SharedLearnedLexiconTest {
 
             val out = ByteArrayOutputStream()
             SharedLearnedLexicon.exportFilesTo(root, out)
-            val exported = out.toByteArray(Charsets.UTF_8)
+            val exported = out.toByteArray()
 
             SharedLearnedLexicon.clearFiles(root)
             assertEquals(0, SharedLearnedLexicon.readStats(root).words)
