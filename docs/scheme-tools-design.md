@@ -36,7 +36,7 @@
   `safeTarget`（canonical 守卫）。
 - YAML 键读取：不移植原生桥；`SchemeYamlKeys` 行级读取 + 复用
   `SchemePackageImport.parseSchemaYamlFields` / `parseSchemaListFromCustomYaml` /
-  `SchemeDisk.parseDefaultYamlSchemaList` / `buildDefaultCustomYamlContent`。
+  `parseDefaultYamlSchemaList` / `buildDefaultCustomYamlContent`。
 - 目录管理：目标目录 = `SchemeDirs` 管理的方案目录；`SchemeDirs` 指针/迁移语义不动。
 - 原子写：`AtomicFiles.write`（tmp+rename+fsync）。
 - 镜像：复用 Hime 现有更新 infra（`UpdateMirror`/`WanxiangUpdateManager`），v1 未接线（见 §5）。
@@ -92,7 +92,7 @@ Release 包安装、自定义仓库（探测 + 持久化）、Gitee、镜像开�
 
 ## 8. 测试
 
-18 个测试文件，110 用例（JUnit4，JVM 不联网，临时目录），覆盖摘要/快照/过滤/规划/
+20 个测试文件，110 用例（JUnit4，JVM 不联网，临时目录），覆盖摘要/快照/过滤/规划/
 差异/挑取/清单/历史/备份/状态/YAML 键/自检/检测/修复/清单解析/目录导入/zip 根/写入器/
 网络解析/收尾。测试本地未跑（本机内存不足，验证走 CI staging），待 CI 验证。
 Compose 冒烟与真机逐项（拉取全流程、修复后重部署、取消清理）未验证，列入未核实。

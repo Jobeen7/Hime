@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.data.manager.parseDefaultYamlSchemaList
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 
@@ -90,7 +91,7 @@ object SchemeRepair {
             }
             break
         }
-        val listed = com.jobeen.hime.data.manager.SchemeDisk.parseDefaultYamlSchemaList(cleanText)
+        val listed = parseDefaultYamlSchemaList(cleanText)
         val toAdd = add.filter { it !in listed }
         val kept = mutableListOf<String>()
         var i = sectionIndex + 1
@@ -160,8 +161,7 @@ object SchemeRepair {
                     FixKind.APPEND_TO_LIST -> {
                         val id = fix.schemaId ?: continue
                         val base = text ?: ""
-                        val listed = com.jobeen.hime.data.manager.SchemeDisk
-                            .parseDefaultYamlSchemaList(base)
+                        val listed = parseDefaultYamlSchemaList(base)
                         if (id in listed) continue
                         text = patchSchemaList(base, add = listOf(id), remove = emptyList())
                         changed = true
@@ -169,8 +169,7 @@ object SchemeRepair {
                     FixKind.REMOVE_FROM_LIST -> {
                         val id = fix.schemaId ?: continue
                         val base = text ?: continue
-                        val listed = com.jobeen.hime.data.manager.SchemeDisk
-                            .parseDefaultYamlSchemaList(base)
+                        val listed = parseDefaultYamlSchemaList(base)
                         if (id !in listed) continue
                         text = patchSchemaList(base, add = emptyList(), remove = listOf(id))
                         changed = true

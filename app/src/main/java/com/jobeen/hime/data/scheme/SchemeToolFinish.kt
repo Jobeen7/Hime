@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.scheme
 
-import com.jobeen.hime.data.manager.SchemeDisk
+import com.jobeen.hime.data.manager.parseDefaultYamlSchemaList
 import com.jobeen.hime.data.manager.SchemePackageImport
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
@@ -47,7 +47,7 @@ object SchemeToolFinish {
             SchemeManifestStore.build(source, commit, files, shaKind),
         )
         val historyAppended = runCatching {
-            val (host, repo, branch, root, tag, asset) = when (source) {
+            val parts = when (source) {
                 is SchemeSource.GitRepo -> listOf(
                     source.host, source.repo, source.branch, source.root, null, null,
                 )
@@ -55,6 +55,12 @@ object SchemeToolFinish {
                     source.host, source.repo, "", "", source.tag, source.assetName,
                 )
             }
+            val host = parts[0] ?: ""
+            val repo = parts[1] ?: ""
+            val branch = parts[2] ?: ""
+            val root = parts[3] ?: ""
+            val tag = parts[4] ?: ""
+            val asset = parts[5] ?: ""
             SchemeHistoryStore.append(
                 packageDir,
                 SchemeHistoryRecord(
@@ -108,7 +114,7 @@ object SchemeToolFinish {
         val defaultFile = File(packageDir, "default.yaml")
         if (defaultFile.isFile) {
             val listed = runCatching {
-                SchemeDisk.parseDefaultYamlSchemaList(
+                parseDefaultYamlSchemaList(
                     SchemeYamlKeys.stripBom(defaultFile.readText()),
                 )
             }.getOrDefault(emptyList())

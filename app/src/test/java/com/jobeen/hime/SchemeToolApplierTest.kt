@@ -106,6 +106,8 @@ class SchemeToolApplierTest {
             File(target, "old.yaml").writeText("old")
             File(target, ".backup-keep").mkdirs()
             File(target, ".backup-keep/x.yaml").writeText("x")
+            File(target, ".hime-scheme.json").writeText("{}")
+            File(target, ".hime-history.json").writeText("[]")
             val staging = File(root, "staging").apply { mkdirs() }
             val result = SchemeToolApplier.commit(
                 target,
@@ -114,6 +116,8 @@ class SchemeToolApplierTest {
             )
             assertFalse(File(target, "old.yaml").exists())
             assertTrue(File(target, ".backup-keep/x.yaml").exists())
+            assertTrue(File(target, ".hime-scheme.json").exists())
+            assertTrue(File(target, ".hime-history.json").exists())
             assertTrue(File(target, "new.yaml").exists())
             assertTrue(result.failures.isEmpty())
         } finally {

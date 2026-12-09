@@ -28,7 +28,7 @@ data class ApplyResult(
  * 分工不同——后者是整包换位，本类是向既有方案目录逐文件同步，
  * 不重复造第二套安装事务）。
  *
- * 纪律：写前按需整目录备份（BACKUP）或清空（CLEAR，保留 `.backup-*`）；
+ * 纪律：写前按需整目录备份（BACKUP）或清空（CLEAR，保留 `.backup-*`、清单与历史）；
  * 逐文件 size/sha 校验后原子改名（跨文件系统回退 copy+delete）；
  * 单文件失败收集，不中断整轮；空写集不建备份、不写盘。
  * 处置：BACKUP 先整目录备份；DIRECT 直接写；CLEAR 清空后写。
@@ -113,10 +113,12 @@ object SchemeToolApplier {
         if (!src.delete()) throw IllegalStateException("暂存清理失败")
     }
 
-    /** 清空目标目录内容，保留 `.backup-*`（远端已删文件默认不删，CLEAR 只用于全新拉取）。 */
+    /** 清空目标目录内容，保留 `.backup-*` 与清单/历史（收尾重写前清单丢失则状态检查失效）。 */
     private fun clearTarget(targetDir: File) {
         for (child in targetDir.listFiles() ?: return) {
             if (child.name.startsWith(SchemeBackups.PREFIX)) continue
+            if (child.name == SchemeManifestStore.FILE_NAME) continue
+            if (child.name == SchemeHistoryStore.FILE_NAME) continue
             child.deleteRecursively()
         }
     }

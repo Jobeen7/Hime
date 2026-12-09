@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.data.scheme
 
-import com.jobeen.hime.data.manager.SchemeDisk
+import com.jobeen.hime.data.manager.parseDefaultYamlSchemaList
 import java.io.File
 
 /**
@@ -65,7 +65,7 @@ object SchemeChecker {
                     HealthFix(FixKind.REMOVE_BOM, "default.yaml", null, "去除 BOM"),
                 )
             }
-            val listed = SchemeDisk.parseDefaultYamlSchemaList(SchemeYamlKeys.stripBom(defaultText))
+            val listed = parseDefaultYamlSchemaList(SchemeYamlKeys.stripBom(defaultText))
             for (id in allIds) {
                 if (id !in listed) {
                     items += HealthItem(
