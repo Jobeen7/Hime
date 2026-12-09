@@ -400,7 +400,9 @@ object LayoutPackReader {
 
     /**
      * 键名映射：单字符直送组字；小键盘键名换算为对应字符；具名功能
-     * 键按白名单映射；上下翻页无白名单动作 → null（上层落空操作）。
+     * 键按白名单映射；虎整句18键双字母键自定义码（0x0100e100–
+     * 0x0100e107）按双字母喂组字；上下翻页无白名单动作 → null
+     * （上层落空操作）。
      */
     private fun mapKeyName(name: String): SkinAction? {
         if (name.length == 1) return SkinAction.Text(name)
@@ -453,6 +455,17 @@ object LayoutPackReader {
             "KP_Decimal" -> return SkinAction.Text(".")
             "KP_Equal" -> return SkinAction.Text("=")
             "KP_Separator" -> return SkinAction.Text(",")
+            // 虎整句18键中文板双字母键自定义码（XKB 口径 = Unicode 私用区
+            // U+E100-U+E107，无标准键名）：点按喂双字母进组字，与连打两键
+            // 等价（Text 经 KeySequenceAction → simulateKeySequence 逐键喂引擎）。
+            "0x0100e100" -> return SkinAction.Text("qw")
+            "0x0100e101" -> return SkinAction.Text("er")
+            "0x0100e102" -> return SkinAction.Text("yu")
+            "0x0100e103" -> return SkinAction.Text("as")
+            "0x0100e104" -> return SkinAction.Text("fg")
+            "0x0100e105" -> return SkinAction.Text("kl")
+            "0x0100e106" -> return SkinAction.Text("zx")
+            "0x0100e107" -> return SkinAction.Text("vb")
         }
         if (name.startsWith("KP_") && name.length == 4 && name[3].isDigit()) {
             return SkinAction.Text(name[3].toString())
