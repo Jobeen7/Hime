@@ -132,6 +132,7 @@ data class HimeIconTheme(
             "keys.unicode",
             "keys.pageup",
             "keys.pagedown",
+            "keys.quickphrase",
             "keys.cursor_up",
             "keys.cursor_down",
             "keys.cursor_left",
