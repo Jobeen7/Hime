@@ -234,17 +234,18 @@ class ComposingRenderer(
      * 须为候选字号（draw() 起始态）；hitTest 未绘制过时现算，
      * 测宽桩返回 0 仍得有效矩形。
      */
-    private fun layoutCapsule(width: Int, density: Float): CapsuleLayout? {
+    private fun layoutCapsule(width: Int, density: Float, measure: Boolean = true): CapsuleLayout? {
         val text = capsuleText ?: return null
         val pillPad = (areaStyle?.pillPadDp ?: 8f) * density
         val start = pillsStartX(width, density)
         val end = pillsEndX(width, density)
         val maxW = (end - start).coerceAtLeast(0f)
-        val baseSize = textPaint.textSize
-        val minScale = (12f * density) / baseSize.coerceAtLeast(1f)
+        // measure=false：纯 JUnit 下 Paint 是 stub，跳过一切 Paint 调用，测宽按 0 计。
+        val baseSize = if (measure) textPaint.textSize else 0f
+        val minScale = if (measure) (12f * density) / baseSize.coerceAtLeast(1f) else 1f
         val iconW = capsuleIcon?.let { it.intrinsicWidth.toFloat() * iconScale } ?: 0f
         val iconGap = if (capsuleIcon != null) 8f * density else 0f
-        val textW = measureTextCached(textPaint, text)
+        val textW = if (measure) measureTextCached(textPaint, text) else 0f
         val contentW = iconW + iconGap + textW + pillPad * 2
         val scale =
             if (contentW >= maxW && maxW > 0f) (maxW / contentW).coerceAtLeast(minScale) else 1f
@@ -255,10 +256,14 @@ class ComposingRenderer(
             sTextW = textW
             sIconW = iconW
             sIconGap = iconGap
-        } else {
+        } else if (measure) {
             textPaint.textSize = baseSize * scale
             sTextW = textPaint.measureText(text)
             textPaint.textSize = baseSize
+            sIconW = iconW * scale
+            sIconGap = iconGap * scale
+        } else {
+            sTextW = textW
             sIconW = iconW * scale
             sIconGap = iconGap * scale
         }
@@ -680,7 +685,7 @@ class ComposingRenderer(
 
         // 剪贴板胶囊（§3.1-17）：先于候选药丸命中；未绘制过时按当前
         // 几何现算（与 draw() 同一 layoutCapsule 口径）。
-        val capRect = lastCapsuleRect ?: layoutCapsule(width, density)?.rect
+        val capRect = lastCapsuleRect ?: layoutCapsule(width, density, measure = false)?.rect
         if (capRect != null) {
             val adjustedX = x - scrollX
             if (adjustedX >= capRect.left && adjustedX <= capRect.right) {
