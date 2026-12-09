@@ -2,16 +2,19 @@
 package com.jobeen.hime.skin.pack
 
 import android.graphics.Color
+import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.model.SkinStyle
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import java.io.File
 
 /**
  * 内置主题包（F09b）：随包发行的 14 套主题包文件（assets 内
@@ -23,7 +26,8 @@ import kotlinx.serialization.json.jsonObject
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
  * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
- * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）。未知键一律忽略，
+ * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）+ 可选每皮按键音
+ * keySounds（click / delete / modifier 三档，见 [ThemeKeySounds]）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
  * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
  *
@@ -57,10 +61,137 @@ data class ThemePack(
     val candidateBarUsesNinePatch: Boolean = false,
     /** 悬浮候选窗用点九贴图（§3.2-12，同上）。 */
     val floatingCandidatesUseNinePatch: Boolean = false,
+    /**
+     * 每皮按键音（C 项，可选；缺失＝该包无自带音效，各档播放时
+     * 回退标准音）：三档引用的包内相对路径，见 [ThemeKeySounds]。
+     * 末位参数，带默认值——已有按名/按位构造均不受影响。
+     */
+    val keySounds: ThemeKeySounds = ThemeKeySounds(),
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
 }
+/**
+ * 每皮按键音（C 项）：主题包自带的按键音效引用，三档——普通键
+ * click / 删除键 delete / 修饰键 modifier（与引擎的三档音效
+ * click / delete / modifier 对应；内置 14 套目前三档全空，
+ * 字段存在、未写）。值是包内相对路径（如 `sounds/click.wav`），
+ * 解析时已校验为安全相对路径（禁绝对路径与 `..` 越界）；
+ * 未写的档 = 该档无每皮音，播放时回退标准音（应用级自定义
+ * 音效/出厂音）。与应用级 `bindSound`（单文件自定义音效绑定）
+ * 不同：这里是每档一音、随包走；两者并存时每皮音优先于
+ * 应用级自定义音（播放接线见 InputFeedbacks.themeKeySoundEffect，
+ * 其回退链与既有皮肤音一致）。
+ */
+data class ThemeKeySounds(
+    val click: String? = null,
+    val delete: String? = null,
+    val modifier: String? = null,
+) {
+    val isEmpty: Boolean get() = click == null && delete == null && modifier == null
+
+    /** 取某档引用的包内相对路径；未写返回 null。 */
+    fun refFor(kind: KeySoundKind): String? = when (kind) {
+        KeySoundKind.Click -> click
+        KeySoundKind.Delete -> delete
+        KeySoundKind.Modifier -> modifier
+    }
+
+    /**
+     * 档位 -> 资产 id（`"<skinId>/<包内相对路径>"`，包作用域，
+     * 跨包不撞；两档引用同一文件时资产 id 相同，注册表只装一份样本）。
+     */
+    fun assetIds(skinId: String): Map<KeySoundKind, String> =
+        KeySoundKind.entries.mapNotNull { kind ->
+            refFor(kind)?.let { kind to "$skinId/$it" }
+        }.toMap()
+
+    /**
+     * 落盘映射（资产 id -> 包目录下的实际文件）：只含磁盘上真实
+     * 存在的文件；缺失文件不进安装表，该档播放时回退出厂音。
+     * 只做路径拼接与存在性检查，不读文件内容、不做解码；
+     * 引用本身不安全时（直接构造绕过解析）同样跳过，不越界读盘。
+     */
+    fun installFiles(skinId: String, packDir: File): Map<String, File> =
+        assetIds(skinId).mapNotNull { (kind, assetId) ->
+            val ref = refFor(kind)!!
+            if (!ThemeKeySoundsParser.isSafeRelativeSoundRef(ref)) null
+            else {
+                val file = File(packDir, ref)
+                if (file.isFile) assetId to file else null
+            }
+        }.toMap()
+}
+
+/** `keySounds` 解析结果：成功带三档引用，失败带稳定原因码与诊断细节。 */
+sealed class ThemeKeySoundsResult {
+    data class Ok(val sounds: ThemeKeySounds) : ThemeKeySoundsResult()
+    data class Failed(val reason: String, val detail: String) : ThemeKeySoundsResult()
+}
+
+object ThemeKeySoundsParser {
+
+    private val KIND_KEYS: List<Pair<KeySoundKind, String>> = listOf(
+        KeySoundKind.Click to "click",
+        KeySoundKind.Delete to "delete",
+        KeySoundKind.Modifier to "modifier",
+    )
+
+    /**
+     * 解析可选 `keySounds` 对象：缺失/null = 三档全空；空白字符串值
+     * = 该档未写；对象内未知键忽略；非对象 / 非字符串值 / 不安全
+     * 路径 = 整包失败（与 backgroundImage / bindSound 同口径，
+     * 不静默丢弃写错的引用）。
+     */
+    fun parse(raw: JsonElement?): ThemeKeySoundsResult {
+        if (raw == null || raw is JsonNull) return ThemeKeySoundsResult.Ok(ThemeKeySounds())
+        val obj = raw as? JsonObject
+            ?: return ThemeKeySoundsResult.Failed(
+                "invalid_key_sounds", "keySounds is not an object",
+            )
+        val refs = mutableMapOf<KeySoundKind, String>()
+        for ((kind, key) in KIND_KEYS) {
+            when (val v = obj[key]) {
+                null, is JsonNull -> Unit
+                is JsonPrimitive -> {
+                    if (!v.isString) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds", "keySounds.$key is not a string",
+                        )
+                    }
+                    val text = v.content.trim()
+                    if (text.isEmpty()) Unit
+                    else if (!isSafeRelativeSoundRef(text)) {
+                        return ThemeKeySoundsResult.Failed(
+                            "invalid_key_sounds",
+                            "keySounds.$key is not a safe relative path",
+                        )
+                    } else refs[kind] = text
+                }
+                else -> return ThemeKeySoundsResult.Failed(
+                    "invalid_key_sounds", "keySounds.$key is not a string",
+                )
+            }
+        }
+        return ThemeKeySoundsResult.Ok(
+            ThemeKeySounds(
+                click = refs[KeySoundKind.Click],
+                delete = refs[KeySoundKind.Delete],
+                modifier = refs[KeySoundKind.Modifier],
+            ),
+        )
+    }
+
+    /**
+     * 安全相对路径：不以 `/` 开头、不含 `..` 路径段（禁越界出包目录）。
+     * 空串不由这里判定（解析层先把空白值按未写处理）。
+     */
+    fun isSafeRelativeSoundRef(ref: String): Boolean {
+        if (ref.startsWith("/")) return false
+        return ref.split("/").none { it == ".." }
+    }
+}
+
 /** 主题包解析结果：成功带包，失败带稳定原因码与诊断细节（细节只记日志，不进 UI）。 */
 sealed class ThemePackResult {
     data class Ok(val pack: ThemePack) : ThemePackResult()
@@ -190,6 +321,14 @@ object ThemePackParser {
             (root["candidateBarUsesNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
         val floatingCandidatesUseNinePatch =
             (root["floatingCandidatesUseNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
+        // C 项每皮按键音：可选对象；类型错误/越界路径即整包失败
+        //（见 ThemeKeySoundsParser，不静默丢弃写错的引用）。
+        val keySounds = when (val parsed = ThemeKeySoundsParser.parse(root["keySounds"])) {
+            is ThemeKeySoundsResult.Ok -> parsed.sounds
+            is ThemeKeySoundsResult.Failed -> return ThemePackResult.Failed(
+                parsed.reason, parsed.detail,
+            )
+        }
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -202,6 +341,7 @@ object ThemePackParser {
                 binding = binding,
                 candidateBarUsesNinePatch = candidateBarUsesNinePatch,
                 floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
+                keySounds = keySounds,
             ),
         )
     }
