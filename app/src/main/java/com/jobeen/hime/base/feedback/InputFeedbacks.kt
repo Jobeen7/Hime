@@ -20,6 +20,18 @@ import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
 import timber.log.Timber
 
+/**
+ * 每皮按键音档位：普通键 / 删除键 / 修饰键——与主题包 `keySounds`
+ * 三档（click / delete / modifier）一一对应。档位是播放概念，
+ * 放反馈层；主题包只存每档引用的包内文件路径（ThemeKeySounds，
+ * 在 skin.pack；本文件不依赖它，只收它算好的资产 id 表）。
+ */
+enum class KeySoundKind {
+    Click,
+    Delete,
+    Modifier,
+}
+
 class InputFeedbacks private constructor() {
     enum class SoundEffect {
         Standard,
@@ -332,6 +344,37 @@ class InputFeedbacks private constructor() {
                 } else if (isPopLoaded && popSoundId != 0) {
                     soundPool?.play(popSoundId, vol, vol, 1, 0, 1.0f)
                 }
+            }
+        }
+
+        /**
+         * 每皮按键音取用（纯函数，可 JVM 单测）：按档位取主题包算好的
+         * 资产 id；该档未定义返回 null，调用方回退标准音，不静默播错音。
+         */
+        fun resolveThemeKeySoundAssetId(
+            kind: KeySoundKind,
+            assetIds: Map<KeySoundKind, String>,
+        ): String? = assetIds[kind]
+
+        /**
+         * 每皮按键音播放（按键 DOWN 触发）：有该档资产 id 时走已有的
+         * 皮肤音注册表（[skinSoundEffect]，未就绪回退出厂音）；该档
+         * 未定义时走标准音（[soundEffect]，应用级自定义音效/出厂音）。
+         * 不新建播放器、不新增闸口：开关与铃声模式门与既有两路相同。
+         * 安装由调用方在切主题时做：把主题包的
+         * `keySounds.installFiles(skinId, packDir)` 传给
+         * [installSkinSounds]；卸载沿用 [clearSkinSounds]。
+         */
+        fun themeKeySoundEffect(
+            context: Context,
+            kind: KeySoundKind,
+            assetIds: Map<KeySoundKind, String>,
+        ) {
+            val assetId = resolveThemeKeySoundAssetId(kind, assetIds)
+            if (assetId != null) {
+                skinSoundEffect(context, assetId)
+            } else {
+                soundEffect(context, SoundEffect.Standard)
             }
         }
 
