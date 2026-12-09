@@ -9,6 +9,7 @@ import com.jobeen.hime.skin.model.SkinStyle
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
@@ -21,7 +22,8 @@ import kotlinx.serialization.json.jsonObject
  * （§3.2-7：keyAltTextColor / keyIconColor / altKeyIconColor /
  * accentKeyIconColor / spaceKeyTextColor / spaceKeyIconColor /
  * backspaceKeyTextColor / backspaceKeyIconColor）+ 可选绑定
- * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）。未知键一律忽略，
+ * bindFont / bindIconTheme / bindLayout / bindSound，见 [ThemeBinding]）+ 可选两个点九开关
+ * candidateBarUsesNinePatch / floatingCandidatesUseNinePatch）。未知键一律忽略，
  * 不因新字段报错；缺失必填项时解析失败并给出原因，绝不静默补默认值
  * 冒充可用（损坏包的诚实报错口径，见 [ThemePackParser]）。
  *
@@ -48,6 +50,13 @@ data class ThemePack(
      * 换回时恢复用户全局选择（见 [ThemeBindingApplier]）。
      */
     val binding: ThemeBinding = ThemeBinding(),
+    /**
+     * 候选栏用点九贴图（§3.2-12，包 JSON 可选布尔字段；缺失/非布尔
+     * = 关）。贴图本身属 §3.2-6 主题表面工作，此处只记开关。
+     */
+    val candidateBarUsesNinePatch: Boolean = false,
+    /** 悬浮候选窗用点九贴图（§3.2-12，同上）。 */
+    val floatingCandidatesUseNinePatch: Boolean = false,
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
@@ -175,6 +184,12 @@ object ThemePackParser {
                 parsed.reason, parsed.detail,
             )
         }
+        // §3.2-12 两个点九开关：可选布尔字段；缺失/非布尔 = 关，
+        // 不因开关值畸形让整包解析失败（未知/畸形键忽略口径）。
+        val candidateBarUsesNinePatch =
+            (root["candidateBarUsesNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
+        val floatingCandidatesUseNinePatch =
+            (root["floatingCandidatesUseNinePatch"] as? JsonPrimitive)?.booleanOrNull ?: false
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -185,6 +200,8 @@ object ThemePackParser {
                 colors = colors,
                 backgroundImage = backgroundImage,
                 binding = binding,
+                candidateBarUsesNinePatch = candidateBarUsesNinePatch,
+                floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
             ),
         )
     }
@@ -260,6 +277,8 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
             toolbarPressed = role("keyPressHighlightColor"),
             selectedCandidateText = role("genericActiveBackgroundColor"),
             candidateComment = role("candidateCommentColor"),
+            candidateBarUsesNinePatch = candidateBarUsesNinePatch,
+            floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
         ),
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = role("keyBackgroundColor"),
