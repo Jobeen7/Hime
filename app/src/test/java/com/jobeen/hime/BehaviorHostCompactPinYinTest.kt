@@ -72,6 +72,50 @@ class BehaviorHostCompactPinYinTest {
     }
 
     @Test
+    fun t17CompactPinYinExpandsYu() {
+        // 17 键分歧点：y 与 u 同属 yu 组，点按两次 yu 组进 "yy"，
+        // 展开须含 "yu"；14 键同样两按进的是 "tu"（y∈ty、u∈ui）。
+        val grouping = CompactLayoutGenerator.groupingFor(17)
+        assertNotNull(grouping)
+        val host = BehaviorHost(FakeJob())
+        host.flowed(InputString("y"))
+        host.flowed(InputString("y"))
+        val options = host.possibleCompactPinYin(grouping!!, host.build(), 0)
+        val yu = options.firstOrNull { it.pinYin == "yu" }
+        assertNotNull("compact T17 should contain 'yu' for keys yu+yu", yu)
+        assertEquals("yy", yu!!.raw)
+    }
+
+    @Test
+    fun t17CompactPinYinExpandsKu() {
+        // 17 键分歧点：k 与 l 同属 kl 组，点按 kl 组再点 yu 组进 "ky"，
+        // 展开须含 "ku"；14 键同样两按进的是 "ju"（k∈jk、u∈ui）。
+        val grouping = CompactLayoutGenerator.groupingFor(17)
+        assertNotNull(grouping)
+        val host = BehaviorHost(FakeJob())
+        host.flowed(InputString("k"))
+        host.flowed(InputString("y"))
+        val options = host.possibleCompactPinYin(grouping!!, host.build(), 0)
+        val ku = options.firstOrNull { it.pinYin == "ku" }
+        assertNotNull("compact T17 should contain 'ku' for keys kl+yu", ku)
+        assertEquals("ky", ku!!.raw)
+    }
+
+    @Test
+    fun t17CompactPinYinExpandsWo() {
+        val grouping = CompactLayoutGenerator.groupingFor(17)
+        assertNotNull(grouping)
+        val host = BehaviorHost(FakeJob())
+        host.flowed(InputString("q"))
+        host.flowed(InputString("o"))
+        val options = host.possibleCompactPinYin(grouping!!, host.build(), 0)
+        val wo = options.firstOrNull { it.pinYin == "wo" }
+        assertNotNull("compact T17 should contain 'wo' for keys qw+op", wo)
+        assertEquals("qo", wo!!.raw)
+        assertEquals(0, wo.position)
+    }
+
+    @Test
     fun compactPinYinSelectRewritesRawLetters() {
         val grouping = CompactLayoutGenerator.groupingFor(14)
         assertNotNull(grouping)

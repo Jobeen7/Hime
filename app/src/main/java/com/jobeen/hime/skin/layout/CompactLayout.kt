@@ -15,11 +15,10 @@ package com.jobeen.hime.skin.layout
  *   18 键每行合并 (3, 3, 2) 对；同一词库、同一组字逻辑，
  *   组合消歧见 [com.jobeen.hime.base.util.PinYinUtil.possibleCompactCombinations]
  *   与 native CompactPinyinMap（同一算法、同一音节表）。
- * - 17 键：万象原分组（显式表，非左起合并）——行内合并位置
- *   不是左起打包（第二行 G/H 单键夹在合并对之间、第三行 CV/BN
- *   在中部），左起合并算不出；分组逐项取自
- *   layout_9_18_26keys.json 的 wanxiang_17key 模式
- *   （main/displayText，Layout1417ModesTest 锁死同一来源）。
+ * - 17 键：不是行内左起合并（mergeRow 会得 qw/er/ty/ui），而是万象
+ *   布局的显式分组（行一 qw/er/t/yu/i/op、行二 as/df/g/h/j/kl、
+ *   行三 z/x/cv/bn/m，见 layout_9_18_26keys.json 的 wanxiang_17key
+ *   模式）；消歧与 14/18 键同一路。
  *
  * 分组码：每组首字母的大写（qw→Q、er→E……）；同一分组内字母
  * 互不相同、组码互不相同（生成器校验，不满足返回 null）。
@@ -62,7 +61,7 @@ data class CompactGrouping(val keyCount: Int, val groups: List<CompactKeyGroup>)
             }
             return null
         }
-        // 只有 8 组的 9 键分组认数字（T9 口径）；14/18 键无数字键。
+        // 只有 8 组的 9 键分组认数字（T9 口径）；14/17/18 键无数字键。
         if (groups.size == 8 && c in '2'..'9') {
             return groups[c - '2'].code
         }
@@ -89,9 +88,10 @@ object CompactLayoutGenerator {
     )
 
     /**
-     * 万象 17 键原分组（显式表，QWERTY 顺序）：qw/er/t/yu/i/op/
-     * as/df/g/h/j/kl/z/x/cv/bn/m。来源见类注释——左起合并算不出
-     * 此分组（G/H 单键位置），不走 [mergeRow]。
+     * 17 键显式分组（万象布局原样，不走 mergeRow；QWERTY 顺序）：
+     * 行一 qw/er/t/yu/i/op、行二 as/df/g/h/j/kl、行三 z/x/cv/bn/m。
+     * 来源：layout_9_18_26keys.json 的 wanxiang_17key 模式（#309
+     * 合入，转录自万象 default_keyboard_layout.json 的同名模式）。
      */
     private val T17_GROUPS: List<String> = listOf(
         "qw", "er", "t", "yu", "i", "op",
@@ -103,8 +103,7 @@ object CompactLayoutGenerator {
      * @param keyCount 只接受 9 / 14 / 17 / 18，其余返回 null。
      * @param alphabet 方案字母表：缺字母时按剩余字母合并（仍要求
      *   生成组数恰为 keyCount，否则 null）；重复字母直接 null。
-     *   17 键不用 alphabet 缩减（显式分组表与字母表逐项绑定，
-     *   缺字母即 null，见实现）。
+     *   17 键不走合并：字母表缺任一分组字母即 null。
      */
     fun groupingFor(keyCount: Int, alphabet: String = DEFAULT_ALPHABET): CompactGrouping? {
         if (keyCount != 9 && keyCount != 17 && keyCount !in MERGES_PER_ROW) return null
@@ -126,7 +125,7 @@ object CompactLayoutGenerator {
                 }.flatten()
             }
         }
-        // 9 键只有 8 个字母组（"1" 键不带字母）；14/18 键组数即键数。
+        // 9 键只有 8 个字母组（"1" 键不带字母）；14/17/18 键组数即键数。
         val expectedGroups = if (keyCount == 9) 8 else keyCount
         if (groups.size != expectedGroups) return null
         if (groups.map { it.code }.toSet().size != groups.size) return null
