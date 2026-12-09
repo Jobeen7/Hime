@@ -17,7 +17,9 @@ import java.io.File
 object SchemeChecker {
 
     fun check(dir: File): HealthReport {
-        val root = SchemeZipRoot.findSchemeRoot(dir) ?: return HealthReport.of(
+        // 严格根定位失败时回退：起测目录内有 schema 文件仍以起测目录为根体检
+        //（缺 default.yaml 可生成、子目录 schema 只警告）；无 schema 文件仍报 FATAL。
+        val root = SchemeZipRoot.findSchemeRoot(dir) ?: fallbackRoot(dir) ?: return HealthReport.of(
             listOf(
                 HealthItem(
                     Severity.FATAL,
@@ -112,6 +114,21 @@ object SchemeChecker {
             )
         }
         return HealthReport.of(items)
+    }
+
+    /**
+     * 严格根定位失败时的回退：起测目录内（含 3 层子目录，与 findSchemeRoot
+     * 同一搜索深度）有 schema 文件时以起测目录为根；跳过目录与
+     * SchemeZipRoot 的 skipDirs 一致（.git 等内即使有 schema 文件也不算）。
+     */
+    private fun fallbackRoot(start: File): File? {
+        if (!start.isDirectory) return null
+        val skip = setOf(".git", ".github", "build", "sync", "docs", "others", "recipes", "test", "tests")
+        val found = start.walkTopDown()
+            .onEnter { d -> d == start || (!d.name.startsWith(".") && d.name !in skip) }
+            .maxDepth(4)
+            .any { it.isFile && it.name.endsWith(".schema.yaml") }
+        return if (found) start else null
     }
 
     private fun schemaIdOf(file: File): String {

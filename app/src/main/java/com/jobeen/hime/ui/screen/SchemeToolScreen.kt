@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.scheme.DiffStatus
 import com.jobeen.hime.data.scheme.Placement
@@ -68,9 +69,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,8 +139,7 @@ fun SchemeToolScreen() {
         lastSyncText = if (manifest == null) {
             context.getString(R.string.scheme_tool_not_synced)
         } else {
-            val whenText = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-                .format(Date(manifest.updatedAt))
+            val whenText = FileStamp.formatDisplay(manifest.updatedAt)
             "上次同步 $whenText（${manifest.source}）"
         }
         statusSummary = SchemeStatus.detect(dir, manifest).summary()

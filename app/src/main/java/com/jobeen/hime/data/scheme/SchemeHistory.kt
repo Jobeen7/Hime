@@ -2,11 +2,11 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 /** 单条同步历史。 */
 @Serializable
@@ -36,7 +36,7 @@ object SchemeHistoryStore {
     const val FILE_NAME = ".hime-history.json"
     const val MAX_RECORDS = 30
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun read(dir: File): List<SchemeHistoryRecord> {
         val file = File(dir, FILE_NAME)

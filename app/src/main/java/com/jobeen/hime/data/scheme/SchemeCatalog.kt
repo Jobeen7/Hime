@@ -2,8 +2,8 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 /** 内置清单条目（assets/scheme-catalog.json）。内容为初版暂定，见设计文档 §5。 */
 @Serializable
@@ -42,7 +42,7 @@ private data class SchemeCatalogFile(
 /** 内置清单解析：未知字段容忍；损坏按空清单处理。 */
 object SchemeCatalog {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun parse(text: String): List<SchemeCatalogEntry> {
         if (text.isBlank()) return emptyList()

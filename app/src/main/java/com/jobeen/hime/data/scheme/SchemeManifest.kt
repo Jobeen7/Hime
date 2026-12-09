@@ -2,11 +2,11 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 /** 同步清单条目（与快照同一形状）。 */
 @Serializable
@@ -33,7 +33,7 @@ object SchemeManifestStore {
     const val FILE_NAME = ".hime-scheme.json"
     const val CURRENT_VERSION = 1
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     fun build(
         source: SchemeSource,

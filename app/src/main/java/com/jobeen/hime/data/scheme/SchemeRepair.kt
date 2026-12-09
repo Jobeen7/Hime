@@ -111,7 +111,11 @@ object SchemeRepair {
             if (content.startsWith("- ")) {
                 val item = content.removePrefix("- ").trim()
                 val id = if (item.startsWith("schema:")) {
-                    SchemeYamlKeys.scalarOrNull(item.removePrefix("schema:").trim())
+                    val raw = item.removePrefix("schema:").trim()
+                    // scalarOrNull 把 YAML null 字面量与空值都折成 null；
+                    // 删失效项时 null 字面量本身就是要删的 id。
+                    SchemeYamlKeys.scalarOrNull(raw)
+                        ?: raw.substringBefore("#").trim().takeIf { it == "null" }
                 } else {
                     SchemeYamlKeys.scalarOrNull(item)
                 }

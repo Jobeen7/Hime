@@ -2,11 +2,11 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.base.util.JsonUtil
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -131,7 +131,7 @@ class SchemeHostClient(
     }
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
+        private val json = JsonUtil.lenient
 
         fun treeUrl(repo: String, branch: String): String =
             "https://api.github.com/repos/$repo/git/trees/$branch?recursive=1"

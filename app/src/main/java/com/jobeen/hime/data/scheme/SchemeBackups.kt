@@ -2,10 +2,8 @@
 
 package com.jobeen.hime.data.scheme
 
+import com.jobeen.hime.base.util.FileStamp
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 整目录备份（`.backup-时间戳`，放在各方案包目录下）：
@@ -18,7 +16,7 @@ object SchemeBackups {
     const val PREFIX = ".backup-"
 
     fun backupName(): String {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val stamp = FileStamp.stamp(System.currentTimeMillis())
         return PREFIX + stamp
     }
 

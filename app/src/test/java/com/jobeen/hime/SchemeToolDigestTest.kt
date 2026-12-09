@@ -28,11 +28,11 @@ class SchemeToolDigestTest {
     fun gitBlobSha1_helloNewline_matchesGitHashObject() {
         // echo hello | git hash-object --stdin
         val bytes = "hello\n".toByteArray(Charsets.UTF_8)
-        assertEquals("b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0", SchemeDigest.gitBlobSha1(bytes))
+        assertEquals("ce013625030ba8dba906f756967f9e9ca394464a", SchemeDigest.gitBlobSha1(bytes))
         val file = Files.createTempFile("digest-hello", ".txt").toFile()
         try {
             file.writeBytes(bytes)
-            assertEquals("b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0", SchemeDigest.gitBlobSha1(file))
+            assertEquals("ce013625030ba8dba906f756967f9e9ca394464a", SchemeDigest.gitBlobSha1(file))
         } finally {
             file.delete()
         }
