@@ -23,7 +23,7 @@ import org.mozilla.javascript.Context as RhinoContext
  * 非空且唯一；脚本须 ≤256 KiB、Rhino 只解析不执行（语法错直接拒装）、
  * 脚本里须有与 manifest 一致的插件注册与应用入口声明（自述与清单对不上
  * 即拒装）。安装只做校验与登记，不联网、不执行插件体；真正执行等 F16
- * 的插件运行时提供宿主桥（`foxy` 注册／网络／编辑器／对话框）后才发生，
+ * 的插件运行时提供宿主桥（`hime` 注册／网络／编辑器／对话框）后才发生，
  * 本批不自造第二套运行时。
  *
  * 加载时机：首次进插件目录时 [load] 解析一次并常驻内存，热路径只读缓存。
@@ -202,10 +202,10 @@ object BundledJsApps {
      * 自述与清单对不上说明脚本与 manifest 不是同一套，直接拒装。
      */
     fun declaresRegistration(scriptText: String, meta: JsPluginMeta): Boolean {
-        if (!scriptText.contains("foxy.plugin.register")) return false
+        if (!scriptText.contains("hime.plugin.register")) return false
         if (!containsIdLiteral(scriptText, meta.id)) return false
         return meta.apps.all { app ->
-            scriptText.contains("foxy.app.register") && containsIdLiteral(scriptText, app.id)
+            scriptText.contains("hime.app.register") && containsIdLiteral(scriptText, app.id)
         }
     }
 

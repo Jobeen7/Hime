@@ -104,7 +104,7 @@ function translateText(input, target, settings, t) {
   if (!text.trim()) return Promise.reject(new Error(t.empty));
   const endpoint = String(settings.endpoint || DEFAULT_ENDPOINT).trim();
   const model = String(settings.model || DEFAULT_MODEL).trim();
-  return foxy.http.request({
+  return hime.http.request({
     url: endpoint,
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -170,9 +170,9 @@ function dialogSpec(t, title, target, input) {
   };
 }
 
-foxy.plugin.register({
+hime.plugin.register({
   id: "bilibili-translate",
-  name: stringsFor(foxy.locale).name,
+  name: stringsFor(hime.locale).name,
   version: "1.5.2-fx",
   hosts: ["index-translate.bilibili.com"],
   features: [],
@@ -184,7 +184,7 @@ foxy.plugin.register({
   }
 });
 
-foxy.service.register({
+hime.service.register({
   id: "text.translate",
   version: 1,
   label: "Bilibili text translation",
@@ -213,66 +213,66 @@ foxy.service.register({
     const input = context.input || {};
     const target = findTarget(input.targetLanguage);
     if (!target) return Promise.reject(new Error("Unsupported target language"));
-    return translateText(input.text, target.value, context.settings || {}, stringsFor(foxy.locale))
+    return translateText(input.text, target.value, context.settings || {}, stringsFor(hime.locale))
       .then(function (translatedText) { return {translatedText}; });
   }
 });
 
-foxy.app.register({
+hime.app.register({
   id: "bilibili_translate",
-  label: stringsFor(foxy.locale).name,
+  label: stringsFor(hime.locale).name,
   permissions: ["editor.read_selection", "editor.composition", "editor.commit", "network.request"],
   onOpen(context) {
-    const t = stringsFor(foxy.locale);
+    const t = stringsFor(hime.locale);
     const settings = context.settings || {};
 
     if (context.event === "open") {
       lastResult = null;
       const configuredTarget = (findTarget(settings.defaultTarget) || findTarget(DEFAULT_TARGET)).value;
-      return foxy.editor.getSelection().then(function (selected) {
-        return foxy.ui.dialog.show(dialogSpec(t, t.title, configuredTarget, selected));
+      return hime.editor.getSelection().then(function (selected) {
+        return hime.ui.dialog.show(dialogSpec(t, t.title, configuredTarget, selected));
       });
     }
 
     const values = context.values || {};
     const target = (findTarget(values.target) || findTarget(settings.defaultTarget) || findTarget(DEFAULT_TARGET)).value;
     const input = String(values.input || "");
-    const rememberTarget = (findTarget(values.target) && foxy.settings)
-      ? foxy.settings.set("defaultTarget", target)
+    const rememberTarget = (findTarget(values.target) && hime.settings)
+      ? hime.settings.set("defaultTarget", target)
       : Promise.resolve();
     return rememberTarget.then(function () {
       if (context.event === "clear") {
         lastResult = null;
-        return foxy.editor.clearComposition().then(function () {
-          return foxy.ui.dialog.show(dialogSpec(t, t.title, target, ""));
+        return hime.editor.clearComposition().then(function () {
+          return hime.ui.dialog.show(dialogSpec(t, t.title, target, ""));
         });
       }
       if (context.event === "close" || context.event === "cancel" || context.event === "dismiss") {
         lastResult = null;
-        return foxy.editor.clearComposition().then(function () { return {close: true}; });
+        return hime.editor.clearComposition().then(function () { return {close: true}; });
       }
       if (context.event === "confirm") {
-        if (!lastResult || !lastResult.canInsert) return foxy.ui.dialog.show(dialogSpec(t, lastResult ? t.previewOnly : t.title, target, input));
-        return foxy.editor.commit(lastResult.text).then(function () {
+        if (!lastResult || !lastResult.canInsert) return hime.ui.dialog.show(dialogSpec(t, lastResult ? t.previewOnly : t.title, target, input));
+        return hime.editor.commit(lastResult.text).then(function () {
           lastResult = null;
           return {close: true};
         });
       }
-      if (context.event === "target") return foxy.ui.dialog.show(dialogSpec(t, lastResult && !lastResult.canInsert ? t.previewOnly : t.title, target, input));
+      if (context.event === "target") return hime.ui.dialog.show(dialogSpec(t, lastResult && !lastResult.canInsert ? t.previewOnly : t.title, target, input));
       if (context.event !== "translate") return {close: true};
       lastResult = null;
-      return foxy.editor.clearComposition().then(function () {
-        if (!input.trim()) return foxy.ui.dialog.show(dialogSpec(t, t.empty, target, input));
+      return hime.editor.clearComposition().then(function () {
+        if (!input.trim()) return hime.ui.dialog.show(dialogSpec(t, t.empty, target, input));
         return translateText(input, target, settings, t).then(function (result) {
-          return foxy.editor.setComposition(result).then(function () {
+          return hime.editor.setComposition(result).then(function () {
             lastResult = {text: result, target, canInsert: true};
-            return foxy.ui.dialog.show(dialogSpec(t, t.title, target, input));
+            return hime.ui.dialog.show(dialogSpec(t, t.title, target, input));
           }, function () {
             lastResult = {text: result, target, canInsert: false};
-            return foxy.ui.dialog.show(dialogSpec(t, t.previewOnly, target, input));
+            return hime.ui.dialog.show(dialogSpec(t, t.previewOnly, target, input));
           });
         }, function (error) {
-          return foxy.ui.dialog.show(dialogSpec(t, format(t.failed, error.message || error), target, input));
+          return hime.ui.dialog.show(dialogSpec(t, format(t.failed, error.message || error), target, input));
         });
       });
     });

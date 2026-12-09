@@ -106,7 +106,7 @@ class BundledJsAppsTest {
     }
 
     /**
-     * 顶层试运行（生产 Rhino 沙箱，ES6）：只放一个仅捕获注册调用的 foxy 桩，
+     * 顶层试运行（生产 Rhino 沙箱，ES6）：只放一个仅捕获注册调用的 hime 桩，
      * 无网络、无编辑器、无对话框；脚本顶层执行后自报的插件／应用 id 须与
      * manifest 一致。这是在 Hime 引擎上“可运行”的注册级证据；对话框与
      * 联网的完整执行等 F16 运行时提供宿主桥后走真机验收。
@@ -122,12 +122,12 @@ class BundledJsAppsTest {
                 })
                 return slot
             }
-            val foxy = NativeObject()
-            foxy.put("plugin", foxy, captureSlot("plugin"))
-            foxy.put("service", foxy, captureSlot("service"))
-            foxy.put("app", foxy, captureSlot("app"))
-            foxy.put("locale", foxy, "zh-CN")
-            session.putBridge("foxy", foxy)
+            val hime = NativeObject()
+            hime.put("plugin", hime, captureSlot("plugin"))
+            hime.put("service", hime, captureSlot("service"))
+            hime.put("app", hime, captureSlot("app"))
+            hime.put("locale", hime, "zh-CN")
+            session.putBridge("hime", hime)
             session.eval(script, sourceName, 5000L)
         }
         val plugin = captured["plugin"] ?: error("plugin not registered")
@@ -158,8 +158,8 @@ class BundledJsAppsTest {
         for ((pluginId, metaJson, script) in realInputs()) {
             val meta = JsPluginMeta.parse(metaJson)!!
             assertTrue("registration mismatch: $pluginId", BundledJsApps.declaresRegistration(script, meta))
-            assertTrue(script.contains("foxy.plugin.register"))
-            assertTrue(script.contains("foxy.app.register"))
+            assertTrue(script.contains("hime.plugin.register"))
+            assertTrue(script.contains("hime.app.register"))
         }
     }
 
@@ -206,7 +206,7 @@ class BundledJsAppsTest {
         assertTrue(oversize is BundledJsApps.InstallResult.Fail)
         assertEquals("script_too_large", (oversize as BundledJsApps.InstallResult.Fail).reason)
         val badHostMeta = """{"id":"x","name":"x","version":"1","hosts":["*.bad.example"],"features":[],"apps":[{"id":"a","label":"a","permissions":[]}]}"""
-        val badHost = BundledJsApps.install("x", badHostMeta, "foxy.plugin.register({id:\"x\"}); foxy.app.register({id:\"a\"});")
+        val badHost = BundledJsApps.install("x", badHostMeta, "hime.plugin.register({id:\"x\"}); hime.app.register({id:\"a\"});")
         assertTrue(badHost is BundledJsApps.InstallResult.Fail)
         assertTrue((badHost as BundledJsApps.InstallResult.Fail).reason.startsWith("rejected_hosts:"))
         val noRegister = BundledJsApps.install(pluginId, metaJson, "var a = 1;")
