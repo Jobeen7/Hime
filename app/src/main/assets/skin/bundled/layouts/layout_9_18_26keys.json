@@ -148,6 +148,59 @@
         ]
       ]
     },
+    "t15": {
+      "__meta__": {
+        "keyboard_height_percent": 30,
+        "keyboard_height_percent_landscape": 28,
+        "aux_bar": {
+          "position": "left",
+          "size_percent": 15.0,
+          "keys": [
+            {"type":"MacroKey","displayText":"，","label":"，","tap":{"macro":[{"type":"tap","keys":[{"key":"comma"}]}]}},
+            {"type":"MacroKey","displayText":"。","label":"。","tap":{"macro":[{"type":"tap","keys":[{"key":"period"}]}]}},
+            {"type":"MacroKey","displayText":"？","label":"？","tap":{"macro":[{"type":"tap","keys":[{"key":"question"}]}]}},
+            {"type":"MacroKey","displayText":"！","label":"！","tap":{"macro":[{"type":"tap","keys":[{"key":"exclam"}]}]}},
+            {"type":"MacroKey","displayText":"：","label":"：","tap":{"macro":[{"type":"tap","keys":[{"key":"colon"}]}]}},
+            {"type":"MacroKey","displayText":"~","label":"~","tap":{"macro":[{"type":"tap","keys":[{"key":"asciitilde"}]}]}},
+            {"type":"MacroKey","displayText":"...","label":"...","tap":{"macro":[{"type":"tap","keys":[{"key":"ellipsis"}]}]}},
+            {"type":"LayoutSwitchKey","label":"符","subLabel":"Symbol"}
+          ]
+        }
+      },
+      "default": [
+        [
+          {"type":"AlphabetKey","main":"Q","alt":"1","displayText":"B","weight":0.0,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"W","alt":"2","displayText":"P","weight":0.0},
+          {"type":"AlphabetKey","main":"E","alt":"3","displayText":"M","weight":0.0},
+          {"type":"AlphabetKey","main":"R","alt":"4","displayText":"RF","weight":0.0},
+          {"type":"AlphabetKey","main":"T","alt":"5","displayText":"ẐZ","weight":0.0},
+          {"type":"BackspaceKey","swipeUpLabel":"清空","weight":0.15,"swipeUp":{"macro":[{"type":"edit","action":"selectAll"},{"type":"tap","keys":[{"key":"Delete"}]}]}}
+        ],
+        [
+          {"type":"AlphabetKey","main":"A","alt":"6","displayText":"D","weight":0.0,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"S","alt":"7","displayText":"T","weight":0.0},
+          {"type":"AlphabetKey","main":"D","alt":"8","displayText":"N","weight":0.0},
+          {"type":"AlphabetKey","main":"F","alt":"9","displayText":"L","weight":0.0},
+          {"type":"AlphabetKey","main":"G","alt":"0","displayText":"ĈC","weight":0.0},
+          {"type":"MacroKey","displayText":"清空","label":"清空","weight":0.15,"tap":{"macro":[{"type":"edit","action":"selectAll"},{"type":"tap","keys":[{"key":"Delete"}]}]}}
+        ],
+        [
+          {"type":"AlphabetKey","main":"Z","alt":"&","displayText":"GJ","weight":0.0,"rowHeightPercent":21.1},
+          {"type":"AlphabetKey","main":"X","alt":"*","displayText":"KQ","weight":0.0},
+          {"type":"AlphabetKey","main":"C","alt":"^","displayText":"HX","weight":0.0},
+          {"type":"AlphabetKey","main":"V","alt":"#","displayText":"YW","weight":0.0},
+          {"type":"AlphabetKey","main":"B","alt":";","displayText":"ŜS","weight":0.0},
+          {"type":"MacroKey","displayText":"@","label":"@","weight":0.15,"tap":{"macro":[{"type":"text","text":"@"}]},"longPress":{"macro":[{"type":"text","text":"0"}]}}
+        ],
+        [
+          {"type":"LayoutSwitchKey","label":"?123","subLabel":"Number","weight":0.15,"rowHeightPercent":21.1,"textColorMonet":"theme:accentKeyTextColor","backgroundColorMonet":"theme:accentKeyBackgroundColor"},
+          {"type":"LanguageKey","weight":0.105,"composeOverride":{"tap":{"macro":[{"type":"tap","keys":[{"key":"Escape"}]}]},"label":"⎋","type":"MacroKey","backgroundColorMonet":"theme:altKeyBackgroundColor","independentColor":true},"backgroundColorMonet":"theme:altKeyBackgroundColor"},
+          {"type":"SpaceKey","weight":0.3},
+          {"type":"SymbolKey","label":".","swipeUpLabel":"?","weight":0.09,"swipeUp":{"macro":[{"type":"tap","keys":[{"key":"question"}]}]}},
+          {"type":"ReturnKey","swipeUpLabel":"编码","weight":0.15,"swipeUp":{"macro":[{"type":"shortcut","modifiers":[{"key":"Shift_L"}],"key":{"key":"Enter"}}]}}
+        ]
+      ]
+    },
     "数字": {
       "__meta__": {
         "keyboard_height_percent": 30,
