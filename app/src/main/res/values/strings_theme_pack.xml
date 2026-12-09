@@ -18,4 +18,8 @@
     <string name="skin_builtin_section">内置主题</string>
     <string name="skin_edit_current_theme">编辑当前主题</string>
     <string name="icon_theme_edit">编辑图标主题</string>
+    <string name="theme_add_new">新增主题</string>
+    <string name="theme_add_new_subtitle">以当前主题配色新建空白主题</string>
+    <string name="theme_add_new_done">已新建主题</string>
+    <string name="theme_add_new_failed">新建主题失败，请重试</string>
 </resources>

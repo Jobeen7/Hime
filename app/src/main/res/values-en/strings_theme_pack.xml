@@ -14,4 +14,8 @@
     <string name="skin_builtin_section">Built-in themes</string>
     <string name="skin_edit_current_theme">Edit current theme</string>
     <string name="icon_theme_edit">Edit icon theme</string>
+    <string name="theme_add_new">Add theme</string>
+    <string name="theme_add_new_subtitle">Create a blank theme using the current theme colors</string>
+    <string name="theme_add_new_done">Theme created</string>
+    <string name="theme_add_new_failed">Failed to create the theme. Please try again.</string>
 </resources>
