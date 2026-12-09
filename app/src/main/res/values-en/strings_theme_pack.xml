@@ -27,4 +27,10 @@
     <string name="user_background_saved">Background image set</string>
     <string name="user_background_save_failed">Image is invalid or too large — try another</string>
     <string name="user_background_cleared">Background image removed</string>
+    <string name="random_theme_section">Random theme</string>
+    <string name="random_theme_hint">Generate a random color scheme; apply it to the keyboard once the score is good enough.</string>
+    <string name="random_theme_generate">Generate randomly</string>
+    <string name="random_theme_regenerate">Another one</string>
+    <string name="random_theme_apply">Apply theme</string>
+    <string name="random_theme_scores">Contrast %1$d · Hue %2$d · Saturation %3$d · Brightness %4$d · Total %5$d</string>
 </resources>
