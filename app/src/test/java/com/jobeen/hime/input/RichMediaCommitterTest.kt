@@ -160,7 +160,7 @@ class RichMediaCommitterTest {
 
     @Test
     fun stagingRejectsOversizeAndLeavesNoFile() {
-        val dir = createTempDir("rich-paste-test")
+        val dir = kotlin.io.path.createTempDirectory(prefix = "rich-paste-test").toFile()
         try {
             val big = ByteArrayInputStream(ByteArray((RichMediaStaging.MAX_MEDIA_BYTES + 1).toInt()))
             assertNull(RichMediaStaging.stage(big, "image/png", dir))
@@ -172,7 +172,7 @@ class RichMediaCommitterTest {
 
     @Test
     fun stagingRejectsEmptyStreamAndLeavesNoFile() {
-        val dir = createTempDir("rich-paste-test")
+        val dir = kotlin.io.path.createTempDirectory(prefix = "rich-paste-test").toFile()
         try {
             assertNull(RichMediaStaging.stage(ByteArrayInputStream(ByteArray(0)), "image/png", dir))
             assertEquals(0, dir.listFiles()?.size ?: 0)
@@ -183,7 +183,7 @@ class RichMediaCommitterTest {
 
     @Test
     fun stagingKeepsOnlyThreeRecentFiles() {
-        val dir = createTempDir("rich-paste-test")
+        val dir = kotlin.io.path.createTempDirectory(prefix = "rich-paste-test").toFile()
         try {
             repeat(5) {
                 val staged = RichMediaStaging.stage(
@@ -200,7 +200,7 @@ class RichMediaCommitterTest {
 
     @Test
     fun stagingKeepsExtensionForMime() {
-        val dir = createTempDir("rich-paste-test")
+        val dir = kotlin.io.path.createTempDirectory(prefix = "rich-paste-test").toFile()
         try {
             val staged = RichMediaStaging.stage(
                 ByteArrayInputStream("x".toByteArray()), "image/jpeg", dir,

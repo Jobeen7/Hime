@@ -3,7 +3,6 @@
 package com.jobeen.hime.input
 
 import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.text.InputType
@@ -36,9 +35,8 @@ import kotlinx.coroutines.withContext
  * 与来源流程的两处有意偏离（面板条目是历史记录，不是实时剪贴）：
  * - 不做复制后胶囊与异步 MIME 查询：MIME 须能从条目 `localUri` 扩展名
  *   同步推断，推不出时直接回落旧行为（文本提交），不猜、不等。
- * - `commitContent` 失败的 paste 回落，只在该条目就是系统剪贴板当前
- *   首条时才做；历史条目回落 paste 会把当前剪贴板里的无关内容贴进
- *   编辑器，故失败时静默结束（不报成功）。
+ * - `commitContent` 失败不回落：不做 paste 回落（历史条目回落 paste
+ *   会把当前剪贴板里的无关内容贴进编辑器），失败时静默结束（不报成功）。
  */
 object ClipMediaMime {
 
@@ -260,7 +258,6 @@ class RichMediaCommitter(
             )
         ) return false
         val expectedPackage = info.packageName
-        val allowPasteFallback = isLiveClipboardEntry(entry)
         scope.launch {
             val concreteMime = withContext(Dispatchers.IO) {
                 ClipMediaMime.resolveConcreteMime(
@@ -304,14 +301,8 @@ class RichMediaCommitter(
                 }.getOrDefault(false)
                 if (committed) {
                     onFinished(true)
-                } else if (allowPasteFallback) {
-                    // 仅当该条目就是系统剪贴板当前首条时回落 paste；
-                    // 历史条目不回落（会误贴当前剪贴板里的无关内容）。
-                    val pasted = runCatching {
-                        freshConnection.performContextMenuAction(android.R.id.paste)
-                    }.getOrDefault(false)
-                    onFinished(pasted)
                 } else {
+                    // commitContent 失败不回落 paste：静默结束。
                     onFinished(false)
                 }
             }
@@ -323,31 +314,15 @@ class RichMediaCommitter(
     /** 暂存结果：文件本体（丢弃时删除）与对外授权的 FileProvider URI。 */
     private data class StagedRef(val file: File, val uri: Uri)
 
-    /** 该条目是否就是系统剪贴板当前首条（paste 回落的安全前提）。 */
-    private fun isLiveClipboardEntry(entry: HimeClipboardManager.Entry): Boolean {
-        if (!RichMediaGate.isContentScheme(entry.localUri)) return false
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            ?: return false
-        val firstUri = runCatching { clipboard.primaryClip?.getItemAt(0)?.uri?.toString() }.getOrNull()
-        return firstUri != null && firstUri == entry.localUri
-    }
-
     /** IO 线程：源流复制到自家缓存并转 FileProvider URI；失败返回 null。 */
     private fun stageEntry(entry: HimeClipboardManager.Entry, mimeType: String): StagedRef? {
         val cacheDir = context.cacheDir ?: return null
-        val staged: File? = when {
-            RichMediaGate.isContentScheme(entry.localUri) -> {
-                val uri = Uri.parse(entry.localUri)
-                val input = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
-                    ?: return null
-                input.use { RichMediaStaging.stage(it, mimeType, cacheDir) }
-            }
-            else -> {
-                val file = File(entry.localUri)
-                if (!file.isFile) return null
-                runCatching { file.inputStream().use { RichMediaStaging.stage(it, mimeType, cacheDir) } }.getOrNull()
-            }
-        }
+        // 仅文件路径分支：content:// 条目在 commit() 入口即被 mimeForEntry
+        // 拒收（扩展名推不出 MIME），到不了暂存。
+        val sourceFile = File(entry.localUri)
+        if (!sourceFile.isFile) return null
+        val staged: File? =
+            runCatching { sourceFile.inputStream().use { RichMediaStaging.stage(it, mimeType, cacheDir) } }.getOrNull()
         val file = staged ?: return null
         val uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
