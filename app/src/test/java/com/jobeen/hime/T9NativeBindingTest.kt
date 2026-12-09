@@ -36,6 +36,17 @@ class T9NativeBindingTest {
     }
 
     @Test
+    fun setT9LeftContext_declaredOnRimeApi() {
+        val set = RimeApi::class.java.methods.single { it.name == "setT9LeftContext" }
+        assertEquals(2, set.parameterCount)
+        assertEquals(String::class.java, set.parameterTypes[0])
+        assertTrue(
+            kotlin.coroutines.Continuation::class.java
+                .isAssignableFrom(set.parameterTypes[1]),
+        )
+    }
+
+    @Test
     fun t9Methods_jniBindingMatchesNativeExport() {
         val rimeClass = Class.forName(
             "com.jobeen.hime.engine.rime.core.Rime",
@@ -50,6 +61,19 @@ class T9NativeBindingTest {
         val set = rimeClass.getMethod("t9SetPinyin", String::class.java)
         assertTrue(Modifier.isStatic(set.modifiers))
         assertEquals(Boolean::class.javaPrimitiveType, set.returnType)
+        assertEquals(1, set.parameterCount)
+    }
+
+    @Test
+    fun setT9LeftContext_jniBindingMatchesNativeExport() {
+        val rimeClass = Class.forName(
+            "com.jobeen.hime.engine.rime.core.Rime",
+            false,
+            T9NativeBindingTest::class.java.classLoader,
+        )
+        val set = rimeClass.getMethod("setT9LeftContext", String::class.java)
+        assertTrue(Modifier.isStatic(set.modifiers))
+        assertEquals(Void.TYPE, set.returnType)
         assertEquals(1, set.parameterCount)
     }
 }

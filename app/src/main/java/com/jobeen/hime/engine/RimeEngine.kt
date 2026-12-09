@@ -338,6 +338,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
          * 同一串行点入队，按键到达顺序才等于 jobs 执行顺序。
          */
         data class StatefulKey(val key: KeyEvent.CodeEvent) : Action
+
+        /**
+         * 字母键（§3.2-16 整句重排）：首键可能要读光标前文作上文，
+         * 须在 jobs 串行线上、按键进 Rime 之前先按门控写上文，故与
+         * 状态键同口径走二次分发——分类时只分发、不读状态，真正入
+         * jobs 的动作推迟到 reduce 处理本 Action 时才做；否则在分类
+         * 当时直接 sendJob，会插到排在前面的普通键之前。
+         */
+        data class LetterKey(val key: KeyEvent.CodeEvent) : Action
         data class RimeMessage(val message: com.jobeen.hime.engine.rime.core.RimeMessage<*>) :
             Action
 
@@ -1065,6 +1074,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             predictionFieldGen.get(),
         )
 
+    /**
+     * 字母键判定（§3.2-16）：A–Z 且无 Ctrl/Alt/Meta。Shift/Caps
+     * 允许（大小写字母同走上文接线）；带控制修饰键的是快捷键
+     * （如 Ctrl+Z），不进字母键路径。
+     */
+    private fun isLetterKey(key: KeyEvent.CodeEvent): Boolean =
+        KeyEvent.CodeEvent.isAlphabet(key.keyCode) &&
+            !key.modifiers.ctrl && !key.modifiers.alt && !key.modifiers.meta
+
     private fun processKeyInternal(key: KeyEvent) {
         if (!state.initialized) {
             // 部署 Start 刚把 initialized 复位、门还没来得及拦住的键：
@@ -1109,13 +1127,19 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     }
 
                     else -> {
-                        // 其余普通键在分类 job 内不读状态、只转发
-                        // InputKey：直接分发，绕开纯转发 job
-                        dispatchAction(
-                            Action.Behavior(
-                                InputKey(key.keyCode, key.modifiers.toInt(), key.isVirtual)
+                        if (isLetterKey(key)) {
+                            // 字母键（无 Ctrl/Alt/Meta）：首键的上文
+                            // 接线走 Action.LetterKey，见该 Action 注释。
+                            dispatchAction(Action.LetterKey(key))
+                        } else {
+                            // 其余普通键在分类 job 内不读状态、只转发
+                            // InputKey：直接分发，绕开纯转发 job
+                            dispatchAction(
+                                Action.Behavior(
+                                    InputKey(key.keyCode, key.modifiers.toInt(), key.isVirtual)
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -1185,6 +1209,40 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 key.isVirtual,
             )
             return@sendJob
+        }
+    }
+
+    /**
+     * 字母键首键的上文接线（§3.2-16）：在 jobs 串行线上、按键进
+     * Rime 之前，先按门控决定上文——组字非空（打到一半）不动已存
+     * 上文；新一轮组词时中文＋非 ASCII＋非密码框才读一次光标前
+     * 16 字，否则存入未知；随后按键本身照常进 Rime。读上文走
+     * peekTextBeforeCursor 的缓存与隐私门控（无个性化学习时返回
+     * null 即未知）；缓存未命中时不阻塞按键。九键无分段残留可单
+     * 独判断：九键数字串即 Rime 原始输入，getRawInput 非空即打到
+     * 一半，与来源的剩余数字门同效。读不到光标前文时 peek 按空串
+     * 返回，与空输入框同按句首算（见已知差距）。
+     */
+    private fun sendLetterKeyJob(key: KeyEvent.CodeEvent) {
+        sendJob {
+            when (
+                decideLeftContext(
+                    hasComposition = getRawInput().isNotEmpty(),
+                    isChineseSchema = isChineseSchema(schemaCached.schemaId),
+                    isAsciiMode = getRuntimeOption("ascii_mode"),
+                    isPasswordField = isPasswordTextField(editorInfo),
+                )
+            ) {
+                LeftContextDecision.SKIP -> Unit
+                LeftContextDecision.SET_NULL -> setT9LeftContext(null)
+                LeftContextDecision.READ ->
+                    setT9LeftContext(peekTextBeforeCursor(LEFT_CONTEXT_CHARS))
+            }
+            processKey(
+                KeyMapping.keyCodeToVal(key.keyCode),
+                key.modifiers.toInt().toUInt(),
+                key.isVirtual,
+            )
         }
     }
 
@@ -1711,6 +1769,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
             is Action.StatefulKey -> sendStatefulKeyJob(action.key)
 
+            is Action.LetterKey -> sendLetterKeyJob(action.key)
+
             is Action.RimeMessage -> handleRimeMessage(action.message)
             is Action.Behavior -> flowBehavior(action.behavior)
             is Action.SelectCandidate -> selectCandidateInternal(action.candidate)
@@ -1942,7 +2002,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             is Action.SelectSchema -> {
                 flowBehavior(Reset())
                 sendJob {
-                    selectSchema(action.schemaId)
+                    // 换方案清掉残留的上文：否则停手后拼整句会把上一
+                    // 方案最后上屏的那句当成上文（来源同款处理）。
+                    if (selectSchema(action.schemaId)) setT9LeftContext(null)
                     // ApplySchema 会清掉 librime 的 "_" 开头 transient options（含
                     // __no_personalized_learning），密码框 ascii 强制也可能被重置：
                     // 同一输入框内切方案后按当前输入框统一重设字段选项
@@ -2768,6 +2830,32 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             .getOrDefault(candidates)
     }
 
+    /**
+     * §3.2-16 整句重排（Kotlin 层落点）：候选还原漏斗的二次排序。
+     * 原生重排栈未移植（词组模型无绑定、翻译器无调用点），先用
+     * 已学搭配在 Kotlin 层做（见 [rescoreSentenceOrder]）：上文
+     * 由调用方随批传入（与重排分支的 inputContext 同源，都是光
+     * 标前文缓存）；九键数字串、声母输入、无上文、模型缺失时原
+     * 样返回；失败只丢本次重排，不影响本批候选落地。各候选的
+     * Rime 下标不动，选词定位不受影响。
+     */
+    private fun applySentenceContextRescore(
+        candidates: List<Candidate>,
+        preedit: String,
+        inputContext: String,
+    ): List<Candidate> {
+        if (candidates.size < 2 || inputContext.isEmpty()) return candidates
+        val store = runCatching { predictionManager?.collocationStore }.getOrNull()
+            ?: return candidates
+        val order = runCatching {
+            rescoreSentenceOrder(candidates.map { it.text }, preedit, inputContext) { prev ->
+                store.continuations(prev)
+            }
+        }.getOrNull() ?: return candidates
+        if (order == candidates.indices.toList()) return candidates
+        return order.map { candidates[it] }
+    }
+
     private fun restoreCandidates(msg: EngineMessage.Candidates) {
         // C01：同步记下本批组字码（非空才记）：候选还原 job 是异步
         // 的，记在 job 里会晚于随后的上屏消费；空组字（收起帧）
@@ -3092,7 +3180,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     // C01：用户拖过顺序（savedOrder 非空）时不提升——显式
                     // 拖拽优先于学到的偏好；否则把本串数字学过的词组提到首位。
                     val t9Ordered = if (savedOrder.isNullOrEmpty()) {
-                        applyT9SelfTrain(ordered, msg.composition.preedit, inputContext)
+                        applySentenceContextRescore(
+                            applyT9SelfTrain(ordered, msg.composition.preedit, inputContext),
+                            msg.composition.preedit,
+                            inputContext,
+                        )
                     } else {
                         ordered
                     }
@@ -3139,16 +3231,30 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                                     val t9List = applyT9SelfTrain(
                                         neuralList, msg.composition.preedit, "",
                                     )
-                                    val highlighted = if (t9List === neuralList) {
+                                    // §3.2-16：重排关着时整句重排仍生效（与重排开关
+                                    // 解耦，同自训提升）；前文与重排分支同口径取，
+                                    // 密码框／禁学习框不读（isNoPersonalizedLearning
+                                    // 含密码框）。重排换了首位时高亮跟到 0。
+                                    val rescoreContext = if (isNoPersonalizedLearning(editorInfo)) "" else
+                                        peekTextBeforeCursor(20, expectedGen = fieldGen) ?: ""
+                                    val rescoredList = applySentenceContextRescore(
+                                        t9List, msg.composition.preedit, rescoreContext,
+                                    )
+                                    val promotedHighlighted = if (t9List === neuralList) {
                                         neuralHighlighted
                                     } else {
                                         0
                                     }
+                                    val highlighted = if (rescoredList === t9List) {
+                                        promotedHighlighted
+                                    } else {
+                                        0
+                                    }
                                     supplementedCandidates(
-                                        t9List, highlighted, filteredMsg.total,
+                                        rescoredList, highlighted, filteredMsg.total,
                                         rareSpellings, rareFirstRawInput,
                                         filteredMsg.page, filteredMsg.isLastPage,
-                                    ) ?: filteredMsg.copy(list = t9List, highlighted = highlighted)
+                                    ) ?: filteredMsg.copy(list = rescoredList, highlighted = highlighted)
                                 } else {
                                     val ordered = applySavedCandidateOrder(neuralList, savedOrder)
                                     supplementedCandidates(

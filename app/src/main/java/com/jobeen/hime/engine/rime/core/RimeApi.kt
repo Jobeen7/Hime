@@ -139,6 +139,15 @@ interface RimeApi {
      */
     suspend fun t9SetPinyin(pinyin: String): Boolean
 
+    /**
+     * 整句重排上文（§3.2-16）：native setT9LeftContext，把光标前已上
+     * 屏文字存入原生层，供重排栈移植后作首词历史。[leftContext] 为
+     * 原始上文：null = 未知（密码框／读不到／上一轮未打完），空串 =
+     * 输入框为空（按句首算）；编码（"\u001E" 前缀）由实现方做。只许
+     * 经 rime-main 调用（与 t9SetPinyin 同口径的串行要求）。
+     */
+    suspend fun setT9LeftContext(leftContext: String?)
+
     suspend fun setRuntimeOption(
         option: String,
         value: Boolean,
