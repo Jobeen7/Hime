@@ -72,18 +72,25 @@ fun SmartLearningScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    val summary = remember(refresh) {
-        val last = settings.lastLearningTime
-        val lastText = if (last == 0L) {
-            context.getString(R.string.smart_learning_never)
-        } else {
-            DateFormat.format("MM-dd HH:mm", last).toString()
-        }
-        context.getString(
-            R.string.smart_learning_summary,
-            settings.learnedWordCount, lastText, settings.lastImportedCount,
-        )
+    // Lint LocalContextGetResourceValueCall：不可在组合函数内用 LocalContext 调资源取值；
+    // 字符串一律用 stringResource 在组合体层取好，再进 remember / 回调里用。
+    val neverText = stringResource(R.string.smart_learning_never)
+    val enableFirstText = stringResource(R.string.smart_learning_enable_first)
+    val failedText = stringResource(R.string.smart_learning_failed)
+    val clearText = stringResource(R.string.smart_learning_clear)
+
+    // 摘要随 refresh 重算：refresh 是 State，组合体读它即订阅，refresh++ 即重组；
+    // lastText 与摘要直接在组合体层用 stringResource 算，不进 remember。
+    val last = settings.lastLearningTime
+    val lastText = if (last == 0L) {
+        neverText
+    } else {
+        DateFormat.format("MM-dd HH:mm", last).toString()
     }
+    val summary = stringResource(
+        R.string.smart_learning_summary,
+        settings.learnedWordCount, lastText, settings.lastImportedCount,
+    )
     val lastDetail = remember(refresh) { settings.lastLearningDetail }
 
     SettingsPageScaffold(
@@ -163,7 +170,7 @@ fun SmartLearningScreen(
                         enabled = !running,
                         onClick = {
                             if (!settings.learningEnabled) {
-                                ToastUtil.showToast(context, context.getString(R.string.smart_learning_enable_first))
+                                ToastUtil.showToast(context, enableFirstText)
                                 return@Button
                             }
                             running = true
@@ -175,7 +182,7 @@ fun SmartLearningScreen(
                                 refresh++
                                 ToastUtil.showToast(
                                     context,
-                                    result?.detail ?: context.getString(R.string.smart_learning_failed),
+                                    result?.detail ?: failedText,
                                 )
                             }
                         },
@@ -225,7 +232,7 @@ fun SmartLearningScreen(
                         }
                         settings.learnedWordCount = 0
                         refresh++
-                        ToastUtil.showToast(context, context.getString(R.string.smart_learning_clear))
+                        ToastUtil.showToast(context, clearText)
                     }
                 }) { Text(stringResource(R.string.smart_learning_confirm)) }
             },
