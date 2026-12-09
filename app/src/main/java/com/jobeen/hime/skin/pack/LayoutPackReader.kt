@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.pack
 
+import com.jobeen.hime.skin.layout.AuxBar
 import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
@@ -42,11 +43,18 @@ object LayoutPackReader {
     /** 弹出定义上限 256 KB（实测约 3 KB）。 */
     const val MAX_POPUP_BYTES: Int = 256 * 1024
 
+    /**
+     * 解析一包预置布局。缺省取主键盘；[keyboardName] 给定时取指定分键盘
+     * （如 `wanxiang_14key`，`rime.<名>` 对象形 `__meta__`＋`default`
+     * 行数组，或顶层同名行数组）——分键盘的 `__meta__.aux_bar` 随模型
+     * 带出，登记侧按名取模型即带上侧栏。无此键盘返回 Fail。
+     */
     fun parse(
         bytes: ByteArray,
         layoutId: String,
         name: String,
         assetPath: String,
+        keyboardName: String? = null,
     ): LayoutPackResult {
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) return LayoutPackResult.Fail("bad_size")
         val tree = runCatching {
@@ -55,7 +63,7 @@ object LayoutPackReader {
             ) as? JsonObject
         }.getOrNull() ?: return LayoutPackResult.Fail("bad_json")
         val keyboards = keyboardNames(tree)
-        val (mainName, rowsNode) = selectMainKeyboard(tree)
+        val (mainName, rowsNode, metaNode) = selectKeyboard(tree, keyboardName)
             ?: return LayoutPackResult.Fail("no_keyboard")
         var mapped = 0
         var inert = 0
@@ -66,6 +74,13 @@ object LayoutPackReader {
         val heightPercentLandscape = heightTier(tree, "heightPercentLandscape", notes)
         val heightPercentTablet = heightTier(tree, "heightPercentTablet", notes)
         val heightPercentTabletLandscape = heightTier(tree, "heightPercentTabletLandscape", notes)
+        // aux_bar 左侧栏（14 键）：所选键盘 __meta__.aux_bar；无显式 keys
+        // 时取默认 7 符号；位置非 left 时忽略并记 note（键盘仍可用）。
+        val auxBarNode = metaNode?.get("aux_bar") as? JsonObject
+        val auxBar = AuxBar.parse(auxBarNode) { keyObj, index ->
+            buildKey(keyObj, layoutId, 0, index)?.copy(stableId = "aux$index")
+        }
+        if (auxBarNode != null && auxBar == null) notes.add("aux_bar 位置不是 left，已忽略")
         val rows = ArrayList<List<LayoutKeyModel>>()
         for ((rowIndex, rowNode) in rowsNode.withIndex()) {
             val keysNode = rowNode as? JsonArray ?: continue
@@ -101,6 +116,7 @@ object LayoutPackReader {
                     heightPercentLandscape = heightPercentLandscape,
                     heightPercentTablet = heightPercentTablet,
                     heightPercentTabletLandscape = heightPercentTabletLandscape,
+                    auxBar = auxBar,
                 ),
                 assetPath = assetPath,
                 mainKeyboard = mainName,
@@ -143,7 +159,7 @@ object LayoutPackReader {
      * 总高分档字段（D 项）：顶层 heightPercent／heightPercentLandscape／
      * heightPercentTablet／heightPercentTabletLandscape，域 50–200；
      * 缺失／非数字 → null；越界记 note 后忽略。顶层标量不是行数组，
-     * 不干扰 [keyboardNames]／[selectMainKeyboard] 的键盘选取。
+     * 不干扰 [keyboardNames]／[selectKeyboard] 的键盘选取。
      */
     private fun heightTier(tree: JsonObject, field: String, notes: MutableList<String>): Double? {
         val raw = (tree[field] as? JsonPrimitive)?.doubleOrNull ?: return null
@@ -152,7 +168,7 @@ object LayoutPackReader {
         return null
     }
 
-    /** 文件内全部键盘名（顶层行数组键盘 + `rime` 子键盘）。 */
+    /** 文件内全部键盘名（顶层行数组键盘 + `rime` 子键盘，含对象形分键盘）。 */
     private fun keyboardNames(tree: JsonObject): List<String> {
         val names = ArrayList<String>()
         for ((key, value) in tree) {
@@ -161,19 +177,42 @@ object LayoutPackReader {
             } else if (key == "rime" && value is JsonObject) {
                 for ((sub, subValue) in value) {
                     if (subValue is JsonArray) names.add("rime.$sub")
+                    else if (subValue is JsonObject && subValue["default"] is JsonArray) {
+                        names.add("rime.$sub")
+                    }
                 }
             }
         }
         return names
     }
 
-    /** 选主键盘：`rime.default` → 顶层 `default` → 首个行数组键盘。 */
-    private fun selectMainKeyboard(tree: JsonObject): Pair<String, JsonArray>? {
+    /**
+     * 选键盘，返回（键盘名，行数组，`__meta__` 节点）。
+     * 指定名时：`rime.<名>` 对象形（`__meta__`＋`default`）优先，
+     * 再取顶层同名行数组；无则 null。
+     * 缺省选主键盘：`rime.default` → 顶层 `default` → 首个行数组键盘；
+     * 主键盘的 `__meta__` 取 `rime.__meta__`（文件级 meta，行数组本身无处挂）。
+     */
+    private fun selectKeyboard(
+        tree: JsonObject,
+        keyboardName: String?,
+    ): Triple<String, JsonArray, JsonObject?>? {
         val rime = tree["rime"] as? JsonObject
-        (rime?.get("default") as? JsonArray)?.let { return "rime.default" to it }
-        (tree["default"] as? JsonArray)?.let { return "default" to it }
+        if (keyboardName != null) {
+            val modeObj = rime?.get(keyboardName) as? JsonObject
+            val modeRows = modeObj?.get("default") as? JsonArray
+            if (modeRows != null) {
+                return Triple("rime.$keyboardName", modeRows, modeObj?.get("__meta__") as? JsonObject)
+            }
+            (tree[keyboardName] as? JsonArray)?.let { return Triple(keyboardName, it, null) }
+            return null
+        }
+        (rime?.get("default") as? JsonArray)?.let {
+            return Triple("rime.default", it, rime?.get("__meta__") as? JsonObject)
+        }
+        (tree["default"] as? JsonArray)?.let { return Triple("default", it, null) }
         for ((key, value) in tree) {
-            if (value is JsonArray) return key to value
+            if (value is JsonArray) return Triple(key, value, null)
         }
         return null
     }

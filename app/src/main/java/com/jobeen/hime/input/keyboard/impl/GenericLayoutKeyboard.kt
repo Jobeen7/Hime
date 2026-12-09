@@ -34,6 +34,8 @@ import com.jobeen.hime.ui.SymbolBarSettingsActivity
  *   有候选拼音时喂拼音候选（PinYinKeyDefCache，与出厂同款）；
  * - 数字布局：恒喂数字符号集（皮肤 numericSymbols 为准，未声明时
  *   按源包 13 项），＋末尾“自定义”入口，与 T9 符号栏同交互；
+ * - aux_bar 布局（14 键）：恒喂布局 `__meta__.aux_bar` 的符号项
+ *   （无显式 keys 时为默认 7 符号），点按直提（CommitAction）；
  * - 无集合键的布局不喂面板。
  * 初始喂数在 onAttach（与出厂 T9Keyboard 同口径），标点模式变化时重喂。
  *
@@ -47,6 +49,14 @@ class GenericLayoutKeyboard(
     colors: KeyboardColors.ColorScheme,
     private val layoutName: String,
     keyLayout: List<List<KeyDef>>,
+    /**
+     * aux_bar 侧栏项（14 键）：由 `LayoutKeyDefBuilder.toSidePanelDefs`
+     * 从同一 [LayoutModel] 产出；空／缺省 = 该布局无栏（旧行为）。
+     * 首行首位的 SidePannel 占位键（同构建器产出）提供侧栏视图本体，
+     * 本类只负责在 onAttach／标点模式变化时喂项（与数字左栏同口径，
+     * 不吃拼音候选）。
+     */
+    auxBarDefs: List<KeyDef>? = null,
 ) : BaseKeyboard(context, colors, keyLayout, layoutName), ISidePanelKeyboard {
 
     override fun name(): String = layoutName
@@ -54,10 +64,13 @@ class GenericLayoutKeyboard(
     /** 自创布局的副标是作者写的，双拼提示不覆盖（见 BaseKeyboard）。 */
     override val shuangpinPreservesSecondaryLabel: Boolean get() = true
 
-    /** 自创布局的集合键模式：T9 左栏／数字左栏／无。 */
-    private enum class PanelMode { NONE, T9, NUMERIC }
+    /** 自创布局的集合键模式：T9 左栏／数字左栏／aux_bar 左栏／无。 */
+    private enum class PanelMode { NONE, T9, NUMERIC, AUX_BAR }
 
-    private val panelMode: PanelMode = detectPanelMode(keyLayout)
+    private val auxBarItems: List<KeyDef> = auxBarDefs.orEmpty()
+
+    private val panelMode: PanelMode =
+        if (auxBarItems.isNotEmpty()) PanelMode.AUX_BAR else detectPanelMode(keyLayout)
 
     private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
@@ -83,6 +96,8 @@ class GenericLayoutKeyboard(
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         when (panelMode) {
             PanelMode.NONE -> return
+            // aux_bar 左栏不吃拼音候选：恒喂布局声明的符号项（与数字左栏同口径）。
+            PanelMode.AUX_BAR -> super.updateSidePanel(auxBarItems)
             PanelMode.T9 -> if (data.isEmpty()) {
                 super.updateSidePanel(t9PanelItems())
             } else {
