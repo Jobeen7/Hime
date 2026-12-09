@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.jobeen.hime.ui.screen
+
+import android.widget.Toast
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.jobeen.hime.data.ai.AiRepository
+import com.jobeen.hime.data.ai.EngineAvailability
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.ai.AiThemeApplier
+import com.jobeen.hime.skin.ai.AiThemeAssist
+import com.jobeen.hime.skin.ai.AiThemeService
+import com.jobeen.hime.skin.editor.EditorKeyboards
+import com.jobeen.hime.skin.editor.ThemeDraft
+import com.jobeen.hime.skin.editor.ThemeEditorPreview
+import com.jobeen.hime.skin.editor.ThemeEditorState
+import com.jobeen.hime.skin.library.BuiltinPreviewLayout
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.store.SkinSnapshotStore
+import kotlinx.coroutines.launch
+
+/**
+ * §3.2-2 AI 主题助手页（新独立页面）：
+ * 输入一句话需求 → 在线大模型生成主题补丁 → 内存预览确认 → 点「应用」才写盘。
+ *
+ * 只发送当前外观参数与需求，不上传输入内容、候选词与剪贴板。
+ * Key 走用户自填的 BYOK（与 F12 文本助手同一套配置），缺失时不可用、不发请求。
+ * 生成结果只进 AI 覆盖层（`skins/<themeId>/overrides/<themeId>.ai.json`），
+ * 不改主题包文件、不改 v2.1 格式；清除 AI 修改不碰手动编辑。
+ *
+ * 入口接线暂缓（等 Lee 新设置页时另派）：本页只做逻辑层 + 页面本体，
+ * 不改现有设置页/编辑器页。
+ */
+@Composable
+fun AiThemeAssistantPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val scope = rememberCoroutineScope()
+    val themeId = remember {
+        KeyboardColors.effectiveBuiltinThemeId(
+            SkinLibraryPrefs.getColorMode(context),
+            KeyboardManager.Keyboard.getThemeId(context),
+            KeyboardManager.Keyboard.getLightThemeId(context),
+            KeyboardManager.Keyboard.getDarkThemeId(context),
+            systemDark,
+        )
+    }
+    val baseScheme = remember { KeyboardColors.resolve(context) }
+    val snapshot = remember {
+        SkinSnapshotStore.ensureLoaded(context, themeId)
+            ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
+    }
+    val service = remember { AiThemeService(AiRepository.get(context)) }
+    var request by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var missingKey by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<AiThemeAssist.ParsedPatch?>(null) }
+    var aiActive by remember { mutableStateOf(false) }
+    var undoAvailable by remember { mutableStateOf(false) }
+    var undoRaw by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(themeId) {
+        missingKey = service.availability() !is EngineAvailability.Available
+        aiActive = AiThemeApplier.isActiveForTheme(context, themeId)
+    }
+
+    val previewState = remember(result, snapshot) {
+        val state = ThemeEditorState(snapshot)
+        result?.let { state.draft.applyPatchJson(it.patch) }
+        state
+    }
+
+    fun snapshotKeys(): List<AiThemeAssist.SnapshotKey> {
+        // 快照只覆盖一个布局（QWERTY 预览布局）：单键补丁按 (布局，行，列)
+        // 寻址，模型只能改快照里列出的键；切布局改键另行处理。
+        val (layoutId, rows) = EditorKeyboards.defs(BuiltinPreviewLayout.QWERTY)
+        val out = mutableListOf<AiThemeAssist.SnapshotKey>()
+        for ((r, row) in rows.withIndex()) {
+            for ((c, key) in row.withIndex()) {
+                val label = (key.appearance as? KeyDef.Appearance.Text)?.displayText ?: ""
+                val binding = key.behaviors.filterIsInstance<KeyDef.Behavior.Press>()
+                    .firstOrNull()?.action?.let { it::class.simpleName.orEmpty() } ?: ""
+                if (label.isEmpty() && binding.isEmpty()) continue
+                out += AiThemeAssist.SnapshotKey(layoutId, r, c, label, binding)
+            }
+        }
+        return out
+    }
+
+    fun generate() {
+        scope.launch {
+            busy = true
+            error = null
+            val snapshotJson = AiThemeAssist.buildSnapshotJson(
+                themeId = themeId,
+                schemeId = if (systemDark) ThemeDraft.DARK else ThemeDraft.LIGHT,
+                style = snapshot.style,
+                keys = snapshotKeys(),
+            )
+            when (val r = service.generate(request, snapshotJson)) {
+                is AiThemeService.GenerateResult.Ok -> result = r.parsed
+                is AiThemeService.GenerateResult.Fail -> {
+                    error = r.message + if (r.warnings.isNotEmpty()) {
+                        "\n" + r.warnings.take(AiThemeAssist.MAX_WARNINGS).joinToString("\n")
+                    } else {
+                        ""
+                    }
+                }
+            }
+            busy = false
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onBack) { Text("返回") }
+            Spacer(modifier = Modifier.weight(1f))
+            if (aiActive) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        if (AiThemeApplier.clearForTheme(context, themeId)) {
+                            aiActive = false
+                            undoAvailable = false
+                            Toast.makeText(context, "已清除 AI 主题修改", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("清除 AI 修改") }
+            }
+            if (undoAvailable) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        if (AiThemeApplier.undoForTheme(context, themeId, undoRaw)) {
+                            undoAvailable = false
+                            aiActive = AiThemeApplier.isActiveForTheme(context, themeId)
+                            Toast.makeText(context, "已撤销", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("撤销") }
+            }
+        }
+        Text("AI 主题助手")
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("只发送当前外观参数与你的需求，不上传输入内容、候选词与剪贴板。")
+        if (missingKey) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("还没有配置 AI 服务：请先在 AI 服务设置里填写服务商、模型与 Key，再回来生成主题。")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedTextField(
+            value = request,
+            onValueChange = { if (it.length <= AiThemeService.MAX_REQUEST) request = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("想要的主题效果（一句话）") },
+            placeholder = { Text("例如：改成深海蓝，圆角大一点") },
+            minLines = 3,
+        )
+        Text("${request.length}/${AiThemeService.MAX_REQUEST}")
+        Spacer(modifier = Modifier.height(8.dp))
+        Button(
+            onClick = ::generate,
+            enabled = !busy && request.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (busy) CircularProgressIndicator() else Text("生成主题")
+        }
+        error?.let {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(it)
+        }
+    }
+
+    val currentResult = result
+    if (currentResult != null) {
+        AlertDialog(
+            onDismissRequest = { result = null },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        val outcome = AiThemeApplier.applyForTheme(context, themeId, currentResult.patch)
+                        if (outcome.ok) {
+                            undoRaw = outcome.previousRaw
+                            undoAvailable = true
+                            aiActive = true
+                            result = null
+                            Toast.makeText(context, "已应用", Toast.LENGTH_SHORT).show()
+                        } else {
+                            error = "写盘失败，请重试"
+                            result = null
+                        }
+                    }
+                }) { Text("应用") }
+            },
+            dismissButton = {
+                TextButton(onClick = { result = null }) { Text("重新生成") }
+            },
+            title = { Text(currentResult.summary.ifBlank { "生成结果" }) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ThemeEditorPreview(state = previewState, baseScheme = baseScheme)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row {
+                        OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.LIGHT) }) {
+                            Text("浅色")
+                        }
+                        OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.DARK) }) {
+                            Text("深色")
+                        }
+                    }
+                    if (currentResult.changes.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("变更：")
+                        for (change in currentResult.changes) Text("· $change")
+                    }
+                    if (currentResult.warnings.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("提醒：")
+                        for (warning in currentResult.warnings.take(AiThemeAssist.MAX_WARNINGS)) {
+                            Text("· $warning")
+                        }
+                    }
+                }
+            },
+        )
+    }
+}

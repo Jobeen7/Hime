@@ -124,13 +124,15 @@ object SkinSnapshotStore {
     }
 
     /**
-     * 保证当前主题的快照已加载：无覆盖层时返回 null（调用方走旧路）；
-     * 有覆盖层且 stamp 未变时返回内存快照；否则重建（代次 +1）。
-     * 读盘与解析只在主题切换/覆盖层变化时发生一次。
+     * 保证当前主题的快照已加载：手动与 AI 覆盖层任一存在即加载；
+     * 两层都不存在时返回 null（调用方走旧路）；stamp 未变时返回内存快照；
+     * 否则重建（代次 +1）。读盘与解析只在主题切换/覆盖层变化时发生一次。
      */
     fun ensureLoaded(context: Context, themeId: String): SkinSnapshot? {
         val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return null
-        if (!SkinOverrides.isActive(libraryRoot, themeId, themeId)) {
+        val manualActive = SkinOverrides.isActive(libraryRoot, themeId, themeId)
+        val aiActive = com.jobeen.hime.skin.ai.AiThemeOverlay.isActive(libraryRoot, themeId, themeId)
+        if (!manualActive && !aiActive) {
             synchronized(lock) {
                 if (current?.skinId == themeId) {
                     current = null
@@ -140,7 +142,9 @@ object SkinSnapshotStore {
             }
             return null
         }
-        val stamp = SkinOverrides.stampOf(libraryRoot, themeId, themeId)
+        // 两层 stamp 合并：任一层变化都触发重建（§3.2-2 风险 6）。
+        val stamp = 31L * SkinOverrides.stampOf(libraryRoot, themeId, themeId) +
+            com.jobeen.hime.skin.ai.AiThemeOverlay.stampOf(libraryRoot, themeId, themeId)
         synchronized(lock) {
             if (current?.skinId == themeId && currentStamp == stamp) return current
         }
@@ -220,7 +224,14 @@ object SkinSnapshotStore {
         libraryRoot: File,
         stamp: Long,
     ): SkinSnapshot? {
-        val overrides = SkinOverrides.read(libraryRoot, themeId, themeId) ?: return null
+        // 分层叠加（§3.2-2）：手动层 → AI 层，AI 赢；手动文件存在但
+        // 损坏时仍返回 null（旧行为）；AI 层损坏只丢 AI 层，不拒主题。
+        val manualActive = SkinOverrides.isActive(libraryRoot, themeId, themeId)
+        val manual = SkinOverrides.read(libraryRoot, themeId, themeId)
+        if (manualActive && manual == null) return null
+        val base = manual ?: JsonObject(emptyMap())
+        val overrides = com.jobeen.hime.skin.ai.AiThemeOverlay.read(libraryRoot, themeId, themeId)
+            ?.let { SkinOverrides.merge(base, it) } ?: base
         val (theme, lightRoles, darkRoles) = builtinSlots(context, themeId)
         fun stringMap(element: kotlinx.serialization.json.JsonElement?): Map<String, String> {
             val obj = element as? JsonObject ?: return emptyMap()
