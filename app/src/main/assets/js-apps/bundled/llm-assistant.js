@@ -345,7 +345,7 @@ function providerShortLabel(provider, t, settings) {
 }
 
 function dialogProviderOptions() {
-  const t = stringsFor(foxy.locale);
+  const t = stringsFor(hime.locale);
   const providers = visibleProviders(activeSettings);
   const labels = providers.map(provider => providerShortLabel(provider, t, activeSettings));
   return providers.map((provider, index) => {
@@ -638,7 +638,7 @@ const RETRY_TOTAL_BUDGET_MS = 60000;
 const RETRYABLE_PATTERN = /throttl|rate.?limit|too many requests|quota|overload|busy|try again|temporar|timeout|timed out/i;
 
 function sleep(ms) {
-  return foxy.app.sleep(ms);
+  return hime.app.sleep(ms);
 }
 
 // 这些错误重试多少次都不会好（模型不存在、密钥无效、余额不足），直接报错。
@@ -683,7 +683,7 @@ function postWithRetry(options, t, protocol, budget) {
       if (FATAL_PATTERN.test(lastError.message) || exhausted()) throw lastError;
       return sleep(retryDelay).then(attempt);
     }
-    return foxy.http.request(Object.assign({}, options, {timeoutMs: remaining})).then(function (raw) {
+    return hime.http.request(Object.assign({}, options, {timeoutMs: remaining})).then(function (raw) {
       let response;
       try {
         response = JSON.parse(raw);
@@ -747,7 +747,7 @@ function listModels(url, provider, settings, protocol, budget, t) {
       if (Date.now() - attemptStartedAt > 20000) budget.stopped = true;
       return next();
     }
-    return foxy.http.request(Object.assign({
+    return hime.http.request(Object.assign({
       url: target,
       method: "GET",
       timeoutMs: remaining
@@ -800,7 +800,7 @@ function providerEndpoint(provider, settings) {
 
 // settings / configuredSecrets 传 null 时只显示纯名称（设置页读不到已存值）。
 function providerOptions(settings) {
-  const t = stringsFor(foxy.locale);
+  const t = stringsFor(hime.locale);
   const secrets = Array.isArray(arguments[1]) ? arguments[1] : null;
   return PROVIDERS.map(provider => {
     const parts = [providerLabel(provider, t, settings)];
@@ -814,7 +814,7 @@ function providerOptions(settings) {
 }
 
 function endpointSummary(provider, settings, secrets) {
-  const t = stringsFor(foxy.locale);
+  const t = stringsFor(hime.locale);
   const endpoint = providerEndpoint(provider, settings);
   const keyState = Array.isArray(secrets)
     ? (secrets.indexOf(provider.credential) === -1 ? t.keyMissing : t.keyReady)
@@ -902,9 +902,9 @@ function dialogSpec(t, title, purposeId, input, messageTone = "") {
   };
 }
 
-foxy.plugin.register({
+hime.plugin.register({
   id: "llm-assistant",
-  name: stringsFor(foxy.locale).name,
+  name: stringsFor(hime.locale).name,
   version: "1.24.0-fx",
   hosts: [],
   features: [],
@@ -946,9 +946,9 @@ foxy.plugin.register({
   }
 });
 
-foxy.app.register({
+hime.app.register({
   id: "llm_assistant",
-  label: stringsFor(foxy.locale).name,
+  label: stringsFor(hime.locale).name,
   permissions: [
     "editor.read_selection",
     "editor.composition",
@@ -964,11 +964,11 @@ foxy.app.register({
     }).then(null, function (error) {
       lastResult = "";
       lastResultRequest = "";
-      const t = stringsFor(foxy.locale);
+      const t = stringsFor(hime.locale);
       activeSettings = (context && context.settings) || {};
       const values = (context && context.values) || {};
       const message = String(error && error.message ? error.message : error).slice(0, 160);
-      return foxy.ui.dialog.show(dialogSpec(
+      return hime.ui.dialog.show(dialogSpec(
         t,
         format(t.requestFailed, message || "unknown error"),
         findPurpose(values.purpose, t).id,
@@ -985,11 +985,11 @@ function resultRequestKey(input, provider, purpose, settings) {
 function clearResult() {
   lastResult = "";
   lastResultRequest = "";
-  return foxy.editor.clearComposition();
+  return hime.editor.clearComposition();
 }
 
 function handleOpen(context) {
-    const t = stringsFor(foxy.locale);
+    const t = stringsFor(hime.locale);
     if (context.event === "dismiss") {
       lastResult = "";
       lastResultRequest = "";
@@ -1006,8 +1006,8 @@ function handleOpen(context) {
       if (!lastPurposeId) lastPurposeId = findPurpose(settings.defaultPurpose, t).id;
       currentProvider = pickProvider(settings, configuredSecrets).value;
       lastProvider = currentProvider;
-      return foxy.editor.getSelection().then(function (selected) {
-        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, lastPurposeId, selected));
+      return hime.editor.getSelection().then(function (selected) {
+        return hime.ui.dialog.show(dialogSpec(t, t.assistantTitle, lastPurposeId, selected));
       });
     }
 
@@ -1018,7 +1018,7 @@ function handleOpen(context) {
     if (!provider) {
       return clearResult().then(function () {
         currentProvider = pickProvider(settings, configuredSecrets).value;
-        return foxy.ui.dialog.show(dialogSpec(t, t.chooseProviderAgain, purpose.id, input, "error"));
+        return hime.ui.dialog.show(dialogSpec(t, t.chooseProviderAgain, purpose.id, input, "error"));
       });
     }
     const requestKey = resultRequestKey(input, provider, purpose, settings);
@@ -1031,27 +1031,27 @@ function handleOpen(context) {
       // 宿主把下拉的 id 当作事件名回传；切换用途/服务商时重画对话框，
       // 让下面那行 “POST 地址 · 模型 · 密钥” 实时跟着变。
       if (context.event === "purpose" || context.event === "provider") {
-        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, values.input || ""));
+        return hime.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, values.input || ""));
       }
       const providerName = providerLabel(provider, t, settings);
 
       if (context.event === "clear") {
         return clearResult().then(function () {
-          return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, ""));
+          return hime.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, ""));
         });
       }
       if (context.event === "close" || context.event === "cancel") {
         return clearResult().then(function () { return {close: true}; });
       }
       if (context.event === "confirm" && lastResult) {
-        return foxy.editor.commit(lastResult).then(function () {
+        return hime.editor.commit(lastResult).then(function () {
           lastResult = "";
           lastResultRequest = "";
           return {close: true};
         });
       }
       if (context.event !== "send" && context.event !== "confirm") {
-        return foxy.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, input));
+        return hime.ui.dialog.show(dialogSpec(t, t.assistantTitle, purpose.id, input));
       }
 
       // A legacy confirm without a current result means generate, never dismiss.
@@ -1062,10 +1062,10 @@ function handleOpen(context) {
 
       function generate() {
         if (!input.trim()) {
-          return foxy.ui.dialog.show(dialogSpec(t, t.emptyInput, purpose.id, input, "error"));
+          return hime.ui.dialog.show(dialogSpec(t, t.emptyInput, purpose.id, input, "error"));
         }
         if (configuredSecrets.indexOf(provider.credential) === -1) {
-          return foxy.ui.dialog.show(dialogSpec(
+          return hime.ui.dialog.show(dialogSpec(
             t,
             format(t.missingKey, providerName, provider.credential),
             purpose.id,
@@ -1077,7 +1077,7 @@ function handleOpen(context) {
         const model = endpoint.model;
         const protocol = endpoint.protocol;
         if (!url || !model) {
-          return foxy.ui.dialog.show(dialogSpec(
+          return hime.ui.dialog.show(dialogSpec(
             t,
             format(t.missingConfig, providerName),
             purpose.id,
@@ -1086,7 +1086,7 @@ function handleOpen(context) {
         }
         const host = hostOf(url);
         if (!host || !/^https:\/\//i.test(url)) {
-          return foxy.ui.dialog.show(dialogSpec(
+          return hime.ui.dialog.show(dialogSpec(
             t,
             t.invalidEndpoint,
             purpose.id,
@@ -1106,7 +1106,7 @@ function handleOpen(context) {
           lastResultRequest = "";
           const note = (error && error.attempts > 1 ? format(t.retriedNote, error.attempts - 1) : "") + fixedNote;
           const trace = format(t.sentAs, "POST " + url + " · model=" + JSON.stringify(usedModel));
-          return foxy.ui.dialog.show(dialogSpec(
+          return hime.ui.dialog.show(dialogSpec(
             t,
             format(t.requestFailed, String(error.message || error)) + note + trace,
             purpose.id,
@@ -1117,11 +1117,11 @@ function handleOpen(context) {
           return postWithRetry(requestOptions(usedModel), t, protocol, budget).then(function (outcome) {
             const reply = plainTextEnabled(settings) ? plainTextResult(outcome.result) : outcome.result;
             if (!reply.trim()) throw new Error(t.emptyResult);
-            return foxy.editor.setComposition(reply).then(function () {
+            return hime.editor.setComposition(reply).then(function () {
               lastResult = reply;
               lastResultRequest = requestKey;
               const note = (outcome.attempts > 1 ? format(t.retriedNote, outcome.attempts - 1) : "") + fixedNote;
-              return foxy.ui.dialog.show(dialogSpec(
+              return hime.ui.dialog.show(dialogSpec(
                 t,
                 format(t.resultTitle, purpose.label) + note,
                 purpose.id,
