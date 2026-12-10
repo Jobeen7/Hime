@@ -19,7 +19,7 @@ import kotlin.random.Random
  * - 评分：复用 [WallpaperPalette.contrastRatio] / [luminance]（不另造
  *   颜色工具）；HSV 换算自写纯函数——树内无可 JVM 单测的 HSV 工具
  *   （编辑器页用的是 android.graphics.Color，主机单测调不了）。
- *   DerivedColors 不在本树，不可用、不引用。
+ *   离线派生运算器不在运行期，不可用、不引用。
  * - 应用：生成包经 [toKeyboardTheme] 转 [KeyboardTheme]，走既有
  *   ThemeImport/ThemeStore 自定义主题槽（固定 id 原位替换，不占新槽，
  *   落盘复用既有 themes.json），再按风景激活口径设主题 id；
