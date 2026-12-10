@@ -632,11 +632,6 @@ private fun ToolbarMainPage(
     }
     SettingsGroup(title = stringResource(R.string.toolbar_custom_toolbars)) {
         NavRow(
-            title = stringResource(R.string.toolbar_custom_toolbars),
-            subtitle = stringResource(R.string.toolbar_toolbar_count, data.customToolbars.size),
-            onClick = onOpenToolbars,
-        )
-        NavRow(
             title = stringResource(R.string.toolbar_new_toolbar),
             onClick = onNewToolbar,
         )

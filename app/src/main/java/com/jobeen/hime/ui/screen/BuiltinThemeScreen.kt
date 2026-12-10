@@ -170,8 +170,6 @@ internal class BuiltinThemeDialogViewModel : ViewModel() {
 @Composable
 fun BuiltinThemeScreen(
     onBack: () -> Unit,
-    /** 皮肤库页内“布局”交叉入口（进布局页）。 */
-    onOpenLayout: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // 内置主题卡选中态（原库页 305-315：偏好在本地镜像，点卡/扫码导入
@@ -823,12 +821,6 @@ fun BuiltinThemeScreen(
                 title = stringResource(R.string.skin_edit_current_theme),
                 subtitle = currentTheme().displayName(),
                 onClick = { showThemeEditor = true },
-            )
-            // 布局交叉入口：点行进布局页。
-            NavRow(
-                title = stringResource(R.string.layout_editor_title),
-                subtitle = stringResource(R.string.row_sub_layout_editor),
-                onClick = onOpenLayout,
             )
             // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
             // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
