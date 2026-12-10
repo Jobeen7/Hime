@@ -1491,9 +1491,14 @@ class TextKeyView(
         if (themeIconShown && img.drawable === drawable) return
         mainText.visibility = android.view.View.GONE
         if (img.parent == null) {
-            appearanceView.add(img, lParams(wrapContent, wrapContent) {
-                centerInParent()
-            })
+            // M-H3：lParams 须在 appearanceView.apply {} 内取
+            // ConstraintLayout 参数（与 ImageKeyView 同款写法），
+            // 裸调 appearanceView.add(img, lParams {...}) 会取错参数类型。
+            appearanceView.apply {
+                add(img, lParams(wrapContent, wrapContent) {
+                    centerInParent()
+                })
+            }
             themeIconAddedImg = true
         }
         img.imageTintList = null
