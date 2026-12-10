@@ -110,6 +110,7 @@ class SceneryBackgroundsTest {
     fun `snapshot chain carries each background into the resolved scheme`() {
         val base = sampleScheme()
         for (entry in SceneryBackgrounds.ALL) {
+            // M-R10：applyToStyle 已删；样式直接带背景图资产 id（预设 id 路同款）。
             val style = SkinStyle(backgroundImage = entry.assetId)
             val snapshot = snapshotWithStyle(style)
             // 浅色：背景图资产 id 原样进 resolved scheme（渲染层即用它取图）。
