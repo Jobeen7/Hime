@@ -77,6 +77,19 @@ class ThemeEditorStateTest {
     }
 
     @Test
+    fun resetToBaseline_restoresDraftAndClearsDirty() {
+        // M-U4：放弃/回基线入口用现成的 resetToBaseline()——草稿回到
+        // 打开时状态，补丁清空，不碰盘。
+        val s = state()
+        val before = s.draft.currentColors()[SkinColorRoles.KEY_BACK]
+        s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
+        assertTrue(s.isDirty)
+        s.resetToBaseline()
+        assertEquals(before, s.draft.currentColors()[SkinColorRoles.KEY_BACK])
+        assertFalse(s.isDirty)
+    }
+
+    @Test
     fun setColor_thenUndoRestores() {
         val s = state()
         val before = s.draft.currentColors()[SkinColorRoles.KEY_BACK]
