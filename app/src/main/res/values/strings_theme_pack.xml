@@ -22,6 +22,8 @@
     <string name="theme_add_new_subtitle">以当前主题配色新建空白主题</string>
     <string name="theme_add_new_done">已新建主题</string>
     <string name="theme_add_new_failed">新建主题失败，请重试</string>
+    <!-- M-A4：包家族激活时编辑器只能改内置槽位主题，拦截并提示，不开编辑器。 -->
+    <string name="theme_editor_pack_not_editable">包主题暂不支持编辑，请先切回内置主题</string>
     <!-- C3 用户自选背景图：只放这里，不改 strings.xml。 -->
     <string name="user_background_section">背景图</string>
     <string name="user_background_pick">选择图片</string>

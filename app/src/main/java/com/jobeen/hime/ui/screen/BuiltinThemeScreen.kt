@@ -313,6 +313,8 @@ fun BuiltinThemeScreen(
     // C5 新增主题：创建成功／失败提示进 strings.xml（组合期取全）。
     val addThemeDoneText = stringResource(R.string.theme_add_new_done)
     val addThemeFailedText = stringResource(R.string.theme_add_new_failed)
+    // M-A4：包家族激活时编辑器只能改内置槽位主题，拦截提示进 strings.xml。
+    val packNotEditableText = stringResource(R.string.theme_editor_pack_not_editable)
     // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
     val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
@@ -1018,10 +1020,19 @@ fun BuiltinThemeScreen(
             }
             // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
             // 主题样式编辑子页（不再各立 Activity）。
+            // M-A4：包家族激活时编辑器只能改内置槽位主题（ThemeEditorPage
+            // 只读 effectiveBuiltinThemeId），直接进编辑器会把补丁写进
+            // 内置主题覆盖层、键盘却毫无变化——入口处拦截并提示。
             NavRow(
                 title = stringResource(R.string.skin_edit_current_theme),
                 subtitle = currentTheme().displayName(),
-                onClick = { showThemeEditor = true },
+                onClick = {
+                    if (isThemeEditorBlockedByPack(activePackFamily)) {
+                        toast(packNotEditableText)
+                    } else {
+                        showThemeEditor = true
+                    }
+                },
             )
             // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
             // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
@@ -1703,6 +1714,15 @@ private fun SceneryThumbnail(assetPath: String, modifier: Modifier = Modifier) {
  * 相册图采样倍率（纯函数）：取最小的 2 的幂，使长边 ≤ maxDimension。
  * 12MP 照片（4032×3024）→ 2 倍采样（2016×1512），位图约 12MB。
  */
+/**
+ * M-A4 编辑器入口守卫：包家族激活时编辑器不可用——编辑器页
+ * （ThemeEditorPage）只读内置槽位主题 id，包主题无编辑对象。
+ * 包主题编辑能力待后续立项（须先解决包主题快照基线），本次只拦截，
+ * 不静默改错主题。
+ */
+fun isThemeEditorBlockedByPack(activePackFamily: String?): Boolean =
+    activePackFamily != null
+
 internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 2048): Int {
     var sampleSize = 1
     while (maxOf(width, height) / sampleSize > maxDimension) sampleSize *= 2
