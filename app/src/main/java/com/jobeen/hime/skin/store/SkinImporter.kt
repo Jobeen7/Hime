@@ -191,18 +191,28 @@ object SkinImporter {
                     .renameTo(SkinCatalog.skinDir(root, skinId))
             }
         }
-        installSourceFile(root, skinId, "skin.bds", bytes)
+        if (!installSourceFile(root, skinId, "skin.bds", bytes)) {
+            runCatching { stagingFile.delete() }
+            return installFailed(skinId)
+        }
         runCatching { stagingFile.delete() }
         upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)
         return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
     }
+
+    /** 写盘失败口径（M-I1）：不上登记、不返 skinId，只报 install_failed issue。 */
+    private fun installFailed(skinId: String): ImportResult =
+        ImportResult(
+            null, null,
+            listOf(skinReadIssue("install_failed", "", skinId, template = R.string.skin_issue_install_failed)),
+        )
 
     private fun importYaml(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
         val text = bytes.toString(Charsets.UTF_8)
         val parsed = ThemeModelBuilder.parseTheme(text, "skin")
             ?: return ImportResult(null, null, listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)))
         val skinId = resolveSkinId(root, hintId, parsed.name, hash)
-        installSourceFile(root, skinId, "theme.yaml", bytes)
+        if (!installSourceFile(root, skinId, "theme.yaml", bytes)) return installFailed(skinId)
         upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)
         return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
     }
@@ -222,14 +232,14 @@ object SkinImporter {
             if (decoded.layout != null) {
                 // 纯布局文档存 layout.json；外观文档存 appearance.json，分文件，
                 // 先到的外观样式才不会被后到的布局覆盖（配对靠登记表，不靠同名）。
-                installSourceFile(root, skinId, "layout.json", bytes)
+                if (!installSourceFile(root, skinId, "layout.json", bytes)) return installFailed(skinId)
                 upsertEntry(
                     root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
                     "layout.json", SkinSource.APPEARANCE_JSON, null, null,
                 )
                 return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues)
             }
-            installSourceFile(root, skinId, "appearance.json", bytes)
+            if (!installSourceFile(root, skinId, "appearance.json", bytes)) return installFailed(skinId)
             upsertEntry(
                 root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
                 null, null, "appearance.json", SkinSource.APPEARANCE_JSON,
@@ -246,7 +256,7 @@ object SkinImporter {
         val compat = tree?.let { CustomLayoutReader.parse(it, "skin") }
             ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_layout_json_decode_failed)))
         val skinId = resolveSkinId(root, hintId, compat.name, hash)
-        installSourceFile(root, skinId, "layout.json", bytes)
+        if (!installSourceFile(root, skinId, "layout.json", bytes)) return installFailed(skinId)
         upsertEntry(
             root, skinId, compat.name, SkinSource.LAYOUT_JSON, hash,
             "layout.json", SkinSource.LAYOUT_JSON, null, null,
