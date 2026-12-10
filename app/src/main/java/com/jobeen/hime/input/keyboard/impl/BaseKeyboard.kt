@@ -221,8 +221,10 @@ abstract class BaseKeyboard(
      * 布局键→视图注册表：组装期建成（行内键＋跨行键全量），不重建布局
      * 即可按 KeyDef 单键失效。键以布局的 KeyDef 本体标识（同一键盘
      * 实例内稳定；KeyDef 为 open class、按实例相等）。
+     * M-H4：protected——子类按模型 def 取视图（如自定义布局找大写键）；
+     * 视图只持 KeyDef.Appearance（无 behaviors），模型才是动作真相。
      */
-    private val keyViewsByDef: Map<KeyDef, KeyView>
+    protected val keyViewsByDef: Map<KeyDef, KeyView>
     /**
      * 本键盘有无专用换行键（回车精简决策输入，以键盘身份判定）：
      * 九宫格覆写为 true（第二行那颗专用换行键），其他键盘恒 false。

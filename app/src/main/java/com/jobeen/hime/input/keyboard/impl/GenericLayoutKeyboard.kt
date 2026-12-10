@@ -79,22 +79,6 @@ class GenericLayoutKeyboard(
 
     /** T9 左竖栏用户符号项（M1 共用 holder）。 */
     private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
-
-    init {
-        setSidePanelItemListener { action -> onAction(action) }
-        // M-H4：建键时按 Press 动作找大写键（自定义布局的大写键图标未必
-        // 是出厂 none 图，不按 drawable src 认；文字键亦可作大写键）。
-        for (row in keyRows) {
-            for (i in 0 until row.childCount) {
-                val child = row.getChildAt(i) as? KeyView ?: continue
-                val isCaps = child.def.behaviors.any { behavior ->
-                    (behavior as? KeyDef.Behavior.Press)?.action is KeyboardAction.CapsAction
-                }
-                if (isCaps) capsKeyView = child
-            }
-        }
-    }
-
     /** M-H4：自定义布局的大写态（复用 Qwerty 的状态机与图标槽位口径；引擎侧不消费 CapsAction，自定义布局此前按大写键完全无状态）。 */
     private var capsState = QwertyKeyboard.CapsState.None
 
@@ -102,6 +86,29 @@ class GenericLayoutKeyboard(
     private var momentaryShiftActive = false
 
     private var capsKeyView: KeyView? = null
+
+    /**
+     * T9 左竖栏项缓存：按标点模式两份（全角／半角）。每份记下
+     * 构建时的换算后符号列；用户改符号栏后符号列变化即失效
+     * 重建，只标点模式变化不丢另一份。
+     */
+    private val t9PanelCache =
+        mutableMapOf<PunctuationMode, Pair<List<String>, List<KeyDef>>>()
+
+    init {
+        setSidePanelItemListener { action -> onAction(action) }
+        // M-H4：按 Press 动作找大写键（自定义布局的大写键图标未必
+        // 是出厂 none 图，不按 drawable src 认；文字键亦可作大写键）。
+        // 视图只持 KeyDef.Appearance（无 behaviors），故按模型 keyLayout
+        // 找 CapsAction 的 def，再经 keyViewsByDef 取视图（单键补丁只改
+        // 外观不改动作，模型与建成视图的动作一致）。
+        val capsDef = keyLayout.flatten().firstOrNull { def ->
+            def.behaviors.any { behavior ->
+                (behavior as? KeyDef.Behavior.Press)?.action is KeyboardAction.CapsAction
+            }
+        }
+        capsKeyView = capsDef?.let { keyViewsByDef[it] }
+    }
 
     override fun onAttach() {
         capsState = QwertyKeyboard.CapsState.None
