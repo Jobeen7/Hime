@@ -81,7 +81,11 @@ class ModelDownloaderSharedPipelineTest {
                     ModelDownloader.installModelFiles(
                         files = listOf(model),
                         modelDir = modelDir,
-                        isComplete = { PunctModel.isInstalled(it) },
+                        // 夹具只有 10 字节，过不了真规则 PunctModel.isInstalled
+                        //（MODEL_BYTES = 75_519_198 精确等长）；此处只验管线
+                        //（解压→安装→清理），不用真尺寸规则，真规则由
+                        // PunctModel 自己的测试覆盖。
+                        isComplete = { File(it, PunctModel.PRIMARY_FILE).isFile },
                         incompleteMessage = "New punct model is incomplete before installation",
                     )
                 },

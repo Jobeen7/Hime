@@ -9,7 +9,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /** DigestUtil 有界摘要（D 批 B-C6 守门）：与无界版同值、超限必触发回调。 */
-class DigestUtilTest {
+class DigestUtilBoundedTest {
 
     @Test
     fun sha256HexBounded_matchesUnboundedWithinLimit() {

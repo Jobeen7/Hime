@@ -20,6 +20,7 @@ class AppearanceJsonReaderAnimationTest {
     private val skinJson = """
         {
           "formatVersion": 1, "id": "anim-skin", "name": "Anim",
+          "variants": {},
           "keyAnimation": {"enabled": true, "pressedScale": 0.9, "durationMs": 150},
           "spaceAnimation": {"enabled": true, "pressedScale": 0.95},
           "animations": {
@@ -52,7 +53,7 @@ class AppearanceJsonReaderAnimationTest {
     @Test
     fun skinDoc_withoutAnimations_decodesWithNulls() {
         val decoded = AppearanceJsonReader.decode(
-            """{"formatVersion":1,"id":"plain-skin","name":"Plain"}""",
+            """{"formatVersion":1,"id":"plain-skin","name":"Plain","variants":{}}""",
         )
         assertNotNull(decoded)
         val style = decoded!!.style!!
