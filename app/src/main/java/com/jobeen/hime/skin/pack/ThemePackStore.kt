@@ -2,11 +2,13 @@
 package com.jobeen.hime.skin.pack
 
 import android.content.Context
+import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.SkinCatalog
+import java.io.File
 import java.io.IOException
 
 /**
@@ -296,6 +298,37 @@ object ThemePackStore {
         val report = if (isLoaded()) loadedReport!! else load(context)
         val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
         return family.packFor(isDark).toKeyboardTheme()
+    }
+
+    /**
+     * M-Y1：家族主题按键音安装表（供切主题／启动时安装）：按深浅取家族内
+     * 对应变体 → keySounds.installFiles。包目录只认用户包
+     * （assetPath = `skins/<skinId>/theme-pack.json`，目录即皮肤库下
+     * 同名目录）；内置包声音在 assets 内、无磁盘文件，安装表为空。
+     * 返回 null = 无音可装（调用方卸载旧音，不留 stale 注册表）。
+     */
+    fun keySoundInstallForFamily(
+        context: Context,
+        familyId: String,
+        isDark: Boolean,
+    ): Pair<Map<KeySoundKind, String>, Map<String, File>>? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
+        val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
+        val pack = family.packFor(isDark)
+        if (pack.keySounds.isEmpty) return null
+        if (!pack.assetPath.startsWith("skins/")) return null
+        val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
+        val files = pack.keySounds.installFiles(pack.skinId, packDir)
+        if (files.isEmpty()) return null
+        return pack.keySounds.assetIds(pack.skinId) to files
+    }
+
+    /** 按包 skinId 取家族（供登记表 iconThemeId 链接与诊断用）。 */
+    fun familyForSkinId(context: Context, skinId: String): ThemePackFamily? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
+        return report.families.firstOrNull { family ->
+            family.light?.skinId == skinId || family.dark?.skinId == skinId
+        }
     }
 
     /**

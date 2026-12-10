@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.pack
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
@@ -12,6 +13,7 @@ import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.runtime.SkinColorMode
 
 /**
  * 主题绑定应用器（§3.2-9）：切主题时应用绑定，换回时恢复用户全局选择。
@@ -186,6 +188,28 @@ object ThemeBindingApplier {
             context, snapshot.customSoundEnabled,
         )
         KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, snapshot.customSoundPath)
+    }
+
+    /**
+     * M-Y1：主题按键音安装（由 [SkinLibraryPrefs.setActivePackFamily]
+     * 在绑定切换后调、由启动流程在包加载后对已生效家族调）：
+     * 有音的家族按深浅装变体音；无家族／家族无音／文件缺失时卸载旧音
+     * （不留 stale 注册表——切走有音主题后旧音不再响）。
+     * `actions[]` 逐动作音（space/enter 专属音）随后补，不与主链路同 PR。
+     */
+    fun installThemeKeySounds(context: Context, familyId: String?) {
+        if (familyId == null) {
+            InputFeedbacks.clearSkinSounds()
+            return
+        }
+        val install = ThemePackStore.keySoundInstallForFamily(
+            context, familyId, SkinColorMode.isDark(context),
+        )
+        if (install == null) {
+            InputFeedbacks.clearSkinSounds()
+            return
+        }
+        InputFeedbacks.installSkinSounds(context, install.second, install.first)
     }
 
     /**

@@ -25,6 +25,7 @@ import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.ui.SymbolBarSettingsActivity
+import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
@@ -592,6 +593,11 @@ abstract class BaseKeyboard(
             // 播放路径与 1.1.14 一致
             skinSoundAssetId = def.skinSoundAssetId
             skinSoundMuted = def.skinSoundMuted
+            // M-Y1：主题档位音注入（按第一个 Press 动作定档位；
+            // 无 Press 行为时 null，DOWN 走标准音）。
+            themeKeySoundKind = def.behaviors.firstNotNullOfOrNull { behavior ->
+                (behavior as? KeyDef.Behavior.Press)?.action
+            }?.let { keySoundKindForPressAction(it) }
             // G1 前景多层叠加：视图建成后挂一次（文本/图标层压主文字之上）
             attachForegroundLayers()
             // 滑动方向指示：flag 为总闸，方向以合并后滑动行为为准

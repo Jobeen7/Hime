@@ -104,7 +104,9 @@ data class ThemePack(
  * click / 删除键 delete / 修饰键 modifier（与引擎的三档音效
  * click / delete / modifier 对应；内置 14 套目前三档全空，
  * 字段存在、未写）。值是包内相对路径（如 `sounds/click.wav`），
- * 解析时已校验为安全相对路径（禁绝对路径与 `..` 越界）；
+ * 解析时已校验为安全相对路径（禁绝对路径与 `..` 越界）与可解码
+ * 扩展名（见 ThemeKeySoundsParser.SUPPORTED_SOUND_EXTENSIONS，
+ * `.caf` 等不支持，整包失败）；
  * 未写的档 = 该档无每皮音，播放时回退标准音（应用级自定义
  * 音效/出厂音）。与应用级 `bindSound`（单文件自定义音效绑定）
  * 不同：这里是每档一音、随包走；两者并存时每皮音优先于
@@ -194,6 +196,14 @@ object ThemeKeySoundsParser {
                             "invalid_key_sounds",
                             "keySounds.$key is not a safe relative path",
                         )
+                    } else if (!isSupportedSoundExtension(text)) {
+                        // M-Y1（m8）：SoundPool 解不了 `.caf` 等扩展名；
+                        // 解析期即以稳定原因码整包失败（进 LoadReport.failures
+                        // 与主题页失败展示，用户可见），不静默回退出厂音。
+                        return ThemeKeySoundsResult.Failed(
+                            "unsupported_sound_format",
+                            "keySounds.$key uses an unsupported audio format: $text",
+                        )
                     } else refs[kind] = text
                 }
                 else -> return ThemeKeySoundsResult.Failed(
@@ -218,6 +228,17 @@ object ThemeKeySoundsParser {
         if (ref.startsWith("/")) return false
         return ref.split("/").none { it == ".." }
     }
+
+    /**
+     * M-Y1（m8）：SoundPool 可解码的音频扩展名（Android 平台解码器
+     * 口径；`.caf` 等不在此列）。无扩展名同样不支持（无法验证可解码）。
+     */
+    fun isSupportedSoundExtension(ref: String): Boolean {
+        val ext = ref.substringAfterLast('.', "").lowercase()
+        return ext in SUPPORTED_SOUND_EXTENSIONS
+    }
+
+    private val SUPPORTED_SOUND_EXTENSIONS = setOf("wav", "mp3", "ogg", "flac", "m4a", "aac")
 }
 
 /** 主题包解析结果：成功带包，失败带稳定原因码与诊断细节（细节只记日志，不进 UI）。 */

@@ -51,6 +51,29 @@ class InputFeedbacks private constructor() {
         // 出厂 pop（不进应用事务状态机，裁定 §10.1-8） ----
         @Volatile private var skinSounds: Map<String, Int> = emptyMap()
         @Volatile private var skinSoundsLoaded: Set<String> = emptySet()
+        /**
+         * M-Y1：主题按键音档位 → 资产 id（切主题时随 [installSkinSounds]
+         * 一并安装、随 [clearSkinSounds] 一并卸载；只保留文件已在
+         * 安装表内的档）。DOWN 路按档位经 [themeKeySoundEffect] 取用。
+         */
+        @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
+
+        /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */
+        fun themeKeySoundAssetIdsForTest(): Map<KeySoundKind, String> = themeKeySoundAssetIds
+
+        /**
+         * M-Y1：主题按键音注册表更新（纯 bookkeeping，可 JVM 单测，
+         * 不碰 Context 与 SoundPool）：只保留文件已在安装表内的档，
+         * 缺失文件的档播放时回退出厂音（与 installFiles 同口径）。
+         */
+        fun installThemeKeySoundRegistry(
+            assetIds: Map<KeySoundKind, String>,
+            files: Map<String, File>,
+        ) {
+            synchronized(lock) {
+                themeKeySoundAssetIds = assetIds.filterValues { it in files }
+            }
+        }
         /** soundId → 资产 id（load 完成回调反查用，只在 lock 内读写）。 */
         private val pendingSkinLoads = mutableMapOf<Int, String>()
         /** 自定义音效池状态：路径变化时惰性换装，load 异步、就绪前播出厂音 */
@@ -286,9 +309,16 @@ class InputFeedbacks private constructor() {
          * 安装一版快照的皮肤音效（旧版整表卸载）：快照切换期由
          * 装配层调用（详设 §7.2-1）。load 异步进行，完成前该键
          * 播出厂 pop（见 [skinSoundEffect]）。
+         * M-Y1：[themeAssetIds] 为主题包的档位 → 资产 id 表（无则空）；
+         * 档位表随声音文件一并安装／卸载（见 [installThemeKeySoundRegistry]）。
          */
-        fun installSkinSounds(context: Context, files: Map<String, File>) {
+        fun installSkinSounds(
+            context: Context,
+            files: Map<String, File>,
+            themeAssetIds: Map<KeySoundKind, String> = emptyMap(),
+        ) {
             if (soundPool == null) initSoundPool(context)
+            installThemeKeySoundRegistry(themeAssetIds, files)
             synchronized(lock) {
                 val pool = soundPool
                 for ((_, soundId) in skinSounds) {
@@ -311,9 +341,10 @@ class InputFeedbacks private constructor() {
             }
         }
 
-        /** 卸载全部皮肤音效（回内置默认/失效时）。 */
+        /** 卸载全部皮肤音效（回内置默认/失效时）；主题按键音档位表一并清。 */
         fun clearSkinSounds() {
             synchronized(lock) {
+                themeKeySoundAssetIds = emptyMap()
                 for ((_, soundId) in skinSounds) {
                     runCatching { soundPool?.unload(soundId) }
                 }
@@ -379,6 +410,14 @@ class InputFeedbacks private constructor() {
             }
         }
 
+        /**
+         * M-Y1：每皮按键音播放（按键 DOWN 触发，档位表取已安装表）：
+         * 切主题时由激活链装表；未装表／该档未定义时走标准音。
+         */
+        fun themeKeySoundEffect(context: Context, kind: KeySoundKind) {
+            themeKeySoundEffect(context, kind, themeKeySoundAssetIds)
+        }
+
         fun release() {
             synchronized(lock) {
                 soundPool?.release()
@@ -386,6 +425,7 @@ class InputFeedbacks private constructor() {
                 popSoundId = 0
                 isPopLoaded = false
                 skinSounds = emptyMap()
+                themeKeySoundAssetIds = emptyMap()
                 skinSoundsLoaded = emptySet()
                 pendingSkinLoads.clear()
                 customSoundId = 0
