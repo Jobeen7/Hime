@@ -57,8 +57,9 @@ import kotlinx.coroutines.launch
  * 生成结果只进 AI 覆盖层（`skins/<themeId>/overrides/<themeId>.ai.json`），
  * 不改主题包文件、不改 v2.1 格式；清除 AI 修改不碰手动编辑。
  *
- * 入口接线暂缓（等 Lee 新设置页时另派）：本页只做逻辑层 + 页面本体，
- * 不改现有设置页/编辑器页。
+ * E3 已挂接：AiActivity 分段 "ai_theme_assistant"（目录行 +
+ * rowClicks + 深链键，见 MainSettingsCatalog）；宿主脚手架提供
+ * 顶栏返回，本页内自带“返回”按钮与之并存（待 Lee 新设置页落地后复核）。
  */
 @Composable
 fun AiThemeAssistantPage(onBack: () -> Unit) {
