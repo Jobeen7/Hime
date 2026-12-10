@@ -64,6 +64,10 @@ object FoldKeyboardGeometry {
         return if (left > 0f && right > 0f) left to right else null
     }
 
+    /** 分体每半键区宽（dp）：整宽 [width] 去掉两边留边和中缝（[gapFraction] × 宽）再对半。 */
+    fun halfWidth(width: Float, gapFraction: Float, gutter: Float): Float =
+        ((width - 2f * gutter - gapFraction * width) / 2f).coerceAtLeast(0f)
+
     /**
      * 折叠屏分体的自动缝宽（占整宽比例）：每半占较窄那块屏的 [DEFAULT_HALF_PANEL_FRACTION]。
      * 这里的「缝」和平常一样指两半之外的全部空余，居中后一部分变成外侧留白。
