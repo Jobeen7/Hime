@@ -40,10 +40,8 @@ index aef6217..6f3b9c9 100644
    an<UserDictEntryCollector> user_phrase_;
    deque<an<Sentence>> sentences_;
 +  // Hime: whether the input has a correction spelling anywhere; -1 until
-+  // HasCorrectionSpelling looks. Best typed-only sentence, made by
-+  // MakeTypedSentence / WithTypedSentences within one evaluation.
++  // HasCorrectionSpelling looks.
 +  mutable int correction_spelling_ = -1;
-+  an<Sentence> typed_best_;
  
    an<Phrase> candidate_ = nullptr;
    size_t candidate_index_ = 0;
@@ -204,7 +202,6 @@ index aef6217..6f3b9c9 100644
 +    sentence->Offset(start_);
 +    sentence->set_syllabifier(syllabifier_);
 +  }
-+  typed_best_ = sentence;
 +  return sentence;
 +}
 +
@@ -218,11 +215,14 @@ index aef6217..6f3b9c9 100644
 +  auto typed = poet_->MakeSentences(typed_graph, interpreted, preceding,
 +                                    max_sentences_,
 +                                    sentence_cutoff_threshold_);
++  // S1: typed 为空（打对图搜不到句）时原列表原样返回——否则合并循环
++  // 只留纠错句，原非纠错句全丢（与 TypedGraph 返回 false 时的
++  // 早退同口径）。
++  if (typed.empty()) return sentences;
 +  for (auto& sentence : typed) {
 +    sentence->Offset(start_);
 +    sentence->set_syllabifier(syllabifier_);
 +  }
-+  typed_best_ = typed.empty() ? nullptr : typed.front();
 +  auto corrected = [&](const an<Sentence>& sentence) {
 +    return syllabifier_->IsCorrection(sentence->code(),
 +                                      sentence->end() - start_);
