@@ -212,10 +212,11 @@ object KeyboardColors {
 
     /**
      * resolve() 的分支决策（纯函数，可 JVM 单测）：
-     * - 已激活皮肤快照优先于一切（头注口径）：草稿只在编辑器预览内
-     *   生效（ThemeEditorState.previewScheme），不进真机 resolve()；
-     * - 无已激活快照时，主题一致的编辑器草稿优先于内置主题
-     *   （编辑器「应用」后的覆盖层仍须在真机生效）；
+     * - 已激活皮肤快照优先于一切（头注口径）：真机 resolve() 里，
+     *   编辑器草稿只在无已激活皮肤时生效（编辑器「应用」后的覆盖层
+     *   仍须在真机生效）；草稿在编辑器预览内直接生效
+     *   （ThemeEditorState.previewScheme），不受此函数约束；
+     * - 无已激活快照时，主题一致的编辑器草稿优先于内置主题；
      * - 否则走内置主题。
      * 旧代码把草稿分支写在快照分支之前（草稿命中即短路），双激活
      * 时导入皮肤的配色被静默丢弃、布局与配色分家（S17，代码错、头注对）。
@@ -232,9 +233,10 @@ object KeyboardColors {
 
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
-        // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
+        // 已激活皮肤快照分支（F10，SkinSnapshotFactory）：已激活皮肤时，
+        // 快照配色优先于内置主题；优先级由下方 decideColorSource 定。
         // B3：激活层已互斥（导入皮肤与主题包二选一，见 MergeWiring.activateSkin /
-        // deactivateSkin），此分支仅作防线——双激活若因旧数据或旁路残留仍出现，
+        // deactivateSkin），快照分支仅作防线——双激活若因旧数据或旁路残留仍出现，
         // 快照配色仍优先，不静默丢皮肤。
         // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
         runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
@@ -247,29 +249,39 @@ object KeyboardColors {
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
-        // 快照分支（主题编辑器覆盖层）：内存快照命中且主题一致时
-        // 以快照配色为底（编辑器所见即所得）；无快照时走下方 F10
-        // 已激活快照/内置路。
+        // 覆盖层分支（主题编辑器，SkinSnapshotStore 草稿）：内存草稿命中
+        // 且主题一致时以草稿配色为底（编辑器所见即所得）。此分支不是
+        // “快照分支”——已激活皮肤快照（上段）与编辑器覆盖层（本段）是
+        // 两条不同来源：快照是已激活的导入皮肤，覆盖层是编辑器在当前
+        // 主题上改的未发布草稿；两者口径分开写（S17 头注统一）。
         //
         // 分层链（2026-10-29 定）：皮肤内指定值 ＞ 用户全局设置 ＞
         // 系统默认。快照激活时圆角/键距/字号/阴影一律取快照值，
         // 不再用用户全局值覆盖——否则编辑器里改圆角真机永远不变。
         // 无快照时用户全局值照旧生效。
         val draft = SkinSnapshotStore.peek()
-        val resolved: ColorScheme = if (draft != null && draft.skinId == theme.id) {
-            SkinSnapshotStore.deriveScheme(context, draft)
-        } else if (snapshot == null) {
-            c.copy(
+        // 优先级（S17 守门测试钉死，见 decideColorSource）：
+        // 已激活皮肤快照（Factory）> 编辑器草稿（Store）> 内置主题。
+        val resolved: ColorScheme = when (
+            decideColorSource(draft?.skinId, theme.id, snapshot != null)
+        ) {
+            ColorSource.FACTORY_SNAPSHOT -> {
+                val active = checkNotNull(snapshot) { "FACTORY_SNAPSHOT requires an active snapshot" }
+                val styled = applySnapshotColors(c, active, isDark)
+                // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
+                val radius = active.style.keycap.cornerRadius?.toFloat() ?: userRadius
+                styled.copy(
+                    cornerRadius = radius,
+                    keyHMargin = userHMargin,
+                    keyVMargin = userVMargin,
+                )
+            }
+            ColorSource.STORE_DRAFT -> {
+                val active = checkNotNull(draft) { "STORE_DRAFT requires a matching draft" }
+                SkinSnapshotStore.deriveScheme(context, active)
+            }
+            ColorSource.BUILTIN -> c.copy(
                 cornerRadius = userRadius,
-                keyHMargin = userHMargin,
-                keyVMargin = userVMargin,
-            )
-        } else {
-            val styled = applySnapshotColors(c, snapshot, isDark)
-            // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
-            val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
-            styled.copy(
-                cornerRadius = radius,
                 keyHMargin = userHMargin,
                 keyVMargin = userVMargin,
             )
