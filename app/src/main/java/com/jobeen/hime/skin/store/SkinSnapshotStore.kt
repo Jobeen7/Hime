@@ -5,6 +5,7 @@ import android.content.Context
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.data.keyboard.theme.MonetPalette
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.editor.KeyLayoutGeometry
@@ -307,8 +308,12 @@ object SkinSnapshotStore {
     /**
      * 内置主题两槽配色（浅槽/深槽角色表 + 主题本体）：
      * 当前主题在浅/深槽位对内时，浅槽取浅色主题、深槽取深色主题；
-     * 槽位对之外时（莫奈色、单色板导入主题）两槽都取当前主题
-     * （无深浅变体，保持原样）。[rebuild] 与 [builtinSnapshot] 共用。
+     * 槽位对之外时（单色板导入主题）两槽都取当前主题（无深浅变体，
+     * 保持原样）。[rebuild] 与 [builtinSnapshot] 共用。
+     * M-A5 例外：莫奈预设 colors = LightFallback（静态浅色），两槽
+     * 取同一主题会让深槽等于浅色回落——莫奈深槽改取 DarkFallback
+     * 角色表（动态壁纸取色仍由 MonetPalette.build 在 resolve 路供值，
+     * 快照层只修静态回落板）。
      */
     private fun builtinSlots(
         context: Context,
@@ -322,11 +327,36 @@ object SkinSnapshotStore {
         val inPair = themeId == lightId || themeId == darkId
         val lightTheme = if (inPair) KeyboardTheme.byId(lightId) else theme
         val darkTheme = if (inPair) KeyboardTheme.byId(darkId) else theme
+        val (_, lightSlot, darkSlot) = builtinSlotThemes(
+            theme, lightTheme, darkTheme, MonetPalette.DarkFallback,
+        )
         return Triple(
             theme,
-            SkinColorRoles.schemeToRoleMap(lightTheme.colors),
-            SkinColorRoles.schemeToRoleMap(darkTheme.colors),
+            SkinColorRoles.schemeToRoleMap(lightSlot.colors),
+            SkinColorRoles.schemeToRoleMap(darkSlot.colors),
         )
+    }
+
+    /**
+     * M-A5 两槽主题决策（纯函数，JVM 可测）：莫奈深槽取
+     * [monetDarkFallback]（DarkFallback），其余主题原样透传。
+     * DarkFallback 以参数注入：主机单测直接读 MonetPalette 会触发
+     * android.graphics.Color 初始化，跑不了。
+     */
+    internal fun builtinSlotThemes(
+        theme: KeyboardTheme,
+        lightTheme: KeyboardTheme,
+        darkTheme: KeyboardTheme,
+        monetDarkFallback: KeyboardColors.ColorScheme,
+    ): Triple<KeyboardTheme, KeyboardTheme, KeyboardTheme> {
+        if (theme.id == MonetPalette.ID) {
+            return Triple(
+                theme,
+                theme,
+                KeyboardTheme(theme.id, theme.name, monetDarkFallback),
+            )
+        }
+        return Triple(theme, lightTheme, darkTheme)
     }
 
     /** 覆盖层里的 keyPatches → 草稿补丁表（非法定位/字段跳过）。 */
