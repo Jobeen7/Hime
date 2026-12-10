@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -229,11 +230,21 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
             title = { Text(currentResult.summary.ifBlank { "生成结果" }) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ThemeEditorPreview(
-                        state = previewState,
-                        baseScheme = baseScheme,
-                        appearanceStyle = appearanceStyle,
-                    )
+                    // M-U3：对话框内预览须有实尺寸——Canvas 无内在尺寸，
+                    // 缺尺寸修饰即量为 0×0。包固定高 Box + fillMaxSize
+                    //（与编辑器页同款）。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp),
+                    ) {
+                        ThemeEditorPreview(
+                            state = previewState,
+                            baseScheme = baseScheme,
+                            appearanceStyle = appearanceStyle,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row {
                         OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.LIGHT) }) {
