@@ -21,11 +21,6 @@ class VoiceSettingsActivity : ImeActivity() {
                     },
                 )
             },
-            onOpenVoiceAi = {
-                startActivity(
-                    Intent(this, VoiceAiSettingsActivity::class.java)
-                )
-            },
         )
     }
 

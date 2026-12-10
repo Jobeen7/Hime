@@ -56,9 +56,7 @@ import kotlinx.coroutines.withContext
 fun ClipboardScreen(
     onBack: () -> Unit,
     initialClipboardId: Long = -1L,
-    /** 点「跨设备同步」进同步设置页（与语音页 onOpenVoiceAi 同构）。 */
-    onOpenClipboardSync: () -> Unit = {},
-    /** 点「自定义提取规则」进规则管理页（与 onOpenClipboardSync 同构）。 */
+    /** 点「自定义提取规则」进规则管理页。 */
     onOpenClipExtractRules: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -326,15 +324,6 @@ fun ClipboardScreen(
                 }
             }
 
-            // F13：跨设备同步设置页入口（服务端档案＋过滤规则＋不同步的分组）。
-            SettingsGroup(title = stringResource(R.string.clipboard_sync_title)) {
-                Spacer(Modifier.height(4.dp))
-                NavRow(
-                    title = stringResource(R.string.clipboard_sync_title),
-                    subtitle = stringResource(R.string.clipboard_sync_sub),
-                    onClick = onOpenClipboardSync,
-                )
-            }
 
             // F13b 链接清洗：开关＋规则来源＋清洗前后预览＋规则更新/恢复。
             // S26 加法模型：清洗结果另存一行，原文留在历史里（旧实现

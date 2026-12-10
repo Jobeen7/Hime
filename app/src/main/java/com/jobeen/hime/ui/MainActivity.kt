@@ -164,11 +164,6 @@ class MainActivity : ImeActivity() {
         if (skinOpen) {
             BuiltinThemeScreen(
                 onBack = { skinOpen = false },
-                onOpenLayout = {
-                    startActivity(
-                        Intent(this@MainActivity, LayoutEditorActivity::class.java)
-                    )
-                },
             )
             return
         }
