@@ -97,6 +97,59 @@ fun isAllowedBaseUrl(raw: String): Boolean {
     }
 }
 
+/**
+ * Chat Completions 请求体共用构造器（D 批 VA-M3）：[AiRealClient] 的
+ * 手拼 StringBuilder 与 [buildChatRequest] 的 JsonObject 两套拼法收
+ * 敛到这一份，另一份只转调。字段与旧两路逐字段一致：
+ * customParameters 先合入、其余关键字段后写（自定义参数改不了
+ * model／messages／stream 等）；model 空白时不发；非流式发
+ * `stream: false` + `temperature: 0.2`、无 `stream_options`；流式发
+ * `stream: true` + `stream_options.include_usage: true`；
+ * max_tokens 只在非空时发；reasoning_effort 只在白名单内发；
+ * enable_thinking 非空即发。键序沿用旧 AiRealClient 顺序
+ * （model → messages → stream → max_tokens → 其余可选字段），
+ * 解析后语义与旧两路完全相同；字节层面旧 AiRealClient 的精确断言
+ * （AiPayloadEscapeTest）继续守护。
+ */
+fun buildChatCompletionsBody(
+    model: String,
+    messages: List<AiChatMessage>,
+    streaming: Boolean,
+    maxTokens: Int?,
+    nonStreamingTemperature: Double? = null,
+    temperature: Double? = null,
+    presencePenalty: Double? = null,
+    frequencyPenalty: Double? = null,
+    reasoningEffort: String = "",
+    validReasoningEfforts: Set<String> = emptySet(),
+    enableThinking: Boolean? = null,
+    customParameters: JsonObject? = null,
+): String {
+    val body = buildJsonObject {
+        customParameters?.forEach { (k, v) -> put(k, v) }
+        if (model.isNotBlank()) put("model", model)
+        putJsonArray("messages") {
+            for (m in messages) {
+                add(buildJsonObject { put("role", m.role); put("content", m.content) })
+            }
+        }
+        if (streaming) {
+            put("stream", true)
+            putJsonObject("stream_options") { put("include_usage", true) }
+        } else {
+            put("stream", false)
+            nonStreamingTemperature?.let { put("temperature", it) }
+        }
+        maxTokens?.let { put("max_tokens", it) }
+        temperature?.let { put("temperature", it) }
+        presencePenalty?.let { put("presence_penalty", it) }
+        frequencyPenalty?.let { put("frequency_penalty", it) }
+        if (reasoningEffort in validReasoningEfforts) put("reasoning_effort", reasoningEffort)
+        enableThinking?.let { put("enable_thinking", it) }
+    }
+    return Json.encodeToString(JsonObject.serializer(), body)
+}
+
 /** 拼 Chat Completions 请求：URL、Bearer 头、body JSON。 */
 fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiChatMessage>): BuiltChatRequest {
     // C-L-15：拼 URL 前同样校验（备份还原的老配置也可能带公网 http）。
@@ -104,30 +157,25 @@ fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiCha
     val base = provider.baseURL.trimEnd('/')
     val path = provider.apiPath.trim('/').let { if (it.isEmpty()) "" else "/$it" }
     val url = "$base$path/chat/completions"
-    val body = buildJsonObject {
-        // customParametersJSON 先合入，再写死 model/messages/stream 等
-        // 关键字段——自定义参数改不了这几个（防把 stream 关掉）。
-        provider.customParametersJSON?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { Json.parseToJsonElement(raw) as? JsonObject }
-                .getOrNull()?.forEach { (k, v) -> put(k, v) }
-        }
-        put("model", modelId)
-        putJsonArray("messages") {
-            for (m in messages) {
-                add(buildJsonObject { put("role", m.role); put("content", m.content) })
-            }
-        }
-        put("stream", true)
-        putJsonObject("stream_options") { put("include_usage", true) }
-        if (provider.maxOutputTokens > 0) put("max_tokens", provider.maxOutputTokens)
-        provider.temperature?.let { put("temperature", it) }
-        provider.presencePenalty?.let { put("presence_penalty", it) }
-        provider.frequencyPenalty?.let { put("frequency_penalty", it) }
+    // customParametersJSON 先合入，再写死 model/messages/stream 等
+    // 关键字段——自定义参数改不了这几个（防把 stream 关掉）。
+    val customParameters = provider.customParametersJSON?.takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
     }
+    val bodyJson = buildChatCompletionsBody(
+        model = modelId,
+        messages = messages,
+        streaming = true,
+        maxTokens = provider.maxOutputTokens.takeIf { it > 0 },
+        temperature = provider.temperature,
+        presencePenalty = provider.presencePenalty,
+        frequencyPenalty = provider.frequencyPenalty,
+        customParameters = customParameters,
+    )
     return BuiltChatRequest(
         url = url,
         authorization = "Bearer ${provider.apiToken}",
-        bodyJson = Json.encodeToString(JsonObject.serializer(), body),
+        bodyJson = bodyJson,
     )
 }
 
