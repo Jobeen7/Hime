@@ -1213,6 +1213,8 @@ class KeyboardWindowView(
         if (lastFrameMs > 0L) {
             com.jobeen.hime.skin.perf.PerfMonitor.noteFrameInterval(ms - lastFrameMs)
         }
+        // 细化探针（2026-12-09）：vsync 迟到（主线程忙），超 16ms 才记。
+        com.jobeen.hime.skin.perf.PerfMonitor.noteFrameLag(ms)
         lastFrameMs = ms
         if (isAttachedToWindow) {
             Choreographer.getInstance().postFrameCallback(frameCallback)
@@ -2429,6 +2431,8 @@ class KeyboardWindowView(
         lastCandidateHighlightedIndex = highlightedIndex
         lastCandidatePageNo = pageNo
         lastCandidateIsLastPage = isLastPage
+        // 细化探针（2026-12-09）：面板刷新起点；丢弃帧不记（门后才计时）。
+        val panelStart = com.jobeen.hime.skin.perf.PerfMonitor.stageStart()
         // 候选恢复 v1.1.20 行为（a408a4d1，tag v1.1.20）：候选恒走
         // 内嵌栏。63a081cd（WO52 1.4）把内嵌开时的候选改道浮动窗并
         // 清空内嵌栏，但浮动窗自引入起就没正常显示过候选（.2 网格
@@ -2437,6 +2441,12 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        // 细化探针（2026-12-09，Hime 适配）：Jime 的注记点在 preedit
+        // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
+        // 同步调用本身，紧随其后记。
+        com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
+            com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_PANEL, panelStart,
+        )
         // E04：候选帧到达即刷新学习条（门控关／无候选／无释义行时隐藏）。
         updateGlossaryStrip(list, highlightedIndex)
         lastCandidateFirst = list.firstOrNull()?.text
