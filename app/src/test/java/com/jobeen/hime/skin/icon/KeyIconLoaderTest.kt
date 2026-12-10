@@ -150,6 +150,20 @@ class KeyIconLoaderTest {
         )
     }
 
+    @Test fun svgPrefixedSvg_classifiedAndPrefixStripped() {
+        // M-F4：水彩主题 4 键用 `svg:` 方案前缀 + 内联 SVG；解析器须认
+        // 该前缀，去掉后按内联 SVG 走，svgText 收去掉前缀的原文。
+        val body = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><circle cx=\"6\" cy=\"6\" r=\"3\"/></svg>"
+        val parsed = KeyIconValueParser.parse("svg:$body", JdkBase64Codec)
+        assertEquals(IconValueKind.INLINE_SVG, parsed!!.kind)
+        assertEquals(body, parsed.svgText)
+        // 前缀后非 SVG 仍是不支持，不冒充。
+        assertEquals(
+            IconValueKind.UNSUPPORTED,
+            KeyIconValueParser.parse("svg:not-an-svg", JdkBase64Codec)!!.kind,
+        )
+    }
+
     @Test fun androidVector_classified() {
         val vector = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"24dp\" android:height=\"24dp\" android:viewportWidth=\"24\" android:viewportHeight=\"24\"><path android:fillColor=\"#000000\" android:pathData=\"M0,0h24v24H0z\"/></vector>"
         val parsed = KeyIconValueParser.parse(vector, JdkBase64Codec)

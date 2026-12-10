@@ -315,6 +315,8 @@ data class HimeIconTheme(
         return trimmed.startsWith("data:image/png;") ||
             trimmed.startsWith("<svg") ||
             (trimmed.startsWith("<?xml") && "<svg" in trimmed) ||
+            // M-F4：`svg:` 方案前缀 + 内联 SVG（与 KeyIconValueParser 同口径）。
+            (trimmed.startsWith("svg:") && trimmed.removePrefix("svg:").trimStart().startsWith("<svg")) ||
             trimmed.startsWith("<vector") ||
             (trimmed.startsWith("<?xml") && "<vector" in trimmed)
     }

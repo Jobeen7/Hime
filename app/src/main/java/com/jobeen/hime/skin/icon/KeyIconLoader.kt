@@ -103,6 +103,15 @@ object KeyIconValueParser {
         ) {
             return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = trimmed)
         }
+        // M-F4：`svg:` 方案前缀 + 内联 SVG（水彩主题 4 键：keys.language／
+        // keys.language_ascii／keys.space／keys.symbols）。前缀是显式
+        // 方案标记，去掉后即标准内联 SVG；渲染侧收 svgText 原文。
+        if (trimmed.startsWith("svg:")) {
+            val body = trimmed.removePrefix("svg:").trimStart()
+            if (body.startsWith("<svg")) {
+                return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = body)
+            }
+        }
         return ParsedIconValue(kind = IconValueKind.UNSUPPORTED)
     }
 
