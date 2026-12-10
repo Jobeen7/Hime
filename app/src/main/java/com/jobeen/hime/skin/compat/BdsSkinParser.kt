@@ -192,8 +192,10 @@ object BdsSkinParser {
         if (path !in zip.entries) return null
         val reader = ResourceReader(zip, assetDir, skinId, issue)
         val prefix = "$tone/res"
-        val css = BdsIni(zip.text("$prefix/default.css"))
-        val gen = BdsIni(zip.text("$tone/$direction/gen.ini"))
+        // M-F3：与 readVariantBackground 同口径——css/gen.ini 缺失只丢
+        // 本变体（返回 null 走深色回落），不抛、不整包拒收。
+        val css = runCatching { BdsIni(zip.text("$prefix/default.css")) }.getOrNull() ?: return null
+        val gen = runCatching { BdsIni(zip.text("$tone/$direction/gen.ini")) }.getOrNull() ?: return null
         val panel = gen["PANEL"]
         val size = floats(panel["SIZE"])
         if (size.size != 2 || !size.all { it in MIN_PANEL_SIZE..MAX_PANEL_SIZE }) {
