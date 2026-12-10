@@ -256,18 +256,6 @@ object ClearedTextLedger {
         entries.lastOrNull()?.let { it.text to it.prefix }
 
     /**
-     * 栈顶条目登记的光标／选区（起点, 尾）——单测用；
-     * 未绑定位置时为 null。
-     */
-    @Synchronized
-    internal fun peekCursor(): Pair<Int, Int>? =
-        entries.lastOrNull()?.let { entry ->
-            val start = entry.cursorStart ?: return@let null
-            val end = entry.cursorEnd ?: return@let null
-            start to end
-        }
-
-    /**
      * 纯判定：删除后状态是否仍未被改动过。
      *
      * 满锚点/短锚点的分界与区间判定直接复用语音账本的
