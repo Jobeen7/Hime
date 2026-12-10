@@ -39,7 +39,16 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object LayoutActionJson {
 
-    fun encode(action: SkinAction): JsonElement? = when (action) {
+    /**
+     * M-F9：combine 递归深度上限（与 LayoutYamlCodec.MAX_DEPTH 同口径
+     * 32）。无界时 1 MB 文件可容纳约 3 万层嵌套 combine，撑爆线程栈；
+     * 超限返回 null（调用方记 issue／丢弃），不用 Error 作控制流。
+     */
+    const val MAX_COMBINE_DEPTH = 32
+
+    fun encode(action: SkinAction): JsonElement? = encode(action, depth = 0)
+
+    private fun encode(action: SkinAction, depth: Int): JsonElement? = when (action) {
         is SkinAction.Text -> obj(
             "kind" to "text",
             "value" to action.value,
@@ -58,7 +67,8 @@ object LayoutActionJson {
         is SkinAction.KeyboardType -> obj("kind" to "keyboard_type", "type" to action.type)
         is SkinAction.Delay -> obj("kind" to "delay", "ms" to action.ms)
         is SkinAction.Combine -> {
-            val parts = action.actions.map { encode(it) ?: return null }
+            if (depth >= MAX_COMBINE_DEPTH) return null
+            val parts = action.actions.map { encode(it, depth + 1) ?: return null }
             JsonObject(mapOf("kind" to JsonPrimitive("combine"), "actions" to JsonArray(parts)))
         }
         is SkinAction.SendKeys -> {
@@ -85,7 +95,9 @@ object LayoutActionJson {
         SkinAction.SequencePlaceholder -> null
     }
 
-    fun decode(node: JsonElement?): SkinAction? {
+    fun decode(node: JsonElement?): SkinAction? = decode(node, depth = 0)
+
+    private fun decode(node: JsonElement?, depth: Int): SkinAction? {
         val obj = node as? JsonObject ?: return null
         return when (obj["kind"]?.asSafePrimitive()?.contentOrNull) {
             "text" -> {
@@ -117,9 +129,10 @@ object LayoutActionJson {
                 if (ms < 0 || ms > SkinActionDelayMax) null else SkinAction.Delay(ms)
             }
             "combine" -> {
+                if (depth >= MAX_COMBINE_DEPTH) return null
                 val items = obj["actions"]?.asSafeArray() ?: return null
                 if (items.isEmpty()) return null
-                val actions = items.map { decode(it) ?: return null }
+                val actions = items.map { decode(it, depth + 1) ?: return null }
                 SkinAction.Combine(actions)
             }
             "send_keys" -> {
