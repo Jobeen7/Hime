@@ -161,7 +161,7 @@ class UserDictActivity : ImeActivity() {
         }
         BackHandler(enabled = section != null) { section = null }
         when (section) {
-            // 词库管理：复用本页已加载的用户词典名（与 DictionaryActivity 同口径）。
+            // 词库管理：复用本页已加载的用户词典名。
             "dict_manage" -> DictionarySettingsScreen(
                 onBack = { section = null },
                 userDictNames = uiState.dicts ?: emptyList(),
