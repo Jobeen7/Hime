@@ -194,14 +194,28 @@ class T9Keyboard(
          */
         fun effectiveLayout(context: Context, returnVariant: Variant): List<List<KeyDef>> {
             if (T9SplitLayout.shouldSplit(context)) {
-                return T9SplitLayout.combine(
+                return splitLayoutOrFallback(
                     returnVariant,
                     MergeWiring.isT9SplitNumbersRight(context),
-                ).rows
+                )
             }
             // 句号键长按进符号板（正式版原行为）：不挂弹窗，不读偏好。
             return buildLayout(returnVariant)
         }
+
+        /**
+         * SF-09：分体拼合失败时回落非分体布局、不抛异常。`combine` 的
+         * require 是两半行数一致的不变量守卫，任一后续改动打破它时，
+         * 键盘打开即崩比少分体更糟，故此处兜底。combine 可注入以便
+         * 单测行数失配的回落（默认走 [T9SplitLayout.combine]）。
+         */
+        internal fun splitLayoutOrFallback(
+            returnVariant: Variant,
+            numbersRight: Boolean,
+            combine: (Variant, Boolean) -> T9SplitLayout.Combined = T9SplitLayout::combine,
+        ): List<List<KeyDef>> =
+            runCatching { combine(returnVariant, numbersRight) }.getOrNull()?.rows
+                ?: buildLayout(returnVariant)
 
         // 布局按构造时现算（不再是类加载时单例）：回车变体由调用方
         // 经 EnterKeyVariant 传入，静态单例会在主题间串色
