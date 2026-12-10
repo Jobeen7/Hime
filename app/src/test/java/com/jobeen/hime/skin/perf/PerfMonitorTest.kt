@@ -200,10 +200,12 @@ class PerfMonitorTest {
         PerfMonitor.resetForTest()
         val posts = mutableListOf<Runnable>()
         val removes = mutableListOf<Runnable>()
+        val delayedPosts = mutableListOf<Pair<Runnable, Long>>()
         PerfMonitor.watchdogFactory = { onLag ->
             MainThreadWatchdog(
                 post = { r -> posts.add(r) },
                 remove = { r -> removes.add(r) },
+                postDelayed = { r, delayMs -> delayedPosts.add(r to delayMs) },
                 clockMs = { 0L },
                 onLag = onLag,
             )

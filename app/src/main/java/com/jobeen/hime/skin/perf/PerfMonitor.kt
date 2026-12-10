@@ -79,6 +79,7 @@ object PerfMonitor {
             MainThreadWatchdog(
                 post = { r -> handler.post(r) },
                 remove = { r -> handler.removeCallbacks(r) },
+                postDelayed = { r, delayMs -> handler.postDelayed(r, delayMs) },
                 clockMs = { SystemClock.elapsedRealtime() },
                 onLag = onLag,
             )

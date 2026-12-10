@@ -5,17 +5,25 @@ package com.jobeen.hime.skin.perf
  * 本看门狗量主线程单次停顿的时长）。
  *
  * 机制：向主 Looper 投一个带时间戳的 runnable；它跑起来时算
- * posted→run 的滞后，超阈值上报一次，随后立即重投（下一次停顿
+ * posted→run 的滞后，超阈值上报一次，随后延时重投（下一次停顿
  * 再报一次，不刷屏）。停顿期间只有一个待跑的 runnable，故一次
  * 长阻塞只产生一次上报——不存在按帧重复报警。
  *
- * post/remove/clock 全部可注入：生产走主 Handler + elapsedRealtime，
- * 单测走手动调度。stop 后已投的 runnable 即使被跑到也是 no-op，
- * 且 onLag 里 stop 也不会再重投。
+ * 烧电教训（Jime 2602a9ef「看门狗重投加延时修烧电」，2026-12-09）：
+ * onTick 末尾无延时立即重投等于主线程空转死循环——Jime 真机实测，
+ * 诊断模式开着、后台 1 小时 CPU 56 分钟，关诊断模式后 CPU 停在
+ * 56 分钟不再涨。故重投必须走 postDelayed(TICK_INTERVAL_MS)：
+ * 100ms 是 1000ms 阈值的十分之一，够密到不错过真阻塞、又不空转。
+ * 绝不把重投改回 post(tick)。
+ *
+ * post/remove/postDelayed/clock 全部可注入：生产走主 Handler +
+ * elapsedRealtime，单测走手动调度。stop 后已投的 runnable 即使被
+ * 跑到也是 no-op，且 onLag 里 stop 也不会再重投。
  */
 class MainThreadWatchdog(
     private val post: (Runnable) -> Unit,
     private val remove: (Runnable) -> Unit,
+    private val postDelayed: (Runnable, Long) -> Unit,
     private val clockMs: () -> Long,
     private val thresholdMs: Long = MAIN_LAG_THRESHOLD_MS,
     private val onLag: (Long) -> Unit,
@@ -23,6 +31,9 @@ class MainThreadWatchdog(
     companion object {
         /** 主线程停顿上报阈值：1 秒（帧掉阈 100ms 已由 SLOW_FRAME 覆盖；此处只抓真阻塞，ANR 线是 5 秒）。 */
         const val MAIN_LAG_THRESHOLD_MS = 1000L
+
+        /** 重投间隔：阈值的十分之一（见头注烧电教训）。 */
+        const val TICK_INTERVAL_MS = 100L
     }
 
     private val tick = Runnable { onTick() }
@@ -50,6 +61,7 @@ class MainThreadWatchdog(
         if (lag > thresholdMs) onLag(lag)
         if (!running) return
         postedAtMs = now
-        post(tick)
+        // 重投只走延时通道（烧电教训，见头注）：绝不改回 post(tick)。
+        postDelayed(tick, TICK_INTERVAL_MS)
     }
 }
