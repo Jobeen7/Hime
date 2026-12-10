@@ -1796,6 +1796,7 @@
     <string name="skin_lib_reset_done">已恢复内置默认主题</string>
     <string name="keyboard_theme_share_title">键盘主题二维码</string>
     <string name="keyboard_theme_share_subtitle">用另一台设备扫码即可导入该主题</string>
+    <string name="theme_qr_colors_only">二维码仅分享配色：按键音、绑定与背景图资产不包含在内</string>
     <string name="keyboard_theme_share_text">键盘主题：%1$s\n主题码：%2$s</string>
     <string name="keyboard_theme_share_failed">分享失败，请重试</string>
     <string name="keyboard_theme_copy_code">复制主题码</string>

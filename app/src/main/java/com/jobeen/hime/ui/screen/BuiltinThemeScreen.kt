@@ -1411,6 +1411,13 @@ fun BuiltinThemeScreen(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // M-I6：QR 码只含颜色体（CompactTheme），按键音／绑定／
+                    // 背景图资产不随码分享——分享前明确标注，不谎报全量。
+                    Text(
+                        text = stringResource(R.string.theme_qr_colors_only),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     Text(
                         text = (qrTheme ?: currentTheme()).displayName(),
                         style = MaterialTheme.typography.titleMedium,

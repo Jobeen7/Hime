@@ -1,5 +1,6 @@
 package com.jobeen.hime.data.theme
 
+import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import kotlinx.serialization.SerialName
@@ -10,12 +11,45 @@ data class CompactTheme(
     @SerialName("i") val id: String,
     @SerialName("n") val name: String,
     @SerialName("c") val colors: CompactColors,
+    /** 每皮按键音（M-I6，可选；空 = 无每皮音）。 */
+    @SerialName("ks") val keySounds: CompactKeySounds? = null,
+    /** 主题绑定（M-I6，可选；空 = 无绑定）。 */
+    @SerialName("bd") val binding: CompactBinding? = null,
 ) {
     fun toKeyboardTheme(): KeyboardTheme = KeyboardTheme(
         id = id,
         name = name,
         colors = colors.toColorScheme(),
     )
+
+    /** 每皮按键音还原（空 = 无每皮音）。 */
+    fun toThemeKeySounds(): com.jobeen.hime.skin.pack.ThemeKeySounds =
+        keySounds?.let {
+            com.jobeen.hime.skin.pack.ThemeKeySounds(
+                click = it.click, delete = it.delete, modifier = it.modifier,
+            )
+        } ?: com.jobeen.hime.skin.pack.ThemeKeySounds()
+
+    /** 主题绑定还原（空 = 无绑定）。 */
+    fun toThemeBinding(): com.jobeen.hime.skin.pack.ThemeBinding =
+        binding?.let {
+            com.jobeen.hime.skin.pack.ThemeBinding(
+                font = it.font?.let { raw -> FontChoice.parse(raw) },
+                iconThemeId = it.iconThemeId,
+                layoutId = it.layoutId,
+                sound = if (it.soundEnabled == null && it.soundVolume == null &&
+                    it.soundCustomPath == null
+                ) {
+                    null
+                } else {
+                    com.jobeen.hime.skin.pack.ThemeSoundBinding(
+                        enabled = it.soundEnabled,
+                        volume = it.soundVolume,
+                        customSoundPath = it.soundCustomPath,
+                    )
+                },
+            )
+        } ?: com.jobeen.hime.skin.pack.ThemeBinding()
 
     companion object {
         fun from(theme: KeyboardTheme): CompactTheme {
@@ -70,11 +104,66 @@ data class CompactTheme(
                     backgroundImageAsset = colors.backgroundImageAsset,
                     backgroundImageMode = colors.backgroundImageMode,
                     glassEnabled = colors.glassEnabled,
+                    keyAltText = colors.keyAltText,
+                    keyIcon = colors.keyIcon,
+                    altKeyIcon = colors.altKeyIcon,
+                    accentKeyIcon = colors.accentKeyIcon,
+                    spaceKeyText = colors.spaceKeyText,
+                    spaceKeyIcon = colors.spaceKeyIcon,
+                    backspaceKeyText = colors.backspaceKeyText,
+                    backspaceKeyIcon = colors.backspaceKeyIcon,
+                    enterKeyNeutralBackground = colors.enterKeyNeutralBackground,
+                    enterKeyAccentBackground = colors.enterKeyAccentBackground,
+                    backgroundBlurRadiusDp = colors.backgroundBlurRadiusDp,
+                    backgroundBrightness = colors.backgroundBrightness,
                 )
+            )
+        }
+
+        /**
+         * M-I6：从主题包构造（配色走 [com.jobeen.hime.skin.pack.toColorScheme]
+         * 同一投影；另带每皮按键音与绑定——[KeyboardTheme] 无此两槽，
+         * 故只在此入口携带；空包不写字段，旧码 JSON 不变）。
+         */
+        fun fromPack(pack: com.jobeen.hime.skin.pack.ThemePack): CompactTheme {
+            val base = from(com.jobeen.hime.skin.pack.toKeyboardTheme(pack))
+            return base.copy(
+                keySounds = pack.keySounds.takeIf { !it.isEmpty }?.let {
+                    CompactKeySounds(click = it.click, delete = it.delete, modifier = it.modifier)
+                },
+                binding = pack.binding.takeIf { !it.isEmpty }?.let {
+                    CompactBinding(
+                        font = it.font?.let { choice -> FontChoice.store(choice) },
+                        iconThemeId = it.iconThemeId,
+                        layoutId = it.layoutId,
+                        soundEnabled = it.sound?.enabled,
+                        soundVolume = it.sound?.volume,
+                        soundCustomPath = it.sound?.customSoundPath,
+                    )
+                },
             )
         }
     }
 }
+
+/** 每皮按键音（三档包内相对路径；全空 = 无每皮音）。 */
+@Serializable
+data class CompactKeySounds(
+    @SerialName("c") val click: String? = null,
+    @SerialName("d") val delete: String? = null,
+    @SerialName("m") val modifier: String? = null,
+)
+
+/** 主题绑定（字体以 [FontChoice.store] 单串编码；全空 = 无绑定）。 */
+@Serializable
+data class CompactBinding(
+    @SerialName("f") val font: String? = null,
+    @SerialName("i") val iconThemeId: String? = null,
+    @SerialName("l") val layoutId: String? = null,
+    @SerialName("se") val soundEnabled: Boolean? = null,
+    @SerialName("sv") val soundVolume: Int? = null,
+    @SerialName("sp") val soundCustomPath: String? = null,
+)
 
 @Serializable
 data class CompactColors(
@@ -104,6 +193,19 @@ data class CompactColors(
     @SerialName("bi") val backgroundImageAsset: String? = null,
     @SerialName("bm") val backgroundImageMode: String = "fill",
     @SerialName("ge") val glassEnabled: Boolean = false,
+    // M-I6：可选角色（8 项）+ 回车两档 + 模糊／亮度（旧码缺失时取默认）。
+    @SerialName("kat") val keyAltText: Int? = null,
+    @SerialName("kic") val keyIcon: Int? = null,
+    @SerialName("aki") val altKeyIcon: Int? = null,
+    @SerialName("aci") val accentKeyIcon: Int? = null,
+    @SerialName("spt") val spaceKeyText: Int? = null,
+    @SerialName("spi") val spaceKeyIcon: Int? = null,
+    @SerialName("bst") val backspaceKeyText: Int? = null,
+    @SerialName("bsi") val backspaceKeyIcon: Int? = null,
+    @SerialName("enb") val enterKeyNeutralBackground: Int? = null,
+    @SerialName("eab") val enterKeyAccentBackground: Int? = null,
+    @SerialName("bb") val backgroundBlurRadiusDp: Float = 0f,
+    @SerialName("br") val backgroundBrightness: Float = 1f,
 ) {
     fun toColorScheme(): KeyboardColors.ColorScheme = KeyboardColors.ColorScheme(
         keyBackground = keyBackground,
@@ -153,6 +255,18 @@ data class CompactColors(
         backgroundImageAsset = backgroundImageAsset,
         backgroundImageMode = backgroundImageMode.ifBlank { "fill" },
         glassEnabled = glassEnabled,
+        keyAltText = keyAltText,
+        keyIcon = keyIcon,
+        altKeyIcon = altKeyIcon,
+        accentKeyIcon = accentKeyIcon,
+        spaceKeyText = spaceKeyText,
+        spaceKeyIcon = spaceKeyIcon,
+        backspaceKeyText = backspaceKeyText,
+        backspaceKeyIcon = backspaceKeyIcon,
+        enterKeyNeutralBackground = enterKeyNeutralBackground,
+        enterKeyAccentBackground = enterKeyAccentBackground,
+        backgroundBlurRadiusDp = backgroundBlurRadiusDp.coerceIn(0f, 25f),
+        backgroundBrightness = backgroundBrightness.coerceIn(0f, 2f),
     )
 }
 

@@ -1064,6 +1064,7 @@
     <string name="keyboard_theme_scan_source">Choose import method</string>
     <string name="keyboard_theme_share_failed">Sharing failed. Please try again.</string>
     <string name="keyboard_theme_share_subtitle">Scan with another device to import this theme</string>
+    <string name="theme_qr_colors_only">The QR code shares colors only: key sounds, bindings, and background image assets are not included</string>
     <string name="keyboard_theme_share_text">Keyboard theme: %1$s\nTheme code: %2$s</string>
     <string name="keyboard_theme_share_title">Keyboard theme QR code</string>
     <string name="kind_emoji">Emoji</string>
