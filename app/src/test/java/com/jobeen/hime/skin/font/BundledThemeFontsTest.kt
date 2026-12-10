@@ -9,8 +9,8 @@ import org.junit.Test
 
 /**
  * 内置主题字体（C7）：4 套随包字体登记进加载清单。
- * 清单文件名与盘上文件名逐字一致（BL-1；`Yuanshu` 不在产品名扫查
- * 单一拒检表内，故登记取盘上名）。未知 id 一律落空（调用方回落默认字体）。
+ * 清单文件名与盘上文件名逐字一致（BL-1；登记取 #288 清理后的
+ * 中性名，见 BundledThemeFonts 头注）。未知 id 一律落空（调用方回落默认字体）。
  * 字体文件本身由资产批提供，本测试只覆盖清单与解析纯逻辑；
  * 真机加载与 APK 内核对见交付门。
  */
@@ -25,19 +25,19 @@ class BundledThemeFontsTest {
 
     @Test fun assetPathsPointAtBundledFontsDir() {
         assertEquals(
-            "skin/bundled/fonts/Yuanshu-Fengchuihe.ttf",
+            "skin/bundled/fonts/Fengchuihe.ttf",
             BundledThemeFonts.assetPathFor("fengchuihe"),
         )
         assertEquals(
-            "skin/bundled/fonts/Yuanshu-Xiaohonghua.ttf",
+            "skin/bundled/fonts/Xiaohonghua.ttf",
             BundledThemeFonts.assetPathFor("xiaohonghua"),
         )
         assertEquals(
-            "skin/bundled/fonts/Yuanshu-Zhijianshenghua.ttf",
+            "skin/bundled/fonts/Zhijianshenghua.ttf",
             BundledThemeFonts.assetPathFor("zhijianshenghua"),
         )
         assertEquals(
-            "skin/bundled/fonts/Yuanshu-Zuimoren.ttf",
+            "skin/bundled/fonts/Zuimoren.ttf",
             BundledThemeFonts.assetPathFor("zuimoren"),
         )
     }
@@ -47,8 +47,8 @@ class BundledThemeFontsTest {
         // （BL-1：登记名 == 盘上文件名，见 registeredFileNamesMatchAssetsDir）。
         assertEquals(
             setOf(
-                "Yuanshu-Fengchuihe.ttf", "Yuanshu-Xiaohonghua.ttf",
-                "Yuanshu-Zhijianshenghua.ttf", "Yuanshu-Zuimoren.ttf",
+                "Fengchuihe.ttf", "Xiaohonghua.ttf",
+                "Zhijianshenghua.ttf", "Zuimoren.ttf",
             ),
             BundledThemeFonts.FONTS.values.toSet(),
         )
@@ -91,14 +91,14 @@ class BundledThemeFontsTest {
 
     @Test fun lookupIsCaseInsensitive() {
         assertEquals(
-            "skin/bundled/fonts/Yuanshu-Fengchuihe.ttf",
+            "skin/bundled/fonts/Fengchuihe.ttf",
             BundledThemeFonts.assetPathFor("FengChuiHe"),
         )
         assertTrue(BundledThemeFonts.isKnown("XIAOHONGHUA"))
     }
 
     @Test fun displayNameIsFileStem() {
-        assertEquals("Yuanshu-Fengchuihe", BundledThemeFonts.displayName("fengchuihe"))
-        assertEquals("Yuanshu-Zuimoren", BundledThemeFonts.displayName("zuimoren"))
+        assertEquals("Fengchuihe", BundledThemeFonts.displayName("fengchuihe"))
+        assertEquals("Zuimoren", BundledThemeFonts.displayName("zuimoren"))
     }
 }
