@@ -365,21 +365,4 @@ object SkinSnapshotStore {
         }
     }
 
-    /** 供单测：置入一份布局快照（F10 落地前的编辑器基线）。 */
-    fun snapshotForTest(
-        skinId: String,
-        name: String,
-        style: SkinStyle,
-        layout: LayoutModel,
-        generation: Int = 1,
-    ): SkinSnapshot = SkinSnapshot(
-        skinId = skinId,
-        name = name,
-        source = SkinSource.LAYOUT_JSON,
-        sourceHash = "test:$skinId",
-        generation = generation,
-        layout = layout,
-        style = style,
-        assetDir = File(""),
-    )
 }
