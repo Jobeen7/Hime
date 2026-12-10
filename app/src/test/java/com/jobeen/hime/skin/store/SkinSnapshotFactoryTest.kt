@@ -86,6 +86,43 @@ class SkinSnapshotFactoryTest {
         }
     }
 
+    /**
+     * M-I13 守门（报告 F-13 草图）：内存缓存快照后，还原写盘同 id 新内容
+     * → 未失效前 peek 仍是旧快照；失效后 peek 即新内容。
+     */
+    @Test fun restoreSameIdNewContent_peekReturnsNewAfterInvalidate() {
+        val root = tempRoot()
+        try {
+            SkinSnapshotFactory.configure(root)
+            val appearance = SkinImporter.import(
+                root, resource("appearance-paper.json"), "appearance.json", "builtin-paper",
+            )
+            assertNull(appearance.snapshot)
+            val layout = SkinImporter.import(
+                root, resource("layout-qwerty26.json"), "layout.json", "builtin-paper",
+            )
+            val snap = layout.snapshot
+            assertNotNull(snap)
+            assertEquals("#FFFCF6", snap!!.style.colors["key"])
+            // 缓存 peek：同一实例。
+            assertEquals(snap, SkinSnapshotFactory.peek("builtin-paper"))
+            // 还原写盘：同 id 新内容（改 key 色）。
+            val appearanceFile = File(root, "skins/builtin-paper/appearance.json")
+            assertTrue(appearanceFile.isFile)
+            val original = appearanceFile.readText()
+            val rewritten = original.replace("#FFFCF6", "#112233")
+            assertTrue(rewritten != original)
+            appearanceFile.writeText(rewritten)
+            // 未失效前 peek 仍是旧快照（F-13 的 bug）。
+            assertEquals("#FFFCF6", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
+            // 还原后失效：再 peek 即新内容。
+            SkinSnapshotFactory.invalidateAll()
+            assertEquals("#112233", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun unknownFormatRejected() {
         val root = tempRoot()
         try {
