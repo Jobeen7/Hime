@@ -186,14 +186,24 @@ class SimplifyDeadCodeGuardTest {
 
     @Test
     fun constraintlayoutVersion_staysPinned() {
-        // B-D9 跟进：删 material 后 constraintlayout 回落到 Splitties 要求的 1.1.3，
-        // 该版本未进 verification-metadata.xml，CI 依赖校验失败。钉住基底已解析
-        // 且已校验的 2.2.1，删 pin 即复现该失败。
+        // B-D9 跟进：删 material 后一批 androidx 构件回落到旧版未校验版本，
+        // CI 依赖校验失败。钉住基底已解析且已校验的版本（见 build.gradle.kts
+        // 内 constraints 块注释）；删任一 pin 即复现该失败。
         val root = repoRoot()
         val build = File(root, "app/build.gradle.kts").readText()
-        assertTrue(
-            "constraintlayout 2.2.1 约束丢失：删 material 后解析回落 1.1.3，CI 依赖校验失败",
-            "androidx.constraintlayout:constraintlayout:2.2.1" in build,
+        val pins = listOf(
+            "androidx.constraintlayout:constraintlayout:2.2.1",
+            "androidx.appcompat:appcompat:1.7.0",
+            "androidx.appcompat:appcompat-resources:1.7.0",
+            "androidx.customview:customview:1.2.0",
+            "androidx.drawerlayout:drawerlayout:1.1.1",
+            "androidx.dynamicanimation:dynamicanimation:1.1.0",
+            "androidx.emoji2:emoji2:1.4.0",
+            "androidx.emoji2:emoji2-views-helper:1.4.0",
+            "androidx.fragment:fragment:1.5.4",
         )
+        for (pin in pins) {
+            assertTrue("版本约束丢失：$pin", pin in build)
+        }
     }
 }
