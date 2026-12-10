@@ -1,9 +1,7 @@
 package com.jobeen.hime.base.util
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** E2：镜像 URL 候选是纯函数，在此钉住；余量检查由 ResumableDownload.requireSpace 承担。 */
