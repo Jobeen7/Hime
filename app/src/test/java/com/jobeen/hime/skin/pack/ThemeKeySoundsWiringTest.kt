@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-Y1 守门（元书组 M1，决定书 SK-N3）：主题级按键音接线。
+ * M-Y1 守门（Y 组 M1，决定书 SK-N3）：主题级按键音接线。
  * 切主题时安装包音、切走时卸载；按键 DOWN 按档位播放；
  * `.caf` 等 SoundPool 不支持的扩展名在解析期即报原因，不静默回退。
  */
