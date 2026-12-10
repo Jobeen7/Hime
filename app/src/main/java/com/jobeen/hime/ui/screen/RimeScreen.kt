@@ -31,7 +31,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
-import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
 import java.net.URLEncoder
@@ -40,15 +39,13 @@ import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
 import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
  * RIME 页：只含 Lee 定的 6 项，不加日志、不加简繁切换。
- * 部署 = 与 FAB 部署同一动作（Activity 传入）；同步 = 目录同步（同 FAB 同步）；
- * 方案重置 = 与关于页同一重置动作（AppReset.resetToInitialState）；
+ * 部署／同步只走主页 FAB，本页不设入口；重置只留关于页，本页不设入口；
  * 方案列表管理 = 跳转现有管理页；通知开关 = 键盘 RIME 通知；
  * 同步文件夹与完整远程路径均可点按编辑：文件夹名是目录同步的远端
  * 文件夹标识（对齐 Rime 原生多设备同步的 installation_id 角色，改后
@@ -59,16 +56,11 @@ import timber.log.Timber
 @Composable
 fun RimeScreen(
     onBack: () -> Unit,
-    deployRunning: Boolean,
-    onDeploy: () -> Unit,
-    syncRunning: Boolean,
-    onSync: () -> Unit,
     onAssistantClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 回调内不可用 stringResource，提前在组合阶段解析
-    val msgResetFailed = stringResource(R.string.about_reset_failed)
     val msgCleanupEmpty = stringResource(R.string.rime_sync_cleanup_empty)
     val msgFolderInvalid = stringResource(R.string.rime_sync_folder_invalid)
     val msgPathInvalid = stringResource(R.string.rime_sync_path_invalid)
@@ -76,8 +68,6 @@ fun RimeScreen(
     // 带参格式串：参数只在回调内才知道，先取格式串、回调内 String.format（P3-30）。
     val fmtCleanupDone = stringResource(R.string.rime_sync_cleanup_done)
     val fmtCleanupFailedCount = stringResource(R.string.rime_sync_cleanup_failed_count)
-    var resetStep by remember { mutableStateOf(0) }
-    var resetting by remember { mutableStateOf(false) }
     var noticeEnabled by remember { mutableStateOf(true) }
     var syncFolderUuid by remember { mutableStateOf("") }
     var syncRemotePath by remember { mutableStateOf("") }
@@ -126,66 +116,15 @@ fun RimeScreen(
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** 重置执行：与关于页同一动作；成功后以新任务重进设置 home。 */
-    fun doReset() {
-        if (resetting) return
-        resetting = true
-        scope.launch {
-            val result = AppReset.resetToInitialState(context)
-            resetting = false
-            result.onSuccess {
-                val intent = android.content.Intent(
-                    context,
-                    com.jobeen.hime.ui.MainActivity::class.java,
-                ).apply {
-                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
-                }
-                context.startActivity(intent)
-                (context as? android.app.Activity)?.finish()
-            }.onFailure {
-                toast(msgResetFailed)
-            }
-        }
-    }
-
     SettingsPageScaffold(
         title = stringResource(R.string.rime_title),
         onBack = onBack,
     ) {
             GroupCard {
                 NavRow(
-                    title = stringResource(R.string.rime_deploy),
-                    subtitle = if (deployRunning) {
-                        stringResource(R.string.rime_deploy_running)
-                    } else {
-                        null
-                    },
-                    onClick = { if (!deployRunning) onDeploy() },
-                )
-                NavRow(
-                    title = stringResource(R.string.rime_sync),
-                    subtitle = if (syncRunning) {
-                        stringResource(R.string.rime_sync_running)
-                    } else {
-                        null
-                    },
-                    onClick = { if (!syncRunning) onSync() },
-                )
-                NavRow(
                     title = stringResource(R.string.rime_assistant_title),
                     subtitle = stringResource(R.string.rime_assistant_summary),
                     onClick = onAssistantClick,
-                )
-                NavRow(
-                    title = stringResource(R.string.rime_reset),
-                    subtitle = if (resetting) {
-                        stringResource(R.string.about_reset_busy)
-                    } else {
-                        null
-                    },
-                    titleColor = MaterialTheme.colorScheme.error,
-                    onClick = { if (!resetting) resetStep = 1 },
                 )
             }
             Spacer(modifier = Modifier.height(20.dp))
@@ -290,13 +229,6 @@ fun RimeScreen(
             // 外部引擎（原合并页分流）：门控＋端点＋编解码演示。
             MergedExternalSection()
     }
-
-    // 重置二次确认：与关于页同一对话框、同一动作，绝不加“不再询问”。
-    ResetConfirmDialogs(
-        step = resetStep,
-        onStepChange = { resetStep = it },
-        onConfirmed = { doReset() },
-    )
 
     // 同步文件夹编辑：单段名，非法不保存、弹窗不关闭。
     uuidEdit?.let { initial ->
