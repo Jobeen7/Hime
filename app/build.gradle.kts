@@ -367,6 +367,12 @@ dependencies {
     implementation(libs.splitties.bitflags)
     implementation(libs.splitties.views.dsl)
     implementation(libs.splitties.views.dsl.constraintlayout)
+    constraints {
+        // Splitties 只要求 constraintlayout 1.1.3（未进 verification-metadata.xml）；
+        // 此前 material 1.14.0 带入 2.2.1，删 material 后解析回落到 1.1.3，依赖校验失败。
+        // 钉住基底已解析且已校验的 2.2.1：删 material 不改变其他解析结果。
+        implementation("androidx.constraintlayout:constraintlayout:2.2.1")
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.autofill)
     // 折叠屏：分体两半居中在折痕两边、半折时键盘铺满下半屏（KeyboardFoldWatcher，§3.2-19）。

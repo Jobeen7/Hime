@@ -183,4 +183,17 @@ class SimplifyDeadCodeGuardTest {
             "com.google.android.material" in versions,
         )
     }
+
+    @Test
+    fun constraintlayoutVersion_staysPinned() {
+        // B-D9 跟进：删 material 后 constraintlayout 回落到 Splitties 要求的 1.1.3，
+        // 该版本未进 verification-metadata.xml，CI 依赖校验失败。钉住基底已解析
+        // 且已校验的 2.2.1，删 pin 即复现该失败。
+        val root = repoRoot()
+        val build = File(root, "app/build.gradle.kts").readText()
+        assertTrue(
+            "constraintlayout 2.2.1 约束丢失：删 material 后解析回落 1.1.3，CI 依赖校验失败",
+            "androidx.constraintlayout:constraintlayout:2.2.1" in build,
+        )
+    }
 }
