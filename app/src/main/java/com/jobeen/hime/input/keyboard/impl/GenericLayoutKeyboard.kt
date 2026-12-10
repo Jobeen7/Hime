@@ -2,19 +2,15 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.panel.component.PinYinKeyDefCache
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.skin.symbol.UserSymbolBarStore
-import com.jobeen.hime.ui.SymbolBarSettingsActivity
 
 /**
  * 通用布局键盘（B3 详设 §3.1/§3.3）：自创布局的运行时载体，
@@ -76,13 +72,8 @@ class GenericLayoutKeyboard(
 
     private var punctuationState: PunctuationMode = PunctuationMode.FullWidth
 
-    /**
-     * T9 左竖栏项缓存：按标点模式两份（全角／半角）。每份记下
-     * 构建时的换算后符号列；用户改符号栏后符号列变化即失效
-     * 重建，只标点模式变化不丢另一份。
-     */
-    private val t9PanelCache =
-        mutableMapOf<PunctuationMode, Pair<List<String>, List<KeyDef>>>()
+    /** T9 左竖栏用户符号项（M1 共用 holder）。 */
+    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
 
     init {
         setSidePanelItemListener { action -> onAction(action) }
@@ -118,28 +109,8 @@ class GenericLayoutKeyboard(
         super.updatePunctuationMode(mode)
     }
 
-    /** “自定义”入口就地处理：直接起符号设置页，不下发引擎、不进服务分发（与 T9Keyboard 同款）。 */
-    override fun onAction(action: KeyboardAction) {
-        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
-            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-            return
-        }
-        super.onAction(action)
-    }
-
     /** T9 左竖栏项：用户 16 符号（按标点模式换算）＋末尾“自定义”入口（共 17 项）。 */
-    private fun t9PanelItems(): List<KeyDef> {
-        val displays = userSymbolStore.load().symbols.map { ch ->
-            UserSymbolBarOps.displaySymbol(ch, punctuationState)
-        }
-        val cached = t9PanelCache[punctuationState]
-        if (cached != null && cached.first == displays) return cached.second
-        val defs = SymbolKeyboard.buildSidePanelItemDefs(displays)
-        t9PanelCache[punctuationState] = displays to defs
-        return defs
-    }
+    private fun t9PanelItems(): List<KeyDef> = sidePanelUserSymbols.items(punctuationState)
 
     /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项，＋末尾“自定义”入口。 */
     private fun numericPanelItems(): List<KeyDef> =

@@ -36,9 +36,9 @@ class T15Keyboard(
     layout,
     NAME,
 ), ISidePanelKeyboard {
-    private val fullWidthPunctuations = listOf("，", "。", "？", "！", "：", "~", "...")
-    private val halfWidthPunctuations = listOf(",", ".", "!", "?", ":", "~", "...")
-    var punctuations = fullWidthPunctuations
+    // M1：标点双表走 BaseKeyboard 共用实现（T9/Compact/T15 同表）；
+    // 喂项决策不合——T15 侧栏不走用户符号栏，见报告 M1 补充。
+    var punctuations = BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
     private var state: PunctuationMode = PunctuationMode.FullWidth
 
     init {
@@ -164,8 +164,8 @@ class T15Keyboard(
         val changed = mode != state
         state = mode
         punctuations = when (mode) {
-            PunctuationMode.FullWidth -> fullWidthPunctuations
-            PunctuationMode.HalfWidth -> halfWidthPunctuations
+            PunctuationMode.FullWidth -> BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
+            PunctuationMode.HalfWidth -> BaseKeyboard.HALF_WIDTH_PUNCTUATIONS
         }
         if (changed) {
             this.onPossibleCandidatePinYin(emptyList())

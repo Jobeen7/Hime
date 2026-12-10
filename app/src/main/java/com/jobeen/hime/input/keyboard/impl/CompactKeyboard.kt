@@ -4,17 +4,12 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.skin.symbol.UserSymbolBarStore
-import com.jobeen.hime.ui.SymbolBarSettingsActivity
 
 /**
  * 紧凑拼音键盘基类（14/18 键共用，T9Keyboard 的侧栏逻辑同款，
@@ -49,9 +44,8 @@ abstract class CompactKeyboard(
 ), ISidePanelKeyboard {
     /** 14/18 键与九宫格一样有专用换行键（第二行那颗）。 */
     override val hasDedicatedNewlineKey: Boolean = true
-    private val fullWidthPunctuations = listOf("，", "。", "？", "！", "：", "~", "...")
-    private val halfWidthPunctuations = listOf(",", ".", "!", "?", ":", "~", "...")
-    var punctuations = fullWidthPunctuations
+    // M1：标点双表走 BaseKeyboard 共用实现（T9/Compact/T15 同表）。
+    var punctuations = BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
     private var state: PunctuationMode = PunctuationMode.FullWidth
 
     /**
@@ -64,77 +58,30 @@ abstract class CompactKeyboard(
 
     private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
+    /** 左竖栏用户符号项（M1 共用 holder，以本类原缓存版为准）。 */
+    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
+
     /** JSON aux_bar 项（T14 路）；T17/T18 不传即空表，旧行为不变。 */
     private val auxBarItems: List<KeyDef> = auxBarDefs.orEmpty()
-
-    /**
-     * 左竖栏符号 KeyDef 缓存：按标点模式两份（全角／半角）。每份
-     * 记下构建时的原始符号列；用户改符号栏后符号列变化即失效
-     * 重建，只标点模式变化不丢另一份。
-     */
-    private val symbolDefsCache =
-        mutableMapOf<PunctuationMode, Pair<List<String>, List<KeyDef>>>()
 
     init {
         this.updatePunctuationMode(state)
         this.setSidePanelItemListener { action -> this.onAction(action) }
     }
 
-    private fun customEntryDef(): KeyDef = KeyDef(
-        appearance = KeyDef.Appearance.Text(
-            displayText = customEntryLabel(),
-            textSize = 12f,
-            percentWidth = 0.5f,
-            margin = false,
-            variant = Variant.Normal,
-        ),
-        behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
-    )
-
-    /** 左竖栏符号 KeyDef：用户 16 符号＋末尾“自定义”入口（与 T9 同款）。 */
-    private fun symbolItemDefs(): List<KeyDef> {
-        val symbols = userSymbolStore.load().symbols
-        val cached = symbolDefsCache[state]
-        if (cached != null && cached.first == symbols) return cached.second
-        val defs = symbols.map { ch ->
-            val display = UserSymbolBarOps.displaySymbol(ch, state)
-            KeyDef(
-                appearance = KeyDef.Appearance.Text(
-                    displayText = display,
-                    textSize = 15f,
-                    percentWidth = 0.5f,
-                    margin = false,
-                    variant = Variant.Alternative
-                ),
-                behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
-            )
-        } + customEntryDef()
-        symbolDefsCache[state] = symbols to defs
-        return defs
-    }
-
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         lastCandidatePinYin = data
+        // M1：喂项决策、自定义入口、用户符号项均为共用实现；“自定义”
+        // 入口的就地处理收进 BaseKeyboard.onAction。
         super.updateSidePanel(
-            resolveSidePanelItems(
+            BaseKeyboard.resolveSidePanelItems(
                 candidates = data,
                 auxBarItems = auxBarItems,
-                customEntry = customEntryDef(),
-                userSymbolItems = { symbolItemDefs() },
+                customEntry = SymbolKeyboard.customEntryDef(),
+                userSymbolItems = { sidePanelUserSymbols.items(state) },
                 pinyinItems = { com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data) },
             ),
         )
-    }
-
-    /** “自定义”入口就地处理：直接起符号设置页，不下发引擎、不进服务分发。 */
-    override fun onAction(action: KeyboardAction) {
-        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
-            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-            return
-        }
-        super.onAction(action)
     }
 
     override fun onAttach() {
@@ -146,8 +93,8 @@ abstract class CompactKeyboard(
         val changed = mode != state
         state = mode
         punctuations = when (mode) {
-            PunctuationMode.FullWidth -> fullWidthPunctuations
-            PunctuationMode.HalfWidth -> halfWidthPunctuations
+            PunctuationMode.FullWidth -> BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
+            PunctuationMode.HalfWidth -> BaseKeyboard.HALF_WIDTH_PUNCTUATIONS
         }
         if (changed) {
             // P1-7：重放最近一次候选拼音，不喂空列表——有候选时
@@ -155,25 +102,5 @@ abstract class CompactKeyboard(
             this.onPossibleCandidatePinYin(lastCandidatePinYin)
         }
         super.updatePunctuationMode(mode)
-    }
-
-    companion object {
-        /**
-         * 侧栏喂项决策（纯函数，单测 T14AuxBarWiringTest 覆盖）：
-         * 有候选喂拼音；无候选且有 aux_bar 项时喂 7 符号＋自定义入口；
-         * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
-         * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
-         */
-        internal fun resolveSidePanelItems(
-            candidates: List<CandidatePinYin>,
-            auxBarItems: List<KeyDef>,
-            customEntry: KeyDef,
-            userSymbolItems: () -> List<KeyDef>,
-            pinyinItems: () -> List<KeyDef>,
-        ): List<KeyDef> = when {
-            candidates.isNotEmpty() -> pinyinItems()
-            auxBarItems.isNotEmpty() -> auxBarItems + customEntry
-            else -> userSymbolItems()
-        }
     }
 }

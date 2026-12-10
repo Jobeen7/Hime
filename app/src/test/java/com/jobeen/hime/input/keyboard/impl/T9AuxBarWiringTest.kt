@@ -55,34 +55,16 @@ class T9AuxBarWiringTest {
     private fun auxBarDefs(): List<KeyDef> =
         T9Keyboard.auxBarDefsFor(wanxiang9Model()) ?: emptyList()
 
-    /** “自定义”入口（与 T9Keyboard.customEntryDef 同形：标签取 customEntryLabel）。 */
-    private fun customEntry(): KeyDef = KeyDef(
-        appearance = KeyDef.Appearance.Text(
-            displayText = customEntryLabel(),
-            textSize = 12f,
-            percentWidth = 0.5f,
-            margin = false,
-            variant = KeyDef.Appearance.Variant.Normal,
-        ),
-        behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
-    )
+    /** “自定义”入口（M1 共用实现：SymbolKeyboard.customEntryDef）。 */
+    private fun customEntry(): KeyDef = SymbolKeyboard.customEntryDef()
 
-    /** 用户符号栏（默认 16 符号＋自定义入口，与 T9Keyboard.symbolItemDefs 同形，全角态）。 */
+    /** 用户符号栏（默认 16 符号＋自定义入口，M1 共用实现，全角态）。 */
     private fun userSymbolItems(): List<KeyDef> =
-        listOf(
-            "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
-        ).map { symbol ->
-            KeyDef(
-                appearance = KeyDef.Appearance.Text(
-                    displayText = symbol,
-                    textSize = 15f,
-                    percentWidth = 0.5f,
-                    margin = false,
-                    variant = KeyDef.Appearance.Variant.Alternative,
-                ),
-                behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(symbol))),
-            )
-        } + customEntry()
+        SymbolKeyboard.buildSidePanelItemDefs(
+            listOf(
+                "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
+            ),
+        )
 
     private fun labels(defs: List<KeyDef>): List<String> =
         defs.map { (it.appearance as KeyDef.Appearance.Text).displayText }
@@ -97,7 +79,7 @@ class T9AuxBarWiringTest {
             listOf("?", "!", "\"", "符"),
             labels(defs),
         )
-        val resolved = T9Keyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = defs,
             customEntry = customEntry(),
@@ -124,7 +106,7 @@ class T9AuxBarWiringTest {
 
     @Test
     fun customEntry_opensSymbolBarSettings() {
-        val resolved = T9Keyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = auxBarDefs(),
             customEntry = customEntry(),
@@ -145,7 +127,7 @@ class T9AuxBarWiringTest {
         )
         val pinyin = PinYinKeyDefCache.get(candidates)
         assertEquals(listOf("ni", "hao"), labels(pinyin))
-        val resolved = T9Keyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = candidates,
             auxBarItems = auxBarDefs(),
             customEntry = customEntry(),
@@ -158,7 +140,7 @@ class T9AuxBarWiringTest {
     @Test
     fun noAuxBar_fallsBackToUserSymbolBar() {
         val user = userSymbolItems()
-        val resolved = T9Keyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = emptyList(),
             customEntry = customEntry(),
