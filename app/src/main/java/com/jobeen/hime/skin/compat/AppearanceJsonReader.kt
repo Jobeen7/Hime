@@ -235,13 +235,19 @@ object AppearanceJsonReader {
                 if (bytes.size > appearanceLimit(tree)) return null
                 val doc = runCatching { json.decodeFromJsonElement(SkinDoc.serializer(), tree) }.getOrNull()
                     ?: return null
-                val style = decodeSkin(doc) ?: return null
+                // SK-N2 返修（#338 第五轮 CI 红）：decodeSkin 的 issue（丢弃的
+                // 动效定义、未解析的图片背景）须随 Decoded 返回；此前调
+                // decodeSkin(doc) 用默认 fresh 列表、Decoded 写
+                // issues = emptyList()，issue 全丢，与 APPEARANCE 路
+                //（decodeAppearance 传表并返回）不一致。
+                val issues = mutableListOf<SkinIssue>()
+                val style = decodeSkin(doc, issues) ?: return null
                 Decoded(
                     skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: doc.id,
                     name = doc.name,
                     layout = null,
                     style = style,
-                    issues = emptyList(),
+                    issues = issues,
                 ).withUnknownKeys(tree, Sniffed.SKIN)
             }
             Sniffed.OTHER -> null
