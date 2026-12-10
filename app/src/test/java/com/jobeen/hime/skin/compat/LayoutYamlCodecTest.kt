@@ -281,4 +281,42 @@ class LayoutYamlCodecTest {
             back.rows[0][0].tap,
         )
     }
+
+    @Test fun missingStableId_derivedFromRowCol_deterministically() {
+        // M-F7 守门（报告 FMT-M8，YAML 侧）：缺 stableId 的键按行列
+        // 确定性派生（r{行}c{列}，0 起，与 JSON／CrossDevice 同口径）；
+        // 两次解码同一文件得到同一组 id。现状是随机 UUID，每次不同，
+        // 且不记 issue。
+        val yaml = """
+            name: "测"
+            config_version: "1.0"
+            preset_keyboards:
+              layout-x:
+                name: "测"
+                width: 10
+                height: 60
+                columns: -1
+                keys:
+                  - label: "q"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 1
+                  - label: "w"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 1
+                  - label: "a"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 2
+        """.trimIndent()
+        val first = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-x")
+        val second = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-x")
+        val firstIds = first.rows.flatten().map { it.stableId }
+        assertEquals(listOf("r0c0", "r0c1", "r1c0"), firstIds)
+        assertEquals(firstIds, second.rows.flatten().map { it.stableId })
+    }
 }
