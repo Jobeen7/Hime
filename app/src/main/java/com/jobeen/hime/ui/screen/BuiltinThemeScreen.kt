@@ -639,7 +639,7 @@ fun BuiltinThemeScreen(
     // 用户全局背景覆盖（prefs 的 user_background_asset）是设备级
     // 设置、不是主题的一部分，不导出。
     fun resolveArchiveBackground(theme: KeyboardTheme): ThemeArchive.BackgroundAsset? {
-        val assetId = CompactTheme.from(theme).backgroundImageAsset ?: return null
+        val assetId = CompactTheme.from(theme).colors.backgroundImageAsset ?: return null
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
         val builtin = runCatching {
             context.assets.open("skin/$assetId").use { it.readBytes() }

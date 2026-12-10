@@ -92,7 +92,7 @@ object ThemeArchive {
             Manifest(FORMAT, VERSION, theme.id, theme.name),
         )
         val bg = background?.takeIf {
-            it.assetId == compact.backgroundImageAsset &&
+            it.assetId == compact.colors.backgroundImageAsset &&
                 SkinImageStoreLogic.isSafeAssetId(it.assetId) &&
                 it.bytes.size <= MAX_ENTRY_BYTES
         }
@@ -165,7 +165,7 @@ object ThemeArchive {
             val compact = json.decodeFromString<CompactTheme>(themeText)
             val theme = compact.toKeyboardTheme()
             if (meta.themeId != theme.id) return null
-            val backgroundAssetId = compact.backgroundImageAsset
+            val backgroundAssetId = compact.colors.backgroundImageAsset
             // 除认领的背景条目外不得有其他未知条目（严格口径不变）。
             if (backgroundCandidates.keys.any { it != backgroundAssetId }) return null
             val background = backgroundAssetId?.let { id ->
