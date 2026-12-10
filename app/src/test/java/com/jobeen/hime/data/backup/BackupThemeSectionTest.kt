@@ -36,7 +36,7 @@ class BackupThemeSectionTest {
                 listOf(BackupListF14.THEME_ROOT_THEMES + "/big.skin" to big),
             )
             assertNull(result.encoded)
-            assertEquals(BackupListF14.SectionSkipReason.OVER_LIMIT, result.skip?.reason)
+            assertEquals(BackupListF14.SectionSkipReason.OVER_LIMIT, result.skips.firstOrNull()?.reason)
             // 关键断言：文件从未进入守卫读路径（tracked 为 0），即没有被整读。
             assertEquals(0, guard.trackedFileCount)
         }

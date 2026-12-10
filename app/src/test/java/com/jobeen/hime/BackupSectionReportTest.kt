@@ -35,7 +35,7 @@ class BackupSectionReportTest {
                 themesDirsPresent = false,
             ),
             inputStatsSkip = null,
-            themesSkip = null,
+            themesSkips = emptyList(),
             userDbIncludedCount = 2,
             userDbSkips = emptyList(),
             userDbEngineUnavailable = false,
@@ -56,10 +56,13 @@ class BackupSectionReportTest {
             actualBytes = 1_500_000L,
             limitBytes = 1_048_576L,
         )
-        val themesSkip = BackupListF14.SectionSkip(
-            BackupListF14.SectionSkipReason.OVER_LIMIT,
-            actualBytes = 9_000_000L,
-            limitBytes = 8_388_608L,
+        val themesSkips = listOf(
+            BackupListF14.SectionSkip(
+                BackupListF14.SectionSkipReason.OVER_LIMIT,
+                actualBytes = 9_000_000L,
+                limitBytes = 8_388_608L,
+                section = BackupListF14.THEME_ROOT_THEMES,
+            ),
         )
         val userDbSkips = listOf(
             BackupListF14.UserDbSkip(
@@ -76,13 +79,13 @@ class BackupSectionReportTest {
         val report = BackupListF14.buildSectionReport(
             flags = flags(),
             inputStatsSkip = statsSkip,
-            themesSkip = themesSkip,
+            themesSkips = themesSkips,
             userDbIncludedCount = 1,
             userDbSkips = userDbSkips,
             userDbEngineUnavailable = false,
         )
         assertEquals(statsSkip, report.inputStatsSkip)
-        assertEquals(themesSkip, report.themesSkip)
+        assertEquals(themesSkips, report.themesSkips)
         assertEquals(userDbSkips, report.userDbSkips)
     }
 
@@ -104,7 +107,7 @@ class BackupSectionReportTest {
         val report = BackupListF14.buildSectionReport(
             flags = flags(),
             inputStatsSkip = null,
-            themesSkip = null,
+            themesSkips = emptyList(),
             userDbIncludedCount = 0,
             userDbSkips = emptyList(),
             userDbEngineUnavailable = true,

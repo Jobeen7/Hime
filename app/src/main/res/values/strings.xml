@@ -2410,6 +2410,7 @@
     <string name="backup_report_included">%1$s：已包含</string>
     <string name="backup_report_not_present">%1$s：未包含（本机无此内容）</string>
     <string name="backup_report_skipped_limit">%1$s：未包含（%2$s，超 %3$s 上限）</string>
+    <string name="backup_report_skipped_limit_root">%1$s（%2$s）：未包含（%3$s，超 %4$s 上限）</string>
     <string name="backup_report_skipped_failed">%1$s：未包含（导出失败）</string>
     <string name="backup_report_userdb_included">%1$s：已包含 %2$d 个词库</string>
     <string name="backup_report_userdb_partial">%1$s：已包含 %2$d 个，跳过 %3$d 个（%4$s）</string>
