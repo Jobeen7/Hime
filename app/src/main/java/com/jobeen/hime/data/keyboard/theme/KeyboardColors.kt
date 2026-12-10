@@ -154,6 +154,13 @@ object KeyboardColors {
              * 注释／序号色；null = 未指定（首选着色关闭）。
              * 不设对端默认值：三参考皮肤的首选绿各不相同
              * （#23C891 / #27dfa1 / #1fb382），无统一值可取。
+             * 与 selectedCandidateText 不是同一概念：首选档由
+             * 外观层（role "selected"）与编辑器
+             * （HILITED_CANDIDATE_* 角色）供值，主题包不写它；
+             * selectedCandidateText 是高亮候选文字色，由主题包
+             * preferredCandidateTextColor 供值。网格首位未设
+             * 首选色时回落 selectedCandidateText（M-R1，见
+             * gridFirstRowTextColor）；横条首选档不回落。
              */
             val preferredBackground: Int? = null,
             val preferredText: Int? = null,
