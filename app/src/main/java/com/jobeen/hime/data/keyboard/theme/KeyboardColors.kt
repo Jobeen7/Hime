@@ -198,6 +198,38 @@ object KeyboardColors {
         }
     }
 
+    /**
+     * 配色来源（resolve() 的纯决策；S17 守门测试钉死）：
+     * - FACTORY_SNAPSHOT：已激活的导入皮肤快照（SkinSnapshotFactory）；
+     * - STORE_DRAFT：主题编辑器覆盖层草稿（SkinSnapshotStore）；
+     * - BUILTIN：内置主题。
+     */
+    enum class ColorSource {
+        FACTORY_SNAPSHOT,
+        STORE_DRAFT,
+        BUILTIN,
+    }
+
+    /**
+     * resolve() 的分支决策（纯函数，可 JVM 单测）：
+     * - 已激活皮肤快照优先于一切（头注口径）：草稿只在编辑器预览内
+     *   生效（ThemeEditorState.previewScheme），不进真机 resolve()；
+     * - 无已激活快照时，主题一致的编辑器草稿优先于内置主题
+     *   （编辑器「应用」后的覆盖层仍须在真机生效）；
+     * - 否则走内置主题。
+     * 旧代码把草稿分支写在快照分支之前（草稿命中即短路），双激活
+     * 时导入皮肤的配色被静默丢弃、布局与配色分家（S17，代码错、头注对）。
+     */
+    fun decideColorSource(
+        draftSkinId: String?,
+        themeId: String,
+        factorySnapshotActive: Boolean,
+    ): ColorSource = when {
+        factorySnapshotActive -> ColorSource.FACTORY_SNAPSHOT
+        draftSkinId != null && draftSkinId == themeId -> ColorSource.STORE_DRAFT
+        else -> ColorSource.BUILTIN
+    }
+
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
         // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
