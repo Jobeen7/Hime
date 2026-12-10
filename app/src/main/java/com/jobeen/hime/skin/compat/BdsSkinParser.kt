@@ -388,8 +388,21 @@ object BdsSkinParser {
         issue: (String, String, Int?, List<Any>) -> Unit,
     ): Pair<List<List<LayoutKeyModel>>, Map<String, SkinStyle.KeyFaceStyle>> {
         val keyStyles = mutableMapOf<String, SkinStyle.KeyFaceStyle>()
-        val grouped = keys.groupBy { it.boxY.toInt() }.toSortedMap()
-        val rows = grouped.values.mapIndexed { rowIdx, rowKeys ->
+        // M-F8：容差聚类——旧 `groupBy { boxY.toInt() }` 会把 y=100.9 与
+        // y=101.1（差 0.2px）劈成两行。先按 y 排序，依次归入当前行：
+        // 与行首键 y 差值 < 行首键高一半即同行，否则开新行。
+        val sorted = keys.sortedWith(compareBy({ it.boxY }, { it.boxX }))
+        val grouped = mutableListOf<MutableList<PlacedKey>>()
+        for (key in sorted) {
+            val current = grouped.lastOrNull()
+            val first = current?.firstOrNull()
+            if (first != null && key.boxY - first.boxY < first.boxH / 2f) {
+                current += key
+            } else {
+                grouped += mutableListOf(key)
+            }
+        }
+        val rows = grouped.mapIndexed { rowIdx, rowKeys ->
             rowKeys.sortedBy { it.boxX }.mapIndexed { colIdx, key ->
                 val stableId = "r${rowIdx}c${colIdx}"
                 key.spriteRef?.let { ref ->
