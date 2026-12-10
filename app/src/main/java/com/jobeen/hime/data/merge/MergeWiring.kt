@@ -35,6 +35,7 @@ import com.jobeen.hime.skin.store.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinImporter
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
+import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.data.manager.SchemeEnabled
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
@@ -1353,6 +1354,9 @@ object MergeWiring {
      * 激活要求快照有布局；外观-only 登记返回 false。
      * B3 互斥：导入皮肤与内置主题包二选一，激活皮肤时清生效包家族
      * （SkinLibraryPrefs 的 active_pack_family），不留双生效。
+     * S17：同时清编辑器覆盖层内存快照（paired invalidate）——
+     * 否则真机 resolve() 里旧草稿仍在、无快照分支时盖掉新皮肤配色；
+     * 只清内存，覆盖层文件留在盘上，停用皮肤后 ensureLoaded 仍可重载。
      */
     fun activateSkin(context: Context, skinId: String): Boolean {
         val root = App.skinLibraryDir
@@ -1360,6 +1364,8 @@ object MergeWiring {
         val snapshot = SkinSnapshotFactory.peek(skinId) ?: return false
         if (!SkinCatalog.setActivated(root, skinId)) return false
         SkinLibraryPrefs.setActivePackFamily(context, null)
+        // S17：同步清编辑器覆盖层内存快照（见上方 doc）。
+        SkinSnapshotStore.peek()?.let { SkinSnapshotStore.invalidate(it.skinId) }
         setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
         setCurrentCustomLayout(context, skinId)
         prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()

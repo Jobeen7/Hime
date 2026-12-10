@@ -172,16 +172,26 @@ class SimplifyDeadCodeGuardTest {
     }
 
     @Test
-    fun materialDependency_staysRemoved() {
-        // B-D9：material 依赖删后不得回加。
+    fun materialDependency_presentOnlyForHct() {
+        // rebase 跟进：B-D9 删 material 依赖的前提是“无人用 material”，#333
+        // 合入后不成立——PerfPanelSupport 用 material 的 Hct 算菜单 tint。
+        // 依赖保留，但只允许这一处用：主源码内 com.google.android.material
+        // 的引用只能是 PerfPanelSupport 的 Hct import，其余复活即红。
         val root = repoRoot()
         val build = File(root, "app/build.gradle.kts").readText()
-        assertFalse("material 依赖复活：app/build.gradle.kts", "libs.material" in build)
+        assertTrue("material 依赖丢失：PerfPanelSupport 的 Hct 需要它", "implementation(libs.material)" in build)
         val versions = File(root, "gradle/libs.versions.toml").readText()
-        assertFalse(
-            "material 依赖复活：gradle/libs.versions.toml",
-            "com.google.android.material" in versions,
-        )
+        assertTrue("material 版本条目丢失", "com.google.android.material:material" in versions)
+        val main = sourceFiles(root, "app/src/main")
+        val self = guardSelf(root)
+        val hits = mutableListOf<String>()
+        for (f in main) {
+            if (f.canonicalPath == self.canonicalPath) continue
+            f.readLines().forEachIndexed { idx, line ->
+                if ("com.google.android.material" in line) hits.add("${f.path}:${idx + 1}")
+            }
+        }
+        assertTrue("material 只能由 PerfPanelSupport 的 Hct import 引用：$hits", hits.size == 1 && "PerfPanelSupport" in hits[0])
     }
 
     @Test

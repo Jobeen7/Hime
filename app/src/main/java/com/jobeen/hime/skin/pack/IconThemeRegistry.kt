@@ -11,14 +11,14 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * 图标主题（F09b）：随包发行的 5 套图标主题文件（assets 内
+ * 图标主题（F09b）：随包发行的 14 套图标主题文件（assets 内
  * `skin/bundled/icon_themes/` 目录下的 JSON 文件，来源记“内置图标主题”）。
  *
  * 文件格式：`{name, author, version, thumbnail_svg, icons: {key: svg}}`，
  * key 如 `keys.capslock.none` / `keys.letter.a`，值为内联 SVG 字符串。
  * 登记表只存元数据（id / 名称 / 作者 / 版本 / 图标数 / 源哈希 /
  * 资产路径），不存 SVG 全文；SVG 内容只在激活某套主题时按需解析
- * 一次并缓存（单套缓存，切换即换出——图标主题文件最大 273 KB，
+ * 一次并缓存（单套缓存，切换即换出——图标主题文件最大约 490 KB，
  * 启动期与热路径一律不解析）。
  *
  * 本文件只做登记与按需取图；图标主题编辑 / QR 导入是 C25 的事，
@@ -46,7 +46,7 @@ sealed class IconThemeResult {
 
 object IconThemeParser {
 
-    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；5 套均 < 300 KB）。 */
+    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；14 套均 < 500 KB）。 */
     const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
 
     private val json = JsonUtil.lenient

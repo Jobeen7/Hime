@@ -33,6 +33,7 @@ import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.image.UserBackgroundStore
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import com.jobeen.hime.skin.symbolbar.AppSymbolBarTypeStore
 import com.jobeen.hime.skin.symbolbar.SymbolBarConfig
@@ -734,6 +735,13 @@ class KeyboardWindowView(
             }
 
             KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> scheduleRefreshColors()
+
+            // BL-6：图标主题切换不改配色（resolve 不读图标主题），
+            // 普通配色路会被“配色未变”门控整份挡下；须走 force 路
+            // 全量刷新（refreshColors 内重建键盘，新实例的 lazy
+            // 解析器绑定新主题），否则已建键盘键面图标直到进程
+            // 重建才变。
+            SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME -> scheduleRefreshDisplaySettings()
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(

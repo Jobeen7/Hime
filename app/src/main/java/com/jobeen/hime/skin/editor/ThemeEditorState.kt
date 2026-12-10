@@ -122,7 +122,8 @@ class ThemeEditorState(
         // 恢复已有单键补丁：快照只带整套样式，单键补丁存在 store 的
         // 内存表里（ensureLoaded 时解析）；不恢复的话草稿的补丁表
         // 为空，下次应用会整文件覆写、把已有单键补丁丢掉。
-        draft.patches.putAll(SkinSnapshotStore.allPatches())
+        // BL-2：按本快照主题过滤，不把另一主题的补丁带进草稿。
+        draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
     }
 
     val isDirty: Boolean get() = draft.isDirty()
@@ -362,8 +363,9 @@ class ThemeEditorState(
             schemeId = keepScheme,
             layoutId = EditorKeyboards.defs(keepLayout).first,
         )
-        // 与 init 同理：恢复 store 里该主题已有的单键补丁。
-        draft.patches.putAll(SkinSnapshotStore.allPatches())
+        // 与 init 同理：恢复 store 里该主题已有的单键补丁
+        // （BL-2：按本快照主题过滤，不带另一主题的补丁）。
+        draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
         selectedKey = null
     }
 

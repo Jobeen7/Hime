@@ -9,11 +9,20 @@ import com.jobeen.hime.skin.diag.DiagLog
  * 内置主题字体（C7）：随包发行的 `assets/skin/bundled/fonts/` 下 4 套
  * 主题定制字体（与 `bundled-icon-font.otf` 同目录、同口径）。
  *
- * 登记清单（id → 清理后的中性文件名；id 全小写，查找大小写不敏感）：
+ * 登记清单（id → 盘上文件名；id 全小写，查找大小写不敏感）：
  * - fengchuihe → Fengchuihe.ttf
  * - xiaohonghua → Xiaohonghua.ttf
  * - zhijianshenghua → Zhijianshenghua.ttf
  * - zuimoren → Zuimoren.ttf
+ *
+ * 登记名与盘上文件名逐字一致（BL-1 守门测试钉死）。仓库口径是
+ * 第三方输入法产品名一律不许存在（#277 红评；Lee 2026-10-26 已把
+ * 该产品名列入清理范围）；`RimeKnowledgeAssetsTest.BANNED_NAMES`
+ * 只是 rime-knowledge 资产文件的守门表（27 名），不是仓库产品名
+ * 规则，未收录不等于豁免。本清单与 #288 清理（提交 a9a67448）
+ * 的改名结果一致：4 个 TTF 已改名中性名且 name 表已脱敏。
+ * #288 清理分支未进 staging，合入本 PR 后 #288 对应部分冗余，
+ * 由主账号处理。
  *
  * 字体文件本身由资产批落盘；本文件只登记与加载。加载失败 → null
  * + 一次性 WARN（只记字体 id 与异常类名），调用方回落默认字体。
@@ -28,7 +37,7 @@ object BundledThemeFonts {
     /** 内置主题字体在 assets 内的目录。 */
     const val ASSET_DIR = "skin/bundled/fonts"
 
-    /** 内置主题字体登记清单：id → 文件名。 */
+    /** 内置主题字体登记清单：id → 文件名（与盘上文件名逐字一致，见头注）。 */
     val FONTS: Map<String, String> = mapOf(
         "fengchuihe" to "Fengchuihe.ttf",
         "xiaohonghua" to "Xiaohonghua.ttf",

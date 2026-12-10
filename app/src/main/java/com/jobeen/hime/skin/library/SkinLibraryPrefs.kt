@@ -47,8 +47,10 @@ object SkinLibraryPrefs {
     private const val KEY_COLOR_MODE = "color_mode"
     /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。 */
     private const val KEY_ACTIVE_PACK_FAMILY = "active_pack_family"
-    /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。 */
-    private const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
+    /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。
+     * 公开常量：KeyboardWindowView.onConfigChanged 的 BL-6 分支引用它
+     * （服务侧 skin_library 偏好监听把键变化转发到窗口）。 */
+    const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
 
     fun getColorMode(context: Context): SkinColorMode {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

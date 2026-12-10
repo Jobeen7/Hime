@@ -87,9 +87,13 @@ class KeyboardWindow(
     }
 
     fun onStartInputView(info: EditorInfo, restarting: Boolean, fieldChanged: Boolean = false) {
-        if (!restarting) {
-            view.refreshColorsIfChanged()
-        }
+        // M-A2：无条件调 refreshColorsIfChanged()。旧代码在 restarting=true
+        // 时整段跳过，#330 的首帧放行门控（有效背景资产非空但从未应用过
+        // → 放行一次、发出解码请求）永不求值，进程重建后首次上屏的风景图
+        // 仍不生效。安全：applyWindowBackground 在请求解码前已同步记下
+        // windowBackgroundAsset，重复调用直接 no-op，不重复排队解码；
+        // 非首帧且配色未变时门控同样挡下，行为与旧代码一致。
+        view.refreshColorsIfChanged()
         currentEditorInfo = info
         view.onStartInput(info, fieldChanged)
         view.refreshLayout()
