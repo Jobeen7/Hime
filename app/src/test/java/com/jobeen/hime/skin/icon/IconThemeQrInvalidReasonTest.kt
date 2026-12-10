@@ -26,7 +26,8 @@ class IconThemeQrInvalidReasonTest {
 
     @Test fun invalidThemeContent_carriesDiagReason() = runBlocking {
         // 槽位未知：校验拒绝，Invalid 须带校验错误的 template。
-        val bad = theme.copy(icons = mapOf("keys.nope" to "mic"))
+        // M-F4：槽位改前缀校验后 "keys.nope" 已是已知前缀，须用未知前缀 "key.nope" 测。
+        val bad = theme.copy(icons = mapOf("key.nope" to "mic"))
         val importer = IconThemeQrImporter(saveTheme = { error("Invalid theme must not write") })
         val result = importer.addScan(code(bad))
         assertTrue("应为 Invalid：$result", result is IconThemeQrImporter.ScanResult.Invalid)
@@ -35,12 +36,19 @@ class IconThemeQrInvalidReasonTest {
         assertTrue("Invalid 应携带校验错误的参数", invalid.args.isNotEmpty())
     }
 
-    @Test fun garbageInput_hasNoReason() = runBlocking {
+    @Test fun garbageInput_carriesUnparsableReason() = runBlocking {
+        // M-I4：无法解析的码文带原因（icon_theme_qr_unparsable），不再是无原因 Invalid；
+        // 空输入仍为无原因 Invalid（addScan 在解码前即返回）。
         val importer = IconThemeQrImporter(saveTheme = { error("Invalid scan must not write") })
         val result = importer.addScan("not a QR code")
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), result)
-        assertNull((result as IconThemeQrImporter.ScanResult.Invalid).template)
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), importer.addScan(""))
+        assertTrue("无法解析的码文应为 Invalid：$result", result is IconThemeQrImporter.ScanResult.Invalid)
+        assertEquals(
+            com.jobeen.hime.R.string.icon_theme_qr_unparsable,
+            (result as IconThemeQrImporter.ScanResult.Invalid).template,
+        )
+        val empty = importer.addScan("")
+        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), empty)
+        assertNull((empty as IconThemeQrImporter.ScanResult.Invalid).template)
         assertEquals(IconThemeQrImporter.ScanResult.Invalid(), importer.addScan(null))
     }
 }

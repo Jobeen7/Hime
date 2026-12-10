@@ -51,8 +51,11 @@ class CustomThemeDeleteWiringTest {
 
     @Test fun resetToDefault_clearsSlotsButNeverDeletesUserThemes() {
         val source = builtinThemeScreenSource()
+        // 切片须以函数体为界：fun toast( 在 resetToDefault 之前（:300），
+        // 旧 substringBefore("fun toast(") 取不到分界会吞到文件尾，把
+        // deleteCustomTheme 的 ThemeStore.delete 也算进来而误红。
         val reset = source.substringAfter("fun resetToDefault()")
-            .substringBefore("fun toast(")
+            .substringBefore("\n    fun ")
         assertTrue(
             "重置须把三个主题槽位都设回默认",
             reset.contains("KeyboardManager.Keyboard.setThemeId(") &&

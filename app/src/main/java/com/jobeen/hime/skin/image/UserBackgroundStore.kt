@@ -283,8 +283,8 @@ object UserBackgroundStore {
             if (intact) return assetId
         }
         val file = resolveFile(libraryDir, assetId)
-        // M-I11：原子写（临时文件＋重命名）。旧实现 file.outputStream()
-        // 直写：进程在写一半时被杀会留截断文件；原子写下目标文件在任一
+        // M-I11：原子写（临时文件＋重命名）。旧实现直接写目标文件：
+        // 进程在写一半时被杀会留截断文件；原子写下目标文件在任一
         // 时刻要么完整要么不存在，失败时目标不受影响。
         val written = runCatching {
             AtomicFiles.write(file, bytes)

@@ -53,7 +53,11 @@ data class KeyboardHeightTiers(
         fun parse(element: JsonElement?): KeyboardHeightTiers? {
             val obj = element as? JsonObject ?: return null
             fun tier(key: String): Double? {
-                val v = (obj[key] as? JsonPrimitive)?.doubleOrNull ?: return null
+                // M-F1：错型不 coercion——字符串 "90" 不是数字，整档忽略
+                //（JsonPrimitive.doubleOrNull 会把数字串解析成数，须先拦）。
+                val prim = obj[key] as? JsonPrimitive ?: return null
+                if (prim.isString) return null
+                val v = prim.doubleOrNull ?: return null
                 if (!v.isFinite()) return null
                 return v.takeIf { it in MIN_TIER..MAX_TIER }
             }

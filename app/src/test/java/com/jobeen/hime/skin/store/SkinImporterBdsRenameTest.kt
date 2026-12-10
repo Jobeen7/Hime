@@ -50,7 +50,7 @@ class SkinImporterBdsRenameTest {
         }
     }
 
-    /** 最小可解析 BDS（Info + light 单变体 + 单键），与 BdsSkinParserTest 同构。 */
+    /** 最小可解析 BDS（Info + light 单变体 + 8 键，达 MIN_KEYS=8 下限），与 BdsSkinParserTest 同构。 */
     private fun makeBdsBytes(infoName: String): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
@@ -61,10 +61,16 @@ class SkinImporterBdsRenameTest {
             }
             entry("Info.txt", "Name=$infoName\nAuthor=Tester\n".toByteArray())
             entry("light/port/gen.ini", "[PANEL]\nSIZE=1080,540\nBACK_STYLE=1\n".toByteArray())
-            entry(
-                "light/port/py_26.ini",
-                "[PANEL]\n[KEY0]\nVIEW_RECT=0,0,108,270\nCENTER=q\nBACK_STYLE=1\n".toByteArray(),
-            )
+            // 8 键一行（q/w/e/r/t/a/s/d），达 BdsSkinParser.MIN_KEYS 下限，
+            // 否则解析在改名前即以 too_few_keys 拒收，测不到改名失败。
+            val keysIni = buildString {
+                append("[PANEL]\n")
+                val labels = listOf("q", "w", "e", "r", "t", "a", "s", "d")
+                for ((i, label) in labels.withIndex()) {
+                    append("[KEY$i]\nVIEW_RECT=${i * 108},0,108,270\nCENTER=$label\nBACK_STYLE=1\n")
+                }
+            }
+            entry("light/port/py_26.ini", keysIni.toByteArray())
             entry("light/res/default.css", "[STYLE1]\nNM_IMG=bg,0\n".toByteArray())
             entry("light/res/bg.til", "[IMG0]\nSOURCE_RECT=0,0,1,1\n".toByteArray())
             entry("light/res/bg.png", onePxPng)

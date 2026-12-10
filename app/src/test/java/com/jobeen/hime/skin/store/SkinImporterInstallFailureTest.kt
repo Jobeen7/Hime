@@ -15,12 +15,11 @@ import org.junit.Test
  */
 class SkinImporterInstallFailureTest {
 
-    private val yaml = """
-        name: M-I1 测试主题
-        version: 1
-        colors:
-          keyBackground: "#FFFFFFFF"
-    """.trimIndent().toByteArray(Charsets.UTF_8)
+    // M-I1 夹具须是合法可导入内容（否则解析在写盘前即拒收，测不到写盘
+    // 失败）：YAML 用仓内有效的 user_theme_ref.yaml，JSON 用有效的
+    // appearance-paper.json（两者均为既有测试资源，可正常解码）。
+    private val yaml: ByteArray
+        get() = javaClass.classLoader!!.getResourceAsStream("user_theme_ref.yaml")!!.readBytes()
 
     @Test fun yamlInstallFailure_returnsNullIdAndInstallFailedIssue_noGhostEntry() {
         val root = fileAsRoot()
@@ -39,8 +38,7 @@ class SkinImporterInstallFailureTest {
 
     @Test fun jsonInstallFailure_returnsNullIdAndInstallFailedIssue_noGhostEntry() {
         val root = fileAsRoot()
-        val json = """{"name":"M-I1 JSON","colors":{"keyBackground":"#FFFFFFFF"}}"""
-            .toByteArray(Charsets.UTF_8)
+        val json = javaClass.classLoader!!.getResourceAsStream("appearance-paper.json")!!.readBytes()
         val result = SkinImporter.import(root, json, "appearance.json")
         assertNull(result.skinId)
         assertTrue(

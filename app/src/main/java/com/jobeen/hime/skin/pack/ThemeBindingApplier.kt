@@ -198,18 +198,30 @@ object ThemeBindingApplier {
      * `actions[]` 逐动作音（space/enter 专属音）随后补，不与主链路同 PR。
      */
     fun installThemeKeySounds(context: Context, familyId: String?) {
-        if (familyId == null) {
-            InputFeedbacks.clearSkinSounds()
-            return
+        // M-Y1：按键音安装是切主题的附带动作，失败（无深浅信息／包未加载／
+        // 音频子系统不可用）不得炸掉调用方（setActivePackFamily／启动流程）：
+        // 失败即卸载旧音（安全态：不留 stale 注册表），只记一条诊断日志。
+        runCatching {
+            if (familyId == null) {
+                InputFeedbacks.clearSkinSounds()
+                return
+            }
+            val install = ThemePackStore.keySoundInstallForFamily(
+                context, familyId, SkinColorMode.isDark(context),
+            )
+            if (install == null) {
+                InputFeedbacks.clearSkinSounds()
+                return
+            }
+            InputFeedbacks.installSkinSounds(context, install.second, install.first)
+        }.onFailure { e ->
+            runCatching { InputFeedbacks.clearSkinSounds() }
+            DiagLog.w(
+                "theme-key-sound",
+                "install_failed",
+                mapOf("error" to (e.message ?: e.javaClass.simpleName)),
+            )
         }
-        val install = ThemePackStore.keySoundInstallForFamily(
-            context, familyId, SkinColorMode.isDark(context),
-        )
-        if (install == null) {
-            InputFeedbacks.clearSkinSounds()
-            return
-        }
-        InputFeedbacks.installSkinSounds(context, install.second, install.first)
     }
 
     /**

@@ -16,7 +16,10 @@ class RandomThemeActivationWiringTest {
 
     @Test fun applyRandomTheme_usesPackPathNotThemeStoreSlot() {
         val source = builtinThemeScreenSource()
+        // 切片须以函数体为界：无界 substringAfter 会吞到文件尾，把
+        // 后续导入入口的 ThemeImport.import 也算进来而误红。
         val activate = source.substringAfter("fun activateRandomTheme")
+            .substringBefore("\n    fun ")
         assertTrue(
             "随机激活须经 UserThemePack.savePack 落盘",
             activate.contains("UserThemePack.savePack"),

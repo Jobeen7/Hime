@@ -72,8 +72,9 @@ class UserBackgroundStoreLogicTest {
         assertTrue(id.endsWith(".png"))
         assertTrue(SkinImageStoreLogic.isSafeAssetId(id))
         // 同字节同 id；改一字节即不同 id（旧位图不复用）。
+        // 末字节异或取反（保证与原值不同；直接赋 0x01 可能撞上原值）。
         assertEquals(id, UserBackgroundStoreLogic.assetIdFor(pngBytes(100)))
-        val other = pngBytes(100).also { it[50] = 0x01 }
+        val other = pngBytes(100).also { it[it.size - 1] = (it.last().toInt() xor 0xFF).toByte() }
         assertNotEquals(id, UserBackgroundStoreLogic.assetIdFor(other))
     }
 
