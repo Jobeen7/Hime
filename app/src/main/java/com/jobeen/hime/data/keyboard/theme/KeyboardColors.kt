@@ -333,6 +333,12 @@ object KeyboardColors {
         } else {
             style.backgroundImage
         }
+        // M-R7：裸文件名补成皮肤内资产 id（与旧快照背景旁路的
+        // scoped 重试同口径），主背景管线才能直接解码；已含 `/`
+        // 的 id 原样不动。
+        val backgroundImageAsset = backgroundImage?.let { raw ->
+            if ('/' in raw) raw else "${snapshot.skinId}/assets/$raw"
+        }
         val panel = base.panel.copy(
             background = color("panel") ?: base.panel.background,
             toolbarText = color("text") ?: base.panel.toolbarText,
@@ -381,7 +387,7 @@ object KeyboardColors {
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,
             panel = panel,
-            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
         )
         return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }

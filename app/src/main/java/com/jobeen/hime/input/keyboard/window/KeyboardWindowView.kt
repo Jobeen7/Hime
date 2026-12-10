@@ -912,7 +912,6 @@ class KeyboardWindowView(
                         context, cachedColors, name, keyDefs,
                         com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toSidePanelDefs(snapshot.layout),
                     )
-                    applySnapshotBackground(keyboard, snapshot)
                     return keyboard
                 }
                 DiagLog.e(
@@ -984,8 +983,19 @@ class KeyboardWindowView(
                     val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
                     SkinImageStore.requestBytes(bgBytes, reqW, 480) { bitmap ->
                         if (bitmap != null) {
+                            // M-R7：自创布局背景同样经主背景管线的效果变换
+                            //（模糊／亮度，见 effectedBackgroundBitmap），
+                            // 不再直接挂原图；仍挂键盘视图（布局背景优先
+                            // 于主题背景图，见主路 kbHost 层级）。
                             (keyboard as android.view.View).background =
-                                android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                                android.graphics.drawable.BitmapDrawable(
+                                    resources,
+                                    effectedBackgroundBitmap(
+                                        bitmap,
+                                        cachedColors.backgroundBlurRadiusDp,
+                                        cachedColors.backgroundBrightness,
+                                    ),
+                                )
                         }
                     }
                 }
@@ -1003,37 +1013,6 @@ class KeyboardWindowView(
         return createKeyboard(fallback)
     }
 
-
-    /**
-     * 快照背景图铺底：经 [SkinImageStore] 异步解码，与窗口背景走同一
-     * 缓存、同一采样、同一像素预算（S9 两路合一，不再另起同步解码；
-     * 旧的 4 MB 文件上限由导入层 1 MiB + 解码层 2400 万像素预算接替）。
-     * 构建期先留颜色底，解完再挂图；回调只作用于本次构建的 keyboard
-     * 实例（旧键盘的迟到结果贴不到新键盘上）。失败回调 null 时保持
-     * 颜色背景兜底。资产 id 先按原值解析，miss 时再按
-     * `<skinId>/assets/<文件名>` 补一次（外观文档只写裸文件名时用）。
-     */
-    private fun applySnapshotBackground(
-        keyboard: GenericLayoutKeyboard,
-        snapshot: com.jobeen.hime.skin.model.SkinSnapshot,
-    ) {
-        val raw = snapshot.style.backgroundImage?.takeIf { it.isNotBlank() } ?: return
-        val fileName = raw.substringAfterLast('/').takeIf { it.isNotEmpty() && !it.contains("..") } ?: return
-        val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
-        val reqH = 480
-        val scoped = "${snapshot.skinId}/assets/$fileName"
-        fun tryAsset(assetId: String, onMiss: () -> Unit) {
-            SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
-                if (bitmap != null) {
-                    (keyboard as android.view.View).background =
-                        android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                } else {
-                    onMiss()
-                }
-            }
-        }
-        if (raw == scoped) tryAsset(raw) {} else tryAsset(raw) { tryAsset(scoped) {} }
-    }
 
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
 
@@ -2093,6 +2072,28 @@ class KeyboardWindowView(
                 bitmap
             }
             kbHost.background = android.graphics.drawable.BitmapDrawable(resources, display)
+        }
+    }
+
+    /**
+     * 背景位图效果变换（M-R7，与主路 [applyBackgroundBitmap] 共用同一
+     * [BackgroundImageEffect]）：无缓存版——供自创布局背景（字节无稳定
+     * 资产 id，不进变换缓存；键盘重建时随解码重算一次，低频）。
+     * 无效果时返回原图（旧行为逐字节一致）。
+     */
+    private fun effectedBackgroundBitmap(
+        bitmap: android.graphics.Bitmap,
+        blurRadiusDp: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        val blurRadiusPx = BackgroundImageEffect.blurRadiusPx(
+            blurRadiusDp, resources.displayMetrics.density,
+        )
+        val normalizedBrightness = BackgroundImageEffect.normalizeBrightness(brightness)
+        return if (BackgroundImageEffect.needsTransform(blurRadiusDp, normalizedBrightness)) {
+            BackgroundImageEffect.transformBitmap(bitmap, blurRadiusPx, normalizedBrightness)
+        } else {
+            bitmap
         }
     }
 

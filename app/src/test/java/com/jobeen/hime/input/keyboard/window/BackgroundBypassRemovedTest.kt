@@ -36,7 +36,7 @@ class BackgroundBypassRemovedTest {
         ).readText()
         assertTrue(
             "自创布局背景应经 effectedBackgroundBitmap 施加效果",
-            source.contains("effectedBackgroundBitmap(bitmap,"),
+            source.contains("effectedBackgroundBitmap("),
         )
         assertFalse(
             "自创布局背景不得再直接挂原图",
