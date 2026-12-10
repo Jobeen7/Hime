@@ -26,9 +26,11 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 /**
  * 智能预测设置页（C02）：
  * 功能开关沿用候选页已有的预测偏好（同一偏好键，两页实时同步）；
- * 预测模型管理（状态／重新训练／清除）与用户学习数据管理
+ * 预测模型管理（状态／重新训练）与用户学习数据管理
  * （统计／导出／导入／保存／刷新）按参照实现的设置形态实现，
  * 行为层（ngram 预测＋语法模型）保持 Hime 已有实现不动。
+ * （DUP-2：本页“清除学习数据”入口已删，清除只留自学习页一处，
+ * 一次清搭配＋自学习六文件；本页只保留导出／导入／保存／刷新。）
  * 参照实现的联想行为（空格上屏联想／连续联想）与无痕组在 Hime
  * 无对应行为层，不设无行为的开关（只存不生效＝未完成），不在本页。
  */
@@ -41,7 +43,6 @@ fun SmartPredictionSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
-    var showClearConfirm by remember { mutableStateOf(false) }
     val exportFile = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/tab-separated-values"),
     ) { uri -> uri?.let { viewModel.exportLearningData(context, it) } }
@@ -78,20 +79,6 @@ fun SmartPredictionSettingsScreen(
             ),
         )
     }
-    if (showClearConfirm) {
-        SettingsConfirmDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = stringResource(R.string.smart_prediction_clear_title),
-            text = stringResource(R.string.smart_prediction_clear_text),
-            confirmText = stringResource(R.string.smart_prediction_clear_confirm),
-            dismissText = stringResource(R.string.smart_prediction_cancel),
-            onConfirm = {
-                showClearConfirm = false
-                viewModel.clearLearningData(context)
-            },
-        )
-    }
-
     SettingsPageScaffold(
         title = stringResource(R.string.smart_prediction_title),
         onBack = onBack,
@@ -190,11 +177,6 @@ fun SmartPredictionSettingsScreen(
             NavRow(
                 title = stringResource(R.string.smart_prediction_refresh),
                 onClick = { viewModel.refresh(context) },
-            )
-            NavRow(
-                title = stringResource(R.string.smart_prediction_clear),
-                subtitle = stringResource(R.string.smart_prediction_clear_desc),
-                onClick = { showClearConfirm = true },
             )
             if (uiState.statusMessage.isNotBlank()) {
                 Text(

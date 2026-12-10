@@ -199,12 +199,12 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.candidate_line_limit, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_max_lines, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_auto_shrink, "candidates", R.string.candidate_window),
-    // 智能预测（C02）：开关／重训／导出／导入／清除行都进索引，搜得到、定得到位。
+    // 智能预测（C02）：开关／重训／导出／导入行都进索引，搜得到、定得到位。
+    // （DUP-2：清除行已随预测页清除入口删除，清除只留自学习页一处。）
     CatalogRow(R.string.smart_prediction_enable, "smart_prediction", R.string.smart_prediction_group_switch),
     CatalogRow(R.string.smart_prediction_retrain, "smart_prediction", R.string.smart_prediction_group_model),
     CatalogRow(R.string.smart_prediction_export, "smart_prediction", R.string.smart_prediction_group_learning),
     CatalogRow(R.string.smart_prediction_import, "smart_prediction", R.string.smart_prediction_group_learning),
-    CatalogRow(R.string.smart_prediction_clear, "smart_prediction", R.string.smart_prediction_group_learning),
     // 部件反查 IDS（E08）：开关行与数据行都进反查页。
     CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
     CatalogRow(R.string.ids_data_download, "ids_lookup"),

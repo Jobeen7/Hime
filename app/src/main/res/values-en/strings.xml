@@ -1944,7 +1944,7 @@
     <string name="slot_tap">Tap</string>
     <string name="smart_learning_cancel">Cancel</string>
     <string name="smart_learning_clear">Clear learning data</string>
-    <string name="smart_learning_clear_confirm">Clear the log, word frequencies, corpus, and imported records? Entries already written to the user dictionary are not affected.</string>
+    <string name="smart_learning_clear_confirm">Clear collocations, the log, word frequencies, corpus, and imported records? Entries already written to the user dictionary are not affected.</string>
     <string name="smart_learning_confirm">OK</string>
     <string name="smart_learning_corpus">Accumulate segmented corpus</string>
     <string name="smart_learning_corpus_desc">Collects segmented corpus by session for future prediction improvements</string>
@@ -1963,8 +1963,6 @@
     <string name="smart_learning_never">Never</string>
     <string name="smart_learning_new_word">Auto-add new words</string>
     <string name="smart_learning_new_word_desc">Only takes effect when the master switch is on; only words reaching the threshold count are added</string>
-    <string name="smart_learning_prediction">Next-word prediction</string>
-    <string name="smart_learning_prediction_desc">Suggests the next word based on learned collocations after committing</string>
     <string name="smart_learning_privacy_note">Fully local learning, no network. Password fields and fields declared not to personalize are not collected; contact names and numbers are not learned. Clearing learning data only clears the log and statistics, not entries already written to the user dictionary (delete them under Learned words below).</string>
     <string name="smart_learning_summary">Learned %1$d · Last learned %2$s · Last imported %3$d</string>
     <string name="smart_learning_threshold">Add threshold</string>
@@ -1972,13 +1970,6 @@
     <string name="smart_learning_title">Lexicon learning</string>
     <string name="smart_prediction_busy">Working…</string>
     <string name="smart_prediction_cancel">Cancel</string>
-    <string name="smart_prediction_clear">Clear learning data</string>
-    <string name="smart_prediction_clear_confirm">Clear</string>
-    <string name="smart_prediction_clear_desc">Clear all pairs learned on this device</string>
-    <string name="smart_prediction_clear_done">Learning data cleared</string>
-    <string name="smart_prediction_clear_failed">Failed to clear: the learning file cannot be deleted</string>
-    <string name="smart_prediction_clear_text">This deletes all pairs learned on this device. Typing will learn from an empty table again. This cannot be undone.</string>
-    <string name="smart_prediction_clear_title">Clear learning data</string>
     <string name="smart_prediction_enable">Enable smart prediction</string>
     <string name="smart_prediction_enable_desc">Suggest the next word after committing</string>
     <string name="smart_prediction_engine_unavailable">Engine is not running. Restart the keyboard and try again.</string>
