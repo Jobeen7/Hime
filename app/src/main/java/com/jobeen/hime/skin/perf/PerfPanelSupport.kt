@@ -19,7 +19,8 @@ import kotlin.math.roundToInt
  * IME 窗口本身画实色底（KeyboardWindowView.setBackgroundColor），
  * 面板身后没有可采的实时内容；View 侧没有 blur-behind 通路
  * （仓库无 blurBehindRadius／RenderEffect 用法），所以面板玻璃
- * 只落 tint 回落＋顶线＋圆角，blur 16／饱和／lens 在此面板上
+ * 只落 tint 回落（顶线与圆角顶已按 28367187 真机验收删除），
+ * blur 16／饱和／lens 在此面板上
  * 没有采样源、不生效——不自绘渐变冒充。
  */
 
