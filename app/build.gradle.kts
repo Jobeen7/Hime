@@ -407,6 +407,9 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
+    // rebase 跟进：#333 的 PerfPanelSupport 用 material 的 Hct，B-D9 删依赖后
+    // 编译不到 Hct，恢复本行（其余 B-D9 内容不动）。
+    implementation(libs.material)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.room.runtime)
