@@ -36,5 +36,5 @@ class UpdateApkNamingTest {
         assertNull(UpdateApkNaming.selectApkAsset(listOf("mapping.txt", "notes.txt")))
         assertNull(UpdateApkNaming.selectApkAsset(emptyList()))
     }
-
+}
 
