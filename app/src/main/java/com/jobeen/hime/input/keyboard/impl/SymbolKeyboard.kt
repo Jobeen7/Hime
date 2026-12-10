@@ -81,6 +81,19 @@ class SymbolKeyboard(
         }
 
         /**
+         * 左侧竖栏单项（M4：与 NumberKeyboard 数字板 8 符号同形构造的
+         * 共用实现；单项本身不带“自定义”入口，入口只由
+         * [buildSidePanelItemDefs] 在末尾追加）。
+         */
+        internal fun sidePanelItemDef(display: String): KeyDef = KeyDef(
+            appearance = KeyDef.Appearance.Text(
+                displayText = display, textSize = 15f, percentWidth = 0.5f,
+                margin = false, variant = KeyDef.Appearance.Variant.Alternative,
+            ),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
+        )
+
+        /**
          * 左侧竖栏项（WO43 v7，纯函数，可 JVM 单测）：用户符号
          * （15sp、Variant.Alternative）＋末尾“自定义”入口（第 17 项，
          * 12sp、Variant.Normal，点开符号设置页），与九宫格左竖栏
@@ -88,16 +101,7 @@ class SymbolKeyboard(
          */
         internal fun buildSidePanelItemDefs(
             displays: List<String>,
-        ): List<KeyDef> =
-            displays.map { display ->
-                KeyDef(
-                    appearance = KeyDef.Appearance.Text(
-                        displayText = display, textSize = 15f, percentWidth = 0.5f,
-                        margin = false, variant = KeyDef.Appearance.Variant.Alternative,
-                    ),
-                    behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
-                )
-            } + customEntryDef()
+        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef()
 
         /** 左竖栏“自定义”入口（WO43 v7）：与九宫格左竖栏同口径（见 T9Keyboard.customEntryDef）。 */
         internal fun customEntryDef(): KeyDef = KeyDef(
