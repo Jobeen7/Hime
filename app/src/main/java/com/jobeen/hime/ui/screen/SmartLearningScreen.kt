@@ -55,9 +55,10 @@ import kotlinx.coroutines.withContext
 /**
  * §3.2-1 词库自学习设置页（新页面，不动现有设置页）。
  *
- * 入口暂未挂到设置目录（本批不许碰设置页/编辑器页文件；目录挂点等
- * Lee 的新设置页，见 U7）：本屏与 [LearnedWordsScreen] 由父级在
- * 设置目录就绪后接线，`onManageLearnedWords` 即为接线点。
+ * E3 已挂接：PredictionSettingsActivity 分段 "smart_learning"
+ *（目录行 + rowClicks + 深链键，见 MainSettingsCatalog）；
+ * 本屏与 [LearnedWordsScreen] 的接线点 onManageLearnedWords 已接
+ * 同 Activity 内分段 "smart_learning_words"。
  * 总开关与后台任务排定联动（开 → schedule，关 → cancel）。
  */
 @Composable
