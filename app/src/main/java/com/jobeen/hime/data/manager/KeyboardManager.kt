@@ -3,6 +3,7 @@ package com.jobeen.hime.data.manager
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.library.SkinColorMode
 
 object KeyboardManager {
     const val PREFS_NAME = "keyboard_settings"
@@ -243,6 +244,36 @@ object KeyboardManager {
                 },
                 followSystem = themeId in REMOVED_BUILTIN_IDS,
             )
+        }
+
+        /** 单主题激活的槽位写回结果：三槽写回值。 */
+        data class SingleThemeActivation(
+            val themeId: String,
+            val lightThemeId: String,
+            val darkThemeId: String,
+        )
+
+        /**
+         * 单主题激活（风景／莫奈式口）的槽位写回决策（纯函数，主机单测覆盖）：
+         * 生效 id 在 LIGHT/DARK 模式下只读浅／深槽位（见
+         * KeyboardColors.effectiveBuiltinThemeId），单槽激活须把主题 id
+         * 同步写进当前模式对应的槽位，否则点卡只写单槽、键盘保持旧主题，
+         * Toast 却照常报“已切换”（风景背景真机不生效，2026-12-10）。
+         * - LIGHT → 浅槽写主题 id，深槽不动；
+         * - DARK → 深槽写主题 id，浅槽不动；
+         * - SYSTEM → 单槽本身即生效，两槽不动。
+         * 与 activateDefaultTheme / resetToDefault 的三槽写法对齐；莫奈与
+         * 随机主题同款单槽写法不在本次范围（另立后续项）。
+         */
+        fun resolveSingleThemeActivation(
+            mode: SkinColorMode,
+            themeId: String,
+            lightThemeId: String,
+            darkThemeId: String,
+        ): SingleThemeActivation = when (mode) {
+            SkinColorMode.LIGHT -> SingleThemeActivation(themeId, themeId, darkThemeId)
+            SkinColorMode.DARK -> SingleThemeActivation(themeId, lightThemeId, themeId)
+            SkinColorMode.SYSTEM -> SingleThemeActivation(themeId, lightThemeId, darkThemeId)
         }
 
         object Padding {

@@ -370,14 +370,28 @@ fun BuiltinThemeScreen(
     }
     // G07 风景背景激活（莫奈式单主题激活口：主题 id 经 setThemeId 直
     // 接激活，风景 id 在 KeyboardThemePresets.ALL 内，byId 可解析，
-    // 无须走包家族口；生效包家族须先清，不留双生效。跟随系统模式
-    // 下生效 id 即主题本身；浅色／深色模式下生效槽位仍为默认对）。
+    // 无须走包家族口；生效包家族须先清，不留双生效。浅色／深色模式
+    // 下生效 id 只读浅／深槽位，故按当前颜色模式把风景 id 同步写进
+    // 对应槽位（KeyboardManager.Keyboard.resolveSingleThemeActivation，
+    // 与 activateDefaultTheme / resetToDefault 的三槽写法对齐）；
+    // 跟随系统模式下单槽本身即生效，不多写）。
     // B3：同样先停用导入皮肤。
     fun activateSceneryTheme(theme: KeyboardTheme) {
         if (!deactivateImportedSkin()) return
         clearPackFamily()
-        KeyboardManager.Keyboard.setThemeId(context, theme.id)
-        themeId = theme.id
+        val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(
+            colorMode, theme.id, themeLightId, themeDarkId,
+        )
+        KeyboardManager.Keyboard.setThemeId(context, activation.themeId)
+        if (activation.lightThemeId != themeLightId) {
+            KeyboardManager.Keyboard.setLightThemeId(context, activation.lightThemeId)
+        }
+        if (activation.darkThemeId != themeDarkId) {
+            KeyboardManager.Keyboard.setDarkThemeId(context, activation.darkThemeId)
+        }
+        themeId = activation.themeId
+        themeLightId = activation.lightThemeId
+        themeDarkId = activation.darkThemeId
         toast(String.format(skinSwitchedFormat, theme.displayName()))
     }
     // C4 随机主题激活（风景激活口径 + 既有自定义主题槽）：

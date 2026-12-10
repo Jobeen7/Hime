@@ -166,7 +166,7 @@ object KeyboardThemePresets {
 
     // ---- 风景背景主题（F10b / §3.2-3）：与 Scenic 同一套半透明键面配色，只换
     // 背景图，每张内置风景背景各一。背景图资产 id 以 SceneryBackgrounds
-    // 登记为准（`skin/scenery/<file>`，经 SkinImageStore 的 `skin/`
+    // 登记为准（`scenery/<file>.png`，经 SkinImageStore 的 `skin/`
     // 前缀解析）；图缺失时窗口回落纯色底，7 张齐全由单测核对。----
 
     /** 风景背景：墨金流纹。 */
