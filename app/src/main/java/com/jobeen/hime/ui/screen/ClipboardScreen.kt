@@ -39,7 +39,7 @@ import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
-import com.jobeen.hime.data.clipboard.sync.QuickSyncTriggers
+import com.jobeen.hime.data.clipboard.sync.quickSyncNow
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
@@ -467,7 +467,7 @@ fun ClipboardScreen(
                             onClick = {
                                 scope.launch {
                                     val result = runCatching {
-                                        QuickSyncTriggers.default.syncNow(context)
+                                        quickSyncNow(context)
                                     }.getOrElse {
                                         QuickSyncResult.Failed(
                                             it.message ?: it.javaClass.simpleName,
