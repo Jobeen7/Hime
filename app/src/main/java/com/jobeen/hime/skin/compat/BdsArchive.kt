@@ -141,7 +141,7 @@ class BdsArchive(file: File) : AutoCloseable {
         private const val LOCAL_HEADER_SIZE = 30
 
         /** 条目名安全判定：禁绝对路径、`..` 段、`\0` 与超长。 */
-        fun isSafeEntryName(name: String): Boolean {
+        private fun isSafeEntryName(name: String): Boolean {
             if (name.startsWith('/')) return false
             if (name.contains('\u0000')) return false
             if (name.length >= MAX_NAME_LENGTH) return false

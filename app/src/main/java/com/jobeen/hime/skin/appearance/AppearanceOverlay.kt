@@ -44,7 +44,7 @@ object SkinOverlayStore {
 
     private val json = JsonUtil.lenient
 
-    fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
+    private fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
 
     /** 读覆盖层 JSON；不存在或损坏返回 null（调用方回落基线）。 */

@@ -114,7 +114,7 @@ object CrossDeviceJson {
         val gapFraction: Double? = null,
         val rowBreaks: List<Int>? = null,
     ) {
-        fun toSplitConfiguration(): SplitConfiguration = SplitConfiguration(
+        private fun toSplitConfiguration(): SplitConfiguration = SplitConfiguration(
             activation = when (activation) {
                 "off" -> SplitConfiguration.Activation.OFF
                 "always" -> SplitConfiguration.Activation.ALWAYS
