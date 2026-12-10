@@ -312,6 +312,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // F21：外部目录页（页级结果，无行级定位）。
     CatalogRow(R.string.external_rime_dir_title, "external_dir"),
     // 关于：无分段。
+    CatalogRow(R.string.about_diag_mode, "about"),
     CatalogRow(R.string.about_diag_export, "about"),
     CatalogRow(R.string.about_reset, "about"),
     CatalogRow(R.string.licenses_index, "about"),

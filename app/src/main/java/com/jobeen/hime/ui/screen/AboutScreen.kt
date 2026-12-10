@@ -44,11 +44,14 @@ import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
+import com.jobeen.hime.skin.diag.DiagPrefs
+import com.jobeen.hime.skin.perf.PerfMonitor
 import timber.log.Timber
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,6 +115,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
+    // 诊断模式开关（Jime 同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
+    // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
+    var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
     // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
     var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
@@ -159,17 +165,20 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
 
-    /** 诊断导出：本进程 Timber 日志 + 应用/设备头，打包成 zip 分享。
+    /** 诊断导出：本进程 Timber 日志 + 应用/设备头 + 性能报告文件，打包成 zip 分享。
      * 失败时把断点（步骤 + 异常类）写进日志缓冲（元数据级，无用户内容），
      * 下次导出成功时可直接从日志里看到上次断在哪一步；用户侧仍只出 Toast。
-     * 日志与崩溃记录都为空时不分享空包，只出 Toast（正式版曾因缓冲
+     * 日志、崩溃、性能文件三者全空时不分享空包，只出 Toast（正式版曾因缓冲
      * 未装而恒为空包）。崩溃记录（CrashTrap）附在正文末尾，不经日志缓冲。
+     * 性能文件（PerfMonitor 的 perf-*.jsonl）以 performance/ 条目附进 zip
+     *（Jime 同口径；落盘仍走 cacheDir/shared/）。
      * 调用方在页面协程里调（scope 为主线程）：写 zip 在 IO 上下文跑，
      * 完成后回主线程起分享 / 弹提示（沿用本页 doReset 的协程体例）。 */
     suspend fun exportDiag() {
         val entries = AppLogBuffer.entries.value
         val pendingCrash = com.jobeen.hime.base.CrashTrap.readPendingCrashInfo(context)
-        if (entries.isEmpty() && pendingCrash == null) {
+        val perfFiles = PerfMonitor.performanceFiles()
+        if (DiagExport.isEmptyExport(entries.isEmpty(), pendingCrash != null, perfFiles)) {
             toast(msgDiagEmpty)
             return
         }
@@ -198,6 +207,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 DiagExport.writeDiagZip(
                     DiagExport.diagZipFile(context.cacheDir, now),
                     txt,
+                    extraFiles = perfFiles.map { "performance/${it.name}" to it },
                 )
             }
             step = "get-uri"
@@ -468,6 +478,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 NavRow(
                     title = stringResource(R.string.app_logs),
                     onClick = onOpenLogs,
+                )
+                // 诊断模式开关（Jime AboutScreen L470–480 同位置）：
+                // 在导出诊断日志行之上，副文即 Jime 文案。
+                SwitchRow(
+                    title = stringResource(R.string.about_diag_mode),
+                    subtitle = stringResource(R.string.about_diag_mode_desc),
+                    checked = diagMode,
+                    onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
                 )
                 NavRow(
                     title = stringResource(R.string.about_diag_export),

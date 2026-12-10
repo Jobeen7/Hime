@@ -79,6 +79,7 @@ object PerfMonitor {
             MainThreadWatchdog(
                 post = { r -> handler.post(r) },
                 remove = { r -> handler.removeCallbacks(r) },
+                postDelayed = { r, delayMs -> handler.postDelayed(r, delayMs) },
                 clockMs = { SystemClock.elapsedRealtime() },
                 onLag = onLag,
             )
@@ -262,6 +263,17 @@ object PerfMonitor {
     /** 等待后台写盘完成（测试与关机路径用）。 */
     fun flush() {
         runCatching { writer.submit {}.get() }
+    }
+
+    /**
+     * 性能报告文件（filesDir/Logs/performance 下的 perf-*.jsonl，按名排序）：
+     * 导出收集与落盘共用同一目录口径，不另写一套路径。未 configure 时为空。
+     */
+    fun performanceFiles(): List<File> {
+        val dir = synchronized(lock) { perfDir } ?: return emptyList()
+        return dir.listFiles { f ->
+            f.isFile && f.name.startsWith("perf-") && f.name.endsWith(".jsonl")
+        }?.sortedBy { it.name } ?: emptyList()
     }
 
     /** 仅测试用：清聚合与配对状态（不碰落盘目录配置），并复位诊断门控与看门狗。 */

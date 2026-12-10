@@ -200,10 +200,12 @@ class PerfMonitorTest {
         PerfMonitor.resetForTest()
         val posts = mutableListOf<Runnable>()
         val removes = mutableListOf<Runnable>()
+        val delayedPosts = mutableListOf<Pair<Runnable, Long>>()
         PerfMonitor.watchdogFactory = { onLag ->
             MainThreadWatchdog(
                 post = { r -> posts.add(r) },
                 remove = { r -> removes.add(r) },
+                postDelayed = { r, delayMs -> delayedPosts.add(r to delayMs) },
                 clockMs = { 0L },
                 onLag = onLag,
             )
@@ -218,6 +220,26 @@ class PerfMonitorTest {
         PerfMonitor.setDiagnosticEnabled(true)
         assertEquals(2, posts.size)
         assertFalse(removes.last() === posts.last())
+    }
+
+    @Test
+    fun performanceFiles_listsPerfJsonlOnly() {
+        PerfMonitor.resetForTest()
+        val root = Files.createTempDirectory("perf").toFile()
+        try {
+            PerfMonitor.configure(root)
+            PerfMonitor.record(PerfMonitor.Event.SKIN_APPLY, 123)
+            PerfMonitor.flush()
+            val dir = File(root, "Logs/performance")
+            File(dir, "other.txt").writeText("x")
+            File(dir, "perf-20990101.jsonl").writeText("{}\n")
+            val files = PerfMonitor.performanceFiles()
+            assertEquals(2, files.size)
+            assertTrue(files.all { it.name.startsWith("perf-") && it.name.endsWith(".jsonl") })
+            assertEquals(files.map { it.name }, files.map { it.name }.sorted())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
