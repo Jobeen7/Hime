@@ -137,6 +137,30 @@ class BdsSkinParserTest {
         }
     }
 
+    /**
+     * M-F2 守门（报告 FMT-M2 失败测试草图）：BDS 宽度须为分数制，与
+     * LayoutEditorValidator 同口径（单键 ≤ 1.0、行和 ≤ 1.0）。
+     * 现状是百分制（键宽 108 / 面板 1080 → 10.0），走编辑器校验即全红，
+     * 且 JSON 往返会把行和归一、悄悄改单位。
+     */
+    @Test fun bdsWidthsAreFractions() {
+        val dir = tempDir()
+        val file = makeBds()
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            val weights = snap.layout.rows.flatten().map { it.widthWeight }
+            assertTrue(weights.all { it in 0.0..1.0 })
+            assertEquals(0.1, snap.layout.rows[0][0].widthWeight, 0.001)
+            assertTrue(snap.layout.rows.all { row -> row.sumOf { it.widthWeight } <= 1.0 + 1e-9 })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
     /** S9 导入校验层：单边超 4096 px 的图只记 issue、不落盘，布局本身仍解析。 */
     @Test fun bdsOversizeSideImageSkipped() {
         val dir = tempDir()
