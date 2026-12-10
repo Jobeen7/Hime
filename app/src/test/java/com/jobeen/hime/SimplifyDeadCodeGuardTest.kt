@@ -206,4 +206,17 @@ class SimplifyDeadCodeGuardTest {
             assertTrue("版本约束丢失：$pin", pin in build)
         }
     }
+
+    @Test
+    fun appcompatDirectDependency_staysPresent() {
+        // B-D9 跟进：主源码直接 import androidx.appcompat（ImeToastView 继承
+        // AppCompatTextView、LauncherIconPainter 用 AppCompatResources），以前靠
+        // material 传递带入编译类路径；删直引即复现 compileFullDebugKotlin
+        // 48 个 Unresolved reference。直引不得删。
+        val root = repoRoot()
+        val build = File(root, "app/build.gradle.kts").readText()
+        assertTrue("appcompat 直引丢失", "libs.androidx.appcompat" in build)
+        val versions = File(root, "gradle/libs.versions.toml").readText()
+        assertTrue("appcompat 目录条目丢失", "androidx.appcompat" in versions)
+    }
 }
