@@ -43,9 +43,14 @@ data class LayoutKeyModel(
     val spanCol: Int? = null,
     val spanColEnd: Int? = null,
     /**
-     * 点按动作；null = 文件未写 tap（仅内置布局文件允许，见
-     * LayoutValidator.allowMissingTap）：沿用出厂键行为，不由
-     * 布局文件定义。自创布局的 tap 必填，校验器保证非空。
+     * 点按动作；null = 文件未写 tap：构建器按 label 文字上屏
+     * （[LayoutKeyDefBuilder.buildKey]：`tap?.let { toRuntimeOrNull(it) }
+     * ?: KeySequenceAction(label)`；tap 不可映射时同此回落）。
+     * M-F6：旧注“沿用出厂键行为”无实现——全仓核对：8 个解码／读入点
+     * 全部默认或丢弃，预设要求非 null tap，唯一 null tap 产生点是
+     * 编辑器空新建键（校验器 missing_tap 拦保存），引用的
+     * `LayoutValidator.allowMissingTap` 在代码中不存在。
+     * 自创布局的 tap 必填，校验器保证非空。
      */
     val tap: SkinAction?,
     val swipeUp: SkinAction?,
