@@ -170,8 +170,8 @@ class KeyboardWindowView(
      */
     private var pendingInlineAutofill: Pair<List<View>, List<View>>? = null
 
-    /** 当前窗口背景 GIF 动图（SDK≥28 时解原文件；无 GIF 时 null）。 */
-    private var gifDrawable: android.graphics.drawable.AnimatedImageDrawable? = null
+    // M-R6：GIF 背景只显示首帧（BitmapFactory 解码无动画路径；
+    // 旧动图字段已删——它永不赋非 null，只有 stop 后置 null）。
 
     /** 当前已应用的背景图资产 id；解码完成前为请求中的 id，位图到手后不变。 */
     private var windowBackgroundAsset: String? = null
@@ -1251,8 +1251,6 @@ class KeyboardWindowView(
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
         // （平时 5s 防抖写，detach 是兜底 flush）。
         com.jobeen.hime.input.stats.InputStats.flush()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) gifDrawable?.stop()
-        gifDrawable = null
         optionPrefs.unregisterOnSharedPreferenceChangeListener(optionPrefsListener)
         panel.onFinishInputView(true)
         // 方案选择弹窗挂在本窗口的 token 上，窗口销毁时一并关掉，
@@ -1984,11 +1982,8 @@ class KeyboardWindowView(
      * 模糊与色罩合成），否则回退快照/主题的纯色背景（八.3 不空白）。
      */
     private fun applyWindowBackground() {
-        // 动画 GIF（SDK≥28）：解原文件成 AnimatedImageDrawable 按
-        // 自身帧率重绘；模糊／调节不作用动图帧（见控制器注释）；
-        // 解码失败回落制备位图（原有口径）；28 以下静态首帧。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) gifDrawable?.stop()
-        gifDrawable = null
+        // M-R6：GIF 背景只显示首帧（BitmapFactory 解码，无动画路径；
+        // 旧注释称“解原文件成 AnimatedImageDrawable”无对应代码，已删）。
         // 原生皮肤：玻璃（半透明底 + 背景层模糊）与背景图（异步解码、
         // 失败/无图回落纯色底）。背景位图只在主题刷新时请求，不进按键热路径。
         val scheme = cachedColors
