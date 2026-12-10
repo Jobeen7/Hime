@@ -9,6 +9,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SpriteFrame
 import com.jobeen.hime.skin.model.parseSpriteMaps
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.parseSkinHexColor
