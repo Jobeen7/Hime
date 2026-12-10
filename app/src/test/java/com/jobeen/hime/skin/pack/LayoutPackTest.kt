@@ -38,7 +38,7 @@ class LayoutPackTest {
         PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
         PackExpect("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键", 4, 36, 35, 1),
         PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 34, 2),
-        PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 34, 3),
+        PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 35, 2),
         PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 35, 9),
         PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 34, 1),
         // 4 套恢复布局（#299 文件，登记项）：顶层 default 主键盘，非 rime.default。
@@ -120,10 +120,10 @@ class LayoutPackTest {
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
             assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains(e.mainKeyboard))
         }
-        // 合计：445 键，422 已映射，23 空操作（层切换／应用动作未接），0 跳过。
+        // 合计：445 键，423 已映射，22 空操作（层切换／应用动作未接），0 跳过。
         assertEquals(445, packs.sumOf { it.model.keyCount })
-        assertEquals(422, packs.sumOf { it.mappedKeys })
-        assertEquals(23, packs.sumOf { it.inertKeys })
+        assertEquals(423, packs.sumOf { it.mappedKeys })
+        assertEquals(22, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
@@ -300,6 +300,48 @@ class LayoutPackTest {
         return (result as LayoutPackResult.Ok).pack
     }
 
+    /** 真实文件字节 + 分键盘名解析（keyboardName 为 null 时取主键盘）。 */
+    private fun parseNamedBytes(bytes: ByteArray, keyboardName: String?): LayoutPack {
+        val result = LayoutPackReader.parse(bytes, "x", "X", "x.json", keyboardName = keyboardName)
+        assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
+        return (result as LayoutPackResult.Ok).pack
+    }
+
+    @Test fun `symbol switch keys map to symbolic board and others stay inert`() {
+        // 研究报告 §3.2 的 6 个 Symbol 键：T9/T15 aux_bar 的符，14/17 键与数字板主行的符号。
+        val symbolic = SkinAction.KeyboardType("symbolic")
+        val noop = SkinAction.Command(WhitelistAction.NONE)
+        val multi = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_9_18_26keys.json").readBytes()
+        val t9 = parseNamedBytes(multi, "wanxiang_t9")
+        assertEquals("符", t9.model.auxBar!!.keys[3].label)
+        assertEquals(symbolic, t9.model.auxBar!!.keys[3].tap)
+        val t15 = parseNamedBytes(multi, "t15")
+        assertEquals("符", t15.model.auxBar!!.keys[7].label)
+        assertEquals(symbolic, t15.model.auxBar!!.keys[7].tap)
+        val k14 = parseNamedBytes(multi, "wanxiang_14key")
+        assertEquals("符号", k14.model.rows[4][0].label)
+        assertEquals(symbolic, k14.model.rows[4][0].tap)
+        val k17 = parseNamedBytes(multi, "wanxiang_17key")
+        assertEquals("符号", k17.model.rows[4][0].label)
+        assertEquals(symbolic, k17.model.rows[4][0].tap)
+        val numeric = parseNamedBytes(multi, "数字")
+        assertEquals("符号", numeric.model.rows[0][0].label)
+        assertEquals(symbolic, numeric.model.rows[0][0].tap)
+        val shuicai = parseAll().first { it.layoutId == "pack-shuicai" }
+        assertEquals("符", shuicai.model.rows[3][2].label)
+        assertEquals(symbolic, shuicai.model.rows[3][2].tap)
+        // 其余抽样保持空操作（防全量映射回归）：?123／123／返回取真实文件，
+        // ABC 只在 __layer__:数字 行数组里（parse 不取该形），取最小布局断言。
+        val main = parseNamedBytes(multi, null)
+        assertEquals("?123", main.model.rows[3][0].label)
+        assertEquals(noop, main.model.rows[3][0].tap)
+        assertEquals("123", k14.model.rows[4][1].label)
+        assertEquals(noop, k14.model.rows[4][1].tap)
+        assertEquals("返回", numeric.model.rows[3][0].label)
+        assertEquals(noop, numeric.model.rows[3][0].tap)
+        assertEquals(noop, parseMinimalKey("""{"type":"LayoutSwitchKey","label":"ABC","subLabel":"Text"}""").tap)
+    }
+
     @Test fun `named keyboard parses aux bar with default symbols`() {
         val pack = parseNamed(fourteenKeyJson(), "wanxiang_14key")
         assertEquals("rime.wanxiang_14key", pack.mainKeyboard)
@@ -328,7 +370,8 @@ class LayoutPackTest {
         assertEquals(listOf("?", "!", "符"), bar.keys.map { it.label })
         assertEquals(SkinAction.Text("?"), bar.keys[0].tap)
         assertEquals(SkinAction.Text("!"), bar.keys[1].tap)
-        assertEquals(SkinAction.Command(WhitelistAction.NONE), bar.keys[2].tap)
+        // 符键切符号板：subLabel == "Symbol" 的 LayoutSwitchKey 改产 KeyboardType("symbolic")。
+        assertEquals(SkinAction.KeyboardType("symbolic"), bar.keys[2].tap)
     }
 
     @Test fun `main keyboard without aux bar meta parses with null aux bar`() {

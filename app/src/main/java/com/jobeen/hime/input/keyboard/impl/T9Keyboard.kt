@@ -40,8 +40,8 @@ import com.jobeen.hime.input.keyboard.key.spaceKey
  * 九宫格拼音键盘（出厂 T9 路）。
  *
  * JSON aux_bar 接线（A + A-符2 口径）：构造时取 `pack-9-18-26keys` 的
- * `wanxiang_t9` 模型转 3 个侧栏项（`符` 死键已过滤）；无候选时侧栏喂
- * 3 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落用户符号栏。
+ * `wanxiang_t9` 模型转 4 个侧栏项（`符` 切符号板）；无候选时侧栏喂
+ * 4 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落用户符号栏。
  * 栏宽仍为 15%（本批不动，见研究报告 §6）。
  */
 @SuppressLint("ViewConstructor")
@@ -175,7 +175,7 @@ class T9Keyboard(
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         lastCandidatePinYin = data
-        // 无候选且有 JSON aux_bar 项时喂 3 符号＋自定义入口（4 项）；
+        // 无候选且有 JSON aux_bar 项时喂 4 符号＋自定义入口（5 项）；
         // 有候选时仍喂拼音候选；取不到 aux_bar 时回落用户符号栏。
         // 与候选网格侧栏共用同一份构建缓存，避免同批数据每键重复全量构建
         super.updateSidePanel(
@@ -218,9 +218,8 @@ class T9Keyboard(
          * 模型 → 侧栏项（纯映射，单测 T9AuxBarWiringTest 覆盖）：
          * 无模型／无栏／空栏 → null（回落用户符号栏）；有栏 →
          * [LayoutKeyDefBuilder.toSidePanelDefs] 的项再过滤掉无操作键
-         * （`符`：LayoutSwitchKey → Command(NONE) → NoOpAction，点按
-         * 无反应，见研究报告 §3.2／§6 A-符2；读器映射到符号板的彻底
-         * 修法另立后续项）。
+         * （`符`：LayoutSwitchKey subLabel == "Symbol" → KeyboardType("symbolic") →
+         * SwitchKeyboardTypeAction，点按切符号板；无操作键仍过滤，作安全网）。
          */
         internal fun auxBarDefsFor(model: LayoutModel?): List<KeyDef>? =
             model?.let { LayoutKeyDefBuilder.toSidePanelDefs(it) }
@@ -234,7 +233,7 @@ class T9Keyboard(
          * 侧栏喂项决策（纯函数，单测 T9AuxBarWiringTest 覆盖；与
          * CompactKeyboard.resolveSidePanelItems 同形，T9 直承
          * BaseKeyboard、不在该继承链上，故就地另写一份）：
-         * 有候选喂拼音；无候选且有 aux_bar 项时喂 3 符号＋自定义入口；
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 4 符号＋自定义入口；
          * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
          * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
          */

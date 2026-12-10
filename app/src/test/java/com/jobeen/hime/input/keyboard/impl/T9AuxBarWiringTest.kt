@@ -19,7 +19,7 @@ import org.junit.Test
 
 /**
  * T9 路 JSON aux_bar 接线（A + A-符2 口径，TDD：先写失败测试再写实现）：
- * 无候选时喂 JSON aux_bar 的 3 符号（`符` 死键已过滤）＋自定义入口（4 项），
+ * 无候选时喂 JSON aux_bar 的 4 符号（`符` 切符号板）＋自定义入口（5 项），
  * 有候选时仍喂拼音，取不到 JSON aux_bar 时回落用户符号栏。只测纯决策与
  * 纯映射，不建键盘视图（本模块单测无 Robolectric，与 T14AuxBarWiringTest
  * 同口径）。
@@ -51,7 +51,7 @@ class T9AuxBarWiringTest {
         return (result as LayoutPackResult.Ok).pack.model
     }
 
-    /** JSON aux_bar 转出的侧栏项（T9Keyboard 构造时取的 3 项，`符` 已过滤）。 */
+    /** JSON aux_bar 转出的侧栏项（T9Keyboard 构造时取的 4 项，`符` 切符号板、不再过滤）。 */
     private fun auxBarDefs(): List<KeyDef> =
         T9Keyboard.auxBarDefsFor(wanxiang9Model()) ?: emptyList()
 
@@ -91,10 +91,10 @@ class T9AuxBarWiringTest {
         def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
 
     @Test
-    fun noCandidates_auxBarFeedsThreeSymbolsPlusCustomEntry() {
+    fun noCandidates_auxBarFeedsFourSymbolsPlusCustomEntry() {
         val defs = auxBarDefs()
         assertEquals(
-            listOf("?", "!", "\""),
+            listOf("?", "!", "\"", "符"),
             labels(defs),
         )
         val resolved = T9Keyboard.resolveSidePanelItems(
@@ -104,16 +104,21 @@ class T9AuxBarWiringTest {
             userSymbolItems = { userSymbolItems() },
             pinyinItems = { emptyList() },
         )
-        assertEquals(4, resolved.size)
-        assertEquals(labels(defs), labels(resolved.take(3)))
+        assertEquals(5, resolved.size)
+        assertEquals(labels(defs), labels(resolved.take(4)))
         assertEquals(customEntryLabel(), labels(resolved).last())
     }
 
     @Test
-    fun auxBarDefs_pressCommitsSymbol() {
+    fun auxBarDefs_pressCommitsSymbolOrSwitchesBoard() {
         for (def in auxBarDefs()) {
             val label = labels(listOf(def)).single()
-            assertEquals(KeyboardAction.CommitAction(label), pressAction(def))
+            if (label == "符") {
+                // 符键切符号板：读器改产 KeyboardType("symbolic")，侧栏点按为切板动作。
+                assertEquals(KeyboardAction.SwitchKeyboardTypeAction("symbolic"), pressAction(def))
+            } else {
+                assertEquals(KeyboardAction.CommitAction(label), pressAction(def))
+            }
         }
     }
 
@@ -164,20 +169,23 @@ class T9AuxBarWiringTest {
         // 取不到 JSON 模型／模型无栏 → null（T9Keyboard 回落用户符号栏）。
         assertNull(T9Keyboard.auxBarDefsFor(null))
         assertNull(T9Keyboard.auxBarDefsFor(wanxiang9Model().copy(auxBar = null)))
-        assertEquals(3, T9Keyboard.auxBarDefsFor(wanxiang9Model())?.size)
+        assertEquals(4, T9Keyboard.auxBarDefsFor(wanxiang9Model())?.size)
     }
 
     @Test
-    fun fuKey_notInSidePanel() {
-        // 原始转出 4 项含死键 `符`（LayoutSwitchKey → Command(NONE) → NoOpAction），
-        // auxBarDefsFor 过滤后剩 3 符号，`符` 不在侧栏出现。
+    fun fuKey_inSidePanelSwitchesToSymbolBoard() {
+        // 读器修法后 `符` 不再是死键（LayoutSwitchKey subLabel == "Symbol" →
+        // KeyboardType("symbolic")）：原始转出 4 项含 `符`（点按切符号板），
+        // NoOp 过滤（安全网，仍保留）不再滤掉它，侧栏剩 4 项、无空操作键。
         val raw = LayoutKeyDefBuilder.toSidePanelDefs(wanxiang9Model())
         assertEquals(4, raw.size)
         assertTrue(labels(raw).contains("符"))
-        assertTrue(raw.any { pressAction(it) is KeyboardAction.NoOpAction })
+        val fu = raw.single { labels(listOf(it)).single() == "符" }
+        assertEquals(KeyboardAction.SwitchKeyboardTypeAction("symbolic"), pressAction(fu))
+        assertFalse(raw.any { pressAction(it) is KeyboardAction.NoOpAction })
         val filtered = auxBarDefs()
-        assertEquals(3, filtered.size)
-        assertFalse(labels(filtered).contains("符"))
+        assertEquals(4, filtered.size)
+        assertTrue(labels(filtered).contains("符"))
         assertFalse(filtered.any { pressAction(it) is KeyboardAction.NoOpAction })
     }
 }
