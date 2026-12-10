@@ -79,10 +79,11 @@ object KeyboardStateManager {
         com.jobeen.hime.input.stats.InputStats.setScheme(schema?.id.orEmpty())
         // 诊断“最后已知状态”（审计第 2 项）：切方案时把最后已知方案
         // id 写进 prefs；schema 为空时不写（保留上次已知值）。写盘走
-        // apply() 异步（见 persistDiagLastKnownSchema），不阻塞切换；
-        // JVM 单测无 Application 时内部 runCatching 吞掉，不影响既有
-        // handleEngineMessage 单测。
-        persistDiagLastKnownSchema(appContext, schema?.id)
+        // apply() 异步（见 persistDiagLastKnownSchema），不阻塞切换。
+        // appContext 在参数求值时抛错（JVM 单测无 Application 时
+        // IllegalStateException），函数内的 runCatching 只盖写盘、
+        // 盖不住参数求值，故整句在调用方包 runCatching。
+        runCatching { persistDiagLastKnownSchema(appContext, schema?.id) }
     }
     private var defaultKeyboardName = QwertyKeyboard.NAME
 
@@ -749,8 +750,9 @@ object KeyboardStateManager {
         // 时上次已写过，不重复写。场景强制键盘（persist=false 的
         // 数字／密码分支）同样记——记的是实际最后一次显示的键盘，
         // 与恢复用 persistType 的写盘口径无关，导出只读、不恢复。
+        // appContext 参数求值抛错须在调用方吞掉（同 updateCurrentSchema）。
         if (currentKeyboardName == name) {
-            persistDiagLastKnownKeyboard(appContext, name, typeState.current)
+            runCatching { persistDiagLastKnownKeyboard(appContext, name, typeState.current) }
         }
         val kb = keyboards[name]
         kb?.updateSpaceKeyText(spaceFallbackText())
@@ -1305,8 +1307,9 @@ internal fun schemeKeyboardMemoryAction(
  * 已知方案 id 写进 keyboard_settings（与 KeyboardManager 偏好同
  * 文件）。只记 id，不记用户数据。id 为空时不写（保留上次已知值，
  * 方案表空时无已知方案可记）。androidx edit 默认 apply() 异步写
- * 盘，不阻塞调用方；写盘失败内部吞掉（JVM 单测无 Application、
- * 真机偏好异常都不得影响切换）。
+ * 盘，不阻塞调用方；写盘失败内部吞掉（真机偏好异常不得影响切换）。
+ * 注意：调用方须另包 runCatching——appContext 在参数求值时抛错
+ * （JVM 单测无 Application），函数内的 runCatching 盖不住参数求值。
  */
 internal fun persistDiagLastKnownSchema(context: Context, schemaId: String?) {
     if (schemaId.isNullOrBlank()) return
