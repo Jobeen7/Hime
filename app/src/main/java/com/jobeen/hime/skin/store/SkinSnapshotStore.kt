@@ -60,10 +60,19 @@ object SkinSnapshotStore {
     /**
      * 当前快照的全部单键补丁（编辑器打开时恢复已有补丁用；返回
      * 拷贝，调用方改它不影响内存）。无快照时为空。
+     * BL-2：传 themeId 时只返回该主题的补丁——当前快照属于另一
+     * 主题时返回空，不把旧主题补丁带进新主题草稿；不传时沿用
+     * 旧口径（返回当前快照的全部补丁，存量调用方兼容）。
      */
-    fun allPatches(): Map<KeyLayoutGeometry.KeyPath, LinkedHashMap<String, String?>> =
+    fun allPatches(
+        themeId: String? = null,
+    ): Map<KeyLayoutGeometry.KeyPath, LinkedHashMap<String, String?>> =
         synchronized(lock) {
-            currentPatches.mapValues { (_, fields) -> LinkedHashMap(fields) }
+            if (themeId != null && current?.skinId != themeId) {
+                emptyMap()
+            } else {
+                currentPatches.mapValues { (_, fields) -> LinkedHashMap(fields) }
+            }
         }
 
     /**
@@ -134,11 +143,13 @@ object SkinSnapshotStore {
         val aiActive = com.jobeen.hime.skin.ai.AiThemeOverlay.isActive(libraryRoot, themeId, themeId)
         if (!manualActive && !aiActive) {
             synchronized(lock) {
-                if (current?.skinId == themeId) {
-                    current = null
-                    currentPatches = emptyMap()
-                    currentStamp = -1L
-                }
+                // BL-2：切主题时清内存快照——旧分支只在同主题时清，
+                // 切到无覆盖层的新主题会残留旧主题快照与补丁，
+                // 编辑器 init 经 allPatches() 即把旧补丁带进新主题草稿。
+                // 同主题时行为不变（旧分支本就清）；current 为空时空操作。
+                current = null
+                currentPatches = emptyMap()
+                currentStamp = -1L
             }
             return null
         }
