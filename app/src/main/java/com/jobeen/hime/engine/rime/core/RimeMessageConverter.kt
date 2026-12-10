@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.engine.rime.core
 
+import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.SystemSegmentSymbol
 import com.jobeen.hime.engine.data.UserSegmentSymbol
@@ -435,9 +436,11 @@ object EngineMessageConverter : BaseRimeMessageConverter() {
     override val splitter: SyllableSpellingSplitter
         get() = activeSplitter
 
-    /** kind 属于双拼方案时使用声母/韵母切分，否则保持全拼固定长度切分。 */
+    /** kind 属于双拼方案时使用声母/韵母切分，否则保持全拼固定长度切分。
+     * 判定唯一口径在 [MultilangSchemes.isDoublePinyinKind]（F12 收敛：
+     * 两处各写一份会分叉，此处只调共用判定）。 */
     fun applySchemaKind(kind: String) {
-        activeSplitter = if (kind.contains("DoublePinyin", ignoreCase = true)) {
+        activeSplitter = if (MultilangSchemes.isDoublePinyinKind(kind)) {
             ShuangPinSpellingSplitter
         } else {
             PinYinSpellingSplitter

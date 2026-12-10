@@ -4,6 +4,7 @@ package com.jobeen.hime
 
 import com.jobeen.hime.data.scheme.SchemeCatalog
 import com.jobeen.hime.data.scheme.SchemeSource
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,5 +58,29 @@ class SchemeToolCatalogTest {
     fun parse_malformedJson_emptyList() {
         assertTrue(SchemeCatalog.parse("{broken").isEmpty())
         assertTrue(SchemeCatalog.parse("").isEmpty())
+    }
+
+    @Test
+    fun shippedCatalog_parsesSixPlaceholderEntries() {
+        // S4 回归钉子：UI 实际加载的 shipped 清单文件须可解析、6 条齐全、
+        // id 集合与预期一致、repo 全为 placeholder/ 前缀（待 Lee 定真实
+        // 仓库后把前缀断言改成真实值）。读盘走既有先例：单测工作目录
+        // 可能是模块目录或仓库根，两者都试（见 EmojiSearchTest）。
+        val candidates = listOf(
+            File("src/main/assets/scheme-catalog.json"),
+            File("app/src/main/assets/scheme-catalog.json"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("scheme-catalog.json not found at ${candidates.map { it.path }}")
+        val entries = SchemeCatalog.parse(file.readText())
+        assertEquals(6, entries.size)
+        assertEquals(
+            setOf(
+                "rime-wanxiang", "rime-frost", "rime-ice",
+                "rime-shuangpin-fuzhuma", "rime-crane", "rime-wubi86-jidian",
+            ),
+            entries.map { it.id }.toSet(),
+        )
+        assertTrue(entries.all { it.repo.startsWith("placeholder/") })
     }
 }

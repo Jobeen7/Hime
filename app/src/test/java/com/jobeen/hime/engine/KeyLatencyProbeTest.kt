@@ -95,6 +95,29 @@ class KeyLatencyProbeTest {
     }
 
     @Test
+    fun staleSampleDrainsMeter() {
+        // F9：超配对窗口丢弃时也排空 Meter，否则残留的 hit 会被下一键错标。
+        KeyLatencyProbe.started()
+        fakeNow += KeyLatencyProbe.MAX_AGE_MS + 1L
+        KeySpeculationMeter.record("hit")
+        assertNull(KeyLatencyProbe.posted())
+        assertNull(aggregate())
+        assertEquals("none", KeySpeculationMeter.take())
+    }
+
+    @Test
+    fun gateOffPostedDrainsMeter() {
+        // F9：门控中途关闭导致丢弃时同样排空 Meter（与 stale 路径同口径）。
+        KeyLatencyProbe.started()
+        fakeNow += 30L
+        KeySpeculationMeter.record("hit")
+        PerfMonitor.setDiagnosticEnabled(false)
+        assertNull(KeyLatencyProbe.posted())
+        assertNull(aggregate())
+        assertEquals("none", KeySpeculationMeter.take())
+    }
+
+    @Test
     fun sampleAtWindowBoundaryKept() {
         KeyLatencyProbe.started()
         fakeNow += KeyLatencyProbe.MAX_AGE_MS

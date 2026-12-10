@@ -169,6 +169,26 @@ class NineKeyFuzzyRailTest {
         assertEquals(plain, applyRailOptions(plain, options))
     }
 
+    @Test fun applyRailOptionsDuplicateSpellingKeepsFirst() {
+        // F15：plain 里同读音重复时取首条（associateBy 是末胜，会丢首条
+        // 的 raw/position）；当前 possibleCombinations 产出的 plain 读音
+        // 唯一，实际撞不上，本例是防御性钉子。
+        val plain = listOf(
+            CandidatePinYin("shu", "first-raw", 0),
+            CandidatePinYin("shu", "second-raw", 1),
+            CandidatePinYin("ru", "ru-raw", 2),
+        )
+        val options = listOf(
+            SyllableOption("shu", 6, "shu", false),
+            SyllableOption("ru", 2, "ru", false),
+        )
+        val merged = applyRailOptions(plain, options)
+        assertEquals(listOf("shu", "ru"), merged.map { it.pinYin })
+        assertEquals("first-raw", merged[0].raw)
+        assertEquals(0, merged[0].position)
+        assertEquals("ru-raw", merged[1].raw)
+    }
+
     // ── §3.1-18 收尾：规则落盘（锚定 derive/ + xlit）──
 
     @Test fun railDerivedLinesAnchorsCompleteSyllables() {

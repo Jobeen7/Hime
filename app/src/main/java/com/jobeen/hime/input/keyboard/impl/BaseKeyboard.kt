@@ -925,6 +925,14 @@ abstract class BaseKeyboard(
                     }
                 }
             }
+            // §3.1-12 多指 hold 追踪：ACTION_CANCEL 不走 onTouchUpListener
+            // （见 CustomGestureView），取消的按下须经手势 Cancel 事件
+            // 释放——与抬手释放同门控（hasPressBehavior）。注册须在合成
+            // 监听安装之前：纯 Press 键（无其他手势 handler）若此时不注
+            // 册，onGestureListener 装不上、收不到 Cancel，漏计数仍在。
+            if (hasPressBehavior) {
+                gestureHandlers += keyPressCancelReleaseHandler()
+            }
             // 单槽位监听合成安装（审计 I-M1）：循环里只收集、到此才
             // 装一个合成监听，弹窗／长按、滑动／移光标不再互相覆盖。
             if (longClickHandlers.isNotEmpty()) {
@@ -974,7 +982,8 @@ abstract class BaseKeyboard(
                 // §3.1-12 多指 hold 追踪：抬手释放一次。链在循环最后，
                 // 盖住各分支对 onTouchUpListener 的覆写（语音长按分支
                 // 直接赋值会盖掉 Press 分支的链）。ACTION_CANCEL 不走
-                // onTouchUpListener，漏计数由 onFinishInputView 的 reset 兜底。
+                // onTouchUpListener，取消释放由安装点前的 Cancel 手势
+                // handler 接（见上）；onFinishInputView 的 reset 仍作兜底。
                 val prevUp = onTouchUpListener
                 onTouchUpListener = { v ->
                     prevUp?.invoke(v)
@@ -1371,4 +1380,20 @@ internal fun composeGestureHandlers(
         if (handler(event)) consumed = true
     }
     consumed
+}
+
+/**
+ * §3.1-12 多指 hold 追踪：Press 键的取消释放 handler（纯函数，可单测）。
+ *
+ * ACTION_CANCEL 不走 onTouchUpListener（见 CustomGestureView：取消不是
+ * 抬起，语音会误上屏、弹窗会误选词），故抬手释放链够不到它；取消的按
+ * 下在此处经手势 Cancel 事件释放一次。只认 Cancel 类型，其余事件原样
+ * 放过、不消费（返回 false）。一次按下只对应一次 Cancel 或一次 Up，
+ * 二者不会同到；release() 本身钳制 ≥0，重复释放安全。
+ */
+internal fun keyPressCancelReleaseHandler(): (CustomGestureView.Event) -> Boolean = { event ->
+    if (event.type == CustomGestureView.GestureType.Cancel) {
+        KeyPressOrder.release()
+    }
+    false
 }

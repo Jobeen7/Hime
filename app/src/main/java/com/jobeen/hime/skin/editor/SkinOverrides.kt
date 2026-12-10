@@ -48,55 +48,118 @@ object SkinOverrides {
     private val json = JsonUtil.lenient
 
     fun dirOf(libraryRoot: File, skinId: String): File =
-        File(File(File(libraryRoot, "skins"), skinId), "overrides")
+        overlayDirOf(libraryRoot, skinId)
 
     fun fileOf(libraryRoot: File, skinId: String, themeId: String): File =
-        File(dirOf(libraryRoot, skinId), "$themeId.json")
+        overlayFile(libraryRoot, skinId, "$themeId.json")
 
     /** 覆盖层时间戳；不存在时返回 0。快照缓存 key 混入它，改了立即重载。 */
     fun stampOf(libraryRoot: File, skinId: String, themeId: String): Long =
-        fileOf(libraryRoot, skinId, themeId).takeIf { it.exists() }?.lastModified() ?: 0L
+        overlayStampOf(fileOf(libraryRoot, skinId, themeId))
 
     fun isActive(libraryRoot: File, skinId: String, themeId: String): Boolean =
-        fileOf(libraryRoot, skinId, themeId).exists()
+        overlayIsActive(fileOf(libraryRoot, skinId, themeId))
 
-    fun read(libraryRoot: File, skinId: String, themeId: String): JsonObject? {
-        val f = fileOf(libraryRoot, skinId, themeId)
-        if (!f.exists()) return null
-        if (f.length() > MAX_PATCH_BYTES) {
-            DiagLog.w("skin-editor", "overrides_oversize", mapOf("file" to f.name))
+    fun read(libraryRoot: File, skinId: String, themeId: String): JsonObject? =
+        overlayRead(
+            fileOf(libraryRoot, skinId, themeId),
+            "skin-editor", "overrides_oversize",
+            "overrides_read_failed", "overrides_parse_failed",
+        )
+
+    /** 原子写覆盖层；失败返回 false（调用方提示，不静默当成功）。 */
+    fun write(libraryRoot: File, skinId: String, themeId: String, obj: JsonObject): Boolean =
+        overlayWriteRaw(
+            fileOf(libraryRoot, skinId, themeId),
+            json.encodeToString(JsonElement.serializer(), obj),
+            "skin-editor", "overrides_write_failed",
+        )
+
+    /** 删覆盖层 = 回到出厂外观；本就无覆盖层时也返回 true（已是出厂态）。 */
+    fun clear(libraryRoot: File, skinId: String, themeId: String): Boolean =
+        overlayClear(fileOf(libraryRoot, skinId, themeId))
+
+    // ---- 共享文件层（DUP-3） ----
+    //
+    // AiThemeOverlay 与本对象共用同一套文件访问样板，只差文件名
+    // （本路 `<themeId>.json`，AI 路 `<themeId>.ai.json`）与日志
+    // tag/事件键。分工（N2）不变：两路仍写各自文件、各自 id 命名
+    // 空间，读/写/清除语义各自保留。MAX_PATCH_BYTES 两路同为 2MB，
+    // 共用本处一处上限。
+    internal fun overlayDirOf(libraryRoot: File, skinId: String): File =
+        File(File(File(libraryRoot, "skins"), skinId), "overrides")
+
+    internal fun overlayFile(libraryRoot: File, skinId: String, fileName: String): File =
+        File(overlayDirOf(libraryRoot, skinId), fileName)
+
+    internal fun overlayStampOf(file: File): Long =
+        file.takeIf { it.exists() }?.lastModified() ?: 0L
+
+    internal fun overlayIsActive(file: File): Boolean = file.exists()
+
+    internal fun overlayClear(file: File): Boolean {
+        if (!file.exists()) return true
+        return runCatching { file.delete() }.getOrDefault(false)
+    }
+
+    /** 读原文：无文件/超大/读失败返回 null（失败记 warn，带错误类名）。 */
+    internal fun overlayReadRaw(
+        file: File,
+        tag: String,
+        oversizeKey: String,
+        readFailedKey: String,
+    ): String? {
+        if (!file.exists()) return null
+        if (file.length() > MAX_PATCH_BYTES) {
+            DiagLog.w(tag, oversizeKey, mapOf("file" to file.name))
             return null
         }
-        return runCatching { json.parseToJsonElement(f.readText()) as? JsonObject }
+        return runCatching { file.readText() }
             .onFailure {
                 DiagLog.w(
-                    "skin-editor", "overrides_parse_failed",
-                    mapOf("file" to f.name, "error" to it.javaClass.simpleName),
+                    tag, readFailedKey,
+                    mapOf("file" to file.name, "error" to it.javaClass.simpleName),
                 )
             }
             .getOrNull()
     }
 
-    /** 原子写覆盖层；失败返回 false（调用方提示，不静默当成功）。 */
-    fun write(libraryRoot: File, skinId: String, themeId: String, obj: JsonObject): Boolean {
-        val f = fileOf(libraryRoot, skinId, themeId)
+    /** 读并解析 JSON 对象：无文件/超大/非法 JSON 返回 null。 */
+    internal fun overlayRead(
+        file: File,
+        tag: String,
+        oversizeKey: String,
+        readFailedKey: String,
+        parseFailedKey: String,
+    ): JsonObject? {
+        val raw = overlayReadRaw(file, tag, oversizeKey, readFailedKey) ?: return null
+        return runCatching { json.parseToJsonElement(raw) as? JsonObject }
+            .onFailure {
+                DiagLog.w(
+                    tag, parseFailedKey,
+                    mapOf("file" to file.name, "error" to it.javaClass.simpleName),
+                )
+            }
+            .getOrNull()
+    }
+
+    /** 原子写原文；失败返回 false（调用方提示，不静默当成功）。 */
+    internal fun overlayWriteRaw(
+        file: File,
+        text: String,
+        tag: String,
+        writeFailedKey: String,
+    ): Boolean {
         return runCatching {
-            f.parentFile?.mkdirs()
-            AtomicFiles.write(f, json.encodeToString(JsonElement.serializer(), obj))
+            file.parentFile?.mkdirs()
+            AtomicFiles.write(file, text)
             true
         }.onFailure {
             DiagLog.w(
-                "skin-editor", "overrides_write_failed",
-                mapOf("file" to f.name, "error" to it.javaClass.simpleName),
+                tag, writeFailedKey,
+                mapOf("file" to file.name, "error" to it.javaClass.simpleName),
             )
         }.getOrDefault(false)
-    }
-
-    /** 删覆盖层 = 回到出厂外观；本就无覆盖层时也返回 true（已是出厂态）。 */
-    fun clear(libraryRoot: File, skinId: String, themeId: String): Boolean {
-        val f = fileOf(libraryRoot, skinId, themeId)
-        if (!f.exists()) return true
-        return runCatching { f.delete() }.getOrDefault(false)
     }
 
     /**

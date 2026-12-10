@@ -21,7 +21,9 @@ import com.jobeen.hime.skin.perf.PerfMonitor
  * KeySpeculationMeter 是 @Volatile 单槽位（take 在 rime-main 上跑，
  * 探针在主线程读）。started() 不排空 Meter——排空会丢掉上一键已取
  * 用、帧尚未应用的 outcome；Meter 恒存最近一次 take 的结果，
- * posted() 读走即复位。快速连打时帧应用可能晚于下一键的 take，
+ * posted() 读走即复位。posted() 的丢弃路径（门控关、超配对窗口）
+ * 同样 take() 一次排空（返回值丢弃），否则残留 outcome 会被下一键
+ * 错标。快速连打时帧应用可能晚于下一键的 take，
  * 极少数样本会错标 spec（中位数/p90 对少量噪声不敏感，见报告）。
  */
 object KeyLatencyProbe {
@@ -49,15 +51,23 @@ object KeyLatencyProbe {
     /**
      * 候选帧应用到网格时收一次样本。未布防 / 门控关 / 超配对窗口
      * 时返回 null，不记样本；否则返回样本并记入 PerfMonitor。
-     * 布防只消费一次（重复调用返回 null）。
+     * 布防只消费一次（重复调用返回 null）。门控关 / 超配对窗口
+     * 的丢弃路径同样 take() 一次排空 Meter（返回值丢弃），不留
+     * 残留 outcome 给下一键错标；未布防时无样本在途，不排空。
      */
     fun posted(): Sample? {
         val start = startMs
         startMs = -1L
         if (start < 0L) return null
-        if (!PerfMonitor.diagnosticEnabled) return null
+        if (!PerfMonitor.diagnosticEnabled) {
+            KeySpeculationMeter.take()
+            return null
+        }
         val latency = clockMs() - start
-        if (latency < 0L || latency > MAX_AGE_MS) return null
+        if (latency < 0L || latency > MAX_AGE_MS) {
+            KeySpeculationMeter.take()
+            return null
+        }
         val spec = KeySpeculationMeter.take()
         val sample = Sample(latency, spec)
         PerfMonitor.record(

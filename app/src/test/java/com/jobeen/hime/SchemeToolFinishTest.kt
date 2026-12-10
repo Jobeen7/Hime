@@ -117,4 +117,35 @@ class SchemeToolFinishTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun finish_preselectFallsBackToAllSchemasWhenCatalogEmpty() {
+        // S5：补“全部 schema”回落断言——目录只有 x/y 两个 schema、
+        // 无 default.yaml、catalogSchemaList 为空 → preselected 为
+        // ["x", "y"]（按实现排序口径 existing.sorted())。
+        val dir = Files.createTempDirectory("finish-fallback-all").toFile()
+        try {
+            File(dir, "x.schema.yaml").writeText("schema:\n  schema_id: x\n")
+            File(dir, "y.schema.yaml").writeText("schema:\n  schema_id: y\n")
+            val result = SchemeToolFinish.finish(
+                packageDir = dir,
+                source = SchemeSource.GitRepo("github", "owner/repo", "main", ""),
+                commit = null,
+                mode = SyncMode.INCREMENTAL,
+                disposition = "DIRECT",
+                written = emptyList(),
+                added = 0,
+                modified = 0,
+                deleted = 0,
+                bytes = 0,
+                failures = emptyList(),
+                backupName = null,
+                files = emptyList(),
+                catalogSchemaList = emptyList(),
+            )
+            assertEquals(listOf("x", "y"), result.preselected)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

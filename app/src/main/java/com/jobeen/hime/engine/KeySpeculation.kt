@@ -112,6 +112,15 @@ class KeySpeculation<R> {
      * 先算：先撤旧挂起，记 before 与代次，送键，验收 after == before + 该键
      * 一个字符且无上屏，否则恢复并拒绝。引擎没收键（编码没动）时不恢复。
      * 只收小写字母键码；其余键码直接拒绝（不碰引擎）。
+     *
+     * 假设与适用边界（F17）：`after == before` 即认作“引擎没收键”，不调
+     * restore——该假设只在拼音类方案下成立：字母键要么延编码（after =
+     * before + 该键），要么上屏（已被 [SpeculationOps.committed] 拦下
+     * 并恢复），不存在“收键却不改变 raw input”的拼音行为；若某方案下
+     * 字母键被引擎消费却不改变编码（如触发无编码变化的副作用），该副作
+     * 用会残留而无 revert。边界由调用方守住：RimeEngine 的 SpeculateKey
+     * job 在投递前 gate `PinYinUtil.isValidType(schemaCached.candidateKind)`，
+     * 非拼音类方案到不了 begin；begin 本身不重复 gate（只认 a..z）。
      */
     suspend fun begin(ops: SpeculationOps<R>, keycode: Int, tag: String, schemaId: String): Boolean {
         val keyChar = keycode.toChar()

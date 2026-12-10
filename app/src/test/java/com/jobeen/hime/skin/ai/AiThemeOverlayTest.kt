@@ -16,8 +16,9 @@ import java.nio.file.Files
 
 /**
  * §3.2-2 AI 覆盖层存储单测（TDD RED 先行）：
- * 独立文件 skins/<themeId>/overrides/<themeId>.ai.json 的读写/清除/分层。
- * 用临时目录真写盘；不碰手动覆盖层文件。
+ * 独立文件 skins/<themeId>/overrides/<themeId>.ai.json 的读写/清除。
+ * 用临时目录真写盘；不碰手动覆盖层文件。分层合并语义由
+ * SkinOverrides.merge 覆盖（见 SkinOverridesTest），此处不重复钉。
  */
 class AiThemeOverlayTest {
 
@@ -90,25 +91,6 @@ class AiThemeOverlayTest {
         assertEquals(0L, AiThemeOverlay.stampOf(root, "amoled", "amoled"))
         AiThemeOverlay.write(root, "amoled", "amoled", patch("panel" to "#FF001133"))
         assertTrue(AiThemeOverlay.stampOf(root, "amoled", "amoled") > 0L)
-    }
-
-    @Test
-    fun layered_aiWinsOverManualManualKeysKept() {
-        val manual = patch("panel" to "#FF111111", "key" to "#FF222222")
-        val ai = patch("panel" to "#FF001133")
-        val merged = AiThemeOverlay.layered(manual, ai)
-        assertNotNull(merged)
-        val colors = merged!!["colors"] as JsonObject
-        assertEquals("#FF001133", (colors["panel"] as JsonPrimitive).content)
-        assertEquals("#FF222222", (colors["key"] as JsonPrimitive).content)
-    }
-
-    @Test
-    fun layered_nullSides() {
-        assertNull(AiThemeOverlay.layered(null, null))
-        val ai = patch("panel" to "#FF001133")
-        assertEquals(ai, AiThemeOverlay.layered(null, ai))
-        assertEquals(ai, AiThemeOverlay.layered(ai, null))
     }
 
     @Test
