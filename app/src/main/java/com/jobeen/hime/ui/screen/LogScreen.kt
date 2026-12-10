@@ -44,9 +44,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
 import com.jobeen.hime.base.CrashTrap
 import com.jobeen.hime.base.log.AppLogBuffer
+import com.jobeen.hime.base.log.DiagPackage
 import com.jobeen.hime.base.log.AppLogEntry
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.skin.diag.DiagExporter
@@ -55,6 +57,7 @@ import com.jobeen.hime.data.manager.takeCodePoints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,16 +114,43 @@ fun LogScreen(onBack: () -> Unit) {
                         }
                     }
                     // 导出诊断日志（详设十三.5）：DiagLog 近期日志 +
-                    // CrashTrap 崩溃文件打成单个 zip 走系统分享
+                    // CrashTrap 崩溃文件打成单个 zip 走系统分享；另附
+                    // 共用 diagnostic.txt 全文（头 + 状态快照 + 崩溃 +
+                    // 资产核对 + 环形缓冲）与 crash/index.txt。
                     val exportFailedLabel = stringResource(R.string.diag_export_failed)
                     IconButton(onClick = {
                         scope.launch {
                             val zip = withContext(Dispatchers.IO) {
                                 runCatching {
                                     DiagLog.flush()
+                                    val appContext = context.applicationContext
+                                    val diagnosticText = runCatching {
+                                        val entries = AppLogBuffer.entries.value
+                                        val (overflowDropped, dedupDropped) =
+                                            AppLogBuffer.droppedCounts()
+                                        DiagPackage.buildFullDiagnosticText(
+                                            appContext,
+                                            BuildConfig.VERSION_NAME,
+                                            FileStamp.stamp(System.currentTimeMillis()),
+                                            entries, overflowDropped, dedupDropped,
+                                        )
+                                    }.getOrNull()
+                                    // 回落目录与 App.logsDir 同口径（外部根 logs/；
+                                    // 旧回落 File(filesDir, "logs") 是另一位置，
+                                    // 一旦触发即静默读错目录）；回落时记 WARN。
+                                    val logsDir = DiagLog.logsDir() ?: run {
+                                        Timber.tag("LogScreen").w(
+                                            "DiagLog not initialized, " +
+                                                "falling back to logs dir",
+                                        )
+                                        File(
+                                            context.getExternalFilesDir(null)
+                                                ?: context.filesDir,
+                                            "logs",
+                                        )
+                                    }
                                     DiagExporter.buildExportZip(
-                                        logsDir = DiagLog.logsDir()
-                                            ?: File(context.filesDir, "logs"),
+                                        logsDir = logsDir,
                                         // CrashTrap 的崩溃目录（filesDir/crash）
                                         crashDir = File(context.filesDir, "crash"),
                                         outDir = File(context.cacheDir, "shared"),
@@ -129,6 +159,8 @@ fun LogScreen(onBack: () -> Unit) {
                                             context.filesDir,
                                             "Logs/performance",
                                         ),
+                                        diagnosticText = diagnosticText,
+                                        currentVersionName = BuildConfig.VERSION_NAME,
                                     )
                                 }.getOrNull()
                             }

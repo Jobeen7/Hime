@@ -1,6 +1,7 @@
 package com.jobeen.hime.skin.diag
 
 import com.jobeen.hime.base.CrashTrap
+import com.jobeen.hime.base.JOURNAL_FILE_NAME
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipFile
@@ -34,12 +35,65 @@ class DiagExporterTest {
                     "logs/diag-20261023-100000-000.log",
                     "logs/diag-20261023-110000-000.log",
                     "crash/$crashName",
+                    // crash/ 目录非空时一并附版本分组摘要
+                    "crash/index.txt",
                 ),
                 names,
             )
             val logEntry = zf.getEntry("logs/diag-20261023-100000-000.log")
             val content = zf.getInputStream(logEntry).readBytes().decodeToString()
             assertEquals("line a\n", content)
+            val index = zf.getInputStream(zf.getEntry("crash/index.txt"))
+                .readBytes().decodeToString()
+            assertTrue(index.contains("版本未知：1 次"))
+        }
+    }
+
+    @Test
+    fun zipContainsDiagnosticTextAndJournalWhenProvided() {
+        val root = Files.createTempDirectory("diag-export-test3").toFile()
+        val logsDir = File(root, "logs").apply { mkdirs() }
+        val crashDir = File(root, "crash").apply { mkdirs() }
+        val outDir = File(root, "out")
+
+        File(logsDir, "diag-20261023-100000-000.log").writeText("line a\n")
+        val crashName = CrashTrap.crashFileName("com.jobeen.hime")
+        File(crashDir, crashName).writeText(
+            "thread: main\ntime: 1000\nversion: 0.0.1.10 (1)\nboom\n",
+        )
+        File(crashDir, JOURNAL_FILE_NAME).writeText("1000 java\n")
+
+        val zip = DiagExporter.buildExportZip(
+            logsDir = logsDir,
+            crashDir = crashDir,
+            outDir = outDir,
+            diagnosticText = "Hime 诊断日志\n",
+            currentVersionName = "0.0.1.10",
+        ) { 1_762_000_000_000L }
+        ZipFile(zip).use { zf ->
+            val names = zf.entries().toList().map { it.name }.toSet()
+            assertEquals(
+                setOf(
+                    "diagnostic.txt",
+                    "logs/diag-20261023-100000-000.log",
+                    "crash/$crashName",
+                    "crash/index.txt",
+                    "crash/$JOURNAL_FILE_NAME",
+                ),
+                names,
+            )
+            assertEquals(
+                "Hime 诊断日志\n",
+                zf.getInputStream(zf.getEntry("diagnostic.txt")).readBytes().decodeToString(),
+            )
+            assertEquals(
+                "1000 java\n",
+                zf.getInputStream(zf.getEntry("crash/$JOURNAL_FILE_NAME"))
+                    .readBytes().decodeToString(),
+            )
+            val index = zf.getInputStream(zf.getEntry("crash/index.txt"))
+                .readBytes().decodeToString()
+            assertTrue(index.contains("当前版本 0.0.1.10：1 次"))
         }
     }
 

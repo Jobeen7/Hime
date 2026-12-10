@@ -47,9 +47,11 @@ class DiagExportTest {
         )
         assertTrue(txt.contains("应用版本：1.1.14"))
         assertTrue(txt.contains("包名：com.jobeen.hime.debug"))
-        assertTrue(txt.contains("02:34:00.000 I/APP hello"))
-        assertTrue(txt.contains("02:34:01.000 E/Rime boom"))
-        assertTrue(txt.contains("02:34:02.000 ?/X unknown"))
+        // 缓冲行带 seq：seq time P/tag message（seq 断口即证丢弃）
+        assertTrue(txt.contains("0 02:34:00.000 I/APP hello"))
+        assertTrue(txt.contains("0 02:34:01.000 E/Rime boom"))
+        assertTrue(txt.contains("0 02:34:02.000 ?/X unknown"))
+        assertTrue(txt.contains("缓冲丢弃：溢出 0 条 / 去重 0 条"))
     }
 
     @Test
@@ -60,6 +62,31 @@ class DiagExportTest {
         )
         assertTrue(txt.contains("Hime 诊断日志"))
         assertTrue(txt.endsWith("----\n"))
+    }
+
+    @Test
+    fun buildDiagnosticText_droppedLineReflectsCounts() {
+        val txt = DiagExport.buildDiagnosticText(
+            "0.0.1.10", "com.jobeen.hime.debug", "17", 36, "Samsung", "SM-S9280",
+            "20261210-160000", emptyList(),
+            overflowDropped = 12, dedupDropped = 3,
+        )
+        assertTrue(txt.contains("缓冲丢弃：溢出 12 条 / 去重 3 条"))
+    }
+
+    @Test
+    fun buildDiagnosticText_sectionsAppendedAfterHeader() {
+        val txt = DiagExport.buildDiagnosticText(
+            "0.0.1.10", "com.jobeen.hime.debug", "17", 36, "Samsung", "SM-S9280",
+            "20261210-160000",
+            listOf(AppLogEntry("16:00:00.000", 4, "APP", "hello", seq = 5)),
+            snapshotSection = "=== 状态快照 ===\n主题 id：x\n",
+            crashSection = "=== 崩溃 ===\n无崩溃记录\n",
+            assetSection = "=== 资产核对 ===\nversion.txt：无\n",
+        )
+        assertTrue(txt.indexOf("=== 状态快照 ===") < txt.indexOf("=== 崩溃 ==="))
+        assertTrue(txt.indexOf("=== 崩溃 ===") < txt.indexOf("=== 资产核对 ==="))
+        assertTrue(txt.indexOf("=== 资产核对 ===") < txt.indexOf("5 16:00:00.000 I/APP hello"))
     }
 
     @Test

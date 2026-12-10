@@ -42,6 +42,20 @@ object AppLogBuffer {
     private var installed = false
     private var nextSeq = 0L
 
+    /**
+     * 自安装以来丢弃的缓冲条目：溢出（满 1000 条时丢最旧）与
+     * 相邻去重分开计。只记数字，不写盘、不阻塞调用方；导出时
+     * 由 diagnostic.txt 打印（断口即证丢弃）。不清零（clear()
+     * 只清缓冲，不抹丢弃历史）。
+     */
+    private var overflowDropped = 0L
+    private var dedupDropped = 0L
+
+    /** 丢弃计数：（溢出， 相邻去重）。 */
+    fun droppedCounts(): Pair<Long, Long> = synchronized(lock) {
+        overflowDropped to dedupDropped
+    }
+
     fun install(context: android.content.Context, enableLogging: Boolean = true) {
         synchronized(lock) {
             if (installed) return
@@ -72,14 +86,24 @@ object AppLogBuffer {
         }
     }
 
-    private fun appendEntry(entry: AppLogEntry) {
+    /**
+     * 入队（internal：单测直接驱动，验证溢出/去重计数与 seq 断口；
+     * 生产唯一调用方是 [BufferTree]）。
+     */
+    internal fun appendEntry(entry: AppLogEntry) {
         synchronized(lock) {
             // 相邻去重与上限裁剪口径与原实现一致，只是载体换成环形缓冲
             if (buffer.lastOrNull()?.let {
                     it.priority == entry.priority && it.tag == entry.tag && it.message == entry.message
-                } == true) return
+                } == true) {
+                dedupDropped++
+                return
+            }
             val sequenced = entry.copy(seq = nextSeq++)
-            if (buffer.size >= MAX_ENTRIES) buffer.removeFirst()
+            if (buffer.size >= MAX_ENTRIES) {
+                buffer.removeFirst()
+                overflowDropped++
+            }
             buffer.addLast(sequenced)
             _entries.value = ArrayList(buffer)
         }
