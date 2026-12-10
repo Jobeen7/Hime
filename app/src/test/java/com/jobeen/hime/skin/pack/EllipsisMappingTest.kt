@@ -7,7 +7,6 @@ import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
-import com.jobeen.hime.skin.model.WhitelistAction
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -79,9 +78,10 @@ class EllipsisMappingTest {
         for ((text, action) in expected) {
             assertEquals(action, bar.keys.single { it.label == text }.tap)
         }
-        // `符` 键不在本项范围：仍为空操作（另立后续项修读器映射）。
+        // `符` 键随 #319 修法切符号板：subLabel == "Symbol" 的 LayoutSwitchKey
+        // 改产 KeyboardType("symbolic")，不再是空操作。
         assertEquals(
-            SkinAction.Command(WhitelistAction.NONE),
+            SkinAction.KeyboardType("symbolic"),
             bar.keys.single { it.label == "符" }.tap,
         )
     }

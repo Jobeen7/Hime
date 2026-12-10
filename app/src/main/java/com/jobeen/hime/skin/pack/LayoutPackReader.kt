@@ -329,8 +329,13 @@ object LayoutPackReader {
             "LayoutSwitchKey" -> {
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
                 val sub = (keyObj["subLabel"] as? JsonPrimitive)?.contentOrNull
-                // 文件内无切换目标：点按为空操作（目标分板本批未接）。
-                base.copy(label = label, secondaryLabel = sub)
+                // 仅 subLabel == "Symbol" 的键切符号板（与 layer 宏 to → Symbol 同口径）；
+                // 其余切换键（?123／ABC／123／返回）目标未接，仍为空操作。
+                if (sub == "Symbol") {
+                    base.copy(label = label, secondaryLabel = sub, tap = SkinAction.KeyboardType("symbolic"))
+                } else {
+                    base.copy(label = label, secondaryLabel = sub)
+                }
             }
             "SymbolKey" -> {
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
