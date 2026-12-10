@@ -13,6 +13,8 @@ import com.jobeen.hime.skin.editor.KeyPatchApplier
 import com.jobeen.hime.skin.editor.SkinColorResolver
 import com.jobeen.hime.skin.editor.SkinColorRoles
 import com.jobeen.hime.skin.editor.SkinOverrides
+import com.jobeen.hime.skin.perf.PerfMonitor
+import java.io.File
 import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
@@ -185,12 +187,23 @@ object SkinSnapshotStore {
     /** 编辑器「应用」：草稿写覆盖层 → 失效 → 下次取快照即新外观。 */
     fun applyDraft(context: Context, draft: ThemeDraft): Boolean {
         val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return false
-        val ok = SkinOverrides.write(
-            libraryRoot, draft.themeId, draft.themeId, draft.toPatchJson(),
-        )
-        if (ok) invalidate(draft.themeId)
-        return ok
+        return applyDraft(libraryRoot, draft)
     }
+
+    /**
+     * M-U2/P-02：编辑器应用即一次皮肤应用事务，以
+     * `measureStage(SKIN_APPLY)` 计时（门控关时零开销；失败／抛错
+     * 同样记一次，见 `PerfMonitor.measureStage`）。
+     * 可注入根的版本（主机单测用；Context 版只取根后委托）。
+     */
+    fun applyDraft(libraryRoot: File, draft: ThemeDraft): Boolean =
+        PerfMonitor.measureStage(PerfMonitor.Event.SKIN_APPLY) {
+            val ok = SkinOverrides.write(
+                libraryRoot, draft.themeId, draft.themeId, draft.toPatchJson(),
+            )
+            if (ok) invalidate(draft.themeId)
+            ok
+        }
 
     /** 恢复出厂：删覆盖层 → 失效。 */
     fun resetFactory(context: Context, themeId: String): Boolean {

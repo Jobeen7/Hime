@@ -19,6 +19,7 @@ import com.jobeen.hime.input.hardware.HardwareKeyboardStatus
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
+import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.layout.ShuangpinHintException
 import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
 import com.jobeen.hime.skin.layout.ShuangpinHints
@@ -1358,23 +1359,30 @@ object MergeWiring {
      * S17：同时清编辑器覆盖层内存快照（paired invalidate）——
      * 否则真机 resolve() 里旧草稿仍在、无快照分支时盖掉新皮肤配色；
      * 只清内存，覆盖层文件留在盘上，停用皮肤后 ensureLoaded 仍可重载。
+     * M-U2/P-02：皮肤激活即一次皮肤应用事务，以
+     * `measureStage(SKIN_APPLY)` 计时；与 `SkinSnapshotStore.applyDraft`
+     * 是两条互斥的应用路径（编辑器应用／皮肤激活），不双记。
      */
-    fun activateSkin(context: Context, skinId: String): Boolean {
-        val root = App.skinLibraryDir
-        SkinSnapshotFactory.configure(root)
-        val snapshot = SkinSnapshotFactory.peek(skinId) ?: return false
-        if (!SkinCatalog.setActivated(root, skinId)) return false
-        SkinLibraryPrefs.setActivePackFamily(context, null)
-        // S17：同步清编辑器覆盖层内存快照（见上方 doc）。
-        SkinSnapshotStore.peek()?.let { SkinSnapshotStore.invalidate(it.skinId) }
-        setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
-        setCurrentCustomLayout(context, skinId)
-        prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()
-        // M-R8：皮肤激活即换主题图集，图片缓存世代失效，在途的旧图
-        // 解码结果作废（包家族清口本身未变时不触发失效，见下）。
-        SkinImageStore.invalidate()
-        return snapshot.layout.rows.isNotEmpty()
-    }
+    fun activateSkin(context: Context, skinId: String): Boolean =
+        PerfMonitor.measureStage(PerfMonitor.Event.SKIN_APPLY) {
+            val root = App.skinLibraryDir
+            SkinSnapshotFactory.configure(root)
+            val snapshot = SkinSnapshotFactory.peek(skinId)
+            if (snapshot == null || !SkinCatalog.setActivated(root, skinId)) {
+                false
+            } else {
+                SkinLibraryPrefs.setActivePackFamily(context, null)
+                // S17：同步清编辑器覆盖层内存快照（见上方 doc）。
+                SkinSnapshotStore.peek()?.let { SkinSnapshotStore.invalidate(it.skinId) }
+                setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
+                setCurrentCustomLayout(context, skinId)
+                prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()
+                // M-R8：皮肤激活即换主题图集，图片缓存世代失效，在途的旧图
+                // 解码结果作废（包家族清口本身未变时不触发失效，见下）。
+                SkinImageStore.invalidate()
+                snapshot.layout.rows.isNotEmpty()
+            }
+        }
 
     /** 当前激活的导入皮肤登记条目（无激活返回 null；B3 停用入口的展示源）。 */
     fun activeSkin(): SkinCatalog.Entry? =
