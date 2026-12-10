@@ -121,15 +121,27 @@ class T9SplitLayoutTest {
     }
 
     @Test fun splitOrFallbackReturnsSplitRowsWhenCombineSucceeds() {
+        // KeyDef 是普通类、无结构 equals：整行 assertEquals 只比引用，
+        // 两次 combine 永远不等——按 id／宽度逐项比（与本文件既有风格一致）。
         val rows = T9Keyboard.splitLayoutOrFallback(variant, numbersRight = false)
-        assertEquals(T9SplitLayout.combine(variant, false).rows, rows)
+        val expected = T9SplitLayout.combine(variant, false).rows
+        assertEquals(expected.map { it.map { def -> def.id } }, rows.map { it.map { def -> def.id } })
+        assertEquals(
+            expected.flatten().map { it.appearance.percentWidth },
+            rows.flatten().map { it.appearance.percentWidth },
+        )
     }
 
     @Test fun splitOrFallbackFallsBackToNonSplitLayoutWhenCombineThrows() {
-        // 行数失配时回落非分体布局、不崩：与正常出厂布局逐行一致。
+        // 行数失配时回落非分体布局、不崩：与正常出厂布局逐行一致（id／宽度）。
         val rows = T9Keyboard.splitLayoutOrFallback(variant, numbersRight = false) { _, _ ->
             throw IllegalArgumentException("t9 split halves must have the same row count")
         }
-        assertEquals(T9Keyboard.buildLayout(variant), rows)
+        val expected = T9Keyboard.buildLayout(variant)
+        assertEquals(expected.map { it.map { def -> def.id } }, rows.map { it.map { def -> def.id } })
+        assertEquals(
+            expected.flatten().map { it.appearance.percentWidth },
+            rows.flatten().map { it.appearance.percentWidth },
+        )
     }
 }
