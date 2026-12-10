@@ -499,6 +499,29 @@ class MainSettingsCatalogTest {
         assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))
     }
 
+    @Test
+    fun catalogRows_calculatorGateRow_searchable() {
+        // MISSING-9：计算器门控开关在候选页内容组有渲染行
+        // （CandidateSettingsScreen 的 MergedGateRow(CALCULATOR)，标题 calculator_title“计算器”），
+        // 目录里却无对应行，搜“计算器”搜不到；补行后搜得到、定得到位。
+        // 落点照同组其余行（model_prediction_enable 等）：candidates 页 + candidate_content 分段，
+        // focusTitleRes 缺省＝行标题本身“计算器”，是页内真实渲染的行标题（U-M3）。
+        val row = catalogRows().single { it.titleRes == R.string.calculator_title }
+        assertEquals("candidates", row.pageKey)
+        assertEquals(R.string.candidate_content, row.sectionRes)
+        assertNull(row.focusTitleRes)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("candidates"))
+        // 搜索路径：解析后的行标题即“计算器”，搜“计算器”精确命中该行。
+        val got = searchCatalog(
+            "计算器",
+            listOf(ResolvedPage("candidates", "候选与预测", null, "输入")),
+            listOf(ResolvedRow("计算器", "candidates", "候选与预测", "输入", "候选内容", "计算器")),
+        )
+        assertEquals(listOf("计算器"), got.map { it.title })
+        assertEquals("candidates", got[0].pageKey)
+        assertEquals("计算器", got[0].focusTitle)
+    }
+
     // ── U-M3：语音行定位标题须是页内真实渲染的行 ──
 
     @Test
