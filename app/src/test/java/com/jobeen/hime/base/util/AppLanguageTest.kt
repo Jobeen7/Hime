@@ -39,14 +39,6 @@ class AppLanguageTest {
         assertEquals("", AppLanguage.normalizeTag("not-a-language"))
     }
 
-    @Test fun localeForTagMatchesNormalize() {
-        assertNull(AppLanguage.localeForTag(""))
-        assertNull(AppLanguage.localeForTag("de"))
-        assertEquals("en", AppLanguage.localeForTag("en")?.language)
-        assertEquals("zh", AppLanguage.localeForTag("zh-CN")?.language)
-        assertEquals("en", AppLanguage.localeForTag("en-US")?.language)
-    }
-
     @Test fun supportedTagsAreFollowSystemZhCnEnInOrder() {
         // 顺序即外观页弹窗顺序：跟随系统／简体中文／English。
         assertEquals(listOf("", "zh-CN", "en"), AppLanguage.supportedTags)

@@ -33,7 +33,6 @@ import java.util.Locale
  * 自动显示中文默认值。
  */
 object AppLanguage {
-    const val PREFERENCE_KEY = "app_language"
     const val FOLLOW_SYSTEM = ""
 
     private const val PREFS_NAME = "app_language"
@@ -62,13 +61,6 @@ object AppLanguage {
         }
     }
 
-    /** 归一化 tag 对应的 Locale；跟随系统返回 null（调用方用系统 locale）。 */
-    fun localeForTag(tag: String): Locale? =
-        when (val normalized = normalizeTag(tag)) {
-            FOLLOW_SYSTEM -> null
-            else -> Locale.forLanguageTag(normalized)
-        }
-
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -88,12 +80,6 @@ object AppLanguage {
         }
         return normalizeTag(prefs(context).getString(KEY_TAG, FOLLOW_SYSTEM))
     }
-
-    /** 当前生效 locale 的 tag：未选时为系统首选语言（仅供展示／诊断）。 */
-    fun currentLocaleTag(context: Context): String =
-        selectedTag(context).ifEmpty {
-            Resources.getSystem().configuration.locales[0]?.toLanguageTag().orEmpty()
-        }
 
     /** 启动时调用：33+ 把 33 以下存的旧偏好一次性迁入框架 locale。 */
     fun initialize(context: Context) {

@@ -55,18 +55,6 @@ class NotificationChannelsTest {
     }
 
     @Test
-    fun `canPostNotifications is true below 13 regardless of grant`() {
-        assertTrue(NotificationChannels.canPostNotifications(32, false))
-        assertTrue(NotificationChannels.canPostNotifications(32, true))
-    }
-
-    @Test
-    fun `canPostNotifications on 13+ follows the grant (denied means silent)`() {
-        assertFalse(NotificationChannels.canPostNotifications(33, false))
-        assertTrue(NotificationChannels.canPostNotifications(33, true))
-    }
-
-    @Test
     fun `same runKey posts only once`() {
         var posted = 0
         val notifier = CompletionNotifier()

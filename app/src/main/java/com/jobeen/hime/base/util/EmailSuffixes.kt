@@ -65,12 +65,6 @@ object EmailSuffixes {
     fun suggestions(before: CharSequence?): List<String> =
         typedDomain(before)?.let(::matching).orEmpty()
 
-    /** 选了 [domain] 还要补上的那段；光标前已经对不上（挪了光标、改了字）返回 null。 */
-    fun remainder(before: CharSequence?, domain: String): String? {
-        val typed = typedDomain(before) ?: return null
-        return if (domain in matching(typed)) domain.drop(typed.length) else null
-    }
-
     /**
      * 选了 [domain] 时光标前要换掉的那段和换成的字：「@ 已经打的」→「@ 整个后缀」（全角 ＠ 一起换成半角）。
      * 光标前已经对不上返回 null。

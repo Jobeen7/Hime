@@ -617,10 +617,6 @@ object PinYinUtil {
         return result.toTypedArray()
     }
 
-    /** 9 键分组（回归锚点：与 [possibleT9Combinations] 的分组同值）。 */
-    fun t9Grouping(): CompactGrouping =
-        CompactLayoutGenerator.groupingFor(9) ?: error("unreachable T9 grouping")
-
     /**
      * 九键模糊音索引缓存（与 compactMapCache 同口径）：索引只与启用
      * 组有关，按组集合 key 缓存；生产上只有一组偏好值，最多 1 份。
