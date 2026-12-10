@@ -426,7 +426,7 @@ object DiagPackage {
         val crashDir = File(appContext.filesDir, "crash")
         val records = runCatching { CrashTrap.listCrashRecords(crashDir) }
             .getOrDefault(emptyList())
-        val selection = CrashTrap.selectCrashes(records, versionName)
+        val selection = CrashTrap.selectCrashes(records, versionName, CRASH_SECTION_LIMIT)
         return buildDiagnosticText(
             versionName = versionName,
             packageName = appContext.packageName,
