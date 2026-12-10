@@ -60,8 +60,6 @@ object SkinImporter {
     /** 皮肤导入单文件上限 256 MiB：超限在入口即拒，不解析、不落盘（与方案 zip 256 MiB 上限同级）。 */
     const val MAX_SKIN_IMPORT_BYTES: Int = 256 * 1024 * 1024
 
-    fun isValidSkinId(id: String): Boolean = ID_PATTERN.matches(id)
-
     fun import(
         root: File,
         bytes: ByteArray,
