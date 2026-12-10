@@ -300,6 +300,31 @@ class SchemeImportTest {
     }
 
     @Test
+    fun injectOptionsSegments_sixIds_produceIdenticalOptionsText() {
+        // 守门测试（D 批 E-NEW-3）：t9/lite/t9i/14/15/17 六条 options 列表逐字相同，
+        // 注入后六份文件的 options 段文本必须完全一致；english 单独保留不同口径。
+        runWithTempDir { root ->
+            val ids = listOf(
+                "wanxiang_t9", "wanxiang_lite", "wanxiang_t9i",
+                "wanxiang_14key", "wanxiang_15key", "wanxiang_17key",
+            )
+            for (id in ids) {
+                File(root, "$id.schema.yaml").writeText(
+                    "schema:\n" +
+                        "  schema_id: $id\n" +
+                        "  name: \"$id\"\n"
+                )
+            }
+            val result = injectOptionsSegments(root, ids)
+            assertEquals(6, result.injected)
+            val segments = ids.map { id ->
+                File(root, "$id.schema.yaml").readText().substringAfter("options:\n")
+            }
+            assertEquals(1, segments.toSet().size)
+        }
+    }
+
+    @Test
     fun injectOptionsSegments_existingFourEntries_unchanged() {
         // 内置源行为不变：现有 4 条目口径不受 14/15/17 补项影响。
         // t9/lite/t9i：s2t lock:false、ascii_mode lock:true；
