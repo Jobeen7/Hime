@@ -65,7 +65,7 @@ class AppearanceJsonReaderAnimationTest {
     @Test
     fun animationKeys_notFlaggedUnknown() {
         val tree = Json.parseToJsonElement(skinJson).jsonObject
-        val unknown = AppearanceJsonReader.collectUnknownKeys(tree, Sniffed.SKIN)
+        val unknown = AppearanceJsonReader.collectUnknownKeys(tree, AppearanceJsonReader.Sniffed.SKIN)
         assertTrue(unknown.none { it.contains("keyAnimation") })
         assertTrue(unknown.none { it.contains("spaceAnimation") })
         assertTrue(unknown.none { it.contains("animations") })
