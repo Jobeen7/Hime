@@ -56,13 +56,30 @@ object DiagExport {
         }
     }
 
-    /** 写 zip（自动建父目录），返回落盘文件。 */
-    fun writeDiagZip(zipFile: File, txt: String): File {
+    /**
+     * 空包判定：日志、崩溃、性能文件三者全空才算空；只剩其一也不算空
+     *（Jime 同口径：开关开了只产生 perf 文件时，导出也不出空包 Toast）。
+     */
+    fun isEmptyExport(logEmpty: Boolean, hasCrash: Boolean, perfFiles: List<File>): Boolean =
+        logEmpty && !hasCrash && perfFiles.isEmpty()
+
+    /** 写 zip（自动建父目录），返回落盘文件；extraFiles 不存在的跳过。 */
+    fun writeDiagZip(
+        zipFile: File,
+        txt: String,
+        extraFiles: List<Pair<String, File>> = emptyList(),
+    ): File {
         zipFile.parentFile?.mkdirs()
         ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
             zos.putNextEntry(ZipEntry(ZIP_ENTRY_NAME))
             zos.write(txt.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
+            extraFiles.forEach { (name, file) ->
+                if (!file.isFile) return@forEach
+                zos.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zos) }
+                zos.closeEntry()
+            }
         }
         return zipFile
     }

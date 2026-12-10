@@ -223,6 +223,26 @@ class PerfMonitorTest {
     }
 
     @Test
+    fun performanceFiles_listsPerfJsonlOnly() {
+        PerfMonitor.resetForTest()
+        val root = Files.createTempDirectory("perf").toFile()
+        try {
+            PerfMonitor.configure(root)
+            PerfMonitor.record(PerfMonitor.Event.SKIN_APPLY, 123)
+            PerfMonitor.flush()
+            val dir = File(root, "Logs/performance")
+            File(dir, "other.txt").writeText("x")
+            File(dir, "perf-20990101.jsonl").writeText("{}\n")
+            val files = PerfMonitor.performanceFiles()
+            assertEquals(2, files.size)
+            assertTrue(files.all { it.name.startsWith("perf-") && it.name.endsWith(".jsonl") })
+            assertEquals(files.map { it.name }, files.map { it.name }.sorted())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun jsonlWrittenWithEventAndMetaOnly() {
         PerfMonitor.resetForTest()
         val root = Files.createTempDirectory("perf").toFile()

@@ -4,9 +4,11 @@ package com.jobeen.hime
 
 import com.jobeen.hime.base.log.AppLogEntry
 import com.jobeen.hime.base.log.DiagExport
+import com.jobeen.hime.skin.perf.PerfMonitor
 import java.io.File
 import java.util.zip.ZipInputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -84,6 +86,104 @@ class DiagExportTest {
             fail("expected exception")
         } catch (_: Exception) {
             // 异常分支存在即可：调用侧据此出 Toast 并写失败日志
+        }
+    }
+
+    // ---- Jime 诊断模式移植：extraFiles（perf JSONL 以 performance/ 条目进 zip） ----
+
+    @Test
+    fun writeDiagZip_extraFiles_attachedUnderGivenNames() {
+        val cache = tmpDir()
+        val extra = File(cache, "perf-20261210.jsonl")
+            .also { it.writeText("{\"event\":\"KEY_TO_COMMIT\",\"value\":150}\n") }
+        val zip = DiagExport.diagZipFile(cache, "20261210-163000")
+        DiagExport.writeDiagZip(
+            zip, "line1\n",
+            extraFiles = listOf("performance/${extra.name}" to extra),
+        )
+        val contents = mutableMapOf<String, String>()
+        ZipInputStream(zip.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                contents[entry.name] = zis.readBytes().toString(Charsets.UTF_8)
+                entry = zis.nextEntry
+            }
+        }
+        assertEquals("line1\n", contents[DiagExport.ZIP_ENTRY_NAME])
+        assertEquals(
+            "{\"event\":\"KEY_TO_COMMIT\",\"value\":150}\n",
+            contents["performance/perf-20261210.jsonl"],
+        )
+    }
+
+    @Test
+    fun writeDiagZip_extraFiles_missingFileSkipped() {
+        val cache = tmpDir()
+        val zip = DiagExport.diagZipFile(cache, "20261210-163000")
+        DiagExport.writeDiagZip(
+            zip, "line1\n",
+            extraFiles = listOf("performance/nope.jsonl" to File(cache, "nope.jsonl")),
+        )
+        val names = mutableListOf<String>()
+        ZipInputStream(zip.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                names.add(entry.name)
+                entry = zis.nextEntry
+            }
+        }
+        assertEquals(listOf(DiagExport.ZIP_ENTRY_NAME), names)
+    }
+
+    /** 空包判定：日志、崩溃、性能文件三者全空才算空；只剩其一也不算空。 */
+    @Test
+    fun isEmptyExport_onlyPerfFile_notEmpty() {
+        val perf = File(tmpDir(), "perf-20261210.jsonl").also { it.createNewFile() }
+        assertFalse(DiagExport.isEmptyExport(logEmpty = true, hasCrash = false, perfFiles = listOf(perf)))
+        assertTrue(DiagExport.isEmptyExport(logEmpty = true, hasCrash = false, perfFiles = emptyList()))
+        assertFalse(DiagExport.isEmptyExport(logEmpty = false, hasCrash = false, perfFiles = emptyList()))
+        assertFalse(DiagExport.isEmptyExport(logEmpty = true, hasCrash = true, perfFiles = emptyList()))
+    }
+
+    /**
+     * 端到端（测试级）：开关开后模拟按键→提交，KEY_TO_COMMIT 记一条并落盘
+     * perf JSONL，再以 performance/ 条目进 zip（AboutScreen.exportDiag 同口径）。
+     */
+    @Test
+    fun writeDiagZip_keyToCommitPerfFileAttachedAsPerformanceEntry() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        val root = tmpDir()
+        try {
+            PerfMonitor.configure(root)
+            PerfMonitor.noteKeyPress()
+            now = 1150L
+            PerfMonitor.noteCommit()
+            PerfMonitor.flush()
+            assertEquals(1L, PerfMonitor.aggregates()[PerfMonitor.Event.KEY_TO_COMMIT]!!.count)
+            val perfFiles = PerfMonitor.performanceFiles()
+            assertEquals(1, perfFiles.size)
+            val zip = DiagExport.diagZipFile(root, "20261210-163000")
+            DiagExport.writeDiagZip(
+                zip, "line1\n",
+                extraFiles = perfFiles.map { "performance/${it.name}" to it },
+            )
+            val names = mutableListOf<String>()
+            ZipInputStream(zip.inputStream()).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    names.add(entry.name)
+                    entry = zis.nextEntry
+                }
+            }
+            assertTrue(names.contains(DiagExport.ZIP_ENTRY_NAME))
+            assertEquals(
+                1,
+                names.count { it.startsWith("performance/perf-") && it.endsWith(".jsonl") },
+            )
+        } finally {
+            root.deleteRecursively()
         }
     }
 }
