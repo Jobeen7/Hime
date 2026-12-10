@@ -29,13 +29,6 @@ enum class SkinColorMode(val stored: String) {
     LIGHT("light"),
     DARK("dark");
 
-    /** 映射到 ImeTheme 的 themeMode（即 KeyboardManager.Theme 的 MODE_* 常量值）。 */
-    fun toThemeMode(): Int = when (this) {
-        SYSTEM -> KeyboardManager.Theme.MODE_SYSTEM
-        LIGHT -> KeyboardManager.Theme.MODE_LIGHT
-        DARK -> KeyboardManager.Theme.MODE_DARK
-    }
-
     /** 在给定系统深浅下的实际深色与否（纯函数，可单测）。 */
     fun effectiveDark(isSystemDark: Boolean): Boolean = when (this) {
         SYSTEM -> isSystemDark
