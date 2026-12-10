@@ -140,6 +140,17 @@ object SkinCatalog {
         return save(root, Catalog(next))
     }
 
+    /**
+     * 删登记条目（M-A7/M-I14：用户主题删除漏斗用；只删登记表，不删文件——
+     * 文件由调用方（UserThemePack.delete）负责）。
+     * 不存在返回 false。
+     */
+    fun remove(root: File, skinId: String): Boolean {
+        val catalog = load(root)
+        if (catalog.entries.none { it.id == skinId }) return false
+        return save(root, Catalog(catalog.entries.filter { it.id != skinId }))
+    }
+
     /** 激活指定皮肤（唯一激活；其余全部清激活）。不存在返回 false；已是激活态时不重写盘。 */
     fun setActivated(root: File, skinId: String): Boolean {
         val catalog = load(root)

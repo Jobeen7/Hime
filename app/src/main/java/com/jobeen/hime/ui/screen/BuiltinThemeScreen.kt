@@ -119,6 +119,7 @@ import com.jobeen.hime.skin.pack.ThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.UserThemePack
+import com.jobeen.hime.skin.pack.familyIdFor
 import com.jobeen.hime.skin.pack.generateRandomThemePack
 import com.jobeen.hime.skin.pack.scoreThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
@@ -1240,8 +1241,9 @@ fun BuiltinThemeScreen(
             }
         }
         // C4 随机主题区（自包含 @Composable + 一行调用）。
+        // M-A7：随机主题已是包家族（追加路径），激活态按家族 id 判。
         RandomThemeSection(
-            isRandomActive = effectiveThemeId == RandomTheme.RANDOM_THEME_ID,
+            isRandomActive = activePackFamily == familyIdFor(RandomTheme.RANDOM_THEME_NAME),
             onApplyRandomTheme = { theme -> activateRandomTheme(theme) },
         )
     }

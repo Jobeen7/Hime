@@ -181,6 +181,17 @@ object ThemePackStore {
     }
 
     /**
+     * M-A7/M-I14：内存里去掉一用户包（磁盘侧由
+     * [UserThemePack.delete] 负责；未加载或无此包时空操作）。
+     */
+    fun removeUserPack(skinId: String) {
+        val report = loadedReport ?: return
+        val packs = report.packs.filter { it.skinId != skinId }
+        if (packs.size == report.packs.size) return
+        loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
      * 加载 14 套图标主题的元数据（主题页首次打开时在 IO 线程调；
      * 只解析元数据与键名，SVG 全文不进常驻内存）。
      */

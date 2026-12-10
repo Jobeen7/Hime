@@ -152,29 +152,50 @@ object UserThemePack {
     /**
      * 新建空白主题并落盘：包文件原子写 + 登记表 upsert；任一步失败返回 null，
      * 不留半成品登记（先写文件再登记，登记失败时删包文件）。
-     * 调用方在 IO 线程调。
+     * 落盘漏斗见 [savePack]；调用方在 IO 线程调。
      */
     fun create(root: File, scheme: KeyboardColors.ColorScheme, isDark: Boolean): ThemePack? {
         val (name, skinId) = nextNameAndId(root)
         val pack = blankPackFromScheme(scheme, name, skinId, isDark)
+        return if (savePack(root, pack)) pack else null
+    }
+
+    /**
+     * M-A7 收敛：落盘一主题包的唯一漏斗（新建 C5 与随机 C4 共用）——
+     * 包文件原子写 + 登记表 upsert（来源 [SOURCE]）；任一步失败返回
+     * false，不留半成品登记（登记失败时删包文件）。调用方在 IO 线程调。
+     */
+    fun savePack(root: File, pack: ThemePack): Boolean {
         val bytes = encode(pack)
         val written = runCatching {
-            AtomicFiles.write(packFile(root, skinId), bytes)
+            AtomicFiles.write(packFile(root, pack.skinId), bytes)
             true
         }.getOrDefault(false)
-        if (!written) return null
+        if (!written) return false
         val entry = SkinCatalog.Entry(
-            id = skinId,
-            name = name,
+            id = pack.skinId,
+            name = pack.name,
             source = SOURCE,
             hash = DigestUtil.sha256Hex(bytes),
             styleSource = PACK_FILE_NAME,
         )
         if (!SkinCatalog.upsert(root, entry)) {
-            runCatching { packFile(root, skinId).delete() }
-            return null
+            runCatching { packFile(root, pack.skinId).delete() }
+            return false
         }
-        return pack
+        return true
+    }
+
+    /**
+     * M-A7/M-I14 删除漏斗：只删来源为 [SOURCE] 的用户新建主题包
+     * （内置包不可经此路删）；删包文件 + 登记条目。文件已缺失时
+     * 仍清登记。内存侧由调用方调 [ThemePackStore.removeUserPack]。
+     */
+    fun delete(root: File, skinId: String): Boolean {
+        val entry = SkinCatalog.get(root, skinId) ?: return false
+        if (entry.source != SOURCE) return false
+        runCatching { packFile(root, skinId).delete() }
+        return SkinCatalog.remove(root, skinId)
     }
 
     /**
