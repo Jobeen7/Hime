@@ -27,7 +27,8 @@ class T9SplitLayoutTest {
             numbersRight = false,
         )
         assertEquals(4, combined.rows.size)
-        assertEquals(listOf(4, 4, 4, 6), combined.rowBreaks)
+        // 合树后底行 7 键：14 项「%」键加入（分体时「返回」已去掉）。
+        assertEquals(listOf(4, 4, 4, 7), combined.rowBreaks)
         // 左半第一行以数字 1 开头（侧栏是跨行键，不计入行内键）。
         assertEquals(KeyIds.Number.NUM_KEY_1, inRowKeys(combined.rows[0]).first().id)
         // 左半第四行以符号键开头。
@@ -82,14 +83,17 @@ class T9SplitLayoutTest {
         val zero = all.first { it.id == KeyIds.Number.NUM_KEY_0 }
         val space = all.first { it.id == KeyIds.T9.T9_SPACE }
         // 「返回」0.15 让给 0，「123」0.15 让给空格。
-        assertEquals(0.35333f, zero.appearance.percentWidth, 0.001f)
+        // 合树口径：14 项「%」键已先从 0 扣走 0.10（0.20333→0.10333），
+        // 故分体时 0 = 0.10333 + 0.15 = 0.25333（行宽账仍恰为 1.0）。
+        assertEquals(0.25333f, zero.appearance.percentWidth, 0.001f)
         assertEquals(0.56f, space.appearance.percentWidth, 0.001f)
     }
 
     @Test fun splitConfigurationIsAlwaysWithRowBreaks() {
-        val cfg = T9SplitLayout.splitConfiguration(listOf(4, 4, 4, 6))
+        // 拆点取合树后实际值（底行 7 键，见 combineNumbersLeftByDefault）。
+        val cfg = T9SplitLayout.splitConfiguration(listOf(4, 4, 4, 7))
         assertEquals(SplitConfiguration.Activation.ALWAYS, cfg.activation)
-        assertEquals(listOf(4, 4, 4, 6), cfg.rowBreaks)
+        assertEquals(listOf(4, 4, 4, 7), cfg.rowBreaks)
         // 拆点落在每行键数内，校验通过。
         cfg.validate(listOf(7, 8, 7, 9))
     }
