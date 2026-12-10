@@ -12,8 +12,10 @@ package com.jobeen.hime.input.keyboard
  * [idle]/[heldCount] 用 @Volatile 读，跨线程可见。
  *
  * 漏计数：ACTION_CANCEL 不走 onTouchUpListener（见 CustomGestureView），
- * 取消的按下会漏一次 release；[reset] 在 onFinishInputView（输入结束、
- * 手指必已离开）复位兜底。release 永不低于 0，漏计数只会让先算少跑，
+ * 取消的按下由 BaseKeyboard 的 Cancel 手势 handler 释放一次
+ * （见 createKeyView 的 keyPressCancelReleaseHandler 注册）；
+ * [reset] 在 onFinishInputView（输入结束、手指必已离开）复位兜底。
+ * release 永不低于 0，即使某路漏释放也只会让先算少跑，
  * 不影响正确性；探针 M1（命中率掉到 0）与“not-idle 拒绝”可从外部诊断。
  */
 object KeyPressOrder {

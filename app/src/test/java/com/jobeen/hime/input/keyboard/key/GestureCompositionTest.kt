@@ -3,8 +3,10 @@
 package com.jobeen.hime.input.keyboard.key
 
 import android.view.View
+import com.jobeen.hime.input.keyboard.KeyPressOrder
 import com.jobeen.hime.input.keyboard.impl.combineLongClickListeners
 import com.jobeen.hime.input.keyboard.impl.composeGestureHandlers
+import com.jobeen.hime.input.keyboard.impl.keyPressCancelReleaseHandler
 import com.jobeen.hime.input.keyboard.key.CustomGestureView.Event
 import com.jobeen.hime.input.keyboard.key.CustomGestureView.GestureType
 import org.junit.Assert.assertEquals
@@ -22,6 +24,58 @@ class GestureCompositionTest {
         Event(GestureType.Move, false, 0f, 0f, countX, 0, 0, 0)
 
     private fun upEvent() = Event(GestureType.Up, false, 0f, 0f, 0, 0, 0, 0)
+
+    private fun cancelEvent() = Event(GestureType.Cancel, false, 0f, 0f, 0, 0, 0, 0)
+
+    @Test
+    fun cancelEventReleasesHeldPress() {
+        // F10：ACTION_CANCEL 不走 onTouchUpListener，取消的按下由
+        // keyPressCancelReleaseHandler 经手势 Cancel 事件释放一次。
+        KeyPressOrder.reset()
+        try {
+            assertTrue(KeyPressOrder.pressDown())
+            assertFalse(KeyPressOrder.idle)
+            val composed = composeGestureHandlers(listOf(keyPressCancelReleaseHandler()))
+            // Cancel 不消费手势（返回 false），只释放计数。
+            assertFalse(composed(cancelEvent()))
+            assertTrue(KeyPressOrder.idle)
+            assertEquals(0, KeyPressOrder.heldCount)
+        } finally {
+            KeyPressOrder.reset()
+        }
+    }
+
+    @Test
+    fun cancelHandlerIgnoresOtherEvents() {
+        // 非 Cancel 事件（Up/Move）不释放：抬手释放仍走 onTouchUpListener 链。
+        KeyPressOrder.reset()
+        try {
+            assertTrue(KeyPressOrder.pressDown())
+            val composed = composeGestureHandlers(listOf(keyPressCancelReleaseHandler()))
+            assertFalse(composed(upEvent()))
+            assertFalse(composed(moveEvent()))
+            assertFalse(KeyPressOrder.idle)
+            assertEquals(1, KeyPressOrder.heldCount)
+        } finally {
+            KeyPressOrder.reset()
+        }
+    }
+
+    @Test
+    fun cancelHandlerDoubleReleaseIsSafe() {
+        // 取消与抬手不会同到；即使重复释放，release 钳制 ≥0，不会负数。
+        KeyPressOrder.reset()
+        try {
+            assertTrue(KeyPressOrder.pressDown())
+            val composed = composeGestureHandlers(listOf(keyPressCancelReleaseHandler()))
+            assertFalse(composed(cancelEvent()))
+            assertFalse(composed(cancelEvent()))
+            assertTrue(KeyPressOrder.idle)
+            assertEquals(0, KeyPressOrder.heldCount)
+        } finally {
+            KeyPressOrder.reset()
+        }
+    }
 
     @Test
     fun longClickFirstTrueWins() {
