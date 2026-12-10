@@ -161,6 +161,14 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun catalogRows_totalCountUnchanged() {
+        // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
+        // 总行数钉死 152：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。
+        assertEquals(152, catalogRows().size)
+    }
+
+    @Test
     fun catalogPages_twentyTwoKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页、6 组 → 7 组。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
