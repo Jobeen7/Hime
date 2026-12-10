@@ -47,6 +47,20 @@ object ClipAttachmentTransfer {
 
     fun attachmentDir(cacheDir: File): File = File(cacheDir, ATTACHMENT_SUBDIR)
 
+    /**
+     * 附件目录归属校验（SF-13 纵深）：源文件 canonical 路径必须在附件
+     * 目录内。canonical 化消掉 `..` 与符号链接；目录边界用分隔符卡死
+     * （同名前缀目录如 shared/clipboard_sync_evil 不算在内）。
+     * tryResendAttachment 与 RichMediaCommitter.stageEntry 共用此一处，
+     * 不各写一份路径判定。
+     */
+    fun isInsideAttachmentDir(cacheDir: File, file: File): Boolean {
+        val dir = runCatching { attachmentDir(cacheDir).canonicalFile }.getOrNull()
+            ?: return false
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
+        return canonical.path.startsWith(dir.path + File.separator)
+    }
+
     fun typeForMime(mimeType: String?): ClipKind =
         if (mimeType?.startsWith("image/", ignoreCase = true) == true) ClipKind.IMAGE
         else ClipKind.FILE
@@ -207,8 +221,7 @@ object ClipAttachmentTransfer {
         val file = File(path)
         if (!file.isFile || !file.exists()) return false
         // 只认自家附件目录下的文件，不替任意路径背书。
-        val dir = attachmentDir(context.cacheDir).canonicalFile
-        if (!file.canonicalFile.path.startsWith(dir.path + File.separator)) return false
+        if (!isInsideAttachmentDir(context.cacheDir, file)) return false
         val uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }.getOrNull() ?: return false

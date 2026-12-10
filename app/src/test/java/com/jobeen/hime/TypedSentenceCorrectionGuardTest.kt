@@ -54,10 +54,61 @@ class TypedSentenceCorrectionGuardTest {
             "take_corrected",
             "kScanAfterFull",
             "correction_spelling_",
-            "typed_best_",
         )) {
             assertTrue("补丁必须包含 $marker", text.contains(marker))
         }
+    }
+
+    @Test
+    fun patchReturnsOriginalSentencesWhenTypedEmpty() {
+        // S1：打对图搜不到句时原列表原样返回（与 TypedGraph 返回 false
+        // 时的早退同口径），否则合并循环只留纠错句、原非纠错句全丢。
+        val text = patchText()
+        assertTrue(
+            "打对图为空时必须早退、原样返回原句",
+            text.contains("if (typed.empty()) return sentences;"),
+        )
+        // N1：typed_best_ 只写不读的死状态必须已删（成员与两次赋值）。
+        assertFalse("补丁不得再含只写不读的 typed_best_", text.contains("typed_best_"))
+    }
+
+    @Test
+    fun patchHunkHeadersMatchBodies() {
+        // S1 修复教训：改 patch 内容行必须同步改 hunk 头计数，否则
+        // patch(1) 报 malformed、CMake 原生构建失败；而 dry-run 测试
+        // 在 vendored librime 不在树内时跳过，拦不住这类错误。
+        // 本测试只读 patch 文本、恒跑：每段 @@ 头的 old/new 行数必须
+        // 与段内实际行数一致，且 new 起始行 = old 起始行 + 此前累计差。
+        val lines = patchText().lines()
+        val header = Regex("""^@@ -(\d+),(\d+) \+(\d+),(\d+) @@""")
+        var cumDelta = 0
+        var hunks = 0
+        var i = 0
+        while (i < lines.size) {
+            val m = header.find(lines[i]) ?: run { i++; continue }
+            val g = m.groupValues
+            val os = g[1].toInt()
+            val olH = g[2].toInt()
+            val nsH = g[3].toInt()
+            val nlH = g[4].toInt()
+            var ol = 0
+            var nl = 0
+            var j = i + 1
+            while (j < lines.size && !lines[j].startsWith("@@ ") &&
+                !lines[j].startsWith("diff --git ")
+            ) {
+                if (lines[j].startsWith(" ") || lines[j].startsWith("-")) ol++
+                if (lines[j].startsWith(" ") || lines[j].startsWith("+")) nl++
+                j++
+            }
+            assertEquals("hunk @$os old 行数与头不符", olH, ol)
+            assertEquals("hunk @$os new 行数与头不符", nlH, nl)
+            assertEquals("hunk @$os new 起始行与累计差不符", os + cumDelta, nsH)
+            cumDelta += nl - ol
+            hunks++
+            i = j
+        }
+        assertTrue("补丁至少含 1 个 hunk", hunks > 0)
     }
 
     @Test

@@ -192,6 +192,32 @@ class SchemeImportTest {
     }
 
     @Test
+    fun bindImportedLayouts_invalidStem_skippedNoRead() {
+        // F7：stem 含 `../` 时不得读包目录外的 schema 文件。逃逸文件
+        // 放在包目录之外（outside/x.*）：旧实现先读 `../x.schema.yaml`
+        // 再判 id，逃逸布局会被读到（虽因 stem 非法最终不落存储，
+        // 但读动作本身已越界）；修后非法 stem 直接记 skipped。
+        runWithTempDir { tmp ->
+            val outside = File(tmp, "outside").apply { mkdirs() }
+            val root = File(outside, "pkg").apply { mkdirs() }
+            File(outside, "x.schema.yaml").writeText(
+                "schema:\n  schema_id: x\n  layout: custom:evil\n",
+            )
+            File(outside, "x.layout.json").writeText(
+                "{\"name\":\"Evil\",\"rows\":[{\"keys\":[{\"label\":\"a\",\"text\":\"a\"}]}]}",
+            )
+            val saved = mutableListOf<String>()
+            val result = bindImportedLayouts(root, listOf("../x")) { layout ->
+                saved.add(layout.layoutId)
+                true
+            }
+            assertTrue(result.bound.isEmpty())
+            assertEquals(listOf("../x"), result.skipped)
+            assertTrue(saved.isEmpty())
+        }
+    }
+
+    @Test
     fun isProtectedEntry_rules() {
         assertTrue(isProtectedEntry("user.userdb"))
         assertTrue(isProtectedEntry("sub/dir/user.userdb"))

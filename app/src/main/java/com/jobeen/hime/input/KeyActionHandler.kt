@@ -229,7 +229,8 @@ class KeyActionHandler(
 
             is KeyboardAction.BackspaceAction -> {
                 // 剪贴板搜索态：退格先问面板（删查询/吞掉），不归引擎才删拼音或文档
-                // §3.1-2：表情搜索捕获态同样截获退格（删查询/吞掉）；两者不共存。
+                // §3.1-2：表情搜索捕获态同样截获退格（删查询；查询已空时
+                // 退出捕获并放行，F5）；两者不共存。
                 val intercepted = (service as? ImeInputMethodService)?.keyboardWindow
                     ?.panel?.handleClipSearchBackspace(
                         com.jobeen.hime.input.keyboard.window.KeyboardStateManager.isComposingNow

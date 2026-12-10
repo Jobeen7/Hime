@@ -20,7 +20,6 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
 import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
-import com.jobeen.hime.data.clipboard.sync.ClipKeywordGroups
 import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
@@ -674,10 +673,13 @@ class KawaiiPanel(
                     } ?: emptyList()
                 }
                 // §3.1-5：分组库 Url 组命中即出浏览器建议入口（同在后台线程算，
-                // 与提取入口并列，不卡长按菜单）。
-                val firstUrl = withContext(Dispatchers.Default) {
-                    ClipKeywordGroups.firstUrl(entry.text)
-                }
+                // 与提取入口并列，不卡长按菜单）。SF-16：只取已算出的
+                // extractMatches 里的首条链接命中，不再全量跑
+                // ClipKeywordGroups.classify（电话/IP/数字/地址与网址无关）；
+                // 链接命中只产自 linkPattern（只放行 https?://，已核实
+                // ClipExtractEngine.kt:161），打开前 openClipboardUrl
+                // 再过一次 scheme 白名单（纵深防御）。
+                val firstUrl = firstClipboardUrl(extractMatches)
                 val actions = baseActions.toMutableList()
                 // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
                 if (extractMatches.isNotEmpty()) {
@@ -934,8 +936,11 @@ class KawaiiPanel(
     /**
      * §3.1-5 浏览器网址建议入口：起浏览器意图打开网址（与 KeyActionHandler
      * 的 openUrl 同一口径：ACTION_VIEW＋NEW_TASK；失败只记异常类名，不记链接）。
+     * SF-16：先过 scheme 白名单（http/https），剪贴板内容不可信（任意应用
+     * 可写），intent:/tel: 等 scheme 不得带到拨号器／任意应用。
      */
     private fun openClipboardUrl(url: String) {
+        if (!isAllowedClipboardUrl(url)) return
         try {
             context.startActivity(
                 android.content.Intent(
@@ -2236,3 +2241,22 @@ class KawaiiPanel(
  */
 internal fun shouldApplyDeferredCandidates(capturedGeneration: Int, currentGeneration: Int): Boolean =
     capturedGeneration == currentGeneration
+
+/**
+ * SF-16 浏览器网址建议入口（纯函数，可单测）：只取已算出的提取引擎
+ * 命中里的首条链接命中。链接命中只产自 ClipExtractEngine 的
+ * linkPattern（只放行 https?://），不另写正则、不跑全量分组。
+ */
+internal fun firstClipboardUrl(extractMatches: List<ClipExtractMatch>): String? =
+    extractMatches.firstOrNull { it.kind == ClipExtractEngine.KIND_LINK }?.text
+
+/**
+ * SF-16 纵深防御（纯函数，可单测）：打开剪贴板网址前的 scheme 白名单。
+ * 剪贴板内容不可信（任意应用可写），只放行 http/https；intent:/tel:/
+ * ftp:/javascript:/data: 与无 scheme 的一律拒绝。字符串级判定，不依赖
+ * android.net.Uri，JVM 可测；scheme 大小写不敏感。
+ */
+internal fun isAllowedClipboardUrl(url: String): Boolean {
+    val scheme = url.substringBefore("://", "").lowercase()
+    return scheme == "http" || scheme == "https"
+}

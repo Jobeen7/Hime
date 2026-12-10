@@ -529,6 +529,13 @@ fun bindImportedLayouts(
     val bound = mutableListOf<String>()
     val skipped = mutableListOf<String>()
     for (stem in schemaIds) {
+        // F7：stem 进路径前先校验（与 refId/targetId 同口径）：非法 id
+        // 永不进路径，直接记 skipped——否则 `../x` 会读到包目录外的
+        // schema 文件（读动作本身已越界，即使最终不落存储）。
+        if (!CustomLayoutStore.isValidId(stem)) {
+            skipped.add(stem)
+            continue
+        }
         val refId = parseSchemaFile(File(dir, "$stem.schema.yaml"))?.layout
             ?.takeIf { it.startsWith(WhitelistAction.CUSTOM_LAYOUT_PREFIX) }
             ?.removePrefix(WhitelistAction.CUSTOM_LAYOUT_PREFIX)
