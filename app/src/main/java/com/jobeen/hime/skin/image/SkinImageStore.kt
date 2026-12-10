@@ -128,6 +128,18 @@ object SkinImageStore {
     }
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /**
+     * P-04 在途请求表（Coil 模式，不引依赖）：同 [CacheKey] + 同世代只解一次，
+     * 多回调共享结果。世代已变的新请求不加入旧任务（否则切换后新请求会被
+     * 旧任务带偏回 null），而是另起自己的解码任务。
+     */
+    private data class InFlightEntry(
+        val generation: Int,
+        val callbacks: MutableList<(Bitmap?) -> Unit>,
+    )
+
+    private val inFlight = mutableMapOf<CacheKey, InFlightEntry>()
+
     /** 同步取缓存（未命中返回 null）。 */
     fun peek(assetId: String, reqW: Int = 0, reqH: Int = 0): Bitmap? {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
@@ -137,6 +149,7 @@ object SkinImageStore {
 
     /**
      * 异步请求位图：命中缓存直接主线程回调，未命中后台解码后再回调。
+     * P-04：同资产同尺寸的并发请求合并为一次解码，多回调共享结果。
      * 回调恒在主线程触发；失败回调 null。请求时记下世代号，解完时
      * 世代已变（主题已切换）则丢弃结果、不进缓存、回调 null。
      */
@@ -157,6 +170,16 @@ object SkinImageStore {
         }
         val appContext = context.applicationContext
         val requestedGeneration = generation
+        val key = CacheKey(assetId, reqW, reqH)
+        val entry = InFlightEntry(requestedGeneration, mutableListOf(onBitmap))
+        synchronized(lock) {
+            val existing = inFlight[key]
+            if (existing != null && existing.generation == requestedGeneration) {
+                existing.callbacks += onBitmap
+                return
+            }
+            inFlight[key] = entry
+        }
         decoder.execute {
             val bitmap = try {
                 decode(appContext, assetId, reqW, reqH)
@@ -164,15 +187,19 @@ object SkinImageStore {
                 Log.w(TAG, "decode failed for $assetId", t)
                 null
             }
+            synchronized(lock) {
+                // 只清自己的条目：新世代请求已替换时不动新条目。
+                if (inFlight[key]?.generation == requestedGeneration) inFlight.remove(key)
+            }
             if (bitmap != null && requestedGeneration == generation) {
                 synchronized(lock) {
                     putLocked(CacheKey(assetId, reqW, reqH), bitmap)
                 }
-                mainHandler.post { onBitmap(bitmap) }
+                mainHandler.post { entry.callbacks.forEach { it(bitmap) } }
             } else {
                 // 世代已变或解码失败：不进缓存；过期结果回调 null，
                 // 调用方以颜色回落，不会把旧主题图贴到新主题上。
-                mainHandler.post { onBitmap(null) }
+                mainHandler.post { entry.callbacks.forEach { it(null) } }
             }
         }
     }

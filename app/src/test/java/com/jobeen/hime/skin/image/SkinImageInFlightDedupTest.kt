@@ -25,7 +25,8 @@ class SkinImageInFlightDedupTest {
         // 世代作废口径不变：在途结果只在同世代时进缓存、回调共享结果。
         assertTrue(body.contains("requestedGeneration == generation"))
         // 新世代的请求不加入旧世代的在途表（否则切换后新请求会被旧任务带偏回 null）。
-        assertTrue(source.contains("generation == generation") || source.contains("e.generation"))
+        assertTrue(source.contains("existing.generation == requestedGeneration"))
+        assertTrue(source.contains("inFlight[key]?.generation == requestedGeneration"))
     }
 
     private fun mainSource(relative: String): String {
