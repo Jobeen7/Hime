@@ -1,5 +1,7 @@
 package com.jobeen.hime.base.net
 
+import com.jobeen.hime.base.update.WanxiangUpdateManager
+import com.jobeen.hime.data.manager.SchemePackageImport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +48,32 @@ class VersionCheckerTest {
     fun callTimeout_isBounded() {
         // B-L10：HttpUtil client 须有总时长上限
         assertEquals(120_000L, HttpUtil.clientCallTimeoutMs)
+    }
+
+    /**
+     * 守门测试（D 批 B-C2）：三份版本比较收敛到 VersionChecker 后，
+     * 三个入口对同一张表必须判出同一符号；v/V 前缀一律脱掉再比。
+     * 任一入口悄悄改口径即红。
+     */
+    @Test
+    fun allThreeEntries_agreeOnSameTable() {
+        val cases = listOf(
+            Triple("v1.2.3", "1.2.3", 0),
+            Triple("V18.0.15", "18.0.15", 0),
+            Triple("v1.2.4", "1.2.3", 1),
+            Triple("1.2.3", "v1.2.4", -1),
+            Triple("1.1.18-beta", "1.1.18", -1),
+            Triple("v18.1.12-rc1", "18.1.12", -1),
+            Triple("1.1", "1.1.0", 0),
+            Triple("1.10", "1.9", 1),
+        )
+        for ((left, right, expectedSign) in cases) {
+            val a = VersionChecker.compareVersions(left, right)
+            val b = WanxiangUpdateManager.compareVersions(left, right)
+            val c = SchemePackageImport.compareVersions(left, right)
+            assertEquals("VersionChecker($left,$right)", expectedSign, a.compareTo(0))
+            assertEquals("Wanxiang($left,$right)", a, b)
+            assertEquals("SchemePackageImport($left,$right)", a, c)
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.jobeen.hime.base.update
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.base.ngram.DownloadGate
@@ -357,36 +358,11 @@ object WanxiangUpdateManager {
     }
 
     /**
-     * "v18.0.15" 风格版本号逐段比较（internal 供单测）。
-     * 每段取前导数字比大小；数字相等时，有后缀（预发布）者小于无后缀
-     * 的正式版（B-L4：此前非数字段一律当 0，"18.1.12-rc1" 与
-     * "18.1.12" 会判相等，预发布用户收不到正式版提示）；后缀之间
-     * 按字典序。纯数字版本号的比较结果与旧口径一致。
+     * "v18.0.15" 风格版本号逐段比较（internal 供单测；D 批 B-C2：
+     * 转调正典 [VersionChecker.compareVersions]，实现只留一份）。
      */
-    internal fun compareVersions(left: String, right: String): Int {
-        fun parts(v: String): List<Pair<Long, String>> =
-            v.trim().removePrefix("v").removePrefix("V")
-                .split('.', '-', '_')
-                .map { seg ->
-                    val digits = seg.takeWhile { it.isDigit() }
-                    (digits.toLongOrNull() ?: 0L) to seg.substring(digits.length)
-                }
-        val a = parts(left)
-        val b = parts(right)
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val (an, aSuffix) = a.getOrElse(i) { 0L to "" }
-            val (bn, bSuffix) = b.getOrElse(i) { 0L to "" }
-            val r = an.compareTo(bn)
-            if (r != 0) return r
-            if (aSuffix != bSuffix) {
-                if (aSuffix.isEmpty()) return 1
-                if (bSuffix.isEmpty()) return -1
-                val s = aSuffix.compareTo(bSuffix)
-                if (s != 0) return s
-            }
-        }
-        return 0
-    }
+    internal fun compareVersions(left: String, right: String): Int =
+        VersionChecker.compareVersions(left, right)
 
     /** 语法模型更新判定的结果（见 [resolveGramUpdate]）。 */
     internal data class GramUpdateDecision(
