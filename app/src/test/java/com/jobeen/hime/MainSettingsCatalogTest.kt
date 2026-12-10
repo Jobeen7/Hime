@@ -442,6 +442,13 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun realCatalog_aboutRows_includeDiagMode() {
+        // Jime 诊断模式移植：关于页开关行进索引，设置目录搜索「诊断模式」可达。
+        val rows = catalogRows().filter { it.pageKey == "about" }
+        assertTrue(rows.any { it.titleRes == R.string.about_diag_mode })
+    }
+
+    @Test
     fun realCatalog_smartPredictionRows_focusToRenderedRows() {
         // 智能预测页（C02）：开关／重训／导出／导入／清除 5 行都进索引；
         // 定位标题缺省为行标题本身——5 个标题在
