@@ -185,6 +185,8 @@ fi
 #    两者都在 PRESENT_REQUIRED 内：handleMessage 与 handleNativeNotification
 #    （此前只列了后者，前者被 R8 改名/删除时脚本会漏报）。其余 keep 段
 #    均为整类保留或构造器，类名本身已在名单内。
+#    S2：§3.2-16 新增的 JNI 导出 setT9LeftContext 同口径按名查——类名在位
+#    不能证明单个 native 方法未被 R8 改名/剥离。
 unzip -o -q "$APK" "classes*.dex" -d "$TMPDIR_V"
 DEX_STRINGS="$(strings "$TMPDIR_V"/classes*.dex)"
 PRESENT_REQUIRED="
@@ -204,6 +206,7 @@ Lcom/jobeen/hime/engine/rime/data/userdict/UserDictManager;
 Lcom/jobeen/hime/base/marisa/MarisaJNI;
 handleMessage
 handleNativeNotification
+setT9LeftContext
 "
 for sym in $PRESENT_REQUIRED; do
     # 不用 echo "$DEX_STRINGS" | grep -qF：DEX_STRINGS 约 1MB，grep -q
