@@ -80,8 +80,11 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
- * 方案工具页（§3.2-4）：独立页，不动现有设置页/编辑器页；入口接线暂缓，
- * 等新设置页时另派（本屏只做逻辑层 + 页面本体）。
+ * 方案工具页（§3.2-4）：独立页，不动现有设置页/编辑器页。
+ *
+ * E3 已挂接：SchemaSettingsActivity 分段 "scheme_tool"（目录行 +
+ * rowClicks + 深链键，见 MainSettingsCatalog）；本页无脚手架，
+ * 宿主以 SettingsPageScaffold 包裹（提供顶栏标题与返回）。
  *
  * 流程：Git/Release 双源拉取（v1 只做 GitHub 公开仓库）→ 先对比再挑文件
  * （增量默认只勾新增/修改，全新默认全勾）→ 暂存校验后原子提交 →
