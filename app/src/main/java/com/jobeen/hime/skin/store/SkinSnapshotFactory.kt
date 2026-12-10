@@ -25,6 +25,9 @@ import java.io.File
  * 失败返回 null（调用方回退，绝不抛）。
  *
  * - 缓存只在内存：热路径 `peek()` 是同步内存读，不解析、不扫目录；
+ *   P-05：命中时对源文件做一次 stat（mtime + length，与
+ *   `SkinCatalog.load` 同口径），stat 变则失效重建——盘上文件被外路
+ *   改写（备份恢复等）后不再读旧快照；不做全文件 hash；
  * - 来源文件永远是真相：缓存未命中即按登记表重读源文件重建；
  * - 深浅切换由 [noteDarkMode] 通知：深浅翻转时激活快照代次 +1 并清缓存，
  *   使颜色随之切换且诊断行可观测；
@@ -37,7 +40,15 @@ object SkinSnapshotFactory {
     private var configuredRoot: File? = null
 
     private val lock = Any()
-    private val cache = mutableMapOf<String, SkinSnapshot>()
+
+    /** 内存快照 + 建快照时源文件的 stat（P-05：命中时比对，变则重建）。 */
+    private data class CachedSnapshot(
+        val snapshot: SkinSnapshot,
+        val layoutStat: Pair<Long, Long>?,
+        val styleStat: Pair<Long, Long>?,
+    )
+
+    private val cache = mutableMapOf<String, CachedSnapshot>()
 
     @Volatile
     private var lastDark: Boolean? = null
@@ -48,13 +59,45 @@ object SkinSnapshotFactory {
 
     fun configuredRoot(): File? = configuredRoot
 
+    /**
+     * P-05：命中时对布局／样式源文件做一次 stat（mtime + length），
+     * 任一 stat 变化即失效重建；源文件被删则返回 null（与重建口径一致）。
+     */
     fun peek(skinId: String): SkinSnapshot? {
         val root = configuredRoot ?: return null
-        synchronized(lock) { cache[skinId]?.let { return it } }
+        val cached = synchronized(lock) { cache[skinId] }
+        if (cached != null) {
+            val entry = SkinCatalog.get(root, skinId) ?: run {
+                synchronized(lock) { cache.remove(skinId) }
+                return null
+            }
+            if (statsMatch(root, entry, cached)) return cached.snapshot
+            synchronized(lock) { cache.remove(skinId) }
+        }
         val built = rebuild(root, skinId) ?: return null
-        synchronized(lock) { cache[skinId] = built }
+        val entry = SkinCatalog.get(root, skinId)
+        synchronized(lock) {
+            cache[skinId] = CachedSnapshot(built, layoutStat(root, entry), styleStat(root, entry))
+        }
         return built
     }
+
+    /** 源文件 stat（与 `SkinCatalog.load` 同口径：mtime + length）。 */
+    private fun statOf(file: File): Pair<Long, Long>? =
+        runCatching { if (file.isFile) file.lastModified() to file.length() else null }.getOrNull()
+
+    private fun layoutStat(root: File, entry: SkinCatalog.Entry?): Pair<Long, Long>? {
+        val name = entry?.layoutSource ?: return null
+        return statOf(File(SkinCatalog.skinDir(root, entry.id), name))
+    }
+
+    private fun styleStat(root: File, entry: SkinCatalog.Entry?): Pair<Long, Long>? {
+        val name = entry?.styleSource ?: return null
+        return statOf(File(SkinCatalog.skinDir(root, entry.id), name))
+    }
+
+    private fun statsMatch(root: File, entry: SkinCatalog.Entry, cached: CachedSnapshot): Boolean =
+        layoutStat(root, entry) == cached.layoutStat && styleStat(root, entry) == cached.styleStat
 
     fun peekActive(): SkinSnapshot? {
         val root = configuredRoot ?: return null
