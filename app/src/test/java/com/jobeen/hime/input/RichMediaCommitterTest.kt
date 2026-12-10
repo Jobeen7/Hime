@@ -4,6 +4,7 @@ package com.jobeen.hime.input
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import com.jobeen.hime.data.clipboard.sync.ClipAttachmentTransfer
 import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -208,6 +209,60 @@ class RichMediaCommitterTest {
             assertTrue(staged != null && staged!!.name.endsWith(".jpg"))
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    // ---- SF-13：暂存源文件只认剪贴板附件目录（canonical 路径校验） ----
+
+    @Test
+    fun stageSourceInsideAttachmentDirIsAllowed() {
+        val cache = kotlin.io.path.createTempDirectory(prefix = "rich-src-test").toFile()
+        try {
+            val dir = ClipAttachmentTransfer.attachmentDir(cache).apply { mkdirs() }
+            val file = File(dir, "abc123.png").apply { writeText("x") }
+            assertTrue(ClipAttachmentTransfer.isInsideAttachmentDir(cache, file))
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stageSourceOutsideAttachmentDirIsRejected() {
+        val cache = kotlin.io.path.createTempDirectory(prefix = "rich-src-test").toFile()
+        try {
+            val db = File(cache, "databases").apply { mkdirs() }
+            val file = File(db, "secret.db").apply { writeText("x") }
+            assertFalse(ClipAttachmentTransfer.isInsideAttachmentDir(cache, file))
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stageSourceTraversalResolvesBeforeCheck() {
+        // `..` 经 canonical 化后判定：绕出去的拒收，绕回来仍在目录内的放行。
+        val cache = kotlin.io.path.createTempDirectory(prefix = "rich-src-test").toFile()
+        try {
+            val dir = ClipAttachmentTransfer.attachmentDir(cache).apply { mkdirs() }
+            val escaped = File(dir, "../secret.db")
+            assertFalse(ClipAttachmentTransfer.isInsideAttachmentDir(cache, escaped))
+            val backInside = File(File(cache, "other").apply { mkdirs() }, "../shared/clipboard_sync/a.png")
+            assertTrue(ClipAttachmentTransfer.isInsideAttachmentDir(cache, backInside))
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stageSourceSiblingPrefixDirIsRejected() {
+        // 同名前缀目录（clipboard_sync_evil）不是附件目录：分隔符卡边界。
+        val cache = kotlin.io.path.createTempDirectory(prefix = "rich-src-test").toFile()
+        try {
+            val evil = File(cache, "shared/clipboard_sync_evil").apply { mkdirs() }
+            val file = File(evil, "a.png").apply { writeText("x") }
+            assertFalse(ClipAttachmentTransfer.isInsideAttachmentDir(cache, file))
+        } finally {
+            cache.deleteRecursively()
         }
     }
 }

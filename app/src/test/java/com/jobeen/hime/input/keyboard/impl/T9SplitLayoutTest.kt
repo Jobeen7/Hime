@@ -7,6 +7,7 @@ import com.jobeen.hime.skin.layout.SplitConfiguration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -104,5 +105,31 @@ class T9SplitLayoutTest {
         val t9 = T9Keyboard.buildLayout(variant)
         assertTrue(numbers.flatten().mapNotNull { it.id }.contains(KeyIds.Number.NUM_RESUME))
         assertTrue(t9.flatten().mapNotNull { it.id }.contains(KeyIds.T9.T9_LAYOUT_NUMBER))
+    }
+
+    @Test fun combineMismatchedRowCountsThrows() {
+        // SF-09 的崩溃根因：两半行数失配时 combine 的 require 直接抛；
+        // 生产入口不得直调 combine，必须经 splitLayoutOrFallback 回落。
+        val numbers = NumberKeyboard.buildLayout(variant, splitHalf = true).dropLast(1)
+        val t9 = T9Keyboard.buildLayout(variant, splitHalf = true)
+        try {
+            T9SplitLayout.combine(numbers, t9, numbersRight = false)
+            fail("行数失配时 combine 必须抛 IllegalArgumentException")
+        } catch (ex: IllegalArgumentException) {
+            assertTrue(ex.message?.contains("same row count") == true)
+        }
+    }
+
+    @Test fun splitOrFallbackReturnsSplitRowsWhenCombineSucceeds() {
+        val rows = T9Keyboard.splitLayoutOrFallback(variant, numbersRight = false)
+        assertEquals(T9SplitLayout.combine(variant, false).rows, rows)
+    }
+
+    @Test fun splitOrFallbackFallsBackToNonSplitLayoutWhenCombineThrows() {
+        // 行数失配时回落非分体布局、不崩：与正常出厂布局逐行一致。
+        val rows = T9Keyboard.splitLayoutOrFallback(variant, numbersRight = false) { _, _ ->
+            throw IllegalArgumentException("t9 split halves must have the same row count")
+        }
+        assertEquals(T9Keyboard.buildLayout(variant), rows)
     }
 }
