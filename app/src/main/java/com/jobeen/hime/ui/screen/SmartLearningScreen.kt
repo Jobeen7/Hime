@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,11 @@ import com.jobeen.hime.base.learning.LearningAggregator
 import com.jobeen.hime.base.learning.LearningRunner
 import com.jobeen.hime.base.learning.LearningScheduler
 import com.jobeen.hime.base.learning.SmartLearningSettings
+import com.jobeen.hime.base.ngram.UserCollocationStore
 import com.jobeen.hime.base.util.ToastUtil
+import com.jobeen.hime.data.UserFiles
+import com.jobeen.hime.engine.EngineFactory
+import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
@@ -66,7 +71,6 @@ fun SmartLearningScreen(
     var learningEnabled by remember { mutableStateOf(settings.learningEnabled) }
     var corpusEnabled by remember { mutableStateOf(settings.corpusEnabled) }
     var newWordEnabled by remember { mutableStateOf(settings.newWordEnabled) }
-    var predictionEnabled by remember { mutableStateOf(settings.wordPredictionEnabled) }
     var threshold by remember { mutableIntStateOf(settings.newWordThreshold) }
     var running by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -133,15 +137,6 @@ fun SmartLearningScreen(
                     onCheckedChange = {
                         corpusEnabled = it
                         settings.corpusEnabled = it
-                    },
-                )
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_prediction),
-                    subtitle = stringResource(R.string.smart_learning_prediction_desc),
-                    checked = predictionEnabled,
-                    onCheckedChange = {
-                        predictionEnabled = it
-                        settings.wordPredictionEnabled = it
                     },
                 )
             }
@@ -228,7 +223,8 @@ fun SmartLearningScreen(
                     showClearConfirm = false
                     scope.launch {
                         withContext(Dispatchers.IO) {
-                            LearningAggregator(File(context.filesDir, "learning")).clearAll()
+                            // DUP-2 合并清除：一次清两库（搭配＋自学习六文件）。
+                            clearAllLearningData(context.filesDir) { clearUserCollocations(context) }
                         }
                         settings.learnedWordCount = 0
                         refresh++
@@ -332,4 +328,35 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
             },
         )
     }
+}
+
+/**
+ * DUP-2 合并清除：自学习页保留的唯一“清除学习数据”入口一次清两库——
+ * 搭配（[UserCollocationStore]，经 [clearCollocations]）＋自学习六文件
+ * （[LearningAggregator.clearAll]：log/rolled/freq/bigram/corpus/imported）。
+ * 已写入用户词典的词条不动；SharedLearnedLexicon / T9SelfTrainModel 不碰
+ * （两处清除从未碰过它们，另立项）。
+ * 搭配清除失败时仍清自学习文件并返回 false；当前调用方沿用保留入口
+ * 原口径（toast 固定文案），失败不另行提示——见工人报告已知差距。
+ * 纯函数（File＋lambda），JVM 单测覆盖，见 SmartLearningClearTest。
+ */
+internal fun clearAllLearningData(
+    filesDir: File,
+    clearCollocations: () -> Boolean,
+): Boolean {
+    val collocationsCleared = clearCollocations()
+    LearningAggregator(File(filesDir, "learning")).clearAll()
+    return collocationsCleared
+}
+
+/**
+ * 搭配清除：引擎在时走引擎（内存表＋磁盘一起清，见
+ * [RimeEngine.clearPredictionLearning]）；引擎未运行时直清搭配文件
+ * （与被删的智能预测页清除同一退路）。需 Context，只到代码级核实，
+ * 不在 JVM 单测覆盖内（本模块单测无 Robolectric）。
+ */
+internal fun clearUserCollocations(context: Context): Boolean {
+    val engine = EngineFactory.current() as? RimeEngine
+    return if (engine != null) engine.clearPredictionLearning()
+    else UserCollocationStore(File(context.filesDir, UserFiles.USER_COLLOCATIONS_FILE_NAME)).clear()
 }

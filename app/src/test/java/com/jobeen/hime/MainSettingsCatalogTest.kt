@@ -443,8 +443,9 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_smartPredictionRows_focusToRenderedRows() {
-        // 智能预测页（C02）：开关／重训／导出／导入／清除 5 行都进索引；
-        // 定位标题缺省为行标题本身——5 个标题在
+        // 智能预测页（C02）：开关／重训／导出／导入 4 行都进索引；
+        // （DUP-2：清除行已删，清除只留自学习页一处。）
+        // 定位标题缺省为行标题本身——4 个标题在
         // SmartPredictionSettingsScreen 内均真实渲染（SwitchRow／NavRow
         // 的 rowAnchor 即行标题），U-M3 口径下可达；分段即所在分组标题。
         val rows = catalogRows().filter { it.pageKey == "smart_prediction" }
@@ -454,7 +455,6 @@ class MainSettingsCatalogTest {
                 R.string.smart_prediction_retrain,
                 R.string.smart_prediction_export,
                 R.string.smart_prediction_import,
-                R.string.smart_prediction_clear,
             ),
             rows.map { it.titleRes },
         )
@@ -462,7 +462,6 @@ class MainSettingsCatalogTest {
             listOf(
                 R.string.smart_prediction_group_switch,
                 R.string.smart_prediction_group_model,
-                R.string.smart_prediction_group_learning,
                 R.string.smart_prediction_group_learning,
                 R.string.smart_prediction_group_learning,
             ),

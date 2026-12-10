@@ -8,13 +8,15 @@ import com.jobeen.hime.base.util.appContext
 /**
  * §3.2-1 词库自学习开关与状态（prefs 文件 `smart_learning`，设备本地）。
  *
- * 默认口径（照搬来源）：总开关关；语料积累关；下词联想关；
+ * 默认口径（照搬来源）：总开关关；语料积累关；
  * 新词自动入库默认开——但只在总开关开时才生效，设置页文案须写明。
  * 阈值默认 5，可选 3/5/10/20。
  *
  * 注意：智能整句开关与语法模型（GrammarSetup）本次暂缓——Hime
  * 没有逐方案 `<schemaId>.custom.yaml` 写路径（U3 未决），故本类
  * 不设 smartSentenceEnabled / grammarLanguage，不留无消费者的配置。
+ * （DUP-1：已删“下词联想”死开关 wordPredictionEnabled——全树零消费方，
+ * 生效的预测开关是 CandidateManager 的 prediction_enabled 键。）
  */
 class SmartLearningSettings(private val prefs: SharedPreferences) {
 
@@ -29,10 +31,6 @@ class SmartLearningSettings(private val prefs: SharedPreferences) {
     var newWordEnabled: Boolean
         get() = prefs.getBoolean(KEY_NEW_WORD_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_NEW_WORD_ENABLED, value).apply()
-
-    var wordPredictionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WORD_PREDICTION_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_WORD_PREDICTION_ENABLED, value).apply()
 
     var newWordThreshold: Int
         get() = prefs.getInt(KEY_THRESHOLD, DEFAULT_THRESHOLD)
@@ -65,7 +63,6 @@ class SmartLearningSettings(private val prefs: SharedPreferences) {
         private const val KEY_LEARNING_ENABLED = "learning_enabled"
         private const val KEY_CORPUS_ENABLED = "corpus_enabled"
         private const val KEY_NEW_WORD_ENABLED = "new_word_enabled"
-        private const val KEY_WORD_PREDICTION_ENABLED = "word_prediction_enabled"
         private const val KEY_THRESHOLD = "new_word_threshold"
         private const val KEY_LAST_TIME = "last_learning_time"
         private const val KEY_LAST_IMPORTED = "last_imported_count"
