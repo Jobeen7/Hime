@@ -88,7 +88,13 @@ class SkinSnapshotFactoryTest {
 
     /**
      * M-I13 守门（报告 F-13 草图）：内存缓存快照后，还原写盘同 id 新内容
-     * → 未失效前 peek 仍是旧快照；失效后 peek 即新内容。
+     * → peek 即新内容。注意口径变化：F-13 的旧 bug（未失效前 peek 仍是
+     * 旧快照）已由 P-05 的源文件 stat 检查关闭——peek 在源文件 mtime／
+     * 长度变化时自行重建；M-I13 的还原时显式 invalidateAll 仍保留
+     * （跨进程／stat 同值时的兜底）。本测试钉 P-05 的自愈行为：
+     * 改文件（改色值并推后 mtime 保证 stat 一定变化——同长替换在
+     * 同一毫秒内写盘时 mtime 可能不变）后不调失效即读到新内容；
+     * 再显式 invalidateAll 后仍是新内容。
      */
     @Test fun restoreSameIdNewContent_peekReturnsNewAfterInvalidate() {
         val root = tempRoot()
@@ -113,9 +119,10 @@ class SkinSnapshotFactoryTest {
             val rewritten = original.replace("#FFFCF6", "#112233")
             assertTrue(rewritten != original)
             appearanceFile.writeText(rewritten)
-            // 未失效前 peek 仍是旧快照（F-13 的 bug）。
-            assertEquals("#FFFCF6", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
-            // 还原后失效：再 peek 即新内容。
+            appearanceFile.setLastModified(System.currentTimeMillis() + 5000)
+            // P-05：源文件 stat 变了，peek 自行重建，不再返回旧快照。
+            assertEquals("#112233", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
+            // 还原后失效：再 peek 仍是新内容。
             SkinSnapshotFactory.invalidateAll()
             assertEquals("#112233", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
         } finally {

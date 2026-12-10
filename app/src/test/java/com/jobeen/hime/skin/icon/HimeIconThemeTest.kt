@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.skin.icon
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.LauncherIcon
 import kotlinx.serialization.encodeToString
@@ -279,7 +280,9 @@ class HimeIconThemeTest {
         val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
         assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
         for (file in files) {
-            val theme = Json.decodeFromString<HimeIconTheme>(file.readText())
+            // 严格 Json 会因未知键 thumbnail_svg（预览缩略图，非模型字段）
+            // 拒收全部 14 套：解码用宽容实例，与生产侧 IconThemeStore 同口径。
+            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
             assertNull("${file.name}: ${theme.validate(slugs, known)}", theme.validate(slugs, known))
         }
     }
