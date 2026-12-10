@@ -243,4 +243,17 @@ class SimplifyDeadCodeGuardTest {
             assertTrue("校验元数据条目丢失：$component", component in metadata)
         }
     }
+
+    @Test
+    fun deletedManagerMembers_haveZeroAliasCalls() {
+        // VA-D11 跟进：限定名针（AsrModelManager.isReady 等）拦不住别名调用，
+        // F11VoiceListTest 曾以 manager.isReady(...) 漏网，CI 编译才红。
+        // 测试里 manager 即 AsrModelManager，别名调用同样 gate。
+        val root = repoRoot()
+        val self = guardSelf(root)
+        val code = sourceFiles(root, "app/src/main", "app/src/test")
+        assertZero("manager.isReady(", code, self)
+        assertZero("manager.clearSelection(", code, self)
+        assertZero("manager.uninstall(", code, self)
+    }
 }
