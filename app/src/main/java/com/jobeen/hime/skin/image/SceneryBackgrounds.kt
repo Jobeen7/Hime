@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.image
 
-import com.jobeen.hime.skin.model.SkinStyle
 import java.io.File
 
 /**
@@ -18,15 +17,14 @@ import java.io.File
  *
  * 接线（不另建渲染引擎）：资产逻辑 id 为 `scenery/<file>.png`，
  * [SkinImageStore] 以 `skin/` 前缀解析为包内路径
- * `skin/scenery/<file>.png`；[applyToStyle] 把它写进
- * [SkinStyle.backgroundImage] 后，走 F10 已有链路
+ * `skin/scenery/<file>.png`；内置主题侧 7 个同名预设（见
+ * `KeyboardThemePresets` 的风景背景主题，与 `native_scenic` 同款
+ * 半透明键面，只换背景图）直接取资产 id 作背景图，走 F10 已有链路
  * `KeyboardColors.applySnapshotColors` → `backgroundImageAsset` →
  * `KeyboardWindowView.applyWindowBackground` → [SkinImageStore] 异步
- * 解码铺底。内置主题侧另有 7 个同名预设（见 `KeyboardThemePresets`
- * 的风景背景主题，与 `native_scenic` 同款半透明键面，只换背景图）。
+ * 解码铺底。
  *
- * 诚实报错：未知 id 一律返回 [ApplyResult.UnknownId]，不静默回落、
- * 不冒充已应用；[missingInSourceTree] 供单测核对 7 张图齐全。
+ * [missingInSourceTree] 供单测核对 7 张图齐全。
  */
 object SceneryBackgrounds {
 
@@ -75,24 +73,6 @@ object SceneryBackgrounds {
 
     /** 是否本项登记的风景背景资产 id（未登记的一律 false，不猜）。 */
     fun isSceneryAsset(assetId: String): Boolean = ALL.any { it.assetId == assetId }
-
-    /** 把一张风景背景设为样式背景图的结果：成功或未知 id（诚实报错）。 */
-    sealed interface ApplyResult {
-        /** 已应用：[style] 的 `backgroundImage` 为该图资产 id。 */
-        data class Applied(val style: SkinStyle) : ApplyResult
-
-        /** 未知 id：未改任何样式，调用方须据此提示，不得静默回落。 */
-        data class UnknownId(val id: String) : ApplyResult
-    }
-
-    /**
-     * 把 [sceneryId] 对应风景背景设为 [style] 的背景图。
-     * 未知 id 返回 [ApplyResult.UnknownId]，不抛异常、不回落默认值。
-     */
-    fun applyToStyle(style: SkinStyle, sceneryId: String): ApplyResult {
-        val background = byId(sceneryId) ?: return ApplyResult.UnknownId(sceneryId)
-        return ApplyResult.Applied(style.copy(backgroundImage = background.assetId))
-    }
 
     /**
      * 源码树资产根（`app/src/main/assets`）下逐张核对存在且非空；
