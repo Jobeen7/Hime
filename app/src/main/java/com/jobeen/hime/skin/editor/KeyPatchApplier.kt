@@ -155,6 +155,7 @@ object KeyPatchApplier {
                 border = source.border,
                 margin = source.margin,
                 viewId = source.viewId,
+                dualColumnInLandscape = source.dualColumnInLandscape,
             )
             is KeyDef.Appearance.Text -> KeyDef.Appearance.Text(
                 displayText = source.displayText,

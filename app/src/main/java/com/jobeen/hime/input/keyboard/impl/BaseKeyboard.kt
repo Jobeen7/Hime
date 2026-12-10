@@ -12,11 +12,13 @@ import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.engine.KeyLatencyProbe
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.input.EnterDecision
 import com.jobeen.hime.input.EnterFieldBoundary
 import com.jobeen.hime.input.EnterOutcome
+import com.jobeen.hime.input.keyboard.KeyPressOrder
 import com.jobeen.hime.input.keyboard.key.AltTextKeyView
 import com.jobeen.hime.input.keyboard.key.CustomGestureView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
@@ -621,6 +623,16 @@ abstract class BaseKeyboard(
                                     }
                                 }
 
+                                android.view.MotionEvent.ACTION_CANCEL -> {
+                                    // §3.1-7 触摸取消后符号可再点：CANCEL 不走
+                                    // onTouchUpListener，弹窗不关会一直挡着本键；
+                                    // 先关弹窗、清高亮，不提交（与出界取消同口径）。
+                                    if (keyboardPopup.isShowing()) {
+                                        keyboardPopup.dismiss()
+                                        gridHighlight = null
+                                    }
+                                }
+
                                 else -> {}
                             }
                             false
@@ -652,6 +664,10 @@ abstract class BaseKeyboard(
             // 后再链式接线（见循环后），避免与 popups/语音分支
             // 的单槽位监听互相覆盖。
             var hasMomentaryShift = false
+            // §3.1-12 多指 hold 追踪：本键有 Press 分支（设了
+            // onTouchDownListener、调 pressDown）时才在循环后链抬手释放；
+            // 按住上档键不走点击分发，不计入。
+            var hasPressBehavior = false
             // 空格移光标状态机（C20）：行为循环里建、循环后链语音
             // 接管标记；同一键只有一个空格行为，最多一个实例。
             var spaceCursorDrag: SpaceCursorDrag? = null
@@ -675,6 +691,25 @@ abstract class BaseKeyboard(
                                     )
                                 )
                             })
+                            // §3.1-12 按键推测：按下（ACTION_DOWN）时先算。
+                            // 与点击同一解析（按下瞬间求值）；单槽位监听只
+                            // 追加不覆盖（按住上档的链式钩子在循环后仍会
+                            // 链上 prevDown）。长按/滑动不另处理：抬手非
+                            // 点按时 take 恒 miss，引擎侧自动撤回。
+                            // 多指 hold 追踪：本键按下即计一次，抬手释放
+                            // 由循环后链式钩子统一接（见 hasPressBehavior）。
+                            hasPressBehavior = true
+                            val prevDown = onTouchDownListener
+                            onTouchDownListener = { v ->
+                                prevDown?.invoke(v)
+                                onKeyDown(
+                                    resolvePressAction(
+                                        behavior,
+                                        KeyboardStateManager.isComposingNow,
+                                        isUppercased,
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -935,6 +970,17 @@ abstract class BaseKeyboard(
                     onMomentaryShiftUp()
                 }
             }
+            if (hasPressBehavior) {
+                // §3.1-12 多指 hold 追踪：抬手释放一次。链在循环最后，
+                // 盖住各分支对 onTouchUpListener 的覆写（语音长按分支
+                // 直接赋值会盖掉 Press 分支的链）。ACTION_CANCEL 不走
+                // onTouchUpListener，漏计数由 onFinishInputView 的 reset 兜底。
+                val prevUp = onTouchUpListener
+                onTouchUpListener = { v ->
+                    prevUp?.invoke(v)
+                    KeyPressOrder.release()
+                }
+            }
         }
     }
 
@@ -993,10 +1039,26 @@ abstract class BaseKeyboard(
 
 
 
+    /** §3.1-12 按键推测：按下分发（只排队先算，不在主线程算）。 */
+    protected open fun onKeyDown(action: KeyboardAction) {
+        // 多指 hold 追踪：先计本次按下，返回值（按下前是否空闲）随动作
+        // 一并传给监听方作先算准入；抬手释放由循环后链式钩子接。
+        val wasIdle = KeyPressOrder.pressDown()
+        keyActionListener?.onKeyDown(action, wasIdle)
+    }
+
     protected open fun onAction(action: KeyboardAction) {
         // 性能埋点（2026-10-29 item-1 B）：按键分发起点，终点在
         // MessageHandler 的 Commit 处理（配对窗口 2s，首个提交为准）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteKeyPress()
+        // §3.1-12 延迟探针：单字母点按抬手时布防（M2 起点）；候选帧
+        // 应用到网格时由 MessageHandler 收一次样本。门控关时
+        // started() 即 no-op；非字母键不布防。
+        if (action is KeyboardAction.KeySequenceAction &&
+            action.sequence.length == 1 && action.sequence[0] in 'a'..'z'
+        ) {
+            KeyLatencyProbe.started()
+        }
         // 输入统计（2026-10-29 item-1 C）：按键计数（语音拖动
         // 探针除外，见 InputStats.noteKeyPress）。
         com.jobeen.hime.input.stats.InputStats.noteKeyPress(action)

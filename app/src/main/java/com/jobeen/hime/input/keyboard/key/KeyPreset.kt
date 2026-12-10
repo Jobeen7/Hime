@@ -93,12 +93,13 @@ fun commitKey(
     )
 )
 
-fun sidePannelKey(percentWidth: Float = 0.15f, rowSpan: Int = 3, visableRow: Int = 4) = KeyDef(
+fun sidePannelKey(percentWidth: Float = 0.15f, rowSpan: Int = 3, visableRow: Int = 4, dualColumnInLandscape: Boolean = false) = KeyDef(
     appearance = KeyDef.Appearance.SidePannel(
         rowSpan = rowSpan,
         visableRow = visableRow,
         percentWidth = percentWidth,
-        variant = Variant.Alternative
+        variant = Variant.Alternative,
+        dualColumnInLandscape = dualColumnInLandscape,
     ),
     behaviors = setOf(),
 )

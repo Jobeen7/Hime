@@ -16,6 +16,7 @@
     <string name="symbol_pairing_full_width">全角符号成对</string>
     <string name="symbol_pairing_full_width_desc">全角括号、书名号与中文引号</string>
     <string name="symbol_category_all">全部</string>
+    <string name="emoji_search_hint">搜索</string>
     <string name="auto_punct">自动标点</string>
     <string name="auto_punct_desc">句末自动补全标点，需先在语音设置页下载标点模型</string>
     <string name="mnemonic_hints">助记提示</string>
@@ -883,6 +884,8 @@
     <string name="clipboard_extract_action">提取内容</string>
     <string name="clipboard_extract_title">提取到的内容</string>
     <string name="clipboard_extract_custom_kind">自定义规则</string>
+    <!-- §3.1-5 浏览器网址建议入口 -->
+    <string name="clipboard_open_url_action">在浏览器中打开</string>
 
     <!-- Clipboard / Phrase capsule -->
     <string name="clipboard_tab">剪切板</string>
@@ -1169,6 +1172,7 @@
     <string name="menu_about">关于</string>
     <string name="menu_performance">性能</string>
     <string name="choose_schema">选择输入方案</string>
+    <string name="schema_picker_group_shuangpin">双拼</string>
     <string name="tag_layout_t9">九宫格</string>
     <string name="tag_layout_t15">15键</string>
     <string name="tag_layout_full">全键盘</string>
@@ -2273,6 +2277,7 @@
     <string name="perf_event_key_engine">引擎处理</string>
     <string name="perf_event_key_commit">提交上屏</string>
     <string name="perf_event_main_lag">主线程卡顿</string>
+    <string name="perf_event_key_speculation">按键推测</string>
     <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s</string>
     <string name="symbol_bar_config_invalid">符号栏配置无效</string>
     <string name="symbol_bar_not_configured">符号栏未配置</string>

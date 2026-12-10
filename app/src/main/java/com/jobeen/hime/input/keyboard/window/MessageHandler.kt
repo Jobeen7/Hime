@@ -5,6 +5,7 @@ import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import com.jobeen.hime.engine.KeyLatencyProbe
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.PairCommitQueue
 import com.jobeen.hime.input.AutoPunct
@@ -124,6 +125,12 @@ class MessageHandler(
                         message.isLastPage,
                         mode,
                     )
+                    // §3.1-12 延迟探针：候选帧已应用到网格（M2 终点），收一次
+                    // 样本；窗口未挂接时无网格可言，不收。门控关时 posted()
+                    // 即 no-op。追加页（分页续取）不收——M2 只量首屏帧。
+                    if (window != null) {
+                        KeyLatencyProbe.posted()
+                    }
                 }
             }
 

@@ -66,12 +66,16 @@ class NumberKeyboard(
         // 随主题取，静态单例会在主题间串色——正是本次要修的根因
         // [splitHalf]（§3.2-19 九键分体数字半）：拆开后「返回」回九键
         // 没用（九键就在旁边那半），去掉、0 补上它的宽。
+        // §3.1-7：底行新增「%」键（0.10），再从宽键「0」扣回
+        // 0.10（0.20333→0.10333，与「,」/「@」同宽），其余底行
+        // 键不变；「%」长按出「‰」（见下方 popups）。分体时「0」
+        // 再补「返回」让出的 0.15（0.10333→0.25333）。
         fun buildLayout(
             returnVariant: Variant,
             splitHalf: Boolean = false,
         ): List<List<KeyDef>> = listOf(
             listOf(
-                sidePannelKey(rowSpan = 3, visableRow = 4),
+                sidePannelKey(rowSpan = 3, visableRow = 4, dualColumnInLandscape = true),
                 commitKey("1", percentWidth = 0.22333f, fontSize = 22f, id = KeyIds.Number.NUM_KEY_1),
                 commitKey("2", percentWidth = 0.22333f, fontSize = 22f, id = KeyIds.Number.NUM_KEY_2),
                 commitKey("3", percentWidth = 0.22333f, fontSize = 22f, id = KeyIds.Number.NUM_KEY_3),
@@ -96,14 +100,59 @@ class NumberKeyboard(
                 commitKey(",", variant = Variant.Alternative, percentWidth = 0.10333f, id = KeyIds.Number.NUM_COMMA),
                 commitKey(
                     "0",
-                    percentWidth = if (splitHalf) 0.35333f else 0.20333f,
+                    percentWidth = if (splitHalf) 0.25333f else 0.10333f,
                     variant = Variant.Alternative,
                     id = KeyIds.Number.NUM_KEY_0,
                 ),
+                percentKey(percentWidth = 0.10f, id = KeyIds.Number.NUM_PERCENT),
                 commitKey(".", percentWidth = 0.13f, variant = Variant.Alternative, id = KeyIds.Number.NUM_DOT),
                 atKey(percentWidth = 0.10333f, id = KeyIds.Number.NUM_AT),
                 returnKey(percentWidth = 0.18f, variant = returnVariant, id = KeyIds.Number.NUM_ENTER),
             ),
+        )
+
+        /**
+         * 侧栏符号（§3.1-7，源仓 SymbolColumnItems 口径，共 17 项，
+         * 自上而下）：前 4 为九宫格运算符，其余为括号／比较／阶乘／
+         * 幂／根／冒号／@／#／~。侧栏本身已可滚动（SidePanelView
+         * 按内容高算 maxScroll）：17 项＞单屏 4 项即滚；横屏双列
+         * 见 SidePannel.dualColumnInLandscape。
+         */
+        internal val SYMBOL_BAR_ITEMS: List<KeyDef> =
+            listOf("+", "-", "*", "/", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~")
+                .map { symbol -> symbolBarItem(symbol) }
+
+        private fun symbolBarItem(text: String): KeyDef = KeyDef(
+            appearance = KeyDef.Appearance.Text(
+                displayText = text,
+                textSize = 15f,
+                percentWidth = 0.5f,
+                margin = false,
+                variant = Variant.Alternative,
+            ),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(text))),
+        )
+
+        /**
+         * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」
+         *（initialSelectedIndex = 0，单项恒选中，松手即提交）。
+         */
+        private fun percentKey(percentWidth: Float, id: String?): KeyDef = KeyDef(
+            appearance = KeyDef.Appearance.Text(
+                displayText = "%",
+                textSize = 20f,
+                variant = Variant.Alternative,
+                percentWidth = percentWidth,
+            ),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction("%"))),
+            popups = arrayOf(
+                KeyDef.Popup.Keyboard(
+                    label = "%",
+                    keys = listOf(KeyboardAction.CommitAction("‰")),
+                    initialSelectedIndex = 0,
+                ),
+            ),
+            id = id,
         )
     }
 
@@ -112,19 +161,7 @@ class NumberKeyboard(
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
-        super.updateSidePanel(
-            listOf("+", "-", "*", "/", "=", "~", "?", "!").map { ch ->
-                KeyDef(
-                    appearance = KeyDef.Appearance.Text(
-                        displayText = ch,
-                        textSize = 15f,
-                        percentWidth = 0.5f,
-                        margin = false,
-                        variant = Variant.Alternative
-                    ),
-                    behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(ch))),
-                )
-            })
+        super.updateSidePanel(SYMBOL_BAR_ITEMS)
     }
 
     override fun updatePunctuationMode(mode: PunctuationMode)= run { }

@@ -1,6 +1,7 @@
 package com.jobeen.hime.engine.rime.host
 
 import com.jobeen.hime.base.util.PinYinUtil
+import com.jobeen.hime.data.merge.SyllableOption
 import com.jobeen.hime.engine.IBehaviorHost
 import com.jobeen.hime.engine.behavior.IBehavior
 import com.jobeen.hime.engine.data.CandidatePinYin
@@ -307,10 +308,17 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
         fuzzyGroups: Set<String> = emptySet(),
     ): List<CandidatePinYin> {
         val (sequence, position) = sequenceAndPosition(currentInput, confirmedLen) ?: return emptyList()
-        return toCandidatePinYins(
+        val base = toCandidatePinYins(
             sequence, position,
             PinYinUtil.possibleCombinations(candidatePinYinType, sequence, fuzzyGroups),
         )
+        // §3.1-18 左栏双读音：仅 T9 且模糊音开启时，把近音折叠进主读音
+        // （栏内显示 shu/su 一项，点选只送主读音拼写）。当前段按构造
+        // 未选（sequenceAndPosition 只展开空闲段），故 selectedSpelling
+        // 为 null；Full 段不走九键索引，不合并。
+        if (candidatePinYinType != PinYinUtil.CandidateKindT9 || fuzzyGroups.isEmpty()) return base
+        val options = PinYinUtil.possibleT9RailOptions(sequence, fuzzyGroups, null, -1)
+        return applyRailOptions(base, options)
     }
 
     /**
@@ -456,4 +464,25 @@ class BehaviorHost(val rimeJob: IRimeJob) : IBehaviorHost {
         // 与 segmentKey 同义，字符形式，便于逐字符比对
         var segmentKeyChar: Char = segmentKey.toCharArray().first()
     }
+}
+
+/**
+ * §3.1-18 栏层合并落到候选拼音列表（纯函数）：按 [SyllableOption] 把
+ * 近音条目折叠进主读音条目。显示用 [SyllableOption.label]（shu/su），
+ * 点选用主读音拼写（[CandidatePinYin.pinYin] 仍是主读音，t9SetPinyin
+ * 只收到主读音）。主读音在 plain 里找不到时跳过（宁可漏、不可错）；
+ * 全部跳过时回落到 plain（旧行为），不返回空栏。
+ */
+internal fun applyRailOptions(
+    plain: List<CandidatePinYin>,
+    options: List<SyllableOption>,
+): List<CandidatePinYin> {
+    if (options.isEmpty()) return plain
+    val bySpelling = plain.associateBy { it.pinYin }
+    val out = ArrayList<CandidatePinYin>(options.size)
+    for (opt in options) {
+        val found = bySpelling[opt.spelling] ?: continue
+        out.add(CandidatePinYin(opt.spelling, found.raw, found.position, label = opt.label))
+    }
+    return if (out.isEmpty()) plain else out
 }

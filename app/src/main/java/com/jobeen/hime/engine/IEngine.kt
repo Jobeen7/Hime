@@ -18,6 +18,12 @@ interface IEngine {
     fun processKey(service: InputMethodService, key: KeyEvent): Unit?
 
     /**
+     * §3.1-12 按键推测入口：键盘按下时先算（只排队，不在主线程算）。
+     * 缺省空实现（非 Rime 引擎无此通道时不崩溃）；总开关关时不做任何事。
+     */
+    fun speculateKeyDown(keycode: Int) {}
+
+    /**
      * 回车键精简决策入口（2026-11-03）：软回车键与注入的回车键
      * 都走这里，不再经 processKey 的状态键旧路径。字段属性在
      * 分发时点由 EditorInfo 映射（多行／不要换行标志／动作），

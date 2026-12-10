@@ -38,6 +38,10 @@ object PerfMonitor {
         // P4 分段探针（默认关闭的诊断门控之下才记；聚合按事件 pooled，
         // 逐条明细（含 step/stage 名）在 JSONL 里，见 noteStartupStep/noteStage）：
         STARTUP_STEP, KEY_DISPATCH, KEY_ENGINE, KEY_COMMIT, MAIN_LAG,
+        // §3.1-12 延迟探针（M2）：抬手→候选帧应用到网格的逐键延迟，
+        // 每样本一条 JSONL（meta 带 spec=hit/miss/none）；聚合只看
+        // 总体，分 spec 的中位数/p90 由 JSONL 离线算。
+        KEY_SPECULATION,
     }
 
     data class Aggregate(val count: Long, val avg: Double, val max: Long)

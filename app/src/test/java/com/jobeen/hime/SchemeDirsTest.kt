@@ -34,6 +34,47 @@ class SchemeDirsTest {
     }
 
     @Test
+    fun newImportDirName_freeName_returnsBase() {
+        val root = Files.createTempDirectory("schemedirs-newdir").toFile()
+        try {
+            assertEquals("wanxiang", SchemeDirs.newImportDirName(root, "wanxiang"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newImportDirName_takenName_suffixesUntilFree() {
+        val root = Files.createTempDirectory("schemedirs-newdir2").toFile()
+        try {
+            File(root, "wanxiang").mkdirs()
+            assertEquals("wanxiang-1", SchemeDirs.newImportDirName(root, "wanxiang"))
+            File(root, "wanxiang-1").mkdirs()
+            assertEquals("wanxiang-2", SchemeDirs.newImportDirName(root, "wanxiang"))
+            // 占位是普通文件同样顺延（落点不能是文件）。
+            File(root, "plain").writeText("blocker")
+            assertEquals("plain-1", SchemeDirs.newImportDirName(root, "plain"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newImportDirName_reservedName_suffixesProtectedForm() {
+        val root = Files.createTempDirectory("schemedirs-newdir3").toFile()
+        try {
+            // 保留名先走 importDirName（default → default-pkg），再顺延。
+            assertEquals("default-pkg", SchemeDirs.newImportDirName(root, "default"))
+            File(root, "default-pkg").mkdirs()
+            assertEquals("default-pkg-1", SchemeDirs.newImportDirName(root, "default"))
+            // 净化与 importDirName 同口径。
+            assertEquals("a_b", SchemeDirs.newImportDirName(root, "a/b"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun migrationMoves_movesFlatChildrenExceptBuild() {
         val root = Files.createTempDirectory("schemedirs-root").toFile()
         try {

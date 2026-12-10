@@ -201,6 +201,11 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     private fun resetState() {
         touchMovedOutside = false
+        // §3.1-7 触摸取消后符号可再点：gestureConsumed 由手势监听方
+        // 置位（swipe 关时也会置位），必须随手势结束无条件清掉；
+        // 之前只在 swipeEnabled 时清，swipe 关的手势取消后该标志
+        // 永久残留，handleRelease 恒判不点击，键再也点不动。
+        gestureConsumed = false
         if (longPressEnabled) {
             longPressTriggered = false
             repeatHandler.removeCallbacks(longPressRunnable)
@@ -217,7 +222,6 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
             swipeYUnconsumed = 0f
             swipeTotalX = 0
             swipeTotalY = 0
-            gestureConsumed = false
         }
         // double tap state should be preserved on touch up
     }

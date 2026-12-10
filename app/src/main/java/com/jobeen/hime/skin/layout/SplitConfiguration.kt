@@ -94,6 +94,39 @@ data class SplitConfiguration(
     }
 
     /**
+     * 合拢拖动是否触发：分体生效且拖动距离达到阈值；
+     * 小于阈值不合拢（误触/小幅拖动不收拢），达到阈值合拢。
+     * 阈值默认 [MERGE_DRAG_THRESHOLD_DP]（手势阈值惯例值，未核实）。
+     */
+    fun shouldMergeOnDrag(
+        dragDp: Double,
+        widthDp: Double,
+        thresholdDp: Double = MERGE_DRAG_THRESHOLD_DP,
+    ): Boolean = isActive(widthDp) && dragDp.isFinite() && dragDp >= thresholdDp
+
+    /**
+     * 中缝区间（dp）：当前缺口在行内的横向范围；不分时返回 null。
+     * 两半等宽，缺口居中：[（宽 − 缺口）/ 2，（宽 + 缺口）/ 2]。
+     */
+    fun seamRange(widthDp: Double, keyCount: Int, hasSpaceKey: Boolean = false): ClosedRange<Double>? {
+        val gapDp = gap(widthDp, keyCount, hasSpaceKey = hasSpaceKey)
+        if (gapDp <= 0.0) return null
+        val start = (widthDp - gapDp) / 2.0
+        return start..(start + gapDp)
+    }
+
+    /** 确认卡中缝触摸是否收回：触点落在中缝区间内则收回，否则不收回。 */
+    fun seamTouchRetracts(
+        touchXDp: Double,
+        widthDp: Double,
+        keyCount: Int,
+        hasSpaceKey: Boolean = false,
+    ): Boolean {
+        val seam = seamRange(widthDp, keyCount, hasSpaceKey) ?: return false
+        return touchXDp in seam
+    }
+
+    /**
      * 该宽度下的缺口宽（dp），0 = 不分。自动缺口 = 宽面超出
      * 560dp 内容宽的部分（拇指可及上限）；手动缺口 = 宽度 ×
      * [gapFraction]。缺口不得挤占每键最小宽度与行内键距，
@@ -224,6 +257,12 @@ data class SplitConfiguration(
 
         /** 分体后每半空格的最小宽度（dp）：半宽低于它点不到，缺口须让路。 */
         const val MIN_SPLIT_SPACE_HALF_DP: Double = 44.0
+
+        /**
+         * 合拢拖动阈值（dp）：拖动距离达到它才合拢。
+         * 手势阈值惯例值，仓库内无现成参照，未核实，由协调器核对。
+         */
+        const val MERGE_DRAG_THRESHOLD_DP: Double = 24.0
 
         /** 生效缺口占比上限（几何交叉核对值）。 */
         const val MAX_GAP_FRACTION: Double = 0.6

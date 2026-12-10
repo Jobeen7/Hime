@@ -237,7 +237,7 @@ abstract class SidePanelView(
                     recycleVelocityTracker()
                     removeCallbacks(longPressRunnable)
                     if (!longPressTriggered) {
-                        pressedIndex = render.itemIndexAt(panel, event.y, scrollOffset)
+                        pressedIndex = render.itemIndexAt(panel, event.x, event.y, scrollOffset)
                         val itemHeight = render.itemHeight(panel.height())
                         if (pressedIndex >= 0 && abs(event.y - downY) < itemHeight) {
                             click = true

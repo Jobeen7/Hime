@@ -193,6 +193,26 @@ object SchemeDirs {
         return if (name == INITIAL_DIR || name == "build") "$name-pkg" else name
     }
 
+    /**
+     * 导入为独立新目录时的目录名分配（纯函数）：导出名空闲即用；
+     * 已被占用（目录或文件）时顺延 -1、-2……，直到空闲名。
+     * 净化与保留名（build、初始目录）走 [importDirName]；顺延后缀
+     * 与迁移冲突备份（[preserveAsBackup]）同口径。
+     * 导入事务 [SchemePackageImport.importPackageTransaction] 的
+     * asNewDirectory=true 时用本函数取目标名，保证落点是全新目录、
+     * 不与既有目录合并。
+     */
+    fun newImportDirName(root: File, baseName: String): String {
+        val base = importDirName(baseName)
+        if (!File(root, base).exists()) return base
+        var suffix = 1
+        while (true) {
+            val candidate = "$base-$suffix"
+            if (!File(root, candidate).exists()) return candidate
+            suffix++
+        }
+    }
+
     /** 根下的方案目录（仅子目录，按名排序；平铺残留文件、隐藏目录与 build 不计）。 */
     fun listDirs(root: File): List<File> {
         if (!root.isDirectory) return emptyList()

@@ -20,6 +20,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import java.io.File
+import com.jobeen.hime.input.keyboard.KeyPressOrder
 import com.jobeen.hime.input.keyboard.impl.IKeyboard
 import com.jobeen.hime.input.keyboard.impl.ISubCollectionPageable
 import com.jobeen.hime.input.keyboard.impl.ISidePanelKeyboard
@@ -1808,6 +1809,9 @@ class KeyboardWindowView(
         inlineFieldActive = false
         pendingInlineAutofill = null
         hideInlineAutofill()
+        // §3.1-12 多指 hold 追踪：输入结束即无手指按着；复位计数，
+        // 兜底 ACTION_CANCEL 未走抬手回调造成的漏计数。
+        KeyPressOrder.reset()
     }
 
     // 设置变化触发的配色刷新走防抖合并（清点 Q4 起两条通道并成一条带

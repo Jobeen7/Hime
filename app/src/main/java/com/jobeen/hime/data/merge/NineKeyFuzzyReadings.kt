@@ -19,7 +19,13 @@ import com.jobeen.hime.base.util.PinYinUtil
  */
 class NineKeyFuzzyReadings(groups: Set<String>) {
 
-    data class Reading(val pinyin: String, val code: String, val near: Boolean)
+    /**
+     * 一读音的索引条目：[pinyin] 是待给出的读音，[code] 是它所匹配
+     * 的九键组码，[near] 为真表示模糊派生。[typed] 是派生来源读音：
+     * 近音条目记它由哪个精确读音模糊而来（如 su 的 typed 是 shu），
+     * 精确条目 typed == pinyin。栏层合并（[railOptions]）靠它找主读音。
+     */
+    data class Reading(val pinyin: String, val code: String, val near: Boolean, val typed: String)
 
     companion object {
         /** 声母组：第一段派生只用这些组。 */
@@ -64,10 +70,10 @@ class NineKeyFuzzyReadings(groups: Set<String>) {
             fun add(key: String, reading: Reading) {
                 getOrPut(key) { ArrayList() }.add(reading)
             }
-            add(code, Reading(syllable, code, near = false))
+            add(code, Reading(syllable, code, near = false, typed = syllable))
             for (variant in fuzzyVariants(syllable, groups)) {
                 val vCode = codeOf(variant) ?: continue
-                add(vCode, Reading(syllable, vCode, near = true))
+                add(vCode, Reading(syllable, vCode, near = true, typed = variant))
             }
         }
     }.mapValues { (_, readings) ->
@@ -88,4 +94,107 @@ class NineKeyFuzzyReadings(groups: Set<String>) {
         }
         return out
     }
+
+    /**
+     * 与 [options] 同查表、但不按读音跨档去重：同一读音的精确项与
+     * 近音项都保留（如 min 的三键精确项与 ming 派生的四键近音项）。
+     * 只供 [railOptions] 用——栏层合并要先按“已选 > 精确 > 近音”
+     * 对同读音取舍，[options] 的“最长码优先、只留一次”会把精确
+     * min 藏到近音 min 后面，栏层就再也分不清（见 NineKeyFuzzyRailTest
+     * 的 min 不被 ming 吞的用例）。[options] 本身不动。
+     */
+    fun readings(code: String): List<Reading> {
+        if (code.isEmpty()) return emptyList()
+        val out = ArrayList<Reading>()
+        for (length in minOf(6, code.length) downTo 1) {
+            val bucket = index[code.substring(0, length)] ?: continue
+            out.addAll(bucket)
+        }
+        return out
+    }
+}
+
+/**
+ * 九键左栏一个可点选项：主读音 [pinyin]（点选时向引擎送 [spelling]，
+ * 即主读音拼写，不送别名）+ 同组近音别名 [aliases]。显示标签是
+ * `shu/su` 形（无别名时就是主读音本身）；[matches] 供高亮判定，
+ * 任一读音的候选词都能让这一项高亮。
+ */
+data class SyllableOption(
+    val pinyin: String,
+    val digitLength: Int,
+    val spelling: String,
+    val near: Boolean,
+    val aliases: List<String> = emptyList(),
+) {
+    val label: String get() = if (aliases.isEmpty()) pinyin else "$pinyin/${aliases.joinToString("/")}"
+    fun matches(reading: String): Boolean = reading == pinyin || reading in aliases
+}
+
+/**
+ * 九键左栏双读音合并（纯函数，§3.1-18 显示层）：把一对模糊双读音并成
+ * 一个可点选项，不在列表里重复同一读音。
+ *
+ * 输入须是 [NineKeyFuzzyReadings.readings] 的原始结果（不要用
+ * [NineKeyFuzzyReadings.options]：它跨档去重，会把精确 min 藏到
+ * 近音 min 后面）。步骤：先按读音去重（已选 > 精确 > 近音），再合
+ * 并别名，最后按键数降序（稳定排序，同键数保持输入顺序）。
+ *
+ * 合并条件（须同时满足）：近音项以近音身份在栏内，且与精确项消费
+ * 相同按键数；它的派生来源（[NineKeyFuzzyReadings.Reading.typed]）
+ * 在栏内以精确身份出现、按键数也相同；该精确项不是用户已明确选过
+ * 的切分（[selectedSpelling] + [selectedLength] 不变时不合并）。
+ * 两道防吞 guard 由去重与条件本身保证：有独立短切分的读音（如三键
+ * 精确 min）先在去重里赢过四键近音 min，不会被 ming 吞掉；派生来源
+ * 不在栏内的无关读音（如 qiu）不参与合并。
+ */
+fun railOptions(
+    readings: List<NineKeyFuzzyReadings.Reading>,
+    selectedSpelling: String? = null,
+    selectedLength: Int = -1,
+): List<SyllableOption> {
+    if (readings.isEmpty()) return emptyList()
+    // 1. 同读音去重：已选 > 精确 > 近音；同级取首次（输入已是码长降序）。
+    val rank: (NineKeyFuzzyReadings.Reading) -> Int = { r ->
+        when {
+            selectedSpelling != null && r.pinyin == selectedSpelling &&
+                r.code.length == selectedLength -> 0
+            !r.near -> 1
+            else -> 2
+        }
+    }
+    val deduped = ArrayList<NineKeyFuzzyReadings.Reading>()
+    val bestByPinyin = LinkedHashMap<String, NineKeyFuzzyReadings.Reading>()
+    for (r in readings) {
+        val cur = bestByPinyin[r.pinyin]
+        if (cur == null || rank(r) < rank(cur)) bestByPinyin[r.pinyin] = r
+    }
+    deduped.addAll(bestByPinyin.values)
+    val exactByPinyin = deduped.filter { !it.near }.associateBy { it.pinyin }
+    // 2. 合并别名：近音项折叠进其 typed 主读音的精确项。
+    val aliasesByPrimary = LinkedHashMap<String, MutableList<String>>()
+    val mergedNear = HashSet<String>()
+    for (other in deduped) {
+        if (!other.near) continue
+        val primary = exactByPinyin[other.typed] ?: continue
+        if (other.code.length != primary.code.length) continue
+        if (selectedSpelling != null && primary.pinyin == selectedSpelling &&
+            primary.code.length == selectedLength
+        ) continue
+        aliasesByPrimary.getOrPut(primary.pinyin) { ArrayList() }.add(other.pinyin)
+        mergedNear.add(other.pinyin)
+    }
+    // 3. 被合并的近音项出栏；其余按按键数降序（稳定排序）。
+    return deduped
+        .filterNot { it.pinyin in mergedNear }
+        .map {
+            SyllableOption(
+                pinyin = it.pinyin,
+                digitLength = it.code.length,
+                spelling = it.pinyin,
+                near = it.near,
+                aliases = aliasesByPrimary[it.pinyin].orEmpty(),
+            )
+        }
+        .sortedByDescending { it.digitLength }
 }

@@ -253,7 +253,7 @@ class BuiltinPluginsTest {
         val doubao = installedFromAsset(store, "builtin.doubao").meta
         val modelDecl = doubao.settings.single { it.key == "model" }
         assertEquals(
-            listOf("豆包大模型流式 v2（推荐）", "豆包大模型流式 v1"),
+            listOf("豆包大模型流式 v2（推荐）", "豆包大模型流式 v2（并发）", "豆包大模型流式 v1", "豆包大模型流式 v1（并发）"),
             modelDecl.options,
         )
         assertEquals("", modelDecl.defaultValue)
@@ -301,7 +301,9 @@ class BuiltinPluginsTest {
             }
         }
         assertEquals("volc.seedasr.sauc.duration", runWithModel("豆包大模型流式 v2（推荐）"))
+        assertEquals("volc.seedasr.sauc.concurrent", runWithModel("豆包大模型流式 v2（并发）"))
         assertEquals("volc.bigasr.sauc.duration", runWithModel("豆包大模型流式 v1"))
+        assertEquals("volc.bigasr.sauc.concurrent", runWithModel("豆包大模型流式 v1（并发）"))
         assertEquals("volc.bigasr.sauc.duration", runWithModel(null))
     }
 

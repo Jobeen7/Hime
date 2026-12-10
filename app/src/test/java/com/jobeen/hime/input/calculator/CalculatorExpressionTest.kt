@@ -61,7 +61,11 @@ class CalculatorExpressionTest {
         assertNull(CalculatorExpression.resolveCommittedCandidate("3+5 ")) // 末尾空白 = 已离开算式
         assertNull(CalculatorExpression.resolveCommittedCandidate("(2+3")) // 括号未闭合
         assertNull(CalculatorExpression.resolveCommittedCandidate("3+")) // 尾运算符
-        assertNull(CalculatorExpression.resolveCommittedCandidate("3=5")) // 等号不在末尾
+        // §3.1-4：中部 '=' 现为比较运算符，3=5 为合法比较（假值 0），不再拒。
+        assertEquals(
+            CalculatorExpression.CommittedCalculator("0", "3=5"),
+            CalculatorExpression.resolveCommittedCandidate("3=5"),
+        )
     }
 
     @Test fun committedCandidate_tailOnly() {
@@ -74,5 +78,80 @@ class CalculatorExpressionTest {
             CalculatorExpression.CommittedCalculator("8", "3 + 5"),
             CalculatorExpression.resolveCommittedCandidate("3 + 5"),
         )
+    }
+
+    // §3.1-4 阶乘/幂/开方/大小比较扩展：先写测试（RED），再实现。
+    @Test fun factorial() {
+        assertEquals(120.0, CalculatorExpression.evaluate("5!")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("0!")!!, 1e-9)
+        assertEquals(120.0, CalculatorExpression.evaluate("(2+3)!")!!, 1e-9)
+        assertEquals(12.0, CalculatorExpression.evaluate("2*3!")!!, 1e-9)
+        assertEquals(720.0, CalculatorExpression.evaluate("3!!")!!, 1e-9)
+        assertEquals(6.0, CalculatorExpression.evaluate("(√9)!")!!, 1e-9)
+        assertEquals(123.0, CalculatorExpression.evaluate("5!+3")!!, 1e-9)
+    }
+    @Test fun factorialInvalidNull() {
+        assertNull(CalculatorExpression.evaluate("5.5!"))
+        assertNull(CalculatorExpression.evaluate("(-1)!"))
+        assertNull(CalculatorExpression.evaluate("1001!"))
+        // 171! 溢出 Double 上限，按既有口径返回 null；170! 仍有限。
+        assertNull(CalculatorExpression.evaluate("171!"))
+        assertTrue(CalculatorExpression.evaluate("170!")!!.isFinite())
+    }
+    @Test fun power() {
+        assertEquals(1024.0, CalculatorExpression.evaluate("2^10")!!, 1e-9)
+        // 右结合：2^(3^2)=512，不是 (2^3)^2=64。
+        assertEquals(512.0, CalculatorExpression.evaluate("2^3^2")!!, 1e-9)
+        assertEquals(0.25, CalculatorExpression.evaluate("2^-2")!!, 1e-9)
+        assertEquals(3.0, CalculatorExpression.evaluate("9^0.5")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("0^0")!!, 1e-9)
+        // 一元负号绑在底数上：(-2)^2=4，与常见手机计算器一致。
+        assertEquals(4.0, CalculatorExpression.evaluate("-2^2")!!, 1e-9)
+        assertEquals(64.0, CalculatorExpression.evaluate("2^3!")!!, 1e-9)
+        assertEquals("1024", CalculatorExpression.resolveCandidate("2^10"))
+    }
+    @Test fun powerCapNull() {
+        assertNull(CalculatorExpression.evaluate("2^10001"))
+        assertNull(CalculatorExpression.evaluate("2^-10001"))
+        assertNull(CalculatorExpression.evaluate("10^400"))
+        assertNull(CalculatorExpression.evaluate("(-8)^(1/3)"))
+    }
+    @Test fun sqrt() {
+        assertEquals(3.0, CalculatorExpression.evaluate("√9")!!, 1e-9)
+        assertEquals(5.0, CalculatorExpression.evaluate("√(16+9)")!!, 1e-9)
+        assertEquals(6.0, CalculatorExpression.evaluate("2*√9")!!, 1e-9)
+        assertEquals(2.0, CalculatorExpression.evaluate("√2^2")!!, 1e-9)
+        assertNull(CalculatorExpression.evaluate("√-1"))
+        assertNull(CalculatorExpression.evaluate("√(2-5)"))
+    }
+    @Test fun comparison() {
+        assertEquals(1.0, CalculatorExpression.evaluate("3>2")!!, 1e-9)
+        assertEquals(0.0, CalculatorExpression.evaluate("2>3")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("3=3")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("3==3")!!, 1e-9)
+        assertEquals(0.0, CalculatorExpression.evaluate("3=4")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("2<=2")!!, 1e-9)
+        assertEquals(0.0, CalculatorExpression.evaluate("5>=6")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("3+5>7")!!, 1e-9)
+        assertEquals(1.0, CalculatorExpression.evaluate("1<2<3")!!, 1e-9)
+        assertEquals("1", CalculatorExpression.resolveCandidate("3>2"))
+        assertEquals("0", CalculatorExpression.resolveCandidate("2>3"))
+        // 末尾 '=' 仍是原有“等于键”语义：先剥掉再按算术求值。
+        assertEquals(8.0, CalculatorExpression.evaluate("3+5=")!!, 1e-9)
+        assertNull(CalculatorExpression.evaluate("3>"))
+        assertNull(CalculatorExpression.evaluate("!5"))
+    }
+    @Test fun likelyNewOperators() {
+        assertTrue(CalculatorExpression.isLikelyExpression("5!"))
+        assertTrue(CalculatorExpression.isLikelyExpression("2^3"))
+        assertTrue(CalculatorExpression.isLikelyExpression("√9"))
+        assertTrue(CalculatorExpression.isLikelyExpression("3>2"))
+        assertTrue(!CalculatorExpression.isLikelyExpression("√"))
+        assertTrue(!CalculatorExpression.isLikelyExpression("!"))
+    }
+    @Test fun scientificNotationNotMangled() {
+        // 幂运算易得大结果：科学计数法尾部的 0 不得被当成小数尾零剥掉。
+        assertEquals("1.0E20", CalculatorExpression.resolveCandidate("10^20"))
+        assertEquals("10000000000", CalculatorExpression.resolveCandidate("10^10"))
     }
 }

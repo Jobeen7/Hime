@@ -1,6 +1,7 @@
 package com.jobeen.hime.input.keyboard.window
 
 import android.view.inputmethod.EditorInfo
+import com.jobeen.hime.data.EmojiSearchSession
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.data.EngineMessage
@@ -63,8 +64,15 @@ class KeyboardWindow(
         view.setCandidates(list, hasMore, revision, highlightedIndex, pageNo, isLastPage, pagingMode)
     }
 
-    /** 剪贴板搜索态截获上屏文本，转发给面板决定是否消费。 */
-    fun interceptCommit(text: String): Boolean = panel.interceptCommit(text)
+    /**
+     * 上屏文本截获：表情搜索捕获态优先（§3.1-2，提交改道进搜索查询），
+     * 再问剪贴板搜索（面板）。两者不会同时激活：剪贴板搜索在面板态，
+     * 表情搜索在文字键盘态。
+     */
+    fun interceptCommit(text: String): Boolean {
+        if (EmojiSearchSession.consumeCommit(text)) return true
+        return panel.interceptCommit(text)
+    }
 
     fun appendCandidates(list: List<EngineMessage.Candidate>, total: Int, revision: Long = 0L) {
         view.appendCandidates(list, total, revision)
@@ -96,6 +104,9 @@ class KeyboardWindow(
     }
 
     fun onFinishInputView(finishingInput: Boolean) {
+        // §3.1-2：输入视图结束（切框／切应用／收键盘）即停表情搜索捕获，
+        // 免之后打字误进查询；查询本身保留，回板仍可看结果。
+        EmojiSearchSession.deactivateCapture()
         panel.onFinishInputView(finishingInput)
         view.onFinishInputView()
     }

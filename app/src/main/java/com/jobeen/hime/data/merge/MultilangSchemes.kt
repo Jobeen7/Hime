@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.engine.data.EngineMessage
+
 /** F04 多语种 Rime 方案与释义（纯函数）：按需安装清单、事务化安装（校验失败回滚）、键位提示映射。真实下载/写盘由调用方承载；方案查表另供输入路由键序预览取布局提示（见 [schemeForEngine]）。
  *
  * 接入状态（F04）：目录 13 项里只有粤语接了引擎（见 [isConnected]）——其余 12 项
@@ -60,5 +62,64 @@ object MultilangSchemes {
     fun uninstall(existing: Set<String>, schemeId: String): Set<String> {
         val s = find(schemeId) ?: return existing
         return existing - s.id
+    }
+
+    /** 方案选择器行（§3.1-8）：分组头不可选；方案行可为分组子项。 */
+    data class SchemaPickerRow(
+        val schema: EngineMessage.Schema? = null,
+        val isGroupHeader: Boolean = false,
+        val groupKey: String = "",
+        val isGroupChild: Boolean = false,
+    ) {
+        companion object {
+            /** 双拼分组键。 */
+            const val GROUP_SHUANGPIN = "shuangpin"
+        }
+    }
+
+    /**
+     * 是否双拼方案：kind 含 DoublePinyin（与
+     * `EngineMessageConverter.applySchemaKind` 同口径；改动一处须同步另一处）。
+     */
+    fun isDoublePinyinKind(kind: String): Boolean =
+        kind.contains("DoublePinyin", ignoreCase = true)
+
+    /**
+     * 方案过滤：只留可选项——id 非空、按 id 去重（首个为准），保持原顺序。
+     * 启用口径本身在上游（KeyboardStateManager 只传用户启用的方案 id，
+     * 与来源仓“仅展示用户启用的 Rime 方案”同义），这里只防脏数据
+     * （空 id、重复 id）进选择器。
+     */
+    fun filterSelectableSchemes(schemes: List<EngineMessage.Schema>): List<EngineMessage.Schema> {
+        val seen = HashSet<String>()
+        return schemes.filter { it.id.isNotBlank() && seen.add(it.id) }
+    }
+
+    /**
+     * 方案选择器行：先过滤，再把双拼方案（内置与自定义不分）归到一个
+     * “双拼”分组头下。分组头插在首个双拼方案的位置，组内顺序与原顺序
+     * 一致，其余方案顺序不变；无双拼方案时不产生分组头。
+     */
+    fun buildSchemaPickerRows(schemes: List<EngineMessage.Schema>): List<SchemaPickerRow> {
+        val selectable = filterSelectableSchemes(schemes)
+        val shuangpin = selectable.filter { isDoublePinyinKind(it.kind) }
+        if (shuangpin.isEmpty()) {
+            return selectable.map { SchemaPickerRow(schema = it) }
+        }
+        val rows = ArrayList<SchemaPickerRow>(selectable.size + 1)
+        var headerAdded = false
+        for (scheme in selectable) {
+            if (isDoublePinyinKind(scheme.kind)) {
+                if (!headerAdded) {
+                    rows += SchemaPickerRow(isGroupHeader = true, groupKey = SchemaPickerRow.GROUP_SHUANGPIN)
+                    rows += shuangpin.map { SchemaPickerRow(schema = it, isGroupChild = true) }
+                    headerAdded = true
+                }
+                // 后续双拼已随首个双拼一次归组，不再重复加
+            } else {
+                rows += SchemaPickerRow(schema = scheme)
+            }
+        }
+        return rows
     }
 }

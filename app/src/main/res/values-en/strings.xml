@@ -376,6 +376,7 @@
     <string name="candidate_swipe_paging_desc">On: swipe to turn pages (appends candidates in batches). Off: native paging (switches candidates page by page). When the floating candidate window is on, native paging is always used.</string>
     <string name="candidate_window">Window display</string>
     <string name="choose_schema">Choose input scheme</string>
+    <string name="schema_picker_group_shuangpin">Shuangpin</string>
     <string name="clear_logs">Clear logs</string>
     <string name="clipboard_auto_extract_code">Auto-extract verification codes</string>
     <string name="clipboard_auto_extract_code_requires_banner">Enable the clipboard banner first.</string>
@@ -429,6 +430,7 @@
     <string name="clipboard_extract_action">Extract content</string>
     <string name="clipboard_extract_title">Extracted content</string>
     <string name="clipboard_extract_custom_kind">Custom rule</string>
+    <string name="clipboard_open_url_action">Open in browser</string>
     <string name="clipboard_group_all">All</string>
     <string name="clipboard_group_create">Create</string>
     <string name="clipboard_group_create_title">New group</string>
@@ -1522,6 +1524,7 @@
     <string name="perf_event_key_commit">Commit</string>
     <string name="perf_event_key_dispatch">Key dispatch</string>
     <string name="perf_event_key_engine">Engine processing</string>
+    <string name="perf_event_key_speculation">Key speculation</string>
     <string name="perf_event_key_to_commit">Key to commit</string>
     <string name="perf_event_main_lag">Main thread lag</string>
     <string name="perf_event_memory">Memory</string>
@@ -2112,6 +2115,7 @@
     <string name="symbol_pairing_full_width">Full-width symbol pairing</string>
     <string name="symbol_pairing_full_width_desc">Full-width brackets, book title marks, and Chinese quotes</string>
     <string name="symbol_category_all">All</string>
+    <string name="emoji_search_hint">Search</string>
     <string name="symbol_pairing_half_width">Half-width symbol pairing</string>
     <string name="symbol_pairing_half_width_desc">Parentheses, square brackets, curly braces, and English quotes</string>
     <string name="t9_quick_symbols_current">Current symbol list</string>
