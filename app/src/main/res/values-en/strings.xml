@@ -1939,6 +1939,12 @@
     <string name="skin_lib_reset_confirm">Reset</string>
     <string name="skin_lib_reset_done">Restored the built-in default theme</string>
     <string name="skin_lib_scan_import">Import by scanning</string>
+    <string name="skin_lib_import_archive_zip">Import archive ZIP</string>
+    <string name="skin_lib_export_archive_zip">Export archive ZIP</string>
+    <string name="skin_lib_archive_invalid_title">Invalid archive file</string>
+    <string name="skin_lib_archive_invalid_body">This file is not a valid theme archive.</string>
+    <string name="skin_lib_archive_imported_title">Theme imported</string>
+    <string name="skin_lib_archive_imported">Imported “%1$s” and set it as the current theme.</string>
     <string name="skin_lib_scan_prompt">Scan a skin QR code</string>
     <string name="skin_lib_share_skin">Share skin</string>
     <string name="slot_double_tap">Double-tap</string>
