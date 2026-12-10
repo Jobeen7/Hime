@@ -96,8 +96,10 @@ class SimplifySkinDeadCodeGuardTest {
         assertZero("T9_SYMBOLS_COLLECTION_DEFAULT", code, self)
         // SK-D15：SkinSnapshotStore.snapshotForTest（测试实际用 setForTest）
         assertZero("snapshotForTest", code, self)
-        // SK-D16：SkinSnapshotFactory.invalidateAll（测试改走 invalidate() 逐个清）
-        assertZero("invalidateAll", code, self)
+        // SK-D16 已复活，不 gate：B 批 M-R8 重加 SkinSnapshotFactory.invalidateAll，
+        // M-I13 还原写盘后调它清全部快照缓存（BackupManager.applyPayload 皮肤段，
+        // 接线守门 RestoreInvalidationWiringTest）；逐个 invalidate() 覆盖不了
+        // 还原写盘的任意多主题，故全清是活口。复活决定见 #339 合入 reconciliations。
         // SK-D17：SkinColorResolver.resolveOr（一行 resolve(key) ?: fallback）
         assertZero("resolveOr", code, self)
         // SK-D19：SceneryBackgrounds.applyToStyle + ApplyResult（生产走预设 id 直接取 assetId；

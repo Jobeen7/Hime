@@ -323,14 +323,6 @@ object ThemePackStore {
         return pack.keySounds.assetIds(pack.skinId) to files
     }
 
-    /** 按包 skinId 取家族（供登记表 iconThemeId 链接与诊断用）。 */
-    fun familyForSkinId(context: Context, skinId: String): ThemePackFamily? {
-        val report = if (isLoaded()) loadedReport!! else load(context)
-        return report.families.firstOrNull { family ->
-            family.light?.skinId == skinId || family.dark?.skinId == skinId
-        }
-    }
-
     /**
      * 家族绑定（供切主题时应用，见 [ThemeBindingApplier]）：只读已加载
      * 缓存，未加载／家族不存在返回 null（启动步已加载包；切换入口
