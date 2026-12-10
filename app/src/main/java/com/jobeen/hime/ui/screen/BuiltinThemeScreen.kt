@@ -399,15 +399,17 @@ fun BuiltinThemeScreen(
     // （KeyboardWindowView.onConfigChanged 的 KEY_THEME 分支）。
     // B3：同样先停用导入皮肤并清生效包家族，不留双生效。
     // 槽满且为新 id 时 import 返回 NeedsOverwriteSlot：不覆盖他人主题，
-    // 只提示已满。已知差距：浅色/深色模式下主题 id 被浅/深槽位覆盖，
-    // 随机主题只在跟随系统模式下生效（与风景/莫奈主题现有口径一致）。
+    // M-A3：随机主题激活经 ThemeImport.apply 按槽位写（与风景/莫奈
+    // 同口径），浅色/深色模式下亦生效，不再只在跟随系统模式下生效。
     fun activateRandomTheme(theme: KeyboardTheme) {
         if (!deactivateImportedSkin()) return
         clearPackFamily()
         when (ThemeImport.import(theme)) {
             is ThemeImport.Outcome.Applied -> {
-                ThemeImport.apply(context, theme)
-                themeId = theme.id
+                val activation = ThemeImport.apply(context, theme)
+                themeId = activation.themeId
+                themeLightId = activation.lightThemeId
+                themeDarkId = activation.darkThemeId
                 toast(String.format(skinSwitchedFormat, theme.displayName()))
             }
             is ThemeImport.Outcome.NeedsOverwriteSlot -> {
@@ -440,8 +442,23 @@ fun BuiltinThemeScreen(
     fun activateMonetTheme(monetTheme: KeyboardTheme) {
         if (!deactivateImportedSkin()) return
         clearPackFamily()
-        KeyboardManager.Keyboard.setThemeId(context, monetTheme.id)
-        themeId = monetTheme.id
+        // M-A3：莫奈激活同风景口径——当前模式把莫奈 id 同步写进
+        // 对应槽位（KeyboardManager.Keyboard.resolveSingleThemeActivation，
+        // 与 activateDefaultTheme / resetToDefault 的三槽写法对齐）；
+        // 跟随系统模式下单槽本身即生效，不多写。
+        val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(
+            colorMode, monetTheme.id, themeLightId, themeDarkId,
+        )
+        KeyboardManager.Keyboard.setThemeId(context, activation.themeId)
+        if (activation.lightThemeId != themeLightId) {
+            KeyboardManager.Keyboard.setLightThemeId(context, activation.lightThemeId)
+        }
+        if (activation.darkThemeId != themeDarkId) {
+            KeyboardManager.Keyboard.setDarkThemeId(context, activation.darkThemeId)
+        }
+        themeId = activation.themeId
+        themeLightId = activation.lightThemeId
+        themeDarkId = activation.darkThemeId
         toast(String.format(skinSwitchedFormat, monetTheme.displayName()))
     }
     // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
@@ -508,8 +525,10 @@ fun BuiltinThemeScreen(
                 // 停用失败时中止应用、不留双生效（落盘已完成，同 id 再次扫码可原位替换）。
                 if (!deactivateImportedSkin()) return
                 clearPackFamily()
-                ThemeImport.apply(context, importedTheme)
-                themeId = importedTheme.id
+                val activation = ThemeImport.apply(context, importedTheme)
+                themeId = activation.themeId
+                themeLightId = activation.lightThemeId
+                themeDarkId = activation.darkThemeId
                 dialogText = legacyImportedTitleText to
                     String.format(legacyImportedFormat, importedTheme.displayName())
             }
@@ -1193,8 +1212,10 @@ fun BuiltinThemeScreen(
                                     showLegacyOverwriteDialog = false
                                     pendingLegacyImport = null
                                     ThemeStore.overwrite(index, pending)
-                                    ThemeImport.apply(context, pending)
-                                    themeId = pending.id
+                                    val activation = ThemeImport.apply(context, pending)
+                                    themeId = activation.themeId
+                                    themeLightId = activation.lightThemeId
+                                    themeDarkId = activation.darkThemeId
                                     dialogText = legacyImportedTitle to
                                         String.format(legacyOverwrittenFormat, theme.displayName(), pending.displayName())
                                 },
