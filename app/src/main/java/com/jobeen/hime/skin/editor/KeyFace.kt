@@ -32,6 +32,10 @@ import kotlin.math.roundToInt
  * - 文字：主文字色与真机同口径（图标染色 > 皮肤文字色 > 变体色），
  *   字号按 DIP 计（与 TextKeyView 同口径——注意不是 SP），
  *   放不下时走同一纯函数 [com.jobeen.hime.input.keyboard.key.confirmLabelFitSize] 缩字。
+ * - 态：键面只有常态/按压两态 Drawable（贴图四槽实为常态／按压 +
+ *   左连／右连选型，见 KeyFaceStyle）；禁用态只有整体透明度 0.3
+ *   一种表现（KeyView.setEnabled），无贴图／颜色分支；选中态是
+ *   候选的概念，键面没有“选中”态。
  */
 object KeyFacePainter {
 
