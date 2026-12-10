@@ -1755,6 +1755,8 @@
     <string name="theme_editor_color_toast_back">提示背景</string>
     <string name="theme_editor_color_toast_text">提示文字</string>
     <string name="theme_editor_slider_corner">圆角</string>
+    <string name="theme_editor_slider_blur">背景模糊</string>
+    <string name="theme_editor_slider_brightness">背景亮度</string>
     <string name="theme_editor_slider_border_width">描边宽</string>
     <string name="theme_editor_slider_inset_x">横向间距</string>
     <string name="theme_editor_slider_inset_y">纵向间距</string>

@@ -91,6 +91,13 @@ data class SkinStyle(
     val darkBackgroundImage: String? = null,
     /** 背景纯色 `#RRGGBB`；null = 无指定（走主题默认背景）。 */
     val backgroundColor: String? = null,
+    /**
+     * M-U7：背景模糊半径（dp，0–25；null = 未指定、走回退链）与
+     * 背景亮度乘子（0–2；null = 未指定、走回退链）。包 JSON 定的是
+     * 默认值，编辑器覆盖层写的是改动值，两者不冲突。
+     */
+    val backgroundBlurRadius: Double? = null,
+    val backgroundBrightness: Double? = null,
     val typography: Typography = Typography(),
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),

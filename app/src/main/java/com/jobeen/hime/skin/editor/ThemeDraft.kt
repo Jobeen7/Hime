@@ -181,6 +181,9 @@ class ThemeDraft(
             style.keycap.borderWidth?.let { put("keyBorderWidthDp", JsonPrimitive(it.toFloat())) }
             style.keycap.shadowDp?.let { put("shadowDp", JsonPrimitive(it.toFloat())) }
             style.keycap.shadowDyDp?.let { put("shadowDyDp", JsonPrimitive(it.toFloat())) }
+            // M-U7：模糊／亮度只写非 null 值（null = 未指定、走回退链）。
+            style.backgroundBlurRadius?.let { put("backgroundBlurRadius", JsonPrimitive(it.toFloat())) }
+            style.backgroundBrightness?.let { put("backgroundBrightness", JsonPrimitive(it.toFloat())) }
             style.spacing.visualInsetX?.let { put("keyHMarginDp", JsonPrimitive(it.toFloat())) }
             style.spacing.visualInsetY?.let { put("keyVMarginDp", JsonPrimitive(it.toFloat())) }
             style.typography.keySize?.let { put("keySizeSp", JsonPrimitive(it.toFloat())) }

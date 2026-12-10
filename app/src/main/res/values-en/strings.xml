@@ -2270,6 +2270,8 @@
     <string name="theme_editor_color_toast_back">Toast background</string>
     <string name="theme_editor_color_toast_text">Toast text</string>
     <string name="theme_editor_slider_corner">Corner radius</string>
+    <string name="theme_editor_slider_blur">Background blur</string>
+    <string name="theme_editor_slider_brightness">Background brightness</string>
     <string name="theme_editor_slider_border_width">Border width</string>
     <string name="theme_editor_slider_inset_x">Horizontal spacing</string>
     <string name="theme_editor_slider_inset_y">Vertical spacing</string>

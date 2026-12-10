@@ -386,6 +386,12 @@ object KeyboardColors {
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,
+            // M-U7：模糊／亮度——样式指定值优先，未指定回落基线
+            //（包主题的基线值由 ThemePack.toColorScheme 投影）。
+            backgroundBlurRadiusDp = style.backgroundBlurRadius?.toFloat()?.coerceIn(0f, 25f)
+                ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
+                ?: base.backgroundBrightness,
             panel = panel,
             backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
         )

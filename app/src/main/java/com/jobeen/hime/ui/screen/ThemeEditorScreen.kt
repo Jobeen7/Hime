@@ -458,7 +458,7 @@ fun ThemeEditorScreen(
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } })
-                    EditorTabs.KEYBOARD -> KeyboardTab(state, { mutate { state.beginChange() } }, { target ->
+                    EditorTabs.KEYBOARD -> KeyboardTab(state, baseScheme, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }) { tick++ }
                     EditorTabs.FONT_SIZE -> FontSizeTab(state, { mutate { state.beginChange() } }) { tick++ }
@@ -942,6 +942,7 @@ private fun ColorsTab(
 @Composable
 private fun KeyboardTab(
     state: ThemeEditorState,
+    baseScheme: KeyboardColors.ColorScheme,
     onDragStart: () -> Unit,
     onPick: (ColorTarget) -> Unit,
     onChanged: () -> Unit,
@@ -1009,6 +1010,35 @@ private fun KeyboardTab(
         argb = ctx.color(SkinColorRoles.BACK),
         onReset = null,
         onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.BACK, keyboardBackLabel)) },
+    )
+    // M-U7：背景模糊／亮度滑杆（决定书 §6）：写进同一覆盖层，复用
+    // 共享版 ScreenComponent.SliderRow（N1 口径，不开第三处实现）。
+    // 显示的是生效值（覆盖层未指定时回落基线，即包主题默认值）；
+    // 拖动即写覆盖层值，预览与真机走同一投影（applySnapshotColors /
+    // deriveScheme）。滑杆刻度与方案文档同口径：模糊 0–25dp、亮度 0–2。
+    val blur = style.backgroundBlurRadius?.toFloat() ?: baseScheme.backgroundBlurRadiusDp
+    ScreenComponent.SliderRow(
+        title = stringResource(R.string.theme_editor_slider_blur),
+        value = blur,
+        valueLabel = "${blur.toInt()}dp",
+        range = 0f..25f,
+        onValueChange = { v ->
+            state.updateStyleDirect { it.copy(backgroundBlurRadius = v.toDouble()) }
+            onChanged()
+        },
+        steps = 24,
+    )
+    val brightness = style.backgroundBrightness?.toFloat() ?: baseScheme.backgroundBrightness
+    ScreenComponent.SliderRow(
+        title = stringResource(R.string.theme_editor_slider_brightness),
+        value = brightness,
+        valueLabel = "%.1f".format(brightness),
+        range = 0f..2f,
+        onValueChange = { v ->
+            state.updateStyleDirect { it.copy(backgroundBrightness = v.toDouble()) }
+            onChanged()
+        },
+        steps = 19,
     )
 }
 

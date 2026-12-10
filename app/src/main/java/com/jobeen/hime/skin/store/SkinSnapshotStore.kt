@@ -240,6 +240,12 @@ object SkinSnapshotStore {
             },
             keyShadowDp = snapshot.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = snapshot.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+            // M-U7：模糊／亮度——快照样式指定值优先，未指定回落基线
+            //（与 applySnapshotColors 同口径；编辑器应用走本分支）。
+            backgroundBlurRadiusDp = snapshot.style.backgroundBlurRadius?.toFloat()?.coerceIn(0f, 25f)
+                ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = snapshot.style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
+                ?: base.backgroundBrightness,
         )
     }
 
@@ -273,6 +279,11 @@ object SkinSnapshotStore {
                 ?.takeIf { it.isString }?.content,
             backgroundImage = (overrides["backgroundImage"] as? JsonPrimitive)
                 ?.takeIf { it.isString }?.content,
+            // M-U7：模糊 0–25、亮度 0–2；缺键 = 未指定（投影时回落基线）。
+            backgroundBlurRadius = (overrides["backgroundBlurRadius"] as? JsonPrimitive)
+                ?.content?.toFloatOrNull()?.coerceIn(0f, 25f)?.toDouble(),
+            backgroundBrightness = (overrides["backgroundBrightness"] as? JsonPrimitive)
+                ?.content?.toFloatOrNull()?.coerceIn(0f, 2f)?.toDouble(),
             typography = SkinStyle.Typography(
                 keySize = (overrides["keySizeSp"] as? JsonPrimitive)
                     ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
