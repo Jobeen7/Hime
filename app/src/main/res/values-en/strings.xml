@@ -171,6 +171,7 @@
     <string name="ai_run_failed">Instruction not found; cannot run</string>
     <string name="ai_running">Generating…</string>
     <string name="ai_system_prompts">System prompts</string>
+    <string name="ai_theme_assistant_title">AI theme assistant</string>
     <string name="ai_title">Command panel</string>
     <string name="ai_user_prompts">User prompts</string>
     <string name="apk_download_complete_click_to_install">Download complete, tap to install</string>

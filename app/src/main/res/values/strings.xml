@@ -936,6 +936,9 @@
     <string name="ai_title">命令面板</string>
     <string name="row_sub_ai">管理命令面板、AI 与子模式设置</string>
 
+    <!-- AI 主题助手页（§3.2-2；E3 批挂接用标题串） -->
+    <string name="ai_theme_assistant_title">AI 主题助手</string>
+
     <!-- F12b 离线翻译语言包 -->
     <string name="translation_packs_title">离线翻译语言包</string>
     <string name="row_sub_translation_packs">下载、管理离线翻译语言包</string>
