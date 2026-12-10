@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 
 /**
  * 内置主题包解析与映射单测（F09b）：解析用随包发行的 16 套真实文件
@@ -398,6 +399,51 @@ class ThemePackParserTest {
         val scheme = pack.toColorScheme()
         assertEquals(10f, scheme.backgroundBlurRadiusDp, 0f)
         assertEquals(0.7f, scheme.backgroundBrightness, 0f)
+    }
+
+    // M-R5/M-Y3：主题包可选 keyboardHeight 四档百分比（与布局四档同语义）。
+    private fun packJsonWithKeyboardHeight(heightJson: String?): String =
+        buildString {
+            append("""{"name": "X", "isDark": false""")
+            for (role in ThemePackParser.REQUIRED_COLOR_ROLES) append(""", "$role": -1""")
+            if (heightJson != null) append(""", "keyboardHeight": $heightJson""")
+            append("}")
+        }
+
+    private fun parseKeyboardHeight(heightJson: String?): ThemePack {
+        val result = ThemePackParser.parse(
+            packJsonWithKeyboardHeight(heightJson).toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        return (result as ThemePackResult.Ok).pack
+    }
+
+    @Test fun keyboardHeightAbsent_defaultsNull() {
+        val pack = parseKeyboardHeight(null)
+        assertNull(pack.keyboardHeight)
+        assertNull(pack.toColorScheme().keyboardHeight)
+    }
+
+    @Test fun keyboardHeightParsesAndProjectsToScheme() {
+        val pack = parseKeyboardHeight(
+            """{"heightPercent": 90, "heightPercentLandscape": 70,
+               "heightPercentTablet": 130, "heightPercentTabletLandscape": 110}""",
+        )
+        assertEquals(
+            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            pack.keyboardHeight,
+        )
+        assertEquals(
+            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            pack.toColorScheme().keyboardHeight,
+        )
+    }
+
+    @Test fun keyboardHeightOutOfDomain_ignored() {
+        assertNull(parseKeyboardHeight("""{"heightPercent": 30}""").keyboardHeight)
+        assertNull(parseKeyboardHeight("""{"heightPercent": "90"}""").keyboardHeight)
+        assertNull(parseKeyboardHeight(""""90"""").keyboardHeight)
     }
 
     @Test fun blurAndBrightnessClampedToRange() {
