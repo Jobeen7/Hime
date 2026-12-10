@@ -219,4 +219,28 @@ class SimplifyDeadCodeGuardTest {
         val versions = File(root, "gradle/libs.versions.toml").readText()
         assertTrue("appcompat 目录条目丢失", "androidx.appcompat" in versions)
     }
+
+    @Test
+    fun verificationMetadata_coversAppcompatTransitives() {
+        // B-D9 跟进：删 material 后 CI 在冷缓存上校验失败——appcompat 1.7.0
+        // 要求的旧版 androidx 模块的 .module 校验和从未进元数据（基底 CI
+        // 靠暖缓存蒙过去了）。以下 9 条是 Gradle --write-verification-metadata
+        // 从官方 Google Maven 产物生成的条目；删任一条，冷缓存 CI 即复现失败。
+        val root = repoRoot()
+        val metadata = File(root, "gradle/verification-metadata.xml").readText()
+        val components = listOf(
+            "<component group=\"androidx.activity\" name=\"activity\" version=\"1.7.0\">",
+            "<component group=\"androidx.annotation\" name=\"annotation\" version=\"1.3.0\">",
+            "<component group=\"androidx.core\" name=\"core\" version=\"1.13.0\">",
+            "<component group=\"androidx.lifecycle\" name=\"lifecycle-livedata-core\" version=\"2.5.1\">",
+            "<component group=\"androidx.lifecycle\" name=\"lifecycle-process\" version=\"2.4.1\">",
+            "<component group=\"androidx.lifecycle\" name=\"lifecycle-runtime\" version=\"2.6.1\">",
+            "<component group=\"androidx.lifecycle\" name=\"lifecycle-viewmodel\" version=\"2.6.1\">",
+            "<component group=\"androidx.lifecycle\" name=\"lifecycle-viewmodel-savedstate\" version=\"2.5.1\">",
+            "<component group=\"androidx.profileinstaller\" name=\"profileinstaller\" version=\"1.3.1\">",
+        )
+        for (component in components) {
+            assertTrue("校验元数据条目丢失：$component", component in metadata)
+        }
+    }
 }
