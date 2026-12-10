@@ -3,6 +3,7 @@ package com.jobeen.hime.data.manager
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinColorMode
 
 object KeyboardManager {
@@ -136,6 +137,8 @@ object KeyboardManager {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString("$PREFIX.theme", themeId)
             }
+            // M-R8：主题 id 写入即主题切换，图片缓存世代失效。
+            SkinImageStore.invalidate()
         }
 
         fun getLightThemeId(context: Context): String {

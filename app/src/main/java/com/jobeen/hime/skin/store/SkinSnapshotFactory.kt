@@ -7,6 +7,7 @@ import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
@@ -61,8 +62,18 @@ object SkinSnapshotFactory {
         return peek(activeId)
     }
 
+    /**
+     * 快照失效：清该皮肤内存快照，并使图片缓存世代 +1（M-R8）——
+     * 在途解码结果作废，不会把旧皮肤的图片贴到新皮肤上。
+     */
     fun invalidate(skinId: String) {
         synchronized(lock) { cache.remove(skinId) }
+        SkinImageStore.invalidate()
+    }
+
+    fun invalidateAll() {
+        synchronized(lock) { cache.clear() }
+        SkinImageStore.invalidate()
     }
 
     /**

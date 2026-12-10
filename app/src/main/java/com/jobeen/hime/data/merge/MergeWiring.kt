@@ -27,6 +27,7 @@ import com.jobeen.hime.skin.compat.CompatKey
 import com.jobeen.hime.skin.compat.CompatStyleSnapshot
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
@@ -1369,6 +1370,9 @@ object MergeWiring {
         setFeature(context, MergeFeatureGate.Feature.LAYOUT_CONVERT, true)
         setCurrentCustomLayout(context, skinId)
         prefs(context).edit().putString(MergePrefs.KEY_BDS_SKIN, skinId).apply()
+        // M-R8：皮肤激活即换主题图集，图片缓存世代失效，在途的旧图
+        // 解码结果作废（包家族清口本身未变时不触发失效，见下）。
+        SkinImageStore.invalidate()
         return snapshot.layout.rows.isNotEmpty()
     }
 
