@@ -6,19 +6,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyIds
-import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.buildCompactKeyboardLayout
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
-import com.jobeen.hime.input.keyboard.key.backspaceKey
-import com.jobeen.hime.input.keyboard.key.compactAlphabetKey
-import com.jobeen.hime.input.keyboard.key.layoutSwitchKey
-import com.jobeen.hime.input.keyboard.key.newlineKey
-import com.jobeen.hime.input.keyboard.key.peroidKey
-import com.jobeen.hime.input.keyboard.key.returnKey
 import com.jobeen.hime.skin.runtime.EnterKeyVariant
-import com.jobeen.hime.input.keyboard.key.schemaSwitchKey
-import com.jobeen.hime.input.keyboard.key.sidePannelKey
-import com.jobeen.hime.input.keyboard.key.spaceKey
 
 /**
  * 17 键紧凑拼音键盘（紧凑布局思路，自研；分组取万象原分组）：
@@ -60,56 +51,21 @@ class T17Keyboard(
             buildLayout(returnVariant)
 
         /** 出厂布局（纯函数）：分组按 QWERTY 顺序流排，行宽和见类注释。 */
-        fun buildLayout(returnVariant: Variant): List<List<KeyDef>> {
-            val groups = CompactLayoutGenerator.groupingFor(17)?.groups
-                ?: error("unreachable T17 grouping")
-            fun key(index: Int, width: Float) = compactAlphabetKey(
-                groups[index].letters, width,
-                id = when (index) {
-                    0 -> KeyIds.T17.T17_KEY_1
-                    1 -> KeyIds.T17.T17_KEY_2
-                    2 -> KeyIds.T17.T17_KEY_3
-                    3 -> KeyIds.T17.T17_KEY_4
-                    4 -> KeyIds.T17.T17_KEY_5
-                    5 -> KeyIds.T17.T17_KEY_6
-                    6 -> KeyIds.T17.T17_KEY_7
-                    7 -> KeyIds.T17.T17_KEY_8
-                    8 -> KeyIds.T17.T17_KEY_9
-                    9 -> KeyIds.T17.T17_KEY_10
-                    10 -> KeyIds.T17.T17_KEY_11
-                    11 -> KeyIds.T17.T17_KEY_12
-                    12 -> KeyIds.T17.T17_KEY_13
-                    13 -> KeyIds.T17.T17_KEY_14
-                    14 -> KeyIds.T17.T17_KEY_15
-                    15 -> KeyIds.T17.T17_KEY_16
-                    else -> KeyIds.T17.T17_KEY_17
-                },
+        fun buildLayout(returnVariant: Variant): List<List<KeyDef>> =
+            buildCompactKeyboardLayout(
+                keyCount = 17,
+                keyIds = listOf(KeyIds.T17.T17_KEY_1, KeyIds.T17.T17_KEY_2, KeyIds.T17.T17_KEY_3, KeyIds.T17.T17_KEY_4, KeyIds.T17.T17_KEY_5, KeyIds.T17.T17_KEY_6, KeyIds.T17.T17_KEY_7, KeyIds.T17.T17_KEY_8, KeyIds.T17.T17_KEY_9, KeyIds.T17.T17_KEY_10, KeyIds.T17.T17_KEY_11, KeyIds.T17.T17_KEY_12, KeyIds.T17.T17_KEY_13, KeyIds.T17.T17_KEY_14, KeyIds.T17.T17_KEY_15, KeyIds.T17.T17_KEY_16, KeyIds.T17.T17_KEY_17),
+                deleteId = KeyIds.T17.T17_DELETE,
+                newlineId = KeyIds.T17.T17_NEWLINE,
+                enterId = KeyIds.T17.T17_ENTER,
+                numberKeyboardName = NumberKeyboard.NAME,
+                numberId = KeyIds.T17.T17_LAYOUT_NUMBER,
+                periodId = KeyIds.T17.T17_PERIOD,
+                spaceId = KeyIds.T17.T17_SPACE,
+                schemaId = KeyIds.T17.T17_SCHEMA,
+                rows = listOf(Triple(0, 6, 0.11167f), Triple(6, 6, 0.11167f), Triple(12, 5, 0.134f)),
+                returnVariant = returnVariant,
             )
-            return listOf(
-                listOf(
-                    sidePannelKey(rowSpan = 3, visableRow = 4),
-                    key(0, 0.11167f), key(1, 0.11167f), key(2, 0.11167f),
-                    key(3, 0.11167f), key(4, 0.11167f), key(5, 0.11167f),
-                    backspaceKey(0.18f, id = KeyIds.T17.T17_DELETE),
-                ),
-                listOf(
-                    key(6, 0.11167f), key(7, 0.11167f), key(8, 0.11167f),
-                    key(9, 0.11167f), key(10, 0.11167f), key(11, 0.11167f),
-                    newlineKey(0.18f, id = KeyIds.T17.T17_NEWLINE),
-                ),
-                listOf(
-                    key(12, 0.134f), key(13, 0.134f), key(14, 0.134f),
-                    key(15, 0.134f), key(16, 0.134f),
-                    returnKey(percentWidth = 0.18f, rowSpan = 2, variant = returnVariant, id = KeyIds.T17.T17_ENTER),
-                ),
-                listOf(
-                    layoutSwitchKey("?123", NumberKeyboard.NAME, percentWidth = 0.15f, id = KeyIds.T17.T17_LAYOUT_NUMBER),
-                    peroidKey(percentWidth = 0.13f, id = KeyIds.T17.T17_PERIOD),
-                    spaceKey(percentWidth = 0.41f, id = KeyIds.T17.T17_SPACE),
-                    schemaSwitchKey(0.13f, id = KeyIds.T17.T17_SCHEMA),
-                ),
-            )
-        }
     }
 
     override fun name(): String {
