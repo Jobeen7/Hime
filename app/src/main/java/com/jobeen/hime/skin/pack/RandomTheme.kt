@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.pack
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.appearance.WallpaperPalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
