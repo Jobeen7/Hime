@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.serialization.Serializable
 
 /**
- * 皮肤包归档（ZIP）导出/导入 v1。
+ * 皮肤包归档（ZIP）导出/导入 v2。
  *
  * 与二维码分享并存的新口径，不替换、不砍现有二维码：归档内
  * theme.json 就是二维码体的同一份 CompactTheme JSON（ThemeCode
@@ -32,6 +32,16 @@ import kotlinx.serialization.Serializable
  * 校验上限 1 MiB，恰好 fits）。调用方（皮肤页）负责分辨内置与
  * 皮肤库文件，见 BuiltinThemeScreen.resolveArchiveBackground。
  *
+ * v2 合并口径（B 批 M-H8 × D 批 L1，合入时统一为一种格式）：
+ * 条目命名取 D 批（条目名即资产 id，精确可逆、无基名碰撞，不取
+ * B 批的 `assets/<基名>` 写法）；不嵌内置（D 批导出三条件门控
+ * 不变）；版本号取 B 批的 2，导入接受 v1/v2 两版（v1 归档仍可
+ * 导入）；结果取一种类型（D 批的 [ArchiveImport]，另加 B 批的
+ * 丢图标志 [ArchiveImport.backgroundImageMissing]）。B 批的
+ * `sanitizeAssetEntryName`／`isSafeAssetEntryName` 不留——D 批命
+ * 名下条目名即经 `isSafeAssetId` 校验的资产 id 本身，不做有损的
+ * 基名变换，无需另设清洗函数。
+ *
  * 落盘/分享的 UI 入口：皮肤库页（BuiltinThemeScreen，设置页）
  * ⋮ 菜单“导出归档 ZIP”项（L1 已接线）与“导入归档 ZIP”项；
  * 调用方用 [writeArchiveZip] 写 cacheDir/shared/ 下的文件后走
@@ -40,7 +50,7 @@ import kotlinx.serialization.Serializable
 object ThemeArchive {
 
     const val FORMAT = "hime-theme-archive"
-    const val VERSION = 1
+    const val VERSION = 2
     const val THEME_ENTRY = "theme.json"
     const val MANIFEST_ENTRY = "manifest.json"
 
@@ -74,8 +84,17 @@ object ThemeArchive {
         override fun hashCode(): Int = 31 * assetId.hashCode() + bytes.contentHashCode()
     }
 
-    /** 导入结果：主题 + 随包的背景图资产（无则 null）。 */
-    data class ArchiveImport(val theme: KeyboardTheme, val backgroundAsset: BackgroundAsset?)
+    /**
+     * 导入结果：主题 + 随包的背景图资产（无则 null）。
+     * [backgroundImageMissing] 为 true = 主题声明了背景图但归档内无
+     * 对应条目（v1 归档，或导出时未给字节）——图已丢，调用方须如实
+     * 提示用户，不静默当作纯色主题导入。
+     */
+    data class ArchiveImport(
+        val theme: KeyboardTheme,
+        val backgroundAsset: BackgroundAsset?,
+        val backgroundImageMissing: Boolean,
+    )
 
     /**
      * 导出：主题 → ZIP 字节（theme.json + manifest.json 两条目；
@@ -115,11 +134,13 @@ object ThemeArchive {
 
     /**
      * 导入：ZIP 字节 → 主题；任一校验失败返回 null，不抛。
-     * 只认本格式 v1 的两个已知条目 + 至多一个背景图条目：缺 theme.json、
-     * 缺 manifest、格式/版本不对、manifest 主题 id 与 theme.json 不符、
+     * 只认本格式 v1/v2 的两个已知条目 + 至多一个背景图条目：缺 theme.json、
+     * 缺 manifest、格式/版本不对（v1/v2 之外）、manifest 主题 id 与 theme.json 不符、
      * 未知条目、重复条目、条目超限，一律拒收。背景条目按 theme.json
      * 的 backgroundImageAsset 认领（与之不符的条目按未知条目拒收）；
-     * 条目顺序不限（背景条目可在 theme.json 之前）。
+     * 条目顺序不限（背景条目可在 theme.json 之前）。主题声明了背景图
+     * 但归档内无对应条目时不拒收（v1 归档仍可导入），以
+     * [ArchiveImport.backgroundImageMissing] 标明丢图。
      */
     fun import(bytes: ByteArray): KeyboardTheme? = importWithAssets(bytes)?.theme
 
@@ -138,12 +159,12 @@ object ThemeArchive {
                     if (entries > MAX_ENTRIES) return null
                     val name = entry.name
                     val data = zip.readCapped(MAX_ENTRY_BYTES) ?: return null
-                    when (name) {
-                        THEME_ENTRY -> {
+                    when {
+                        name == THEME_ENTRY -> {
                             if (themeJson != null) return null
                             themeJson = data.toString(Charsets.UTF_8)
                         }
-                        MANIFEST_ENTRY -> {
+                        name == MANIFEST_ENTRY -> {
                             if (manifest != null) return null
                             manifest = json.decodeFromString(
                                 data.toString(Charsets.UTF_8),
@@ -160,7 +181,7 @@ object ThemeArchive {
                 }
             }
             val meta = manifest ?: return null
-            if (meta.format != FORMAT || meta.version != VERSION) return null
+            if (meta.format != FORMAT || (meta.version != 1 && meta.version != VERSION)) return null
             val themeText = themeJson ?: return null
             val compact = json.decodeFromString<CompactTheme>(themeText)
             val theme = compact.toKeyboardTheme()
@@ -171,7 +192,11 @@ object ThemeArchive {
             val background = backgroundAssetId?.let { id ->
                 backgroundCandidates[id]?.let { BackgroundAsset(id, it) }
             }
-            ArchiveImport(theme, background)
+            ArchiveImport(
+                theme,
+                background,
+                backgroundAssetId != null && background == null,
+            )
         }.getOrNull()
     }
 
