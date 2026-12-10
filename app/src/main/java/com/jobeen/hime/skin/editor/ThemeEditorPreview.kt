@@ -24,6 +24,7 @@ import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.model.SkinStyle
 
 /**
  * 主题编辑器预览（施工方案 §2.3 第 2 条）：
@@ -48,12 +49,18 @@ fun ThemeEditorPreview(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
     modifier: Modifier = Modifier,
+    // M-U1：已激活的外观样式（调用方从 AppearanceStore 取；null = 无外观激活），
+    // 预览按真机顺序算（草稿 → 再叠外观层）。
+    appearanceStyle: SkinStyle? = null,
     onKeyTapped: (KeyLayoutGeometry.KeyPath) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val scheme = remember(state.draft.style, state.draft.schemeId, state.draft.revision, baseScheme) {
-        state.previewScheme(baseScheme)
+    val scheme = remember(
+        state.draft.style, state.draft.schemeId, state.draft.revision,
+        baseScheme, appearanceStyle,
+    ) {
+        state.previewScheme(baseScheme, appearanceStyle)
     }
     val keyDefs = remember(state.previewLayout, state.draft.patches, state.draft.revision, scheme) {
         state.previewKeyDefs(scheme)

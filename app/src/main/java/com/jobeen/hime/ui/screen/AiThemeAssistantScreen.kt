@@ -37,6 +37,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.ai.AiThemeApplier
 import com.jobeen.hime.skin.ai.AiThemeAssist
 import com.jobeen.hime.skin.ai.AiThemeService
+import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.editor.EditorKeyboards
 import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.editor.ThemeEditorPreview
@@ -73,6 +74,8 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
         )
     }
     val baseScheme = remember { KeyboardColors.resolve(context) }
+    // M-U1：AI 预览与编辑器同款分叉——同样按真机顺序叠外观层。
+    val appearanceStyle = remember { AppearanceStore.resolveActiveStyle(context) }
     val snapshot = remember {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
@@ -226,7 +229,11 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
             title = { Text(currentResult.summary.ifBlank { "生成结果" }) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ThemeEditorPreview(state = previewState, baseScheme = baseScheme)
+                    ThemeEditorPreview(
+                        state = previewState,
+                        baseScheme = baseScheme,
+                        appearanceStyle = appearanceStyle,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row {
                         OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.LIGHT) }) {

@@ -14,6 +14,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import kotlinx.serialization.json.JsonObject
 
@@ -142,14 +143,22 @@ class ThemeEditorState(
         )
     }
 
-    /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。 */
-    fun previewScheme(base: KeyboardColors.ColorScheme): KeyboardColors.ColorScheme {
+    /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。
+     * M-U1：按真机顺序算——草稿角色先叠，已激活的外观层最后再叠
+     * （`KeyboardColors.resolve` 同款：外观层最后赢）。不叠外观层时
+     * 预览显示草稿赢、真机是外观赢，所见非所得。
+     * `appearanceStyle` 由调用方（有 Context 的 UI 层）从
+     * `AppearanceStore.resolveActiveStyle` 取；null = 无外观激活。 */
+    fun previewScheme(
+        base: KeyboardColors.ColorScheme,
+        appearanceStyle: SkinStyle? = null,
+    ): KeyboardColors.ColorScheme {
         val roles = if (draft.schemeId == ThemeDraft.DARK) {
             draft.style.darkColors
         } else {
             draft.style.colors
         }
-        return SkinColorRoles.roleMapToScheme(base, roles).copy(
+        val drafted = SkinColorRoles.roleMapToScheme(base, roles).copy(
             cornerRadius = draft.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = draft.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = draft.style.spacing.visualInsetX?.toFloat() ?: 3f,
@@ -165,6 +174,12 @@ class ThemeEditorState(
             },
             keyShadowDp = draft.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = draft.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+        )
+        val style = appearanceStyle ?: return drafted
+        return com.jobeen.hime.skin.appearance.AppearanceStyleMapping.applyToScheme(
+            drafted,
+            style,
+            draft.schemeId == ThemeDraft.DARK,
         )
     }
 

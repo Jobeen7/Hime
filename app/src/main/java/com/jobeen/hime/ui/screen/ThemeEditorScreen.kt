@@ -65,7 +65,9 @@ import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.skin.editor.EditorKeyboards
 import com.jobeen.hime.skin.editor.EditorTabs
@@ -98,6 +100,9 @@ fun ThemeEditorPage(onBack: () -> Unit) {
         )
     }
     val baseScheme = remember { KeyboardColors.resolve(context) }
+    // M-U1：已激活的外观样式，与 baseScheme 同一次解析（外观预设变了
+    // baseScheme 也变）；预览／取色按真机顺序算（草稿 → 再叠外观层）。
+    val appearanceStyle = remember { AppearanceStore.resolveActiveStyle(context) }
     val snapshot = remember {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
@@ -279,6 +284,7 @@ fun ThemeEditorScreen(
                 ThemeEditorPreview(
                     state = state,
                     baseScheme = baseScheme,
+                    appearanceStyle = appearanceStyle,
                     modifier = Modifier.fillMaxSize(),
                     // 预览内部已调 state.selectKey；这里只涨 tick 触发
                     // 重组，让按键页显示新选中的键。
@@ -444,7 +450,7 @@ fun ThemeEditorScreen(
                     EditorTabs.SHADOW -> ShadowTab(state, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } }) { tick++ }
-                    EditorTabs.KEY -> KeyTab(state, baseScheme, { target ->
+                    EditorTabs.KEY -> KeyTab(state, baseScheme, appearanceStyle, { target ->
                         pickerTarget = target
                     }) { tick++ }
                 }
@@ -480,7 +486,7 @@ fun ThemeEditorScreen(
 
     // ---- 取色对话框 ----
     pickerTarget?.let { target ->
-        val initial = target.currentArgb(state, baseScheme)
+        val initial = target.currentArgb(state, baseScheme, appearanceStyle)
         ThemeColorPickerDialog(
             title = target.label,
             initialArgb = initial,
@@ -575,10 +581,18 @@ private val colorTargetSaver: Saver<ColorTarget?, List<String>> = Saver(
 /** 取色目标：整套配色角色键，或单键的某个字段。 */
 private sealed interface ColorTarget {
     val label: String
-    fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int
+    fun currentArgb(
+        state: ThemeEditorState,
+        base: KeyboardColors.ColorScheme,
+        appearanceStyle: SkinStyle? = null,
+    ): Int
 
     data class RoleColor(val roleKey: String, override val label: String) : ColorTarget {
-        override fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int {
+        override fun currentArgb(
+            state: ThemeEditorState,
+            base: KeyboardColors.ColorScheme,
+            appearanceStyle: SkinStyle?,
+        ): Int {
             val ctx = state.draftContext()
             return ctx.colorOr(roleKey, 0xFF000000.toInt())
         }
@@ -589,16 +603,20 @@ private sealed interface ColorTarget {
         val field: String,
         override val label: String,
     ) : ColorTarget {
-        override fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int {
+        override fun currentArgb(
+            state: ThemeEditorState,
+            base: KeyboardColors.ColorScheme,
+            appearanceStyle: SkinStyle?,
+        ): Int {
             val raw = state.draft.keyField(path, field)
             if (raw != null) {
                 SkinColorRoles.parseHex(raw)?.let { return it }
                 state.draftContext().color(raw)?.let { return it }
             }
             // 未覆盖：取该键当前面色（无键时回落主题按键底色，不硬编码）
-            val defs = state.previewKeyDefs(state.previewScheme(base))
+            val defs = state.previewKeyDefs(state.previewScheme(base, appearanceStyle))
             val def = defs.getOrNull(path.row)?.getOrNull(path.column) ?: return base.keyBackground
-            val face = KeyFacePainter.resolveFace(state.previewScheme(base), def)
+            val face = KeyFacePainter.resolveFace(state.previewScheme(base, appearanceStyle), def)
             return when (field) {
                 KeyStyleRole.FACE.jsonName -> face.fillColor
                 KeyStyleRole.PRESSED.jsonName -> face.pressedColor
@@ -1071,6 +1089,7 @@ private fun ShadowTab(
 private fun KeyTab(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    appearanceStyle: SkinStyle? = null,
     onPick: (ColorTarget) -> Unit,
     onChanged: () -> Unit,
 ) {
@@ -1084,7 +1103,7 @@ private fun KeyTab(
         )
         return
     }
-    val scheme = state.previewScheme(baseScheme)
+    val scheme = state.previewScheme(baseScheme, appearanceStyle)
     val defs = state.previewKeyDefs(scheme)
     val def = defs.getOrNull(path.row)?.getOrNull(path.column)
     SectionTitle(
