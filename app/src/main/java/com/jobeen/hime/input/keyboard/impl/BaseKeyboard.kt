@@ -288,7 +288,7 @@ abstract class BaseKeyboard(
      * 无 Press 行为、加载失败时一律不动（回落现有逻辑）。
      * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
      */
-    private fun applyKeyThemeIcon(view: ImageKeyView, def: KeyDef) {
+    private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
         val action = def.behaviors.firstNotNullOfOrNull { behavior ->
             (behavior as? KeyDef.Behavior.Press)?.action
         } ?: return
@@ -298,7 +298,13 @@ abstract class BaseKeyboard(
             baseWidthPx = view.themeIconBasePx,
             baseHeightPx = view.themeIconBasePx,
         ) ?: return
-        view.applyThemeIcon(drawable)
+        // M-H3：文字键（出厂空格键 keys.space）同样画主题图标；
+        // 其余视图类型无主题图标能力时不动。
+        when (view) {
+            is ImageKeyView -> view.applyThemeIcon(drawable)
+            is TextKeyView -> view.applyThemeIcon(drawable)
+            else -> return
+        }
     }
 
     private fun textSetter(view: KeyView): ((String) -> Unit)? = when (view) {
@@ -574,7 +580,8 @@ abstract class BaseKeyboard(
             // B3 主题图标（建键初态）：按 Press 动作取槽位画主题图标；
             // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
             // 大小写的状态态分别由 updateEditorInfo 与子类刷新。
-            if (this is ImageKeyView) {
+            // M-H3：文字键（出厂空格键）同样进主题图标路。
+            if (this is ImageKeyView || this is TextKeyView) {
                 applyKeyThemeIcon(this, def)
             }
             borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
