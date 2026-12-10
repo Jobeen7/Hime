@@ -92,6 +92,17 @@ class PerformancePanelView(
     /** 本次显示的报告文本（与面板同一份分区列表拼出）；发送／复制按钮即发它。 */
     private var currentReportText: String = ""
 
+    /**
+     * 打开期间的低频内存采样（SK-N5）：每 5s 采一次（限速在
+     * PerfMonitor 内，诊断关时零调用）。只采样、不重刷面板
+     * （重刷会重写报告文件，5s 一次太重）；采样进聚合与 JSONL，
+     * 下次打开/刷新时 MEMORY 行即见。关面板/脱窗即停，绝不常驻。
+     */
+    private val memorySampler = Runnable {
+        PerfMonitor.sampleMemoryIfDue(context)
+        postDelayed(memorySampler, PerfMonitor.MEMORY_SAMPLE_MIN_INTERVAL_MS)
+    }
+
     private val titleView = TextView(context).apply {
         text = context.getString(R.string.perf_panel_title)
         setTextSize(17f)
@@ -183,6 +194,19 @@ class PerformancePanelView(
     override fun show() {
         refresh()
         super.show()
+        // SK-N5：打开期间每 5s 低频采样（先清旧链防重复 show 叠加）。
+        removeCallbacks(memorySampler)
+        postDelayed(memorySampler, PerfMonitor.MEMORY_SAMPLE_MIN_INTERVAL_MS)
+    }
+
+    override fun hide() {
+        removeCallbacks(memorySampler)
+        super.hide()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(memorySampler)
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -206,6 +230,9 @@ class PerformancePanelView(
 
     /** 重采快照、重建分区行、写报告文件（空耗时聚合时耗时分区显“暂无数据”）。 */
     fun refresh() {
+        // SK-N5：面板打开时采一次内存（诊断门控 + 5s 限速内），
+        // 采完再读聚合，MEMORY 行即含本次采样。
+        PerfMonitor.sampleMemoryIfDue(context)
         val prev = lastSnapshot
         val snapshot = collectSnapshot()
         lastSnapshot = snapshot
