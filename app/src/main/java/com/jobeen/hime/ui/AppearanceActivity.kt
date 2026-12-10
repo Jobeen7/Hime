@@ -59,7 +59,9 @@ class AppearanceActivity : ComponentActivity() {
                     },
                     launcherIcon = launcherIcon,
                     onLauncherIconChange = { slug ->
-                        LauncherIcon.setSelected(this, slug)
+                        // M-U6：外观页的桌面图标选择是显式选择，获胜——
+                        // 后续图标主题应用／清除不再覆写它。
+                        LauncherIcon.setSelected(this, slug, explicit = true)
                         launcherIcon = slug
                     },
                     onBack = { finish() },

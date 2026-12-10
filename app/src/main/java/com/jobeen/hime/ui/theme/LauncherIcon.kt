@@ -22,6 +22,8 @@ object LauncherIcon {
     const val DEFAULT_SLUG = "feng_tile_cyan"
     const val PREFS_NAME = "appearance_settings"
     private const val KEY_ICON = "app.launcher_icon"
+    /** M-U6：用户在外观页显式选过桌面图标（显式选择获胜，不被主题应用／清除覆写）。 */
+    private const val KEY_ICON_EXPLICIT = "app.launcher_icon_explicit"
 
     /** 42 个 slug，按 logo pack 顺序（与 manifest 一致）。 */
     val SLUGS: List<String> = listOf(
@@ -130,14 +132,22 @@ object LauncherIcon {
         return parse(prefs.getString(KEY_ICON, null))
     }
 
+    /** M-U6：当前桌面图标是否用户在外观页的显式选择（缺省 false：老版本无此键）。 */
+    fun isExplicit(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ICON_EXPLICIT, false)
+
     /**
      * 切换图标：exactly-one 启用所选 alias，其余禁用（含历史保留别名），
      * 并落偏好。先落偏好再切换，保证状态与桌面一致。
+     * M-U6：`explicit` 记本次切换是否用户在外观页的显式选择；
+     * 主题应用／清除的切换一律 explicit=false。
      */
-    fun setSelected(context: Context, slug: String) {
+    fun setSelected(context: Context, slug: String, explicit: Boolean = false) {
         val chosen = parse(slug)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_ICON, chosen)
+            putBoolean(KEY_ICON_EXPLICIT, explicit)
         }
         val pm = context.packageManager
         for (alias in ALL_COMPONENTS) {
