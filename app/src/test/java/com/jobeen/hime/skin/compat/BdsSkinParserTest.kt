@@ -30,7 +30,7 @@ class BdsSkinParserTest {
 
     /**
      * 合成皮肤包。keys: (label, center, up?) 三元组；两行（y=0 / y=270），每行 5 键，
-     * 面板 1080x540，键宽 108 → widthWeight 10.0。
+     * 面板 1080x540，键宽 108 → widthWeight 0.1（M-F2 分数制）。
      */
     private fun makeBds(
         stored: Boolean = false,
@@ -122,7 +122,8 @@ class BdsSkinParserTest {
                 assertEquals(11, snap.layout.keyCount)
                 assertEquals(listOf(5, 6), snap.layout.rows.map { it.size })
                 assertEquals("q", snap.layout.rows[0][0].label)
-                assertEquals(10.0, snap.layout.rows[0][0].widthWeight, 0.001)
+                // M-F2：旧断言 10.0 钉的是百分制 bug；分数制下 108/1080 = 0.1。
+                assertEquals(0.1, snap.layout.rows[0][0].widthWeight, 0.001)
                 assertEquals("退格", snap.layout.rows[1][5].label)
                 assertTrue(snap.layout.rows[1][5].tap is com.jobeen.hime.skin.model.SkinAction.Command)
                 assertNotNull(snap.style.backgroundImage)

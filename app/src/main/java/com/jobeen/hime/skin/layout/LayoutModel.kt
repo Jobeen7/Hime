@@ -17,6 +17,11 @@ import kotlinx.serialization.json.doubleOrNull
  * 键身份 = 逻辑 ID `{layout_id}:K-<stableId>`：stableId 在键创建
  * 时生成并随文件落盘，身份与行列坐标分离——重排/增删其他键，
  * 存量键 ID 不变（定稿六.2）。
+ *
+ * 宽度单位裁定（M-F2）：`widthWeight` 是分数（行和 ≤ 1.0，与
+ * `LayoutEditorValidator.MAX_ROW_SUM` 同口径）；BDS 解析期把百分制
+ * 除以 100 入模型（与 YAML 侧同口径），模型本身无单位标记，调用方
+ * 不再换算。
  */
 data class LayoutKeyModel(
     val stableId: String,

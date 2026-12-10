@@ -155,7 +155,9 @@ object BdsSkinParser {
             return LayoutKeyModel(
                 stableId = stableId,
                 label = label,
-                widthWeight = (boxW * 100.0 / baseWidth).coerceAtLeast(0.1),
+                // M-F2：分数制（行和 ≤ 1.0，与全仓同口径）；旧百分制
+                // 除以 100 入模型，下限 0.001 即旧 0.1% 的等价值。
+                widthWeight = (boxW / baseWidth).coerceAtLeast(0.001),
                 rowSpan = 1,
                 alignSpanEnd = false,
                 tap = mapAction(center, issue),
