@@ -149,6 +149,11 @@ fun ThemeEditorScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showResetFactoryDialog by remember { mutableStateOf(false) }
+    // M-U4：有草稿时返回须弹确认（保存／放弃／取消），不能静默丢草稿。
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    fun requestBack() {
+        if (state.isDirty) showDiscardDialog = true else onBack()
+    }
     var pickerTarget by rememberSaveable(stateSaver = colorTargetSaver) { mutableStateOf<ColorTarget?>(null) }
     var keyboardMenuOpen by remember { mutableStateOf(false) }
     var schemeMenuOpen by remember { mutableStateOf(false) }
@@ -221,11 +226,14 @@ fun ThemeEditorScreen(
         tick++
     }
 
+    // M-U4：系统返回键同样走确认（对话框打开时让位给对话框自身的返回关闭）。
+    androidx.activity.compose.BackHandler(enabled = !showDiscardDialog) { requestBack() }
+
     // 22sp 标题脚手架（SettingsPageLazyScaffold：内容自身滚动）；
     // 撤销／应用移出顶栏，改底部固定操作栏（见内容区末尾）。
     SettingsPageLazyScaffold(
         title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
-        onBack = onBack,
+        onBack = { requestBack() },
         actions = {
             Box {
                 IconButton(onClick = { showMoreMenu = true }) {
@@ -235,6 +243,16 @@ fun ThemeEditorScreen(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
                 ) {
+                    // M-U4：放弃/回基线入口——调现成的 resetToBaseline()
+                    //（草稿回到打开时状态，补丁清空，不碰盘）；无草稿时置灰。
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_reset_baseline)) },
+                        enabled = state.isDirty,
+                        onClick = {
+                            showMoreMenu = false
+                            mutate { state.resetToBaseline() }
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
                         onClick = {
@@ -536,6 +554,36 @@ fun ThemeEditorScreen(
                 TextButton(onClick = { showResetFactoryDialog = false }) {
                     Text(text = stringResource(R.string.cancel))
                 }
+            },
+        )
+    }
+    // ---- M-U4：有草稿时返回确认（保存／放弃／取消） ----
+    // 取消 = 关对话框留在编辑器（点框外／返回键同样取消）。
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(text = stringResource(R.string.theme_editor_discard_title)) },
+            text = { Text(text = stringResource(R.string.theme_editor_discard_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        if (state.apply(context)) {
+                            toast(appliedText)
+                            onBack()
+                        } else {
+                            toast(applyFailedText)
+                        }
+                    },
+                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    },
+                ) { Text(text = stringResource(R.string.theme_editor_discard)) }
             },
         )
     }

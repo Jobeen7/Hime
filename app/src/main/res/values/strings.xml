@@ -1695,6 +1695,10 @@
     <string name="theme_editor_factory_failed">恢复失败</string>
     <string name="theme_color_alpha">透明度</string>
     <string name="theme_editor_reset_factory">恢复主题出厂样式</string>
+    <string name="theme_editor_reset_baseline">恢复到打开时状态</string>
+    <string name="theme_editor_discard_title">放弃未保存的修改？</string>
+    <string name="theme_editor_discard_message">当前主题有未保存的修改，返回将丢弃这些修改。</string>
+    <string name="theme_editor_discard">放弃</string>
     <string name="theme_editor_reset_factory_message">会删掉这个主题的所有自定义（%1$s），恢复成主题自带的样子。</string>
     <string name="theme_editor_reset_confirm">恢复</string>
     <string name="theme_editor_export_patch">导出我的改动（补丁）</string>

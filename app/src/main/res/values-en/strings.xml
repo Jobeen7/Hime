@@ -2210,6 +2210,10 @@
     <string name="theme_editor_factory_failed">Failed to restore</string>
     <string name="theme_color_alpha">Opacity</string>
     <string name="theme_editor_reset_factory">Restore factory style</string>
+    <string name="theme_editor_reset_baseline">Reset to state when opened</string>
+    <string name="theme_editor_discard_title">Discard unsaved changes?</string>
+    <string name="theme_editor_discard_message">This theme has unsaved changes. Going back will discard them.</string>
+    <string name="theme_editor_discard">Discard</string>
     <string name="theme_editor_reset_factory_message">This deletes all customizations of %1$s and restores the theme\'s built-in look.</string>
     <string name="theme_editor_reset_confirm">Restore</string>
     <string name="theme_editor_export_patch">Export my changes (patch)</string>
