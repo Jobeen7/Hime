@@ -37,6 +37,17 @@ open class KeyDef(
 
     /** 单键样式覆盖原始值（角色 json 名 → 取值字符串），与上同。 */
     var skinStyleOverrides: Map<String, String>? = null
+
+    /**
+     * KeyDef 级 var 槽位抄写（SK-M1：KeyFaceImageResolver 与 KeyPatchApplier
+     * 两处同体 copyDefVars 的唯一实现；加槽时只改此处，否则复制后丢槽）。
+     */
+    fun copyDefVarsFrom(source: KeyDef) {
+        skinSoundAssetId = source.skinSoundAssetId
+        skinSoundMuted = source.skinSoundMuted
+        skinStyleRef = source.skinStyleRef
+        skinStyleOverrides = source.skinStyleOverrides
+    }
     sealed class Appearance(
         val percentWidth: Float,
         val variant: Variant,

@@ -1779,6 +1779,12 @@
     <string name="color_mode_light">浅色</string>
     <string name="color_mode_dark">深色</string>
     <string name="skin_lib_scan_import">扫码导入</string>
+    <string name="skin_lib_import_archive_zip">导入归档 ZIP</string>
+    <string name="skin_lib_export_archive_zip">导出归档 ZIP</string>
+    <string name="skin_lib_archive_invalid_title">归档文件无效</string>
+    <string name="skin_lib_archive_invalid_body">该文件不是有效的主题归档。</string>
+    <string name="skin_lib_archive_imported_title">已导入主题</string>
+    <string name="skin_lib_archive_imported">已导入“%1$s”，并设为当前主题。</string>
     <string name="skin_lib_share_skin">分享皮肤</string>
     <string name="skin_lib_export_skin">导出</string>
     <string name="skin_lib_reset_builtin">重置内置</string>

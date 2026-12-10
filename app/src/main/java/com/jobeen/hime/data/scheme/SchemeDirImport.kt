@@ -17,24 +17,11 @@ object SchemeDirImport {
         if (target.exists()) return false
         return try {
             target.mkdirs()
-            copyTree(source, target)
+            copySchemeTree(source, target) { name -> name.startsWith(SchemeBackups.PREFIX) }
             true
         } catch (e: Exception) {
             runCatching { target.deleteRecursively() }
             false
-        }
-    }
-
-    private fun copyTree(src: File, dest: File) {
-        for (child in src.listFiles() ?: return) {
-            if (child.name.startsWith(SchemeBackups.PREFIX)) continue
-            val target = File(dest, child.name)
-            if (child.isDirectory) {
-                target.mkdirs()
-                copyTree(child, target)
-            } else {
-                child.copyTo(target, overwrite = true)
-            }
         }
     }
 

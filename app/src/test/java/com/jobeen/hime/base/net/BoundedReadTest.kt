@@ -77,6 +77,23 @@ class BoundedReadTest {
         }
     }
 
+    /**
+     * 守门测试（D 批 B-C1）：HttpUtil 通道的有界读已收敛到本函数，
+     * 上限 8MB（旧 HttpUtil.MAX_RESPONSE_BYTES）必须原样保留——
+     * 2MB 通过、9MB 抛错。改小会误杀大响应，改大丢了上限。
+     */
+    @Test
+    fun bodyStringAtMost_eightMbLimitForHttpUtilChannel() {
+        val eightMb = 8L * 1024 * 1024
+        assertEquals(2 * 1024 * 1024, responseWith("x".repeat(2 * 1024 * 1024)).bodyStringAtMost(eightMb).length)
+        try {
+            responseWith("x".repeat(9 * 1024 * 1024)).bodyStringAtMost(eightMb)
+            fail("expected BodyTooLargeException over 8MB")
+        } catch (e: BodyTooLargeException) {
+            assertTrue(e is java.io.IOException)
+        }
+    }
+
     @Test
     fun byteBudget_countsBytesAndThrowsOverLimit() {
         val budget = ByteBudget(10)

@@ -54,34 +54,16 @@ class T14AuxBarWiringTest {
     private fun auxBarDefs(): List<KeyDef> =
         LayoutKeyDefBuilder.toSidePanelDefs(wanxiang14Model())
 
-    /** “自定义”入口（与 CompactKeyboard.customEntryDef 同形：标签取 customEntryLabel）。 */
-    private fun customEntry(): KeyDef = KeyDef(
-        appearance = KeyDef.Appearance.Text(
-            displayText = customEntryLabel(),
-            textSize = 12f,
-            percentWidth = 0.5f,
-            margin = false,
-            variant = KeyDef.Appearance.Variant.Normal,
-        ),
-        behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
-    )
+    /** “自定义”入口（M1 共用实现：SymbolKeyboard.customEntryDef）。 */
+    private fun customEntry(): KeyDef = SymbolKeyboard.customEntryDef()
 
-    /** 用户符号栏（默认 16 符号＋自定义入口，与 CompactKeyboard.symbolItemDefs 同形，全角态）。 */
+    /** 用户符号栏（默认 16 符号＋自定义入口，M1 共用实现，全角态）。 */
     private fun userSymbolItems(): List<KeyDef> =
-        listOf(
-            "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
-        ).map { symbol ->
-            KeyDef(
-                appearance = KeyDef.Appearance.Text(
-                    displayText = symbol,
-                    textSize = 15f,
-                    percentWidth = 0.5f,
-                    margin = false,
-                    variant = KeyDef.Appearance.Variant.Alternative,
-                ),
-                behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(symbol))),
-            )
-        } + customEntry()
+        SymbolKeyboard.buildSidePanelItemDefs(
+            listOf(
+                "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
+            ),
+        )
 
     private fun labels(defs: List<KeyDef>): List<String> =
         defs.map { (it.appearance as KeyDef.Appearance.Text).displayText }
@@ -96,7 +78,7 @@ class T14AuxBarWiringTest {
             listOf("，", "。", "？", "！", "、", "：", "；"),
             labels(defs),
         )
-        val resolved = CompactKeyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = defs,
             customEntry = customEntry(),
@@ -118,7 +100,7 @@ class T14AuxBarWiringTest {
 
     @Test
     fun customEntry_opensSymbolBarSettings() {
-        val resolved = CompactKeyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = auxBarDefs(),
             customEntry = customEntry(),
@@ -139,7 +121,7 @@ class T14AuxBarWiringTest {
         )
         val pinyin = PinYinKeyDefCache.get(candidates)
         assertEquals(listOf("ni", "hao"), labels(pinyin))
-        val resolved = CompactKeyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = candidates,
             auxBarItems = auxBarDefs(),
             customEntry = customEntry(),
@@ -152,7 +134,7 @@ class T14AuxBarWiringTest {
     @Test
     fun noAuxBar_fallsBackToUserSymbolBar() {
         val user = userSymbolItems()
-        val resolved = CompactKeyboard.resolveSidePanelItems(
+        val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = emptyList(),
             customEntry = customEntry(),
@@ -170,7 +152,7 @@ class T14AuxBarWiringTest {
     fun resolve_doesNotBuildUnusedBranch() {
         var userBuilt = false
         var pinyinBuilt = false
-        CompactKeyboard.resolveSidePanelItems(
+        BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = auxBarDefs(),
             customEntry = customEntry(),

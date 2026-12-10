@@ -3,6 +3,8 @@ package com.jobeen.hime.data.merge
 import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.util.JsonStringEscape
+import com.jobeen.hime.data.ai.AiChatMessage
+import com.jobeen.hime.data.ai.buildChatCompletionsBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -115,39 +117,22 @@ object AiRealClient {
         enableThinking: Boolean?,
         streaming: Boolean,
     ): String {
-        val out = StringBuilder()
-        out.append("{")
-        var first = true
-        if (model.isNotBlank()) {
-            out.append("\"model\":\"").append(jsonEscape(model)).append("\"")
-            first = false
+        // VA-M3：请求体拼法收敛到共用 buildChatCompletionsBody（data.ai），
+        // 本函数只做 prompt＋systemPrompt → messages 的形态转换。
+        val messages = buildList {
+            if (systemPrompt.isNotBlank()) add(AiChatMessage("system", systemPrompt))
+            add(AiChatMessage("user", prompt))
         }
-        if (!first) out.append(",")
-        out.append("\"messages\":[")
-        var msgFirst = true
-        if (systemPrompt.isNotBlank()) {
-            out.append("{\"role\":\"system\",\"content\":\"").append(jsonEscape(systemPrompt)).append("\"}")
-            msgFirst = false
-        }
-        if (!msgFirst) out.append(",")
-        out.append("{\"role\":\"user\",\"content\":\"").append(jsonEscape(prompt)).append("\"}")
-        out.append("]")
-        if (streaming) {
-            out.append(",\"stream\":true")
-            out.append(",\"stream_options\":{\"include_usage\":true}")
-        } else {
-            out.append(",\"stream\":false")
-            out.append(",\"temperature\":0.2")
-        }
-        out.append(",\"max_tokens\":").append(maxTokens)
-        if (reasoningEffort in REASONING_EFFORTS) {
-            out.append(",\"reasoning_effort\":\"").append(reasoningEffort).append("\"")
-        }
-        if (enableThinking != null) {
-            out.append(",\"enable_thinking\":").append(enableThinking)
-        }
-        out.append("}")
-        return out.toString()
+        return buildChatCompletionsBody(
+            model = model,
+            messages = messages,
+            streaming = streaming,
+            maxTokens = maxTokens,
+            nonStreamingTemperature = if (streaming) null else 0.2,
+            reasoningEffort = reasoningEffort,
+            validReasoningEfforts = REASONING_EFFORTS,
+            enableThinking = enableThinking,
+        )
     }
 
     /** 兼容旧签名：转发到 Chat Completions 请求体。 */

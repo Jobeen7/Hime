@@ -36,9 +36,9 @@ class T15Keyboard(
     layout,
     NAME,
 ), ISidePanelKeyboard {
-    private val fullWidthPunctuations = listOf("，", "。", "？", "！", "：", "~", "...")
-    private val halfWidthPunctuations = listOf(",", ".", "!", "?", ":", "~", "...")
-    var punctuations = fullWidthPunctuations
+    // M1：标点双表走 BaseKeyboard 共用实现（T9/Compact/T15 同表）；
+    // 喂项决策不合——T15 侧栏不走用户符号栏，见报告 M1 补充。
+    var punctuations = BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
     private var state: PunctuationMode = PunctuationMode.FullWidth
 
     init {
@@ -84,7 +84,7 @@ class T15Keyboard(
         const val percentWidth = 0.13998f
         const val npercentWidth = 0.15f
 
-        fun mixedAlphabetKey(
+        fun t15MixedAlphabetKey(
             digit: String,
             send: String,
             letters: String,
@@ -113,31 +113,31 @@ class T15Keyboard(
         fun buildLayout(returnVariant: Variant): List<List<KeyDef>> = listOf(
             listOf(
                 sidePannelKey(rowSpan = 3, visableRow = 4, percentWidth = npercentWidth),
-                mixedAlphabetKey("1", "q", "b", id = KeyIds.T15.T15_KEY_1, percentWidth = percentWidth),
-                mixedAlphabetKey("2", "w", "p", id = KeyIds.T15.T15_KEY_2, percentWidth = percentWidth),
-                mixedAlphabetKey("3", "e", "m", id = KeyIds.T15.T15_KEY_3, percentWidth = percentWidth),
-                mixedAlphabetKey("4", "r", "rf", id = KeyIds.T15.T15_KEY_4, percentWidth = percentWidth),
-                mixedAlphabetKey("5", "t", "ẑz", id = KeyIds.T15.T15_KEY_5, percentWidth = percentWidth),
+                t15MixedAlphabetKey("1", "q", "b", id = KeyIds.T15.T15_KEY_1, percentWidth = percentWidth),
+                t15MixedAlphabetKey("2", "w", "p", id = KeyIds.T15.T15_KEY_2, percentWidth = percentWidth),
+                t15MixedAlphabetKey("3", "e", "m", id = KeyIds.T15.T15_KEY_3, percentWidth = percentWidth),
+                t15MixedAlphabetKey("4", "r", "rf", id = KeyIds.T15.T15_KEY_4, percentWidth = percentWidth),
+                t15MixedAlphabetKey("5", "t", "ẑz", id = KeyIds.T15.T15_KEY_5, percentWidth = percentWidth),
                 backspaceKey(percentWidth = npercentWidth, id = KeyIds.T15.T15_DELETE),
             ),
             listOf(
-                mixedAlphabetKey("6", "a", "d", id = KeyIds.T15.T15_KEY_6, percentWidth = percentWidth),
-                mixedAlphabetKey("7", "s", "t", id = KeyIds.T15.T15_KEY_7, percentWidth = percentWidth),
-                mixedAlphabetKey("8", "d", "n", id = KeyIds.T15.T15_KEY_8, percentWidth = percentWidth),
-                mixedAlphabetKey("9", "f", "l", id = KeyIds.T15.T15_KEY_9, percentWidth = percentWidth),
-                mixedAlphabetKey("0", "g", "ĉc", id = KeyIds.T15.T15_KEY_10, percentWidth = percentWidth),
+                t15MixedAlphabetKey("6", "a", "d", id = KeyIds.T15.T15_KEY_6, percentWidth = percentWidth),
+                t15MixedAlphabetKey("7", "s", "t", id = KeyIds.T15.T15_KEY_7, percentWidth = percentWidth),
+                t15MixedAlphabetKey("8", "d", "n", id = KeyIds.T15.T15_KEY_8, percentWidth = percentWidth),
+                t15MixedAlphabetKey("9", "f", "l", id = KeyIds.T15.T15_KEY_9, percentWidth = percentWidth),
+                t15MixedAlphabetKey("0", "g", "ĉc", id = KeyIds.T15.T15_KEY_10, percentWidth = percentWidth),
                 clearKey(percentWidth = npercentWidth, id = KeyIds.T15.T15_CLEAR),
             ),
             listOf(
-                mixedAlphabetKey(
+                t15MixedAlphabetKey(
                     "&", "z", "gj", id = KeyIds.T15.T15_KEY_11, percentWidth = percentWidth, altTextTranslationY = 0
-                ), mixedAlphabetKey(
+                ), t15MixedAlphabetKey(
                     "*", "x", "kq", id = KeyIds.T15.T15_KEY_12, percentWidth = percentWidth, altTextTranslationY = 4
-                ), mixedAlphabetKey(
+                ), t15MixedAlphabetKey(
                     "^", "c", "hx", id = KeyIds.T15.T15_KEY_13, percentWidth = percentWidth, altTextTranslationY = 6
-                ), mixedAlphabetKey(
+                ), t15MixedAlphabetKey(
                     "#", "v", "yw", id = KeyIds.T15.T15_KEY_14, percentWidth = percentWidth, altTextTranslationY = 2
-                ), mixedAlphabetKey(
+                ), t15MixedAlphabetKey(
                     ";", "b", "ŝs", id = KeyIds.T15.T15_KEY_15, percentWidth = percentWidth, altTextTranslationY = 2
                 ), zeroKey(percentWidth = npercentWidth, id = KeyIds.T15.T15_ZERO)
             ),
@@ -164,8 +164,8 @@ class T15Keyboard(
         val changed = mode != state
         state = mode
         punctuations = when (mode) {
-            PunctuationMode.FullWidth -> fullWidthPunctuations
-            PunctuationMode.HalfWidth -> halfWidthPunctuations
+            PunctuationMode.FullWidth -> BaseKeyboard.FULL_WIDTH_PUNCTUATIONS
+            PunctuationMode.HalfWidth -> BaseKeyboard.HALF_WIDTH_PUNCTUATIONS
         }
         if (changed) {
             this.onPossibleCandidatePinYin(emptyList())

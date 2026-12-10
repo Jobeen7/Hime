@@ -231,42 +231,29 @@ private data class OptionItem(
  * wanxiang_mixedcode 不在映射内：上游无 switches 段，options 无桥可接；
  * 内置适配源同样不写 options（见 tools/wanxiang-builtin/README.md）。
  */
+/**
+ * 六条共用的默认 options 列表（E-NEW-3）：t9/lite/t9i/14/15/17 逐字相同
+ *（s2t lock:false、emoji lock:false、ascii_mode lock:true，value 全 false）。
+ * wanxiang_english 口径不同，单独保留。
+ */
+private val DEFAULT_OPTIONS = listOf(
+    OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
+    OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
+    OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
+)
+
 private val OPTIONS_INJECTIONS: Map<String, List<OptionItem>> = mapOf(
-    "wanxiang_t9" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
-    "wanxiang_lite" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
+    "wanxiang_t9" to DEFAULT_OPTIONS,
+    "wanxiang_lite" to DEFAULT_OPTIONS,
     "wanxiang_english" to listOf(
         OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", true, false),
         OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
         OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", false, false),
     ),
-    "wanxiang_t9i" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
-    "wanxiang_14key" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
-    "wanxiang_15key" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
-    "wanxiang_17key" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
+    "wanxiang_t9i" to DEFAULT_OPTIONS,
+    "wanxiang_14key" to DEFAULT_OPTIONS,
+    "wanxiang_15key" to DEFAULT_OPTIONS,
+    "wanxiang_17key" to DEFAULT_OPTIONS,
 )
 
 /**

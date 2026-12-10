@@ -114,6 +114,9 @@ object CrossDeviceJson {
         val gapFraction: Double? = null,
         val rowBreaks: List<Int>? = null,
     ) {
+        // SK-M3 注：保持公开。调用方在 WireSplit 类外（本文件 decode 路）；
+        // 成员的 private 是类内可见，不是文件内可见，收窄会断编译
+        //（PR #338 首轮 CI 红）。
         fun toSplitConfiguration(): SplitConfiguration = SplitConfiguration(
             activation = when (activation) {
                 "off" -> SplitConfiguration.Activation.OFF

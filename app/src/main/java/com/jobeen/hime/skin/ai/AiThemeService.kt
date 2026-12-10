@@ -131,7 +131,7 @@ class AiThemeService(
         const val MAX_TOKENS = AiThemeAssist.MAX_TOKENS
 
         /** 端点 = baseURL + apiPath（UrlClient 再补 /chat/completions，不重复）。 */
-        fun endpointFor(provider: AIProvider): String {
+        private fun endpointFor(provider: AIProvider): String {
             val base = provider.baseURL.trimEnd('/')
             val path = provider.apiPath.trim('/').let { if (it.isEmpty()) "" else "/$it" }
             return base + path

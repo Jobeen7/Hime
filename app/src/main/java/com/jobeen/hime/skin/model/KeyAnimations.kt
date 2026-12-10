@@ -1,5 +1,7 @@
 package com.jobeen.hime.skin.model
 
+import kotlinx.serialization.json.JsonObject
+
 /**
  * 按键动效定义（审计 H 项）：对端四类动效的 Hime 模型。
  *
@@ -97,3 +99,113 @@ enum class KeyAnimationPositionUnit {
     DP,
     FRACTION,
 }
+
+/**
+ * 解析逐键动效定义（SK-N2 接线 ②：主题级 `animations` 动效表的
+ * 产生方；表名 → 定义，键样式的 `animations` 名单经表解析后写
+ * [com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.skinAnimations]，
+ * 装配见 [com.jobeen.hime.skin.editor.KeyAnimationApplier]）。
+ *
+ * JSON 形状（`type` 必填，小写）：
+ * - scale：`{type:"scale", scale, pressDuration, releaseDuration, autoReverse}`
+ * - cartoon：`{type:"cartoon", images[], fps, targetScale, zPosition}`
+ * - physics：`{type:"physics", images[], randomImage, startX/Y, endX/Y,
+ *   randomOffsetX/Y, useOpacity, useRotation, startAngle, endAngle, duration, unit}`
+ * - transform：`{type:"transform", target, trigger, duration, delay, bezier[],
+ *   easing, repeat, autoReverse, restoreOnFinish, holdUntilRelease,
+ *   releaseDuration, anchorX/Y, unit, detached,
+ *   endScale, endTranslationX/Y, endAlpha, endRotation}`
+ *
+ * 回落口径（模型头注）：scale/cartoon/physics 缺关键字段（缩放值/
+ * 图片）时整条丢弃（返回 null）；transform 其余字段非法时逐项回
+ * 退默认值；未知 `type`/非对象 → null。
+ */
+fun parseKeyAnimationDef(obj: JsonObject?): KeyAnimationDef? {
+    if (obj == null) return null
+    return when (obj.jsonString("type")?.trim()?.lowercase()) {
+        "scale" -> {
+            val scale = obj.jsonFloat("scale") ?: return null
+            KeyAnimationDef.Scale(
+                scale = scale.coerceIn(0.1f, 3.0f),
+                pressDurationMs = obj.jsonInt("pressDuration")
+                    ?.coerceIn(KeyAnimationSpec.MIN_DURATION_MS, KeyAnimationSpec.MAX_DURATION_MS)
+                    ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
+                releaseDurationMs = obj.jsonInt("releaseDuration")
+                    ?.coerceIn(KeyAnimationSpec.MIN_DURATION_MS, KeyAnimationSpec.MAX_DURATION_MS)
+                    ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
+                autoReverse = obj.jsonBool("autoReverse") ?: true,
+            )
+        }
+        "cartoon" -> {
+            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() }
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            KeyAnimationDef.Cartoon(
+                images = images,
+                fps = obj.jsonInt("fps")?.coerceIn(1, 60) ?: 12,
+                targetScale = obj.jsonFloat("targetScale"),
+                zPosition = obj.jsonFloat("zPosition"),
+            )
+        }
+        "physics" -> {
+            val images = obj.jsonStringList("images")?.filter { it.isNotBlank() }
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            KeyAnimationDef.Physics(
+                images = images,
+                randomImage = obj.jsonBool("randomImage") ?: false,
+                startX = obj.jsonFloat("startX"),
+                startY = obj.jsonFloat("startY"),
+                endX = obj.jsonFloat("endX"),
+                endY = obj.jsonFloat("endY"),
+                randomOffsetX = obj.jsonFloat("randomOffsetX"),
+                randomOffsetY = obj.jsonFloat("randomOffsetY"),
+                useOpacity = obj.jsonBool("useOpacity") ?: false,
+                useRotation = obj.jsonBool("useRotation") ?: false,
+                startAngleDeg = obj.jsonFloat("startAngle"),
+                endAngleDeg = obj.jsonFloat("endAngle"),
+                durationMs = obj.jsonInt("duration")?.coerceIn(50, 2000) ?: 300,
+                positionUnit = parsePositionUnit(obj.jsonString("unit")),
+            )
+        }
+        "transform" -> KeyAnimationDef.Transform(
+            target = obj.jsonString("target")?.takeIf { it.isNotBlank() },
+            trigger = when (obj.jsonString("trigger")?.trim()?.lowercase()) {
+                "release" -> KeyAnimationTrigger.RELEASE
+                else -> KeyAnimationTrigger.PRESS
+            },
+            durationMs = obj.jsonInt("duration")?.coerceIn(50, 3000)
+                ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
+            delayMs = obj.jsonInt("delay")?.coerceIn(0, 5000) ?: 0,
+            bezier = obj.jsonFloatList("bezier")?.takeIf { it.size == 4 },
+            easing = when (obj.jsonString("easing")?.trim()?.lowercase()) {
+                "linear" -> KeyAnimationEasing.LINEAR
+                "easeout", "ease_out" -> KeyAnimationEasing.EASE_OUT
+                "easeinout", "ease_in_out" -> KeyAnimationEasing.EASE_IN_OUT
+                "overshoot" -> KeyAnimationEasing.OVERSHOOT
+                else -> KeyAnimationEasing.EASE_OUT
+            },
+            repeatCount = obj.jsonInt("repeat")?.coerceIn(0, 100) ?: 0,
+            autoReverse = obj.jsonBool("autoReverse") ?: true,
+            restoreOnFinish = obj.jsonBool("restoreOnFinish") ?: true,
+            holdUntilRelease = obj.jsonBool("holdUntilRelease") ?: false,
+            releaseDurationMs = obj.jsonInt("releaseDuration")
+                ?.coerceIn(KeyAnimationSpec.MIN_DURATION_MS, KeyAnimationSpec.MAX_DURATION_MS)
+                ?: KeyAnimationSpec.DEFAULT_DURATION_MS,
+            anchorX = obj.jsonFloat("anchorX"),
+            anchorY = obj.jsonFloat("anchorY"),
+            positionUnit = parsePositionUnit(obj.jsonString("unit")),
+            detached = obj.jsonBool("detached") ?: false,
+            endScale = obj.jsonFloat("endScale"),
+            endTranslationX = obj.jsonFloat("endTranslationX"),
+            endTranslationY = obj.jsonFloat("endTranslationY"),
+            endAlpha = obj.jsonFloat("endAlpha")?.coerceIn(0f, 1f),
+            endRotationDeg = obj.jsonFloat("endRotation"),
+        )
+        else -> null
+    }
+}
+
+private fun parsePositionUnit(raw: String?): KeyAnimationPositionUnit =
+    when (raw?.trim()?.lowercase()) {
+        "fraction" -> KeyAnimationPositionUnit.FRACTION
+        else -> KeyAnimationPositionUnit.DP
+    }

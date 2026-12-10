@@ -50,6 +50,30 @@ object DigestUtil {
     }
 
     /**
+     * 流式 SHA-256（InputStream 版，D 批 B-C6：ResumableDownload
+     * 的有界摘要循环收敛至此）：32KB 缓冲、超 [maxBytes] 即调
+     * [onTooLarge]——异常类型与文案由调用方决定（本层不依赖
+     * 调用方的异常类型）。超限判定在喂入摘要之前，与旧实现同序。
+     */
+    fun sha256HexBounded(
+        input: java.io.InputStream,
+        maxBytes: Long,
+        onTooLarge: () -> Nothing,
+    ): String {
+        val digest = newSha256Digest()
+        val buf = ByteArray(BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) onTooLarge()
+            digest.update(buf, 0, n)
+        }
+        return hexDigest(digest)
+    }
+
+    /**
      * 同 [sha256Hex]（File），但每 1MB 检查一次协程取消，
      * 供在协程中对大文件算摘要、页面退出后不空转的场景使用。
      */

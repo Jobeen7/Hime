@@ -10,7 +10,6 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.runtime.SkinColorMode
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.atKey
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.clearKey
@@ -112,19 +111,12 @@ class NumberKeyboard(
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
+        // M4：构造层与 SymbolKeyboard.buildSidePanelItemDefs 共用单项实现；
+        // 集合层仍是数字板自有 8 项（+ - * / = ~ ? !），不与自创布局 13 项
+        // 统一——两集是否同一集是产品口径，未定，不擅自统一。
         super.updateSidePanel(
-            listOf("+", "-", "*", "/", "=", "~", "?", "!").map { ch ->
-                KeyDef(
-                    appearance = KeyDef.Appearance.Text(
-                        displayText = ch,
-                        textSize = 15f,
-                        percentWidth = 0.5f,
-                        margin = false,
-                        variant = Variant.Alternative
-                    ),
-                    behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(ch))),
-                )
-            })
+            listOf("+", "-", "*", "/", "=", "~", "?", "!").map { SymbolKeyboard.sidePanelItemDef(it) },
+        )
     }
 
     override fun updatePunctuationMode(mode: PunctuationMode)= run { }

@@ -157,19 +157,12 @@ object ResumableDownload {
     fun digest(file: File, max: Long = MAX_BYTES): String =
         file.inputStream().use { digest(it, max) }
 
-    fun digest(input: java.io.InputStream, max: Long): String {
-        val md = DigestUtil.newSha256Digest()
-        val bytes = ByteArray(32 * 1024)
-        var total = 0L
-        while (true) {
-            val n = input.read(bytes)
-            if (n < 0) break
-            total += n
-            if (total > max) throw DownloadTooLargeException("Download exceeds limit")
-            md.update(bytes, 0, n)
+    fun digest(input: java.io.InputStream, max: Long): String =
+        // B-C6：流式循环收敛到 DigestUtil.sha256HexBounded；超限异常
+        // 的类型与文案保持旧口径（DownloadTooLargeException）。
+        DigestUtil.sha256HexBounded(input, max) {
+            throw DownloadTooLargeException("Download exceeds limit")
         }
-        return DigestUtil.toHex(md.digest())
-    }
 
     private fun strongEtag(value: String?) = value?.takeIf {
         it.length in 2..1024 && it.first() == '"' && it.last() == '"' &&

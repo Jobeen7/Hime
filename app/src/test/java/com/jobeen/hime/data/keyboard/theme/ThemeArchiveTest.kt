@@ -226,4 +226,76 @@ class ThemeArchiveTest {
         val restored = ThemeArchive.import(file.readBytes())!!
         assertEquals(sampleTheme().id, restored.id)
     }
+
+    /**
+     * 守门测试（D 批 L1）：归档须含背景图资产——主题自带背景 id
+     * 的用户图字节随包走，导入后主题逐字段相等且背景字节原样回来；
+     * 背景条目写在 theme.json 之前也须认领（顺序不限）。
+     */
+    @Test
+    fun exportImportRoundTripsWithBackground() {
+        val bgId = "user_background/background_0123456789ab.png"
+        val theme = sampleTheme().copy(
+            colors = sampleTheme().colors.copy(backgroundImageAsset = bgId),
+        )
+        val bgBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
+        val zip = ThemeArchive.export(
+            theme,
+            ThemeArchive.BackgroundAsset(bgId, bgBytes),
+        )
+        // 背景条目在包内，且 import() 老口径仍能读回主题。
+        assertTrue(readEntry(zip, bgId) != null)
+        val restored = ThemeArchive.import(zip)!!
+        assertEquals(theme.id, restored.id)
+        assertEquals(bgId, restored.colors.backgroundImageAsset)
+        val withAssets = ThemeArchive.importWithAssets(zip)!!
+        assertEquals(bgId, withAssets.backgroundAsset?.assetId)
+        assertTrue(bgBytes.contentEquals(withAssets.backgroundAsset?.bytes ?: byteArrayOf()))
+    }
+
+    @Test
+    fun importWithAssets_claimsBackgroundRegardlessOfEntryOrder() {
+        val bgId = "user_background/background_0123456789ab.png"
+        val theme = sampleTheme().copy(
+            colors = sampleTheme().colors.copy(backgroundImageAsset = bgId),
+        )
+        val themeJson = readEntry(ThemeArchive.export(theme), ThemeArchive.THEME_ENTRY)!!
+        val manifest = readEntry(ThemeArchive.export(theme), ThemeArchive.MANIFEST_ENTRY)!!
+        // 背景条目放最前：流式读到它时 theme.json 还没解析，须先收候选再认领。
+        val bytes = zipEntries(
+            mapOf(
+                bgId to byteArrayOf(9, 8, 7),
+                ThemeArchive.THEME_ENTRY to themeJson.toByteArray(Charsets.UTF_8),
+                ThemeArchive.MANIFEST_ENTRY to manifest.toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val withAssets = ThemeArchive.importWithAssets(bytes)!!
+        assertEquals(bgId, withAssets.backgroundAsset?.assetId)
+        assertTrue(byteArrayOf(9, 8, 7).contentEquals(withAssets.backgroundAsset?.bytes ?: byteArrayOf()))
+    }
+
+    @Test
+    fun exportSkipsMismatchedOrOversizedBackground() {
+        val theme = sampleTheme().copy(
+            colors = sampleTheme().colors.copy(
+                backgroundImageAsset = "user_background/background_0123456789ab.png",
+            ),
+        )
+        // id 与主题声明不一致：不嵌。
+        val mismatched = ThemeArchive.export(
+            theme,
+            ThemeArchive.BackgroundAsset("user_background/background_deadbeef1234.png", byteArrayOf(1)),
+        )
+        assertNull(ThemeArchive.importWithAssets(mismatched)?.backgroundAsset)
+        assertNull(readEntry(mismatched, "user_background/background_deadbeef1234.png"))
+        // 超单条目上限：不嵌。
+        val big = ThemeArchive.export(
+            theme,
+            ThemeArchive.BackgroundAsset(
+                "user_background/background_0123456789ab.png",
+                ByteArray(ThemeArchive.MAX_ENTRY_BYTES + 1),
+            ),
+        )
+        assertNull(ThemeArchive.importWithAssets(big)?.backgroundAsset)
+    }
 }

@@ -148,6 +148,13 @@ object AppearanceJsonReader {
         val typography: SkinTypographyDoc = SkinTypographyDoc(),
         val keycap: SkinKeycapDoc = SkinKeycapDoc(),
         val spacing: SkinSpacingDoc = SkinSpacingDoc(),
+        // SK-N2 按键动效（皮肤顶层）：keyAnimation 全部键默认规格、
+        // spaceAnimation 仅空格键（出现即整体取代通用规格）、
+        // animations 动效表（名 → 定义 JSON；键样式名单经表解析）。
+        // 解析见 decodeSkin（parseKeyAnimationSpec / parseKeyAnimationDef）。
+        val keyAnimation: JsonObject? = null,
+        val spaceAnimation: JsonObject? = null,
+        val animations: Map<String, JsonObject> = emptyMap(),
     )
 
     @Serializable
@@ -228,13 +235,19 @@ object AppearanceJsonReader {
                 if (bytes.size > appearanceLimit(tree)) return null
                 val doc = runCatching { json.decodeFromJsonElement(SkinDoc.serializer(), tree) }.getOrNull()
                     ?: return null
-                val style = decodeSkin(doc) ?: return null
+                // SK-N2 返修（#338 第五轮 CI 红）：decodeSkin 的 issue（丢弃的
+                // 动效定义、未解析的图片背景）须随 Decoded 返回；此前调
+                // decodeSkin(doc) 用默认 fresh 列表、Decoded 写
+                // issues = emptyList()，issue 全丢，与 APPEARANCE 路
+                //（decodeAppearance 传表并返回）不一致。
+                val issues = mutableListOf<SkinIssue>()
+                val style = decodeSkin(doc, issues) ?: return null
                 Decoded(
                     skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: doc.id,
                     name = doc.name,
                     layout = null,
                     style = style,
-                    issues = emptyList(),
+                    issues = issues,
                 ).withUnknownKeys(tree, Sniffed.SKIN)
             }
             Sniffed.OTHER -> null
@@ -248,6 +261,8 @@ object AppearanceJsonReader {
     )
     private val skinKeys = setOf(
         "formatVersion", "id", "name", "author", "variants", "typography", "keycap", "spacing",
+        // SK-N2 按键动效（见 SkinDoc；丢弃的定义在 decodeSkin 记 issue）。
+        "keyAnimation", "spaceAnimation", "animations",
     )
     private val variantKeys = setOf("colors", "background")
     private val backgroundKeys = setOf(
@@ -455,6 +470,17 @@ object AppearanceJsonReader {
         ) {
             issues += skinReadIssue("image_background_unresolved", "", doc.id, template = R.string.skin_issue_image_background_unresolved)
         }
+        // SK-N2 按键动效：主题级规格与动效表（缺关键字段的定义整条
+        // 丢弃并记一条 issue，不拒整包；非法规格字段已在解析内逐项回落）。
+        val animations = mutableMapOf<String, com.jobeen.hime.skin.model.KeyAnimationDef>()
+        for ((name, defJson) in doc.animations) {
+            val def = com.jobeen.hime.skin.model.parseKeyAnimationDef(defJson)
+            if (def == null) {
+                issues += skinReadIssue("key_animation_dropped", name, doc.id)
+            } else {
+                animations[name] = def
+            }
+        }
         return SkinStyle(
             colors = light ?: emptyMap(),
             darkColors = dark ?: emptyMap(),
@@ -476,6 +502,13 @@ object AppearanceJsonReader {
                 visualInsetX = doc.spacing.visualInsetX,
                 visualInsetY = doc.spacing.visualInsetY,
             ),
+            keyAnimation = doc.keyAnimation?.let {
+                com.jobeen.hime.skin.model.parseKeyAnimationSpec(it)
+            },
+            spaceAnimation = doc.spaceAnimation?.let {
+                com.jobeen.hime.skin.model.parseKeyAnimationSpec(it)
+            },
+            animations = animations,
         )
     }
 

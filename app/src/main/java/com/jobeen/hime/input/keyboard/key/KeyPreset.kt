@@ -7,6 +7,7 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.input.keyboard.impl.SymbolKeyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Border
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
+import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 
 /**
  * 出厂 26 键字母键（.19 原样，施工单 4：默认分支恢复此口径）：
@@ -78,6 +79,61 @@ fun mixedAlphabetKey(
         KeyDef.Behavior.LongPress(KeyboardAction.CommitAction(digit))
     ),
 )
+
+/**
+ * M2：T14/T17/T18 三份 buildLayout 的共用实现。
+ *
+ * 三者只差三张数据表：分组数（[CompactLayoutGenerator.groupingFor] 的
+ * keyCount）、字母键 id 表、行表（每行起始下标、键数、行宽）。行内结构
+ * 与行尾键（行 0 退格、行 1 换行、行 2 回车跨行 2）与末行
+ *（?123／句号／空格／方案切换）三者完全相同，行和均为 1.0。
+ *
+ * @param rows 每行 (起始下标, 键数, 行宽)，恰三行。
+ */
+fun buildCompactKeyboardLayout(
+    keyCount: Int,
+    keyIds: List<String>,
+    deleteId: String,
+    newlineId: String,
+    enterId: String,
+    numberKeyboardName: String,
+    numberId: String,
+    periodId: String,
+    spaceId: String,
+    schemaId: String,
+    rows: List<Triple<Int, Int, Float>>,
+    returnVariant: Variant,
+): List<List<KeyDef>> {
+    val groups = CompactLayoutGenerator.groupingFor(keyCount)?.groups
+        ?: error("unreachable compact grouping for $keyCount keys")
+    require(keyIds.size == keyCount) { "keyIds must have $keyCount entries" }
+    require(rows.size == 3) { "compact layout has exactly 3 alphabet rows" }
+    fun key(index: Int, width: Float) = compactAlphabetKey(
+        groups[index].letters, width, id = keyIds[index],
+    )
+    val alphabetRows = rows.mapIndexed { rowIndex, (start, count, width) ->
+        val keys = (start until start + count).map { key(it, width) }
+        val trailing = when (rowIndex) {
+            0 -> backspaceKey(0.18f, id = deleteId)
+            1 -> newlineKey(0.18f, id = newlineId)
+            else -> returnKey(percentWidth = 0.18f, rowSpan = 2, variant = returnVariant, id = enterId)
+        }
+        val leading = if (rowIndex == 0) {
+            listOf(sidePannelKey(rowSpan = 3, visableRow = 4))
+        } else {
+            emptyList()
+        }
+        leading + keys + trailing
+    }
+    return alphabetRows + listOf(
+        listOf(
+            layoutSwitchKey("?123", numberKeyboardName, percentWidth = 0.15f, id = numberId),
+            peroidKey(percentWidth = 0.13f, id = periodId),
+            spaceKey(percentWidth = 0.41f, id = spaceId),
+            schemaSwitchKey(0.13f, id = schemaId),
+        ),
+    )
+}
 
 fun commitKey(
     character: String, percentWidth: Float = 0.23333f,

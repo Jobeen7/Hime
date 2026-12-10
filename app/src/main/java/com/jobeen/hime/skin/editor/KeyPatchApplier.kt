@@ -59,7 +59,7 @@ object KeyPatchApplier {
             }
         }
         if (!changed) return def
-        return KeyDef(appearance, def.behaviors, def.popups, def.id).also { copyDefVars(def, it) }
+        return KeyDef(appearance, def.behaviors, def.popups, def.id).also { it.copyDefVarsFrom(def) }
     }
 
     private fun applyRole(
@@ -231,13 +231,6 @@ object KeyPatchApplier {
         copy.skinDynamicText = source.skinDynamicText
         copy.skinDynamicFallback = source.skinDynamicFallback
         return copy
-    }
-
-    private fun copyDefVars(source: KeyDef, target: KeyDef) {
-        target.skinSoundAssetId = source.skinSoundAssetId
-        target.skinSoundMuted = source.skinSoundMuted
-        target.skinStyleRef = source.skinStyleRef
-        target.skinStyleOverrides = source.skinStyleOverrides
     }
 
     /** 补丁值解析：hex 直解，否则按配色角色键走解析器；都解不出返回 null。 */

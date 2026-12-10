@@ -34,6 +34,7 @@ import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import com.jobeen.hime.skin.symbolbar.AppSymbolBarTypeStore
 import com.jobeen.hime.skin.symbolbar.SymbolBarConfig
@@ -734,7 +735,16 @@ class KeyboardWindowView(
                 requestLayout()
             }
 
-            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> scheduleRefreshColors()
+            // SK-N5：主题切换时采一次内存（键盘进程内采样，聚合进本
+            // 进程 PerfMonitor，性能面板即读；诊断门控 + 5s 限速，
+            // 关时零调用）。风景/莫奈/默认/重置各激活口都经偏好监听
+            // 走到此处，不必在各激活口重复采样。
+            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> {
+                PerfMonitor.sampleMemoryIfDue(context)
+                scheduleRefreshColors()
+            }
+
+            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL -> scheduleRefreshColors()
 
             // BL-6：图标主题切换不改配色（resolve 不读图标主题），
             // 普通配色路会被“配色未变”门控整份挡下；须走 force 路
@@ -886,9 +896,16 @@ class KeyboardWindowView(
             }
             val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
             if (snapshot != null) {
-                val keyDefs = com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
-                    com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
-                    snapshot.style.keyStyles,
+                val keyDefs = com.jobeen.hime.skin.editor.KeyAnimationApplier.applyToRows(
+                    com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
+                        snapshot.style.keyStyles,
+                    ),
+                    // SK-N2：快照样式里的主题级动效规格/动效表解到键外观槽
+                    // 位（无动效声明时原样返回同一对象，零开销）。降级门控
+                    // 尚未有现成信号（见 KeyAnimationApplier 头注），先默认
+                    // 启用；F05b 包模型/F06 编辑器存布局无快照样式，不解动效。
+                    snapshot.style,
                 )
                 if (keyDefs.isNotEmpty()) {
                     val keyboard = GenericLayoutKeyboard(

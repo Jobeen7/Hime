@@ -109,15 +109,19 @@ object VersionChecker {
     }
 
     /**
-     * 版本号逐段比较（internal 供单测）。每段取前导数字比大小；
-     * 数字相等时，有后缀（预发布）者小于无后缀的正式版（B-L4：
-     * 此前非数字段一律当 0，"1.1.18-beta" 与 "1.1.18" 会判相等，
-     * 预发布用户收不到正式版提示）；后缀之间按字典序。纯数字
-     * 版本号的比较结果与旧口径一致。
+     * 版本号逐段比较（internal 供单测；D 批 B-C2：三份同款比较的正典，
+     * WanxiangUpdateManager 与 SchemePackageImport 均转调此处）。
+     * 每段取前导数字比大小；数字相等时，有后缀（预发布）者小于无后缀
+     * 的正式版（B-L4：此前非数字段一律当 0，"1.1.18-beta" 与
+     * "1.1.18" 会判相等，预发布用户收不到正式版提示）；后缀之间按
+     * 字典序。纯数字版本号的比较结果与旧口径一致。
+     * 开头的 v/V 前缀先脱掉（远端 tag／方案包版本常带 v）；"-Hime"
+     * 后缀不在此处脱——VersionChecker 调用方 normalizeVersion 已脱，
+     * 其余两路的输入不带该后缀。
      */
     internal fun compareVersions(left: String, right: String): Int {
         fun parts(v: String): List<Pair<Long, String>> =
-            v.trim().split('.', '-', '_')
+            v.trim().removePrefix("v").removePrefix("V").split('.', '-', '_')
                 .map { seg ->
                     val digits = seg.takeWhile { it.isDigit() }
                     (digits.toLongOrNull() ?: 0L) to seg.substring(digits.length)

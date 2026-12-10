@@ -67,6 +67,12 @@ object PerfMonitor {
     /** 帧间隔挂起阈值：超过它不是掉帧，是后台挂起/恢复间隙，记 FRAME_SUSPEND。 */
     const val FRAME_SUSPEND_THRESHOLD_MS = 60_000L
 
+    /**
+     * 内存采样最低间隔（SK-N5）：诊断开启时最多 1 次/5s。
+     * Jime 看门狗烧电教训的直接应用——绝不高频轮询、无延时紧循环。
+     */
+    const val MEMORY_SAMPLE_MIN_INTERVAL_MS = 5_000L
+
     /** 按键→提交配对窗口：超过它视为无配对（引擎异步滞后，不记）。 */
     const val KEY_COMMIT_WINDOW_MS = 2000L
 
@@ -103,6 +109,9 @@ object PerfMonitor {
     private var gateListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     private var watchdog: MainThreadWatchdog? = null
+
+    /** 上次内存采样时刻（elapsedRealtime；-1 = 未采过）。 */
+    private var lastMemorySampleMs: Long = -1L
 
     private val defaultWatchdogFactory: ((Long) -> Unit) -> MainThreadWatchdog? = { onLag ->
         runCatching {
@@ -344,6 +353,33 @@ object PerfMonitor {
         }
     }
 
+    /**
+     * 诊断门控 + 5s 限速的内存采样（SK-N5 唯一采样入口）：
+     * 诊断关时零调用（不读钟、不碰 ActivityManager）；开时 5s 内
+     * 重复调用只采一次。采样点：主题切换（ThemeImport.apply）、
+     * 性能面板打开与打开期间每 5s（PerformancePanelView）。
+     */
+    fun sampleMemoryIfDue(context: Context) {
+        if (shouldSampleMemory(clockMs())) sampleMemory(context)
+    }
+
+    /**
+     * 门控 + 限速判定（仅测试/内部用）：通过时盖时间戳，失败不盖。
+     * 判定本身不碰 Context，可 JVM 单测（sampleMemory 需真机 Context）。
+     */
+    internal fun shouldSampleMemory(nowMs: Long): Boolean {
+        if (!diagnosticEnabled) return false
+        synchronized(lock) {
+            if (lastMemorySampleMs >= 0L &&
+                nowMs - lastMemorySampleMs < MEMORY_SAMPLE_MIN_INTERVAL_MS
+            ) {
+                return false
+            }
+            lastMemorySampleMs = nowMs
+        }
+        return true
+    }
+
     /** 通用记录：聚合＋JSONL 落盘（只记事件名、数值、元数据字符串）。 */
     fun record(event: Event, value: Long, meta: Map<String, String> = emptyMap()) {
         synchronized(lock) {
@@ -404,6 +440,7 @@ object PerfMonitor {
             lastKeyDispatchMs = 0L
             lastRimeDispatchMs = 0L
             processStartMs = -1L
+            lastMemorySampleMs = -1L
         }
         diagnosticEnabled = false
         watchdog?.stop()

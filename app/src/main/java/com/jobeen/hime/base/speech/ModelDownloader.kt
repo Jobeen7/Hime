@@ -502,57 +502,112 @@ object ModelDownloader {
      * 文件集后经 [installCatalogFiles] 原子换装进 [modelDir]。
      * 定位不到完整文件集即失败（不装半套）。
      */
+    /**
+     * 解压安装共用骨架（D 批 VA-M4）：语音／编目／标点三条管线原先
+     * 各写一份同一流程（阶段目录重置 → 解压 → 定位 → 安装 →
+     * 清阶段目录 → 删归档 → true；任一步失败记日志、清阶段目录、
+     * 返回 false），只差白名单过滤、定位规则、安装动作与日志名。
+     * 三路现只传参：[shouldExtract] 白名单、[locate] 定位
+     * （null 即缺件）、[install] 安装、[onLocated] 定位后日志。
+     * fail-closed 口径不变：定位失败即 error，安装抛错即 false。
+     */
+    internal fun <T> extractAndInstallShared(
+        archiveFile: File,
+        stageDir: File,
+        modelDir: File,
+        onExtract: (Long, Long) -> Unit,
+        logName: String,
+        shouldExtract: (String) -> Boolean,
+        locate: (File) -> T?,
+        incompleteMessage: String,
+        onLocated: (T) -> Unit = {},
+        install: (T) -> Unit,
+    ): Boolean {
+        return runCatching {
+            stageDir.deleteRecursively()
+            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
+            Timber.i("Extracting %s: %s", logName, archiveFile.name)
+            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, shouldExtract)
+            val located = locate(stageDir) ?: error(incompleteMessage)
+            onLocated(located)
+            install(located)
+            stageDir.deleteRecursively()
+            archiveFile.delete()
+            true
+        }.onFailure { e ->
+            Timber.e(e, "Failed to extract/install %s", logName)
+            runCatching { stageDir.deleteRecursively() }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 模型文件换装共用骨架（D 批 VA-M4）：语音／编目／标点三份
+     * install 原先同款三步（同父目录临时组装 → 在位校验 →
+     * [replaceModelDirectoryChecked] 换名；任一步失败抛
+     * IOException，备份原地保留），只差待装文件清单与在位完整
+     * 判定 [isComplete]（语音：[findModel]；编目：
+     * [CatalogModelFiles.locate]；标点：[PunctModel.isInstalled]）。
+     * 换名前校验失败时删 staging 再抛 [incompleteMessage]。
+     */
+    internal fun installModelFiles(
+        files: List<File>,
+        modelDir: File,
+        isComplete: (File) -> Boolean,
+        incompleteMessage: String,
+    ) {
+        val parent = modelDir.parentFile
+            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
+        parent.mkdirs()
+        // 先把完整的新模型组装到同目录临时目录，确认完整后再整体替换目标，
+        // 避免把半套文件写进最终目录。
+        val staging = File(parent, modelDir.name + ".tmp")
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
+        files.forEach { moveTo(staging, it) }
+        if (!isComplete(staging)) {
+            staging.deleteRecursively()
+            throw IOException(incompleteMessage)
+        }
+        try {
+            replaceModelDirectoryChecked(staging, modelDir, { source, destination ->
+                source.renameTo(destination)
+            }) { isComplete(it) }
+        } catch (e: IOException) {
+            staging.deleteRecursively()
+            throw e
+        }
+    }
+
     private fun extractAndInstallCatalog(
         archiveFile: File,
         stageDir: File,
         modelDir: File,
         entry: OfflineAsrModelEntry,
         onExtract: (Long, Long) -> Unit,
-    ): Boolean {
-        return runCatching {
-            stageDir.deleteRecursively()
-            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
-            Timber.i("Extracting catalog speech model: %s", archiveFile.name)
-            TarBz2ExtractorUtil.extract(
-                archiveFile, stageDir, onExtract,
-                { name -> CatalogModelFiles.shouldExtract(name, entry) },
-            )
-            val files = CatalogModelFiles.locate(stageDir, entry)
-                ?: error("Catalog speech model is incomplete")
-            installCatalogFiles(files, modelDir, entry)
-            stageDir.deleteRecursively()
-            archiveFile.delete()
-            true
-        }.onFailure { e ->
-            Timber.e(e, "Failed to extract/install catalog speech model")
-            runCatching { stageDir.deleteRecursively() }
-        }.getOrDefault(false)
-    }
+    ): Boolean = extractAndInstallShared(
+        archiveFile = archiveFile,
+        stageDir = stageDir,
+        modelDir = modelDir,
+        onExtract = onExtract,
+        logName = "catalog speech model",
+        shouldExtract = { name -> CatalogModelFiles.shouldExtract(name, entry) },
+        locate = { CatalogModelFiles.locate(it, entry) },
+        incompleteMessage = "Catalog speech model is incomplete",
+        install = { files -> installCatalogFiles(files, modelDir, entry) },
+    )
 
     /**
      * 编目模型文件的原子换装（与 [installModel] 同款三步：
      * 同父目录临时组装 → 在位校验 → [replaceModelDirectory] 换名；
      * 任一步失败抛 IOException，备份原地保留）。
      */
-    private fun installCatalogFiles(files: List<File>, modelDir: File, entry: OfflineAsrModelEntry) {
-        val parent = modelDir.parentFile
-            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
-        parent.mkdirs()
-        val staging = File(parent, modelDir.name + ".tmp")
-        staging.deleteRecursively()
-        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
-        files.forEach { moveTo(staging, it) }
-        if (CatalogModelFiles.locate(staging, entry) == null) {
-            staging.deleteRecursively()
-            throw IOException("New catalog model is incomplete before installation")
-        }
-        try {
-            replaceModelDirectory(staging, modelDir)
-        } catch (e: IOException) {
-            staging.deleteRecursively()
-            throw e
-        }
-    }
+    private fun installCatalogFiles(files: List<File>, modelDir: File, entry: OfflineAsrModelEntry) =
+        installModelFiles(
+            files = files,
+            modelDir = modelDir,
+            isComplete = { CatalogModelFiles.locate(it, entry) != null },
+            incompleteMessage = "New catalog model is incomplete before installation",
+        )
 
     // ---------------- 标点模型（E06）：与语音同一份下载通道 ----------------
     // 标点模型（CT-Transformer int8，约 72MB）是另一份资产（k2-fsa/
@@ -693,23 +748,18 @@ object ModelDownloader {
         stageDir: File,
         modelDir: File,
         onExtract: (Long, Long) -> Unit,
-    ): Boolean {
-        return runCatching {
-            stageDir.deleteRecursively()
-            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
-            Timber.i("Extracting punct model: %s", archiveFile.name)
-            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, ::shouldExtractPunct)
-            val model = findPunctModel(stageDir) ?: error("Punct model is incomplete")
-            Timber.i("Punct model file located: %s", model.name)
-            installPunctModel(model, modelDir)
-            stageDir.deleteRecursively()
-            archiveFile.delete()
-            true
-        }.onFailure { e ->
-            Timber.e(e, "Failed to extract/install punct model")
-            runCatching { stageDir.deleteRecursively() }
-        }.getOrDefault(false)
-    }
+    ): Boolean = extractAndInstallShared(
+        archiveFile = archiveFile,
+        stageDir = stageDir,
+        modelDir = modelDir,
+        onExtract = onExtract,
+        logName = "punct model",
+        shouldExtract = ::shouldExtractPunct,
+        locate = ::findPunctModel,
+        incompleteMessage = "Punct model is incomplete",
+        onLocated = { model -> Timber.i("Punct model file located: %s", model.name) },
+        install = { model -> installPunctModel(model, modelDir) },
+    )
 
     /** 标点包里只要主模型文件：其余脚本／配置／词表与推理无关，不进模型目录。 */
     private fun shouldExtractPunct(name: String): Boolean {
@@ -720,29 +770,13 @@ object ModelDownloader {
     private fun findPunctModel(root: File): File? =
         findFile(root) { it.name == PunctModel.PRIMARY_FILE }
 
-    private fun installPunctModel(model: File, modelDir: File) {
-        val parent = modelDir.parentFile
-            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
-        parent.mkdirs()
-        // 先把完整的新模型组装到同目录临时目录，确认完整后再整体替换目标，
-        // 避免把半套文件写进最终目录（与语音的 installModel 同口径）。
-        val staging = File(parent, modelDir.name + ".tmp")
-        staging.deleteRecursively()
-        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
-        moveTo(staging, model)
-        if (!PunctModel.isInstalled(staging)) {
-            staging.deleteRecursively()
-            throw IOException("New punct model is incomplete before installation")
-        }
-        try {
-            replaceModelDirectoryChecked(staging, modelDir, { source, destination ->
-                source.renameTo(destination)
-            }) { PunctModel.isInstalled(it) }
-        } catch (e: IOException) {
-            staging.deleteRecursively()
-            throw e
-        }
-    }
+    private fun installPunctModel(model: File, modelDir: File) =
+        installModelFiles(
+            files = listOf(model),
+            modelDir = modelDir,
+            isComplete = { PunctModel.isInstalled(it) },
+            incompleteMessage = "New punct model is incomplete before installation",
+        )
 
     private suspend fun ensureArchive(
         url: String,
@@ -833,30 +867,26 @@ object ModelDownloader {
         stageDir: File,
         modelDir: File,
         onExtract: (Long, Long) -> Unit,
-    ): Boolean {
-        return runCatching {
-            stageDir.deleteRecursively()
-            check(stageDir.mkdirs()) { "Failed to create staging directory: ${stageDir.absolutePath}" }
-            Timber.i("Extracting speech model: %s", archiveFile.name)
-            TarBz2ExtractorUtil.extract(archiveFile, stageDir, onExtract, ::shouldExtract)
-            val model = findModel(stageDir) ?: error("Speech model is incomplete")
+    ): Boolean = extractAndInstallShared(
+        archiveFile = archiveFile,
+        stageDir = stageDir,
+        modelDir = modelDir,
+        onExtract = onExtract,
+        logName = "speech model",
+        shouldExtract = ::shouldExtract,
+        locate = ::findModel,
+        incompleteMessage = "Speech model is incomplete",
+        onLocated = { model ->
             Timber.i(
                 "Model files located: tokens=%s encoder=%s decoder=%s joiner=%s",
                 model.tokens.name,
                 model.encoder.name,
                 model.decoder.name,
-                model.joiner.name
+                model.joiner.name,
             )
-            installModel(model, modelDir)
-            stageDir.deleteRecursively()
-            archiveFile.delete()
-            true
-        }.onFailure { e ->
-            Timber.e(e, "Failed to extract/install speech model")
-            // 失败时清理阶段目录残存，避免后续解压受到干扰
-            runCatching { stageDir.deleteRecursively() }
-        }.getOrDefault(false)
-    }
+        },
+        install = { model -> installModel(model, modelDir) },
+    )
 
     private fun shouldExtract(name: String): Boolean {
         val fileName = name.substringAfterLast('/')
@@ -904,35 +934,13 @@ object ModelDownloader {
         return null
     }
 
-    private fun installModel(model: ModelFiles, modelDir: File) {
-        val parent = modelDir.parentFile
-            ?: error("Model directory has no parent: ${modelDir.absolutePath}")
-        parent.mkdirs()
-        // 先把完整的新模型组装到同目录临时目录，确认完整后再整体替换目标，
-        // 避免把半套文件写进最终目录。
-        val staging = File(parent, modelDir.name + ".tmp")
-        staging.deleteRecursively()
-        check(staging.mkdirs()) { "Failed to create install staging: ${staging.absolutePath}" }
-        moveTo(staging, model.tokens)
-        moveTo(staging, model.encoder)
-        moveTo(staging, model.decoder)
-        moveTo(staging, model.joiner)
-        // 替换前再次校验新模型已完整
-        if (findModel(staging) == null) {
-            staging.deleteRecursively()
-            throw IOException("New model is incomplete before installation")
-        }
-        // 整体换装（自愈恢复、旧目录让位、新目录就位、在位校验后删
-        // 备份）见 replaceModelDirectory：任一步失败抛 IOException，
-        // 备份原地保留（下次安装仍可自愈）；失败时 staging 残存由
-        // 这里清理，成功时 staging 已随换名消失、无须清理。
-        try {
-            replaceModelDirectory(staging, modelDir)
-        } catch (e: IOException) {
-            staging.deleteRecursively()
-            throw e
-        }
-    }
+    private fun installModel(model: ModelFiles, modelDir: File) =
+        installModelFiles(
+            files = listOf(model.tokens, model.encoder, model.decoder, model.joiner),
+            modelDir = modelDir,
+            isComplete = { findModel(it) != null },
+            incompleteMessage = "New model is incomplete before installation",
+        )
 
     /**
      * 把已校验完整的 staging 新模型整体换到 modelDir（同父目录换名三步，

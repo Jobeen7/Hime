@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import com.google.zxing.BarcodeFormat
@@ -83,6 +84,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.data.keyboard.theme.ThemeArchive
+import com.jobeen.hime.data.theme.CompactTheme
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.rime.core.IRimeJob
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
@@ -100,6 +103,7 @@ import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.image.UserBackgroundStore
+import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 import com.jobeen.hime.skin.library.MiniPreviewKey
 import com.jobeen.hime.skin.library.SkinColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
@@ -155,8 +159,9 @@ internal class BuiltinThemeDialogViewModel : ViewModel() {
  * 内置主题卡那段，`54211a5e^`；自定义皮肤随 11-16 删除令与库页一起删，
  * 本页只取内置主题卡选中态＋卡片切换＋旧主题扫码导入，不取皮肤卡、
  * 快照、扫码建皮肤、多选等自定义皮肤部分）。
- * 顶栏 ⋮ 菜单 4 项（2026-11-18 Jobeen 定扫码导入／分享／导出／重置
- * 内置；颜色模式三项已移出菜单，改页面顶部三段式选择器）。分享与导出走 ThemeCode 二维码
+ * 顶栏 ⋮ 菜单 6 项（2026-11-18 Jobeen 定扫码导入／分享／导出／重置
+ * 内置；2026-12-10 L1 加导入归档 ZIP／导出归档 ZIP，与二维码分享
+ * 并存，不替换二维码；颜色模式三项已移出菜单，改页面顶部三段式选择器）。分享与导出走 ThemeCode 二维码
  * 链路（简意 shareTheme／QR 对话框原样，见下）；重置内置的确认框取原
  * 库页，动作等效于默认卡的切默认双槽（原 applier.revertToDefault 已随
  * 皮肤库删除；B3：重置时先停用导入皮肤，见 resetToDefault；颜色模式
@@ -318,6 +323,11 @@ fun BuiltinThemeScreen(
     val shareChooserTitleText = stringResource(R.string.skin_lib_share_skin)
     // G3-N-P3-1：分享时二维码生成失败的提示（组合期取全）。
     val keyboardThemeShareFailedText = stringResource(R.string.keyboard_theme_share_failed)
+    // L1 归档导入／导出文案（组合期取全）。
+    val archiveInvalidTitleText = stringResource(R.string.skin_lib_archive_invalid_title)
+    val archiveInvalidBodyText = stringResource(R.string.skin_lib_archive_invalid_body)
+    val archiveImportedTitleText = stringResource(R.string.skin_lib_archive_imported_title)
+    val archiveImportedFormat = stringResource(R.string.skin_lib_archive_imported)
 
     // 内置主题卡选中态派生（原库页 615-622）：生效主题 id 与键盘侧
     // KeyboardColors.themeFor 同口径（颜色模式唯一决定深浅）。
@@ -619,6 +629,143 @@ fun BuiltinThemeScreen(
         toast(themeCodeCopiedText)
     }
 
+    // ---- L1 归档 ZIP 导出／导入（皮肤页 ⋮ 菜单“导出归档 ZIP”／
+    // “导入归档 ZIP”项；与二维码分享并存，不替换二维码） ----
+    //
+    // 导出嵌背景的分辨口径：主题自带背景图 id 分两类——内置资产
+    // （APK 包内 skin/ 下，如风景 scenery/*.png）对端同版本应用
+    // 已有，只嵌 id 不嵌字节（风景照片单张可达 2.2 MiB，嵌字节会
+    // 冲破归档上限）；皮肤库文件（用户背景图等）读字节嵌进归档。
+    // 用户全局背景覆盖（prefs 的 user_background_asset）是设备级
+    // 设置、不是主题的一部分，不导出。
+    fun resolveArchiveBackground(theme: KeyboardTheme): ThemeArchive.BackgroundAsset? {
+        val assetId = CompactTheme.from(theme).colors.backgroundImageAsset ?: return null
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
+        val builtin = runCatching {
+            context.assets.open("skin/$assetId").use { it.readBytes() }
+        }.getOrNull()
+        if (builtin != null) return null
+        val file = File(App.skinLibraryDir, "assets/$assetId")
+        if (!file.isFile) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        if (bytes.size > ThemeArchive.MAX_ENTRY_BYTES) return null
+        return ThemeArchive.BackgroundAsset(assetId, bytes)
+    }
+
+    // 导入恢复随包背景图：只认内容寻址的用户背景 id，且字节须与
+    // id 的内容哈希一致，否则不写盘（防归档伪造 id 指向他人文件）。
+    // 只写皮肤库文件，不动 prefs 覆盖（导入的背景是主题自带的，不
+    // 是用户全局覆盖）。恢复失败不拦主题导入（背景回落颜色，与
+    // 资产缺失同口径），调用方记一条诊断日志。
+    fun restoreArchiveBackground(asset: ThemeArchive.BackgroundAsset): Boolean {
+        val assetId = asset.assetId
+        if (!assetId.startsWith(UserBackgroundStoreLogic.ASSET_DIR + "/")) return false
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return false
+        if (!UserBackgroundStoreLogic.isValidImage(asset.bytes)) return false
+        if (UserBackgroundStoreLogic.assetIdFor(asset.bytes) != assetId) return false
+        val file = UserBackgroundStore.resolveFile(App.skinLibraryDir, assetId)
+        if (file.isFile) return true
+        return runCatching {
+            file.parentFile?.mkdirs()
+            file.writeBytes(asset.bytes)
+            true
+        }.getOrDefault(false)
+    }
+
+    // 导出归档 ZIP：写 cacheDir/shared/ 下的归档文件后走既有
+    // FileProvider 分享（与 shareTheme 同款路径；失败 toast 同款文案）。
+    fun shareArchive(theme: KeyboardTheme) {
+        val file = runCatching {
+            ThemeArchive.writeArchiveZip(
+                File(
+                    File(context.cacheDir, "shared").apply { mkdirs() },
+                    ThemeArchive.archiveFileName(theme),
+                ),
+                theme,
+                resolveArchiveBackground(theme),
+            )
+        }.getOrNull()
+        if (file == null) {
+            toast(keyboardThemeShareFailedText)
+            return
+        }
+        val uri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file,
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(
+            Intent.createChooser(shareIntent, shareChooserTitleText),
+        )
+    }
+
+    // 归档导入应用：背景先恢复（失败只记日志，不拦主题）；主题走
+    // ThemeImport 与扫码导入同一判定＋同一应用流程（同 id 原位替换／
+    // 槽满选槽；选槽对话框复用 pendingLegacyImport，背景已恢复，
+    // 确认覆盖时不再重复恢复）。
+    fun applyArchiveImport(archive: ThemeArchive.ArchiveImport) {
+        val theme = archive.theme
+        val background = archive.backgroundAsset
+        if (background != null && !restoreArchiveBackground(background)) {
+            DiagLog.w(
+                "library", "archive_background_restore_failed",
+                mapOf("assetId" to background.assetId),
+            )
+        }
+        when (ThemeImport.import(theme)) {
+            is ThemeImport.Outcome.Applied -> {
+                if (!deactivateImportedSkin()) return
+                clearPackFamily()
+                val activation = ThemeImport.apply(context, theme)
+                themeId = activation.themeId
+                themeLightId = activation.lightThemeId
+                themeDarkId = activation.darkThemeId
+                dialogText = archiveImportedTitleText to
+                    String.format(archiveImportedFormat, theme.displayName())
+            }
+            is ThemeImport.Outcome.NeedsOverwriteSlot -> {
+                pendingLegacyImport = theme
+                showLegacyOverwriteDialog = true
+            }
+        }
+    }
+
+    // 归档文件选择：GetContent 取 zip，有界读（超整包上限拒收），
+    // 校验失败弹无效对话框；成功走 applyArchiveImport。
+    val archiveImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > ThemeArchive.MAX_ARCHIVE_BYTES) return@use null
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
+                }.getOrNull()
+            }
+            val archive = bytes?.let { ThemeArchive.importWithAssets(it) }
+            if (archive == null) {
+                dialogText = archiveInvalidTitleText to archiveInvalidBodyText
+                return@launch
+            }
+            applyArchiveImport(archive)
+        }
+    }
+
     // P1-2：皮肤页选图标主题必须走 C25 应用入口。旧代码只写
     // SkinLibraryPrefs 的包 id，没有任何渲染消费这份 id（工具栏只读
     // IconThemeManager.activeTheme），故点了也无效。改为按包名建成
@@ -674,10 +821,11 @@ fun BuiltinThemeScreen(
         actions = {
             // 顶栏 ⋮ 菜单（原库页 :636-641 写法：Box 包 IconButton＋
             // DropdownMenu，挂在 actions 的 RowScope 内对齐右上角）。
-            // 4 项固定顺序（2026-11-18 Jobeen 定）：扫码导入／分享／
-            // 导出／重置内置；颜色模式三项已移出菜单，改页面顶部
-            // 三段式选择器。导入皮肤／创建空白皮肤／复制内置主题／
-            // 批量删除／开发模式开关是已删的自定义皮肤功能，一律不加。
+            // 6 项固定顺序（2026-11-18 Jobeen 定）：扫码导入／导入归档
+            // ZIP（L1）／分享／导出／导出归档 ZIP（L1）／重置内置；
+            // 颜色模式三项已移出菜单，改页面顶部三段式选择器。导入皮肤／
+            // 创建空白皮肤／复制内置主题／批量删除／开发模式开关是已删的
+            // 自定义皮肤功能，一律不加。
             Box {
                 IconButton(onClick = { showTopMenu = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
@@ -697,7 +845,17 @@ fun BuiltinThemeScreen(
                             showScanSourceDialog = true
                         },
                     )
-                    // 2. 分享（原库页顶栏版 :709-724 的作用对象是生效中
+                    // 2. 导入归档 ZIP（L1）：文件选择器取 zip，走
+                    // ThemeArchive.importWithAssets 校验＋应用（与扫码
+                    // 导入同一 ThemeImport 判定／应用流程）。
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.skin_lib_import_archive_zip)) },
+                        onClick = {
+                            showTopMenu = false
+                            archiveImportLauncher.launch("application/zip")
+                        },
+                    )
+                    // 3. 分享（原库页顶栏版 :709-724 的作用对象是生效中
                     // 的自定义皮肤；内置主题走 ThemeCode 二维码链路，
                     // 即简意 shareTheme() :203-223：当前主题编成二维码
                     // PNG 调系统分享；无生效皮肤分支在本页无触发条件，
@@ -715,7 +873,7 @@ fun BuiltinThemeScreen(
                             shareTheme(code, currentTheme())
                         },
                     )
-                    // 3. 导出（简意导出选择器 :440-479 的作用是挑主题
+                    // 4. 导出（简意导出选择器 :440-479 的作用是挑主题
                     // 生成二维码；本页当前主题已确定，直接出二维码
                     // 对话框，框内分享／复制码／关闭见下方 showQrDialog）。
                     DropdownMenuItem(
@@ -727,7 +885,17 @@ fun BuiltinThemeScreen(
                             showQrDialog = true
                         },
                     )
-                    // 4. 重置内置（原库页 :805-813：红字项，点按只弹确认框，
+                    // 4. 导出归档 ZIP（L1）：当前主题写 ZIP（含非内置背景
+                    // 图字节）后走系统分享；与二维码导出并存，QR 体仍是
+                    // 颜色体，ZIP 是唯一的全量分享出口。
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.skin_lib_export_archive_zip)) },
+                        onClick = {
+                            showTopMenu = false
+                            shareArchive(currentTheme())
+                        },
+                    )
+                    // 6. 重置内置（原库页 :805-813：红字项，点按只弹确认框，
                     // 确认逻辑见下方 showResetConfirm 对话框）。
                     DropdownMenuItem(
                         text = {

@@ -48,6 +48,13 @@ data class AssistantPanelState(
 object AssistantPanelStateMachine {
     const val MAX_INPUT = 4000
 
+    /**
+     * VA-N1：新面板从上次模式起（调用方从 [AssistantPrefs] 读回
+     * getLastWriteMode/getLastAskMode 后传入；无历史时即常量默认）。
+     * 传入的 id 须是注册表内对应种类的模式，否则回落常量默认
+     * （偏好里存量 id 可能在版本更替后失效，不因此建坏状态）。
+     * 状态机本身保持纯函数，不碰 Android、不读偏好。
+     */
     fun initial(
         tab: AssistantTab,
         input: String = "",
@@ -55,14 +62,25 @@ object AssistantPanelStateMachine {
         vendorId: String = TranslationVendor.MICROSOFT.id,
         sourceLang: String = "auto",
         targetLang: String = "en",
+        writeModeId: String = AssistantModes.HELP_WRITE_DEFAULT_MODE_ID,
+        askModeId: String = AssistantModes.DEFAULT_MODE_ID,
     ): AssistantPanelState = AssistantPanelState(
         tab = tab,
+        writeModeId = validModeId(writeModeId, AssistantModes.Kind.WRITE)
+            ?: AssistantModes.HELP_WRITE_DEFAULT_MODE_ID,
+        askModeId = validModeId(askModeId, AssistantModes.Kind.ASK)
+            ?: AssistantModes.DEFAULT_MODE_ID,
         input = input.take(MAX_INPUT),
         focusToken = focusToken,
         vendorId = vendorId,
         sourceLang = sourceLang,
         targetLang = targetLang,
     )
+
+    private fun validModeId(modeId: String, kind: AssistantModes.Kind): String? {
+        val mode = AssistantModes.byId(modeId) ?: return null
+        return if (mode.kind == kind) modeId else null
+    }
 
     fun selectTab(state: AssistantPanelState, tab: AssistantTab): AssistantPanelState {
         if (state.tab == tab) return state

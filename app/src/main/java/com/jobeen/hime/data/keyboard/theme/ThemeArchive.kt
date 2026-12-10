@@ -4,6 +4,7 @@ package com.jobeen.hime.data.keyboard.theme
 
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.theme.CompactTheme
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -22,8 +23,17 @@ import kotlinx.serialization.Serializable
  * 的同一主题模型（CompactTheme.toKeyboardTheme），不另写主题解析。
  * 纯 JVM 逻辑，不触 Android 框架，可主机单测。
  *
- * 落盘/分享的 UI 入口不在本对象：皮肤库页（BuiltinThemeScreen，
- * 设置页）本批禁碰，⋮ 菜单的“导出归档 ZIP”项由后续接线补；
+ * 背景图资产（L1 接线）：theme.json 的 `backgroundImageAsset`
+ * 只记资产 id；非内置背景图的字节随包嵌为第三条目（条目名即资产
+ * id，导入时按 theme.json 的 id 认领）。内置资产（APK 包内
+ * `skin/` 下，如风景图（`scenery/` 目录内 png）不嵌字节——对端同版本
+ * 应用已有，嵌字节只会冲破单条目 1 MiB／整包 2 MiB 上限（风景
+ * 照片单张可达 2.2 MiB）；只嵌皮肤库文件（用户背景图等，导入
+ * 校验上限 1 MiB，恰好 fits）。调用方（皮肤页）负责分辨内置与
+ * 皮肤库文件，见 BuiltinThemeScreen.resolveArchiveBackground。
+ *
+ * 落盘/分享的 UI 入口：皮肤库页（BuiltinThemeScreen，设置页）
+ * ⋮ 菜单“导出归档 ZIP”项（L1 已接线）与“导入归档 ZIP”项；
  * 调用方用 [writeArchiveZip] 写 cacheDir/shared/ 下的文件后走
  * 既有 FileProvider 分享（与 shareTheme 同款路径）。
  */
@@ -52,12 +62,40 @@ object ThemeArchive {
         val themeName: String,
     )
 
-    /** 导出：主题 → ZIP 字节（theme.json + manifest.json 两条目）。 */
-    fun export(theme: KeyboardTheme): ByteArray {
-        val themeJson = json.encodeToString(CompactTheme.from(theme))
+    /**
+     * 归档内嵌的背景图资产：资产 id 与字节（内容寻址 id 与字节须一致，
+     * 由导入恢复方校验；此处只做等值比较，字节按内容判等）。
+     */
+    data class BackgroundAsset(val assetId: String, val bytes: ByteArray) {
+        override fun equals(other: Any?): Boolean =
+            other is BackgroundAsset &&
+                assetId == other.assetId && bytes.contentEquals(other.bytes)
+
+        override fun hashCode(): Int = 31 * assetId.hashCode() + bytes.contentHashCode()
+    }
+
+    /** 导入结果：主题 + 随包的背景图资产（无则 null）。 */
+    data class ArchiveImport(val theme: KeyboardTheme, val backgroundAsset: BackgroundAsset?)
+
+    /**
+     * 导出：主题 → ZIP 字节（theme.json + manifest.json 两条目；
+     * 有 [background] 时加第三条目，条目名即资产 id）。
+     * 背景只在同时满足三条时才嵌：id 与主题声明的
+     * backgroundImageAsset 一致、id 安全、字节 ≤ 单条目上限；
+     * 任一不满足即不嵌（fail-closed，不写悬空条目），id 仍在
+     * theme.json 里，对端按缺失资产回落颜色。
+     */
+    fun export(theme: KeyboardTheme, background: BackgroundAsset? = null): ByteArray {
+        val compact = CompactTheme.from(theme)
+        val themeJson = json.encodeToString(compact)
         val manifestJson = json.encodeToString(
             Manifest(FORMAT, VERSION, theme.id, theme.name),
         )
+        val bg = background?.takeIf {
+            it.assetId == compact.colors.backgroundImageAsset &&
+                SkinImageStoreLogic.isSafeAssetId(it.assetId) &&
+                it.bytes.size <= MAX_ENTRY_BYTES
+        }
         return ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { zos ->
                 zos.putNextEntry(ZipEntry(THEME_ENTRY))
@@ -66,21 +104,32 @@ object ThemeArchive {
                 zos.putNextEntry(ZipEntry(MANIFEST_ENTRY))
                 zos.write(manifestJson.toByteArray(Charsets.UTF_8))
                 zos.closeEntry()
+                if (bg != null) {
+                    zos.putNextEntry(ZipEntry(bg.assetId))
+                    zos.write(bg.bytes)
+                    zos.closeEntry()
+                }
             }
         }.toByteArray()
     }
 
     /**
      * 导入：ZIP 字节 → 主题；任一校验失败返回 null，不抛。
-     * 只认本格式 v1 的两个已知条目：缺 theme.json、缺 manifest、
-     * 格式/版本不对、manifest 主题 id 与 theme.json 不符、未知条目、
-     * 重复条目、条目超限，一律拒收。
+     * 只认本格式 v1 的两个已知条目 + 至多一个背景图条目：缺 theme.json、
+     * 缺 manifest、格式/版本不对、manifest 主题 id 与 theme.json 不符、
+     * 未知条目、重复条目、条目超限，一律拒收。背景条目按 theme.json
+     * 的 backgroundImageAsset 认领（与之不符的条目按未知条目拒收）；
+     * 条目顺序不限（背景条目可在 theme.json 之前）。
      */
-    fun import(bytes: ByteArray): KeyboardTheme? {
+    fun import(bytes: ByteArray): KeyboardTheme? = importWithAssets(bytes)?.theme
+
+    /** 导入（含背景图资产）：与 [import] 同校验，另带认领到的背景字节。 */
+    fun importWithAssets(bytes: ByteArray): ArchiveImport? {
         if (bytes.isEmpty() || bytes.size > MAX_ARCHIVE_BYTES) return null
         return runCatching {
             var themeJson: String? = null
             var manifest: Manifest? = null
+            val backgroundCandidates = mutableMapOf<String, ByteArray>()
             var entries = 0
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 var entry = zip.nextEntry
@@ -88,7 +137,6 @@ object ThemeArchive {
                     entries++
                     if (entries > MAX_ENTRIES) return null
                     val name = entry.name
-                    if (name != THEME_ENTRY && name != MANIFEST_ENTRY) return null
                     val data = zip.readCapped(MAX_ENTRY_BYTES) ?: return null
                     when (name) {
                         THEME_ENTRY -> {
@@ -101,6 +149,12 @@ object ThemeArchive {
                                 data.toString(Charsets.UTF_8),
                             )
                         }
+                        else -> {
+                            // 背景图候选：名字须为安全资产 id；是否真是本主题
+                            // 的背景图，待 theme.json 解析后按 id 认领。
+                            if (!SkinImageStoreLogic.isSafeAssetId(name)) return null
+                            if (backgroundCandidates.putIfAbsent(name, data) != null) return null
+                        }
                     }
                     entry = zip.nextEntry
                 }
@@ -108,9 +162,16 @@ object ThemeArchive {
             val meta = manifest ?: return null
             if (meta.format != FORMAT || meta.version != VERSION) return null
             val themeText = themeJson ?: return null
-            val theme = json.decodeFromString<CompactTheme>(themeText).toKeyboardTheme()
+            val compact = json.decodeFromString<CompactTheme>(themeText)
+            val theme = compact.toKeyboardTheme()
             if (meta.themeId != theme.id) return null
-            theme
+            val backgroundAssetId = compact.colors.backgroundImageAsset
+            // 除认领的背景条目外不得有其他未知条目（严格口径不变）。
+            if (backgroundCandidates.keys.any { it != backgroundAssetId }) return null
+            val background = backgroundAssetId?.let { id ->
+                backgroundCandidates[id]?.let { BackgroundAsset(id, it) }
+            }
+            ArchiveImport(theme, background)
         }.getOrNull()
     }
 
@@ -123,9 +184,13 @@ object ThemeArchive {
     }
 
     /** 写 zip 到文件（DiagExport.writeDiagZip 同款：自动建父目录），返回落盘文件。 */
-    fun writeArchiveZip(zipFile: File, theme: KeyboardTheme): File {
+    fun writeArchiveZip(
+        zipFile: File,
+        theme: KeyboardTheme,
+        background: BackgroundAsset? = null,
+    ): File {
         zipFile.parentFile?.mkdirs()
-        zipFile.writeBytes(export(theme))
+        zipFile.writeBytes(export(theme, background))
         return zipFile
     }
 
