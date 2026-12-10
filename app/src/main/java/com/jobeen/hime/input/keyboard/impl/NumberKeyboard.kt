@@ -112,14 +112,15 @@ class NumberKeyboard(
         )
 
         /**
-         * 侧栏符号（§3.1-7，源仓 SymbolColumnItems 口径，共 17 项，
-         * 自上而下）：前 4 为九宫格运算符，其余为括号／比较／阶乘／
-         * 幂／根／冒号／@／#／~。侧栏本身已可滚动（SidePanelView
-         * 按内容高算 maxScroll）：17 项＞单屏 4 项即滚；横屏双列
-         * 见 SidePannel.dualColumnInLandscape。
+         * 侧栏符号（§3.1-7，源仓 SymbolColumnItems 口径 17 项 ＋ F4
+         * 回归补回的 `=` 与 `?`，共 19 项，自上而下）：前 5 为九宫格
+         * 运算符（`=` 跟 `/` 后，与旧侧栏同组），其余为括号／比较／
+         * 阶乘／幂／根／冒号／@／#／~／?。侧栏本身已可滚动
+         * （SidePanelView 按内容高算 maxScroll）：19 项＞单屏 4 项即滚；
+         * 横屏双列见 SidePannel.dualColumnInLandscape。
          */
         internal val SYMBOL_BAR_ITEMS: List<KeyDef> =
-            listOf("+", "-", "*", "/", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~")
+            listOf("+", "-", "*", "/", "=", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~", "?")
                 .map { symbol -> symbolBarItem(symbol) }
 
         private fun symbolBarItem(text: String): KeyDef = KeyDef(
