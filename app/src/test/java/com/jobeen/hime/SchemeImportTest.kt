@@ -260,6 +260,74 @@ class SchemeImportTest {
     }
 
     @Test
+    fun injectOptionsSegments_14_15_17_missingSegment_appendedWithT9Locks() {
+        // 14/15/17 companion schema 的 options 段三者相同，与 t9 同口径：
+        // s2t lock:false、emoji lock:false、ascii_mode lock:true，value 全 false。
+        // 缺 options 段的外部文件导入时，三项都应按此口径注入。
+        runWithTempDir { root ->
+            val ids = listOf("wanxiang_14key", "wanxiang_15key", "wanxiang_17key")
+            for (id in ids) {
+                File(root, "$id.schema.yaml").writeText(
+                    "schema:\n" +
+                        "  schema_id: $id\n" +
+                        "  name: \"$id\"\n"
+                )
+            }
+            val result = injectOptionsSegments(root, ids)
+            assertEquals(3, result.injected)
+            assertTrue(result.skipped.isEmpty())
+            val expectedOptions =
+                "options:\n" +
+                    "  - name: traditional_chinese_enabled\n" +
+                    "    key: s2t\n" +
+                    "    keys: [s2s, s2t, s2hk, s2tw]\n" +
+                    "    lock: false\n" +
+                    "    value: false\n" +
+                    "  - name: emoji_enabled\n" +
+                    "    key: emoji\n" +
+                    "    keys: [emoji]\n" +
+                    "    lock: false\n" +
+                    "    value: false\n" +
+                    "  - name: ascii_mode_enabled\n" +
+                    "    key: ascii_mode\n" +
+                    "    keys: [ascii_mode]\n" +
+                    "    lock: true\n" +
+                    "    value: false"
+            for (id in ids) {
+                assertTrue(File(root, "$id.schema.yaml").readText().contains(expectedOptions))
+            }
+        }
+    }
+
+    @Test
+    fun injectOptionsSegments_existingFourEntries_unchanged() {
+        // 内置源行为不变：现有 4 条目口径不受 14/15/17 补项影响。
+        // t9/lite/t9i：s2t lock:false、ascii_mode lock:true；
+        // english：s2t lock:true、ascii_mode lock:false。
+        runWithTempDir { root ->
+            val ids = listOf("wanxiang_t9", "wanxiang_lite", "wanxiang_t9i", "wanxiang_english")
+            for (id in ids) {
+                File(root, "$id.schema.yaml").writeText(
+                    "schema:\n" +
+                        "  schema_id: $id\n" +
+                        "  name: \"$id\"\n"
+                )
+            }
+            val result = injectOptionsSegments(root, ids)
+            assertEquals(4, result.injected)
+            assertTrue(result.skipped.isEmpty())
+            for (id in listOf("wanxiang_t9", "wanxiang_lite", "wanxiang_t9i")) {
+                val text = File(root, "$id.schema.yaml").readText()
+                assertTrue(text.contains("  - name: traditional_chinese_enabled\n    key: s2t\n    keys: [s2s, s2t, s2hk, s2tw]\n    lock: false\n"))
+                assertTrue(text.contains("  - name: ascii_mode_enabled\n    key: ascii_mode\n    keys: [ascii_mode]\n    lock: true\n"))
+            }
+            val english = File(root, "wanxiang_english.schema.yaml").readText()
+            assertTrue(english.contains("  - name: traditional_chinese_enabled\n    key: s2t\n    keys: [s2s, s2t, s2hk, s2tw]\n    lock: true\n"))
+            assertTrue(english.contains("  - name: ascii_mode_enabled\n    key: ascii_mode\n    keys: [ascii_mode]\n    lock: false\n"))
+        }
+    }
+
+    @Test
     fun injectOptionsSegments_english_missingSegment_appendedWithEnglishLocks() {
         runWithTempDir { root ->
             val file = File(root, "wanxiang_english.schema.yaml")

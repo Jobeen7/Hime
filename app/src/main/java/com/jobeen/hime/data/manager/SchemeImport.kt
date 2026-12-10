@@ -226,6 +226,8 @@ private data class OptionItem(
  * options 段注入映射：开关到引擎的唯一桥。导入的上游包本来就没有
  * options: 段，不补则英文方案的 ascii_mode 等开关再次脱节（2026-10-19
  * 旧修在多目录下的复发）。t9i 取与 t9 相同的口径。
+ * 14/15/17 键取与 t9 相同的口径：三者 companion schema 的 options 段
+ * 彼此相同、与 t9 一致（s2t lock:false、ascii_mode lock:true）。
  * wanxiang_mixedcode 不在映射内：上游无 switches 段，options 无桥可接；
  * 内置适配源同样不写 options（见 tools/wanxiang-builtin/README.md）。
  */
@@ -246,6 +248,21 @@ private val OPTIONS_INJECTIONS: Map<String, List<OptionItem>> = mapOf(
         OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", false, false),
     ),
     "wanxiang_t9i" to listOf(
+        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
+        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
+        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
+    ),
+    "wanxiang_14key" to listOf(
+        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
+        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
+        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
+    ),
+    "wanxiang_15key" to listOf(
+        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
+        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
+        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
+    ),
+    "wanxiang_17key" to listOf(
         OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
         OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
         OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
