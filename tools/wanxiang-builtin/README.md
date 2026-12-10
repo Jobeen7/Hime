@@ -31,8 +31,8 @@
 
 当前 `app/src/main/assets/resource.zip`（官方 lite 18.1.14 ＋ 本目录九处适配）：
 
-- 大小：58,029,599 字节
-- sha256：`f7d87ab740febbedbd5047186bb849b830387eb6bcf7b25c56d0d08e36eaed7a`
+- 大小：58,030,303 字节
+- sha256：`3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48`
 - 登记日期：2026-12-10（包内八文件与适配源逐字节复测一致；与上游 v18.1.14 的唯一差异即八适配文件、布局名与分发名补丁改动的九个上游文件——代数表、切换脚本、主 lua、输入统计 lua、符号表、四个自定义模板——以及剔除的三个上游文件（桌面端配置、上游说明 README.md、未启用方案 wanxiang_t9i.schema.yaml）；predict.marisa 未变）
 - 生成环境：Python 3.12.3 / zlib 1.3（deflate 输出与 zlib 实现有关，跨机器核对成品时连同此项一起比对）
 
@@ -54,7 +54,7 @@
 
 8. **分发名中性化与永不读文件剔除**（2026-12-07 新增，第六轮修复 G6-P2-B）：上游两 lua 的分发名映射表／分支字面量／注释、符号表来源注释与代数表作者链接含第三方输入法名，随包发出即违规——补丁把分发名映射表收成中性默认（`default="Hime"`）、九处分发分支字面量换中性键、相关注释按固定锚点截断（`patch-upstream-names.py` 第 8–13 步，旧名全程不拼写、计数断言失败即停包）；桌面端配置文件（`gen_resource_manifest.is_skipped` 同口径：顶格 `shared/*.yaml` 中非引擎集者）、`README.md` 与未启用方案 `wanxiang_t9i.schema.yaml` 不进成品包（Android 永不读；方案集以 `default.yaml` 的 `schema_list` 为准，t9i 不在其中；用户自带 t9i 文件的导入映射在 `SchemeImport.kt`，不受 bundled 文件缺失影响）。行为不变：Hime 的分发码名恒为 `Hime`，九处分支在 Hime 内恒假、中性化不改分支结果，统计显示回落为名字本身（即 `Hime`）。守护：`tools/scan-resource-names.py`（CI 在重打 zip 后解包扫描 lua/yaml/md，词典数据文件除外，命中即失败）与本登记的 sha256；换新版官方包时若上游改分发分支或增删映射表，补丁的计数断言会失败，届时按新版重核。
 
-9. **14/15/17 键 companion schema**（2026-12-10 新增，14/17 键后续批，方案侧选 B）：上游 lite 包与万象方案仓均无 14/17 键方案、亦无 15 键音节表，本目录新增三个 Hime 自拟 companion schema（`wanxiang_14key` / `wanxiang_15key` / `wanxiang_17key`，以已适配的 `wanxiang_lite.schema.yaml` 为底本克隆，只改方案元数据、翻译器 prism/user_dict 与纠错开关；15 键另改拼写字母表为仅 15 个发送字母），随包进 `shared/` 并登记进 `default.yaml` 的 `schema_list`。三方案挂同一词典（`dictionary: wanxiang_lite`），prism/user_dict 各自独立（14/17 键首字母码与全拼缩写含义不同，学习词隔离）；纠错关闭（合并键无邻键可纠，与 t9 同口径）；`layout` 分别为 `T14` / `T15` / `T17`（T17 须原生 T17Keyboard 承接，未就绪前回落全键盘）；`candidateKind` 均为 `PinYin`。15 键注意：键面是声母、发送是字母，音节映射未定——本文件只保证方案可加载、可登记，不保证键面与候选一一对应，待协调器定。守护：`WanxiangCompanionSchemaGuardTest` 断言三方案的 schema 字段、翻译器、拼写代数、纠错关闭、拼写字母表、无 auto_phrase、无第三方输入法名与 schema_list 顺序；换新版官方包时底本 lite 若有结构变化，须同步核对三克隆文件。
+9. **14/15/17 键 companion schema**（2026-12-10 新增，14/17 键后续批，方案侧选 B）：上游 lite 包与万象方案仓均无 14/17 键方案、亦无 15 键音节表，本目录新增三个 Hime 自拟 companion schema（`wanxiang_14key` / `wanxiang_15key` / `wanxiang_17key`，以已适配的 `wanxiang_lite.schema.yaml` 为底本克隆，只改方案元数据、翻译器 prism/user_dict 与纠错开关；15 键另改拼写字母表为仅 15 个发送字母），随包进 `shared/` 并登记进 `default.yaml` 的 `schema_list`。三方案挂同一词典（`dictionary: wanxiang_lite`），prism/user_dict 各自独立（14/17 键首字母码与全拼缩写含义不同，学习词隔离）；纠错关闭（合并键无邻键可纠，与 t9 同口径）；`layout` 分别为 `T14` / `T15` / `T17`（T17 须原生 T17Keyboard 承接，未就绪前回落全键盘）；`candidateKind` 均为 `PinYin`。15 键注意：键面是声母、发送是字母，音节映射为 15jian 规则组（`wanxiang_15key.schema.yaml` 的 speller/algebra 在 lite 全拼后追加：23 条锚定 xform + 1 条 xlit + 5 条 erase；零声母 12 音节不可输入，见 research-t15-algebra-2026-12-10 §6.2/§7）。守护：`WanxiangCompanionSchemaGuardTest` 断言三方案的 schema 字段、翻译器、拼写代数、纠错关闭、拼写字母表、无 auto_phrase、无第三方输入法名与 schema_list 顺序；`Wanxiang15KeyAlgebraTest` 断言 15jian 规则与研究报告 §7 逐条对应并推演 4 组端到端验算与擦除；换新版官方包时底本 lite 若有结构变化，须同步核对三克隆文件。
 
 ## 历史教训
 
