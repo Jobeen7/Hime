@@ -46,6 +46,82 @@ object CrashTrap {
     )
 
     /**
+     * 一份已读崩溃记录（导出用）：文件名、头行解析出的版本号
+     * （无 `version:` 行或值为 unknown 时为 null，即“版本未知”）、
+     * 发生时间（头行 `time:`，无则取文件修改时间）、正文。
+     */
+    data class CrashRecord(
+        val fileName: String,
+        val versionName: String?,
+        val occurredAtMs: Long,
+        val text: String,
+    )
+
+    /** 导出用分组：当前版本（近 N 次）、版本未知、其他版本最新一条。 */
+    data class CrashSelection(
+        val current: List<CrashRecord>,
+        val unknownVersion: List<CrashRecord>,
+        val latestOther: CrashRecord?,
+    )
+
+    /**
+     * 解析崩溃头行 `version: <versionName> (<versionCode>)`，
+     * 只取 versionName；无此行或值为 unknown 时返回 null
+     * （旧记录/取不到版本号时归“版本未知”，不做假设）。
+     */
+    internal fun parseCrashVersion(text: String): String? {
+        val line = text.lineSequence().firstOrNull { it.startsWith("version:") }
+            ?: return null
+        val name = line.removePrefix("version:").trim().substringBefore(" (").trim()
+        return name.takeIf { it.isNotEmpty() && it != "unknown" }
+    }
+
+    /** 解析崩溃头行 `time: <epochMs>`；无此行或格式错时返回 null。 */
+    internal fun parseCrashTimeMs(text: String): Long? {
+        val line = text.lineSequence().firstOrNull { it.startsWith("time:") }
+            ?: return null
+        return line.removePrefix("time:").trim().toLongOrNull()
+    }
+
+    /**
+     * 读 crash/ 下全部崩溃记录（当前 + 轮转备份，空文件跳过），
+     * 按发生时间倒序。只读不删。
+     */
+    internal fun listCrashRecords(crashDir: File): List<CrashRecord> {
+        val files = crashDir.listFiles { f -> f.isFile && isCrashFileName(f.name) }.orEmpty()
+        return files.mapNotNull { file ->
+            val text = runCatching { file.readText() }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CrashRecord(
+                fileName = file.name,
+                versionName = parseCrashVersion(text),
+                occurredAtMs = parseCrashTimeMs(text) ?: file.lastModified(),
+                text = text,
+            )
+        }.sortedByDescending { it.occurredAtMs }
+    }
+
+    /**
+     * 导出分组：当前版本取时间倒序近 [limit] 次（与轮转份数对齐），
+     * 版本未知同样取近 [limit] 次单独列，其他版本只留最新一条
+     * （供“当前版本无崩溃”时明写最近崩溃的版本与时间）。
+     */
+    internal fun selectCrashes(
+        records: List<CrashRecord>,
+        currentVersionName: String,
+        limit: Int = 3,
+    ): CrashSelection {
+        val sorted = records.sortedByDescending { it.occurredAtMs }
+        return CrashSelection(
+            current = sorted.filter { it.versionName == currentVersionName }.take(limit),
+            unknownVersion = sorted.filter { it.versionName == null }.take(limit),
+            latestOther = sorted.firstOrNull {
+                it.versionName != null && it.versionName != currentVersionName
+            },
+        )
+    }
+
+    /**
      * 崩溃记录头行：版本号随崩溃落盘，读诊断包时一眼区分新旧崩溃
      * （2026-10-31 观察项：旧记录无版本号，曾被误认成当前版本崩溃）。
      * 旧记录无此行时读侧不做任何假设，正文原样展示。
