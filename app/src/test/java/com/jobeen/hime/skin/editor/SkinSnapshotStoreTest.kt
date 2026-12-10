@@ -64,6 +64,23 @@ class SkinSnapshotStoreTest {
     }
 
     @Test
+    fun allPatches_filtersByTheme() {
+        // BL-2 守门：A 主题的单键补丁不得进 B 主题的草稿。
+        // 存量 allPatches() 是“当前快照的全部补丁”，不认主题；
+        // 编辑器 init/refreshFromSnapshot 经它恢复补丁时，旧主题
+        // 补丁会写进新主题草稿、点「应用」即污染新主题覆盖层。
+        val pathQ = KeyLayoutGeometry.KeyPath("Qwerty", 0, 0)
+        SkinSnapshotStore.setForTest(
+            EditorTestFixtures.testSnapshot(skinId = "amoled"),
+            mapOf(pathQ to mapOf("face" to "#FFFF0000")),
+        )
+        assertEquals(1, SkinSnapshotStore.allPatches("amoled").size)
+        assertTrue(SkinSnapshotStore.allPatches("light").isEmpty())
+        // 无参口径保持：返回当前快照的全部补丁（存量调用方兼容）。
+        assertEquals(1, SkinSnapshotStore.allPatches().size)
+    }
+
+    @Test
     fun patchedKeyDefs_noPatchesReturnsSameObject() {
         val defs = listOf(
             listOf(

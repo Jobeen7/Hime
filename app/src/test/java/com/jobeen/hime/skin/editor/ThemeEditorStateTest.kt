@@ -32,6 +32,36 @@ class ThemeEditorStateTest {
     private fun state() = ThemeEditorState(EditorTestFixtures.testSnapshot())
 
     @Test
+    fun editorForThemeB_hasNoPatchesFromThemeA() {
+        // BL-2 失败复现：A 主题改单键 → 切 B → 进 B 编辑器，
+        // 草稿须无 A 补丁（否则点「应用」即把 A 补丁写进 B 覆盖层）。
+        val pathQ = KeyLayoutGeometry.KeyPath("Qwerty", 0, 0)
+        SkinSnapshotStore.setForTest(
+            EditorTestFixtures.testSnapshot(skinId = "amoled"),
+            mapOf(pathQ to mapOf("face" to "#FFFF0000")),
+        )
+        val stateB = ThemeEditorState(
+            EditorTestFixtures.testSnapshot(skinId = "light", name = "浅色"),
+        )
+        assertTrue(stateB.draft.patches.isEmpty())
+    }
+
+    @Test
+    fun refreshFromSnapshot_dropsPatchesFromOtherTheme() {
+        val pathQ = KeyLayoutGeometry.KeyPath("Qwerty", 0, 0)
+        SkinSnapshotStore.setForTest(
+            EditorTestFixtures.testSnapshot(skinId = "amoled"),
+            mapOf(pathQ to mapOf("face" to "#FFFF0000")),
+        )
+        val state = ThemeEditorState(EditorTestFixtures.testSnapshot(skinId = "amoled"))
+        assertEquals(1, state.draft.patches.size)
+        state.refreshFromSnapshot(
+            EditorTestFixtures.testSnapshot(skinId = "light", name = "浅色"),
+        )
+        assertTrue(state.draft.patches.isEmpty())
+    }
+
+    @Test
     fun setColor_thenUndoRestores() {
         val s = state()
         val before = s.draft.currentColors()[SkinColorRoles.KEY_BACK]
