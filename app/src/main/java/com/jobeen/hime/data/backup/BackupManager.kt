@@ -8,6 +8,7 @@ import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
+import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.ai.AiBackupCodec
 import com.jobeen.hime.data.ai.AiBackupData
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
@@ -32,7 +33,9 @@ import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
@@ -2286,6 +2289,14 @@ object BackupManager {
         parsed.themes?.let { files ->
             if (files.isNotEmpty()) {
                 writeThemeFiles(files)
+                // M-I13：写盘后立即失效皮肤内存态。进程重启（600ms 后）
+                // 是兜底，但重启前键盘可能已按偏好监听刷新（偏好段先于
+                // 皮肤段写盘），缓存的旧快照／旧包清单会让同 id 新内容
+                // 继续显示旧外观；先失效再让重启兜底。快照失效含
+                // SkinImageStore 世代失效（见 SkinSnapshotFactory）。
+                SkinSnapshotFactory.invalidateAll()
+                ThemeStore.refresh()
+                ThemePackStore.invalidate()
                 onSectionDone?.invoke(RestoreJournal.SECTION_THEMES)
             }
             if (forRollback) {

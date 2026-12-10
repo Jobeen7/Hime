@@ -113,6 +113,17 @@ object ThemePackStore {
     fun isLoaded(): Boolean = loadedReport != null
 
     /**
+     * M-I13：清包清单缓存（主题包＋图标主题）。磁盘文件被外部改写后
+     * （如备份还原写盘）须调本函数，下次 `load`／`loadIconThemes`
+     * 重新从磁盘读；不调时 `packs()`／`iconThemes()` 继续返回旧报告。
+     */
+    @Synchronized
+    fun invalidate() {
+        loadedReport = null
+        loadedIcons = null
+    }
+
+    /**
      * 加载 20 套主题包（进程内一次；重复调用返回缓存报告）。
      * 读 assets -> 解析 -> 登记 skins.json；任一环节对单套失败只影响该套。
      */
