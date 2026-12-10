@@ -230,6 +230,9 @@ fun BuiltinThemeScreen(
     var randomBackup by remember { mutableStateOf(ThemeStore.loadRandomBackup(App.themesDir)) }
     var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // M-A7/M-I9：协程作用域须在本地函数（activateRandomTheme／删除入口）
+    // 声明之前，局部函数体只认声明点之前的 val。
+    val scope = rememberCoroutineScope()
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
     // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
     var activeSkin by remember { mutableStateOf(MergeWiring.activeSkin()) }
@@ -669,7 +672,6 @@ fun BuiltinThemeScreen(
     // 二维码→与相机扫码同一导入处理；uri 空＝取消不提示，图中无码＝
     // 无效码对话框）。解码在后台线程做采样解码（P2-12：全分辨率 12MP
     // 照片约 48MB 位图 + 48MB 像素数组，绝不在主线程整图解码）。
-    val scope = rememberCoroutineScope()
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
