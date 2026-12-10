@@ -115,6 +115,10 @@ object UserThemePack {
             version = "2.1",
             colors = colors,
             backgroundImage = scheme.backgroundImageAsset,
+            // M-H2：新建主题继承源主题的模糊／亮度（不只配色）——
+            // 源主题带背景图 blur/亮度时，新建包原值携带。
+            backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
+            backgroundBrightness = scheme.backgroundBrightness,
         )
     }
 
@@ -126,6 +130,10 @@ object UserThemePack {
             put("version", pack.version)
             if (pack.backgroundImage != null) put("backgroundImage", pack.backgroundImage)
             else put("backgroundImage", JsonNull)
+            // M-H2：模糊／亮度随包落盘（与 ThemePackParser 的读字段同名），
+            // 否则新建包继承的值在下次加载时丢回默认值。
+            put("backgroundBlurRadius", pack.backgroundBlurRadius.toDouble())
+            put("backgroundBrightness", pack.backgroundBrightness.toDouble())
             for ((role, value) in pack.colors) {
                 put(role, value)
             }
