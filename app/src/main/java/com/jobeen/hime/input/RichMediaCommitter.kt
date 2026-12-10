@@ -317,9 +317,14 @@ class RichMediaCommitter(
     /** IO 线程：源流复制到自家缓存并转 FileProvider URI；失败返回 null。 */
     private fun stageEntry(entry: HimeClipboardManager.Entry, mimeType: String): StagedRef? {
         val cacheDir = context.cacheDir ?: return null
+        // SF-13：源文件只认剪贴板附件目录内（canonical 路径校验，与
+        // tryResendAttachment 同一处判定）。localUri 来自剪贴板记录，
+        // 可被污染的同步载荷／备份还原／DB 改动写入，目录外文件（如
+        // Room 数据库、token 文件）不得经此路外发给第三方编辑器。
+        val sourceFile = File(entry.localUri)
+        if (!ClipAttachmentTransfer.isInsideAttachmentDir(cacheDir, sourceFile)) return null
         // 仅文件路径分支：content:// 条目在 commit() 入口即被 mimeForEntry
         // 拒收（扩展名推不出 MIME），到不了暂存。
-        val sourceFile = File(entry.localUri)
         if (!sourceFile.isFile) return null
         val staged: File? =
             runCatching { sourceFile.inputStream().use { RichMediaStaging.stage(it, mimeType, cacheDir) } }.getOrNull()
