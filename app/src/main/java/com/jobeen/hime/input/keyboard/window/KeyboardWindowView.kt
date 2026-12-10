@@ -2226,8 +2226,8 @@ class KeyboardWindowView(
     }
 
     /**
-     * 条区高度（审计 B 项）：皮肤 toolbarHeight 优先（数字 = dp；
-     * `"Nvh"` 按全屏高度换算），未定义/快照缺失走旧 48dp。
+     * 条区高度固定 48dp（M-R4：皮肤 toolbarHeight 已随皮肤工具栏
+     * 删除，无模型字段可接，不接线；工具栏定制只走图标主题覆盖）。
      * onMeasure 与 onLayout 同调本函数，度量与布局不得各算一套。
      */
     private fun panelBarHeightPx(density: Float): Int {
