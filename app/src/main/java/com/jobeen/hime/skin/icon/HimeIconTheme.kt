@@ -20,8 +20,8 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
 /**
  * 图标主题（C25，B1.6）：一个具名图标映射。
  *
- * 槽位名沿用参考实现的 keys./toolbar./system. 三组（机制照搬、名字
- * 为槽位键而非来源仓名）；Hime 侧的生效子集：
+ * 槽位名沿用参考实现的 keys./toolbar./system./text_editor. 四组
+ * （机制照搬、名字为槽位键而非来源仓名）；Hime 侧的生效子集：
  * - [launcherIcon]：42 项桌面 Alias 登记中的一个 slug（见
  *   LauncherIcon.SLUGS），应用时经 LauncherIcon.setSelected
  *   切换，桌面图标随之变化；空串 = 不改当前桌面图标。
@@ -34,9 +34,11 @@ data class IconThemeIssue(@StringRes val template: Int, val args: List<Any> = em
  *   无键动作→槽位的中央映射，硬接会动唯一渲染大脑的键路径，
  *   不在本批做）；编辑页只开放上面两项，不展示不可改的槽位。
  *
- * 校验（[validate]）是纯函数：未知槽位、超长值、键槽位值不在
+ * 校验（[validate]）是纯函数：未知前缀槽位、超长值、键槽位值不在
  * 注册表、工具栏值既非资产 id 又不在注册表，一律返回错误文案、
- * 拒绝保存与导入，绝不静默丢弃或回落。
+ * 拒绝保存与导入，绝不静默丢弃或回落。M-F4：槽位按前缀校验
+ * （[isKnownSlot]），可渲染图标值（内联 SVG／Vector／PNG data URI）
+ * 任何槽位都接受，与渲染侧口径一致。
  *
  * 分类与缩放（§3.2-10，来源仓-D 同提交 b65bdfcd 的 IconTheme
  * 补丁口径照搬，名字为 Hime 槽位键而非来源仓名）：
@@ -78,8 +80,13 @@ data class HimeIconTheme(
 ) {
     companion object {
         const val MAX_NAME_CHARS = 64
-        const val MAX_VALUE_CHARS = 128
-        const val MAX_ICONS = 64
+        /**
+         * M-F4：内置 15 套图标主题实测——最多 126 图标（shuicai）、
+         * 值最长 18370 字符（zhijianshenghua 的内联 SVG）。
+         * 决定书按 pulan 单文件定的 8192 仍拒 2 套，取 32768。
+         */
+        const val MAX_VALUE_CHARS = 32768
+        const val MAX_ICONS = 256
         const val MAX_SYSTEM_TEXT_CHARS = 32
 
         /** 图标缩放夹取范围（来源仓口径）。 */
@@ -171,7 +178,20 @@ data class HimeIconTheme(
             "system.voice_input",
         )
 
-        val ALL_SLOTS: List<String> by lazy { KEY_SLOTS + TOOLBAR_SLOTS + SYSTEM_SLOTS }
+        /**
+         * M-F4：已知槽位前缀。内置 15 套图标主题实测含约 90 个槽位
+         * （keys.letter.a–z、keys.numpad.*、标点键、text_editor.*、
+         * toolbar.js_app.* 等），显式白名单每增一键即失效（pulan
+         * 25 个、shuicai 83 个不在旧表内），故校验改前缀校验；
+         * 值规则仍按前缀分流（见 [validate]）。`KEY_SLOTS` 等三表
+         * 保留作槽位词表（KeyIconSlotMap 以 `KEY_SLOTS` 为准），
+         * 不再是校验口径。
+         */
+        val KNOWN_SLOT_PREFIXES: List<String> =
+            listOf("keys.", "toolbar.", "system.", "text_editor.")
+
+        fun isKnownSlot(slot: String): Boolean =
+            KNOWN_SLOT_PREFIXES.any { slot.startsWith(it) }
 
         /** Hime 工具栏可换图标的池钮 id（ToolbarConfig.POOL）。 */
         val HIME_TOOLBAR_ICON_IDS: List<String> = listOf(
@@ -245,11 +265,21 @@ data class HimeIconTheme(
         }
         if (icons.size > MAX_ICONS) return IconThemeIssue(R.string.icon_theme_too_many_icons)
         for ((slot, value) in icons) {
-            if (slot !in ALL_SLOTS) return IconThemeIssue(R.string.icon_theme_unknown_slot, listOf(slot))
+            if (!isKnownSlot(slot)) return IconThemeIssue(R.string.icon_theme_unknown_slot, listOf(slot))
             if (value.isBlank()) return IconThemeIssue(R.string.icon_theme_value_blank, listOf(slot))
             if (value.length > MAX_VALUE_CHARS) return IconThemeIssue(R.string.icon_theme_value_too_long, listOf(slot))
+            // M-F4：可渲染图标值（内联 SVG／Vector／PNG data URI）任何槽位
+            // 都接受——内置 15 套全是这种值；判定只看前缀（与
+            // KeyIconValueParser 同口径，不解码），坏内容渲染侧回落默认图标。
+            if (isRenderableIconValue(value)) continue
             when {
                 isKeySlot(slot) -> {
+                    val resolved = IconAlias.resolve(value, knownMaterialNames)
+                    if (resolved == null || resolved !in knownMaterialNames) {
+                        return IconThemeIssue(R.string.icon_theme_key_not_registered, listOf(slot, value))
+                    }
+                }
+                slot.startsWith("text_editor.") -> {
                     val resolved = IconAlias.resolve(value, knownMaterialNames)
                     if (resolved == null || resolved !in knownMaterialNames) {
                         return IconThemeIssue(R.string.icon_theme_key_not_registered, listOf(slot, value))
@@ -273,6 +303,20 @@ data class HimeIconTheme(
             }
         }
         return null
+    }
+
+    /**
+     * M-F4：值是否为可渲染图标值（内联 SVG／Android Vector／PNG
+     * data URI）。只看前缀，与 [KeyIconValueParser] 的分类口径一致，
+     * 不解码、不验像素：校验只拦结构性坏数据，坏内容渲染侧回落。
+     */
+    private fun isRenderableIconValue(value: String): Boolean {
+        val trimmed = value.trim()
+        return trimmed.startsWith("data:image/png;") ||
+            trimmed.startsWith("<svg") ||
+            (trimmed.startsWith("<?xml") && "<svg" in trimmed) ||
+            trimmed.startsWith("<vector") ||
+            (trimmed.startsWith("<?xml") && "<vector" in trimmed)
     }
 
     /** 去空值后的规范形（保存／导出前调用）。 */

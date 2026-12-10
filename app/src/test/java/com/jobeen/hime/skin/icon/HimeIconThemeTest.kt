@@ -50,9 +50,11 @@ class HimeIconThemeTest {
     }
 
     @Test fun unknownSlot_rejected() {
-        val bad = valid().copy(icons = mapOf("keys.nope" to "mic"))
+        // M-F4：槽位改前缀校验后 "keys.nope" 已是已知前缀（值 "mic"
+        // 也是注册表名，通过）；未知槽位须用未知前缀测。
+        val bad = valid().copy(icons = mapOf("key.nope" to "mic"))
         assertEquals(
-            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("keys.nope")),
+            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("key.nope")),
             bad.validate(slugs, known),
         )
     }
