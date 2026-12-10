@@ -1917,6 +1917,14 @@ class KeyboardWindowView(
     private var lastOrientation: Int = resources.configuration.orientation
 
     /**
+     * P-06：上次全量刷新时记录的字体缩放与密度。字体缩放改的是 sp 换算、
+     * 密度改的是 dp 换算，配色不变——旧门控只比配色会把两者漏掉，键文字号
+     * stale 直到下一次配色变化；两者变化本身成为重建触发条件。
+     */
+    private var lastFontScale: Float = resources.configuration.fontScale
+    private var lastDensityDpi: Int = resources.configuration.densityDpi
+
+    /**
      * P-03：全量刷新（门控命中／force 直达）。[resolved] 非空时复用门控已算出
      * 的配色，不再重调 `ensureLoaded()` + `resolve()`（单次主题变化只解析
      * 一次）；force 路（显示设置变更）无参调用，仍走全量加载 + 解析重建。
@@ -1931,6 +1939,8 @@ class KeyboardWindowView(
         cachedFullScreenHeight = -1
         cachedBottomInset = 0
         lastOrientation = resources.configuration.orientation
+        lastFontScale = resources.configuration.fontScale
+        lastDensityDpi = resources.configuration.densityDpi
         panel.view.setExpanded(false)
         // 主题编辑器覆盖层：先保证当前主题快照已加载（有覆盖层
         // 且 stamp 变化时重建；无变化时只做一次文件 stat），再解
@@ -2242,8 +2252,8 @@ class KeyboardWindowView(
     // 仅当解析出的配色与当前缓存不一致时才全量刷新（主题/跟随系统深浅变化等场景）。
     // 2026-10-27 第一组旋转加固：方向变化同样触发全量刷新——
     // 配色相等不代表布局相等：自创布局横屏结构、键盘高度百分比
-    // （竖/横屏分别取）都随方向变，只比配色会漏重建。其他配置
-    // 变化（字体缩放/区域等）仍走旧口径：配色不变即不重建。
+    // （竖/横屏分别取）都随方向变，只比配色会漏重建。P-06：字体缩放／
+    // 密度变化同样触发全量刷新（键文字号随 sp／dp 换算变，只比配色会漏重建）。
     // 服务侧 onConfigurationChanged 与本视图 onConfigurationChanged
     // 可能各调一次：首调在 refreshColors() 内更新 lastOrientation，
     // 次调方向已一致、配色已一致，自然 no-op，不重复重建。
@@ -2257,16 +2267,18 @@ class KeyboardWindowView(
         }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
+        // P-06：字体缩放／密度变化本身触发重建（配色不变也会重建取新字号）。
+        val fontScaleChanged = resources.configuration.fontScale != lastFontScale
+        val densityChanged = resources.configuration.densityDpi != lastDensityDpi
         val userOverride = UserBackgroundStore.getOverrideAssetId(context)
         if (decideRefreshColors(
                 resolved, cachedColors, orientationChanged, userOverride,
                 windowBackgroundAsset, windowBackgroundIsUserOverride,
-            )
+            ) || fontScaleChanged || densityChanged
         ) {
             // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控。
             // P-03：把门控已算出的 resolved 传进全量刷新，不再重算。
             refreshColors(resolved)
-        }
         }
     }
 
