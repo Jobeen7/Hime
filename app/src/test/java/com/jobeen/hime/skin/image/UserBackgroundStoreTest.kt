@@ -19,11 +19,12 @@ import org.junit.Test
  */
 class UserBackgroundStoreTest {
 
+    /** 真实 1x1 PNG（PIL 生成）＋零填充；M-I8 后校验含界限解码，魔数＋填充不再合法。 */
     private fun pngBytes(size: Int = 100): ByteArray {
-        val header = byteArrayOf(
-            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        val real = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
         )
-        return header + ByteArray(maxOf(0, size - header.size))
+        return real + ByteArray(maxOf(0, size - real.size))
     }
 
     @Test

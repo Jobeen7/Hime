@@ -56,12 +56,167 @@ object UserBackgroundStoreLogic {
     }
 
     /**
-     * 导入校验（与 BdsSkinParser 同层口径：只读头／字节数，绝不先解像素）：
-     * 单文件 ≤ [SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES] 且可识别图片。
+     * 导入校验（与 BdsSkinParser 同层口径）：单文件 ≤ [SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES]、
+     * 可识别图片，且界限解码通过（M-I8：魔数合法但像素损坏的图片在
+     * 落盘前拒收，不分配像素，只读头结构与尺寸）。
      */
     fun isValidImage(bytes: ByteArray): Boolean =
         bytes.size.toLong() <= SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES &&
-            detectExtension(bytes) != null
+            detectExtension(bytes) != null &&
+            decodeBounds(bytes) != null
+
+    /**
+     * M-I8 界限解码（纯 JVM，不分配像素）：按图片格式读头结构与尺寸，
+     * 结构非法（魔数后随机字节、截断头）返回 null；尺寸须落在解码预算
+     * （[SkinImageStoreLogic.MAX_DECODE_PIXELS]）内。像素体不校验——
+     * 与 BitmapFactory `inJustDecodeBounds` 同口径（头合法、体截断的
+     * 文件在此层仍通过，渲染层解码失败回落纯色）。
+     */
+    fun decodeBounds(bytes: ByteArray): Pair<Int, Int>? {
+        val dims = when (detectExtension(bytes)) {
+            "png" -> pngBounds(bytes)
+            "jpg" -> jpegBounds(bytes)
+            "gif" -> gifBounds(bytes)
+            "webp" -> webpBounds(bytes)
+            else -> null
+        } ?: return null
+        val (w, h) = dims
+        if (w < 1 || h < 1) return null
+        if (w.toLong() * h > SkinImageStoreLogic.MAX_DECODE_PIXELS) return null
+        return dims
+    }
+
+    /** PNG：签名 + IHDR 块（长度 13、宽高、位深／色彩类型合法、CRC 匹配）。 */
+    private fun pngBounds(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.size < 8 + 4 + 4 + 13 + 4) return null
+        val length = bytes.intBE(8)
+        if (length != 13) return null
+        if (!bytes.sliceArray(12..15).contentEquals("IHDR".toByteArray(Charsets.US_ASCII))) return null
+        val width = bytes.intBE(16)
+        val height = bytes.intBE(20)
+        val bitDepth = bytes[24].toInt() and 0xFF
+        val colorType = bytes[25].toInt() and 0xFF
+        if (bitDepth !in setOf(1, 2, 4, 8, 16)) return null
+        if (colorType !in setOf(0, 2, 3, 4, 6)) return null
+        if (bytes[26].toInt() != 0 || bytes[27].toInt() != 0) return null
+        if (bytes[28].toInt() !in 0..1) return null
+        val crc = java.util.zip.CRC32().apply {
+            update(bytes, 12, 4 + 13)
+        }.value
+        if (crc != (bytes.intBE(29).toLong() and 0xFFFFFFFFL)) return null
+        return width to height
+    }
+
+    /** JPEG：SOI 后走段表找 SOF0/1/2（宽高在段内）；遇 SOS 前无 SOF 即非法。 */
+    private fun jpegBounds(bytes: ByteArray): Pair<Int, Int>? {
+        var pos = 2
+        while (pos + 3 < bytes.size) {
+            if (bytes[pos].toInt() and 0xFF != 0xFF) return null
+            var marker = bytes[pos + 1].toInt() and 0xFF
+            // 填充 0xFF 与 0x00（ stuffed ）跳过。
+            while (marker == 0xFF) {
+                pos++
+                if (pos + 1 >= bytes.size) return null
+                marker = bytes[pos + 1].toInt() and 0xFF
+            }
+            if (marker == 0x00) return null
+            if (marker == 0xD8) {
+                pos += 2
+                continue
+            }
+            if (marker in 0xD0..0xD9 || marker == 0x01) {
+                pos += 2
+                continue
+            }
+            if (pos + 4 > bytes.size) return null
+            val length = bytes.intBE16(pos + 2)
+            if (length < 2 || pos + 2 + length > bytes.size) return null
+            if (marker == 0xDA) return null // SOS：头已扫完仍无 SOF。
+            if (marker in listOf(0xC0, 0xC1, 0xC2)) {
+                if (length < 8) return null
+                val height = bytes.intBE16(pos + 5)
+                val width = bytes.intBE16(pos + 7)
+                return width to height
+            }
+            pos += 2 + length
+        }
+        return null
+    }
+
+    /** GIF：头 + 逻辑屏幕描述符（宽高 LE16）。 */
+    private fun gifBounds(bytes: ByteArray): Pair<Int, Int>? {
+        if (bytes.size < 13) return null
+        val width = bytes.intLE(6) and 0xFFFF
+        val height = bytes.intLE(8) and 0xFFFF
+        return width to height
+    }
+
+    /** WebP：RIFF/WEBP 后走块表，VP8X／VP8L／VP8（有损）三路读画布尺寸。 */
+    private fun webpBounds(bytes: ByteArray): Pair<Int, Int>? {
+        var pos = 12
+        while (pos + 8 <= bytes.size) {
+            val type = bytes.sliceArray(pos until pos + 4).toString(Charsets.US_ASCII)
+            val size = bytes.intLE(pos + 4)
+            if (size < 0 || pos + 8 + size > bytes.size) return null
+            val data = pos + 8
+            val dims = when (type) {
+                "VP8X" -> if (size >= 10) {
+                    val w = bytes.intLE24(data + 4) + 1
+                    val h = bytes.intLE24(data + 7) + 1
+                    w to h
+                } else {
+                    null
+                }
+                "VP8L" -> if (size >= 5 && bytes[data].toInt() == 0x2F) {
+                    val b1 = bytes[data + 1].toInt() and 0xFF
+                    val b2 = bytes[data + 2].toInt() and 0xFF
+                    val b3 = bytes[data + 3].toInt() and 0xFF
+                    val b4 = bytes[data + 4].toInt() and 0xFF
+                    val w = (b1 or ((b2 and 0x3F) shl 8)) + 1
+                    val h = ((b2 shr 6) or (b3 shl 2) or ((b4 and 0x0F) shl 10)) + 1
+                    w to h
+                } else {
+                    null
+                }
+                "VP8 " -> if (size >= 10 &&
+                    (bytes[data + 3].toInt() and 0xFF) == 0x9D &&
+                    (bytes[data + 4].toInt() and 0xFF) == 0x01 &&
+                    (bytes[data + 5].toInt() and 0xFF) == 0x2A
+                ) {
+                    val w = (bytes.intLE(data + 6) and 0xFFFF) and 0x3FFF
+                    val h = (bytes.intLE(data + 8) and 0xFFFF) and 0x3FFF
+                    w to h
+                } else {
+                    null
+                }
+                else -> null
+            }
+            if (dims != null) return dims
+            pos += 8 + size + (size and 1)
+        }
+        return null
+    }
+
+    private fun ByteArray.intBE(at: Int): Int =
+        ((this[at].toInt() and 0xFF) shl 24) or
+            ((this[at + 1].toInt() and 0xFF) shl 16) or
+            ((this[at + 2].toInt() and 0xFF) shl 8) or
+            (this[at + 3].toInt() and 0xFF)
+
+    private fun ByteArray.intBE16(at: Int): Int =
+        ((this[at].toInt() and 0xFF) shl 8) or
+            (this[at + 1].toInt() and 0xFF)
+
+    private fun ByteArray.intLE(at: Int): Int =
+        (this[at].toInt() and 0xFF) or
+            ((this[at + 1].toInt() and 0xFF) shl 8) or
+            ((this[at + 2].toInt() and 0xFF) shl 16) or
+            ((this[at + 3].toInt() and 0xFF) shl 24)
+
+    private fun ByteArray.intLE24(at: Int): Int =
+        (this[at].toInt() and 0xFF) or
+            ((this[at + 1].toInt() and 0xFF) shl 8) or
+            ((this[at + 2].toInt() and 0xFF) shl 16)
 
     /** 内容寻址资产 id；非图片返回 null。 */
     fun assetIdFor(bytes: ByteArray): String? {
