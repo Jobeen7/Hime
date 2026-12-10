@@ -2226,17 +2226,12 @@ class KeyboardWindowView(
         }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
-        // C3：用户覆盖图不在配色内，配色相等时仍须比有效背景资产——
-        // 否则选图／清图后下次开键盘不刷新。只认覆盖相关的变化：
-        // 有覆盖时比覆盖 id，未设覆盖且上次应用的是用户图时（刚清掉）
-        // 必刷新回落主题图；其余情况沿用旧门控，不多一次重建。
         val userOverride = UserBackgroundStore.getOverrideAssetId(context)
-        val backgroundChanged = if (userOverride != null) {
-            userOverride != windowBackgroundAsset
-        } else {
-            windowBackgroundIsUserOverride
-        }
-        if (resolved != cachedColors || orientationChanged || backgroundChanged) {
+        if (decideRefreshColors(
+                resolved, cachedColors, orientationChanged, userOverride,
+                windowBackgroundAsset, windowBackgroundIsUserOverride,
+            )
+        ) {
             // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控
             refreshColors()
         }
@@ -3382,4 +3377,39 @@ internal object BackgroundImageEffect {
         if (small != null && small !== src && small !== upscaled) small.recycle()
         return out
     }
+}
+
+/**
+ * 配色刷新门控的纯决策（[KeyboardWindowView.refreshColorsIfChanged] 的
+ * 纯决策部分，可单测；与 decideReattach / decideWindowReset 同口径）。
+ * 仅当解析出的配色与当前缓存不一致、方向变化、或背景资产变化时才全量
+ * 刷新（主题/跟随系统深浅变化等场景）。2026-10-27 第一组旋转加固：
+ * 方向变化同样触发全量刷新——配色相等不代表布局相等。
+ * C3：用户覆盖图不在配色内，配色相等时仍须比有效背景资产——否则选图／
+ * 清图后下次开键盘不刷新。只认覆盖相关的变化：有覆盖时比覆盖 id，
+ * 未设覆盖且上次应用的是用户图时（刚清掉）必刷新回落主题图；其余情况
+ * 沿用旧门控，不多一次重建。
+ * 风景首帧（2026-12-10）：新鲜实例上 cachedColors 构造时已是当前主题，
+ * 配色相等会把“背景图从未应用过”误判为无变化——applyWindowBackground
+ * 从未跑过，解码请求从未发出。有效背景资产（用户覆盖 ?: 主题图）非空
+ * 但从未应用过时同样刷新；应用过一次后 windowBackgroundAsset 非空，
+ * 不再重复触发（解码失败亦不重试，与既有口径一致）。
+ */
+internal fun decideRefreshColors(
+    resolved: KeyboardColors.ColorScheme,
+    cached: KeyboardColors.ColorScheme,
+    orientationChanged: Boolean,
+    userOverride: String?,
+    windowBackgroundAsset: String?,
+    windowBackgroundIsUserOverride: Boolean,
+): Boolean {
+    val backgroundChanged = if (userOverride != null) {
+        userOverride != windowBackgroundAsset
+    } else {
+        windowBackgroundIsUserOverride
+    }
+    val effectiveAsset = userOverride
+        ?: resolved.backgroundImageAsset?.takeIf { it.isNotBlank() }
+    val backgroundNeverApplied = effectiveAsset != null && windowBackgroundAsset == null
+    return resolved != cached || orientationChanged || backgroundChanged || backgroundNeverApplied
 }
