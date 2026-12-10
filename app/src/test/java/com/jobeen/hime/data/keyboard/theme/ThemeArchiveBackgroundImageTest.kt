@@ -18,8 +18,8 @@ import org.junit.Test
  * M-H8 守门（虎鹅对照 M-8）：主题 ZIP 分享/备份须含背景图资产。
  * 现状：`ThemeArchive` v1 只有 theme.json + manifest.json，导入遇未知条目
  * 直接拒收——背景图无处可放，分享/备份后主题只剩配色。修法：归档格式扩到
- * 图片条目（`assets/<basename>`，条目数/大小/不安全路径同既有校验口径；
- * 与 theme.json 的 `bi` 资产 id 交叉核对）；导入带回图片字节与
+ * 图片条目（条目名即资产 id，统一格式见 ThemeArchive KDoc；与 theme.json
+ * 的 `bi` 资产 id 交叉核对）；导入带回图片字节与
  * `backgroundImageMissing` 标志（有图无条目时不静默丢图，调用方须提示）。
  * UI 入口（⋮ 菜单“导出归档 ZIP”）归 D 批 L1，本批只做格式层。
  */
@@ -104,11 +104,15 @@ class ThemeArchiveBackgroundImageTest {
 
     @Test fun exportWithBackgroundImage_roundTripsBytes() {
         val theme = sampleTheme(withImage = true)
-        val bytes = ThemeArchive.export(theme, pngBytes)
-        assertTrue(entryNames(bytes).contains("assets/bg.png"))
+        val bytes = ThemeArchive.export(
+            theme,
+            ThemeArchive.BackgroundAsset("skins/pack-x/assets/bg.png", pngBytes),
+        )
+        assertTrue(entryNames(bytes).contains("skins/pack-x/assets/bg.png"))
         val restored = ThemeArchive.importWithAssets(bytes)!!
         assertEquals(theme.id, restored.theme.id)
-        assertArrayEquals(pngBytes, restored.backgroundImage)
+        assertEquals("skins/pack-x/assets/bg.png", restored.backgroundAsset?.assetId)
+        assertArrayEquals(pngBytes, restored.backgroundAsset?.bytes)
         assertFalse(restored.backgroundImageMissing)
         // 旧 import() 口径不变：仍只返主题。
         assertEquals(theme.id, ThemeArchive.import(bytes)!!.id)
@@ -119,7 +123,7 @@ class ThemeArchiveBackgroundImageTest {
         val bytes = ThemeArchive.export(theme)
         val restored = ThemeArchive.importWithAssets(bytes)!!
         assertEquals(theme.id, restored.theme.id)
-        assertNull(restored.backgroundImage)
+        assertNull(restored.backgroundAsset)
         assertTrue(restored.backgroundImageMissing)
     }
 
@@ -131,7 +135,7 @@ class ThemeArchiveBackgroundImageTest {
             entryNames(bytes),
         )
         val restored = ThemeArchive.importWithAssets(bytes)!!
-        assertNull(restored.backgroundImage)
+        assertNull(restored.backgroundAsset)
         assertFalse(restored.backgroundImageMissing)
     }
 
