@@ -9,7 +9,6 @@ activityCompose = "1.13.0"
 kotlin = "2.4.10"
 composeBom = "2026.06.01"
 coroutines = "1.11.0"
-material = "1.14.0"
 splitties = "3.0.0"
 timber = "5.0.1"
 kotlinxSerialization = "1.11.0"
@@ -33,6 +32,10 @@ lint = "32.1.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+# B-D9 跟进：主源码直接 import androidx.appcompat（ImeToastView 继承 AppCompatTextView、
+# LauncherIconPainter 用 AppCompatResources），以前靠 material 传递带入编译类路径；
+# 删 material 后编译类路径无 appcompat，必须直引（版本取基底解析的 1.7.0）。
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.7.0" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version.ref = "autofill" }
 androidx-window = { group = "androidx.window", name = "window", version.ref = "androidxWindow" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -47,7 +50,6 @@ androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
-material = { module = "com.google.android.material:material", version.ref = "material" }
 splitties-bitflags = { module = "com.louiscad.splitties:splitties-bitflags", version.ref = "splitties" }
 splitties-views-dsl = { module = "com.louiscad.splitties:splitties-views-dsl", version.ref = "splitties" }
 splitties-views-dsl-constraintlayout = { module = "com.louiscad.splitties:splitties-views-dsl-constraintlayout", version.ref = "splitties" }

@@ -4,13 +4,9 @@ package com.jobeen.hime.base.speech
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceModelCatalogTest {
-    @Test fun presetNeedsKey() { assertNull(VoiceModelCatalog.resolvePreset("qwen", null)); assertNull(VoiceModelCatalog.resolvePreset("openai", "  ")); assertEquals("通义千问语音", VoiceModelCatalog.resolvePreset("qwen", "k")?.label) }
-    @Test fun unknownNull() { assertNull(VoiceModelCatalog.resolvePreset("nope", "k")) }
-    @Test fun shaMatchesCaseInsensitive() { assertTrue(VoiceModelCatalog.shaMatches("A".repeat(64), "a".repeat(64))) }
     @Test fun presetForPluginMapsBuiltins() {
         assertEquals("qwen", VoiceModelCatalog.presetForPlugin("builtin.qwen")?.id)
         assertEquals("doubao", VoiceModelCatalog.presetForPlugin("builtin.doubao")?.id)

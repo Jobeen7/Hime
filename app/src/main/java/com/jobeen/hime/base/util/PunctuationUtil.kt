@@ -88,16 +88,4 @@ object PunctuationUtil {
         }
     }
 
-    /**
-     * 获取对应字符
-     *
-     * 例如:
-     * getPair('#') -> '＃'
-     * getPair('＃') -> '#'
-     */
-    fun getPair(
-        char: Char
-    ): Char? {
-        return HALF_TO_FULL[char] ?: FULL_TO_HALF[char]
-    }
 }

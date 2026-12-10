@@ -223,7 +223,6 @@ class ClearedTextLedgerTest {
         val anchor = "0123456789abcdef"
         val first = FakeInputConnection(beforeCursor = anchor)
         ClearedTextLedger.record("X", anchor, first)
-        assertEquals(16 to 16, ClearedTextLedger.peekCursor())
         // 对照：光标不动，恢复成功
         assertTrue(ClearedTextLedger.tryRestore(first))
         assertEquals(listOf("X"), first.committed)
@@ -248,7 +247,6 @@ class ClearedTextLedgerTest {
         val anchor = "A".repeat(16)
         val at300 = FakeInputConnection(beforeCursor = before)
         ClearedTextLedger.record("X", anchor, at300)
-        assertNull(ClearedTextLedger.peekCursor())
         assertTrue(ClearedTextLedger.tryRestore(at300))
 
         ClearedTextLedger.record("X", anchor, at300)
@@ -314,7 +312,6 @@ class ClearedTextLedgerTest {
         // 登记时有选区：起点/尾都记；恢复时选区已清但位置仍须一致。
         val ic = FakeInputConnection(beforeCursor = "XY ", selected = "ab")
         ClearedTextLedger.record("X", "XY ", ic)
-        assertEquals(3 to 5, ClearedTextLedger.peekCursor())
         val cleared = FakeInputConnection(beforeCursor = "XY ")
         assertFalse(ClearedTextLedger.tryRestore(cleared))
         assertTrue(cleared.committed.isEmpty())
@@ -324,10 +321,8 @@ class ClearedTextLedgerTest {
     fun record_withIc_bindsCursor_withoutIcUnbound() {
         val ic = FakeInputConnection(beforeCursor = "前文")
         ClearedTextLedger.record("abc", "前文", ic)
-        assertEquals(2 to 2, ClearedTextLedger.peekCursor())
         ClearedTextLedger.clearAll()
         ClearedTextLedger.record("abc", "前文")
-        assertNull(ClearedTextLedger.peekCursor())
     }
 
     // ---- 截短返回：读短 ≠ 字段头，不绑定绝对位置（P3） ----
@@ -340,7 +335,6 @@ class ClearedTextLedgerTest {
         val backing = "0123456789" + anchor
         val ic = TruncatingFakeInputConnection(backing)
         ClearedTextLedger.record("X", anchor, ic)
-        assertNull(ClearedTextLedger.peekCursor())
         // 移光标：未绑定位置的条目不受选区通知作废
         ClearedTextLedger.onSelectionChanged(5, 5)
         assertEquals(1, ClearedTextLedger.size())
@@ -356,7 +350,6 @@ class ClearedTextLedgerTest {
         val backing = "0123456789" + anchor
         val ic = TruncatingFakeInputConnection(backing)
         ClearedTextLedger.record("X", anchor, ic)
-        assertNull(ClearedTextLedger.peekCursor())
         // 移到伪造位置：光标前窗口是另一串 16 字，锚点对不上
         val forged = TruncatingFakeInputConnection("QRSTUVWXYZ" + "fedcba9876543210")
         assertFalse(ClearedTextLedger.tryRestore(forged))

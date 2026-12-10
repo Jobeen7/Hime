@@ -367,6 +367,36 @@ dependencies {
     implementation(libs.splitties.bitflags)
     implementation(libs.splitties.views.dsl)
     implementation(libs.splitties.views.dsl.constraintlayout)
+    // B-D9 跟进：主源码直接用 androidx.appcompat（见上 libs.versions.toml 注），直引。
+    implementation(libs.androidx.appcompat)
+    constraints {
+        // B-D9 删 material 1.14.0 的连锁：material 以前以传递约束把一批 androidx
+        // 构件拉到新版；删掉后 Gradle 按其他库的要求解析到旧版，旧版未进
+        // verification-metadata.xml，CI 依赖校验失败，且运行时版本也被降级。
+        // 钉住基底（staging 4a50dfd5）已解析且已校验的版本，恢复除 material
+        // 之外的原解析图。版本来源：基底 verification-metadata.xml + 基底
+        // fullDebugRuntimeClasspath 解析结果（本地复现核对）。
+        // constraintlayout：Splitties 只要求 1.1.3，material 带入 2.2.1。
+        implementation("androidx.constraintlayout:constraintlayout:2.2.1")
+        // 以下 7 个是 CI 21 个校验失败构件涉及的模块（基底解析版本）：
+        // appcompat 1.2.0 / appcompat-resources / customview 1.0.0 /
+        // drawerlayout 1.0.0 / dynamicanimation 1.0.0 / emoji2 1.2.0 /
+        // fragment 1.1.0 均回落到旧版未校验版本。
+        implementation("androidx.appcompat:appcompat:1.7.0")
+        implementation("androidx.appcompat:appcompat-resources:1.7.0")
+        implementation("androidx.customview:customview:1.2.0")
+        implementation("androidx.drawerlayout:drawerlayout:1.1.1")
+        implementation("androidx.dynamicanimation:dynamicanimation:1.1.0")
+        implementation("androidx.emoji2:emoji2:1.4.0")
+        implementation("androidx.fragment:fragment:1.5.4")
+        // emoji2-views-helper：同机制同族（基底 1.4.0，删后回落到 appcompat
+        // 1.7.0 要求的 1.2.0；1.2.0 虽已校验但属运行时降级，一并钉住）。
+        implementation("androidx.emoji2:emoji2-views-helper:1.4.0")
+        // 其余 4 个失败模块（documentfile / legacy-support-core-utils /
+        // localbroadcastmanager / print）不另钉：基底解析图里根本没有它们，
+        // 它们只是 appcompat 1.2.0 / fragment 1.1.0 的传递依赖，appcompat
+        // 钉回 1.7.0 后即随旧版一起消失（元数据里也无任何版本条目）。
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.autofill)
     // 折叠屏：分体两半居中在折痕两边、半折时键盘铺满下半屏（KeyboardFoldWatcher，§3.2-19）。
@@ -377,7 +407,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.material)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.room.runtime)

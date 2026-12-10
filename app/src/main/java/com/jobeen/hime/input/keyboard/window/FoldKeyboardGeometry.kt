@@ -64,30 +64,9 @@ object FoldKeyboardGeometry {
         return if (left > 0f && right > 0f) left to right else null
     }
 
-    /**
-     * 两半居中在各自那块屏时，键盘区左右两侧要多留的白（dp）。每半键区宽 [halfWidth]，两半外侧原有 [gutter] 留边。
-     * 某一边放不下（半边比那块屏还宽）时那边不留白；两边都不用留时返回 null（键盘照原样）。
-     */
-    fun centeredSides(panels: Pair<Float, Float>, halfWidth: Float, gutter: Float): Pair<Float, Float>? {
-        if (!halfWidth.isFinite() || halfWidth <= 0f) return null
-        val left = ((panels.first - halfWidth) / 2f - gutter).coerceAtLeast(0f)
-        val right = ((panels.second - halfWidth) / 2f - gutter).coerceAtLeast(0f)
-        return if (left < 0.5f && right < 0.5f) null else left to right
-    }
-
     /** 分体每半键区宽（dp）：整宽 [width] 去掉两边留边和中缝（[gapFraction] × 宽）再对半。 */
     fun halfWidth(width: Float, gapFraction: Float, gutter: Float): Float =
         ((width - 2f * gutter - gapFraction * width) / 2f).coerceAtLeast(0f)
-
-    /**
-     * 两侧留白 [sides] 以后，中缝占变窄后键盘区的比例：每半键区宽和不留白时一样（键大小不变，只是挪到各自那块屏中间）。
-     */
-    fun gapAfterSides(width: Float, gapFraction: Float, gutter: Float, sides: Pair<Float, Float>): Float {
-        val inner = width - sides.first - sides.second
-        if (inner <= 0f) return gapFraction
-        val gap = inner - 2f * gutter - 2f * halfWidth(width, gapFraction, gutter)
-        return (gap / inner).coerceIn(0f, 1f)
-    }
 
     /**
      * 折叠屏分体的自动缝宽（占整宽比例）：每半占较窄那块屏的 [DEFAULT_HALF_PANEL_FRACTION]。

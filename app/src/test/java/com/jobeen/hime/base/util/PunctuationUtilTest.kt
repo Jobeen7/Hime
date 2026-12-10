@@ -13,9 +13,7 @@ class PunctuationUtilTest {
         // QwertyKeyboard.transformAction 走的是这张表。）
         assertEquals("、", PunctuationUtil.convert("､", true))
         assertEquals("､", PunctuationUtil.convert("、", false))
-        // 已是目标形态原样；getPair 双向可达；宽窄判定一致。
-        assertEquals('、', PunctuationUtil.getPair('､'))
-        assertEquals('､', PunctuationUtil.getPair('、'))
+        // 已是目标形态原样；宽窄判定一致。
         // 串内混用：顿号随模式换形，其余字符不动。
         // 不对称口径（有意）：「。」已有 ASCII 半角等价形 '.'，
         // 仍走既有映射，不补 U+FF61「｡」。

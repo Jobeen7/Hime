@@ -300,5 +300,4 @@ object KeyIds {
 
     fun isAnchor(id: String): Boolean = id in ANCHORS
 
-    fun isRegistered(id: String): Boolean = isOverridable(id) || isAnchor(id)
 }

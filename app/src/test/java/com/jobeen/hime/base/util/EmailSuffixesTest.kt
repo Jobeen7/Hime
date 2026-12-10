@@ -47,15 +47,6 @@ class EmailSuffixesTest {
     }
 
     @Test
-    fun remainder_onlyUntypedPart() {
-        assertEquals("q.com", EmailSuffixes.remainder("user@q", "qq.com"))
-        assertEquals("m", EmailSuffixes.remainder("user@qq.co", "qq.com"))
-        assertNull(EmailSuffixes.remainder("user@qq.com", "qq.com"))
-        assertNull(EmailSuffixes.remainder("user@z", "qq.com"))
-        assertNull(EmailSuffixes.remainder("hello", "qq.com"))
-    }
-
-    @Test
     fun completion_replacesTypedSpanWithFullDomain() {
         assertEquals("@q" to "@qq.com", EmailSuffixes.completion("user@q", "qq.com"))
         // 全角 ＠ 一起换成半角

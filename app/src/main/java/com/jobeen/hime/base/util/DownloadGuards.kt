@@ -1,13 +1,10 @@
 package com.jobeen.hime.base.util
 
-import android.os.StatFs
-import java.io.File
-
 /**
- * 大文件下载的两个共用守卫（E2，语音模型与语法模型下载器共用）：
- * 下载前余量检查与主 URL 失败后的国内镜像 fallback。判定逻辑是
- * 纯函数（[hasEnoughSpace]、[mirrorDownloadUrl]），供单测钉住；
- * 只有 [availableBytes] 碰文件系统（StatFs）。
+ * 大文件下载的共用守卫（E2，语音模型与语法模型下载器共用）：
+ * 主 URL 失败后的国内镜像 fallback。判定逻辑是纯函数
+ * （[mirrorDownloadUrl]），供单测钉住。余量检查由
+ * ResumableDownload.requireSpace 承担，不在此。
  */
 
 // 国内镜像：gh-proxy.com（与主用 gh-proxy.org 同类 GitHub 代理）。
@@ -18,30 +15,6 @@ import java.io.File
 private const val MIRROR_PROXY_PREFIX = "https://gh-proxy.com/https://github.com/"
 private const val PRIMARY_PROXY_PREFIX = "https://gh-proxy.org/https://github.com/"
 private const val GITHUB_PREFIX = "https://github.com/"
-
-/**
- * 余量是否够下：可用空间须 ≥ 待下体积＋预留。
- * - 可用空间未知（StatFs 失败，[availableBytes] 返回 -1）时返回 true：
- *   判不出来就不拦，拦了会把可下的也拒了；
- * - 待下体积未知（Content-Length -1，分块传输）时同样返回 true；
- * - 预留须 ≥ 0，否则拒绝（调用方传错预算时 fail-closed）。
- * 用减法比较，避免 downloadBytes＋reserveBytes 的 Long 溢出。
- */
-internal fun hasEnoughSpace(
-    availableBytes: Long,
-    downloadBytes: Long,
-    reserveBytes: Long,
-): Boolean {
-    if (availableBytes < 0 || downloadBytes <= 0) return true
-    if (reserveBytes < 0) return false
-    return availableBytes - reserveBytes >= downloadBytes
-}
-
-/** 目标目录所在文件系统的可用字节数；目录不存在或 StatFs 失败时返回 -1（未知）。 */
-internal fun availableBytes(dir: File?): Long {
-    if (dir == null) return -1
-    return runCatching { StatFs(dir.path).availableBytes }.getOrNull() ?: -1
-}
 
 /**
  * 主下载 URL 的国内镜像候选（纯函数）：只认 GitHub 形态——

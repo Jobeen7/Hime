@@ -75,7 +75,6 @@ class LayoutPackTest {
         assertEquals(expected.map { it.displayName }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.displayName })
         for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
             // 资产文件名不必 ASCII：4 套恢复布局沿用来源文件名原样（含中文），
-            // 与 TextKeyboardLayout.企鹅.json 同口径；只要求单路径段、无控制字符。
             assertTrue("asset file must be a single path segment: ${entry.assetFile}", !entry.assetFile.contains('/') && entry.assetFile.isNotEmpty())
             assertTrue("asset file must contain no control characters: ${entry.assetFile}", entry.assetFile.none { it.code < 0x20 })
             assertTrue("layout id must use pack- prefix: ${entry.layoutId}", entry.layoutId.startsWith("pack-"))

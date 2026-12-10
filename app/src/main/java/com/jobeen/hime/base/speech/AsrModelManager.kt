@@ -61,8 +61,6 @@ class AsrModelManager(private val store: AsrModelStore) {
         return entry.takeIf { store.isReady(selected) && isRunnable(selected) }
     }
 
-    fun isReady(id: String): Boolean = store.isReady(id)
-
     /**
      * 该语言的定稿模型 id：定稿模型今天是 SenseVoice；它未就绪
      * 时返回 null（调用方不执行二次校正，不静默用主模型冒充）。
@@ -95,11 +93,6 @@ class AsrModelManager(private val store: AsrModelStore) {
         require(isRunnable(id)) { "模型 $id 的引擎分支尚未接入" }
         store.setSelectedModelId(language, id)
         store.setSelectedModelId(id)
-    }
-
-    /** 取消分语言/全局选择（回到 legacy 单模型）。 */
-    fun clearSelection() {
-        store.setSelectedModelId(null)
     }
 
     fun setRefinementEnabled(enabled: Boolean, language: AsrLanguage) {
@@ -185,5 +178,4 @@ class AsrModelManager(private val store: AsrModelStore) {
         return if (ok) DownloadResult.Downloaded else DownloadResult.Failed
     }
 
-    fun uninstall(id: String): Boolean = store.uninstall(id)
 }
