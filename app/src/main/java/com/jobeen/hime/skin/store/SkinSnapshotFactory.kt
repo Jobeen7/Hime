@@ -12,6 +12,9 @@ import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SpriteFrame
+import com.jobeen.hime.skin.model.mergeSpriteMaps
+import com.jobeen.hime.skin.model.parseSpriteMaps
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -85,9 +88,15 @@ object SkinSnapshotFactory {
         val assetDir = SkinCatalog.assetDir(root, skinId)
         val layoutFile = File(SkinCatalog.skinDir(root, skinId), entry.layoutSource)
         if (!layoutFile.isFile) return null
-        val (layout, name, styleFromLayout, layoutIssues) =
+        val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         val style = parseStyleSource(root, skinId, entry) ?: styleFromLayout ?: SkinStyle()
+        // M-R2：精灵图表取样式文件（与 keyStyles 同源）与布局文件两处
+        // 之并（样式文件逐帧优先）；两处皆无即空表（裁剪按整图计）。
+        val spriteMaps = mergeSpriteMaps(
+            layoutSpriteMaps,
+            parseStyleSpriteMaps(root, skinId, entry),
+        )
         val snapshot = SkinSnapshot(
             skinId = skinId,
             name = name,
@@ -97,6 +106,7 @@ object SkinSnapshotFactory {
             layout = layout,
             style = style,
             assetDir = assetDir,
+            spriteMaps = spriteMaps,
         )
         return snapshot
     }
@@ -106,6 +116,8 @@ object SkinSnapshotFactory {
         val name: String,
         val style: SkinStyle?,
         val issues: List<SkinIssue>,
+        /** 布局文件顶层 `sprites` 节点解析结果（M-R2）。 */
+        val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     )
 
     private fun parseLayoutSource(
@@ -120,6 +132,9 @@ object SkinSnapshotFactory {
                     val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
                     val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
                     val snap = result.snapshot ?: return null
+                    // M-R2：BDS 的 .til 矩形未进表——BDS 键面只写
+                    // keyStyles values，未转 SkinImageRef，表无消费方；
+                    // 待 values→refs 打通后再登记（见最终报告）。
                     ParsedLayout(snap.layout, snap.name, snap.style, result.issues)
                 }
                 SkinSource.YAML_THEME.name -> {
@@ -135,14 +150,14 @@ object SkinSnapshotFactory {
                         file.readText(Charsets.UTF_8), skinId,
                     ) ?: return null
                     val layout = decoded.layout ?: return null
-                    ParsedLayout(layout, decoded.name, decoded.style, decoded.issues)
+                    ParsedLayout(layout, decoded.name, decoded.style, decoded.issues, decoded.spriteMaps)
                 }
                 SkinSource.LAYOUT_JSON.name -> {
                     val tree = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
                         ?: return null
                     val compat = CustomLayoutReader.parse(tree, skinId) ?: return null
                     val model = CompatLayoutMapper.toLayoutModel(compat)
-                    ParsedLayout(model, compat.name, null, emptyList())
+                    ParsedLayout(model, compat.name, null, emptyList(), parseSpriteMaps(tree["sprites"]))
                 }
                 else -> null
             }
@@ -162,5 +177,22 @@ object SkinSnapshotFactory {
         return runCatching {
             AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.style
         }.getOrNull()
+    }
+
+    /** 样式文件顶层 `sprites` 节点（M-R2；无样式文件／非外观 JSON 即空表）。 */
+    private fun parseStyleSpriteMaps(
+        root: File,
+        skinId: String,
+        entry: SkinCatalog.Entry,
+    ): Map<String, Map<String, SpriteFrame>> {
+        val styleFileName = entry.styleSource ?: return emptyMap()
+        val styleKind = entry.styleKind ?: return emptyMap()
+        if (styleKind != SkinSource.APPEARANCE_JSON.name) return emptyMap()
+        val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
+        if (!file.isFile) return emptyMap()
+        return runCatching {
+            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.spriteMaps
+                ?: emptyMap()
+        }.getOrNull() ?: emptyMap()
     }
 }

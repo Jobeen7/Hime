@@ -9,6 +9,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.parseSpriteMaps
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import kotlinx.serialization.Serializable
@@ -175,6 +176,8 @@ object AppearanceJsonReader {
         val layout: LayoutModel?,
         val style: SkinStyle?,
         val issues: List<SkinIssue>,
+        /** 精灵图表（M-R2）：皮肤 JSON 顶层 `sprites` 节点解析结果。 */
+        val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     )
 
     /** 内容嗅探：外观文档（含 skin）/ 布局文档（含 rows + input）/ 裸皮肤文档（含 variants）/ 其他。 */
@@ -218,7 +221,9 @@ object AppearanceJsonReader {
         // 先解析成树：嗅探与上限判定都按树上节点做，不按全文子串。
         val tree = runCatching { json.parseToJsonElement(text) as? JsonObject }
             .getOrNull() ?: return null
-        return when (sniff(tree)) {
+        // M-R2：顶层 sprites 节点一次解析，三种文档共用（布局／外观／裸皮肤）。
+        val spriteMaps = parseSpriteMaps(tree["sprites"])
+        val decoded = when (sniff(tree)) {
             Sniffed.LAYOUT -> {
                 if (bytes.size > MAX_LAYOUT_BYTES) return null
                 val doc = runCatching { json.decodeFromJsonElement(LayoutDoc.serializer(), tree) }.getOrNull()
@@ -252,15 +257,16 @@ object AppearanceJsonReader {
             }
             Sniffed.OTHER -> null
         }
+        return decoded?.copy(spriteMaps = spriteMaps)
     }
 
     // ---- 已知字段表（未知键丢弃时记 issue 用） ----
 
     private val appearanceKeys = setOf(
-        "formatVersion", "id", "name", "author", "appearance", "skin", "candidateBar",
+        "formatVersion", "id", "name", "author", "appearance", "skin", "candidateBar", "sprites",
     )
     private val skinKeys = setOf(
-        "formatVersion", "id", "name", "author", "variants", "typography", "keycap", "spacing",
+        "formatVersion", "id", "name", "author", "variants", "typography", "keycap", "spacing", "sprites",
         // SK-N2 按键动效（见 SkinDoc；丢弃的定义在 decodeSkin 记 issue）。
         "keyAnimation", "spaceAnimation", "animations",
     )
@@ -271,7 +277,7 @@ object AppearanceJsonReader {
     private val typographyKeys = setOf("family", "weight", "keySize", "secondarySize", "candidateSize")
     private val keycapKeys = setOf("cornerRadius", "borderWidth", "shadow")
     private val spacingKeys = setOf("visualInsetX", "visualInsetY")
-    private val layoutKeys = setOf("id", "name", "input", "rows", "longPressDelay")
+    private val layoutKeys = setOf("id", "name", "input", "rows", "longPressDelay", "sprites")
     private val layoutInputKeys = setOf("schemaID", "builtinLayout")
     private val rowKeys = setOf("keys")
     private val layoutKeyKeys = setOf(

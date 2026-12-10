@@ -28,6 +28,10 @@ data class SkinSnapshot(
     val generation: Int,
     val layout: LayoutModel,
     val style: SkinStyle,
+    /** 精灵图表（M-R2）：sheet 资产逻辑 id → 子图名 → 帧；由皮肤 JSON
+     * 顶层 `sprites` 节点解析（见 parseSpriteMaps），空 = 本皮肤无
+     * 精灵图子图（KeyView 裁剪时按整图计，旧口径不变）。 */
+    val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     /** 解包/提取后的资产目录（`skins/<id>/assets`）。 */
     val assetDir: File,
 )

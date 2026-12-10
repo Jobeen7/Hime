@@ -445,7 +445,12 @@ abstract class KeyView(
         ref: com.jobeen.hime.skin.model.SkinImageRef,
         mode: com.jobeen.hime.skin.model.ImageContentMode?,
     ): Drawable? {
-        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> = emptyMap()
+        // M-R2：裁剪用的表取回调时刻的当前快照（与 logKeyFaceOnce
+        // 同一取法）；代次已变时请求层已丢弃回调，不会用新快照的表
+        // 裁旧 sheet；无快照／无表时按整图计（旧口径不变）。
+        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> =
+            runCatching { com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.spriteMaps }
+                .getOrNull() ?: emptyMap()
         val descriptor = com.jobeen.hime.skin.model.SkinImageDescriptor.File(
             normal = ref,
             highlight = null,
