@@ -111,6 +111,7 @@ fun ThemeEditorPage(onBack: () -> Unit) {
     ThemeEditorScreen(
         state = editorState,
         baseScheme = baseScheme,
+        appearanceStyle = appearanceStyle,
         onBack = onBack,
     )
 }
@@ -133,6 +134,9 @@ fun ThemeEditorPage(onBack: () -> Unit) {
 fun ThemeEditorScreen(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    // M-U1：已激活的外观样式（ThemeEditorPage 与 baseScheme 同一次解析；
+    // 预览／取色按真机顺序算：草稿 → 再叠外观层）。默认 null = 无外观层。
+    appearanceStyle: SkinStyle? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
