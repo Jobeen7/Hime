@@ -193,6 +193,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.model_prediction_enable, "candidates", R.string.candidate_content),
     CatalogRow(R.string.model_rerank_enable, "candidates", R.string.candidate_content),
     CatalogRow(R.string.rare_characters_enable, "candidates", R.string.candidate_content),
+    // F15 计算器候选门控（MISSING-9）：开关在候选页内容组
+    // （CandidateSettingsScreen 的 MergedGateRow(CALCULATOR)），目录行补上才搜得到“计算器”；
+    // 落点照同组其余行：candidates 页 + candidate_content 分段。
+    CatalogRow(R.string.calculator_title, "candidates", R.string.candidate_content),
     CatalogRow(R.string.candidate_show_index, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_show_comment, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_border, "candidates", R.string.candidate_window),
