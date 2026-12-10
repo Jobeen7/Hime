@@ -176,10 +176,11 @@ class MainSettingsCatalogTest {
         // 分类迁移（2026-12-04）：37 页 → 22 父页、6 组 → 7 组。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
         // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
-        // 多语言；候选与预测页 ← smart_prediction／contacts；词库页 ←
-        // dict_manage／poetry；工具栏页 ← js_toolbar_plugins；符号栏页 ←
-        // t9_quick_symbols；剪贴板页 ← clipboard_sync；命令面板页 ←
-        // neural_rerank／助手；文件页 ← external_dir；
+        // 多语言／方案工具；候选与预测页 ← smart_prediction／contacts／
+        // 词库自学习；词库页 ← dict_manage／poetry；工具栏页 ←
+        // js_toolbar_plugins；符号栏页 ← t9_quick_symbols；剪贴板页 ←
+        // clipboard_sync；命令面板页 ← neural_rerank／助手／AI 主题助手；
+        // 文件页 ← external_dir；
         // 合并功能页解散（merged 键删除）。
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
@@ -233,8 +234,10 @@ class MainSettingsCatalogTest {
             "ids_lookup" to "schema",
             "language_learning" to "schema",
             "multilang" to "schema",
+            "scheme_tool" to "schema",
             "smart_prediction" to "candidates",
             "contacts" to "candidates",
+            "smart_learning" to "candidates",
             "dict_manage" to "userdict",
             "poetry" to "userdict",
             "js_toolbar_plugins" to "toolbar",
@@ -242,6 +245,7 @@ class MainSettingsCatalogTest {
             "clipboard_sync" to "clipboard",
             "neural_rerank" to "ai",
             "assistant" to "ai",
+            "ai_theme_assistant" to "ai",
             "external_dir" to "files",
         )
         for ((alias, parent) in aliases) {
