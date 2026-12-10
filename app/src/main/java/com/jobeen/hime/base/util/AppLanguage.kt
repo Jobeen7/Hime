@@ -4,7 +4,6 @@ package com.jobeen.hime.base.util
 
 import android.app.LocaleManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
@@ -36,9 +35,6 @@ import java.util.Locale
 object AppLanguage {
     const val PREFERENCE_KEY = "app_language"
     const val FOLLOW_SYSTEM = ""
-
-    /** 语言变化广播（包内）：输入法服务等不随 Activity 重建的组件可监听刷新。 */
-    const val ACTION_LANGUAGE_CHANGED = "com.jobeen.hime.action.APP_LANGUAGE_CHANGED"
 
     private const val PREFS_NAME = "app_language"
     private const val KEY_TAG = "app_language_tag"
@@ -117,8 +113,7 @@ object AppLanguage {
 
     /**
      * 选语言：存偏好；33+ 同步写框架 locale（系统自动重建 Activity），
-     * 33 以下由调用方重建；随后发包内广播。用户未解锁（直接启动模式）
-     * 时返回 false、不写。
+     * 33 以下由调用方重建。用户未解锁（直接启动模式）时返回 false、不写。
      */
     fun select(context: Context, languageTag: String): Boolean {
         if (!isUserUnlocked(context)) return false
@@ -130,9 +125,6 @@ object AppLanguage {
                 LocaleList.forLanguageTags(normalized),
             )
         }
-        context.sendBroadcast(
-            Intent(ACTION_LANGUAGE_CHANGED).setPackage(context.packageName),
-        )
         return true
     }
 
