@@ -138,9 +138,9 @@ object LayoutModelJson {
             val rowObj = rowNode as? JsonObject ?: continue
             val keysNode = rowObj["keys"]?.asSafeArray() ?: continue
             val rawKeys = mutableListOf<RawKey>()
-            for (keyNode in keysNode) {
+            for ((colIdx, keyNode) in keysNode.withIndex()) {
                 val keyObj = keyNode as? JsonObject ?: continue
-                rawKeys += decodeKey(keyObj, issues, rowIdx)
+                rawKeys += decodeKey(keyObj, issues, rowIdx, colIdx)
             }
             if (rawKeys.isNotEmpty()) rawRows += rawKeys
         }
@@ -180,13 +180,21 @@ object LayoutModelJson {
 
     private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
 
-    private fun decodeKey(keyObj: JsonObject, issues: MutableList<LayoutDecodeIssue>, rowIdx: Int): RawKey {
+    private fun decodeKey(
+        keyObj: JsonObject,
+        issues: MutableList<LayoutDecodeIssue>,
+        rowIdx: Int,
+        colIdx: Int = 0,
+    ): RawKey {
         val label = keyObj["label"]?.asSafePrimitive()?.contentOrNull
             ?: keyObj["text"]?.asSafePrimitive()?.contentOrNull
             ?: ""
         val text = keyObj["text"]?.asSafePrimitive()?.contentOrNull ?: label
+        // M-F7：缺 stableId 时按行列确定性派生（r{行}c{列}，与
+        // CrossDeviceJson.toLayoutModel 同口径），不再现场生成随机 id；
+        // 两次解码同一文件得到同一组 id，覆写／补丁／诊断去重不错配。
         val stableId = keyObj["stableId"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: LayoutEditorDraft.newStableId().also {
+            ?: "r${rowIdx}c$colIdx".also {
                 issues += LayoutDecodeIssue(
                     R.string.layout_issue_missing_stable_id,
                     listOf(rowIdx + 1),

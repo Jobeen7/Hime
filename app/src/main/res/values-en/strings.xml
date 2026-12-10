@@ -1208,7 +1208,7 @@
     <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s is outside 50–200; ignored</string>
     <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s is outside 50–200; ignored</string>
     <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s is outside 50–200; ignored</string>
-    <string name="layout_issue_missing_stable_id">Row %1$d has a key without stableId; one was generated</string>
+    <string name="layout_issue_missing_stable_id">Row %1$d has a key without stableId; one was derived from its row and column</string>
     <string name="layout_issue_key_width_invalid">Row %1$d key “%2$s” has an invalid width; evenly split within the row</string>
     <string name="layout_issue_action_unparsable">Row %1$d key “%2$s”: %3$s could not be parsed; fell back to the label text</string>
     <string name="layout_issue_action_not_array">Row %1$d key “%2$s”: %3$s is not an array; ignored</string>

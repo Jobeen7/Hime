@@ -258,7 +258,7 @@
     <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s 超出 50–200，已忽略</string>
     <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s 超出 50–200，已忽略</string>
     <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已现场生成</string>
+    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已按行列派生</string>
     <string name="layout_issue_key_width_invalid">第 %1$d 行键“%2$s”宽度非法，已按行内均分处理</string>
     <string name="layout_issue_action_unparsable">第 %1$d 行键“%2$s”的 %3$s 无法解析，已回落为输入标签文字</string>
     <string name="layout_issue_action_not_array">第 %1$d 行键“%2$s”的 %3$s 不是数组，已忽略</string>
