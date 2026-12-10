@@ -2,10 +2,11 @@ package com.jobeen.hime.base.update
 
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.base.net.GithubGetResult
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.net.githubGetResult
 import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.DownloadRecord
 import com.jobeen.hime.base.ngram.DownloadResult
@@ -1268,18 +1269,22 @@ object WanxiangUpdateManager {
      * 生产入口仍走固定 client；测试经本重载注入拦截器假客户端，
      * 不开真 socket、不碰网络。
      */
+    /**
+     * 取一个 GitHub Release 对象（D 批 B-C3：GET 与有界读转调共用的
+     * [GithubGetResult]，只留解码在本函数；失败口径与旧实现逐字一致：
+     * 非 2xx 报“版本检查失败：HTTP 码”、超限原样重抛
+     * BodyTooLargeException、空体报“版本检查返回为空”）。
+     */
     internal fun fetchRelease(client: OkHttpClient, apiPath: String): GhRelease {
-        val request = Request.Builder()
-            .url("https://api.github.com/repos/$apiPath")
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("版本检查失败：HTTP ${response.code}")
-            // Release JSON 正常为 KB 级：有界读 1 MiB，超限即检查失败（与仓内 bodyStringAtMost 纪律一致）。
-            val body = response.bodyStringAtMost(MAX_RELEASE_BYTES)
-            if (body.isEmpty()) error("版本检查返回为空")
-            return json.decodeFromString<GhRelease>(body)
+        val body = when (
+            val result = githubGetResult(client, "https://api.github.com/repos/$apiPath")
+        ) {
+            is GithubGetResult.Ok -> result.body
+            is GithubGetResult.HttpError -> error("版本检查失败：HTTP ${result.code}")
+            is GithubGetResult.Failed -> throw result.cause
         }
+        if (body.isEmpty()) error("版本检查返回为空")
+        return json.decodeFromString<GhRelease>(body)
     }
 
     private fun fetchRelease(apiPath: String): GhRelease = fetchRelease(client, apiPath)
