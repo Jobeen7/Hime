@@ -367,6 +367,8 @@ dependencies {
     implementation(libs.splitties.bitflags)
     implementation(libs.splitties.views.dsl)
     implementation(libs.splitties.views.dsl.constraintlayout)
+    // B-D9 跟进：主源码直接用 androidx.appcompat（见上 libs.versions.toml 注），直引。
+    implementation(libs.androidx.appcompat)
     constraints {
         // B-D9 删 material 1.14.0 的连锁：material 以前以传递约束把一批 androidx
         // 构件拉到新版；删掉后 Gradle 按其他库的要求解析到旧版，旧版未进

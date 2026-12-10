@@ -32,6 +32,10 @@ lint = "32.1.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+# B-D9 跟进：主源码直接 import androidx.appcompat（ImeToastView 继承 AppCompatTextView、
+# LauncherIconPainter 用 AppCompatResources），以前靠 material 传递带入编译类路径；
+# 删 material 后编译类路径无 appcompat，必须直引（版本取基底解析的 1.7.0）。
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.7.0" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version.ref = "autofill" }
 androidx-window = { group = "androidx.window", name = "window", version.ref = "androidxWindow" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
