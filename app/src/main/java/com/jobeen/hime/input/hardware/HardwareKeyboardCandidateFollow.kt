@@ -132,28 +132,3 @@ data class HardwareKeyboardStatus(
         return parts.joinToString(" · ")
     }
 }
-
-/**
- * 外接键盘显示状态（C05，纯数据 + 转移函数）：
- * 物理键盘连接与屏幕键盘请求是两个独立的生命期——接上外接
- * 键盘不等于立刻收起屏幕键盘，用户显式展开才恢复。
- * [compact] 为真时只留工具条（候选条跟随光标），不占整块键盘。
- */
-data class HardwareKeyboardDisplayState(
-    val connected: Boolean = false,
-    val screenKeyboardRequested: Boolean = false,
-) {
-    val compact: Boolean get() = connected && !screenKeyboardRequested
-
-    /** 焦点/配置刷新保留显式展开；新接上键盘时不保留。 */
-    fun withConnection(value: Boolean): HardwareKeyboardDisplayState = copy(
-        connected = value,
-        screenKeyboardRequested = value && connected && screenKeyboardRequested,
-    )
-
-    fun showOnScreen(): HardwareKeyboardDisplayState =
-        if (connected) copy(screenKeyboardRequested = true) else this
-
-    fun collapseToToolbar(): HardwareKeyboardDisplayState =
-        if (connected) copy(screenKeyboardRequested = false) else this
-}

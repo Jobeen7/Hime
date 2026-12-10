@@ -130,20 +130,4 @@ class HardwareKeyboardCandidateFollowTest {
             HardwareKeyboardStatus(true, null, false, false, false).statusText(),
         )
     }
-
-    @Test fun displayStateTransitions() {
-        val fresh = HardwareKeyboardDisplayState()
-        assertTrue(!fresh.compact)
-        // 新接上键盘不保留旧的展开态。
-        val connected = fresh.copy(screenKeyboardRequested = true).withConnection(true)
-        assertTrue(connected.connected)
-        assertTrue(!connected.screenKeyboardRequested)
-        assertTrue(connected.compact)
-        // 显式展开后不 compact；收起回工具条。
-        assertTrue(!connected.showOnScreen().compact)
-        assertTrue(connected.showOnScreen().collapseToToolbar().compact)
-        // 未连接时展开/收起无动作。
-        assertTrue(!fresh.showOnScreen().screenKeyboardRequested)
-        assertTrue(!fresh.collapseToToolbar().connected)
-    }
 }
