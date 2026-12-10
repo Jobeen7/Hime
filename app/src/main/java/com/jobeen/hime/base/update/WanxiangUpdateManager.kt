@@ -2,6 +2,7 @@ package com.jobeen.hime.base.update
 
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.base.util.ResourceExtractorUtil.isPathInsideDir
 import com.jobeen.hime.base.net.GithubGetResult
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.githubGetResult
@@ -1694,8 +1695,12 @@ object WanxiangUpdateManager {
                 // shared/dicts/dicts/，Rime 根本读不到，在线更新的词库从未真正生效）
                 val relName = name.removePrefix("dicts/")
                 val destFile = File(destDir, relName).canonicalFile
-                // 路径穿越防护（必须带分隔符：无分隔符前缀比较可被同前缀兄弟目录绕过）
-                if (destFile.path.startsWith(destCanonical + File.separator)) {
+                // 路径穿越防护（D 批 B-C8：判定复用
+                // ResourceExtractorUtil.isPathInsideDir，与 resolveDestFile
+                // 同款带分隔符比较；不等式里的“等于目录本身”分支在此
+                // 到不了——relName 非空，destFile 恒为子路径。直接写保持
+                // 不变：staging 目录置换是有意的，不改 tmp+rename）。
+                if (isPathInsideDir(destCanonical, destFile)) {
                     destFile.parentFile?.mkdirs()
                     // 解压体积上限：防 zip 炸弹（小压缩包解出数 GB 伪词库写满存储）
                     var entryBytes = 0L
