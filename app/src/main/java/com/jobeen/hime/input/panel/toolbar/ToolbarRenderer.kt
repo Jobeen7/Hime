@@ -18,10 +18,7 @@ import com.jobeen.hime.skin.icon.IconAlias
 import com.jobeen.hime.skin.icon.MaterialSymbols
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.model.MenuAction
-import com.jobeen.hime.skin.model.ToolbarLayoutSpec
 import com.jobeen.hime.skin.model.ToolbarSlot
-import com.jobeen.hime.skin.model.ToolbarStyleSpec
-import com.jobeen.hime.skin.model.contentRect
 import com.jobeen.hime.skin.model.toolbarSlotGeometry
 
 /**
@@ -109,16 +106,11 @@ class ToolbarRenderer(
      */
     private val symbolIconProvider: ((String) -> Drawable?)? = null,
     /**
-     * 工具栏样式（审计 B 项）：构造点经快照传入（StateRenders /
-     * KawaiiPanelView），长驻渲染器由 refreshTheme 重设；
-     * null = 未定义（旧口径：无条背景、无边框、无附加内边距）。
+     * M-R3：皮肤工具栏已删——皮肤工具栏样式与布局字段全仓零赋值点
+     * （解析函数已随皮肤 v3 死壳删除），工具栏定制只走
+     * 图标主题覆盖（`toolbar.*` 槽位，见 `centerIconOverrides`）。
+     * 几何恒为出厂口径（无条背景、无边框、无附加内边距、出厂排列）。
      */
-    var toolbarStyle: ToolbarStyleSpec? = null,
-    /**
-     * 工具栏布局（审计 B 项）：构造点经快照传入，长驻渲染器由
-     * refreshTheme 重设；null = 未定义（出厂排列）。
-     */
-    var toolbarLayout: ToolbarLayoutSpec? = null,
     /**
      * 开关启用判定（E6）：构造点注入（StateRenders /
      * KawaiiPanelView，以 ToolbarToggleState.isActive 绑定上下文）；
@@ -238,8 +230,8 @@ class ToolbarRenderer(
         return if (recording) (color and 0x00FFFFFF) or 0x5A000000 else color
     }
 
-    // 中央区按钮来源（优先级见 ToolbarSkinResolution）：
-    // 出厂默认。长驻实例经 updateCenterActions（回落出厂默认）热更新。
+    // 中央区按钮来源（M-R3：皮肤工具栏分流已删，恒为出厂默认）：
+    // 长驻实例经 updateCenterActions（回落出厂默认）热更新。
     private var fallbackCenterActions: List<PanelAction> = centerActions
     private var fallbackCenterIconOverrides: Map<String, String> = centerIconOverrides
 
@@ -310,11 +302,10 @@ class ToolbarRenderer(
         }
     }
 
-    /** 中央区几何（与 draw／hitTest 同口径，含样式内边距与槽位排列）。 */
+    /** 中央区几何（与 draw／hitTest 同口径，出厂内边距与出厂排列）。 */
     private fun centerArea(width: Int, density: Float): Pair<Float, Float> {
-        val style = toolbarStyle
-        val hPad = (horizontalPaddingDp + 4 + (style?.insets?.left ?: 0f)) * density
-        val rPad = (horizontalPaddingDp + 4 + (style?.insets?.right ?: 0f)) * density
+        val hPad = (horizontalPaddingDp + 4) * density
+        val rPad = hPad
         val geo = toolbarSlotGeometry(
             width, density, hPad, rPad,
             centerHorizontalPaddingDp * density, effectiveSlots(),
@@ -322,9 +313,9 @@ class ToolbarRenderer(
         return geo.centerLeft to geo.centerWidth
     }
 
-    /** 生效槽位排列：皮肤未定义布局时为出厂排列。 */
+    /** 生效槽位排列：出厂排列（M-R3：皮肤布局定制已删）。 */
     private fun effectiveSlots(): List<ToolbarSlot> =
-        toolbarLayout?.slots ?: ToolbarLayoutSpec.DEFAULT.slots
+        listOf(ToolbarSlot.MENU, ToolbarSlot.CENTER, ToolbarSlot.CLOSE)
 
     /** 用户中央区槽位：项＋左右界（池钮槽宽为 0 时命中跳过）。 */
     private data class UserCenterSlot(val item: UserCenterItem, val left: Float, val right: Float)
@@ -476,9 +467,8 @@ class ToolbarRenderer(
     }
 
     private fun buildCenterButtons(): List<ImageButton> {
-        // 皮肤 v3 死壳删除后通知锁存与键样式恒为空，中央区恒为出厂默认。
-        val resolved = ToolbarSkinResolution.resolve(fallbackCenterActions)
-        return resolved.centerActions.map { action ->
+        // M-R3：皮肤工具栏分流已删，中央区恒为出厂默认动作。
+        return fallbackCenterActions.map { action ->
             ImageButton(
                 iconFor(action, fallbackCenterIconOverrides), action, iconScale = iconScale,
             )
@@ -592,13 +582,7 @@ class ToolbarRenderer(
     private val pressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    /** 样式条背景／边框画笔（审计 B 项）：颜色逐帧由样式写入，不复用涟漪画笔。 */
-    private val styleBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val styleBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
+    // M-R3：样式条背景／边框画笔已删（皮肤工具栏样式已删，无条背景／边框可画）。
     // draw 期复用：旧实现每次绘制新建 2-3 个 Paint（工具栏每帧重绘时持续分配）
     private val copyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val dimTextPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -622,32 +606,14 @@ class ToolbarRenderer(
         scrollX: Float, isExpanded: Boolean, density: Float,
     ) {
         if (width <= 0 || height <= 0) return
-        // 样式内边距（审计 B 项）：左右叠加到 App 横向内边距上，
-        // 上下决定内容垂直中心；无样式时与旧几何逐字节一致。
-        // 内容矩形与单测共用同一数学（contentRect），绘制与命中
-        // 不得各算一套（命中见 hitTest 主条分支）。
-        val style = toolbarStyle
-        val contentRect = style?.contentRect(
-            width, height, density, (horizontalPaddingDp + 4) * density,
-        )
-        val hPad = contentRect?.left ?: (horizontalPaddingDp + 4) * density
-        val rPad = contentRect?.let { width - it.right } ?: hPad
-        val barCy = contentRect?.cy ?: height / 2f
+        // M-R3：皮肤工具栏样式已删，几何恒为出厂口径（无附加内边距，
+        // 内容垂直居中）；绘制与命中同取此处（命中见 hitTest 主条分支）。
+        val hPad = (horizontalPaddingDp + 4) * density
+        val rPad = hPad
+        val barCy = height / 2f
         val fixedW = 32f * density
 
-        // 样式条背景（满条画，圆角共用样式值；录制变暗与面板同口径）。
-        // 在涟漪之前画，涟漪压在背景上；剪贴板态（drawClipbar）同样
-        // 以此为条底（其自有内容画在其上），边框只框主条（见文末）。
-        if (style?.background != null) {
-            styleBgPaint.color = dimColor(style.background)
-            val radius = (style.cornerRadiusDp ?: 0f) * density
-            canvas.drawRoundRect(
-                0f, 0f, width.toFloat(), height.toFloat(), radius, radius, styleBgPaint,
-            )
-        }
-
-        // 槽位排列（审计 B 项）：默认左菜单、中央区、右收起；
-        // 皮肤 toolbarLayout 改排列时三槽按新顺序落位，缺失的槽不画。
+        // 槽位排列：左菜单、中央区、右收起（出厂排列；缺失的槽不画）。
         val slots = effectiveSlots()
         val centerPad = centerHorizontalPaddingDp * density
         val geo = toolbarSlotGeometry(width, density, hPad, rPad, centerPad, slots)
@@ -813,20 +779,7 @@ class ToolbarRenderer(
             }
         }
 
-        // 样式边框（主条末尾画，压在内容上框住整条；剪贴板态
-        // 已在 drawClipbar 提前返回，不框剪贴板条）。边框宽是
-        // 可变属性，取局部量后判空再用。
-        val borderWidthDp = style?.borderWidthDp
-        if (style?.borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
-            val bw = borderWidthDp * density
-            styleBorderPaint.color = style.borderColor
-            styleBorderPaint.strokeWidth = bw
-            val radius = (style.cornerRadiusDp ?: 0f) * density
-            val half = bw / 2f
-            canvas.drawRoundRect(
-                half, half, width - half, height - half, radius, radius, styleBorderPaint,
-            )
-        }
+        // M-R3：皮肤工具栏样式边框已删（恒无边框），主条末尾不再框边。
     }
 
     private fun drawClipbar(
@@ -1253,16 +1206,11 @@ class ToolbarRenderer(
             return null
         }
 
-        // 主条生效几何（审计 B 项）：与 draw 同口径的样式内边距；
-        // 剪贴板态已在上文提前返回，不走此分支。
-        val style = toolbarStyle
-        val effLeftPadDp = horizontalPaddingDp + (style?.insets?.left ?: 0f)
-        val effRightPadDp = horizontalPaddingDp + (style?.insets?.right ?: 0f)
-        val barCy = if (style == null) {
-            height / 2f
-        } else {
-            ((style.insets.top * density) + (height - style.insets.bottom * density)) / 2f
-        }
+        // 主条生效几何（M-R3：皮肤工具栏样式已删，与 draw 同口径的
+        // 出厂内边距；剪贴板态已在上文提前返回，不走此分支）。
+        val effLeftPadDp = horizontalPaddingDp
+        val effRightPadDp = horizontalPaddingDp
+        val barCy = height / 2f
         val effHPad = (effLeftPadDp + 4) * density
         val effRPad = (effRightPadDp + 4) * density
         // 槽位几何（审计 B 项）：与 draw 同一套排列与内边距。
