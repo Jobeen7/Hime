@@ -3,7 +3,6 @@ package com.jobeen.hime.base.speech.cloud
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -82,7 +81,7 @@ object KeystoreCrypto {
             val iv = cipher.iv
             require(iv.size == IV_BYTES) { "unexpected GCM IV size ${iv.size}" }
             val body = iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-            PREFIX + Base64.encodeToString(body, Base64.NO_WRAP)
+            PREFIX + AndroidBase64Codec.encodeToString(body)
         } catch (e: Exception) {
             Timber.w(e, "KeystoreCrypto encrypt failed alias=%s", alias)
             null
@@ -94,7 +93,7 @@ object KeystoreCrypto {
         if (stored.isEmpty()) return ""
         if (!isEncrypted(stored)) return null
         return try {
-            val body = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
+            val body = AndroidBase64Codec.decode(stored.removePrefix(PREFIX))
             if (body.size <= IV_BYTES) return null
             val key = getKey(alias) ?: return null
             String(decryptBytes(key, body.copyOfRange(0, IV_BYTES), body.copyOfRange(IV_BYTES, body.size)))
@@ -109,8 +108,8 @@ object KeystoreCrypto {
         if (!isLegacyFormat(stored)) return null
         return try {
             val parts = stored.split(":")
-            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-            val ciphertext = Base64.decode(parts[1], Base64.NO_WRAP)
+            val iv = AndroidBase64Codec.decode(parts[0])
+            val ciphertext = AndroidBase64Codec.decode(parts[1])
             val key = getKey(alias) ?: return null
             String(decryptBytes(key, iv, ciphertext))
         } catch (e: Exception) {
