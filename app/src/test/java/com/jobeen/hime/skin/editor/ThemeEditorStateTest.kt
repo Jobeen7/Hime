@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.editor
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
+import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,6 +60,20 @@ class ThemeEditorStateTest {
             EditorTestFixtures.testSnapshot(skinId = "light", name = "浅色"),
         )
         assertTrue(state.draft.patches.isEmpty())
+    }
+
+    @Test
+    fun previewScheme_appliesAppearanceLayerAfterDraft() {
+        // M-U1 守门（报告 F-UI-03 草图）：外观预设激活 + 草稿改
+        // key_back_color，预览须与真机同色——外观层最后赢。
+        // 草稿把键底改绿，外观层把键底定蓝：预览须为蓝。
+        val s = state()
+        s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
+        val base = EditorTestFixtures.testScheme(dark = false)
+        val appearance = SkinStyle(colors = mapOf("key" to "#FF0000FF"))
+        assertEquals(0xFF0000FF.toInt(), s.previewScheme(base, appearance).keyBackground)
+        // 对照：无外观层时草稿赢（分叉的前提仍在）。
+        assertEquals(0xFF00FF00.toInt(), s.previewScheme(base).keyBackground)
     }
 
     @Test
