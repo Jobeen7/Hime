@@ -2240,7 +2240,7 @@ class KeyboardWindowView(
     }
 
     /**
-     * 条区高度固定 48dp（M-R4：皮肤 toolbarHeight 已随皮肤工具栏
+     * 条区高度固定 48dp（M-R4：皮肤工具栏高度入口已随皮肤工具栏
      * 删除，无模型字段可接，不接线；工具栏定制只走图标主题覆盖）。
      * onMeasure 与 onLayout 同调本函数，度量与布局不得各算一套。
      */

@@ -674,7 +674,15 @@ object BackupManager {
         // 超限）即整根跳过并记明细（带根名），其余根照常采集——旧口径
         // “任一超限即整段丢弃”会让一个超限根拖垮全部皮肤备份。
         val byRoot = files.groupBy { it.first.substringBefore('/') }
-        val rootOrder = themeRoots().map { it.first }
+        // M-I12：根顺序用常量表，不调 themeRoots()——后者读 App.themesDir／
+        // IconThemeStore.dir(appContext)，纯 JVM 单测无 Application 会在
+        // App 静态初始化里抛 IllegalStateException（BackupThemeSectionTest
+        // 的 ExceptionInInitializerError 即此）；顺序与 themeRoots() 一致。
+        val rootOrder = listOf(
+            BackupListF14.THEME_ROOT_THEMES,
+            BackupListF14.THEME_ROOT_SKIN_LIBRARY,
+            BackupListF14.THEME_ROOT_ICON_THEMES,
+        )
         val orderedRoots = byRoot.keys.sortedWith(
             compareBy(
                 { rootOrder.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE },

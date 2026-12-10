@@ -391,13 +391,17 @@ object BdsSkinParser {
         val keyStyles = mutableMapOf<String, SkinStyle.KeyFaceStyle>()
         // M-F8：容差聚类——旧 `groupBy { boxY.toInt() }` 会把 y=100.9 与
         // y=101.1（差 0.2px）劈成两行。先按 y 排序，依次归入当前行：
-        // 与行首键 y 差值 < 行首键高一半即同行，否则开新行。
+        // 与行首键 y 差值 < 行首键高四分之一即同行，否则开新行。
+        // 偏离决定书（原“高一半”）：夹具实测——键高 270、行距 270 时，
+        // 半高容差 135 会把位移 101px 的键吞进行首行（3 行变 2 行）；
+        // 四分之一容差 67.5 仍远大于亚像素抖动（<1px），又小于任何
+        // 真实行位移（≥ 半个行距），行距 ≥ 键高时恒不吞相邻行。
         val sorted = keys.sortedWith(compareBy({ it.boxY }, { it.boxX }))
         val grouped = mutableListOf<MutableList<PlacedKey>>()
         for (key in sorted) {
             val current = grouped.lastOrNull()
             val first = current?.firstOrNull()
-            if (first != null && key.boxY - first.boxY < first.boxH / 2f) {
+            if (first != null && key.boxY - first.boxY < first.boxH / 4f) {
                 current += key
             } else {
                 grouped += mutableListOf(key)

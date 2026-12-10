@@ -126,7 +126,11 @@ object SkinImageStore {
     private val decoder = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "hime-skin-image").apply { isDaemon = true }
     }
-    private val mainHandler = Handler(Looper.getMainLooper())
+    // M-R8 补记：主线程 Handler 须懒加载——类加载即触 Looper 会让纯 JVM
+    // 单测在首次触及 SkinImageStore 时即抛 ExceptionInInitializerError
+    //（invalidate/peek 路径根本不发回调，不应为建 Handler 付出代价）。
+    // 真机上首次 request() 回调时才建，与之前行为一致。
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
     /**
      * P-04 在途请求表（Coil 模式，不引依赖）：同 [CacheKey] + 同世代只解一次，

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.model
 
+import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -14,7 +15,7 @@ import org.junit.Test
  */
 class KeyboardHeightTiersTest {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     @Test fun percentFor_fallsBackLikeLayoutTiers() {
         val full = KeyboardHeightTiers(

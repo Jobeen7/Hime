@@ -34,7 +34,7 @@ import com.jobeen.hime.skin.model.SkinStyle
  * 配色走 [SkinRenderContext]（草稿上下文，不碰全局单例）。
  *
  * 预览局限（M-R11）：只画颜色键面，不画逐键贴图
- * （normalImage／pressedImage／左连／右连贴图）与背景图——
+ * （normalImage／pressedImage／左连／右连贴图），不画背景图——
  * 贴图／背景图渲染须异步解码进 Compose Canvas，属功能级工作，
  * 本批只明确标注，不补渲染。编辑贴图／背景图后请以真机键盘为准。
  *

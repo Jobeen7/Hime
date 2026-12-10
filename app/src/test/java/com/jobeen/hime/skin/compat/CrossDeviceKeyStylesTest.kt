@@ -20,7 +20,9 @@ import org.junit.Test
 class CrossDeviceKeyStylesTest {
 
     private fun styleWithKeyStyles() = SkinStyle(
-        colors = mapOf("keyBackgroundColor" to "#FF112233"),
+        // M-I7：顶层 colors 须用 COLOR_ROLES 内的角色名（decodeSkin 遇未知
+        // 角色整文件拒收）；单键 values 是自由 map，不受角色表约束。
+        colors = mapOf("key" to "#FF112233"),
         keyStyles = mapOf(
             "q" to SkinStyle.KeyFaceStyle(
                 values = mapOf("keyBackgroundColor" to "#FF445566"),

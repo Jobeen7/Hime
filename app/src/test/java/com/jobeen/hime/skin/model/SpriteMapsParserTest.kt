@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.model
 
+import com.jobeen.hime.base.util.JsonUtil
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -17,7 +18,7 @@ import org.junit.Test
  */
 class SpriteMapsParserTest {
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = JsonUtil.lenient
 
     @Test fun validTwoFrameSheet_parsesBothFrames() {
         val maps = parseSpriteMaps(

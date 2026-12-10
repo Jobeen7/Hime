@@ -3,6 +3,9 @@ package com.jobeen.hime.skin.compat
 
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -17,7 +20,10 @@ import org.junit.Test
 class LayoutActionCombineDepthTest {
 
     @Test fun decode_deepCombine_returnsNullInsteadOfStackOverflow() {
-        val deep = Json.parseToJsonElement(nestedCombineJson(5000))
+        // 5000 层 JSON 字符串连 kotlinx 自身的 JsonTreeReader 都会栈溢出
+        //（解析阶段即炸，与被测的 decode 无关），故程序化构造 JsonElement
+        // 树：只验 decode 的深度上限，不验解析器的栈。
+        val deep = nestedCombineElement(5000)
         assertNull(LayoutActionJson.decode(deep))
     }
 
@@ -48,6 +54,22 @@ class LayoutActionCombineDepthTest {
         var s = """{"kind":"text","value":"q"}"""
         repeat(depth) { s = """{"kind":"combine","actions":[$s]}""" }
         return s
+    }
+
+    /** 与 nestedCombineJson 同构的程序化构造（不经过字符串解析）。 */
+    private fun nestedCombineElement(depth: Int): JsonObject {
+        var el: JsonObject = JsonObject(
+            mapOf("kind" to JsonPrimitive("text"), "value" to JsonPrimitive("q")),
+        )
+        repeat(depth) {
+            el = JsonObject(
+                mapOf(
+                    "kind" to JsonPrimitive("combine"),
+                    "actions" to JsonArray(listOf(el)),
+                ),
+            )
+        }
+        return el
     }
 
     private fun combineDepth(action: SkinAction): Int {
