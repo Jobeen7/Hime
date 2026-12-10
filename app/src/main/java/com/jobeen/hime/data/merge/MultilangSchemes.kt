@@ -78,8 +78,9 @@ object MultilangSchemes {
     }
 
     /**
-     * 是否双拼方案：kind 含 DoublePinyin（与
-     * `EngineMessageConverter.applySchemaKind` 同口径；改动一处须同步另一处）。
+     * 是否双拼方案：kind 含 DoublePinyin。双拼判定的唯一口径（F12 收敛）：
+     * `EngineMessageConverter.applySchemaKind` 与方案选择器分组都调此处，
+     * 不再各写一份。
      */
     fun isDoublePinyinKind(kind: String): Boolean =
         kind.contains("DoublePinyin", ignoreCase = true)
