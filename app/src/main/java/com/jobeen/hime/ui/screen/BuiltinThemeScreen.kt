@@ -1695,6 +1695,13 @@ private fun RandomThemeSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // M-I10：分数不设门槛（应用按钮不因分数拦截），此处只标注含义：
+        // 总分满分 100，四项加权（对比度×4、色相×2、饱和度×2、明度×2）。
+        Text(
+            text = stringResource(R.string.random_theme_scores_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { regenerate() }) {

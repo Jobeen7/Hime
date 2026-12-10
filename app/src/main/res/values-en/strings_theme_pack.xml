@@ -35,6 +35,7 @@
     <string name="random_theme_regenerate">Another one</string>
     <string name="random_theme_apply">Apply theme</string>
     <string name="random_theme_scores">Contrast %1$d · Hue %2$d · Saturation %3$d · Brightness %4$d · Total %5$d</string>
+    <string name="random_theme_scores_note">Total out of 100: contrast ×4, hue ×2, saturation ×2, brightness ×2 weighted average; scores are for reference only and never block applying</string>
     <!-- M-A7: random theme save failure. -->
     <string name="random_theme_apply_failed">Failed to save the random theme. Please try again.</string>
     <string name="random_theme_restore">Restore previous</string>
