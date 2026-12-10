@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import com.jobeen.hime.base.util.asSafePrimitive
 
 /**
  * 外观/布局 JSON 直读（kotlinx.serialization，字段子集，`ignoreUnknownKeys = true`）：
@@ -211,7 +211,7 @@ object AppearanceJsonReader {
         for (key in listOf("light", "dark")) {
             val bg = (variants[key] as? JsonObject)?.get("background") as? JsonObject
                 ?: continue
-            if (!bg["image"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()) return true
+            if (!bg["image"]?.asSafePrimitive()?.contentOrNull.isNullOrEmpty()) return true
         }
         return false
     }

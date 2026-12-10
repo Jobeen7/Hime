@@ -19,9 +19,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
+import com.jobeen.hime.base.util.asSafeArray
+import com.jobeen.hime.base.util.asSafeObject
+import com.jobeen.hime.base.util.asSafePrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 跨端布局/外观 JSON 互通（C22）：布局与外观 JSON 按共享 wire format
@@ -225,21 +226,21 @@ object CrossDeviceJson {
     }
 
     fun decodeLayoutTree(tree: JsonObject): CrossDeviceLayout? {
-        val id = tree["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val name = tree["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val id = tree["id"]?.asSafePrimitive()?.contentOrNull?.trim().orEmpty()
+        val name = tree["name"]?.asSafePrimitive()?.contentOrNull.orEmpty()
         if (id.isEmpty() || name.isBlank()) return null
         val inputObj = tree["input"] as? JsonObject ?: return null
-        val schemaID = inputObj["schemaID"]?.jsonPrimitive?.contentOrNull
-        val builtinLayout = inputObj["builtinLayout"]?.jsonPrimitive?.contentOrNull
+        val schemaID = inputObj["schemaID"]?.asSafePrimitive()?.contentOrNull
+        val builtinLayout = inputObj["builtinLayout"]?.asSafePrimitive()?.contentOrNull
         if (schemaID != null && schemaID.isBlank()) return null
         if (builtinLayout != null && builtinLayout !in BUILTIN_LAYOUTS) return null
         if (schemaID == null && builtinLayout == null) return null
         val input = WireInput(schemaID, builtinLayout)
-        val rowsNode = tree["rows"]?.jsonArray ?: return null
+        val rowsNode = tree["rows"]?.asSafeArray() ?: return null
         if (rowsNode.isEmpty()) return null
         val rows = mutableListOf<WireRow>()
         for (rowNode in rowsNode) {
-            val keysNode = (rowNode as? JsonObject)?.get("keys")?.jsonArray ?: return null
+            val keysNode = (rowNode as? JsonObject)?.get("keys")?.asSafeArray() ?: return null
             if (keysNode.isEmpty()) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
@@ -250,12 +251,12 @@ object CrossDeviceJson {
         val isPhone = builtinLayout == "phone9"
         val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)?.map { areaNode ->
             val area = areaNode as? JsonObject ?: return null
-            val position = area["position"]?.jsonPrimitive?.contentOrNull ?: return null
-            val role = area["role"]?.jsonPrimitive?.contentOrNull ?: return null
+            val position = area["position"]?.asSafePrimitive()?.contentOrNull ?: return null
+            val role = area["role"]?.asSafePrimitive()?.contentOrNull ?: return null
             if (position != "leading" && position != "trailing") return null
             if (role != "punctuation" && role != "editing" && role != "disambiguation") return null
             // 消歧侧栏是动态引擎区，静态键不合法。
-            val keysNode = area["keys"]?.jsonArray ?: return null
+            val keysNode = area["keys"]?.asSafeArray() ?: return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
                 keys += decodeKey(keyNode as? JsonObject ?: return null) ?: return null
@@ -264,41 +265,41 @@ object CrossDeviceJson {
             WireAuxiliaryArea(position, role, keys)
         }
         val candidateArea = (tree["candidateArea"] as? JsonObject)?.let { area ->
-            val candidates = area["candidates"]?.jsonPrimitive?.booleanOrNull ?: return null
-            val reading = area["reading"]?.jsonPrimitive?.booleanOrNull ?: return null
+            val candidates = area["candidates"]?.asSafePrimitive()?.booleanOrNull ?: return null
+            val reading = area["reading"]?.asSafePrimitive()?.booleanOrNull ?: return null
             if (reading && !candidates) return null
             WireCandidateArea(candidates, reading)
         }
         val split = (tree["split"] as? JsonObject)?.let { splitObj ->
-            val activation = splitObj["activation"]?.jsonPrimitive?.contentOrNull ?: return null
+            val activation = splitObj["activation"]?.asSafePrimitive()?.contentOrNull ?: return null
             if (activation != "off" && activation != "automatic" && activation != "always") return null
-            val automaticGap = splitObj["automaticGap"]?.jsonPrimitive?.booleanOrNull
-            val gapFraction = splitObj["gapFraction"]?.jsonPrimitive?.doubleOrNull
+            val automaticGap = splitObj["automaticGap"]?.asSafePrimitive()?.booleanOrNull
+            val gapFraction = splitObj["gapFraction"]?.asSafePrimitive()?.doubleOrNull
             if (gapFraction != null && (!gapFraction.isFinite() || gapFraction !in 0.0..0.85)) return null
             val rowBreaks = (splitObj["rowBreaks"] as? JsonArray)?.map { item ->
-                item.jsonPrimitive.intOrNull ?: return null
+                item.asSafePrimitive()?.intOrNull ?: return null
             }
             val wireSplit = WireSplit(activation, automaticGap, gapFraction, rowBreaks)
             runCatching { wireSplit.toSplitConfiguration().validate(rows.map { it.keys.size }) }
                 .getOrNull() ?: return null
             wireSplit
         }
-        val note = tree["note"]?.jsonPrimitive?.contentOrNull
-        val longPressDelay = tree["longPressDelay"]?.jsonPrimitive?.doubleOrNull
+        val note = tree["note"]?.asSafePrimitive()?.contentOrNull
+        val longPressDelay = tree["longPressDelay"]?.asSafePrimitive()?.doubleOrNull
         if (longPressDelay != null && (!longPressDelay.isFinite() || longPressDelay <= 0.0)) return null
-        val t9FirstKeyBehavior = tree["t9FirstKeyBehavior"]?.jsonPrimitive?.contentOrNull
+        val t9FirstKeyBehavior = tree["t9FirstKeyBehavior"]?.asSafePrimitive()?.contentOrNull
         if (t9FirstKeyBehavior != null) {
             if (t9FirstKeyBehavior != "quickSymbols" && t9FirstKeyBehavior != "custom") return null
             if (!isPhone) return null
         }
-        val t9QuickSymbols = tree["t9QuickSymbols"]?.jsonPrimitive?.contentOrNull
+        val t9QuickSymbols = tree["t9QuickSymbols"]?.asSafePrimitive()?.contentOrNull
         if (t9QuickSymbols != null) {
             if (!isPhone) return null
             // 空串选内置序列；非空须字符互不重复。
             if (t9QuickSymbols.toSet().size != t9QuickSymbols.length) return null
         }
         val issues = mutableListOf<SkinIssue>()
-        if (tree["input"]?.jsonObject?.containsKey("schemaID") == true && schemaID == null) {
+        if (tree["input"]?.asSafeObject()?.containsKey("schemaID") == true && schemaID == null) {
             issues += skinReadIssue(
                 "wire_input_empty_schema",
                 "",
@@ -324,36 +325,36 @@ object CrossDeviceJson {
     }
 
     private fun decodeKey(obj: JsonObject): WireKey? {
-        val label = obj["label"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val label = obj["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
         if (label.isEmpty()) return null
-        val width = obj["width"]?.jsonPrimitive?.doubleOrNull
+        val width = obj["width"]?.asSafePrimitive()?.doubleOrNull
         if (width != null && (!width.isFinite() || width <= 0.0)) return null
         val action = decodeAction(obj["action"] as? JsonObject ?: return null) ?: return null
         val longPress = (obj["longPress"] as? JsonArray)?.map { item ->
             val opt = item as? JsonObject ?: return null
-            val optLabel = opt["label"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val optLabel = opt["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
             if (optLabel.isEmpty()) return null
             val optAction = decodeAction(opt["action"] as? JsonObject ?: return null) ?: return null
             WireOption(optLabel, optAction)
         }
-        val titleMode = obj["titleMode"]?.jsonPrimitive?.contentOrNull
+        val titleMode = obj["titleMode"]?.asSafePrimitive()?.contentOrNull
         if (titleMode != null && titleMode != "automatic" && titleMode != "custom") return null
         return WireKey(
             label = label,
-            secondaryLabel = obj["secondaryLabel"]?.jsonPrimitive?.contentOrNull,
+            secondaryLabel = obj["secondaryLabel"]?.asSafePrimitive()?.contentOrNull,
             width = width,
             action = action,
             longPress = longPress,
             titleMode = titleMode,
-            codes = obj["codes"]?.jsonPrimitive?.contentOrNull,
+            codes = obj["codes"]?.asSafePrimitive()?.contentOrNull,
         )
     }
 
     /** 动作校验（wire 规则）：种与取值的组合不合法即整文件拒收。 */
     private fun decodeAction(obj: JsonObject): WireAction? {
-        val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: return null
-        val value = obj["value"]?.jsonPrimitive?.contentOrNull
-        val asciiValue = obj["asciiValue"]?.jsonPrimitive?.contentOrNull
+        val type = obj["type"]?.asSafePrimitive()?.contentOrNull ?: return null
+        val value = obj["value"]?.asSafePrimitive()?.contentOrNull
+        val asciiValue = obj["asciiValue"]?.asSafePrimitive()?.contentOrNull
         if (type != "literal" && asciiValue != null) return null
         when (type) {
             "code" -> {
@@ -564,12 +565,12 @@ object CrossDeviceJson {
 
     private fun sourceKeyNode(tree: JsonObject, rowIdx: Int, colIdx: Int, section: String?): JsonObject? {
         val rowsNode = if (section == null) {
-            tree["rows"]?.jsonArray
+            tree["rows"]?.asSafeArray()
         } else {
-            tree[section]?.jsonArray
+            tree[section]?.asSafeArray()
         } ?: return null
         val rowObj = rowsNode.getOrNull(rowIdx) as? JsonObject ?: return null
-        return rowObj["keys"]?.jsonArray?.getOrNull(colIdx) as? JsonObject
+        return rowObj["keys"]?.asSafeArray()?.getOrNull(colIdx) as? JsonObject
     }
 
     private fun encodeKey(key: WireKey, sourceKey: JsonObject? = null): JsonObject {
@@ -646,10 +647,10 @@ object CrossDeviceJson {
         return CrossDeviceAppearance(
             id = decoded.skinId,
             name = decoded.name,
-            author = tree["author"]?.jsonPrimitive?.contentOrNull
-                ?: tree["skin"]?.jsonObject?.get("author")?.jsonPrimitive?.contentOrNull,
+            author = tree["author"]?.asSafePrimitive()?.contentOrNull
+                ?: tree["skin"]?.asSafeObject()?.get("author")?.asSafePrimitive()?.contentOrNull,
             appearance = if (isAppearance) {
-                tree["appearance"]?.jsonPrimitive?.contentOrNull ?: "system"
+                tree["appearance"]?.asSafePrimitive()?.contentOrNull ?: "system"
             } else {
                 null
             },
@@ -685,7 +686,7 @@ object CrossDeviceJson {
 
     private fun encodeAppearanceTree(doc: CrossDeviceAppearance): String {
         val style = doc.style
-        val sourceSkin = doc.sourceTree["skin"]?.jsonObject
+        val sourceSkin = doc.sourceTree["skin"]?.asSafeObject()
             ?: if ("variants" in doc.sourceTree) doc.sourceTree else null
         val isAppearance = doc.appearance != null || "skin" in doc.sourceTree
         val skinTree = buildSkinTree(style, sourceSkin, doc.id, doc.name)
@@ -716,7 +717,7 @@ object CrossDeviceJson {
     }
 
     private fun sourceFormatVersion(tree: JsonObject): Int =
-        tree["formatVersion"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..2 } ?: 1
+        tree["formatVersion"]?.asSafePrimitive()?.intOrNull?.takeIf { it in 1..2 } ?: 1
 
     /**
      * SkinStyle → skin 节点：只覆写样式建模的字段（颜色/背景/
@@ -728,11 +729,11 @@ object CrossDeviceJson {
         val source = sourceSkin ?: JsonObject(emptyMap())
         val out = source.toMutableMap()
         out["formatVersion"] = JsonPrimitive(
-            source["formatVersion"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..2 } ?: 1,
+            source["formatVersion"]?.asSafePrimitive()?.intOrNull?.takeIf { it in 1..2 } ?: 1,
         )
         out["id"] = JsonPrimitive(id)
         out["name"] = JsonPrimitive(name)
-        val sourceVariants = source["variants"]?.jsonObject ?: JsonObject(emptyMap())
+        val sourceVariants = source["variants"]?.asSafeObject() ?: JsonObject(emptyMap())
         fun variantTree(
             colors: Map<String, String>,
             backgroundImage: String?,
@@ -763,20 +764,20 @@ object CrossDeviceJson {
             return JsonObject(variant)
         }
         val variants = mutableMapOf<String, JsonElement>()
-        val lightSource = sourceVariants["light"]?.jsonObject
+        val lightSource = sourceVariants["light"]?.asSafeObject()
         if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null) {
             variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor, lightSource)
         } else if (lightSource != null) {
             variants["light"] = lightSource
         }
-        val darkSource = sourceVariants["dark"]?.jsonObject
+        val darkSource = sourceVariants["dark"]?.asSafeObject()
         if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null) {
             variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, null, darkSource)
         } else if (darkSource != null) {
             variants["dark"] = darkSource
         }
         if (variants.isNotEmpty()) out["variants"] = JsonObject(variants)
-        val typography = (source["typography"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val typography = (source["typography"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.typography.keySize?.let { typography["keySize"] = num(it, fieldNode(source, "typography", "keySize")) }
         style.typography.secondarySize?.let {
             typography["secondarySize"] = num(it, fieldNode(source, "typography", "secondarySize"))
@@ -786,12 +787,12 @@ object CrossDeviceJson {
         }
         style.typography.family?.let { typography["family"] = JsonPrimitive(it) }
         if (typography.isNotEmpty()) out["typography"] = JsonObject(typography)
-        val keycap = (source["keycap"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val keycap = (source["keycap"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.keycap.cornerRadius?.let { keycap["cornerRadius"] = num(it, fieldNode(source, "keycap", "cornerRadius")) }
         style.keycap.borderWidth?.let { keycap["borderWidth"] = num(it, fieldNode(source, "keycap", "borderWidth")) }
         style.keycap.shadow?.let { keycap["shadow"] = JsonPrimitive(it) }
         if (keycap.isNotEmpty()) out["keycap"] = JsonObject(keycap)
-        val spacing = (source["spacing"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val spacing = (source["spacing"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.spacing.visualInsetX?.let { spacing["visualInsetX"] = num(it, fieldNode(source, "spacing", "visualInsetX")) }
         style.spacing.visualInsetY?.let { spacing["visualInsetY"] = num(it, fieldNode(source, "spacing", "visualInsetY")) }
         if (spacing.isNotEmpty()) out["spacing"] = JsonObject(spacing)
