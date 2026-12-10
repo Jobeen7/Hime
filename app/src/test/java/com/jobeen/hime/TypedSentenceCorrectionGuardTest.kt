@@ -54,10 +54,22 @@ class TypedSentenceCorrectionGuardTest {
             "take_corrected",
             "kScanAfterFull",
             "correction_spelling_",
-            "typed_best_",
         )) {
             assertTrue("补丁必须包含 $marker", text.contains(marker))
         }
+    }
+
+    @Test
+    fun patchReturnsOriginalSentencesWhenTypedEmpty() {
+        // S1：打对图搜不到句时原列表原样返回（与 TypedGraph 返回 false
+        // 时的早退同口径），否则合并循环只留纠错句、原非纠错句全丢。
+        val text = patchText()
+        assertTrue(
+            "打对图为空时必须早退、原样返回原句",
+            text.contains("if (typed.empty()) return sentences;"),
+        )
+        // N1：typed_best_ 只写不读的死状态必须已删（成员与两次赋值）。
+        assertFalse("补丁不得再含只写不读的 typed_best_", text.contains("typed_best_"))
     }
 
     @Test

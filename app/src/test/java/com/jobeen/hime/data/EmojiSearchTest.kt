@@ -248,12 +248,25 @@ class EmojiSearchTest {
     }
 
     @Test
-    fun backspaceEmptyQueryIsSwallowed() {
-        // 查询已空时退格仍截获，不落到目标应用删字。
+    fun backspaceEmptyQueryExitsCaptureAndPassesThrough() {
+        // F5 修法①：查询已空时退格退出捕获并放行（首下只退出、不删字；
+        // 第二下恢复正常删字）。旧行为是截获吞掉，主键盘上无退出路径。
         val (state, consumed) = EmojiSearchRouting.applyBackspace(
             EmojiSearchState(query = "", active = true), isComposing = false,
         )
-        assertTrue(consumed)
+        assertFalse(consumed)
+        assertFalse(state.active)
+        assertEquals("", state.query)
+    }
+
+    @Test
+    fun commitNewlineWithEmptyQueryExitsCaptureAndPassesThrough() {
+        // F5 修法①同口径：查询已空时回车退出捕获并放行，不丢换行。
+        val (state, consumed) = EmojiSearchRouting.applyCommit(
+            EmojiSearchState(query = "", active = true), "\n",
+        )
+        assertFalse(consumed)
+        assertFalse(state.active)
         assertEquals("", state.query)
     }
 
