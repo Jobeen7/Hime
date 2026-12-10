@@ -53,6 +53,8 @@ class BdsSkinParserTest {
         withBackspace: Boolean = true,
         infoName: String = "TestSkin",
         bgPng: ByteArray = onePxPng,
+        /** M-F8：按 KEY 序号覆盖 VIEW_RECT（"x,y,w,h"），未覆盖的键走默认排布。 */
+        rects: Map<Int, String>? = null,
     ): File {
         val file = File.createTempFile("bds-test", ".bds")
         val pageIni = buildString {
@@ -66,7 +68,7 @@ class BdsSkinParserTest {
                     if (idx >= keys.size) break
                     val (label, center, up) = keys[idx]
                     append("[KEY$i]\n")
-                    append("VIEW_RECT=${col * 108},$y,108,270\n")
+                    append("VIEW_RECT=${rects?.get(i) ?: "${col * 108},$y,108,270"}\n")
                     append("CENTER=$center\n")
                     if (up != null) append("UP=$up\n")
                     append("BACK_STYLE=1\n")
@@ -75,7 +77,7 @@ class BdsSkinParserTest {
             }
             if (withBackspace) {
                 append("[KEY$i]\n")
-                append("VIEW_RECT=540,270,108,270\n")
+                append("VIEW_RECT=${rects?.get(i) ?: "540,270,108,270"}\n")
                 append("CENTER=F36\n")
             }
         }
@@ -209,6 +211,34 @@ class BdsSkinParserTest {
             val snap = result.snapshot
             assertNotNull("issues=${result.issues}", snap)
             assertEquals(2, snap!!.layout.rows.size)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * M-F8 守门（报告 FMT-M9 失败测试草图，推导级）：行分组按容差聚类，
+     * y=100.9 与 y=101.1（差 0.2px）须同行。现状按 boxY.toInt() 截断，
+     * 100 与 101 分属两行。
+     */
+    @Test fun bdsRowGrouping_toleratesSubPixelJitter() {
+        val dir = tempDir()
+        val file = makeBds(
+            rects = mapOf(
+                0 to "0,100.9,108,270",
+                1 to "108,101.1,108,270",
+            ),
+        )
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            // 行：y=0（e/r/t）、y≈101（q/w）、y=270（a/s/d/f/g/退格）。
+            assertEquals(3, snap.layout.rows.size)
+            val jitterRow = snap.layout.rows.first { row -> row.any { it.label == "q" } }
+            assertTrue(jitterRow.any { it.label == "w" })
         } finally {
             file.delete()
             dir.deleteRecursively()
