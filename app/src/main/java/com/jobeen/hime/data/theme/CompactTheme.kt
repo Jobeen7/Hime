@@ -3,6 +3,7 @@ package com.jobeen.hime.data.theme
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.pack.toKeyboardTheme
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -126,7 +127,7 @@ data class CompactTheme(
          * 故只在此入口携带；空包不写字段，旧码 JSON 不变）。
          */
         fun fromPack(pack: com.jobeen.hime.skin.pack.ThemePack): CompactTheme {
-            val base = from(com.jobeen.hime.skin.pack.toKeyboardTheme(pack))
+            val base = from(pack.toKeyboardTheme())
             return base.copy(
                 keySounds = pack.keySounds.takeIf { !it.isEmpty }?.let {
                     CompactKeySounds(click = it.click, delete = it.delete, modifier = it.modifier)
