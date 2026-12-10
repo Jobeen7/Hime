@@ -2,7 +2,6 @@ package com.jobeen.hime.base.util
 
 import com.jobeen.hime.data.merge.NineKeyFuzzyReadings
 import com.jobeen.hime.skin.layout.CompactGrouping
-import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import java.util.concurrent.ConcurrentHashMap
 
 object PinYinUtil {
