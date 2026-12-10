@@ -22,6 +22,9 @@ import com.jobeen.hime.ui.SymbolBarSettingsActivity
  *
  * - 左竖栏：无候选时显示用户符号栏（16 符号＋末尾“自定义”入口，
  *   与 T9 同源同序）；有候选拼音时显示拼音候选。
+ * - T14 路 JSON aux_bar 接线（A2 口径）：T14Keyboard 传入 aux_bar
+ *   的 7 符号时，无候选喂 7 符号＋自定义入口（8 项）；取不到 JSON
+ *   aux_bar（传 null／空表）时回落用户符号栏；有候选时仍喂拼音。
  * - 标点模式：全角／半角两套标点表，切换时刷新竖栏。
  * - “自定义”入口就地处理：直接起符号设置页。
  */
@@ -32,6 +35,12 @@ abstract class CompactKeyboard(
     layout: List<List<KeyDef>>,
     /** 单键补丁寻址（主题编辑器）：透传给 [BaseKeyboard]，见其注释。 */
     patchLayoutId: String? = null,
+    /**
+     * JSON aux_bar 侧栏项（T14 路由 T14Keyboard 传入，仿
+     * GenericLayoutKeyboard 同名口径）：非空时无候选喂它＋自定义入口；
+     * 空／缺省 = 旧行为（用户符号栏）。T17/T18 不传，行为零变化。
+     */
+    auxBarDefs: List<KeyDef>? = null,
 ) : BaseKeyboard(
     context,
     colors,
@@ -54,6 +63,9 @@ abstract class CompactKeyboard(
     private var lastCandidatePinYin: List<CandidatePinYin> = emptyList()
 
     private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
+
+    /** JSON aux_bar 项（T14 路）；T17/T18 不传即空表，旧行为不变。 */
+    private val auxBarItems: List<KeyDef> = auxBarDefs.orEmpty()
 
     /**
      * 左竖栏符号 KeyDef 缓存：按标点模式两份（全角／半角）。每份
@@ -103,11 +115,15 @@ abstract class CompactKeyboard(
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         lastCandidatePinYin = data
-        if (data.isEmpty()) {
-            super.updateSidePanel(symbolItemDefs())
-            return
-        }
-        super.updateSidePanel(com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data))
+        super.updateSidePanel(
+            resolveSidePanelItems(
+                candidates = data,
+                auxBarItems = auxBarItems,
+                customEntry = customEntryDef(),
+                userSymbolItems = { symbolItemDefs() },
+                pinyinItems = { com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data) },
+            ),
+        )
     }
 
     /** “自定义”入口就地处理：直接起符号设置页，不下发引擎、不进服务分发。 */
@@ -139,5 +155,25 @@ abstract class CompactKeyboard(
             this.onPossibleCandidatePinYin(lastCandidatePinYin)
         }
         super.updatePunctuationMode(mode)
+    }
+
+    companion object {
+        /**
+         * 侧栏喂项决策（纯函数，单测 T14AuxBarWiringTest 覆盖）：
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 7 符号＋自定义入口；
+         * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
+         * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
+         */
+        internal fun resolveSidePanelItems(
+            candidates: List<CandidatePinYin>,
+            auxBarItems: List<KeyDef>,
+            customEntry: KeyDef,
+            userSymbolItems: () -> List<KeyDef>,
+            pinyinItems: () -> List<KeyDef>,
+        ): List<KeyDef> = when {
+            candidates.isNotEmpty() -> pinyinItems()
+            auxBarItems.isNotEmpty() -> auxBarItems + customEntry
+            else -> userSymbolItems()
+        }
     }
 }
