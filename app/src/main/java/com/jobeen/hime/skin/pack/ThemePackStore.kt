@@ -12,12 +12,12 @@ import java.io.IOException
 /**
  * 内置主题包加载器（F09b）。
  *
- * 清单制，不扫 assets 目录：16 套主题包与 5 套图标主题的资产文件名
+ * 清单制，不扫 assets 目录：20 套主题包与 5 套图标主题的资产文件名
  * 与稳定 id 在 [BUNDLED_THEMES] / [BUNDLED_ICON_THEMES] 里显式列出
  * （启动期与热路径一律不做 assets 全量扫描）。
  *
  * 加载时机：
- * - 主题包（16 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
+ * - 主题包（20 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
  *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
  * - 图标主题（5 套，最大 273 KB）：只在主题页首次打开时解析元数据
  *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
@@ -27,7 +27,7 @@ import java.io.IOException
  */
 object ThemePackStore {
 
-    /** 资产文件 -> 稳定 id（16 套；文件名与 id 的映射是清单的一部分，不现算）。 */
+    /** 资产文件 -> 稳定 id（20 套；文件名与 id 的映射是清单的一部分，不现算）。 */
     val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
@@ -45,6 +45,10 @@ object ThemePackStore {
         "changri-jiangjin.json" to "pack:changri-jiangjin",
         "pulan.json" to "pack:pulan",
         "shuicai.json" to "pack:shuicai",
+        "baihu.json" to "pack:baihu",
+        "ios.json" to "pack:ios",
+        "ios-dark.json" to "pack:ios-dark",
+        "isGboard.json" to "pack:isgboard",
     )
 
     /** 资产文件 -> 稳定 id（5 套图标主题）。 */
@@ -98,7 +102,7 @@ object ThemePackStore {
     fun isLoaded(): Boolean = loadedReport != null
 
     /**
-     * 加载 16 套主题包（进程内一次；重复调用返回缓存报告）。
+     * 加载 20 套主题包（进程内一次；重复调用返回缓存报告）。
      * 读 assets -> 解析 -> 登记 skins.json；任一环节对单套失败只影响该套。
      */
     @Synchronized

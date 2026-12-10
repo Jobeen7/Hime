@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * 内置主题包（F09b）：随包发行的 16 套主题包文件（assets 内
+ * 内置主题包（F09b）：随包发行的 20 套主题包文件（assets 内
  * `skin/bundled/themes/` 目录下的 JSON 文件，来源记“内置主题包”）。
  *
  * 文件格式：单变体色表 JSON（name / isDark / version / backgroundImage /
@@ -53,7 +53,7 @@ data class ThemePack(
     val version: String,
     /** 角色名 -> ARGB 整数（含可选 waterRippleColor；顺序与文件一致）。 */
     val colors: Map<String, Int>,
-    /** 背景图（16 套均为 null；非 null 时为包内资产逻辑 id）。 */
+    /** 背景图（20 套均为 null；非 null 时为包内资产逻辑 id）。 */
     val backgroundImage: String?,
     /**
      * 主题绑定（§3.2-9，可选；缺失＝无绑定）：切主题时应用绑定、
@@ -71,14 +71,14 @@ data class ThemePack(
      * 背景图模糊半径（C1+C2，包 JSON 可选数字，单位 dp；0 = 不模糊，
      * 钳制 0–25，缺失/非法 = 0，外观不变）。
      * 口径：外部模型同款字段为 `blurRadius`（0–25，0 = 不模糊），
-     * Hime 取同一范围；16 套内置包均无此键。
+     * Hime 取同一范围；20 套内置包均无此键。
      */
     val backgroundBlurRadius: Float = 0f,
     /**
      * 背景图亮度乘子（C1+C2，包 JSON 可选数字；1.0 = 不变，
      * 钳制 0–2，缺失/非法 = 1.0，外观不变）。
      * 口径：外部模型同款字段为 `brightness`（0–100，默认 70 即
-     * 加深 30%），Hime 改乘子语义（0.7 ≈ 外部 70）；16 套内置包
+     * 加深 30%），Hime 改乘子语义（0.7 ≈ 外部 70）；20 套内置包
      * 均无此键。
      */
     val backgroundBrightness: Float = 1f,
@@ -221,7 +221,7 @@ sealed class ThemePackResult {
 
 object ThemePackParser {
 
-    /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；16 套均 < 1 KB）。 */
+    /** 主题包文件上限 256 KB（与外观 JSON 的无图预算同口径；20 套均 < 1 KB）。 */
     const val MAX_THEME_BYTES = 256 * 1024
 
     /** 背景图模糊半径上限（dp，C1+C2；与外部模型 blurRadius 0–25 同范围）。 */
@@ -574,7 +574,7 @@ fun familyBaseDisplayName(name: String): String {
     return stripTrailingVariantMarkers(words).joinToString(" ").ifEmpty { name }
 }
 
-/** 16 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
+/** 20 套包按家族分组（纯函数；同家族内浅/深各至多一套，多余者取首个并记日志由调用方处理）。 */
 fun groupFamilies(packs: List<ThemePack>): List<ThemePackFamily> {
     val byFamily = LinkedHashMap<String, MutableList<ThemePack>>()
     for (pack in packs) {
