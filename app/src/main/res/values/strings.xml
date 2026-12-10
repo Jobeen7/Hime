@@ -346,6 +346,7 @@
     <string name="skin_issue_unknown_format">无法识别的皮肤文件格式：%1$s</string>
     <string name="skin_issue_staging_failed">暂存文件写入失败</string>
     <string name="skin_issue_install_failed">皮肤源文件写入失败</string>
+    <string name="skin_issue_rename_failed">皮肤目录改名失败</string>
     <string name="skin_issue_yaml_parse_failed">YAML 主题解析失败</string>
     <string name="skin_issue_json_decode_failed">外观/布局 JSON 解码失败</string>
     <string name="skin_issue_layout_json_decode_failed">自有布局 JSON 解码失败</string>

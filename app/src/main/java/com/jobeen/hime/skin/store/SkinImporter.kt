@@ -186,9 +186,19 @@ object SkinImporter {
         }
         val skinId = resolveSkinId(root, hintId, snapshot.name, hash)
         if (skinId != probeId) {
-            runCatching {
+            // M-I2：改名失败即整包失败（不静默吞掉）——删探查目录与暂存
+            // 文件，不上登记，报 rename_failed（原因可见）。
+            val renamed = runCatching {
                 SkinCatalog.skinDir(root, probeId)
                     .renameTo(SkinCatalog.skinDir(root, skinId))
+            }.getOrDefault(false)
+            if (!renamed) {
+                runCatching { SkinCatalog.skinDir(root, probeId).deleteRecursively() }
+                runCatching { stagingFile.delete() }
+                return ImportResult(
+                    null, null,
+                    listOf(skinReadIssue("rename_failed", "", skinId, template = R.string.skin_issue_rename_failed)),
+                )
             }
         }
         if (!installSourceFile(root, skinId, "skin.bds", bytes)) {

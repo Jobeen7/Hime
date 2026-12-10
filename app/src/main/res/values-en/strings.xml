@@ -1293,6 +1293,7 @@
     <string name="skin_issue_unknown_format">Unrecognized skin file format: %1$s</string>
     <string name="skin_issue_staging_failed">Failed to write the staging file</string>
     <string name="skin_issue_install_failed">Failed to write the skin source file</string>
+    <string name="skin_issue_rename_failed">Failed to rename the skin directory</string>
     <string name="skin_issue_yaml_parse_failed">Failed to parse the YAML theme</string>
     <string name="skin_issue_json_decode_failed">Failed to decode the appearance/layout JSON</string>
     <string name="skin_issue_layout_json_decode_failed">Failed to decode the layout JSON</string>
