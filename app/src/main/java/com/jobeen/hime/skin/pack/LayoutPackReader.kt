@@ -28,10 +28,12 @@ import kotlinx.serialization.json.intOrNull
  *
  * 动作口径：字母／数字／符号键喂组字或字面提交；删除／回车／空格／
  * 大小写／方向／编辑动作（全选／复制／剪切／粘贴／撤销／重做）按白
- * 名单映射；层切换只接通“返回上一键盘”与符号／表情板两种目标，
- * 包内其他分板切换本批未接（键保留显示，点按为空操作，记入
- * [LayoutPack.inertKeys]，不冒充可用）；应用直达与组合快捷键同
- * 样未接。组合态覆盖（`composeOverride`）的点按动作进
+ * 名单映射；层切换接通“返回上一键盘”、符号／表情／数字／全键盘
+ * 目标与回主键盘（中文目标按同名键盘内容翻成出厂类型；一次层
+ * `osl` 按 `to` 处理，即粘性切换），无等价板的目标（常用语／
+ * 编缉／test／[公共] symbol 键盘 2）本批未接（键保留显示，点按
+ * 为空操作，记入 [LayoutPack.inertKeys]，不冒充可用）；应用直达
+ * 与组合快捷键同样未接。组合态覆盖（`composeOverride`）的点按动作进
  * `preeditTap`。无法映射的点按动作一律落到显式空操作
  * （`Command(NONE)`），绝不回落成提交键面文字。
  */
@@ -411,16 +413,31 @@ object LayoutPackReader {
             }
             "layer" -> when ((step["mode"] as? JsonPrimitive)?.contentOrNull) {
                 "back" -> SkinAction.Command(WhitelistAction.RETURN_LAST_KEYBOARD)
-                "to" -> when ((step["target"] as? JsonPrimitive)?.contentOrNull) {
-                    "Symbol" -> SkinAction.KeyboardType("symbolic")
-                    "Emoji" -> SkinAction.KeyboardType("emojis")
-                    "Kaomoji" -> SkinAction.KeyboardType("kaomoji")
-                    else -> null
-                }
+                "to", "osl" -> layerTargetAction((step["target"] as? JsonPrimitive)?.contentOrNull)
                 else -> null
             }
             else -> null
         }
+    }
+
+    /**
+     * layer 目标映射（`"to"` 与 `"osl"` 共用一张表；研究报告 §3.1）：
+     * 中文目标按文件内同名键盘的实际内容翻成出厂键盘类型／回主键盘，
+     * 与英文目标（Symbol／Emoji／Kaomoji）走同一运行时路径，不新增
+     * 运行时分支。无等价板的目标（`常用语`／`编缉`／`test`／
+     * `[公共] symbol 键盘 2`）返回 null，键保持空操作，不接错板。
+     * `osl` 是一次层，Hime 无一次层机制，按 `"to"` 处理即变粘性切换
+     * （符号／表情板均有返回路径；见研究报告 §3.3）。
+     */
+    private fun layerTargetAction(target: String?): SkinAction? = when (target) {
+        "Symbol", "符号", "[公共] 中符键盘", "[公共] 英符键盘", "[公共] symbol 键盘", "symbol" ->
+            SkinAction.KeyboardType("symbolic")
+        "Emoji", "表情" -> SkinAction.KeyboardType("emojis")
+        "Kaomoji" -> SkinAction.KeyboardType("kaomoji")
+        "数字", "[公共] 数字键盘", "Number", "rime:数字" -> SkinAction.KeyboardType("numeric")
+        "rime", "rime:中文九键" -> SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD)
+        "full_26", "临时26" -> SkinAction.KeyboardType("alphabetic")
+        else -> null
     }
 
     /**
