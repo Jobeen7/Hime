@@ -2,10 +2,15 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.jobeen.hime.R
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
+import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.input.keyboard.key.KeyView
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.panel.component.PinYinKeyDefCache
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.runtime.KeyActionMapping
@@ -77,11 +82,93 @@ class GenericLayoutKeyboard(
 
     init {
         setSidePanelItemListener { action -> onAction(action) }
+        // M-H4：建键时按 Press 动作找大写键（自定义布局的大写键图标未必
+        // 是出厂 none 图，不按 drawable src 认；文字键亦可作大写键）。
+        for (row in keyRows) {
+            for (i in 0 until row.childCount) {
+                val child = row.getChildAt(i) as? KeyView ?: continue
+                val isCaps = child.def.behaviors.any { behavior ->
+                    (behavior as? KeyDef.Behavior.Press)?.action is KeyboardAction.CapsAction
+                }
+                if (isCaps) capsKeyView = child
+            }
+        }
     }
 
+    /** M-H4：自定义布局的大写态（复用 Qwerty 的状态机与图标槽位口径；引擎侧不消费 CapsAction，自定义布局此前按大写键完全无状态）。 */
+    private var capsState = QwertyKeyboard.CapsState.None
+
+    /** 按住上档是否由本键按下（按下时已是 Once/Lock 则按下/抬手均无操作）。 */
+    private var momentaryShiftActive = false
+
+    private var capsKeyView: KeyView? = null
+
     override fun onAttach() {
+        capsState = QwertyKeyboard.CapsState.None
+        momentaryShiftActive = false
+        updateCapsKeyIcon(capsState)
         onPossibleCandidatePinYin(emptyList())
         super.onAttach()
+    }
+
+    /** 大写激活口径：None 之外（含 Momentary）均视为大写（与 Qwerty 同口径）。 */
+    override val isUppercased: Boolean get() = capsState != QwertyKeyboard.CapsState.None
+
+    override fun onMomentaryShiftDown() {
+        val target = QwertyKeyboard.momentaryDownTarget(capsState)
+        momentaryShiftActive = target != null
+        if (target != null) switchCapsState(target)
+    }
+
+    override fun onMomentaryShiftUp() {
+        val target = QwertyKeyboard.momentaryUpTarget(capsState, momentaryShiftActive)
+        momentaryShiftActive = false
+        if (target != null) switchCapsState(target)
+    }
+
+    private fun switchCapsState(target: QwertyKeyboard.CapsState) {
+        capsState = target
+        updateCapsKeyIcon(capsState)
+    }
+
+    /**
+     * M-H4：大写键主题图标三态刷新（与 Qwerty.updateKeyTextForState
+     * 的图标部分同口径）：按 3 态取槽位，有图则画主题图标，无图则清
+     * 主题图标、回落既有 3 态工厂图标（文字键无工厂图，清图标即恢复文本）。
+     */
+    private fun updateCapsKeyIcon(state: QwertyKeyboard.CapsState) {
+        val capsView = capsKeyView ?: return
+        val themeDrawable = keyIconResolver.drawableFor(
+            action = KeyboardAction.CapsAction,
+            capsState = QwertyKeyboard.capsIconStateOf(state),
+            tintColor = capsView.themeIconTintColor,
+            baseWidthPx = capsView.themeIconBasePx,
+            baseHeightPx = capsView.themeIconBasePx,
+        )
+        if (themeDrawable != null) {
+            when (capsView) {
+                is ImageKeyView -> capsView.applyThemeIcon(themeDrawable)
+                is TextKeyView -> capsView.applyThemeIcon(themeDrawable)
+                else -> return
+            }
+        } else {
+            when (capsView) {
+                is ImageKeyView -> {
+                    capsView.clearThemeIcon()
+                    capsView.img.setImageResource(
+                        when (state) {
+                            QwertyKeyboard.CapsState.None -> R.drawable.ic_keyboard_capslock_none
+                            // 按住上档与点按一次同图标（均为临时大写）。
+                            QwertyKeyboard.CapsState.Once, QwertyKeyboard.CapsState.Momentary ->
+                                R.drawable.ic_keyboard_capslock_once
+                            QwertyKeyboard.CapsState.Lock -> R.drawable.ic_keyboard_capslock_lock
+                        },
+                    )
+                }
+                is TextKeyView -> capsView.clearThemeIcon()
+                else -> Unit
+            }
+        }
     }
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
@@ -109,6 +196,19 @@ class GenericLayoutKeyboard(
         super.updatePunctuationMode(mode)
     }
 
+    /** M-H4：与 Qwerty 同口径——大写键本地消费（切换状态、刷新图标，
+     * 不下发引擎）；字母按态转大小写（Once 打一字后自动回 None）；
+     * 提交按标点模式换算全半角。其余动作原样下发。
+     * （#338 后“自定义”入口已由 BaseKeyboard.onAction 就地处理，
+     * 本覆写只挂 caps 变换，不重复处理入口。） */
+    override fun onAction(action: KeyboardAction) {
+        val (transformed, capsTarget) = QwertyKeyboard.transformAction(
+            action, capsState, punctuationState == PunctuationMode.FullWidth,
+        )
+        if (capsTarget != null) switchCapsState(capsTarget)
+        if (transformed == null) return
+        super.onAction(transformed)
+    }
     /** T9 左竖栏项：用户 16 符号（按标点模式换算）＋末尾“自定义”入口（共 17 项）。 */
     private fun t9PanelItems(): List<KeyDef> = sidePanelUserSymbols.items(punctuationState)
 
