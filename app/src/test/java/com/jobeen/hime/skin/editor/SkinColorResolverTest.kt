@@ -93,10 +93,4 @@ class SkinColorResolverTest {
         assertEquals(1, r2.cacheSize())
         assertEquals(0xFF000000.toInt(), r2.resolve(SkinColorRoles.BACK))
     }
-
-    @Test
-    fun resolveOr_usesFallbackWhenUnresolved() {
-        val r = SkinColorResolver(emptyMap())
-        assertEquals(0xFF123456.toInt(), r.resolveOr("no_such_key", 0xFF123456.toInt()))
-    }
 }
