@@ -90,16 +90,6 @@ object CustomLayoutStore {
         }.getOrDefault(emptyList())
     }
 
-    /** 背景字节落盘（装配时已取首个图片条目）。 */
-    fun saveBackground(context: Context, id: String, bytes: ByteArray): Boolean {
-        val file = bgFileFor(context, id) ?: return false
-        if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) return false
-        return runCatching {
-            AtomicFiles.write(file, bytes)
-            true
-        }.getOrDefault(false)
-    }
-
     fun loadBackground(context: Context, id: String): ByteArray? {
         val file = bgFileFor(context, id) ?: return null
         return runCatching {

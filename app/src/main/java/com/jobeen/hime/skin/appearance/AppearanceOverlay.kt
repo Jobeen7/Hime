@@ -20,8 +20,8 @@ import kotlinx.serialization.json.buildJsonObject
  * “应用”时把草稿以深合并写进覆盖层文件
  * `skins/<id>/overrides/<themeId>.json`：
  * 对象递归合并、标量整体替换、`null` 表示删除回退基线。
- * 解析侧把覆盖层 JSON 深合并到基线样式上再解码；快照缓存 key 混入
- * 覆盖层 mtime（见 [overlayRevision]），改了立即重载。
+ * 解析侧把覆盖层 JSON 深合并到基线样式上再解码；覆盖层改了立即重载
+ *（读侧每次直读覆盖层 JSON，无缓存）。
  * 覆盖层文件损坏时读侧返回 null（回落基线），并记一条诊断日志，
  * 不抛错、不让键盘无样式可用。
  *
@@ -46,12 +46,6 @@ object SkinOverlayStore {
 
     fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
-
-    /** 覆盖层 mtime（0 = 无覆盖层）：快照缓存 key 的一部分。 */
-    fun overlayRevision(libraryDir: File, skinId: String, themeId: String): Long {
-        val file = overlayFile(libraryDir, skinId, themeId)
-        return if (file.isFile) file.lastModified() else 0L
-    }
 
     /** 读覆盖层 JSON；不存在或损坏返回 null（调用方回落基线）。 */
     fun readOverlayJson(libraryDir: File, skinId: String, themeId: String): JsonObject? {
@@ -90,13 +84,6 @@ object SkinOverlayStore {
         val text = json.encodeToString(JsonObject.serializer(), merged)
         AtomicFiles.writeAtomically(dir, file.name, text)
         file.lastModified()
-    }
-
-    /** 删覆盖层文件：回到出厂外观。返回 true = 文件已删或本来就不存在。 */
-    fun deleteOverlay(libraryDir: File, skinId: String, themeId: String): Boolean {
-        val file = overlayFile(libraryDir, skinId, themeId)
-        if (!file.exists()) return true
-        return runCatching { file.delete() }.getOrDefault(false)
     }
 }
 

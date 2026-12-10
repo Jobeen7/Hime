@@ -19,12 +19,11 @@ object KeyActionMapping {
      * t9Symbols 集合键（Bin 皮肤左竖栏 tall 键，源包 .cskin 的
      * t9Symbols 类型节点）：转换器只产一个空键（label ""、tap none、
      * rowSpan 3），集合内容是宿主定义、对端包里没有符号表。
-     * 本键的符号取 demo（Bin v1.9）所示的宿主默认 `,.?!`，纵向排布、
-     * 抬手按 Y 分区提交（Rime 按标点模式自行转全角，与九宫格逗号键同口径）。
-     * 皮肤若自带前景层（覆写写了 foregroundLayers）则以皮肤为准，不合成。
+     * 纵向排布、抬手按 Y 分区提交（Rime 按标点模式自行转全角，
+     * 与九宫格逗号键同口径）。皮肤若自带前景层（覆写写了 foregroundLayers）
+     * 则以皮肤为准，不合成。
      */
     const val T9_SYMBOLS_COLLECTION_STABLE_ID = "t9SymbolsCollection"
-    val T9_SYMBOLS_COLLECTION_DEFAULT = listOf(",", ".", "?", "!")
 
     /**
      * numericSymbols 集合键（Bin 皮肤数字键盘左竖栏 tall 键，源包

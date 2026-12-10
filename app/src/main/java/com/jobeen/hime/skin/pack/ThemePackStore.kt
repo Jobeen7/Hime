@@ -6,7 +6,6 @@ import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.store.SkinCatalog
 import java.io.IOException
 
@@ -97,8 +96,6 @@ object ThemePackStore {
     fun iconFailures(): List<PackFailure> = loadedIcons?.failures.orEmpty()
 
     fun isLoaded(): Boolean = loadedReport != null
-
-    fun isIconLoaded(): Boolean = loadedIcons != null
 
     /**
      * 加载 16 套主题包（进程内一次；重复调用返回缓存报告）。
@@ -231,10 +228,6 @@ object ThemePackStore {
 
     // ---- 激活与解析（键盘配色路径） ----
 
-    /** 当前生效的包家族 id（null = 未选包，走内置主题）。 */
-    fun activeFamilyId(context: Context): String? =
-        SkinLibraryPrefs.getActivePackFamily(context)
-
     /**
      * 生效包家族的键盘主题（按深浅取家族内对应变体；单变体家族取唯一一侧）。
      * 家族不存在 / 包损坏时返回 null（调用方回落内置并记错，不静默冒充）。
@@ -243,14 +236,6 @@ object ThemePackStore {
         val report = if (isLoaded()) loadedReport!! else load(context)
         val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
         return family.packFor(isDark).toKeyboardTheme()
-    }
-
-    /** 按包 skinId 取家族（供登记表 iconThemeId 链接与诊断用）。 */
-    fun familyForSkinId(context: Context, skinId: String): ThemePackFamily? {
-        val report = if (isLoaded()) loadedReport!! else load(context)
-        return report.families.firstOrNull { family ->
-            family.light?.skinId == skinId || family.dark?.skinId == skinId
-        }
     }
 
     /**

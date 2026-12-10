@@ -316,9 +316,6 @@ class SkinColorResolver(
         return value
     }
 
-    /** 解析不到时用 [fallback]（透明不算解析到，同样走兜底）。 */
-    fun resolveOr(key: String, fallback: Int): Int = resolve(key) ?: fallback
-
     fun cacheSize(): Int = cache.size
 
     private fun resolveUncached(key: String, seen: MutableSet<String>): Int? {

@@ -196,10 +196,6 @@ data class HimeIconTheme(
 
         /** 槽位是否为键槽位（只接受 Material 名，不接受短文本）。 */
         fun isKeySlot(slot: String): Boolean = slot.startsWith("keys.")
-
-        /** 槽位是否接受短文本（工具栏与系统槽）。 */
-        fun supportsTextInput(slot: String): Boolean =
-            slot.startsWith("toolbar.") || slot.startsWith("system.")
     }
 
     /** 该分类是否启用（不在禁用集合内即启用）。 */

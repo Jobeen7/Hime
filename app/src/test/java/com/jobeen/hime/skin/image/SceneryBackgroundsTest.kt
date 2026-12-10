@@ -107,38 +107,11 @@ class SceneryBackgroundsTest {
     }
 
     @Test
-    fun `applyToStyle sets each image as the style background`() {
-        for (entry in SceneryBackgrounds.ALL) {
-            val result = SceneryBackgrounds.applyToStyle(SkinStyle(), entry.id)
-            assertTrue(result is SceneryBackgrounds.ApplyResult.Applied)
-            val style = (result as SceneryBackgrounds.ApplyResult.Applied).style
-            assertEquals(entry.assetId, style.backgroundImage)
-            // 只改背景图，不动其他样式字段。
-            assertEquals(SkinStyle().colors, style.colors)
-            assertNull(style.darkBackgroundImage)
-        }
-    }
-
-    @Test
-    fun `unknown scenery id is honestly reported, never silently applied`() {
-        for (bad in listOf("no_such_scenery", "", "  ", "scenery/black_gold.png", "../secret")) {
-            val result = SceneryBackgrounds.applyToStyle(SkinStyle(), bad)
-            assertTrue("id '$bad' must be UnknownId", result is SceneryBackgrounds.ApplyResult.UnknownId)
-            assertEquals(bad, (result as SceneryBackgrounds.ApplyResult.UnknownId).id)
-        }
-        // 未知 id 不改样式：原样式原样保留，无背景图即无背景图。
-        val base = SkinStyle(backgroundImage = "scenery/black_gold.png")
-        val result = SceneryBackgrounds.applyToStyle(base, "nope")
-        assertTrue(result is SceneryBackgrounds.ApplyResult.UnknownId)
-    }
-
-    @Test
     fun `snapshot chain carries each background into the resolved scheme`() {
         val base = sampleScheme()
         for (entry in SceneryBackgrounds.ALL) {
-            val applied = SceneryBackgrounds.applyToStyle(SkinStyle(), entry.id)
-                as SceneryBackgrounds.ApplyResult.Applied
-            val snapshot = snapshotWithStyle(applied.style)
+            val style = SkinStyle(backgroundImage = entry.assetId)
+            val snapshot = snapshotWithStyle(style)
             // 浅色：背景图资产 id 原样进 resolved scheme（渲染层即用它取图）。
             assertEquals(entry.assetId, KeyboardColors.applySnapshotColors(base, snapshot, false).backgroundImageAsset)
             // 深色：无深色背景图时跟随浅色背景图。

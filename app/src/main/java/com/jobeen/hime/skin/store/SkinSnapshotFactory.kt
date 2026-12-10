@@ -62,10 +62,6 @@ object SkinSnapshotFactory {
         synchronized(lock) { cache.remove(skinId) }
     }
 
-    fun invalidateAll() {
-        synchronized(lock) { cache.clear() }
-    }
-
     /**
      * 深浅模式通知：首次调用只记态；翻转时激活快照代次 +1、清缓存。
      * 返回 true 表示发生了翻转（调用方应重拉颜色）。
