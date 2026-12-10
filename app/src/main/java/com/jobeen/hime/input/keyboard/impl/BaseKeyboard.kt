@@ -1249,10 +1249,11 @@ abstract class BaseKeyboard(
         // 空框不再把回车翻回换行。isComposing 在此仅作显示时点的
         // 预测输入（组字中显示为换行图标，与旧口径一致）；按键时
         // 的组字以引擎 job 执行时点的原始输入为准，两者时点不同
-        // 但决策函数同一，逻辑不再各定各的。残余：状态管理器的
-        // 去重三元组（动作／空／组字）不含多行与不要换行标志，
-        // 同动作的单行↔多行换框时显示可能滞后一次输入变化，
-        // 按键行为本身在按键时点现算，不受显示滞后影响。
+        // 但决策函数同一，逻辑不再各定各的。M-H5：本函数不去重，
+        // 去重在 KeyboardStateManager.updateReturnKeyIfNeeded 的
+        // 五元组（动作／空／组字／单行多行／不要换行标志）——同动作
+        // 的单行↔多行换框会触发刷新，不滞后；按键行为本身在按键时点
+        // 现算，不受显示滞后影响。
         // empty 参数只为接口兼容而保留，不再参与决策。
         val field = EnterFieldBoundary.fromEditorInfo(info)
         val displayOutcome = EnterDecision.decide(
