@@ -478,7 +478,10 @@ internal fun applyRailOptions(
     options: List<SyllableOption>,
 ): List<CandidatePinYin> {
     if (options.isEmpty()) return plain
-    val bySpelling = plain.associateBy { it.pinYin }
+    // 同读音重复时取首条（F15）：associateBy 是末胜，会丢首条的 raw/
+    // position；当前 possibleCombinations 产出的 plain 读音唯一，实际
+    // 撞不上，此处是防御性口径（测试钉子见 NineKeyFuzzyRailTest）。
+    val bySpelling = plain.groupBy { it.pinYin }.mapValues { (_, v) -> v.first() }
     val out = ArrayList<CandidatePinYin>(options.size)
     for (opt in options) {
         val found = bySpelling[opt.spelling] ?: continue
