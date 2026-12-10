@@ -73,7 +73,7 @@ class KeyIdReconciliationTest {
         val ids = idsOf(T9Keyboard.buildLayout(Variant.Accent)).toSet()
         for (forbidden in listOf("T9_KEY_0", "T9_KEY_1", "T9_KEY_STAR", "T9_KEY_HASH")) {
             assertFalse("T9 不得出现 $forbidden", forbidden in ids)
-            assertFalse("登记表不得出现 $forbidden", KeyIds.isRegistered(forbidden))
+            assertFalse("登记表不得出现 $forbidden", KeyIds.isOverridable(forbidden) || KeyIds.isAnchor(forbidden))
         }
         // 侧栏占位不登记
         assertNull(T9Keyboard.buildLayout(Variant.Accent)[0][0].id)
