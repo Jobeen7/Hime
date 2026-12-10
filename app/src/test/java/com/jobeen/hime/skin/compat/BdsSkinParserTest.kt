@@ -35,6 +35,9 @@ class BdsSkinParserTest {
     private fun makeBds(
         stored: Boolean = false,
         includeDark: Boolean = false,
+        includeLight: Boolean = true,
+        includeLightCss: Boolean = true,
+        includeLightGen: Boolean = true,
         keys: List<Triple<String, String, String?>> = listOf(
             Triple("q", "q", "w"),
             Triple("w", "w", null),
@@ -92,11 +95,13 @@ class BdsSkinParserTest {
                 zip.closeEntry()
             }
             entry("Info.txt", "Name=$infoName\nAuthor=Tester\n".toByteArray())
-            entry("light/port/gen.ini", genIni.toByteArray())
-            entry("light/port/py_26.ini", pageIni.toByteArray())
-            entry("light/res/default.css", css.toByteArray())
-            entry("light/res/bg.til", til.toByteArray())
-            entry("light/res/bg.png", bgPng)
+            if (includeLight) {
+                if (includeLightGen) entry("light/port/gen.ini", genIni.toByteArray())
+                entry("light/port/py_26.ini", pageIni.toByteArray())
+                if (includeLightCss) entry("light/res/default.css", css.toByteArray())
+                entry("light/res/bg.til", til.toByteArray())
+                entry("light/res/bg.png", bgPng)
+            }
             if (includeDark) {
                 entry("dark/port/gen.ini", genIni.toByteArray())
                 entry("dark/port/py_26.ini", pageIni.toByteArray())
@@ -156,6 +161,54 @@ class BdsSkinParserTest {
             assertTrue(weights.all { it in 0.0..1.0 })
             assertEquals(0.1, snap.layout.rows[0][0].widthWeight, 0.001)
             assertTrue(snap.layout.rows.all { row -> row.sumOf { it.widthWeight } <= 1.0 + 1e-9 })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * M-F3 守门（报告 FMT-M3 失败测试草图）：浅色变体缺 css/gen.ini 时
+     * 不抛、不整包拒收，应回落深色变体。现状：`readVariant` 的两处
+     * `zip.text` 未包 runCatching，缺条目即抛，`parse()` 外层转
+     * `invalid_archive`，深色根本没机会试。
+     */
+    @Test fun bdsMissingLightCss_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLightCss = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            assertEquals(2, snap.layout.rows.size)
+            assertEquals("q", snap.layout.rows[0][0].label)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun bdsMissingLightGen_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLightGen = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            assertNotNull("issues=${result.issues}", result.snapshot)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun bdsNoLightAtAll_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLight = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            assertEquals(2, snap!!.layout.rows.size)
         } finally {
             file.delete()
             dir.deleteRecursively()
