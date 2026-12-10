@@ -1916,7 +1916,12 @@ class KeyboardWindowView(
      */
     private var lastOrientation: Int = resources.configuration.orientation
 
-    fun refreshColors() {
+    /**
+     * P-03：全量刷新（门控命中／force 直达）。[resolved] 非空时复用门控已算出
+     * 的配色，不再重调 `ensureLoaded()` + `resolve()`（单次主题变化只解析
+     * 一次）；force 路（显示设置变更）无参调用，仍走全量加载 + 解析重建。
+     */
+    fun refreshColors(resolved: KeyboardColors.ColorScheme? = null) {
         // 全量刷新会重建键盘，主题切换又常与系统界面变化（深浅色连带状态
         // 栏/导航栏外观、边距）同时发生：全高与底部边距同属「窗口几何」
         // 缓存，一并失效待下次查询重算（边距另有 insets 监听回填、0 为
@@ -1929,13 +1934,16 @@ class KeyboardWindowView(
         panel.view.setExpanded(false)
         // 主题编辑器覆盖层：先保证当前主题快照已加载（有覆盖层
         // 且 stamp 变化时重建；无变化时只做一次文件 stat），再解
-        // 配色——否则编辑器「应用」后本窗口仍用旧快照。
-        runCatching {
-            SkinSnapshotStore.ensureLoaded(
-                context, KeyboardColors.themeFor(context).id,
-            )
+        // 配色——否则编辑器「应用」后本窗口仍用旧快照。P-03：门控
+        // 已加载并解出配色时直接复用，不再重算。
+        if (resolved == null) {
+            runCatching {
+                SkinSnapshotStore.ensureLoaded(
+                    context, KeyboardColors.themeFor(context).id,
+                )
+            }
         }
-        cachedColors = KeyboardColors.resolve(context)
+        cachedColors = resolved ?: KeyboardColors.resolve(context)
         applyWindowBackground()
         applyWindowCorners()
         panel.refreshTheme(keyboardStateManager.currentKeyboardType)
@@ -2255,8 +2263,10 @@ class KeyboardWindowView(
                 windowBackgroundAsset, windowBackgroundIsUserOverride,
             )
         ) {
-            // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控
-            refreshColors()
+            // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控。
+            // P-03：把门控已算出的 resolved 传进全量刷新，不再重算。
+            refreshColors(resolved)
+        }
         }
     }
 
