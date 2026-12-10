@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.jobeen.hime.skin.layout.LayoutModel
 import java.io.File
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * 统一皮肤快照（F10）：三种来源格式直读后的唯一中间形态，只读值对象。
@@ -91,6 +92,24 @@ data class SkinStyle(
     val spacing: Spacing = Spacing(),
     /** 具名键面样式（键样式名 -> 面色等角色取值）；空 = 本皮肤无单键样式。 */
     val keyStyles: Map<String, KeyFaceStyle> = emptyMap(),
+    /**
+     * SK-N2 按键动效（主题级，皮肤 JSON 顶层 `keyAnimation` /
+     * `spaceAnimation` / `animations` 表解析结果；装配见
+     * [com.jobeen.hime.skin.editor.KeyAnimationApplier]）：
+     * - [keyAnimation]：全部键的默认按压缩放规格（null = 未声明）；
+     * - [spaceAnimation]：仅空格键，出现即整体取代通用规格（含
+     *   enabled=false 的显式关闭）；
+     * - [animations]：动效表（名 → 定义），键样式的 `animations`
+     *   名单经此表解析为逐键定义列表。
+     * @Transient：模型类型非 @Serializable，由直读器手工填充，
+     * 不参与 SkinStyle 的 kotlinx 编解码。
+     */
+    @Transient
+    val keyAnimation: KeyAnimationSpec? = null,
+    @Transient
+    val spaceAnimation: KeyAnimationSpec? = null,
+    @Transient
+    val animations: Map<String, KeyAnimationDef> = emptyMap(),
 ) {
     @Serializable
     data class Typography(
@@ -136,6 +155,12 @@ data class SkinStyle(
         val leftConnectedImage: SkinImageRef? = null,
         /** 右连点九贴图：本键与右邻键贴图相接时用（右缘无缝）。 */
         val rightConnectedImage: SkinImageRef? = null,
+        /**
+         * SK-N2：本键样式的动效名（经皮肤级 `animations` 表解析为
+         * 定义列表；查无名丢弃）。BDS/外观直读目前不填（来源格式无
+         * 动效声明），由后续直读器或编辑器填。
+         */
+        val animations: List<String> = emptyList(),
     ) {
         /** 四态任一贴图已配（连通判定用：邻键有图才有缝可接）。 */
         fun hasAnyImage(): Boolean =
@@ -191,6 +216,10 @@ data class SkinStyle(
             visualInsetY = spacing.visualInsetY ?: base.spacing.visualInsetY,
         ),
         keyStyles = base.keyStyles + keyStyles,
+        // SK-N2：动效规格后到者胜出（补丁层覆盖基线）；动效表按名合并。
+        keyAnimation = keyAnimation ?: base.keyAnimation,
+        spaceAnimation = spaceAnimation ?: base.spaceAnimation,
+        animations = base.animations + animations,
     )
 
     /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */

@@ -886,9 +886,16 @@ class KeyboardWindowView(
             }
             val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
             if (snapshot != null) {
-                val keyDefs = com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
-                    com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
-                    snapshot.style.keyStyles,
+                val keyDefs = com.jobeen.hime.skin.editor.KeyAnimationApplier.applyToRows(
+                    com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
+                        snapshot.style.keyStyles,
+                    ),
+                    // SK-N2：快照样式里的主题级动效规格/动效表解到键外观槽
+                    // 位（无动效声明时原样返回同一对象，零开销）。降级门控
+                    // 尚未有现成信号（见 KeyAnimationApplier 头注），先默认
+                    // 启用；F05b 包模型/F06 编辑器存布局无快照样式，不解动效。
+                    snapshot.style,
                 )
                 if (keyDefs.isNotEmpty()) {
                     val keyboard = GenericLayoutKeyboard(
