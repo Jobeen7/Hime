@@ -3124,10 +3124,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 }.getOrDefault(emptyList())
 
                 // §3.1-16 符号短码候选：原始输入以 `/` 起首的完整短码
-                // 时，拼到候选帧首（计算器之后、Rime 候选之前）。未知短码／
+                // 时，拼到候选帧首（计算器之前、Rime 候选之前）。未知短码／
                 // 空码时不注入，普通组字零影响；点选只上屏符号，
                 // 见 selectCandidateInternal。迟到批次与输入码候选
-                // 同口径，不注入。
+                // 同口径，不注入。最终帧顺序：短码在前、计算器居中、
+                // Rime 候选在后（两前缀输入互斥，永不同时出现）。
                 val symbolShortcodePrefix: List<Candidate> = runCatching {
                     if (state.latestCandidateRequestId.get() != requestId) {
                         emptyList()
@@ -3245,9 +3246,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                 }
 
-                /** 符号短码候选拼到帧首（计算器之后、Rime 之前）：纯展示
+                /** 符号短码候选拼到帧首（计算器之前、Rime 之前）：纯展示
                  * 注入，不做 text 去重——符号与 Rime 候选同文时仍保留短码条
-                 * （点选语义不同：只上屏符号）；高亮后移、总数同口径。 */
+                 * （点选语义不同：只上屏符号）；高亮后移、总数同口径。
+                 * 顺序口径：外层先包短码、内层再包计算器，故最终帧为
+                 * 短码在前、计算器居中、Rime 候选在后。 */
                 fun withSymbolShortcodePrefix(msg: EngineMessage.Candidates): EngineMessage.Candidates {
                     if (symbolShortcodePrefix.isEmpty()) return msg
                     return EngineMessage.Candidates(

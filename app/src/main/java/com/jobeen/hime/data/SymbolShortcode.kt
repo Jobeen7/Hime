@@ -20,7 +20,9 @@ package com.jobeen.hime.data
  * `symbolShortcode`、序号基数 6_000_000、text=符号、comment=`/码`），
  * RimeEngine.restoreCandidates 内在计算器前缀旁注入，点选分支按
  * IDS 反查同口径只上屏符号文本、不进 Rime 选词，并把该 type 排进
- * 排序快照的 filterNot。
+ * 排序快照的 filterNot。最终帧顺序：短码在前、计算器居中、Rime
+ * 候选在后（外层先包短码、内层再包计算器；两前缀输入互斥，永不
+ * 同时出现）。
  */
 object SymbolShortcode {
 
