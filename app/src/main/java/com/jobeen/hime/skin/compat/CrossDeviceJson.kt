@@ -10,6 +10,8 @@ import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.skinReadIssue
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -799,8 +801,12 @@ object CrossDeviceJson {
         if (style.keyStyles.isNotEmpty() && "keyStyles" !in source) {
             // M-I7：keyStyles 是 Hime 自有扩展字段，保留进 wire 皮肤文档
             //（源树已有时沿用源节点；无源节点时按模型编码；解码侧见
-            // AppearanceJsonReader.decodeSkin）。
-            out["keyStyles"] = prettyJson.encodeToJsonElement(style.keyStyles)
+            // AppearanceJsonReader.decodeSkin）。encodeToJsonElement 须
+            // 显式 serializer（无 reified 重载）。
+            out["keyStyles"] = prettyJson.encodeToJsonElement(
+                MapSerializer(String.serializer(), SkinStyle.KeyFaceStyle.serializer()),
+                style.keyStyles,
+            )
         }
         return JsonObject(out)
     }
