@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.compat
 import com.jobeen.hime.skin.model.SkinImageRef
 import com.jobeen.hime.skin.model.SkinStyle
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

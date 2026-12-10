@@ -2,7 +2,7 @@
 package com.jobeen.hime.skin.editor
 
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.skin.store.SkinOverrides
+import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import java.io.File
 import kotlinx.serialization.json.float
