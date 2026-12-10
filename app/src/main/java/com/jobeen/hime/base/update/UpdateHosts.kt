@@ -4,6 +4,8 @@ package com.jobeen.hime.base.update
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.jobeen.hime.base.net.BodyTooLargeException
+import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +17,6 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -215,8 +216,16 @@ object UpdateHosts {
             if (!response.isSuccessful) {
                 throw IOException("Hosts 源请求失败：HTTP ${response.code}")
             }
-            val body = response.body ?: throw IOException("Hosts 源响应体为空")
-            val text = readBoundedBody(body)
+            if (response.body == null) throw IOException("Hosts 源响应体为空")
+            // B-C1：有界读收敛到 BoundedRead.bodyStringAtMost（1MB 上限不变）；
+            // 超限的 BodyTooLargeException 在此翻译回本通道的旧口径
+            // IOException（中文文案不变）。旧实现另有 contentLength 预检：
+            // 共用读法流式读到超限即抛，结果相同，只多读上限＋1 字节即停。
+            val text = try {
+                response.bodyStringAtMost(MAX_HOSTS_BYTES)
+            } catch (e: BodyTooLargeException) {
+                throw IOException("Hosts 源文件过大：超过 1MB 上限")
+            }
             val mapping = parseHostsMapping(text)
             // 落盘前再验一次：解析层已拦非字面量，这里是最后一道关，
             // 旧版已落盘的脏映射也进不了新配置。
@@ -228,28 +237,6 @@ object UpdateHosts {
             )
             clean.size
         }
-    }
-
-    /** 流式有界读：超 [MAX_HOSTS_BYTES] 即抛错，不整包无界入内存。 */
-    private fun readBoundedBody(body: okhttp3.ResponseBody): String {
-        if (body.contentLength() > MAX_HOSTS_BYTES) {
-            throw IOException("Hosts 源文件过大：超过 1MB 上限")
-        }
-        val out = ByteArrayOutputStream()
-        body.byteStream().use { input ->
-            val buf = ByteArray(8 * 1024)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > MAX_HOSTS_BYTES) {
-                    throw IOException("Hosts 源文件过大：超过 1MB 上限")
-                }
-                out.write(buf, 0, n)
-            }
-        }
-        return out.toString(Charsets.UTF_8.name())
     }
 
     /** 映射为空时直接复用原 client，不为此重建连接池与调度器。 */
