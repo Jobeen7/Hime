@@ -141,4 +141,32 @@ class SchemeToolApplierTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun commit_traversalStagedFileRejected() {
+        // S3 回归钉子：commit 收到 relPath 为 ../escape.yaml 的 staged
+        // 文件时拒绝写入（守卫在 SchemeZipRoot.safeTarget，见
+        // SchemeToolApplier.commit）；written 为空、failures 含该项、
+        // 目标目录外无文件。
+        val root = Files.createTempDirectory("applier-traversal").toFile()
+        try {
+            val target = File(root, "pkg").apply { mkdirs() }
+            val staging = File(root, "staging").apply { mkdirs() }
+            val stagedFile = File(staging, "escape.yaml").apply { writeText("escape\n") }
+            val bytes = "escape\n".toByteArray(Charsets.UTF_8)
+            val item = StagedSyncFile(
+                "../escape.yaml", stagedFile, bytes.size.toLong(), SchemeDigest.gitBlobSha1(bytes),
+            )
+            val result = SchemeToolApplier.commit(
+                target, listOf(item), SchemeToolApplier.Disposition.DIRECT,
+            )
+            assertTrue(result.written.isEmpty())
+            assertEquals(1, result.failures.size)
+            assertTrue(result.failures.single().contains("../escape.yaml"))
+            assertFalse(File(target, "escape.yaml").exists())
+            assertFalse(File(root, "escape.yaml").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

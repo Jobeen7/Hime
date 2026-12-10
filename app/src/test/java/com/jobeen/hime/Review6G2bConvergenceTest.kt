@@ -118,6 +118,19 @@ class Review6G2bConvergenceTest {
     }
 
     @Test
+    fun secretStoreUsesSharedBase64() {
+        // DUP-4：SecretStore（KeystoreCrypto）不得直调 android.util.Base64，
+        // 一律走共享 Base64Codec（AndroidBase64Codec）；编解码口径
+        // （NO_WRAP 编码）与旧直调逐字节一致，见报告。
+        val root = resolveRepoRoot()
+        val text = File(
+            root,
+            "app/src/main/java/com/jobeen/hime/base/speech/cloud/SecretStore.kt",
+        ).readText(Charsets.UTF_8)
+        assertFalse("SecretStore 仍直调 android.util.Base64", text.contains("android.util.Base64"))
+    }
+
+    @Test
     fun tempDirHelperSingleDefinition() {
         // 第七遍 w7-g2 N7-P3-3：runWithTempDir 只剩 testsupport 一处定义，
         // 各测试文件不得自带本地版。
