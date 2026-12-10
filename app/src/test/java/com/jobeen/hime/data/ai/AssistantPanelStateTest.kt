@@ -22,6 +22,42 @@ class AssistantPanelStateTest {
         assertEquals("polish", state.writeModeId)
     }
 
+    // ---- VA-N1：记住上次模式 ----
+
+    @Test
+    fun `initial starts from last modes when valid`() {
+        val state = AssistantPanelStateMachine.initial(
+            tab = AssistantTab.HELP_WRITE, input = "hi",
+            writeModeId = "proofread", askModeId = "chat",
+        )
+        assertEquals("proofread", state.writeModeId)
+        assertEquals("chat", state.askModeId)
+    }
+
+    @Test
+    fun `initial falls back to constants when no history`() {
+        val state = AssistantPanelStateMachine.initial(tab = AssistantTab.ASK_AI, input = "hi")
+        assertEquals("polish", state.writeModeId)
+        assertEquals("default", state.askModeId)
+    }
+
+    @Test
+    fun `initial rejects unknown and wrong-kind last modes`() {
+        val unknown = AssistantPanelStateMachine.initial(
+            tab = AssistantTab.HELP_WRITE, input = "hi",
+            writeModeId = "nope", askModeId = "nope",
+        )
+        assertEquals("polish", unknown.writeModeId)
+        assertEquals("default", unknown.askModeId)
+        // 问 AI 的 id 传给帮写（及反向）同样回落，不建坏状态。
+        val crossed = AssistantPanelStateMachine.initial(
+            tab = AssistantTab.HELP_WRITE, input = "hi",
+            writeModeId = "chat", askModeId = "polish",
+        )
+        assertEquals("polish", crossed.writeModeId)
+        assertEquals("default", crossed.askModeId)
+    }
+
     @Test
     fun `initial input is capped at max`() {
         val state = AssistantPanelStateMachine.initial(

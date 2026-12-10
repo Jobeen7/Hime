@@ -122,6 +122,9 @@ class AssistantPanelController(
             tab = tab,
             input = contextText,
             focusToken = epochCapture(),
+            // VA-N1：从上次模式起；触发词意图的模式在下方 .copy 里覆盖。
+            writeModeId = AssistantPrefs.getLastWriteMode(service),
+            askModeId = AssistantPrefs.getLastAskMode(service),
         ).let {
             // 翻译意图进翻译页签（源自动、目标中文）；其余意图进帮写页签并选中对应模式。
             if (tab == AssistantTab.TRANSLATE) {
@@ -142,7 +145,14 @@ class AssistantPanelController(
         if (!canShow()) return false
         triggerOriginal = null
         epochIsCurrent = null
-        val state = AssistantPanelStateMachine.initial(tab = tab, input = selectedText, focusToken = 0L)
+        val state = AssistantPanelStateMachine.initial(
+            tab = tab,
+            input = selectedText,
+            focusToken = 0L,
+            // VA-N1：从上次模式起（无历史时 AssistantPrefs 即回常量默认）。
+            writeModeId = AssistantPrefs.getLastWriteMode(service),
+            askModeId = AssistantPrefs.getLastAskMode(service),
+        )
         show(state)
         return true
     }
