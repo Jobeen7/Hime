@@ -2654,20 +2654,21 @@ class KeyboardWindowView(
             }
         }
         // 高度百分比优先级（2026-10-28 布局专用高度加入；2026-11-01
-        // 横屏专属高度加入；多主槽一期加入类型高度；D 项接通布局分档）：
+        // 横屏专属高度加入；多主槽一期加入类型高度；D 项接通布局分档；
+        // M-R5/M-Y3 接通主题四档）：
         // 0. 当前类型的表项高度（keyboards 表该类型该方向，横屏
-        //    无专属值时回落竖屏值；无类型/无表项/无高度时跳过）；
+        //    无专属值时回落竖屏值；无类型/无表项/无高度时跳过——
+        //    类型表项至今未建，本级恒为 null，见 resolveHeightPercent）；
         // 1. 当前布局的布局专用高度（切换回调按键盘名解析的
         //    LayoutModel 四档分档，手机/平板 × 竖/横，未指定的档
         //    逐级回落，全未指定跳过）；
-        // 2. 皮肤 geometry 横屏专属 heightPercentLandscape（仅横屏，
-        //    优先于通用 heightPercent）；
-        // 3. 皮肤 geometry heightPercent（竖横屏同值覆盖 App 设置）；
-        // 4. 未指定时按方向读原有竖/横屏设置。0/2/3 级皮肤 v3 死壳
-        //    删除后恒缺席（快照无 geometry 字段）；1 级由切换回调
-        //    （onShowKeyboard／onKeyboardChanged）按键盘名解析的
-        //    currentLayoutModel 供给，内置出厂键盘／收起／解析失败
-        //    时为 null，走 App 设置。
+        // 2/3. 主题四档（当前方案 keyboardHeight，按设备/方向取一档；
+        //    主题自身的四档回落已在 percentFor 内完成，故只占通用槽，
+        //    横屏专属槽为 null；无主题高度时跳过）；
+        // 4. 未指定时按方向读原有竖/横屏设置（读写已钳制到滑杆域，
+        //    出口再钳制 20–100%，见 resolveHeightPercent）。
+        // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
+        // App 设置，显示后重测即生效。
         // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
         // App 设置，显示后重测即生效。
         // 类型取自状态管理器当前类型：场景键盘（数字/密码直达）
@@ -2679,9 +2680,14 @@ class KeyboardWindowView(
         val layoutPercent = currentLayoutModel
             ?.heightPercentFor(isTablet, isLandscape)
             ?.roundToInt()
+        // M-R5/M-Y3：主题四档按设备/方向取一档（四档回落已在
+        // percentFor 内完成）；无主题高度时为 null，回落 App 设置。
+        val themePercent = cachedColors.keyboardHeight
+            ?.percentFor(isTablet, isLandscape)
+            ?.roundToInt()
         val percent = resolveHeightPercent(
             layoutPercent,
-            null,
+            themePercent,
             null,
             isLandscape,
             KeyboardManager.Keyboard.getHeightPercent(context),

@@ -35,6 +35,7 @@ internal fun shouldApplyCandidateAppend(revision: Long, lastAppliedRevision: Lon
  * 键盘高度百分比决议（纯函数，可单测）：
  * 布局专用 > 皮肤横屏专属（仅横屏） > 皮肤通用 > App 竖/横屏设置。
  * 调用方只负责取值，方向与回退口径全在此。
+ * M-R5：出口钳制 20–100%（备份恢复／异常值不得算出 0 高或超屏高）。
  */
 internal fun resolveHeightPercent(
     layoutPercent: Int?,
@@ -43,6 +44,8 @@ internal fun resolveHeightPercent(
     isLandscape: Boolean,
     appPortraitPercent: Int,
     appLandscapePercent: Int,
-): Int = layoutPercent
-    ?: (if (isLandscape) skinLandscapePercent ?: skinPercent else skinPercent)
-    ?: (if (isLandscape) appLandscapePercent else appPortraitPercent)
+): Int = (
+    layoutPercent
+        ?: (if (isLandscape) skinLandscapePercent ?: skinPercent else skinPercent)
+        ?: (if (isLandscape) appLandscapePercent else appPortraitPercent)
+    ).coerceIn(20, 100)

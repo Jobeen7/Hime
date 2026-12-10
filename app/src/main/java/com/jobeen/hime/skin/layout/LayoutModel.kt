@@ -1,6 +1,7 @@
 package com.jobeen.hime.skin.layout
 
 import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -189,15 +190,12 @@ data class LayoutModel(
      * 平板判定由调用方按 smallestScreenWidthDp ≥ 600dp 给出。
      */
     fun heightPercentFor(isTablet: Boolean, isLandscape: Boolean): Double? =
-        if (isTablet) {
-            if (isLandscape) {
-                heightPercentTabletLandscape ?: heightPercentLandscape ?: heightPercentTablet ?: heightPercent
-            } else {
-                heightPercentTablet ?: heightPercent
-            }
-        } else {
-            if (isLandscape) heightPercentLandscape ?: heightPercent else heightPercent
-        }
+        KeyboardHeightTiers(
+            portrait = heightPercent,
+            landscape = heightPercentLandscape,
+            tabletPortrait = heightPercentTablet,
+            tabletLandscape = heightPercentTabletLandscape,
+        ).percentFor(isTablet, isLandscape)
 
     fun logicalId(key: LayoutKeyModel): String = logicalId(layoutId, key.stableId)
 

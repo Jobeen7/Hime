@@ -6,6 +6,7 @@ import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinStyle
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -88,6 +89,12 @@ data class ThemePack(
      * 末位参数，带默认值——已有按名/按位构造均不受影响。
      */
     val keySounds: ThemeKeySounds = ThemeKeySounds(),
+    /**
+     * 主题级键盘高度四档（M-R5/M-Y3，可选；缺失＝不覆盖布局四档
+     * 与 App 设置）：包 JSON 可选 `keyboardHeight` 对象，四档
+     * 百分比与布局级同语义（手机竖／横、平板竖／横，域 50–200）。
+     */
+    val keyboardHeight: KeyboardHeightTiers? = null,
 ) {
     /** 角色色值取用：缺失返回 null（调用方按缺失处理，不补默认值）。 */
     fun color(role: String): Int? = colors[role]
@@ -387,6 +394,9 @@ object ThemePackParser {
                 parsed.reason, parsed.detail,
             )
         }
+        // M-R5/M-Y3 主题级键盘高度：可选对象；缺失／非对象／全档
+        // 越界 = 不覆盖（不拒整包，与点九开关同口径）。
+        val keyboardHeight = KeyboardHeightTiers.parse(root["keyboardHeight"])
         return ThemePackResult.Ok(
             ThemePack(
                 skinId = skinId,
@@ -402,6 +412,7 @@ object ThemePackParser {
                 backgroundBlurRadius = backgroundBlurRadius,
                 backgroundBrightness = backgroundBrightness,
                 keySounds = keySounds,
+                keyboardHeight = keyboardHeight,
             ),
         )
     }
@@ -491,6 +502,7 @@ fun ThemePack.toColorScheme(): KeyboardColors.ColorScheme {
             candidateBarUsesNinePatch = candidateBarUsesNinePatch,
             floatingCandidatesUseNinePatch = floatingCandidatesUseNinePatch,
         ),
+        keyboardHeight = keyboardHeight,
         pinner = KeyboardColors.ColorScheme.PinnerColors(
             background = role("keyBackgroundColor"),
             textColor = role("accentKeyTextColor"),

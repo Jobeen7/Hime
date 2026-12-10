@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -107,6 +108,13 @@ object KeyboardColors {
          */
         val enterKeyNeutralBackground: Int? = null,
         val enterKeyAccentBackground: Int? = null,
+        /**
+         * 主题级键盘高度四档（M-R5/M-Y3，可选）：主题包 `keyboardHeight`
+         * 的投影；null = 本主题不覆盖高度（回落布局四档 → App 设置）。
+         * 只由包分支写入（见 ThemePack.toColorScheme）；旧包与旧快照
+         * 无此项时恒为 null，旧行为逐字节一致。
+         */
+        val keyboardHeight: KeyboardHeightTiers? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
