@@ -24,8 +24,8 @@ import org.junit.Test
  * 故本批零代码改动；本测试钉住保留的读侧契约（`.bg` 文件在，
  * KeyboardWindowView 读侧即能读到同一图）。
  *
- * 注意：测试直接放 `.bg` 文件，不经过 saveBackground——写侧仍死，
- * SK-D3（删 saveBackground）可另行决定，不受本测试牵连。
+ * 注意：测试直接放 `.bg` 文件，不经过写侧保存函数——写侧仍死，
+ * SK-D3（删写侧保存）可另行决定，不受本测试牵连。
  */
 class CustomLayoutBackgroundTest {
 

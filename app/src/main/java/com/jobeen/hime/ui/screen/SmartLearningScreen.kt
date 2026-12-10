@@ -334,7 +334,7 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
  * DUP-2 合并清除：自学习页保留的唯一“清除学习数据”入口一次清两库——
  * 搭配（[UserCollocationStore]，经 [clearCollocations]）＋自学习六文件
  * （[LearningAggregator.clearAll]：log/rolled/freq/bigram/corpus/imported）。
- * 已写入用户词典的词条不动；SharedLearnedLexicon / T9SelfTrainModel 不碰
+ * 已写入用户词典的词条不动；共享自学习词库 / T9SelfTrainModel 不碰
  * （两处清除从未碰过它们，另立项）。
  * 搭配清除失败时仍清自学习文件并返回 false；当前调用方沿用保留入口
  * 原口径（toast 固定文案），失败不另行提示——见工人报告已知差距。

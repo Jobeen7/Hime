@@ -399,7 +399,7 @@ class MenuGridView(
     /**
      * 开关动作当前是否生效（M3：以 ToolbarToggleState.isActive 为准绳，
      * 菜单网格不再自写一份同义判定；isToggleAction 一半归 C 批 D4——
-     * ToolbarToggleState.isToggle 待 C 批删除，本批不碰，避免两批同改）。
+     * 旧 isToggle 判定待 C 批删除，本批不碰，避免两批同改）。
      */
     private fun isEnabled(action: PanelAction): Boolean =
         ToolbarToggleState.isActive(context, action)

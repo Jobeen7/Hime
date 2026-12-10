@@ -72,7 +72,6 @@ object PerfMonitor {
      * Jime 看门狗烧电教训的直接应用——绝不高频轮询、无延时紧循环。
      */
     const val MEMORY_SAMPLE_MIN_INTERVAL_MS = 5_000L
->>>>>>> 1568da8 (feat(perf): SK-N5 wire PerfMonitor.sampleMemory on theme switch and perf panel (gated, 5s rate-limited))
 
     /** 按键→提交配对窗口：超过它视为无配对（引擎异步滞后，不记）。 */
     const val KEY_COMMIT_WINDOW_MS = 2000L

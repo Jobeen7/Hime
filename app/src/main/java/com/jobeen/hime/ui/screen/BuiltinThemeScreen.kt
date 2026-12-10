@@ -719,8 +719,10 @@ fun BuiltinThemeScreen(
             is ThemeImport.Outcome.Applied -> {
                 if (!deactivateImportedSkin()) return
                 clearPackFamily()
-                ThemeImport.apply(context, theme)
-                themeId = theme.id
+                val activation = ThemeImport.apply(context, theme)
+                themeId = activation.themeId
+                themeLightId = activation.lightThemeId
+                themeDarkId = activation.darkThemeId
                 dialogText = archiveImportedTitleText to
                     String.format(archiveImportedFormat, theme.displayName())
             }
