@@ -103,7 +103,6 @@ class PunctModelSelectTest {
         val dir = Files.createTempDirectory("punct-test-").toFile()
         try {
             assertFalse(PunctModel.isInstalled(dir))
-            assertEquals("未安装 · 约 72 MB", PunctModel.summary(dir))
             // 稀疏文件：只占长度，不写 72MB 内容。
             RandomAccessFile(File(dir, PunctModel.PRIMARY_FILE), "rw").use {
                 it.setLength(PunctModel.MODEL_BYTES - 1)
@@ -113,7 +112,6 @@ class PunctModelSelectTest {
                 it.setLength(PunctModel.MODEL_BYTES)
             }
             assertTrue(PunctModel.isInstalled(dir))
-            assertEquals("已安装 · 72 MB", PunctModel.summary(dir))
         } finally {
             dir.deleteRecursively()
         }
@@ -130,7 +128,6 @@ class PunctModelSelectTest {
             assertTrue(PunctModel.delete(dir))
             assertFalse(dir.exists())
             assertFalse(PunctModel.isInstalled(dir))
-            assertEquals("未安装 · 约 72 MB", PunctModel.summary(dir))
         } finally {
             dir.deleteRecursively()
         }

@@ -51,19 +51,6 @@ object PunctModel {
     /** 默认模型目录（[App.punctModelDir]）里是否装好了标点模型。 */
     fun isInstalled(): Boolean = isInstalled(App.punctModelDir)
 
-    /** 已安装占用的字节数；未安装返回 0。 */
-    fun installedBytes(dir: File = App.punctModelDir): Long {
-        val model = File(dir, PRIMARY_FILE)
-        return if (model.isFile) model.length() else 0L
-    }
-
-    /** 设置页那一行摘要，语音页与自动标点页共用同一句文案。 */
-    fun summary(dir: File = App.punctModelDir): String {
-        if (!isInstalled(dir)) return "未安装 · 约 $MODEL_MEGABYTES MB"
-        val used = installedBytes(dir)
-        return if (used > 0L) "已安装 · ${used / (1024 * 1024)} MB" else "已安装"
-    }
-
     /**
      * 给整句补标点。标点模型未安装 / 加载失败 / 推理出错时返回 null
      * （调用方退回「只保留原文」，绝不白删用户打的标点）。

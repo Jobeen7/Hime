@@ -425,9 +425,6 @@ object OfflineTranslator {
         engine = PhrasebookOfflineEngine
     }
 
-    /** 当前引擎是否为 Foxlet 引擎（接线自查用）。 */
-    fun isFoxletEngine(): Boolean = engine is FoxletOfflineEngine
-
     /**
      * 支持的设备上把引擎换成 Foxlet（已换过则不做任何事）。
      * 不支持的设备直接返回，不初始化 Foxlet。

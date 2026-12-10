@@ -63,13 +63,6 @@ data class AiEditSession(
             AiEditSession(originalText = targetText, phase = AiEditPhase.Listening)
     }
 
-    /** 识别文本已到、进入面板待选提示词。 */
-    fun onRecognized(text: String): AiEditSession = copy(
-        recognizedText = text,
-        phase = AiEditPhase.Editing,
-        errorCode = null,
-    )
-
     /** 语音指令识别完成：指令文本记下，进入面板。 */
     fun onInstructionRecognized(text: String): AiEditSession = copy(
         instructionText = text,
