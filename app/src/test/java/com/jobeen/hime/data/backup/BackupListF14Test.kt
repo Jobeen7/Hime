@@ -233,6 +233,14 @@ class BackupListF14Test {
         assertFalse(BackupListF14.isSafeThemePath(""))
     }
 
+    @Test
+    fun iconThemesRoot_isSafePath() {
+        // M-I12：图标主题目录进备份，根名 icon_themes 须为合法皮肤段路径。
+        assertTrue(BackupListF14.isSafeThemePath("icon_themes/foo.json"))
+        assertTrue(BackupListF14.isSafeThemePath("icon_themes/sub/bar.json"))
+        assertFalse(BackupListF14.isSafeThemePath("icon_themes"))
+    }
+
     // ---------------- 回滚孤儿判定 ----------------
 
     @Test
