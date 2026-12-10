@@ -23,7 +23,6 @@ import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 
 /**
  * 快照存储（E11 侧的快照接缝，F10 计划 §2.1 的消费契约）：
