@@ -686,7 +686,6 @@
     <string name="schema_update_stale_recheck">方案目标已切换，请重新检查</string>
 
     <!-- 方案工具（§3.2-4）：独立页，不挂设置页 -->
-    <string name="scheme_tool_title">方案工具</string>
     <string name="scheme_tool_status_title">当前方案包</string>
     <string name="scheme_tool_not_synced">未同步过</string>
     <string name="scheme_tool_scheme_title">方案拉取</string>
