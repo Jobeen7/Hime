@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.jobeen.hime.data.App
+import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import java.security.MessageDigest
 
@@ -270,17 +271,26 @@ object UserBackgroundStore {
         val assetId = UserBackgroundStoreLogic.assetIdFor(bytes) ?: return null
         val previous = prefs.getString(KEY_OVERRIDE_ASSET, null)
         if (previous == assetId) {
-            // 同字节重选：文件已在，直接返回（不删不写）。
-            return if (resolveFile(libraryDir, assetId).isFile) assetId else null
+            // 同字节重选：文件在且哈希与 id 一致才信任。原子写保证
+            // 任一时刻文件要么完整要么不存在；但旧直接写时代可能留下
+            // 截断文件（中途被杀），外部截断同理——不验哈希就直接返回
+            // 会让截断图一直生效。哈希不符时掉到下面重写。
+            val existing = resolveFile(libraryDir, assetId)
+            val intact = existing.isFile &&
+                runCatching {
+                    UserBackgroundStoreLogic.assetIdFor(existing.readBytes())
+                }.getOrNull() == assetId
+            if (intact) return assetId
         }
         val file = resolveFile(libraryDir, assetId)
+        // M-I11：原子写（临时文件＋重命名）。旧实现 file.outputStream()
+        // 直写：进程在写一半时被杀会留截断文件；原子写下目标文件在任一
+        // 时刻要么完整要么不存在，失败时目标不受影响。
         val written = runCatching {
-            file.parentFile?.mkdirs()
-            file.outputStream().use { it.write(bytes) }
+            AtomicFiles.write(file, bytes)
             true
         }.getOrDefault(false)
         if (!written) {
-            runCatching { file.delete() }
             return null
         }
         prefs.edit { putString(KEY_OVERRIDE_ASSET, assetId) }
