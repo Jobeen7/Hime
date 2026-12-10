@@ -418,6 +418,12 @@ class PerformancePanelView(
             PerfMonitor.Event.KEY_ENGINE,
             PerfMonitor.Event.KEY_COMMIT,
             PerfMonitor.Event.MAIN_LAG,
+            PerfMonitor.Event.KEY_QUEUE,
+            PerfMonitor.Event.KEY_RIME_QUEUE,
+            PerfMonitor.Event.CANDIDATE_RESTORE,
+            PerfMonitor.Event.CANDIDATE_PANEL,
+            PerfMonitor.Event.FRAME_LAG,
+            PerfMonitor.Event.FRAME_SUSPEND,
         )
 
         /**
