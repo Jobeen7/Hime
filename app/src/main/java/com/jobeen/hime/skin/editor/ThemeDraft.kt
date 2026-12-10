@@ -146,36 +146,6 @@ class ThemeDraft(
 
     fun hasPatches(): Boolean = patches.values.any { it.isNotEmpty() }
 
-    /**
-     * 单键补丁打到布局模型上：重建一份 [LayoutModel]（不改入参对象——
-     * 键颜色字段只在构建期读一次，改内存对象不会重排）。
-     * 补丁字段按 [KeyStyleRole] 写入键的 styleOverrides；null 字段
-     * 从 overrides 里删掉（回退继承）；未知字段跳过，不拒整批。
-     */
-    fun patchedLayout(base: LayoutModel): LayoutModel {
-        val mine = patches.filterKeys { it.layoutId == base.layoutId }
-        if (mine.isEmpty()) return base
-        val rows = base.rows.mapIndexed { r, row ->
-            row.mapIndexed { c, key ->
-                val patch = mine[KeyLayoutGeometry.KeyPath(base.layoutId, r, c)]
-                    ?: return@mapIndexed key
-                var overrides = key.styleOverrides?.toMutableMap() ?: mutableMapOf()
-                var changed = false
-                for ((field, value) in patch) {
-                    val role = KeyStyleRole.byJsonName(field) ?: continue
-                    if (value == null) {
-                        if (overrides.remove(role) != null) changed = true
-                    } else {
-                        overrides[role] = value
-                        changed = true
-                    }
-                }
-                if (!changed) key else key.copy(styleOverrides = overrides.ifEmpty { null })
-            }
-        }
-        return base.copy(rows = rows)
-    }
-
     /** 草稿写进覆盖层文件的 JSON（样式全量 + 单键补丁）。 */
     fun toPatchJson(): JsonObject {
         val colors = JsonObject(style.colors.mapValues { JsonPrimitive(it.value) })
