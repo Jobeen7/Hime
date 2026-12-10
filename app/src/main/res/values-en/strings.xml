@@ -1695,12 +1695,8 @@
     <string name="rare_characters_enable_desc">Shows rare characters; 佢, 嘅, 咗, 冇 appear on the first two pages</string>
     <string name="reset_default">Restore defaults</string>
     <string name="rime_assistant_title">Rime AI assistant</string>
-    <string name="rime_deploy">Deploy</string>
-    <string name="rime_deploy_running">Deploying…</string>
     <string name="rime_notice">Show RIME notifications on the keyboard</string>
     <string name="rime_notice_desc">After deploy/sync finishes, a notice shows once in the keyboard area the next time the keyboard opens. No more notices once turned off.</string>
-    <string name="rime_reset">Reset scheme</string>
-    <string name="rime_sync">Sync</string>
     <string name="rime_sync_cleanup_confirm">There are %1$d files and %2$d folders at the root of the remote sync folder. Delete only these %1$d files? Folders will not be deleted.</string>
     <string name="rime_sync_cleanup_done">Deleted %1$d files; skipped %2$d folders</string>
     <string name="rime_sync_cleanup_empty">No leftover files at the root of the remote sync folder</string>
@@ -1714,7 +1710,6 @@
     <string name="rime_sync_folder_unconfigured">WebDAV is not configured; the full remote path shows here once configured</string>
     <string name="rime_sync_path_invalid">Invalid path format; it must end with the current directory name</string>
     <string name="rime_sync_path_server_changed">Change the server address on the user dictionary page; only the sync path and folder can be changed here</string>
-    <string name="rime_sync_running">Syncing…</string>
     <string name="rime_title">RIME</string>
     <string name="row_sub_about">Version, diagnostics, and developer info</string>
     <string name="row_sub_ai">Manage command panel, AI, and sub-mode settings</string>
