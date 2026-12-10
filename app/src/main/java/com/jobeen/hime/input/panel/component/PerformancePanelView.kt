@@ -98,7 +98,7 @@ class PerformancePanelView(
      * （重刷会重写报告文件，5s 一次太重）；采样进聚合与 JSONL，
      * 下次打开/刷新时 MEMORY 行即见。关面板/脱窗即停，绝不常驻。
      */
-    private val memorySampler = Runnable {
+    private val memorySampler: Runnable = Runnable {
         PerfMonitor.sampleMemoryIfDue(context)
         postDelayed(memorySampler, PerfMonitor.MEMORY_SAMPLE_MIN_INTERVAL_MS)
     }

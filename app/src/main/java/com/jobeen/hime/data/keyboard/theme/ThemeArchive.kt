@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
  * 背景图资产（L1 接线）：theme.json 的 `backgroundImageAsset`
  * 只记资产 id；非内置背景图的字节随包嵌为第三条目（条目名即资产
  * id，导入时按 theme.json 的 id 认领）。内置资产（APK 包内
- * `skin/` 下，如风景 `scenery/*.png`）不嵌字节——对端同版本
+ * `skin/` 下，如风景图（`scenery/` 目录内 png）不嵌字节——对端同版本
  * 应用已有，嵌字节只会冲破单条目 1 MiB／整包 2 MiB 上限（风景
  * 照片单张可达 2.2 MiB）；只嵌皮肤库文件（用户背景图等，导入
  * 校验上限 1 MiB，恰好 fits）。调用方（皮肤页）负责分辨内置与
