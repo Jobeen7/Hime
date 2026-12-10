@@ -35,7 +35,7 @@ index aef6217..6f3b9c9 100644
  
    ScriptTranslator* translator_;
    Poet* poet_;
-@@ -155,6 +169,11 @@
+@@ -155,6 +169,9 @@
    an<DictEntryCollector> phrase_;
    an<UserDictEntryCollector> user_phrase_;
    deque<an<Sentence>> sentences_;
@@ -45,7 +45,7 @@ index aef6217..6f3b9c9 100644
  
    an<Phrase> candidate_ = nullptr;
    size_t candidate_index_ = 0;
-@@ -370,12 +389,13 @@
+@@ -370,12 +387,13 @@
  }
  
  bool ScriptSyllabifier::IsCorrection(const Code& code,
@@ -61,7 +61,7 @@ index aef6217..6f3b9c9 100644
        // push
        [&](SyllabifyTask* task, size_t depth, size_t current_pos,
            size_t next_pos) {
-@@ -398,7 +418,7 @@
+@@ -398,7 +416,7 @@
        // pop
        [&](SyllabifyTask* task, size_t depth) { path_attributes.pop_back(); }};
  
@@ -70,7 +70,7 @@ index aef6217..6f3b9c9 100644
      for (bool is_correction : path_attributes) {
        if (is_correction)
          return true;
-@@ -407,6 +427,11 @@
+@@ -407,6 +425,11 @@
    return false;
  }
  
@@ -82,7 +82,7 @@ index aef6217..6f3b9c9 100644
  string ScriptSyllabifier::GetPreeditString(const Phrase& cand) const {
    const auto& delimiters = translator_->delimiters();
    std::stack<size_t> lengths;
-@@ -681,15 +706,53 @@
+@@ -681,15 +704,53 @@
  template <class QueryResult>
  void ScriptTranslation::EnrollEntries(
      map<int, DictEntryList>& entries_by_end_pos,
@@ -140,7 +140,7 @@ index aef6217..6f3b9c9 100644
        }
      }
    }
-@@ -706,15 +769,98 @@
+@@ -706,15 +767,100 @@
      if (user_dict) {
        EnrollEntries(same_start_pos,
                      user_dict->Lookup(syllable_graph, x.first,
