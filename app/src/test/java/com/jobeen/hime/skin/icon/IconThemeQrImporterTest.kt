@@ -74,16 +74,16 @@ class IconThemeQrImporterTest {
 
     @Test fun invalidScanDoesNotWrite() = runBlocking {
         val importer = IconThemeQrImporter(saveTheme = { fail("Invalid scan must not write") })
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid, importer.addScan("not a QR code"))
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid, importer.addScan(""))
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid, importer.addScan(null))
+        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), importer.addScan("not a QR code"))
+        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), importer.addScan(""))
+        assertEquals(IconThemeQrImporter.ScanResult.Invalid(), importer.addScan(null))
     }
 
     @Test fun invalidThemeContentDoesNotWrite() = runBlocking {
-        // 槽位未知：校验拒绝，绝不写盘。
+        // 槽位未知：校验拒绝，绝不写盘（原因码由 IconThemeQrInvalidReasonTest 覆盖）。
         val bad = theme.copy(icons = mapOf("keys.nope" to "mic"))
         val importer = IconThemeQrImporter(saveTheme = { fail("Invalid theme must not write") })
-        assertEquals(IconThemeQrImporter.ScanResult.Invalid, importer.addScan(code(bad)))
+        assertTrue(importer.addScan(code(bad)) is IconThemeQrImporter.ScanResult.Invalid)
     }
 
     @Test fun legacyRawThemeDocumentStillImports() = runBlocking {

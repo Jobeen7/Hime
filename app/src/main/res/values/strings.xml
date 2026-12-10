@@ -2460,6 +2460,7 @@
     <string name="icon_theme_system_default">系统默认</string>
     <string name="icon_theme_default_icon">默认图标</string>
     <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
+    <string name="icon_theme_corrupt_row">已损坏，可删除</string>
     <string name="icon_theme_qr_share">分享二维码</string>
     <string name="icon_theme_qr_scan">扫码导入</string>
     <string name="icon_theme_qr_paste">粘贴码字导入</string>

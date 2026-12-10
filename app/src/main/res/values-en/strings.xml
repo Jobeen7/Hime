@@ -876,6 +876,7 @@
     <string name="icon_theme_name_hint">Enter a theme name</string>
     <string name="icon_theme_new">New icon theme</string>
     <string name="icon_theme_no_themes">No icon themes yet; tap New at the bottom right</string>
+    <string name="icon_theme_corrupt_row">Corrupted, can be deleted</string>
     <string name="icon_theme_qr_import">Import</string>
     <string name="icon_theme_qr_imported">Imported icon theme \"%1$s\"</string>
     <string name="icon_theme_qr_invalid">Invalid QR code: not an icon theme code, or the content is corrupted</string>
