@@ -59,15 +59,10 @@ object LayoutPackStore {
     data class LoadReport(
         val packs: List<LayoutPack>,
         val failures: List<PackFailure>,
-        /** 弹出定义键数（0 = 弹出文件缺失或损坏，本批不拦布局包加载）。 */
-        val popupKeys: Int,
     )
 
     @Volatile
     private var loadedReport: LoadReport? = null
-
-    @Volatile
-    private var loadedPopupPreset: Map<String, List<String>>? = null
 
     /** 已加载的布局包（未加载时为空；调用方用 [load] 或 [ensureLoaded] 取报告）。 */
     fun packs(): List<LayoutPack> = loadedReport?.packs.orEmpty()
@@ -92,8 +87,6 @@ object LayoutPackStore {
         )
         return (parsed as? LayoutPackResult.Ok)?.pack?.model
     }
-
-    fun popupPreset(): Map<String, List<String>> = loadedPopupPreset.orEmpty()
 
     fun isLoaded(): Boolean = loadedReport != null
 
@@ -143,11 +136,9 @@ object LayoutPackStore {
             failures.add(PackFailure("popup_preset", POPUP_PRESET_ASSET, "popup_missing_or_bad"))
             DiagLog.e("layout-pack", "popup_preset_missing", mapOf("path" to POPUP_PRESET_ASSET))
         }
-        loadedPopupPreset = popup.orEmpty()
         val report = LoadReport(
             packs = packs,
             failures = failures,
-            popupKeys = popup?.size ?: 0,
         )
         loadedReport = report
         return report
@@ -161,7 +152,6 @@ object LayoutPackStore {
     @Synchronized
     fun clearCacheForTest() {
         loadedReport = null
-        loadedPopupPreset = null
     }
 
     // ---- 内部 ----
