@@ -13,8 +13,7 @@ package com.jobeen.hime.base.speech
  *   故这 6 项记 FILE + STREAMING 能力；其余云端项能力未知，
  *   在接通前一律不写能力，不冒充可用。
  * - 本地 7 项：只记 LOCAL 种类与模型 id，不记流式／文件能力——
- *   Hime 内无对应引擎，见 AsrLocalModelCatalog（下载源未核对，
- *   一律不可下载）。
+ *   Hime 内无对应引擎（下载源未核对，一律不可下载）。
  * - Hime 自有离线引擎（zipformer 流式）不在 21 项内，仍走既有
  *   本地行（voiceProviderRows 的 local 行），不进本表、不混进计数。
  *
@@ -122,7 +121,7 @@ object AsrVendorRegistry {
         ),
         AsrVendorDescriptor(
             id = "sensevoice", label = "SenseVoice", kind = AsrVendorKind.LOCAL, order = 14,
-            // 本地 7 项只存 vendorId → localModelId 映射（见 AsrLocalModelCatalog），
+            // 本地 7 项只存 vendorId → localModelId 映射，
             // 不另存模型条目；模型事实唯一事实源是 OfflineAsrModelCatalog。
             localModelId = "sensevoice", capabilities = localOnly,
         ),

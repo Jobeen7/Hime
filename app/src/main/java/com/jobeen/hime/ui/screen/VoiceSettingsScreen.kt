@@ -901,7 +901,7 @@ fun VoiceSettingsScreen(
                             }
                             // D03 供应商矩阵：未接通的供应商只展示、不冒充可用——
                             // 静态行（无点按、无打勾），状态一律“未接入”；
-                            // 本地 7 项模型均未就绪（下载源未核对，见 AsrLocalModelCatalog），
+                            // 本地 7 项模型均未就绪（下载源未核对），
                             // 故 readyLocalModelIds 传空集。
                             val unconnectedVendorRows = AsrVendorRegistry.unconnectedRows(
                                 installedPluginIds = plugins.map { it.id }.toSet(),

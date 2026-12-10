@@ -169,34 +169,4 @@ class AsrVendorRegistryTest {
         assertEquals(AsrVendorRegistry.ordered().map { it.id }, rows.map { it.id })
     }
 
-    @Test fun localCatalogIsRegistryDerivedMapping() {
-        // 收敛后 AsrLocalModelCatalog 只存 vendorId → modelId 映射，不再自带条目；
-        // 映射派生自注册表本地 7 项的 localModelId，增删模型只改注册表一处。
-        assertEquals(7, AsrLocalModelCatalog.MODEL_BY_VENDOR.size)
-        assertEquals(
-            listOf(
-                "sensevoice", "funasr_nano", "qwen3_asr", "parakeet",
-                "giga_am", "firered_asr", "x_asr",
-            ),
-            AsrLocalModelCatalog.MODEL_BY_VENDOR.keys.toList(),
-        )
-        // Q34：7 项本地模型下载源均未核对——此处只有映射，不存下载地址／核对态，不虚构可下载模型。
-        assertEquals("giga_am", AsrLocalModelCatalog.modelIdFor("giga_am"))
-        assertEquals("giga_am", AsrLocalModelCatalog.vendorIdFor("giga_am"))
-        assertNull(AsrLocalModelCatalog.modelIdFor("nope"))
-        assertNull(AsrLocalModelCatalog.modelIdFor(null))
-        assertNull(AsrLocalModelCatalog.vendorIdFor("zipformer-streaming"))
-        assertNull(AsrLocalModelCatalog.vendorIdFor(null))
-    }
-
-    @Test fun localCatalogMatchesRegistryLocalIds() {
-        assertEquals(
-            AsrVendorRegistry.localVendors().map { it.localModelId }.toSet(),
-            AsrLocalModelCatalog.MODEL_BY_VENDOR.values.toSet(),
-        )
-        assertEquals(
-            AsrVendorRegistry.localVendors().map { it.id }.toSet(),
-            AsrLocalModelCatalog.MODEL_BY_VENDOR.keys,
-        )
-    }
 }

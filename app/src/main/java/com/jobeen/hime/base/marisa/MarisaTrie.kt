@@ -87,32 +87,4 @@ class MarisaTrie : PredictionTrie {
         destroy()
     }
 
-    /**
-     * 解析 native 返回的 [key, id, key, id, …] 数组（internal 供单测）。
-     * 不再假设数组形态合法（B-L3）：长度须为偶数、偶位须为 String、
-     * 奇位须为可解析为 Int 的 String，否则抛 IllegalArgumentException，
-     * 不走到 ArrayIndexOutOfBounds／ClassCast／NumberFormat 的
-     * 原生崩溃形态。
-     */
-    internal fun parseSearchResults(arr: Array<Any>?): List<MatchResult> {
-        if (arr == null) return emptyList()
-        require(arr.size % 2 == 0) {
-            "Marisa search result has odd length: ${arr.size}"
-        }
-        val results = ArrayList<MatchResult>(arr.size / 2)
-        var i = 0
-        while (i < arr.size) {
-            val key = arr[i] as? String
-                ?: throw IllegalArgumentException("Marisa search result [$i] is not a String")
-            val idText = arr[i + 1] as? String
-                ?: throw IllegalArgumentException("Marisa search result [${i + 1}] is not a String")
-            val id = idText.toIntOrNull()
-                ?: throw IllegalArgumentException("Marisa search result id is not an integer: $idText")
-            results.add(MatchResult(key, id))
-            i += 2
-        }
-        return results
-    }
-
-    data class MatchResult(val key: String, val id: Int)
 }
