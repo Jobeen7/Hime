@@ -16,8 +16,8 @@ import android.widget.TextView
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.input.panel.PanelAction
+import com.jobeen.hime.input.panel.toolbar.ToolbarToggleState
 import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
@@ -396,14 +396,13 @@ class MenuGridView(
             action == PanelAction.ToggleEmojiInput ||
             action == PanelAction.ToggleAsciiMode
 
-    private fun isEnabled(action: PanelAction): Boolean = when (action) {
-        PanelAction.TogglePrediction -> CandidateManager.isPredictionEnabled(context)
-        PanelAction.ToggleShowComment -> CandidateManager.isShowComment(context)
-        PanelAction.ToggleTraditionalChinese -> CandidateManager.isTraditionalChineseEnabled(context)
-        PanelAction.ToggleEmojiInput -> CandidateManager.isEmojiEnabled(context)
-        PanelAction.ToggleAsciiMode -> CandidateManager.isAsciiModeEnabled(context)
-        else -> false
-    }
+    /**
+     * 开关动作当前是否生效（M3：以 ToolbarToggleState.isActive 为准绳，
+     * 菜单网格不再自写一份同义判定；isToggleAction 一半归 C 批 D4——
+     * ToolbarToggleState.isToggle 待 C 批删除，本批不碰，避免两批同改）。
+     */
+    private fun isEnabled(action: PanelAction): Boolean =
+        ToolbarToggleState.isActive(context, action)
 
 
     private fun toggleIcon(action: PanelAction): Int = when (action) {
