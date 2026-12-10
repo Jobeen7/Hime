@@ -199,8 +199,12 @@ data class SkinStyle(
         }
     }
 
-    /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
-    fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
+    /**
+     * 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。
+     * M-F5：深色槽为空 = 无深色变体，回落浅色槽（与字段文档一致）。
+     */
+    fun colorsFor(dark: Boolean): Map<String, String> =
+        if (dark && darkColors.isNotEmpty()) darkColors else colors
 
     /**
      * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。
