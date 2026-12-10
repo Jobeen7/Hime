@@ -5,6 +5,7 @@ package com.jobeen.hime.base.update
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.jobeen.hime.base.net.parseUrlAuthority
 import com.jobeen.hime.base.util.JsonUtil
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -83,13 +84,12 @@ object UpdateMirror {
      * 取不到时返回 null，调用方按不改写处理。
      */
     internal fun hostSpan(rawUrl: String): IntRange? {
-        val schemeEnd = rawUrl.indexOf("://")
-        if (schemeEnd < 0) return null
-        var start = schemeEnd + 3
-        val authEnd = rawUrl.indexOfAny(charArrayOf('/', '?', '#'), start)
-            .let { if (it < 0) rawUrl.length else it }
-        val at = rawUrl.indexOf('@', start)
-        if (at >= 0 && at < authEnd) start = at + 1
+        // B-C7：scheme／authority 边界／userinfo 位置走共用的
+        // parseUrlAuthority；IPv6 与端口尾部逻辑仍在此。
+        val parts = parseUrlAuthority(rawUrl) ?: return null
+        var start = parts.authorityStart
+        val authEnd = parts.authorityEnd
+        if (parts.atIndex >= 0 && parts.atIndex < authEnd) start = parts.atIndex + 1
         if (start >= authEnd) return null
         // IPv6 字面量含冒号：只认方括号内的 host。
         if (rawUrl[start] == '[') {

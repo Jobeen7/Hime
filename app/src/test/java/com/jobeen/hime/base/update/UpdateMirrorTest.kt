@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.base.update
 
+import com.jobeen.hime.base.net.redactUrlUserInfo
 import com.jobeen.hime.base.update.UpdateMirror.MirrorRuleValidation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -174,6 +175,32 @@ class UpdateMirrorTest {
         assertEquals(null, UpdateMirror.hostSpan("notaurl"))
         assertEquals(null, UpdateMirror.hostSpan("https://"))
     }
+
+    /**
+     * 守门测试（D 批 B-C7）：hostSpan 与 redactUrlUserInfo 共用
+     * parseUrlAuthority 后，两者对同一 URL 的 authority 判定必须
+     * 一致——脱敏去掉的恰是 hostSpan 跳过的 userinfo；无 userinfo
+     * 时脱敏原样返回；IPv6 hostSpan 仍只认方括号内。
+     */
+    @Test
+    fun hostSpanAndRedact_agreeOnAuthority() {
+        val withUserinfo = "https://user:pass@github.com:8443/owner/repo"
+        assertEquals("https://github.com:8443/owner/repo", redactUrlUserInfo(withUserinfo))
+        val span = UpdateMirror.hostSpan(withUserinfo)
+        assertEquals(18 until 28, span)
+        assertEquals("github.com", withUserinfo.substring(span!!.first, span.last + 1))
+        // 无 userinfo：脱敏原样返回。
+        assertEquals("https://github.com/owner/repo", redactUrlUserInfo("https://github.com/owner/repo"))
+        assertEquals("http://127.0.0.1:8080/x", redactUrlUserInfo("http://127.0.0.1:8080/x"))
+        // IPv6：hostSpan 只认方括号内；脱敏不动方括号 host。
+        assertEquals(8..20, UpdateMirror.hostSpan("https://[2001:db8::1]/x"))
+        assertEquals("https://[2001:db8::1]/x", redactUrlUserInfo("https://[2001:db8::1]/x"))
+        assertEquals("https://[2001:db8::1]/x", redactUrlUserInfo("https://user@[2001:db8::1]/x"))
+        // 无 scheme：两路都不动。
+        assertEquals(null, UpdateMirror.hostSpan("notaurl"))
+        assertEquals("notaurl", redactUrlUserInfo("notaurl"))
+    }
+
     @Test
     fun rulesRoundTripThroughJson() {
         val rules = listOf(

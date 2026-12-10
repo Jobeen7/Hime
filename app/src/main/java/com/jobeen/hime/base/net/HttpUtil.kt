@@ -154,18 +154,37 @@ internal fun sanitizeServerMessage(raw: String): String =
     raw.replace(Regex("\\s+"), " ").trim().take(60)
 
 /**
+ * URL authority 解析（D 批 B-C7：[redactUrlUserInfo] 与
+ * UpdateMirror.hostSpan 的共用前缀——scheme 定位、authority
+ * 边界（到 `/`／`?`／`#` 为止）、userinfo 的 `@` 位置）。
+ * 无 `://` 返回 null；其余一律返回三元组，尾部判定（脱敏是否
+ * 动手／hostSpan 的空 host、IPv6、端口）由各调用方自己做，
+ * 以免共用函数悄悄改掉任一方的边角口径。
+ */
+internal data class UrlAuthorityParts(
+    val authorityStart: Int,
+    val authorityEnd: Int,
+    val atIndex: Int,
+)
+
+internal fun parseUrlAuthority(url: String): UrlAuthorityParts? {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd < 0) return null
+    val authorityStart = schemeEnd + 3
+    val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
+        .takeIf { it >= 0 } ?: url.length
+    val at = url.indexOf('@', authorityStart)
+    return UrlAuthorityParts(authorityStart, authorityEnd, at)
+}
+
+/**
  * 日志／异常文案里的 URL 脱敏：去掉 userinfo（`user:pass@`）部分，
  * 只留 scheme + host（+端口）+ path。用户自配的地址可能把口令嵌
  * 在 URL 里（如 WebDAV 地址），完整 URL 进日志即把口令写进诊断
  * 日志；无 userinfo 或解析不出的原样返回。
  */
 internal fun redactUrlUserInfo(url: String): String {
-    val schemeEnd = url.indexOf("://")
-    if (schemeEnd < 0) return url
-    val authorityStart = schemeEnd + 3
-    val authorityEnd = url.indexOfAny(charArrayOf('/', '?', '#'), authorityStart)
-        .takeIf { it >= 0 } ?: url.length
-    val at = url.indexOf('@', authorityStart)
-    if (at < 0 || at >= authorityEnd) return url
-    return url.substring(0, authorityStart) + url.substring(at + 1)
+    val parts = parseUrlAuthority(url) ?: return url
+    if (parts.atIndex < 0 || parts.atIndex >= parts.authorityEnd) return url
+    return url.substring(0, parts.authorityStart) + url.substring(parts.atIndex + 1)
 }
