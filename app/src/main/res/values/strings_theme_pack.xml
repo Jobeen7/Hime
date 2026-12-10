@@ -41,4 +41,8 @@
     <string name="random_theme_scores">对比度 %1$d · 色相 %2$d · 饱和度 %3$d · 明度 %4$d · 总分 %5$d</string>
     <!-- M-A7：随机主题落盘失败提示（追加路径写盘失败时用，不复用 C5 文案）。 -->
     <string name="random_theme_apply_failed">随机主题保存失败，请重试</string>
+    <!-- M-I14：自定义主题组（用户包 + 旧槽自定义主题）删除入口。 -->
+    <string name="custom_theme_section">自定义主题</string>
+    <string name="custom_theme_delete_confirm">删除自定义主题“%1$s”？删除后不可恢复。</string>
+    <string name="custom_theme_deleted">已删除自定义主题</string>
 </resources>

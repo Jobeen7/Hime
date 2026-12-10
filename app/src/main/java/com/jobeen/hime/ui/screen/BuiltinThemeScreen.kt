@@ -223,6 +223,10 @@ fun BuiltinThemeScreen(
     // 重复调用不重复解析），失败套数如实展示，不静默跳过。
     var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
     var packFailures by remember { mutableStateOf(ThemePackStore.failures()) }
+    // M-I14：旧槽自定义主题列表态（删后刷新）；用户包列表由 packFamilies 派生。
+    var customThemes by remember { mutableStateOf(KeyboardThemePresets.customThemes) }
+    var pendingDeleteUserPack by remember { mutableStateOf<ThemePack?>(null) }
+    var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
     // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
     var activeSkin by remember { mutableStateOf(MergeWiring.activeSkin()) }
@@ -308,6 +312,8 @@ fun BuiltinThemeScreen(
     val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
     // M-A7：随机主题落盘失败提示（追加路径写盘失败时用）。
     val randomApplyFailedText = stringResource(R.string.random_theme_apply_failed)
+    // M-I14：自定义主题删除成功提示。
+    val customThemeDeletedText = stringResource(R.string.custom_theme_deleted)
     // G3-N-P2-2：图标主题应用失败提示进 strings.xml（组合期取全）。
     val iconThemeApplyFailedText = stringResource(R.string.icon_theme_apply_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
@@ -500,6 +506,30 @@ fun BuiltinThemeScreen(
         )
         toast(resetDoneText)
     }
+    // M-I14：删除一用户包（C5 新建 / C4 随机追加）：生效中的先清包家族
+    // 切回内置，再删文件 + 登记 + 内存缓存。
+    fun deleteUserPack(pack: ThemePack) {
+        if (activePackFamily == familyIdFor(pack.name)) clearPackFamily()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                UserThemePack.delete(App.skinLibraryDir, pack.skinId)
+            }
+            ThemePackStore.removeUserPack(pack.skinId)
+            packFamilies = ThemePackStore.families()
+            toast(customThemeDeletedText)
+        }
+    }
+    // M-I14：删除一旧槽自定义主题：生效中的先切回内置默认（同步清槽位，
+    // ThemeStore.delete 头注口径），再删槽位并刷新列表。
+    fun deleteCustomTheme(theme: KeyboardTheme) {
+        val wasActive = theme.id == themeId ||
+            theme.id == themeLightId ||
+            theme.id == themeDarkId
+        if (wasActive) activateDefaultTheme()
+        ThemeStore.delete(theme.id)
+        customThemes = KeyboardThemePresets.customThemes
+        if (!wasActive) toast(customThemeDeletedText)
+    }
     // 主题码二维码位图（简意 :~285 的派生逻辑；remember 无条件调用、
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
     // takeIf?.let 里，条件变化会动 slot 表，改成键控写法）。
@@ -544,6 +574,8 @@ fun BuiltinThemeScreen(
                 themeId = activation.themeId
                 themeLightId = activation.lightThemeId
                 themeDarkId = activation.darkThemeId
+                // M-I14：旧槽自定义主题列表态随导入刷新。
+                customThemes = KeyboardThemePresets.customThemes
                 dialogText = legacyImportedTitleText to
                     String.format(legacyImportedFormat, importedTheme.displayName())
             }
@@ -1115,6 +1147,32 @@ fun BuiltinThemeScreen(
                 }
             }
         }
+        // M-I14：自定义主题组（用户包 + 旧槽自定义主题）：各行带删除按钮，
+        // 点按弹确认；两表都空时不展示本组。UI 类发现，须待 Lee 新设置页
+        // 落地后复核（分组位置与行样式以新设置页为准）。
+        val userPacks = remember(packFamilies) {
+            packFamilies.flatMap { listOfNotNull(it.light, it.dark) }
+                .filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
+                .distinctBy { it.skinId }
+        }
+        if (userPacks.isNotEmpty() || customThemes.isNotEmpty()) {
+            SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (pack in userPacks) {
+                        CustomThemeDeleteRow(
+                            title = pack.name,
+                            onDeleteClick = { pendingDeleteUserPack = pack },
+                        )
+                    }
+                    for (theme in customThemes) {
+                        CustomThemeDeleteRow(
+                            title = theme.displayName(),
+                            onDeleteClick = { pendingDeleteCustomTheme = theme },
+                        )
+                    }
+                }
+            }
+        }
         // G07 风景背景（F10b，6 张）：主题包分组之后、图标主题分组之
         // 前；与主题包卡同形（迷你预览＋名称，选中态绿框＋对勾），
         // 点卡即激活（莫奈式单主题激活口）；每卡副标题写清覆盖范围
@@ -1366,6 +1424,39 @@ fun BuiltinThemeScreen(
             dismissText = stringResource(R.string.cancel),
         )
     }
+    // M-I14：自定义主题删除确认（用户包 / 旧槽主题各一）。
+    pendingDeleteUserPack?.let { pack ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteUserPack = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                pack.name,
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteUserPack = null
+                deleteUserPack(pack)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    pendingDeleteCustomTheme?.let { theme ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteCustomTheme = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                theme.displayName(),
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteCustomTheme = null
+                deleteCustomTheme(theme)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
     // 库页扫码旧主题满槽时的选槽对话框（原库页 1470-1530）：选一现有
     // 自定义主题槽位覆盖；自定义主题最多 2 个，满槽时此列表非空。
     if (showLegacyOverwriteDialog && pendingLegacyImport != null) {
@@ -1399,6 +1490,8 @@ fun BuiltinThemeScreen(
                                     themeId = activation.themeId
                                     themeLightId = activation.lightThemeId
                                     themeDarkId = activation.darkThemeId
+                                    // M-I14：旧槽自定义主题列表态随选槽覆盖刷新。
+                                    customThemes = KeyboardThemePresets.customThemes
                                     dialogText = legacyImportedTitle to
                                         String.format(legacyOverwrittenFormat, theme.displayName(), pending.displayName())
                                 },
@@ -1489,6 +1582,31 @@ private fun RandomThemeSection(
             Button(onClick = { onApplyRandomTheme(pack) }) {
                 Text(stringResource(R.string.random_theme_apply))
             }
+        }
+    }
+}
+
+/**
+ * M-I14 自定义主题删除行：标题 + 末尾“删除”按钮（点按只置待删态，
+ * 确认对话框在父级弹）。
+ */
+@Composable
+private fun CustomThemeDeleteRow(title: String, onDeleteClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onDeleteClick) {
+            Text(stringResource(R.string.icon_theme_delete))
         }
     }
 }
