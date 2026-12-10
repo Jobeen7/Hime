@@ -4,6 +4,17 @@ package com.jobeen.hime.data.scheme
 
 enum class DiffStatus { ADDED, MODIFIED, UNCHANGED, LOCAL_ONLY }
 
+/**
+ * 远端条目与本地旧条目的共用分类（E-NEW-1：[SchemeSyncPlanner.plan] 与
+ * [SchemeDiff.compute] 两路共用同一分类器，改一处两路同变）。
+ * sha 为空串时只按大小比对（Release 源无 sha）。
+ */
+internal fun classifySchemeEntry(entry: SchemeEntry, old: SchemeEntry?): DiffStatus = when {
+    old == null -> DiffStatus.ADDED
+    old.size != entry.size || (entry.sha.isNotEmpty() && old.sha != entry.sha) -> DiffStatus.MODIFIED
+    else -> DiffStatus.UNCHANGED
+}
+
 data class SchemeDiffItem(
     val path: String,
     val status: DiffStatus,
@@ -20,12 +31,7 @@ object SchemeDiff {
         val items = mutableListOf<SchemeDiffItem>()
         for (entry in remote) {
             val old = localByPath[entry.path]
-            val status = when {
-                old == null -> DiffStatus.ADDED
-                old.size != entry.size -> DiffStatus.MODIFIED
-                entry.sha.isNotEmpty() && old.sha != entry.sha -> DiffStatus.MODIFIED
-                else -> DiffStatus.UNCHANGED
-            }
+            val status = classifySchemeEntry(entry, old)
             items += SchemeDiffItem(entry.path, status, entry.size, old?.size ?: 0)
         }
         val remotePaths = remote.map { it.path }.toSet()
