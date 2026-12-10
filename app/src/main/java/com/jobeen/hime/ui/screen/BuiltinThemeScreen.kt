@@ -226,6 +226,7 @@ fun BuiltinThemeScreen(
     // M-I14：旧槽自定义主题列表态（删后刷新）；用户包列表由 packFamilies 派生。
     var customThemes by remember { mutableStateOf(KeyboardThemePresets.customThemes) }
     var pendingDeleteUserPack by remember { mutableStateOf<ThemePack?>(null) }
+    var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
     // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
@@ -516,6 +517,22 @@ fun BuiltinThemeScreen(
             }
             ThemePackStore.removeUserPack(pack.skinId)
             packFamilies = ThemePackStore.families()
+            toast(customThemeDeletedText)
+        }
+    }
+    // M-I3：删除一损坏的用户包：文件 + 登记 + 缓存失败项。损坏的包
+    // 不在清单里，不会是生效包——但若它损坏前正生效（家族 id 仍指向
+    // 它），先清包家族切回内置。
+    fun deleteCorruptUserPack(failure: ThemePackStore.PackFailure) {
+        if (failure.displayName != null && activePackFamily == familyIdFor(failure.displayName)) {
+            clearPackFamily()
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                UserThemePack.delete(App.skinLibraryDir, failure.skinId)
+            }
+            ThemePackStore.removePackFailure(failure.skinId)
+            packFailures = ThemePackStore.failures()
             toast(customThemeDeletedText)
         }
     }
@@ -1112,7 +1129,9 @@ fun BuiltinThemeScreen(
                     Text(
                         text = String.format(
                             stringResource(R.string.theme_pack_failed_names),
-                            packFailures.joinToString(", ") { it.assetPath.substringAfterLast('/') },
+                            packFailures.joinToString(", ") {
+                                it.displayName ?: it.assetPath.substringAfterLast('/')
+                            },
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
@@ -1155,7 +1174,11 @@ fun BuiltinThemeScreen(
                 .filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
                 .distinctBy { it.skinId }
         }
-        if (userPacks.isNotEmpty() || customThemes.isNotEmpty()) {
+        // M-I3：损坏的用户包（失败项带登记名；内置包失败无 displayName）。
+        val corruptUserPacks = remember(packFailures) {
+            packFailures.filter { it.displayName != null }
+        }
+        if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
             SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (pack in userPacks) {
@@ -1168,6 +1191,16 @@ fun BuiltinThemeScreen(
                         CustomThemeDeleteRow(
                             title = theme.displayName(),
                             onDeleteClick = { pendingDeleteCustomTheme = theme },
+                        )
+                    }
+                    // M-I3：损坏的用户包灰显一行（名取登记名，副标题“已损坏”），
+                    // 可删；不进主题包清单、不谎报为可用主题。
+                    for (failure in corruptUserPacks) {
+                        CustomThemeDeleteRow(
+                            title = failure.displayName ?: failure.skinId,
+                            subtitle = stringResource(R.string.custom_theme_corrupt),
+                            greyed = true,
+                            onDeleteClick = { pendingDeleteCorruptPack = failure },
                         )
                     }
                 }
@@ -1457,6 +1490,23 @@ fun BuiltinThemeScreen(
             dismissText = stringResource(R.string.cancel),
         )
     }
+    // M-I3：损坏的用户包删除确认。
+    pendingDeleteCorruptPack?.let { failure ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteCorruptPack = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                failure.displayName ?: failure.skinId,
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteCorruptPack = null
+                deleteCorruptUserPack(failure)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
     // 库页扫码旧主题满槽时的选槽对话框（原库页 1470-1530）：选一现有
     // 自定义主题槽位覆盖；自定义主题最多 2 个，满槽时此列表非空。
     if (showLegacyOverwriteDialog && pendingLegacyImport != null) {
@@ -1591,20 +1641,36 @@ private fun RandomThemeSection(
  * 确认对话框在父级弹）。
  */
 @Composable
-private fun CustomThemeDeleteRow(title: String, onDeleteClick: () -> Unit) {
+private fun CustomThemeDeleteRow(
+    title: String,
+    subtitle: String? = null,
+    greyed: Boolean = false,
+    onDeleteClick: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (greyed) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         TextButton(onClick = onDeleteClick) {
             Text(stringResource(R.string.icon_theme_delete))
         }

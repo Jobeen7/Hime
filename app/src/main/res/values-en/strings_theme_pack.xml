@@ -41,4 +41,5 @@
     <string name="custom_theme_section">Custom themes</string>
     <string name="custom_theme_delete_confirm">Delete the custom theme “%1$s”? This cannot be undone.</string>
     <string name="custom_theme_deleted">Custom theme deleted</string>
+    <string name="custom_theme_corrupt">Corrupted</string>
 </resources>

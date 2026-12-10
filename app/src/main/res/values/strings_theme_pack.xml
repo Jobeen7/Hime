@@ -45,4 +45,5 @@
     <string name="custom_theme_section">自定义主题</string>
     <string name="custom_theme_delete_confirm">删除自定义主题“%1$s”？删除后不可恢复。</string>
     <string name="custom_theme_deleted">已删除自定义主题</string>
+    <string name="custom_theme_corrupt">已损坏</string>
 </resources>

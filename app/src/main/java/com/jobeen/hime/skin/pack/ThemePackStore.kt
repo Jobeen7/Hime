@@ -76,6 +76,8 @@ object ThemePackStore {
         val skinId: String,
         val assetPath: String,
         val reason: String,
+        /** 展示名（用户包取登记名；内置包为空，展示时回落资产文件名）。 */
+        val displayName: String? = null,
     )
 
     data class LoadReport(
@@ -148,7 +150,18 @@ object ThemePackStore {
         // JSON）与内置包进同一 families() 列表：主题页清单的唯一数据源
         // 是 families()，用户包不走这里就永远进不了清单；损坏的用户包
         // 由 UserThemePack.loadAll 跳过，不影响内置包加载与登记。
-        packs.addAll(UserThemePack.loadAll(App.skinLibraryDir))
+        // M-I3：损坏的用户包不静默消失——失败并进 LoadReport.failures
+        //（与内置包同一展示行：计数 + 名称）并记 DiagLog。
+        val (userPacks, userFailures) = UserThemePack.loadAllWithFailures(App.skinLibraryDir)
+        packs.addAll(userPacks)
+        for (failure in userFailures) {
+            failures.add(failure)
+            DiagLog.e(
+                "theme-pack",
+                if (failure.reason == "file_missing") "pack_asset_missing" else "pack_parse_failed",
+                mapOf("skinId" to failure.skinId, "reason" to failure.reason),
+            )
+        }
         val catalog = runCatching {
             SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
@@ -189,6 +202,18 @@ object ThemePackStore {
         val packs = report.packs.filter { it.skinId != skinId }
         if (packs.size == report.packs.size) return
         loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
+     * M-I3：从缓存报告里去掉一条包失败（损坏用户包被删后调用；
+     * 未加载或无此失败时空操作）。
+     */
+    @Synchronized
+    fun removePackFailure(skinId: String) {
+        val report = loadedReport ?: return
+        val failures = report.failures.filter { it.skinId != skinId }
+        if (failures.size == report.failures.size) return
+        loadedReport = report.copy(failures = failures)
     }
 
     /**

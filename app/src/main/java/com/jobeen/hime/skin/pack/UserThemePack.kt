@@ -202,18 +202,44 @@ object UserThemePack {
      * 回读全部用户新建主题包（登记表来源 [SOURCE] 的条目逐个解析包文件；
      * 文件缺失／损坏只跳过该套，不抛异常、不阻塞其余套）。
      */
-    fun loadAll(root: File): List<ThemePack> {
+    fun loadAll(root: File): List<ThemePack> = loadAllWithFailures(root).first
+
+    /**
+     * M-I3：与 [loadAll] 同口径，但把失败也带出来——损坏的用户包不得
+     * 静默消失：失败项含 skinId、原因与登记名，供
+     * [ThemePackStore.load] 并进 `LoadReport.failures`（与内置包同一
+     * 展示行：计数 + 名称）与 `DiagLog`。
+     */
+    fun loadAllWithFailures(root: File): Pair<List<ThemePack>, List<ThemePackStore.PackFailure>> {
         val packs = ArrayList<ThemePack>()
+        val failures = ArrayList<ThemePackStore.PackFailure>()
         for (entry in SkinCatalog.load(root).entries) {
             if (entry.source != SOURCE) continue
             val file = packFile(root, entry.id)
             val bytes = runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
-                ?: continue
+                ?: run {
+                    failures.add(
+                        ThemePackStore.PackFailure(
+                            skinId = entry.id,
+                            assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                            reason = "file_missing",
+                            displayName = entry.name,
+                        ),
+                    )
+                    continue
+                }
             when (val parsed = ThemePackParser.parse(bytes, entry.id, "skins/${entry.id}/$PACK_FILE_NAME")) {
                 is ThemePackResult.Ok -> packs.add(parsed.pack)
-                is ThemePackResult.Failed -> continue
+                is ThemePackResult.Failed -> failures.add(
+                    ThemePackStore.PackFailure(
+                        skinId = entry.id,
+                        assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                        reason = parsed.reason,
+                        displayName = entry.name,
+                    ),
+                )
             }
         }
-        return packs
+        return packs to failures
     }
 }
