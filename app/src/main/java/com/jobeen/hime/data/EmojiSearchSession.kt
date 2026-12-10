@@ -27,24 +27,30 @@ object EmojiSearchRouting {
 
     /**
      * 引擎提交截获：未激活 → 不消费（false，照常上屏）；
-     * 激活时：纯换行文本 = 回车退出捕获（查询保留），返回 true 吞掉；
+     * 激活时：纯换行文本 = 回车退出捕获（查询保留）；查询非空时返回
+     * true 吞掉换行，查询为空时返回 false 放行（换行照常上屏，F5）；
      * 其余文本剥离换行后追加到查询尾，返回 true。
      */
     fun applyCommit(state: EmojiSearchState, text: String): Pair<EmojiSearchState, Boolean> {
         if (!state.active) return state to false
         val clean = text.replace("\n", "").replace("\r", "")
-        if (clean.isEmpty()) return state.copy(active = false) to true
+        if (clean.isEmpty()) {
+            // F5：空查询回车退出捕获并放行，不丢换行（与退格同口径）；
+            // 查询非空时仍吞掉换行（旧行为：回车只退出、不上屏）。
+            return state.copy(active = false) to state.query.isNotEmpty()
+        }
         return state.copy(query = state.query + clean) to true
     }
 
     /**
      * 退格截获：未激活或组字中 → 不消费（false，归引擎）；
      * 其余一律截获：查询非空时按码点删末尾一字（代理对一起删），
-     * 查询已空时吞掉，不落到目标应用删字。
+     * 查询已空时退出捕获并放行（F5：首下只退出、不删字，第二下
+     * 恢复正常删字；旧行为是吞掉，主键盘上无退出路径）。
      */
     fun applyBackspace(state: EmojiSearchState, isComposing: Boolean): Pair<EmojiSearchState, Boolean> {
         if (!state.active || isComposing) return state to false
-        if (state.query.isEmpty()) return state to true
+        if (state.query.isEmpty()) return state.copy(active = false) to false
         val q = state.query
         val drop = if (q.length >= 2 && q[q.length - 1].isLowSurrogate() &&
             q[q.length - 2].isHighSurrogate()
