@@ -796,7 +796,10 @@ object CrossDeviceJson {
         style.spacing.visualInsetY?.let { spacing["visualInsetY"] = num(it, fieldNode(source, "spacing", "visualInsetY")) }
         if (spacing.isNotEmpty()) out["spacing"] = JsonObject(spacing)
         if (style.keyStyles.isNotEmpty() && "keyStyles" !in source) {
-            // wire 皮肤文档无 keyStyles 字段：不编造位置，丢弃并由调用方 issue 说明。
+            // M-I7：keyStyles 是 Hime 自有扩展字段，保留进 wire 皮肤文档
+            //（源树已有时沿用源节点；无源节点时按模型编码；解码侧见
+            // AppearanceJsonReader.decodeSkin）。
+            out["keyStyles"] = prettyJson.encodeToJsonElement(style.keyStyles)
         }
         return JsonObject(out)
     }

@@ -38,7 +38,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * 4. 图片背景：只记引用，不解内嵌图数据（记 `image_background_unresolved`）；
  * 5. 未知字段：丢弃并记 `unknown_keys_dropped`（本文件级）；跨端编解码器保留未知节点；
  * 6. 无等价物的动作种（模式切换/假名等）：落空操作（记 `action_unsupported`）；
- * 7. `keyStyles` 等 Hime 自有字段：wire 文档不带，跨端编码时丢弃（调用方 issue 说明）。
+ * 7. `keyStyles`：Hime 自有扩展字段（M-I7），wire 皮肤文档可带；
+ *    跨端编码时保留，解码时解析；缺失 = 无单键样式。
  */
 object AppearanceJsonReader {
 
@@ -156,6 +157,8 @@ object AppearanceJsonReader {
         val keyAnimation: JsonObject? = null,
         val spaceAnimation: JsonObject? = null,
         val animations: Map<String, JsonObject> = emptyMap(),
+        /** 单键样式（M-I7，Hime 自有扩展字段；缺失 = 无单键样式）。 */
+        val keyStyles: Map<String, SkinStyle.KeyFaceStyle> = emptyMap(),
     )
 
     @Serializable
@@ -515,6 +518,8 @@ object AppearanceJsonReader {
                 com.jobeen.hime.skin.model.parseKeyAnimationSpec(it)
             },
             animations = animations,
+            // M-I7：单键样式随皮肤文档保留（Hime 自有扩展字段）。
+            keyStyles = doc.keyStyles,
         )
     }
 
