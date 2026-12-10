@@ -148,7 +148,7 @@ class SkinSnapshotStoreTest {
             // 重建内容与缓存一致（同一份源文件），只丢了旧实例。
             assertEquals(cached, rebuilt)
         } finally {
-            SkinSnapshotFactory.invalidateAll()
+            SkinSnapshotFactory.invalidate("yamlskin")
             root.deleteRecursively()
         }
     }

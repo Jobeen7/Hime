@@ -364,5 +364,4 @@ object SkinSnapshotStore {
             currentStamp = 0L
         }
     }
-
 }
