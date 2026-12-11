@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,6 +82,29 @@ class ThemeEditorBlurTest {
         )
         assertEquals(25f, clamped.backgroundBlurRadiusDp, 0.001f)
         assertEquals(2f, clamped.backgroundBrightness, 0.001f)
+    }
+
+    @Test fun blurBrightness_roundTripThroughSnapshotAndDirty() {
+        // 往返缝：只改模糊/亮度须判脏；撤销快照恢复后两值回来；
+        // 补丁 JSON 读回（导入补丁路）同样恢复两值。
+        val state = ThemeEditorState(EditorTestFixtures.testSnapshot())
+        assertFalse(state.isDirty)
+        state.updateStyleDirect {
+            it.copy(backgroundBlurRadius = 10.0, backgroundBrightness = 1.5)
+        }
+        assertTrue("只改模糊/亮度应判脏", state.isDirty)
+        val snapshot = state.draft.snapshotState()
+        state.updateStyleDirect {
+            it.copy(backgroundBlurRadius = null, backgroundBrightness = null)
+        }
+        state.draft.restoreState(snapshot)
+        assertEquals(10.0, state.draft.style.backgroundBlurRadius!!, 0.001)
+        assertEquals(1.5, state.draft.style.backgroundBrightness!!, 0.001)
+
+        val fresh = ThemeEditorState(EditorTestFixtures.testSnapshot())
+        fresh.draft.applyPatchJson(snapshot)
+        assertEquals(10.0, fresh.draft.style.backgroundBlurRadius!!, 0.001)
+        assertEquals(1.5, fresh.draft.style.backgroundBrightness!!, 0.001)
     }
 
     private fun tempRoot(): File =
