@@ -411,6 +411,8 @@ dependencies {
     // 编译不到 Hct，恢复本行（其余 B-D9 内容不动）。
     implementation(libs.material)
     implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.backdrop)
+    implementation(libs.shapes)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

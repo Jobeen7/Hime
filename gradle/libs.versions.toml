@@ -29,6 +29,8 @@ androidxWindow = "1.5.1"
 # Lint API 版本与 AGP 同步：AGP X.Y.Z → lint (X+23).Y.Z（googlesamples
 # android-custom-lint-rules 口径）；AGP 9.1.1 → lint 32.1.1。
 lint = "32.1.1"
+backdrop = "2.0.2"
+shapes = "1.2.1"
 
 
 [libraries]
@@ -69,6 +71,8 @@ rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "lint" }
 lint-checks-lib = { group = "com.android.tools.lint", name = "lint-checks", version.ref = "lint" }
 lint-tests = { group = "com.android.tools.lint", name = "lint-tests", version.ref = "lint" }
+backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
+shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "shapes" }
 
 
 [plugins]
