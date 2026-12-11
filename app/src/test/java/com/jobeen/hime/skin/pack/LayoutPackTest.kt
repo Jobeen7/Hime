@@ -34,20 +34,20 @@ class LayoutPackTest {
     /** 清单顺序即 BUNDLED_LAYOUTS 顺序；行／键／映射数按真实文件实测值钉死。 */
     private val expected = listOf(
         PackExpect("layout_zhaohua.json", "pack-zhaohua", "朝花", 5, 33, 33, 0),
-        PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 43, 3),
-        PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 34, 1),
-        PackExpect("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键", 4, 36, 35, 1),
+        PackExpect("layout_num26_t9.json", "pack-num26-t9", "数字行26+万象九键", 5, 46, 44, 2),
+        PackExpect("layout_t9.json", "pack-t9", "九键布局", 4, 35, 35, 0),
+        PackExpect("layout_9_18_26keys.json", "pack-9-18-26keys", "9+18+26键", 4, 36, 36, 0),
         PackExpect("layout_pulan.json", "pack-pulan", "普蓝", 4, 36, 34, 2),
         PackExpect("layout_shuicai.json", "pack-shuicai", "水彩", 4, 37, 35, 2),
-        PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 35, 9),
-        PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 34, 1),
+        PackExpect("layout_26key.json", "pack-26key", "26键", 4, 44, 36, 8),
+        PackExpect("layout_wanxiang_t9.json", "pack-wanxiang-t9", "万象九键", 4, 35, 35, 0),
         // 4 套恢复布局（#299 文件，登记项）：顶层 default 主键盘，非 rime.default。
-        PackExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1, "default"),
-        PackExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1, "default"),
-        PackExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1, "default"),
-        // m-9：企鹅布局补登记（旧节点词表，顶层 default 单键盘，34 键
-        // 中仅 ?123 层切换键为空操作；行／键／映射数按真实文件实测值钉死）。
-        PackExpect("TextKeyboardLayout.企鹅.json", "pack-qie", "企鹅", 4, 34, 33, 1, "default"),
+        PackExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 33, 0, "default"),
+        PackExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 33, 0, "default"),
+        PackExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 33, 0, "default"),
+        // m-9：企鹅布局补登记（旧节点词表，顶层 default 单键盘，34 键；
+        // ?123 层切换键本批已接通数字板，无空操作；行／键／映射数按真实文件实测值钉死）。
+        PackExpect("TextKeyboardLayout.企鹅.json", "pack-qie", "企鹅", 4, 34, 34, 0, "default"),
         PackExpect("default.json", "pack-default", "default", 5, 44, 44, 0, "default"),
     )
 
@@ -122,12 +122,12 @@ class LayoutPackTest {
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
             assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains(e.mainKeyboard))
         }
-        // 合计：479 键，456 已映射，23 空操作（层切换／应用动作未接），0 跳过。
-        // （staging 水彩 Symbol 键映射 +1 已映射／-1 空操作，E2 企鹅补登记
-        // +34 键／+33 已映射／+1 空操作，两边并集重算。）
+        // 合计：479 键，465 已映射，14 空操作（层切换／应用动作未接），0 跳过。
+        // （staging 合计 479／456／23，本批 ?123／123 接通数字板使 9 套各
+        // +1 已映射／-1 空操作，含 E2 补登记的企鹅，两边并集重算。）
         assertEquals(479, packs.sumOf { it.model.keyCount })
-        assertEquals(456, packs.sumOf { it.mappedKeys })
-        assertEquals(23, packs.sumOf { it.inertKeys })
+        assertEquals(465, packs.sumOf { it.mappedKeys })
+        assertEquals(14, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
@@ -317,14 +317,18 @@ class LayoutPackTest {
         return (result as LayoutPackResult.Ok).pack
     }
 
-    @Test fun `symbol switch keys map to symbolic board and others stay inert`() {
-        // 研究报告 §3.2 的 6 个 Symbol 键：T9/T15 aux_bar 的符，14/17 键与数字板主行的符号。
+    @Test fun `switch keys map to numeric primary resume and symbol boards`() {
+        // 研究报告 §4 定论（方案 A）：?123/123 → 数字板；ABC → 回主键盘；
+        // 返回 → ResumeAction；6 个 Symbol 键仍切符号板（防回归，位置同 #319）。
+        val numeric = SkinAction.KeyboardType("numeric")
         val symbolic = SkinAction.KeyboardType("symbolic")
-        val noop = SkinAction.Command(WhitelistAction.NONE)
+        val primary = SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD)
+        val resume = SkinAction.Command(WhitelistAction.RESUME)
         val multi = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_9_18_26keys.json").readBytes()
-        val t9 = parseNamedBytes(multi, "wanxiang_t9")
-        assertEquals("符", t9.model.auxBar!!.keys[3].label)
-        assertEquals(symbolic, t9.model.auxBar!!.keys[3].tap)
+        // 6 个 Symbol 键（防回归）。
+        val t9aux = parseNamedBytes(multi, "wanxiang_t9")
+        assertEquals("符", t9aux.model.auxBar!!.keys[3].label)
+        assertEquals(symbolic, t9aux.model.auxBar!!.keys[3].tap)
         val t15 = parseNamedBytes(multi, "wanxiang_15key")
         assertEquals("符", t15.model.auxBar!!.keys[7].label)
         assertEquals(symbolic, t15.model.auxBar!!.keys[7].tap)
@@ -334,22 +338,71 @@ class LayoutPackTest {
         val k17 = parseNamedBytes(multi, "wanxiang_17key")
         assertEquals("符号", k17.model.rows[4][0].label)
         assertEquals(symbolic, k17.model.rows[4][0].tap)
-        val numeric = parseNamedBytes(multi, "数字")
-        assertEquals("符号", numeric.model.rows[0][0].label)
-        assertEquals(symbolic, numeric.model.rows[0][0].tap)
+        val numericBoard = parseNamedBytes(multi, "数字")
+        assertEquals("符号", numericBoard.model.rows[0][0].label)
+        assertEquals(symbolic, numericBoard.model.rows[0][0].tap)
         val shuicai = parseAll().first { it.layoutId == "pack-shuicai" }
         assertEquals("符", shuicai.model.rows[3][2].label)
         assertEquals(symbolic, shuicai.model.rows[3][2].tap)
-        // 其余抽样保持空操作（防全量映射回归）：?123／123／返回取真实文件，
-        // ABC 只在 __layer__:数字 行数组里（parse 不取该形），取最小布局断言。
+        // ?123 主键盘行键 → 数字板（26 键的 label 带首尾空格，断言原值以锁定 trim）。
         val main = parseNamedBytes(multi, null)
         assertEquals("?123", main.model.rows[3][0].label)
-        assertEquals(noop, main.model.rows[3][0].tap)
+        assertEquals(numeric, main.model.rows[3][0].tap)
+        val num26t9Bytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_num26_t9.json").readBytes()
+        val num26t9 = parseNamedBytes(num26t9Bytes, null)
+        assertEquals("?123", num26t9.model.rows[4][0].label)
+        assertEquals(numeric, num26t9.model.rows[4][0].tap)
+        val t9Bytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_t9.json").readBytes()
+        val t9 = parseNamedBytes(t9Bytes, null)
+        assertEquals("?123", t9.model.rows[3][0].label)
+        assertEquals(numeric, t9.model.rows[3][0].tap)
+        val key26Bytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_26key.json").readBytes()
+        val key26 = parseNamedBytes(key26Bytes, null)
+        assertEquals(" ?123 ", key26.model.rows[3][1].label)
+        assertEquals(numeric, key26.model.rows[3][1].tap)
+        val wanxiangBytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_wanxiang_t9.json").readBytes()
+        val wanxiang = parseNamedBytes(wanxiangBytes, null)
+        assertEquals("?123", wanxiang.model.rows[3][0].label)
+        assertEquals(numeric, wanxiang.model.rows[3][0].tap)
+        // 123 主键盘行键 → 数字板（与 ?123 同槽位同意图）。
         assertEquals("123", k14.model.rows[4][1].label)
-        assertEquals(noop, k14.model.rows[4][1].tap)
-        assertEquals("返回", numeric.model.rows[3][0].label)
-        assertEquals(noop, numeric.model.rows[3][0].tap)
-        assertEquals(noop, parseMinimalKey("""{"type":"LayoutSwitchKey","label":"ABC","subLabel":"Text"}""").tap)
+        assertEquals(numeric, k14.model.rows[4][1].tap)
+        val qilieBytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/TextKeyboardLayout.七列键盘.json").readBytes()
+        val qilie = parseNamedBytes(qilieBytes, null)
+        assertEquals("123", qilie.model.rows[4][0].label)
+        assertEquals(numeric, qilie.model.rows[4][0].tap)
+        val zhishiBytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/TextKeyboardLayout.芝士.json").readBytes()
+        val zhishi = parseNamedBytes(zhishiBytes, null)
+        assertEquals("123", zhishi.model.rows[3][0].label)
+        assertEquals(numeric, zhishi.model.rows[3][0].tap)
+        val huzhengjuBytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/TextKeyboardLayout.虎整句18键.json").readBytes()
+        val huzhengju = parseNamedBytes(huzhengjuBytes, null)
+        assertEquals("123", huzhengju.model.rows[3][0].label)
+        assertEquals(numeric, huzhengju.model.rows[3][0].tap)
+        // aux_bar 里的 ?123 → 数字板（经 toSidePanelDefs 产 SwitchKeyboardTypeAction）。
+        val num26t9Aux = parseNamedBytes(num26t9Bytes, "wanxiang_t9")
+        assertEquals("?123", num26t9Aux.model.auxBar!!.keys[3].label)
+        assertEquals(numeric, num26t9Aux.model.auxBar!!.keys[3].tap)
+        val wanxiangAux = parseNamedBytes(wanxiangBytes, "万象九键")
+        assertEquals("?123", wanxiangAux.model.auxBar!!.keys[3].label)
+        assertEquals(numeric, wanxiangAux.model.auxBar!!.keys[3].tap)
+        // ABC → 回主键盘（不走 RETURN_LAST，见研究报告 §4.2 边角推演）。
+        val pulanBytes = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/layout_pulan.json").readBytes()
+        val pulanEditor = parseNamedBytes(pulanBytes, "editor")
+        assertEquals("ABC", pulanEditor.model.rows[3][0].label)
+        assertEquals(primary, pulanEditor.model.rows[3][0].tap)
+        val pulanTextEditor = parseNamedBytes(pulanBytes, "text_editor")
+        assertEquals("ABC", pulanTextEditor.model.rows[0][0].label)
+        assertEquals(primary, pulanTextEditor.model.rows[0][0].tap)
+        // num26_t9 的 ABC 在顶层对象形 数字/default（selectKeyboard 不取该形），
+        // 键对象原文照抄，仅把位置改挂到 rime.数字 对象形下解析。
+        val num26t9AbcJson = """{"rime":{"数字":{"default":[[{"type":"LayoutSwitchKey","label":"ABC","subLabel":"Text","weight":0.15}]]}}}"""
+        val num26t9Abc = parseNamed(num26t9AbcJson, "数字")
+        assertEquals("ABC", num26t9Abc.model.rows[0][0].label)
+        assertEquals(primary, num26t9Abc.model.rows[0][0].tap)
+        // 返回 → ResumeAction（与出厂数字板返回键同动作）。
+        assertEquals("返回", numericBoard.model.rows[3][0].label)
+        assertEquals(resume, numericBoard.model.rows[3][0].tap)
     }
 
     @Test fun `named keyboard parses aux bar with default symbols`() {
