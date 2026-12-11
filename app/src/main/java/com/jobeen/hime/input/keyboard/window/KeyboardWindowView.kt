@@ -2539,7 +2539,7 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
-        // 细化探针（2026-12-09，Hime 适配）：Jime 的注记点在 preedit
+        // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
         // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
         // 同步调用本身，紧随其后记。
         com.jobeen.hime.skin.perf.PerfMonitor.noteStage(

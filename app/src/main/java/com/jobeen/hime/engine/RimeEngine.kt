@@ -1169,7 +1169,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                         if (isLetterKey(key)) {
                             // 字母键（无 Ctrl/Alt/Meta）：首键的上文
                             // 接线走 Action.LetterKey，见该 Action 注释。
-                            // 细化探针（2026-12-09，Hime 适配）：Jime 无
+                            // 细化探针（2026-12-09，Hime 适配）：对照实现无
                             // LetterKey 分支，字母键直走 InputKey；Hime
                             // 字母键改道 sendLetterKeyJob——入队点与普通键
                             // 同口径记在此处，出队点在 sendLetterKeyJob 的
@@ -1273,7 +1273,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     private fun sendLetterKeyJob(key: KeyEvent.CodeEvent) {
         sendJob {
             // 细化探针（2026-12-09，Hime 适配）：字母键 rime 作业终点，
-            // 与 processKeyInternal 的 LetterKey 入队点配对（Jime 无此分支）。
+            // 与 processKeyInternal 的 LetterKey 入队点配对（对照实现无此分支）。
             com.jobeen.hime.skin.perf.PerfMonitor.noteRimeDequeued()
             when (
                 decideLeftContext(

@@ -11,15 +11,15 @@ class PerfPanelSupportTest {
 
     @Test
     fun menuTintArgb_darkLightAlphaAndBrightness() {
-        // 深色：Hime 无 Jime 的玻璃 tint 函数可逐项对齐，公式（Hct tone+7 @ 0.63）
-        // 从 Jime 原文照搬；此处只钉可独立验证的性质：alpha 字节为 0.63*255 取整，
+        // 深色：Hime 无对照实现的玻璃 tint 函数可逐项对齐，公式（Hct tone+7 @ 0.63）
+        // 从对照实现原文照搬；此处只钉可独立验证的性质：alpha 字节为 0.63*255 取整，
         // 且 tint 比卡色亮。
         val darkCard = 0xFF19191C.toInt()
         // 深色 tint 必须比卡色亮（tone+7），且 alpha 字节为 0.63*255 取整。
         assertEquals(0xA1, (menuTintArgb(darkCard, true) ushr 24) and 0xFF)
         assertTrue(menuTintArgb(darkCard, true) and 0x00FFFFFF > darkCard and 0x00FFFFFF)
 
-        // 浅色：卡色 @ 0.55，RGB 不动、alpha 字节 0.55*255 取整（公式从 Jime 原文照搬）。
+        // 浅色：卡色 @ 0.55，RGB 不动、alpha 字节 0.55*255 取整（公式从对照实现原文照搬）。
         val lightCard = 0xFFF0EDEE.toInt()
         // 浅色 tint 就是卡色本身压 0.55：RGB 不动，alpha 字节 0.55*255 取整。
         assertEquals(0x8CF0EDEE.toInt(), menuTintArgb(lightCard, false))
