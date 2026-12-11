@@ -130,6 +130,7 @@ import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlin.math.roundToInt
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
@@ -1259,8 +1260,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.schema_download_header),
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
+                                style = prismType.subheadline,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.weight(1f))
@@ -1326,8 +1326,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         downloadFormErrorText(downloadFormError!!),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        style = prismType.subheadline,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -1473,8 +1472,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             entry.url,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            style = prismType.subheadline,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.MiddleEllipsis,
@@ -1518,8 +1516,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         downloadHeaderNotice!!,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        style = prismType.subheadline,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -1569,15 +1566,13 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             stringResource(R.string.schema_dir_migration_failed),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = prismType.subheadline,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Text(
                             DeepErrorMapper.userMessageForMessage(context, migrationError),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = prismType.subheadline,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         TextButton(onClick = {
@@ -1599,8 +1594,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             if (schemasEmpty) {
                 Text(
                     stringResource(R.string.schema_dir_empty_schemes),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1769,8 +1763,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             schema.id,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            style = prismType.subheadline,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -1920,8 +1913,7 @@ private fun SchemaManageContent(
         ) {
             Text(
                 text = stringResource(R.string.schema_manage_selected),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1932,7 +1924,7 @@ private fun SchemaManageContent(
                 shape = MaterialTheme.shapes.large,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
             ) {
-                Text(stringResource(R.string.schema_manage_save), fontSize = 14.sp)
+                Text(stringResource(R.string.schema_manage_save), style = prismType.subheadline)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -1945,8 +1937,7 @@ private fun SchemaManageContent(
         Spacer(Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.schema_manage_all),
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -1986,8 +1977,7 @@ private fun SchemaManageContent(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     item.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
+                                    style = prismType.subheadline,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -2104,8 +2094,7 @@ private fun ManageEnabledList(
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     schema.id,
-                                    fontSize = 14.sp,
-                                    lineHeight = 20.sp,
+                                    style = prismType.subheadline,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -2286,16 +2275,14 @@ private fun SchemeDirBrowserContent(
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             stringResource(R.string.schema_dir_schemes, count),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            style = prismType.subheadline,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     if (name == currentDir) {
                                         Text(
                                             stringResource(R.string.schema_dir_current_badge),
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
+                                            style = prismType.subheadline,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
                                         Spacer(Modifier.width(8.dp))
@@ -2319,8 +2306,7 @@ private fun SchemeDirBrowserContent(
                 val schemes = SchemeDirs.schemesInDir(File(root, detailDir))
                 Text(
                     stringResource(R.string.schema_dir_breadcrumb, dirDisplayName(detailDir)),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -2360,8 +2346,7 @@ private fun SchemeDirBrowserContent(
         if (switching) {
             Text(
                 stringResource(R.string.schema_dir_switching),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
@@ -2376,8 +2361,7 @@ private fun SchemeDirBrowserContent(
         ) {
             Text(
                 stringResource(R.string.schema_dir_current, dirDisplayName(currentDir)),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 modifier = Modifier.weight(1f),
             )
             Button(

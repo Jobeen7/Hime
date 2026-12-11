@@ -57,6 +57,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -325,8 +326,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                                     stringResource(R.string.schema_grammar_model_failed)
                                 else -> stringResource(R.string.schema_grammar_model_desc)
                             },
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = prismType.subheadline,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -552,15 +552,13 @@ private fun UpdateInfoRow(
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = prismType.subheadline,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = prismType.subheadline,
             color = valueColor,
             maxLines = 1,
         )

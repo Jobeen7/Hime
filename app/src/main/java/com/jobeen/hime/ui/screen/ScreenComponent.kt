@@ -158,10 +158,13 @@ object ScreenComponent {
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                // 文字走 label：底是 accent@34% 玻璃＋accent@55% 进度，
+                // 硬白字浅色未填充段约 1.74:1、深色填充段约 3.04:1；
+                // label 浅色约 12:1／7.35:1，深色未填充段约 6.47:1。
                 Text(
                     text = "${(fraction * 100).toInt()}%",
-                    color = Color.White,
-                    fontSize = 13.sp,
+                    style = prismType.footnote,
+                    color = colors.label,
                     fontWeight = FontWeight.SemiBold,
                 )
             }

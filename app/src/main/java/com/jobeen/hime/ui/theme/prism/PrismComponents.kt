@@ -116,10 +116,11 @@ fun PrismSectionHeader(
             Spacer(Modifier.width(6.dp))
         }
         // 组标题：截图（文件页「文件与传输 / 数据管理」）里字号略小于行标题、
-        // 半粗、次级色；prism 的 headline 17 会与行标题同大，这里取 15 保持层级。
+        // 半粗、次级色；取 footnote 13/18 保持层级（与 ScreenComponent
+        // 组标题口径一致），不再 copy 改字号留旧行高。
         Text(
             text = title,
-            style = prismType.subheadline.copy(fontSize = 13.sp),
+            style = prismType.footnote,
             fontWeight = FontWeight.SemiBold,
             color = colors.secondaryLabel,
             maxLines = 2,
@@ -750,7 +751,7 @@ fun PrismTextField(
     )
 }
 
-/** 统一单选圆点：替换 Material `RadioButton`（选中用强调色实心 + 白心）。 */
+/** 统一单选圆点：替换 Material `RadioButton`（选中用强调色实心 + onPrimary 心）。 */
 @Composable
 fun PrismRadio(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accent = MaterialTheme.colorScheme.primary
@@ -777,11 +778,13 @@ fun PrismRadio(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modi
                 ),
         )
         if (selected) {
+            // 心色走 onPrimary：深色强调色多为浅色，白心对比度只有
+            // 1.67–3.84（品牌色 1.81），非文字图形门槛 3:1 也不过。
             Box(
                 Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.Color.White),
+                    .background(MaterialTheme.colorScheme.onPrimary),
             )
         }
     }
@@ -1177,7 +1180,8 @@ fun PrismChip(
         }
     }
 }
-/** 统一复选框：替换 Material `Checkbox`（选中＝强调色圆角实心 + 白勾）。
+/** 统一复选框：替换 Material `Checkbox`（选中＝强调色圆角实心 + onPrimary 勾；
+ * 白勾在深色浅强调色上对比度 1.67–3.84，过不了非文字 3:1）。
  *
  * 数值自定暂行（深审 D 组 §4 #6：此前无出处标注）：触区 24dp、方块
  * 20dp、圆角 6dp、未选边 1.5dp、禁用 alpha 0.38、勾 12dp／线宽
@@ -1227,18 +1231,20 @@ fun PrismCheckbox(
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
+                // Canvas 绘制域非组合期，勾色先在此捕获。
+                val checkColor = MaterialTheme.colorScheme.onPrimary
                 Canvas(Modifier.size(12.dp)) {
                     val w = size.width
                     val h = size.height
                     drawLine(
-                        color = Color.White,
+                        color = checkColor,
                         start = Offset(w * 0.12f, h * 0.55f),
                         end = Offset(w * 0.42f, h * 0.84f),
                         strokeWidth = w * 0.16f,
                         cap = androidx.compose.ui.graphics.StrokeCap.Round,
                     )
                     drawLine(
-                        color = Color.White,
+                        color = checkColor,
                         start = Offset(w * 0.42f, h * 0.84f),
                         end = Offset(w * 0.90f, h * 0.18f),
                         strokeWidth = w * 0.16f,

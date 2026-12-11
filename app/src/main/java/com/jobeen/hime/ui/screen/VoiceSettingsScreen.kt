@@ -60,6 +60,7 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.File
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
@@ -648,7 +649,7 @@ fun VoiceSettingsScreen(
         val uninstalledText = stringResource(R.string.voice_model_uninstalled)
         Text(
             text = stringResource(R.string.voice_offline_catalog),
-            fontSize = 14.sp,
+            style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
@@ -914,7 +915,7 @@ fun VoiceSettingsScreen(
                             if (onlineProviderRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.voice_tag_online),
-                                    fontSize = 14.sp,
+                                    style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
@@ -924,7 +925,7 @@ fun VoiceSettingsScreen(
                             if (localProviderRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.voice_dialog_group_local),
-                                    fontSize = 14.sp,
+                                    style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
@@ -943,7 +944,7 @@ fun VoiceSettingsScreen(
                             if (unconnectedVendorRows.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.asr_vendor_group_not_connected),
-                                    fontSize = 14.sp,
+                                    style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
@@ -1129,8 +1130,7 @@ private fun VoiceStaticRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = prismType.subheadline,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )

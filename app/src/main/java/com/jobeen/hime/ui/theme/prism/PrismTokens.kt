@@ -176,8 +176,11 @@ fun prismFallbackColors(): PrismColors = PrismColors(
     block = Color(0xFFE3EDEB),
     inset = Color(0xFFD7E4E2),
     label = Color(0xFF121C1B),
-    secondaryLabel = Color(0xFF5E6C69),
-    tertiaryLabel = Color(0xFF606E6B),
+    // 与 prismColorsOf 浅色同式：onSurfaceVariantLight #4E5B59 向黑
+    // lerp 0.38／0.25。旧值 #5E6C69／#606E6B 在 inset 面上只有
+    // 4.21／4.08:1，过不了正文 4.5。
+    secondaryLabel = Color(0xFF303837),
+    tertiaryLabel = Color(0xFF3B4443),
     separator = Color(0x2E0B1F1C),
     fill = Color(0x140B1F1C),
     isDark = false,

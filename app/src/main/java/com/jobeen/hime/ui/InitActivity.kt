@@ -137,7 +137,7 @@ class InitActivity : ImeActivity() {
                             Text(
                                 text = stringResource(R.string.init_failed_message),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
 
@@ -192,7 +192,7 @@ class InitActivity : ImeActivity() {
                             Text(
                                 text = stringResource(R.string.init_timeout_message),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
 
@@ -252,7 +252,7 @@ class InitActivity : ImeActivity() {
                             Text(
                                 text = stringResource(descRes),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
 
@@ -263,7 +263,7 @@ class InitActivity : ImeActivity() {
                                 Text(
                                     text = stringResource(R.string.init_still_waiting),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
                             }
