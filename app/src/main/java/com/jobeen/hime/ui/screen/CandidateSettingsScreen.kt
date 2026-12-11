@@ -33,11 +33,10 @@ import com.jobeen.hime.data.manager.CandidateManager
 import com.jobeen.hime.data.merge.FuzzySound
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -203,91 +202,181 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
         // 候选页分组（2026-10-29 批量第 3 项，按参考分类重组）：
             // 候选内容（预测与增强）＋窗口显示（序号、注释、边框）。
             SettingsGroup(title = stringResource(R.string.candidate_content)) {
-                SwitchRow(
-                    title = stringResource(R.string.model_prediction_enable),
-                    checked = predictionEnabled,
-                    onCheckedChange = {
-                        predictionEnabled = it
-                        CandidateManager.setPredictionEnabled(context, it)
+                val predictionEnabledTitle = stringResource(R.string.model_prediction_enable)
+                val onPredictionEnabledChange: (Boolean) -> Unit = {
+                    predictionEnabled = it
+                    CandidateManager.setPredictionEnabled(context, it)
+                }
+                PrismRow(
+                    title = predictionEnabledTitle,
+                    modifier = Modifier.rowAnchor(predictionEnabledTitle),
+                    onClick = { onPredictionEnabledChange(!predictionEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = predictionEnabled,
+                            onCheckedChange = onPredictionEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.model_rerank_enable),
-                    checked = rerankEnabled,
-                    onCheckedChange = {
-                        rerankEnabled = it
-                        CandidateManager.setRerankEnabled(context, it)
+                val rerankEnabledTitle = stringResource(R.string.model_rerank_enable)
+                val onRerankEnabledChange: (Boolean) -> Unit = {
+                    rerankEnabled = it
+                    CandidateManager.setRerankEnabled(context, it)
+                }
+                PrismRow(
+                    title = rerankEnabledTitle,
+                    modifier = Modifier.rowAnchor(rerankEnabledTitle),
+                    onClick = { onRerankEnabledChange(!rerankEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = rerankEnabled,
+                            onCheckedChange = onRerankEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.email_suffix_enable),
-                    checked = emailSuffixEnabled,
-                    onCheckedChange = {
-                        emailSuffixEnabled = it
-                        CandidateManager.setEmailSuffixEnabled(context, it)
+                val emailSuffixEnabledTitle = stringResource(R.string.email_suffix_enable)
+                val onEmailSuffixEnabledChange: (Boolean) -> Unit = {
+                    emailSuffixEnabled = it
+                    CandidateManager.setEmailSuffixEnabled(context, it)
+                }
+                PrismRow(
+                    title = emailSuffixEnabledTitle,
+                    modifier = Modifier.rowAnchor(emailSuffixEnabledTitle),
+                    onClick = { onEmailSuffixEnabledChange(!emailSuffixEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = emailSuffixEnabled,
+                            onCheckedChange = onEmailSuffixEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.rare_characters_enable),
+                val rareCharactersEnabledTitle = stringResource(R.string.rare_characters_enable)
+                val onRareCharactersEnabledChange: (Boolean) -> Unit = {
+                    rareCharactersEnabled = it
+                    CandidateManager.setRareCharactersEnabled(context, it)
+                }
+                PrismRow(
+                    title = rareCharactersEnabledTitle,
                     subtitle = stringResource(R.string.rare_characters_enable_desc),
-                    checked = rareCharactersEnabled,
-                    onCheckedChange = {
-                        rareCharactersEnabled = it
-                        CandidateManager.setRareCharactersEnabled(context, it)
+                    modifier = Modifier.rowAnchor(rareCharactersEnabledTitle),
+                    onClick = { onRareCharactersEnabledChange(!rareCharactersEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = rareCharactersEnabled,
+                            onCheckedChange = onRareCharactersEnabledChange,
+                        )
                     },
                 )
                 // F15 计算器候选门控（默认开）：关时算式不再注入候选栏首位。
                 MergedGateRow(MergeFeatureGate.Feature.CALCULATOR)
-                SwitchRow(
-                    title = stringResource(R.string.sentence_learning_title),
+                val sentenceLearningEnabledTitle = stringResource(R.string.sentence_learning_title)
+                val onSentenceLearningEnabledChange: (Boolean) -> Unit = {
+                    sentenceLearningEnabled = it
+                    MergeWiring.setSentenceLearningEnabled(context, it)
+                }
+                PrismRow(
+                    title = sentenceLearningEnabledTitle,
                     subtitle = stringResource(R.string.sentence_learning_desc),
-                    checked = sentenceLearningEnabled,
-                    onCheckedChange = {
-                        sentenceLearningEnabled = it
-                        MergeWiring.setSentenceLearningEnabled(context, it)
+                    modifier = Modifier.rowAnchor(sentenceLearningEnabledTitle),
+                    onClick = { onSentenceLearningEnabledChange(!sentenceLearningEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = sentenceLearningEnabled,
+                            onCheckedChange = onSentenceLearningEnabledChange,
+                        )
                     },
                 )
             }
 
             SettingsGroup(title = stringResource(R.string.candidate_window)) {
-                SwitchRow(
-                    title = stringResource(R.string.candidate_show_index),
-                    checked = showIndex,
-                    onCheckedChange = {
-                        showIndex = it
-                        CandidateManager.setShowIndex(context, it)
+                val showIndexTitle = stringResource(R.string.candidate_show_index)
+                val onShowIndexChange: (Boolean) -> Unit = {
+                    showIndex = it
+                    CandidateManager.setShowIndex(context, it)
+                }
+                PrismRow(
+                    title = showIndexTitle,
+                    modifier = Modifier.rowAnchor(showIndexTitle),
+                    onClick = { onShowIndexChange(!showIndex) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = showIndex,
+                            onCheckedChange = onShowIndexChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_show_comment),
-                    checked = showComment,
-                    onCheckedChange = {
-                        showComment = it
-                        CandidateManager.setShowComment(context, it)
+                val showCommentTitle = stringResource(R.string.candidate_show_comment)
+                val onShowCommentChange: (Boolean) -> Unit = {
+                    showComment = it
+                    CandidateManager.setShowComment(context, it)
+                }
+                PrismRow(
+                    title = showCommentTitle,
+                    modifier = Modifier.rowAnchor(showCommentTitle),
+                    onClick = { onShowCommentChange(!showComment) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = showComment,
+                            onCheckedChange = onShowCommentChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_inline_input_mode),
-                    checked = inlineInputModeEnabled,
-                    onCheckedChange = {
-                        inlineInputModeEnabled = it
-                        CandidateManager.setInlineInputModeEnabled(context, it)
+                val inlineInputModeEnabledTitle = stringResource(R.string.candidate_inline_input_mode)
+                val onInlineInputModeEnabledChange: (Boolean) -> Unit = {
+                    inlineInputModeEnabled = it
+                    CandidateManager.setInlineInputModeEnabled(context, it)
+                }
+                PrismRow(
+                    title = inlineInputModeEnabledTitle,
+                    modifier = Modifier.rowAnchor(inlineInputModeEnabledTitle),
+                    onClick = { onInlineInputModeEnabledChange(!inlineInputModeEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = inlineInputModeEnabled,
+                            onCheckedChange = onInlineInputModeEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_border),
-                    checked = borderEnabled,
-                    onCheckedChange = {
-                        borderEnabled = it
-                        CandidateManager.setBorderEnabled(context, it)
+                val borderEnabledTitle = stringResource(R.string.candidate_border)
+                val onBorderEnabledChange: (Boolean) -> Unit = {
+                    borderEnabled = it
+                    CandidateManager.setBorderEnabled(context, it)
+                }
+                PrismRow(
+                    title = borderEnabledTitle,
+                    modifier = Modifier.rowAnchor(borderEnabledTitle),
+                    onClick = { onBorderEnabledChange(!borderEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = borderEnabled,
+                            onCheckedChange = onBorderEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_line_limit),
-                    checked = lineLimitEnabled,
-                    onCheckedChange = {
-                        lineLimitEnabled = it
-                        CandidateManager.setLineLimitEnabled(context, it)
+                val lineLimitEnabledTitle = stringResource(R.string.candidate_line_limit)
+                val onLineLimitEnabledChange: (Boolean) -> Unit = {
+                    lineLimitEnabled = it
+                    CandidateManager.setLineLimitEnabled(context, it)
+                }
+                PrismRow(
+                    title = lineLimitEnabledTitle,
+                    modifier = Modifier.rowAnchor(lineLimitEnabledTitle),
+                    onClick = { onLineLimitEnabledChange(!lineLimitEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = lineLimitEnabled,
+                            onCheckedChange = onLineLimitEnabledChange,
+                        )
                     },
                 )
                 SliderRow(
@@ -328,45 +417,90 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     },
                     steps = 13,
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_auto_shrink),
-                    checked = autoShrinkEnabled,
-                    onCheckedChange = {
-                        autoShrinkEnabled = it
-                        CandidateManager.setAutoShrinkEnabled(context, it)
+                val autoShrinkEnabledTitle = stringResource(R.string.candidate_auto_shrink)
+                val onAutoShrinkEnabledChange: (Boolean) -> Unit = {
+                    autoShrinkEnabled = it
+                    CandidateManager.setAutoShrinkEnabled(context, it)
+                }
+                PrismRow(
+                    title = autoShrinkEnabledTitle,
+                    modifier = Modifier.rowAnchor(autoShrinkEnabledTitle),
+                    onClick = { onAutoShrinkEnabledChange(!autoShrinkEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = autoShrinkEnabled,
+                            onCheckedChange = onAutoShrinkEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_full_display),
-                    checked = fullDisplayEnabled,
-                    onCheckedChange = {
-                        fullDisplayEnabled = it
-                        CandidateManager.setFullDisplayEnabled(context, it)
+                val fullDisplayEnabledTitle = stringResource(R.string.candidate_full_display)
+                val onFullDisplayEnabledChange: (Boolean) -> Unit = {
+                    fullDisplayEnabled = it
+                    CandidateManager.setFullDisplayEnabled(context, it)
+                }
+                PrismRow(
+                    title = fullDisplayEnabledTitle,
+                    modifier = Modifier.rowAnchor(fullDisplayEnabledTitle),
+                    onClick = { onFullDisplayEnabledChange(!fullDisplayEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = fullDisplayEnabled,
+                            onCheckedChange = onFullDisplayEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_inline_suggestion),
-                    checked = inlineSuggestionEnabled,
-                    onCheckedChange = {
-                        inlineSuggestionEnabled = it
-                        CandidateManager.setInlineSuggestionEnabled(context, it)
+                val inlineSuggestionEnabledTitle = stringResource(R.string.candidate_inline_suggestion)
+                val onInlineSuggestionEnabledChange: (Boolean) -> Unit = {
+                    inlineSuggestionEnabled = it
+                    CandidateManager.setInlineSuggestionEnabled(context, it)
+                }
+                PrismRow(
+                    title = inlineSuggestionEnabledTitle,
+                    modifier = Modifier.rowAnchor(inlineSuggestionEnabledTitle),
+                    onClick = { onInlineSuggestionEnabledChange(!inlineSuggestionEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = inlineSuggestionEnabled,
+                            onCheckedChange = onInlineSuggestionEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_swipe_paging),
+                val swipePagingEnabledTitle = stringResource(R.string.candidate_swipe_paging)
+                val onSwipePagingEnabledChange: (Boolean) -> Unit = {
+                    swipePagingEnabled = it
+                    CandidateManager.setSwipePagingEnabled(context, it)
+                }
+                PrismRow(
+                    title = swipePagingEnabledTitle,
                     subtitle = stringResource(R.string.candidate_swipe_paging_desc),
-                    checked = swipePagingEnabled,
-                    onCheckedChange = {
-                        swipePagingEnabled = it
-                        CandidateManager.setSwipePagingEnabled(context, it)
+                    modifier = Modifier.rowAnchor(swipePagingEnabledTitle),
+                    onClick = { onSwipePagingEnabledChange(!swipePagingEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = swipePagingEnabled,
+                            onCheckedChange = onSwipePagingEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_manual_paging_button),
-                    checked = manualPagingButtonEnabled,
-                    onCheckedChange = {
-                        manualPagingButtonEnabled = it
-                        CandidateManager.setManualPagingButtonEnabled(context, it)
+                val manualPagingButtonEnabledTitle = stringResource(R.string.candidate_manual_paging_button)
+                val onManualPagingButtonEnabledChange: (Boolean) -> Unit = {
+                    manualPagingButtonEnabled = it
+                    CandidateManager.setManualPagingButtonEnabled(context, it)
+                }
+                PrismRow(
+                    title = manualPagingButtonEnabledTitle,
+                    modifier = Modifier.rowAnchor(manualPagingButtonEnabledTitle),
+                    onClick = { onManualPagingButtonEnabledChange(!manualPagingButtonEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = manualPagingButtonEnabled,
+                            onCheckedChange = onManualPagingButtonEnabledChange,
+                        )
                     },
                 )
                 Text(
@@ -378,37 +512,51 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
 
             // C01 九键词组自训：开关 + 已学统计 + 模型文件导出/导入/清除。
             SettingsGroup(title = stringResource(R.string.t9_self_train_title)) {
-                SwitchRow(
-                    title = stringResource(R.string.t9_self_train_enable),
+                val t9SelfTrainEnabledTitle = stringResource(R.string.t9_self_train_enable)
+                val onT9SelfTrainEnabledChange: (Boolean) -> Unit = {
+                    t9SelfTrainEnabled = it
+                    CandidateManager.setT9SelfTrainEnabled(context, it)
+                }
+                PrismRow(
+                    title = t9SelfTrainEnabledTitle,
                     subtitle = stringResource(R.string.t9_self_train_enable_desc),
-                    checked = t9SelfTrainEnabled,
-                    onCheckedChange = {
-                        t9SelfTrainEnabled = it
-                        CandidateManager.setT9SelfTrainEnabled(context, it)
+                    modifier = Modifier.rowAnchor(t9SelfTrainEnabledTitle),
+                    onClick = { onT9SelfTrainEnabledChange(!t9SelfTrainEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = t9SelfTrainEnabled,
+                            onCheckedChange = onT9SelfTrainEnabledChange,
+                        )
                     },
                 )
-                ActionRow(
+                PrismRow(
                     title = stringResource(R.string.t9_self_train_learned),
                     subtitle = stringResource(
                         R.string.t9_self_train_stats,
                         t9Stats.words,
                         t9Stats.trigrams,
                     ),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.t9_self_train_learned)),
+                    showChevron = false,
                     trailing = {},
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.t9_self_train_export),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.t9_self_train_export)),
                     onClick = {
                         val stamp = FileStamp.exportStamp(System.currentTimeMillis())
                         exportLauncher.launch("hime-t9-self-train-$stamp.txt")
                     },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.t9_self_train_import),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.t9_self_train_import)),
                     onClick = { importLauncher.launch(arrayOf("text/plain", "*/*")) },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.t9_self_train_clear),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.t9_self_train_clear)),
                     onClick = {
                         t9Scope.launch(Dispatchers.IO) {
                             T9SelfTrainModel.clearFiles(context.filesDir)
@@ -427,25 +575,43 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             // G04 双拼纠错与模糊音：两开关点下立即生效；分组行仅模糊音
             // 开时可点（关时置灰 + 锁定原因行），分组点选即写偏好。
             SettingsGroup(title = stringResource(R.string.candidate_fuzzy_group)) {
-                SwitchRow(
-                    title = stringResource(R.string.candidate_neighbor_correct),
+                val neighborCorrectEnabledTitle = stringResource(R.string.candidate_neighbor_correct)
+                val onNeighborCorrectEnabledChange: (Boolean) -> Unit = {
+                    neighborCorrectEnabled = it
+                    MergeWiring.setNeighborCorrectEnabled(context, it)
+                }
+                PrismRow(
+                    title = neighborCorrectEnabledTitle,
                     subtitle = stringResource(R.string.candidate_neighbor_correct_desc),
-                    checked = neighborCorrectEnabled,
-                    onCheckedChange = {
-                        neighborCorrectEnabled = it
-                        MergeWiring.setNeighborCorrectEnabled(context, it)
+                    modifier = Modifier.rowAnchor(neighborCorrectEnabledTitle),
+                    onClick = { onNeighborCorrectEnabledChange(!neighborCorrectEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = neighborCorrectEnabled,
+                            onCheckedChange = onNeighborCorrectEnabledChange,
+                        )
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.candidate_fuzzy_sound),
+                val fuzzyEnabledTitle = stringResource(R.string.candidate_fuzzy_sound)
+                val onFuzzyEnabledChange: (Boolean) -> Unit = {
+                    fuzzyEnabled = it
+                    MergeWiring.setFuzzyEnabled(context, it)
+                }
+                PrismRow(
+                    title = fuzzyEnabledTitle,
                     subtitle = stringResource(R.string.candidate_fuzzy_sound_desc),
-                    checked = fuzzyEnabled,
-                    onCheckedChange = {
-                        fuzzyEnabled = it
-                        MergeWiring.setFuzzyEnabled(context, it)
+                    modifier = Modifier.rowAnchor(fuzzyEnabledTitle),
+                    onClick = { onFuzzyEnabledChange(!fuzzyEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = fuzzyEnabled,
+                            onCheckedChange = onFuzzyEnabledChange,
+                        )
                     },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.candidate_fuzzy_groups),
                     subtitle = if (fuzzyGroups.size == FuzzySound.GROUP_IDS.size ||
                         fuzzyGroups.isEmpty()
@@ -458,6 +624,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                                 ?.let { stringResource(it.second) }
                         }.joinToString("、")
                     },
+                    modifier = Modifier.rowAnchor(stringResource(R.string.candidate_fuzzy_groups)),
                     onClick = { showFuzzyGroupsDialog = true },
                     enabled = fuzzyEnabled,
                 )

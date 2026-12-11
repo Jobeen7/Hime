@@ -49,6 +49,8 @@ import com.jobeen.hime.data.ai.isAllowedBaseUrl
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AiSeeds
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -204,9 +206,10 @@ fun AiSettingsScreen(
         }
         // F12b 离线翻译语言包：入口行（不支持的设备上包页内如实说明）。
         ScreenComponent.GroupCard {
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = stringResource(R.string.translation_packs_title),
                 subtitle = stringResource(R.string.row_sub_translation_packs),
+                modifier = Modifier.rowAnchor(stringResource(R.string.translation_packs_title)),
                 onClick = {
                     context.startActivity(
                         android.content.Intent(
@@ -293,10 +296,19 @@ fun AiSettingsScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                ScreenComponent.SwitchRow(
-                    title = stringResource(R.string.ai_provider_enabled),
-                    checked = enabled,
-                    onCheckedChange = { enabled = it },
+                val enabledTitle = stringResource(R.string.ai_provider_enabled)
+                val onEnabledChange: (Boolean) -> Unit = { enabled = it }
+                PrismRow(
+                    title = enabledTitle,
+                    modifier = Modifier.rowAnchor(enabledTitle),
+                    onClick = { onEnabledChange(!enabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = enabled,
+                            onCheckedChange = onEnabledChange,
+                        )
+                    },
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.weight(1f))
@@ -513,22 +525,40 @@ fun AiSettingsScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.ai_edit_panel_enabled_title),
+            val aiEditPanelEnabledTitle = stringResource(R.string.ai_edit_panel_enabled_title)
+            val onAiEditPanelEnabledChange: (Boolean) -> Unit = {
+                aiEditPanelEnabled = it
+                AiEditPrefs.setPanelEnabled(context, it)
+            }
+            PrismRow(
+                title = aiEditPanelEnabledTitle,
                 subtitle = stringResource(R.string.ai_edit_panel_enabled_desc),
-                checked = aiEditPanelEnabled,
-                onCheckedChange = {
-                    aiEditPanelEnabled = it
-                    AiEditPrefs.setPanelEnabled(context, it)
+                modifier = Modifier.rowAnchor(aiEditPanelEnabledTitle),
+                onClick = { onAiEditPanelEnabledChange(!aiEditPanelEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = aiEditPanelEnabled,
+                        onCheckedChange = onAiEditPanelEnabledChange,
+                    )
                 },
             )
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.ai_edit_auto_select_title),
+            val aiEditAutoSelectTitle = stringResource(R.string.ai_edit_auto_select_title)
+            val onAiEditAutoSelectChange: (Boolean) -> Unit = {
+                aiEditAutoSelect = it
+                AiEditPrefs.setAutoSelectPreset(context, it)
+            }
+            PrismRow(
+                title = aiEditAutoSelectTitle,
                 subtitle = stringResource(R.string.ai_edit_auto_select_desc),
-                checked = aiEditAutoSelect,
-                onCheckedChange = {
-                    aiEditAutoSelect = it
-                    AiEditPrefs.setAutoSelectPreset(context, it)
+                modifier = Modifier.rowAnchor(aiEditAutoSelectTitle),
+                onClick = { onAiEditAutoSelectChange(!aiEditAutoSelect) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = aiEditAutoSelect,
+                        onCheckedChange = onAiEditAutoSelectChange,
+                    )
                 },
             )
         }
