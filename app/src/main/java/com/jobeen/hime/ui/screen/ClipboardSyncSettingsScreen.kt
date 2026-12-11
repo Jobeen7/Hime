@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -36,9 +34,9 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncServerConfig
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardGroup
 import com.jobeen.hime.data.merge.MergeFeatureGate
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,28 +119,23 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             MergedGateRow(MergeFeatureGate.Feature.CLIPBOARD_SYNC)
             Spacer(Modifier.height(4.dp))
             for (backend in ClipSyncBackend.entries) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectBackend(backend) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = config.backend == backend,
-                        onClick = { selectBackend(backend) },
-                    )
-                    Text(
-                        text = stringResource(
-                            when (backend) {
-                                ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
-                                ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
-                                ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+                PrismRow(
+                    title = stringResource(
+                        when (backend) {
+                            ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
+                            ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
+                            ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
+                        },
+                    ),
+                    onClick = { selectBackend(backend) },
+                    showChevron = false,
+                    leading = {
+                        RadioButton(
+                            selected = config.backend == backend,
+                            onClick = { selectBackend(backend) },
+                        )
+                    },
+                )
             }
             Spacer(Modifier.height(8.dp))
             // B4(b)：按后端明示拉取范围（SyncClipboard 全量历史分页、
@@ -179,12 +172,21 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             }
             // 明文同步开关（与 WebDAV 的允许明文 HTTP 同款）：默认关闭，
             // 关时 http:// / ws:// 地址直接拒绝同步；开启须先弹风险确认。
-            SwitchRow(
-                title = stringResource(R.string.clipboard_sync_allow_plaintext),
-                checked = config.allowPlaintext,
-                onCheckedChange = { wantOn ->
-                    if (wantOn) showPlaintextConfirm = true
-                    else saveConfig(config.copy(allowPlaintext = false))
+            val plaintextTitle = stringResource(R.string.clipboard_sync_allow_plaintext)
+            val onPlaintextChange: (Boolean) -> Unit = { wantOn ->
+                if (wantOn) showPlaintextConfirm = true
+                else saveConfig(config.copy(allowPlaintext = false))
+            }
+            PrismRow(
+                title = plaintextTitle,
+                onClick = { onPlaintextChange(!config.allowPlaintext) },
+                showChevron = false,
+                modifier = Modifier.rowAnchor(plaintextTitle),
+                trailing = {
+                    PrismSwitch(
+                        checked = config.allowPlaintext,
+                        onCheckedChange = onPlaintextChange,
+                    )
                 },
             )
             Text(
@@ -236,9 +238,12 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            ActionRow(
-                title = stringResource(R.string.clipboard_sync_test),
+            val testTitle = stringResource(R.string.clipboard_sync_test)
+            PrismRow(
+                title = testTitle,
                 subtitle = testResultText,
+                showChevron = false,
+                modifier = Modifier.rowAnchor(testTitle),
                 trailing = {
                     Button(
                         enabled = config.isConfigured,
@@ -251,9 +256,12 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     ) { Text(stringResource(R.string.clipboard_sync_test_button)) }
                 },
             )
-            ActionRow(
-                title = stringResource(R.string.clipboard_sync_now),
+            val syncNowTitle = stringResource(R.string.clipboard_sync_now)
+            PrismRow(
+                title = syncNowTitle,
                 subtitle = syncResultText,
+                showChevron = false,
+                modifier = Modifier.rowAnchor(syncNowTitle),
                 trailing = {
                     Button(
                         enabled = config.isConfigured,
@@ -266,12 +274,21 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     ) { Text(stringResource(R.string.clipboard_sync_now_button)) }
                 },
             )
-            SwitchRow(
-                title = stringResource(R.string.clipboard_sync_quick),
-                checked = quickSync,
-                onCheckedChange = {
-                    quickSync = it
-                    ClipSyncPrefs.setQuickSyncEnabled(context, it)
+            val quickSyncTitle = stringResource(R.string.clipboard_sync_quick)
+            val onQuickSyncChange: (Boolean) -> Unit = {
+                quickSync = it
+                ClipSyncPrefs.setQuickSyncEnabled(context, it)
+            }
+            PrismRow(
+                title = quickSyncTitle,
+                onClick = { onQuickSyncChange(!quickSync) },
+                showChevron = false,
+                modifier = Modifier.rowAnchor(quickSyncTitle),
+                trailing = {
+                    PrismSwitch(
+                        checked = quickSync,
+                        onCheckedChange = onQuickSyncChange,
+                    )
                 },
             )
             Text(
@@ -280,12 +297,21 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // B5(a)：图片/文件同步独立开关，默认关闭。
-            SwitchRow(
-                title = stringResource(R.string.clipboard_sync_images),
-                checked = imagesSync,
-                onCheckedChange = {
-                    imagesSync = it
-                    ClipSyncPrefs.setAttachmentSyncEnabled(context, it)
+            val imagesSyncTitle = stringResource(R.string.clipboard_sync_images)
+            val onImagesSyncChange: (Boolean) -> Unit = {
+                imagesSync = it
+                ClipSyncPrefs.setAttachmentSyncEnabled(context, it)
+            }
+            PrismRow(
+                title = imagesSyncTitle,
+                onClick = { onImagesSyncChange(!imagesSync) },
+                showChevron = false,
+                modifier = Modifier.rowAnchor(imagesSyncTitle),
+                trailing = {
+                    PrismSwitch(
+                        checked = imagesSync,
+                        onCheckedChange = onImagesSyncChange,
+                    )
                 },
             )
             Text(
@@ -365,16 +391,24 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             } else {
                 for (group in groups) {
                     val excluded = group.id in rules.excludedGroupIds
-                    SwitchRow(
+                    val onGroupSyncChange: (Boolean) -> Unit = { sync ->
+                        val next = if (sync) {
+                            rules.excludedGroupIds - group.id
+                        } else {
+                            rules.excludedGroupIds + group.id
+                        }
+                        saveRules(rules.copy(excludedGroupIds = next))
+                    }
+                    PrismRow(
                         title = group.name,
-                        checked = !excluded,
-                        onCheckedChange = { sync ->
-                            val next = if (sync) {
-                                rules.excludedGroupIds - group.id
-                            } else {
-                                rules.excludedGroupIds + group.id
-                            }
-                            saveRules(rules.copy(excludedGroupIds = next))
+                        onClick = { onGroupSyncChange(excluded) },
+                        showChevron = false,
+                        modifier = Modifier.rowAnchor(group.name),
+                        trailing = {
+                            PrismSwitch(
+                                checked = !excluded,
+                                onCheckedChange = onGroupSyncChange,
+                            )
                         },
                     )
                 }

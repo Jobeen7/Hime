@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,6 +37,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.ContactSuggestions
 import com.jobeen.hime.data.merge.ContactsPermissionGate
 import com.jobeen.hime.data.merge.ContactsPrefs
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -171,7 +171,7 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = enabled,
                     onCheckedChange = { want ->
                         if (!want) {
@@ -230,7 +230,7 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = showNames,
                     onCheckedChange = {
                         showNames = it
@@ -250,7 +250,7 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = showPhones,
                     onCheckedChange = {
                         showPhones = it

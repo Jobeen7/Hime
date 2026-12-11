@@ -38,8 +38,8 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
 import com.jobeen.hime.data.clipboard.sync.ClipExtractRulesJson
 import com.jobeen.hime.data.clipboard.sync.PatternProbe
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * G02 F13 自定义提取规则管理页（新建页）。
  *
- * - 列表：每条规则一行 NavRow（正则原文等宽字体标题＋行尾删除按钮）；
+ * - 列表：每条规则一行 PrismRow（正则原文等宽字体标题＋行尾删除按钮）；
  *   点行进编辑对话框；空态行写清内置规则始终可用。规则是匿名行，
  *   没有名字字段——重名子项不存在，导入去重按正则原文判。
  * - 新增/编辑对话框：只剩正则一行文本输入，失焦校验 Regex(pattern)，
@@ -182,10 +182,11 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                 )
             }
             rules.forEachIndexed { index, rule ->
-                NavRow(
+                PrismRow(
                     title = rule.pattern,
                     subtitleFontFamily = FontFamily.Monospace,
                     onClick = { editing = index to rule },
+                    modifier = Modifier.rowAnchor(rule.pattern),
                     trailing = {
                         IconButton(onClick = { deleteIndex = index }) {
                             Icon(
