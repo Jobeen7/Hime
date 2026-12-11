@@ -75,8 +75,16 @@ object IconThemeParser {
         val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             ?: return IconThemeResult.Failed("missing_name", "name absent or blank")
         val author = (root["author"] as? JsonPrimitive)?.content.orEmpty()
-        val version = (root["version"] as? JsonPrimitive)?.content?.toIntOrNull()
-            ?: return IconThemeResult.Failed("missing_version", "version absent or not int")
+        // FMT-m28：缺失 version 取 1，与模型 HimeIconTheme.version
+        // 的默认值一致（此前登记比模型严格，手写缺 version 的文件在
+        // 登记处被拒）；在位但非整数仍 Failed（畸形值，不是缺失）。
+        val versionNode = root["version"] as? JsonPrimitive
+        val version = if (versionNode == null) {
+            1
+        } else {
+            versionNode.content.toIntOrNull()
+                ?: return IconThemeResult.Failed("bad_version", "version is not int")
+        }
         val icons = root["icons"] as? JsonObject
             ?: return IconThemeResult.Failed("missing_icons", "icons absent or not object")
         if (icons.isEmpty()) {

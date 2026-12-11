@@ -84,9 +84,11 @@ object SkinLibraryPrefs {
             if (normalized == null) remove(KEY_ACTIVE_PACK_FAMILY)
             else putString(KEY_ACTIVE_PACK_FAMILY, normalized)
         }
+        // m7：切主题时把当前深浅传给绑定——深色模式下深色变体的绑定赢。
+        val isDark = com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
         ThemeBindingApplier.onThemeSwitch(
             context, normalized,
-            bindingOf = { id -> ThemePackStore.bindingForFamily(id) },
+            bindingOf = { id -> ThemePackStore.bindingForFamily(id, isDark) },
             iconPackOf = { id -> ThemePackStore.iconPackFor(id) },
         )
         // M-Y1：绑定切换后装／卸主题按键音（无音家族切走时卸载旧音）。

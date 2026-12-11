@@ -314,7 +314,7 @@ class LayoutPackTest {
         val t9 = parseNamedBytes(multi, "wanxiang_t9")
         assertEquals("符", t9.model.auxBar!!.keys[3].label)
         assertEquals(symbolic, t9.model.auxBar!!.keys[3].tap)
-        val t15 = parseNamedBytes(multi, "t15")
+        val t15 = parseNamedBytes(multi, "wanxiang_15key")
         assertEquals("符", t15.model.auxBar!!.keys[7].label)
         assertEquals(symbolic, t15.model.auxBar!!.keys[7].tap)
         val k14 = parseNamedBytes(multi, "wanxiang_14key")

@@ -330,4 +330,24 @@ class LayoutKeyDefBuilderTest {
         assertTrue(defs.flatten().none { it.appearance is KeyDef.Appearance.SidePannel })
         assertTrue(LayoutKeyDefBuilder.toSidePanelDefs(model()).isEmpty())
     }
+
+    // E1：FMT-m23③ —— repeat 在位但映射失败时回落默认 Repeat（旧代码既无显式
+    // Repeat 又丢了默认 Repeat）。映射失败用 COMMIT_DIRECT（无 value，
+    // toRuntime 的 requireNotNull 抛错 → toRuntimeOrNull 为 null）触发。
+    @Test fun buildKey_repeatUnmappable_fallsBackToDefaultRepeat() {
+        val badRepeat = key(
+            "bk", "⌫", 0.1,
+            tap = SkinAction.Command(WhitelistAction.DELETE),
+            repeat = SkinAction.Command(WhitelistAction.COMMIT_DIRECT),
+        )
+        val layout = LayoutModel(
+            layoutId = "demo",
+            name = "Demo",
+            rows = listOf(listOf(badRepeat)),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(layout)[0][0]
+        val repeats = def.behaviors.filterIsInstance<KeyDef.Behavior.Repeat>()
+        assertEquals(1, repeats.size)
+        assertTrue(repeats[0].action is KeyboardAction.BackspaceAction)
+    }
 }

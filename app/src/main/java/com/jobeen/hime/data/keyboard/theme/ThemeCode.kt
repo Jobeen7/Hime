@@ -5,6 +5,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.theme.CompactTheme
+import com.jobeen.hime.skin.diag.DiagLog
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import java.util.EnumMap
 
@@ -22,15 +23,34 @@ object ThemeCode {
     fun encode(theme: KeyboardTheme): String =
         PREFIX + json.encodeToString(CompactTheme.from(theme))
 
-    fun decode(raw: String): KeyboardTheme? {
+    /** 解码失败原因（调用方按需展示；[decode] 沿用旧签名返回 null）。 */
+    sealed interface DecodeResult {
+        data class Ok(val theme: KeyboardTheme) : DecodeResult
+        data class Failed(val reason: String) : DecodeResult
+    }
+
+    fun decode(raw: String): KeyboardTheme? =
+        (decodeResult(raw) as? DecodeResult.Ok)?.theme
+
+    /**
+     * FMT-m31：旧格式回落不再吞错——新格式 JSON 解码失败、旧格式 id
+     * 查无主题时各记一条诊断（DiagLog，调用方按需展示 reason）；
+     * 两路皆败返回 Failed(reason)，不再只剩 null。
+     */
+    fun decodeResult(raw: String): DecodeResult {
         val content = raw.trim()
-        if (!content.startsWith(PREFIX)) return null
+        if (!content.startsWith(PREFIX)) return DecodeResult.Failed("missing_prefix")
         val body = content.removePrefix(PREFIX)
         runCatching {
-            return json.decodeFromString<CompactTheme>(body).toKeyboardTheme()
+            return DecodeResult.Ok(json.decodeFromString<CompactTheme>(body).toKeyboardTheme())
+        }.onFailure { e ->
+            DiagLog.w("theme-code", "theme_code_new_format_failed", mapOf("error" to (e.message ?: e.javaClass.simpleName)))
         }
         // 兼容旧版「IMEKBTHEME:主题id」格式
-        return KeyboardTheme.byId(body).takeIf { it.id == body }
+        val legacy = KeyboardTheme.byId(body).takeIf { it.id == body }
+        if (legacy != null) return DecodeResult.Ok(legacy)
+        DiagLog.w("theme-code", "theme_code_legacy_id_unknown", mapOf("id" to body.take(64)))
+        return DecodeResult.Failed("unknown_legacy_id")
     }
 
     fun toBitmap(text: String): Bitmap {

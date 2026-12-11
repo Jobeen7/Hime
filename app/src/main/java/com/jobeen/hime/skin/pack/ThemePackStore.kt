@@ -329,9 +329,9 @@ object ThemePackStore {
      * 调用前包已就绪——切换路径上不做 assets IO，不把加载失败变成
      * 切换失败）。
      */
-    fun bindingForFamily(familyId: String): ThemeBinding? {
+    fun bindingForFamily(familyId: String, isDark: Boolean = false): ThemeBinding? {
         val report = loadedReport ?: return null
-        return report.families.firstOrNull { it.familyId == familyId }?.binding()
+        return report.families.firstOrNull { it.familyId == familyId }?.binding(isDark)
     }
 
     /**

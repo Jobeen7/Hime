@@ -6,6 +6,7 @@ import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinStyle
 import kotlinx.serialization.json.JsonElement
@@ -243,7 +244,12 @@ object ThemeKeySoundsParser {
 
 /** 主题包解析结果：成功带包，失败带稳定原因码与诊断细节（细节只记日志，不进 UI）。 */
 sealed class ThemePackResult {
-    data class Ok(val pack: ThemePack) : ThemePackResult()
+    /**
+     * FMT-m4：未知键汇总（记 issue，不拒收）。空表 = 文件只含已知键；
+     * 调用方与测试由此断言未知键口径。
+     */
+    data class Ok(val pack: ThemePack, val unknownKeys: List<String> = emptyList()) :
+        ThemePackResult()
     data class Failed(val reason: String, val detail: String) : ThemePackResult()
 }
 
@@ -310,12 +316,44 @@ object ThemePackParser {
         "enterKeyAccentBackgroundColor",
     )
 
+    /**
+     * FMT-m4：解析器认识的全部顶层键。未知键不拒收，但记一条汇总 issue
+     *（见 [parseObject]）；拼写错误的角色名（如 keyTextColour）不再
+     * 静默丢弃。新增解析字段时须同步补进本表，否则守门测试
+     * `unknownKeysAreReportedNotDropped` 会把新键误报为未知键。
+     */
+    val KNOWN_KEYS: Set<String> = buildSet {
+        addAll(listOf("name", "isDark", "version", "backgroundImage"))
+        addAll(REQUIRED_COLOR_ROLES)
+        add("waterRippleColor")
+        add("preferredCandidateTextColor")
+        addAll(OPTIONAL_COLOR_ROLES)
+        addAll(ENTER_KEY_BACKGROUND_ROLES)
+        addAll(listOf("bindFont", "bindIconTheme", "bindLayout", "bindSound"))
+        addAll(
+            listOf("candidateBarUsesNinePatch", "floatingCandidatesUseNinePatch"),
+        )
+        addAll(listOf("backgroundBlurRadius", "backgroundBrightness"))
+        add("keySounds")
+    }
+
+    /**
+     * FMT-m1 / F-18：version 只读不验的旧口径作废。缺失（""）按旧包
+     * 接受；"1" 按旧版接受（ThemeBindingTest 的既有夹具即用 "1"，
+     * 1.x 是已发行的旧格式；解析不按版本分叉，旧版照单是安全的）；
+     * 非空值只接受 2.x（现行格式）；未来版（3.0 / 9.9 等）拒收
+     * （与 PortableBackup 的“未来版拒绝”同口径），不静默照单全收。
+     */
+    fun isSupportedVersion(version: String): Boolean =
+        version.isEmpty() || version == "1" || version.startsWith("2.")
+
     private val json = JsonUtil.lenient
 
     /**
      * 解析一份主题包字节（纯函数，可 JVM 单测；不读 assets、不碰磁盘）。
      * 失败口径：超限 / 非 JSON / 非对象 / 缺 name / 缺 isDark / 缺色角色 /
-     * 色值非整数 / backgroundImage 非字符串——一律 Failed，不抛异常。
+     * 色值非整数 / backgroundImage 非字符串 / version 非 2.x /
+     * backgroundImage 非安全相对路径——一律 Failed，不抛异常。
      */
     fun parse(bytes: ByteArray, skinId: String, assetPath: String): ThemePackResult {
         if (bytes.size > MAX_THEME_BYTES) {
@@ -335,14 +373,37 @@ object ThemePackParser {
     fun parseObject(root: JsonObject, skinId: String, assetPath: String): ThemePackResult {
         val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             ?: return ThemePackResult.Failed("missing_name", "name absent or blank")
-        val isDark = (root["isDark"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-            ?: return ThemePackResult.Failed("missing_is_dark", "isDark absent or not boolean")
+        // FMT-m2：isDark 只接受布尔节点。旧口径经 content 取值，
+        // 字符串 "true" 也被接受为 true；booleanOrNull 只认布尔节点
+        // ——但 kotlinx 的 booleanOrNull 对字符串 "true"/"false"
+        // 也返回 true（content 严格解析），故须先排掉字符串节点，
+        // 否则字符串 isDark 仍能通过（CI round 4 实证）。
+        val isDarkNode = root["isDark"] as? JsonPrimitive
+        val isDark = if (isDarkNode?.isString == true) {
+            null
+        } else {
+            isDarkNode?.booleanOrNull
+        } ?: return ThemePackResult.Failed("missing_is_dark", "isDark absent or not boolean")
         val version = (root["version"] as? JsonPrimitive)?.content ?: ""
+        // FMT-m1 / F-18：未知版本拒收（见 isSupportedVersion）。
+        if (!isSupportedVersion(version)) {
+            return ThemePackResult.Failed("unsupported_version", "version=$version")
+        }
         val backgroundImage = when (val v = root["backgroundImage"]) {
             null, is JsonNull -> null
             is JsonPrimitive -> v.content.takeIf { it.isNotBlank() }
             else -> return ThemePackResult.Failed(
                 "invalid_background_image", "backgroundImage is not a string",
+            )
+        }
+        // FMT-m3：backgroundImage 与 keySounds 同口径——禁 `/` 开头与 `..`
+        // 段（isSafeRelativeSoundRef），不安全路径即整包失败，不静默收下。
+        if (backgroundImage != null &&
+            !ThemeKeySoundsParser.isSafeRelativeSoundRef(backgroundImage)
+        ) {
+            return ThemePackResult.Failed(
+                "invalid_background_image",
+                "backgroundImage is not a safe relative path",
             )
         }
         val colors = LinkedHashMap<String, Int>()
@@ -415,6 +476,15 @@ object ThemePackParser {
                 parsed.reason, parsed.detail,
             )
         }
+        // FMT-m4：未知键记一条汇总 issue（不拒收）。拼写错误的角色名
+        // 在此被捕获；诊断只记键名（元数据），不记键值。
+        val unknownKeys = (root.keys - KNOWN_KEYS).sorted()
+        if (unknownKeys.isNotEmpty()) {
+            DiagLog.w(
+                "theme-pack", "theme_pack_unknown_keys",
+                mapOf("skinId" to skinId, "keys" to unknownKeys.joinToString(",")),
+            )
+        }
         // M-R5/M-Y3 主题级键盘高度：可选对象；缺失／非对象／全档
         // 越界 = 不覆盖（不拒整包，与点九开关同口径）。
         val keyboardHeight = KeyboardHeightTiers.parse(root["keyboardHeight"])
@@ -435,6 +505,7 @@ object ThemePackParser {
                 keySounds = keySounds,
                 keyboardHeight = keyboardHeight,
             ),
+            unknownKeys = unknownKeys,
         )
     }
 }
@@ -614,8 +685,25 @@ fun groupFamilies(packs: List<ThemePack>): List<ThemePackFamily> {
         byFamily.getOrPut(familyIdFor(pack.name)) { ArrayList() }.add(pack)
     }
     return byFamily.entries.map { (familyId, members) ->
-        val light = members.firstOrNull { !it.isDark }
-        val dark = members.firstOrNull { it.isDark }
+        // m8：同家族浅/深各取首个，多余变体不再静默丢弃——记诊断日志
+        //（今天 C5 自动命名无重名；将来开放改名后同名不同包会并组，
+        // 家族 id 由名归一化，见 familyIdFor——该碰撞风险另记于此，
+        // 不在本批改归一化口径）。
+        val lights = members.filter { !it.isDark }
+        val darks = members.filter { it.isDark }
+        if (lights.size > 1 || darks.size > 1) {
+            DiagLog.w(
+                "theme-pack", "family_extra_variants_dropped",
+                mapOf(
+                    "familyId" to familyId,
+                    "light" to lights.size.toString(),
+                    "dark" to darks.size.toString(),
+                    "dropped" to (lights.drop(1) + darks.drop(1)).joinToString(",") { it.skinId },
+                ),
+            )
+        }
+        val light = lights.firstOrNull()
+        val dark = darks.firstOrNull()
         ThemePackFamily(
             familyId = familyId,
             // 双变体家族用基名作卡片名（见 familyBaseDisplayName），

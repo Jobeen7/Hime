@@ -57,8 +57,14 @@ object SkinImporter {
 
     fun isValidSkinId(id: String): Boolean = ID_PATTERN.matches(id) && !isReservedSkinId(id)
 
-    /** 皮肤导入单文件上限 256 MiB：超限在入口即拒，不解析、不落盘（与方案 zip 256 MiB 上限同级）。 */
-    const val MAX_SKIN_IMPORT_BYTES: Int = 256 * 1024 * 1024
+    /**
+     * 皮肤导入单文件上限 64 MiB：超限在入口即拒，不解析、不落盘。
+     * F-16：与 BDS 解析层整文件上限对齐（BdsArchive.MAX_FILE_BYTES
+     * = 64 MiB）；其余格式解析上限更低（外观/布局 JSON ≤ 2 MB），
+     * 故 64–256 MiB 的包在任何格式下都不可能合法，不再走到解析层。
+     * 注：import() 入参已是整包字节，限流省的是解析成本而非读盘内存。
+     */
+    const val MAX_SKIN_IMPORT_BYTES: Int = 64 * 1024 * 1024
 
     fun import(
         root: File,
@@ -92,8 +98,17 @@ object SkinImporter {
 
     /** 内容嗅探：BDS magic / JSON（外观/布局/自有）/ YAML 主题。 */
     fun sniffKind(bytes: ByteArray): SkinSource? {
-        if (bytes.size >= 4 && bytes.sliceArray(0..3).contentEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04))) {
-            return SkinSource.BDS
+        // F-17：空 ZIP（PK\x05\x06，EOCD）与分卷标记（PK\x07\x08）
+        // 同样是 ZIP 签名——走 BDS 分支报 invalid_archive，不再报
+        // “未知格式”（文案级：空包是坏包，不是未知格式）。
+        if (bytes.size >= 4) {
+            val head = bytes.sliceArray(0..3)
+            if (head.contentEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04)) ||
+                head.contentEquals(byteArrayOf(0x50, 0x4B, 0x05, 0x06)) ||
+                head.contentEquals(byteArrayOf(0x50, 0x4B, 0x07, 0x08))
+            ) {
+                return SkinSource.BDS
+            }
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
         val trimmed = text.trimStart()
@@ -217,8 +232,14 @@ object SkinImporter {
 
     private fun importYaml(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
         val text = bytes.toString(Charsets.UTF_8)
-        val parsed = ThemeModelBuilder.parseTheme(text, "skin")
-            ?: return ImportResult(null, null, listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)))
+        // FMT-m6：失败时把 parseTheme 已积累的 issues 一并带回（此前丢弃），
+        // 调用方得以向用户说明“无键盘”之前已发现的问题。
+        val flushedIssues = mutableListOf<SkinIssue>()
+        val parsed = ThemeModelBuilder.parseTheme(text, "skin", flushedIssues)
+            ?: return ImportResult(
+                null, null,
+                listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)) + flushedIssues,
+            )
         val skinId = resolveSkinId(root, hintId, parsed.name, hash)
         if (!installSourceFile(root, skinId, "theme.yaml", bytes)) return installFailed(skinId)
         upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)
@@ -261,7 +282,9 @@ object SkinImporter {
             return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
         }
         val tree = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-        val compat = tree?.let { CustomLayoutReader.parse(it, "skin") }
+        // FMT-m36：CustomLayoutReader 的解码 issue 透传给导入结果（此前丢弃）。
+        val decodeIssues = mutableListOf<com.jobeen.hime.skin.compat.LayoutModelJson.LayoutDecodeIssue>()
+        val compat = tree?.let { CustomLayoutReader.parse(it, "skin", decodeIssues) }
             ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_layout_json_decode_failed)))
         val skinId = resolveSkinId(root, hintId, compat.name, hash)
         if (!installSourceFile(root, skinId, "layout.json", bytes)) return installFailed(skinId)
@@ -269,7 +292,10 @@ object SkinImporter {
             root, skinId, compat.name, SkinSource.LAYOUT_JSON, hash,
             "layout.json", SkinSource.LAYOUT_JSON, null, null,
         )
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, emptyList())
+        val issues = decodeIssues.map {
+            skinReadIssue("layout_decode_issue", "", skinId, template = it.template, args = it.args)
+        }
+        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
     }
 
     private fun installSourceFile(root: File, skinId: String, fileName: String, bytes: ByteArray): Boolean {

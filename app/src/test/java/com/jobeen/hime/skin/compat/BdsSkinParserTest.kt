@@ -52,7 +52,9 @@ class BdsSkinParserTest {
         ),
         withBackspace: Boolean = true,
         infoName: String = "TestSkin",
-        bgPng: ByteArray = onePxPng,
+        bgPng: ByteArray? = onePxPng,
+        genIniOverride: String? = null,
+        extraPngs: List<String> = emptyList(),
         /** M-F8：按 KEY 序号覆盖 VIEW_RECT（"x,y,w,h"），未覆盖的键走默认排布。 */
         rects: Map<Int, String>? = null,
     ): File {
@@ -81,7 +83,7 @@ class BdsSkinParserTest {
                 append("CENTER=F36\n")
             }
         }
-        val genIni = "[PANEL]\nSIZE=1080,540\nBACK_STYLE=1\n"
+        val genIni = genIniOverride ?: "[PANEL]\nSIZE=1080,540\nBACK_STYLE=1\n"
         val css = "[STYLE1]\nNM_IMG=bg,0\n"
         val til = "[IMG0]\nSOURCE_RECT=0,0,1,1\n"
         ZipOutputStream(file.outputStream()).use { zip ->
@@ -102,7 +104,8 @@ class BdsSkinParserTest {
                 entry("light/port/py_26.ini", pageIni.toByteArray())
                 if (includeLightCss) entry("light/res/default.css", css.toByteArray())
                 entry("light/res/bg.til", til.toByteArray())
-                entry("light/res/bg.png", bgPng)
+                if (bgPng != null) entry("light/res/bg.png", bgPng)
+                for (name in extraPngs) entry("light/res/$name", onePxPng)
             }
             if (includeDark) {
                 entry("dark/port/gen.ini", genIni.toByteArray())
@@ -464,5 +467,77 @@ class BdsSkinParserTest {
         assertEquals("q", ini["KEY1"]["CENTER"])
         assertEquals("e", ini["KEY3"]["CENTER"])
         assertTrue(ini["KEY2"].isEmpty())
+    }
+
+    // E1：FMT-m11 —— 段行尾随注释不再作废整个段；值内联注释被剥离。
+    // 红（旧代码）：`[PANEL] ; 注释` 不匹配段头，SIZE 键被丢弃。
+    @Test fun bdsIni_trailingCommentDoesNotVoidSection() {
+        val ini = BdsIni("[PANEL] ; 注释\nSIZE=1080, 540 ; x\nBACK_STYLE=1 # y\n")
+        assertEquals("1080, 540", ini["PANEL"]["SIZE"])
+        assertEquals("1", ini["PANEL"]["BACK_STYLE"])
+        val ini2 = BdsIni("[PANEL];comment\nSIZE=1080,540\n")
+        assertEquals("1080,540", ini2["PANEL"]["SIZE"])
+    }
+
+    // E1：FMT-m12 —— 背景回落优先取 background/bg 特征名文件。
+    // 红（旧代码）：按名字排序取首张，keycap.png 会被当作背景图。
+    @Test fun bdsBackgroundFallback_prefersBackgroundNamedPng() {
+        val dir = tempDir()
+        val file = makeBds(
+            bgPng = null,
+            genIniOverride = "[PANEL]\nSIZE=1080,540\n",
+            extraPngs = listOf("keycap.png", "background.png"),
+        )
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            assertTrue(
+                "background should be background.png, got ${snap!!.style.backgroundImage}",
+                snap.style.backgroundImage?.contains("background") == true,
+            )
+            assertTrue(result.issues.none { it.code == "background_image_guessed" })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    // E1：FMT-m12 —— 无特征名文件时仍取首张（行为不变），但记一条 issue。
+    @Test fun bdsBackgroundFallback_guessedSpriteIsReported() {
+        val dir = tempDir()
+        val file = makeBds(
+            bgPng = null,
+            genIniOverride = "[PANEL]\nSIZE=1080,540\n",
+            extraPngs = listOf("keycap.png"),
+        )
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            assertTrue(snap!!.style.backgroundImage?.contains("keycap") == true)
+            assertTrue(result.issues.any { it.code == "background_image_guessed" })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    // E1：FMT-m13 —— BACK_STYLE 超 20 层不再静默截断，记一条 issue。
+    // 红（旧代码）：第 21 层起无声丢弃，issues 里无记录。
+    @Test fun bdsBackStyle_overTwentyLayersIsReported() {
+        val dir = tempDir()
+        val ids = (1..21).joinToString(",")
+        val file = makeBds(genIniOverride = "[PANEL]\nSIZE=1080,540\nBACK_STYLE=$ids\n")
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            assertNotNull("issues=${result.issues}", result.snapshot)
+            val truncated = result.issues.filter { it.code == "back_style_truncated" }
+            assertEquals(1, truncated.size)
+            assertEquals(listOf(1), truncated[0].args)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
     }
 }

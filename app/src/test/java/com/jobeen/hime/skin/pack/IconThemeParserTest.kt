@@ -71,12 +71,20 @@ class IconThemeParserTest {
         assertTrue(emptyIcons is IconThemeResult.Failed)
         assertEquals("empty_icons", (emptyIcons as IconThemeResult.Failed).reason)
 
+        // E1 FMT-m28：缺失 version 取 1（与模型默认值一致），不再 Failed。
         val missingVersion = IconThemeParser.parse(
             """{"name": "X", "icons": {"keys.a": "<svg/>"}}""".toByteArray(),
             "icon:x", "skin/bundled/icon_themes/x.json",
         )
-        assertTrue(missingVersion is IconThemeResult.Failed)
-        assertEquals("missing_version", (missingVersion as IconThemeResult.Failed).reason)
+        assertTrue(missingVersion is IconThemeResult.Ok)
+        assertEquals(1, (missingVersion as IconThemeResult.Ok).pack.version)
+        // 在位但非整数仍 Failed（畸形值，不是缺失）。
+        val badVersion = IconThemeParser.parse(
+            """{"name": "X", "version": "one", "icons": {"keys.a": "<svg/>"}}""".toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(badVersion is IconThemeResult.Failed)
+        assertEquals("bad_version", (badVersion as IconThemeResult.Failed).reason)
 
         val tooLarge = IconThemeParser.parse(
             ByteArray(IconThemeParser.MAX_ICON_THEME_BYTES + 1),

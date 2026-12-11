@@ -71,13 +71,13 @@ class Layout1417ModesTest {
                 "wanxiang_zrm_18keys",
                 "数字",
                 "wanxiang_14key",
-                "t15",
+                "wanxiang_15key",
                 "wanxiang_17key",
             ),
             rime.keys,
         )
-        // t15 由 #311 合入（本测试写于 #309 时尚无 t15 模式；模式名小写 t15，
-        // 与 schema id wanxiang_15key 不一致，见 companion schema 报告）。
+        // E1 FMT-m37：15 键模式名已由 t15 改齐为 wanxiang_15key，
+        // 与 schema id 同名（此前三样：t15 / wanxiang_15key / T15）。
         // 现有主键盘不动：仍为 4 行。
         assertEquals(4, (rime["default"] as JsonArray).size)
     }

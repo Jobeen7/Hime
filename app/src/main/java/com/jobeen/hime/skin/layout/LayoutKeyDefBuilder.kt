@@ -15,6 +15,14 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  *
  * 口径：
  * - 宽度：行内按原始 widthWeight 归一（比例只在构建期算，永不回写）；
+ *   FMT-m23①核实：单键宽钳制 0.05–0.95 不会留缺口——BaseKeyboard
+ *   按行缩放（rowSpanScales = (1 - spanSum) / inRowSum）恒把行总和
+ *   补到 1.0，独占一行的键同样铺满，故钳制保留不改。
+ * - 侧栏项：FMT-m23②核实：toSidePanelDefs 的 percentWidth 0.5f 在侧栏
+ *   渲染路径不被消费（SidePanelRender.toItem 只读 label/textSize/
+ *   textStyle/textColor/action，竖向列表无单项宽度概念），模型
+ *   widthWeight 在此无映射目标；textSize 15f 是侧栏字号，走同一
+ *   toItem 通道，故两处硬编码保留不改。
  * - 动作：tap/swipe/longPress/repeat/preedit/uppercased 经 [KeyActionMapping]；
  *   映射失败（白名单缺值等）的槽位跳过，tap 失败时回落 Text(label)；
  * - 副标：有 secondaryLabel 时走 AltText 外观，否则 Text；
@@ -160,13 +168,15 @@ object LayoutKeyDefBuilder {
                 else KeyboardAction.CombineAction(longPress)
             behaviors += KeyDef.Behavior.LongPress(action)
         }
-        // 退格长按重复删除缺省：点按为退格且未显式配 repeat 时补 Repeat，
-        // 与出厂退格键同款；显式 repeat 优先（见下行）。与右滑回退
-        // 缺省（E01）同模式：一处修，全部布局源同效。
-        if (key.repeat == null && tapAction is KeyboardAction.BackspaceAction) {
+        // 退格长按重复删除缺省：点按为退格时补 Repeat，与出厂退格键同款；
+        // 显式 repeat 映射成功时用显式值。FMT-m23③：repeat 在位但映射
+        // 失败时同样回落默认 Repeat——“在位但坏”不应比“缺失”更差。
+        val repeatAction = key.repeat?.let { toRuntimeOrNull(it) }
+        if (repeatAction != null) {
+            behaviors += KeyDef.Behavior.Repeat(repeatAction)
+        } else if (tapAction is KeyboardAction.BackspaceAction) {
             behaviors += KeyDef.Behavior.Repeat(tapAction)
         }
-        key.repeat?.let { toRuntimeOrNull(it) }?.let { behaviors += KeyDef.Behavior.Repeat(it) }
         // C20 空格滑行移光标：点按为空格的键（与出厂空格同款）
         // 挂滑行移光标行为，走 BaseKeyboard 与出厂空格同一条手势路径。
         if (tapAction is KeyboardAction.SpaceAction) {

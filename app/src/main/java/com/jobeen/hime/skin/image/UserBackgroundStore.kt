@@ -262,13 +262,35 @@ object UserBackgroundStore {
     fun resolveFile(libraryDir: File, assetId: String): File =
         File(libraryDir, "assets/$assetId")
 
+    /** 背景图保存失败原因（F-22：UI 按码分流提示，不再一律“保存失败”）。 */
+    enum class SaveFailure { OVER_LIMIT, UNSUPPORTED_FORMAT, IO_ERROR }
+
+    /** 带原因码的保存结果；[saveTo] 为兼容口（失败返回 null）。 */
+    sealed interface SaveResult {
+        data class Ok(val assetId: String) : SaveResult
+        data class Failed(val reason: SaveFailure) : SaveResult
+    }
+
     /**
-     * 落盘：校验 → 写文件 → 删旧文件 → 记 prefs；任一步失败返回 null
-     * 且 prefs 不动（旧覆盖仍有效）。同字节重选返回同一 id，不重复写盘。
+     * 落盘：校验 → 写文件 → 删旧文件 → 记 prefs；任一步失败返回
+     * [SaveResult.Failed] 且 prefs 不动（旧覆盖仍有效）。同字节重选
+     * 返回同一 id，不重复写盘。
      */
-    fun saveTo(libraryDir: File, prefs: SharedPreferences, bytes: ByteArray): String? {
-        if (!UserBackgroundStoreLogic.isValidImage(bytes)) return null
-        val assetId = UserBackgroundStoreLogic.assetIdFor(bytes) ?: return null
+    fun saveToWithReason(
+        libraryDir: File,
+        prefs: SharedPreferences,
+        bytes: ByteArray,
+    ): SaveResult {
+        if (bytes.size.toLong() > SkinImageStoreLogic.MAX_IMPORT_IMAGE_BYTES) {
+            return SaveResult.Failed(SaveFailure.OVER_LIMIT)
+        }
+        // M-I8（staging 守门）：魔数合法但像素损坏的图不得“保存成功”——
+        // assetIdFor 只认魔数，须再做一次界限解码，失败即拒收（prefs 不动）。
+        if (!UserBackgroundStoreLogic.isValidImage(bytes)) {
+            return SaveResult.Failed(SaveFailure.UNSUPPORTED_FORMAT)
+        }
+        val assetId = UserBackgroundStoreLogic.assetIdFor(bytes)
+            ?: return SaveResult.Failed(SaveFailure.UNSUPPORTED_FORMAT)
         val previous = prefs.getString(KEY_OVERRIDE_ASSET, null)
         if (previous == assetId) {
             // 同字节重选：文件在且哈希与 id 一致才信任。原子写保证
@@ -280,7 +302,7 @@ object UserBackgroundStore {
                 runCatching {
                     UserBackgroundStoreLogic.assetIdFor(existing.readBytes())
                 }.getOrNull() == assetId
-            if (intact) return assetId
+            if (intact) return SaveResult.Ok(assetId)
         }
         val file = resolveFile(libraryDir, assetId)
         // M-I11：原子写（临时文件＋重命名）。旧实现直接写目标文件：
@@ -291,14 +313,21 @@ object UserBackgroundStore {
             true
         }.getOrDefault(false)
         if (!written) {
-            return null
+            runCatching { file.delete() }
+            return SaveResult.Failed(SaveFailure.IO_ERROR)
         }
         prefs.edit { putString(KEY_OVERRIDE_ASSET, assetId) }
         if (previous != null && previous != assetId) {
             runCatching { resolveFile(libraryDir, previous).delete() }
         }
-        return assetId
+        return SaveResult.Ok(assetId)
     }
+
+    fun saveTo(libraryDir: File, prefs: SharedPreferences, bytes: ByteArray): String? =
+        when (val result = saveToWithReason(libraryDir, prefs, bytes)) {
+            is SaveResult.Ok -> result.assetId
+            is SaveResult.Failed -> null
+        }
 
     /** 清除覆盖：清 prefs＋删文件（文件已丢时只清 prefs）。 */
     fun clearIn(libraryDir: File, prefs: SharedPreferences) {
@@ -312,12 +341,20 @@ object UserBackgroundStore {
     /**
      * 生效的覆盖资产 id：prefs 有值且文件仍在才返回，否则 null
      * （根切换／文件丢失时自愈回主题图，不留悬空覆盖）。
+     * m13 余项：悬空值（非法 id 或文件已丢）返回 null 的同时清掉
+     * prefs 里的残留值——此前只返回 null 不清，下次 saveTo 仍要
+     * 处理不存在的旧文件，prefs 残留越积越多。
      */
     fun overrideAssetId(prefs: SharedPreferences, libraryDir: File): String? {
         val assetId = prefs.getString(KEY_OVERRIDE_ASSET, null)
             ?.takeIf { it.isNotBlank() } ?: return null
-        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
-        return if (resolveFile(libraryDir, assetId).isFile) assetId else null
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId) ||
+            !resolveFile(libraryDir, assetId).isFile
+        ) {
+            prefs.edit { remove(KEY_OVERRIDE_ASSET) }
+            return null
+        }
+        return assetId
     }
 
     // ---- Context 便捷口（薄代理） ----
@@ -327,6 +364,10 @@ object UserBackgroundStore {
 
     fun save(context: Context, bytes: ByteArray): String? =
         saveTo(App.skinLibraryDir, prefsOf(context), bytes)
+
+    /** 带原因码的 Context 便捷口（F-22：失败 Toast 分流用）。 */
+    fun saveWithReason(context: Context, bytes: ByteArray): SaveResult =
+        saveToWithReason(App.skinLibraryDir, prefsOf(context), bytes)
 
     fun clear(context: Context) = clearIn(App.skinLibraryDir, prefsOf(context))
 

@@ -6,10 +6,12 @@ import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
+import com.jobeen.hime.skin.compat.LayoutModelJson
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
 import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
+import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
@@ -123,15 +125,60 @@ object SkinSnapshotFactory {
      * 深浅模式通知：首次调用只记态；翻转时激活快照代次 +1、清缓存。
      * 返回 true 表示发生了翻转（调用方应重拉颜色）。
      */
+    /**
+     * 深浅翻转时的代次持久化执行器（单线程串行、守护线程）。
+     * m15：noteDarkMode 在 resolve() 热路径里调（主线程 refreshColors 内）；
+     * 此前翻转时同步写盘（AtomicFiles tmp+fsync+rename）——翻转低频，
+     * 但仍是主线程磁盘 IO。现内存失效保持同步（重建立即见新代次），
+     * 落盘改串行后台线程；代次只是诊断/缓存戳，丢一次递增无行为影响，
+     * 失败只记日志不抛。
+     */
+    private val generationPersistExecutor = java.util.concurrent.Executors
+        .newSingleThreadExecutor { runnable ->
+            Thread(runnable, "skin-generation-persist").apply { isDaemon = true }
+        }
+
     fun noteDarkMode(isDark: Boolean): Boolean {
         val prev = lastDark
         lastDark = isDark
         if (prev == null || prev == isDark) return false
         val root = configuredRoot ?: return true
         val activeId = SkinCatalog.activeId(root) ?: return true
-        val entry = SkinCatalog.get(root, activeId) ?: return true
-        SkinCatalog.upsert(root, entry.copy(generation = entry.generation + 1))
+        // 登记须存在才翻转（落盘任务执行时重读，不捕获本 entry）。
+        SkinCatalog.get(root, activeId) ?: return true
+        // CI round 4：落盘在后台线程，但内存代次须同步 +1——此前只
+        // invalidate() 清缓存，peek() 重建时读盘仍见旧代次（落盘未到），
+        // “重建立即见新代次”的注释是错的。现把当前快照以代次 +1 写回
+        // 缓存，peek 立即见新代次；落盘任务执行时重读登记表再 +1，
+        // 使连续两次翻转在盘上也各 +1（不用捕获的旧 entry，否则
+        // 第二次翻转会与第一次写同一代次）。
+        generationPersistExecutor.execute {
+            runCatching {
+                val latest = SkinCatalog.get(root, activeId) ?: return@runCatching
+                SkinCatalog.upsert(root, latest.copy(generation = latest.generation + 1))
+            }.onFailure {
+                com.jobeen.hime.skin.diag.DiagLog.w(
+                    "skin-catalog", "generation_persist_failed",
+                    mapOf("skinId" to activeId),
+                )
+            }
+        }
+        val current = synchronized(lock) { cache[activeId]?.snapshot } ?: peek(activeId)
         invalidate(activeId)
+        if (current != null) {
+            // P-05：缓存值已是 CachedSnapshot（staging 改型，旧口径 SkinSnapshot 直存已不存在）；
+            // 写回时按新口径包一层，stat 取现盘文件（与 peek 建缓存同口径），
+            // 否则 peek 的 statsMatch 不通过会丢弃写回、重建读盘见旧代次，m15 写回失效。
+            // entry 只取 stat 用的源文件名，不取其 generation（落盘仍由后台任务重读，见上）。
+            val entry = SkinCatalog.get(root, activeId)
+            synchronized(lock) {
+                cache[activeId] = CachedSnapshot(
+                    current.copy(generation = current.generation + 1),
+                    layoutStat(root, entry),
+                    styleStat(root, entry),
+                )
+            }
+        }
         return true
     }
 
@@ -209,9 +256,17 @@ object SkinSnapshotFactory {
                 SkinSource.LAYOUT_JSON.name -> {
                     val tree = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
                         ?: return null
-                    val compat = CustomLayoutReader.parse(tree, skinId) ?: return null
+                    // FMT-m36：解码 issue 随 ParsedLayout 带回（此前丢弃）。
+                    val decodeIssues = mutableListOf<LayoutModelJson.LayoutDecodeIssue>()
+                    val compat = CustomLayoutReader.parse(tree, skinId, decodeIssues) ?: return null
                     val model = CompatLayoutMapper.toLayoutModel(compat)
-                    ParsedLayout(model, compat.name, null, emptyList(), parseSpriteMaps(tree["sprites"]))
+                    val issues = decodeIssues.map {
+                        skinReadIssue(
+                            "layout_decode_issue", "", skinId,
+                            template = it.template, args = it.args,
+                        )
+                    }
+                    ParsedLayout(model, compat.name, null, issues, parseSpriteMaps(tree["sprites"]))
                 }
                 else -> null
             }

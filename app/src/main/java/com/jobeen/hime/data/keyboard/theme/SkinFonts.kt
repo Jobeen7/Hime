@@ -14,9 +14,6 @@ package com.jobeen.hime.data.keyboard.theme
  */
 object SkinFonts {
 
-    /** 当前皮肤字族名；快照恒为 null，恒返回 null（调用方保留原有字体）。 */
-    fun familyName(): String? = null
-
     /**
      * 系统字族白名单（2026-10-27 新增分流）：Typeface.create 对
      * 未知族名静默回落默认字体、无法与“指定了默认字体”区分，故

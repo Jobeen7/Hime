@@ -260,7 +260,13 @@ object KeyboardColors {
         val theme = themeFor(context)
         // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
         // 低版本或取色失败时 MonetPalette 内部回落静态色板。
-        val c = if (theme.id == MonetPalette.ID) MonetPalette.build(context) else theme.colors
+        // m3：真实 Context 下莫奈深浅走 SkinColorMode.isDark（与快照路径
+        // 同口径），不直接读 configuration.uiMode。
+        val c = if (theme.id == MonetPalette.ID) {
+            MonetPalette.build(context, dark = SkinColorMode.isDark(context))
+        } else {
+            theme.colors
+        }
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
@@ -305,6 +311,13 @@ object KeyboardColors {
         // 未激活或读取失败时返回解析结果（不改旧逻辑）；外观样式指定值按分层
         // 优先级高于用户全局设置，故映射在用户值之后应用；与 F10 快照共存时
         // 外观层在最后——激活外观是用户在外观编辑器里的显式选择。
+        //
+        // m19 层叠语义（已文档化，未互斥）：外观层叠在一切之上——内置主题、
+        // 主题包、导入皮肤、风景、随机、莫奈均不清理 appearance_active_id，
+        // 激活风景/随机/包后外观配色仍在，键色是外观色而非风景卡所示主题色
+        // （皮肤页风景卡按 effectiveThemeId 显示已选中，实际键色是外观色）。
+        // 这是当前既定语义，不是 bug；UI 侧是否改为互斥，待 Lee 新设置页
+        // 落地后复核（设置页改版是他的活，本批只钉文档，不改行为）。
         val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
         return if (style != null) {
             AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
@@ -315,6 +328,8 @@ object KeyboardColors {
 
     /**
      * 快照配色叠加（纯函数）：按深浅取快照颜色槽，逐角色覆盖内置方案；
+     * m21 同步注：三处手写映射之一，另两处见 SkinColorRoles.roleMapToScheme
+     * 与 AppearanceStyleMapping.applyToScheme——改任一处时同步核对另外两处。
      * 快照未给的角色保持内置值（不猜颜色）。背景图资产 id 与背景色同理。
      * 角色名口径见 [SkinStyle.COLOR_ROLES]（外观 JSON）；YAML/皮肤包的颜色
      * 多为编号或图片引用，未落到角色名时不参与覆盖。

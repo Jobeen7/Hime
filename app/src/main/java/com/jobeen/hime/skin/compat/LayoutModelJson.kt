@@ -118,20 +118,46 @@ object LayoutModelJson {
         // aux_bar 左侧栏（14 键）：顶层 __meta__.aux_bar；无则 null。
         // 栏键不参与行宽归一：缺 stableId／宽度时就地补 `aux<下标>`／0.1，
         // 不走 decodeKey 的现场生成口径（不记无谓的 issue、不产随机 id）。
+        // FMT-m30：AuxBar 两处静默（非 left 位置、显式 keys 全坏回落默认）
+        // 经 onIssue 记入本文件的 issues 表。
         val auxBar = AuxBar.parse(
             (tree["__meta__"] as? JsonObject)?.get("aux_bar") as? JsonObject,
-        ) { keyObj, index ->
-            val patched = keyObj.toMutableMap().apply {
-                if ((this["stableId"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) {
-                    this["stableId"] = JsonPrimitive("aux$index")
+            // CI 红 round 2：尾随 lambda 恒绑最后一个形参 onIssue，parseKey
+            // 须显式具名传参（此前尾随写法使 parseKey 缺值、onIssue 类型推断失败）。
+            parseKey = { keyObj, index ->
+            // CI round 4：无文案（label/text 皆空）又无点按动作的键
+            // 在栏里既无可显示又无可提交，属“不可解析”——返回 null，
+            // 使显式 keys 全坏时 AuxBar.parse 回落默认 7 符号并经
+            // onIssue 上报；decodeKey 本身永不返回 null（行内空标签键
+            // 保留为空白键是行路径的既有口径），故此处须显式判空。
+            val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull
+                ?: (keyObj["text"] as? JsonPrimitive)?.contentOrNull
+            if (label.isNullOrBlank() && keyObj["tap"] == null) {
+                null
+            } else {
+                val patched = keyObj.toMutableMap().apply {
+                    if ((this["stableId"] as? JsonPrimitive)?.contentOrNull.isNullOrBlank()) {
+                        this["stableId"] = JsonPrimitive("aux$index")
+                    }
+                    if ((this["width"] as? JsonPrimitive)?.doubleOrNull == null) {
+                        this["width"] = JsonPrimitive(0.1)
+                    }
                 }
-                if ((this["width"] as? JsonPrimitive)?.doubleOrNull == null) {
-                    this["width"] = JsonPrimitive(0.1)
-                }
+                val raw = decodeKey(JsonObject(patched), issues, 0)
+                raw.model.copy(widthWeight = if (raw.widthWeight > 0) raw.widthWeight else 0.1)
             }
-            val raw = decodeKey(JsonObject(patched), issues, 0)
-            raw.model.copy(widthWeight = if (raw.widthWeight > 0) raw.widthWeight else 0.1)
-        }
+            },
+            onIssue = { code, arg ->
+                when (code) {
+                    "aux_bar_position_unsupported" -> issues += LayoutDecodeIssue(
+                        R.string.layout_issue_aux_bar_position_unsupported, listOf(arg),
+                    )
+                    "aux_bar_keys_fallback_default" -> issues += LayoutDecodeIssue(
+                        R.string.layout_issue_aux_bar_keys_fallback_default, emptyList(),
+                    )
+                }
+            },
+        )
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
         val rawRows = mutableListOf<List<RawKey>>()
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
@@ -238,6 +264,14 @@ object LayoutModelJson {
                 )
                 else out += decoded
             }
+            // FMT-m22：长按多项与校验器对齐——运行时取 Combine，编辑器只保留
+            // 首个；解码期记一条 issue（数据本身保留，不截断）。
+            if (field == "longPress" && out.size > 1) {
+                issues += LayoutDecodeIssue(
+                    R.string.layout_issue_long_press_too_many,
+                    listOf(rowIdx + 1, label, out.size),
+                )
+            }
             return out.ifEmpty { null }
         }
         val tap = action("tap") ?: SkinAction.Text(text)
@@ -253,14 +287,39 @@ object LayoutModelJson {
                 role to (value.asSafePrimitive()?.contentOrNull ?: return@mapNotNull null)
             }
         }?.toMap()?.ifEmpty { null }
+        // FMT-m21：rowSpan/spanCol 按 LayoutModel 文档回落，但不再静默——
+        // rowSpan 非法（缺失/非整数/<1）回落 1；spanCol/spanColEnd 任一缺失、
+        // spanCol < 0 或 spanColEnd <= spanCol 时双双回落 null（旧口径）。
+        val rowSpanRaw = keyObj["rowSpan"]?.asSafePrimitive()?.intOrNull
+        if (keyObj["rowSpan"] != null && (rowSpanRaw == null || rowSpanRaw < 1)) {
+            issues += LayoutDecodeIssue(
+                R.string.layout_issue_row_span_invalid,
+                listOf(rowIdx + 1, label, rowSpanRaw?.toString() ?: "?"),
+            )
+        }
+        val spanColRaw = keyObj["spanCol"]?.asSafePrimitive()?.intOrNull
+        val spanColEndRaw = keyObj["spanColEnd"]?.asSafePrimitive()?.intOrNull
+        val spanRaw = if (keyObj["spanCol"] != null || keyObj["spanColEnd"] != null) {
+            "[$spanColRaw, $spanColEndRaw)"
+        } else {
+            null
+        }
+        val spanValid = spanColRaw != null && spanColEndRaw != null &&
+            spanColRaw >= 0 && spanColRaw < spanColEndRaw
+        if (spanRaw != null && !spanValid) {
+            issues += LayoutDecodeIssue(
+                R.string.layout_issue_span_invalid,
+                listOf(rowIdx + 1, label, spanRaw),
+            )
+        }
         val model = LayoutKeyModel(
             stableId = stableId,
             label = label,
             widthWeight = 0.0, // 占位：归一后由调用方填回
-            rowSpan = keyObj["rowSpan"]?.asSafePrimitive()?.intOrNull?.takeIf { it >= 1 } ?: 1,
+            rowSpan = rowSpanRaw?.takeIf { it >= 1 } ?: 1,
             alignSpanEnd = keyObj["alignSpanEnd"]?.asSafePrimitive()?.booleanOrNull ?: false,
-            spanCol = keyObj["spanCol"]?.asSafePrimitive()?.intOrNull,
-            spanColEnd = keyObj["spanColEnd"]?.asSafePrimitive()?.intOrNull,
+            spanCol = spanColRaw.takeIf { spanValid },
+            spanColEnd = spanColEndRaw.takeIf { spanValid },
             tap = tap,
             swipeUp = action("swipeUp"),
             swipeDown = action("swipeDown"),

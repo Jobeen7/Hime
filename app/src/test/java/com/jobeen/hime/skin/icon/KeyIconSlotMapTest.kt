@@ -108,7 +108,17 @@ class KeyIconSlotMapTest {
 
     @Test fun language_keys() {
         assertEquals("keys.language", KeyIconSlotMap.slotFor(KeyboardAction.LangSwitchAction))
-        assertEquals("keys.language", KeyIconSlotMap.slotFor(KeyboardAction.ToggleAsciiModeAction))
+        // E1 FMT-m26：ascii 切换不再共用语言图标，映射到随包主题的专用槽位。
+        assertEquals("keys.language_ascii", KeyIconSlotMap.slotFor(KeyboardAction.ToggleAsciiModeAction))
+    }
+
+    // E1 FMT-m26：切回主键盘（Qwerty）的 ABC 键映射到 keys.numpad.layout。
+    @Test fun layoutSwitch_backToQwerty_mapsToNumpadLayoutSlot() {
+        assertEquals(
+            "keys.numpad.layout",
+            KeyIconSlotMap.slotFor(KeyboardAction.LayoutSwitchAction("Qwerty")),
+        )
+        assertNull(KeyIconSlotMap.slotFor(KeyboardAction.LayoutSwitchAction("NoSuchBoard")))
     }
 
     @Test fun cursorMove_leftRightByDirection() {
@@ -213,7 +223,8 @@ class KeyIconSlotMapTest {
             "keys.symbols",
             KeyIconSlotMap.slotFor(KeyboardAction.LayoutSwitchAction("Symbol")),
         )
-        assertNull(KeyIconSlotMap.slotFor(KeyboardAction.LayoutSwitchAction("Qwerty")))
+        // CI round 4：Qwerty 回主键盘原先断言 null，E1 m26 已映射到
+        // keys.numpad.layout，见 layoutSwitch_backToQwerty_mapsToNumpadLayoutSlot。
     }
 
     @Test fun switchKeyboardType_routesByLayoutTypeRouting() {
@@ -286,7 +297,7 @@ class KeyIconSlotMapTest {
         }
     }
 
-    @Test fun keySlots_containsAll26Slots() {
+    @Test fun keySlots_containsAll28Slots() {
         val expected = setOf(
             "keys.backspace",
             "keys.capslock.none", "keys.capslock.once", "keys.capslock.lock",
@@ -295,11 +306,14 @@ class KeyIconSlotMapTest {
             "keys.return.done",
             "keys.space",
             "keys.cursor_up", "keys.cursor_down", "keys.cursor_left", "keys.cursor_right",
-            "keys.emoji", "keys.end", "keys.home", "keys.language", "keys.numpad",
+            "keys.emoji", "keys.end", "keys.home", "keys.language",
+            // E1 FMT-m26：随包主题自带的 language_ascii / numpad.layout 补进登记表。
+            "keys.language_ascii",
+            "keys.numpad", "keys.numpad.layout",
             "keys.pagedown", "keys.pageup", "keys.quickphrase", "keys.symbols",
             "keys.unicode",
         )
-        assertEquals(26, expected.size)
+        assertEquals(28, expected.size)
         assertEquals(expected, HimeIconTheme.KEY_SLOTS.toSet())
     }
 
@@ -330,6 +344,8 @@ class KeyIconSlotMapTest {
             KeyboardAction.LayoutSwitchAction("Emoji"),
             KeyboardAction.LayoutSwitchAction("Number"),
             KeyboardAction.LayoutSwitchAction("Symbol"),
+            // E1 FMT-m26：切回主键盘的 ABC 键须覆盖新槽位 keys.numpad.layout。
+            KeyboardAction.LayoutSwitchAction("Qwerty"),
             KeyboardAction.SwitchKeyboardTypeAction("emojis"),
             KeyboardAction.SwitchKeyboardTypeAction("numeric"),
             KeyboardAction.SwitchKeyboardTypeAction("symbolic"),

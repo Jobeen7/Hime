@@ -229,20 +229,42 @@ object ThemeBindingApplier {
      * 真正变化后调）：有快照先恢复再清；新家族无绑定／未知时到此为止；
      * 有绑定时重新快照当前（已恢复的）用户全局再应用。
      */
+    /**
+     * m18：三段各包一层失败隔离——此前恢复→存快照→应用全程无 try/catch，
+     * 中途抛错即留半应用态。恢复失败时中止（不把新绑定盖在未恢复的
+     * 全局选择上）；存快照失败时中止（无快照就应用，日后无法恢复）；
+     * 应用失败时记日志（已应用部分无法回滚，但快照在，下次切换可恢复）。
+     */
     fun onThemeSwitch(
         context: Context,
         newFamilyId: String?,
         bindingOf: (String) -> ThemeBinding?,
         iconPackOf: (String) -> IconThemePack?,
     ) {
-        loadSnapshot(context)?.let { (_, snapshot) ->
-            restoreSnapshot(context, snapshot)
-            clearSnapshot(context)
+        val restored = runCatching {
+            loadSnapshot(context)?.let { (_, snapshot) ->
+                restoreSnapshot(context, snapshot)
+                clearSnapshot(context)
+            }
+        }.onFailure {
+            DiagLog.w("theme-binding", "restore_snapshot_failed", mapOf("error" to (it.message ?: "?")))
         }
+        if (restored.isFailure) return
         if (newFamilyId == null) return
-        val binding = bindingOf(newFamilyId) ?: return
+        val binding = runCatching { bindingOf(newFamilyId) }.onFailure {
+            DiagLog.w("theme-binding", "binding_lookup_failed", mapOf("error" to (it.message ?: "?")))
+        }.getOrNull() ?: return
         if (binding.isEmpty) return
-        saveSnapshot(context, newFamilyId, snapshotOf(context))
-        applyBinding(context, binding, iconPackOf)
+        val saved = runCatching {
+            saveSnapshot(context, newFamilyId, snapshotOf(context))
+        }.onFailure {
+            DiagLog.w("theme-binding", "save_snapshot_failed", mapOf("error" to (it.message ?: "?")))
+        }
+        if (saved.isFailure) return
+        runCatching {
+            applyBinding(context, binding, iconPackOf)
+        }.onFailure {
+            DiagLog.w("theme-binding", "apply_binding_failed", mapOf("error" to (it.message ?: "?")))
+        }
     }
 }

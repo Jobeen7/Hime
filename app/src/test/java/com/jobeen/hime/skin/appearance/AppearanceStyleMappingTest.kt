@@ -70,7 +70,8 @@ class AppearanceStyleMappingTest {
         assertEquals(0xFF0D0E0F.toInt(), mapped.accentKeyText)
         assertEquals(0xFF131415.toInt(), mapped.altText)
         assertEquals(0xFF161718.toInt(), mapped.keyPressed)
-        assertEquals(0xFF191A1B.toInt(), mapped.specialKeyPressed)
+        // E1 m6：功能键按压改取 "pressed"（与普通键按压同值），不再取 "selected"。
+        assertEquals(0xFF161718.toInt(), mapped.specialKeyPressed)
         assertEquals(0xFF1C1D1E.toInt(), mapped.keyBorderStroke)
         assertEquals(0xFF010203.toInt(), mapped.panel.background)
         assertEquals(0xFF0A0B0C.toInt(), mapped.panel.toolbarActived)

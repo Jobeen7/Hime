@@ -119,8 +119,14 @@ object WallpaperPalette {
             )
         }
         val schemes = runCatching {
-            val light = MonetPalette.build(contextForDark(appContext, dark = false))
-            val dark = MonetPalette.build(contextForDark(appContext, dark = true))
+            // m3：强制深浅包装 Context 须显式传 dark——UiModeManager 显式值
+            // 不受包装影响，直接走 SkinColorMode.isDark 会盖掉强制值。
+            val light = MonetPalette.build(
+                contextForDark(appContext, dark = false), dark = false,
+            )
+            val dark = MonetPalette.build(
+                contextForDark(appContext, dark = true), dark = true,
+            )
             light to dark
         }.getOrNull() ?: return WallpaperResult.Failed(
             Failure.TONE_READ_FAILED,
@@ -164,7 +170,13 @@ object WallpaperPalette {
             "text" to hex(s.keyText),
             "secondaryText" to hex(s.altText),
             "pressed" to hex(s.keyPressed),
-            "selected" to hex(s.specialKeyPressed),
+            // m6："selected" 只作首选底——取 panel.preferredBackground；
+            // 莫奈方案不设该字段时回落 specialKeyPressed（旧行为）。
+            // 另补 audit 新增两对所需的角色（与 applyToScheme 同口径：
+            // specialKeyText 取 secondaryText，candidateText 取 text）。
+            "selected" to (s.panel.preferredBackground?.let { hex(it) } ?: hex(s.specialKeyPressed)),
+            "specialKeyText" to hex(s.altText),
+            "candidateText" to hex(s.keyText),
             "border" to hex(s.keyBorderStroke),
         )
         return SkinStyle(
@@ -213,14 +225,24 @@ object WallpaperPalette {
             check("secondaryText", "key")
             check("accentText", "accent")
             check("text", "panel")
+            // m6：补两对——功能键文字坐功能键底、候选文字坐候选底（面板底）。
+            check("specialKeyText", "control")
+            check("candidateText", "panel")
         }
         return issues
     }
 
-    /** WCAG 相对亮度（不透明 ARGB；半透明先与不透明白底合成再算）。 */
+    /**
+     * WCAG 相对亮度。m5：此前文档称“半透明先与不透明白底合成再算”，
+     * 代码却直接算 RGB，半透明的对比度算值失真（RandomTheme 头注已认）。
+     * 现按文档补合成：每通道先与不透明白底（1.0）按 alpha 合成再算。
+     * 全不透明时与旧算值完全一致。
+     */
     fun luminance(argb: Int): Double {
+        val alpha = ((argb ushr 24) and 0xFF) / 255.0
         fun channel(shift: Int): Double {
-            val value = ((argb shr shift) and 0xFF) / 255.0
+            val raw = ((argb shr shift) and 0xFF) / 255.0
+            val value = raw * alpha + (1.0 - alpha)
             return if (value <= 0.04045) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)

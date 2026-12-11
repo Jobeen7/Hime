@@ -167,9 +167,14 @@ object ThemeBindingParser {
     }
 }
 
-/** 家族绑定：浅／深变体按字段合并（浅色变体优先；单变体取其自身）。 */
-fun ThemePackFamily.binding(): ThemeBinding {
+/**
+ * 家族绑定：浅／深变体按字段合并，当前深浅的变体优先（单变体取其自身）。
+ * m7：此前恒浅色优先，深色模式下深色变体的绑定永不赢（16 套内置包
+ * 今天无一含 bind* 键，故潜伏；一旦包带绑定即错）。
+ */
+fun ThemePackFamily.binding(isDark: Boolean = false): ThemeBinding {
     val lightBinding = light?.binding ?: ThemeBinding()
     val darkBinding = dark?.binding ?: ThemeBinding()
-    return lightBinding.mergedWith(darkBinding)
+    return if (isDark) darkBinding.mergedWith(lightBinding)
+    else lightBinding.mergedWith(darkBinding)
 }

@@ -40,6 +40,9 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * 代次：进程内计数，invalidate 后 +1；缓存 key 混入覆盖层 mtime，
  * 改了立即重载。进程重启后代次从 1 起计（诊断与缓存用途，不作持久身份）。
+ * m14：本 Store 的代次是进程内计数，与工厂快照的持久化代次
+ * （skins.json Entry.generation）同名不同义——见 SkinSnapshot.generation
+ * 头注；诊断时按来源区分，勿直接比大小。
  */
 object SkinSnapshotStore {
 
@@ -218,11 +221,46 @@ object SkinSnapshotStore {
      * 圆角/键距/字号/阴影取快照值（分层链：皮肤内指定值 ＞ 用户
      * 全局设置；resolve() 在快照激活时不再用用户全局值覆盖）。
      */
-    fun deriveScheme(context: Context, snapshot: SkinSnapshot): KeyboardColors.ColorScheme {
+    /**
+     * @param isDarkOverride 仅主机单测用：显式指定深浅（生产调用方不传，
+     * 走 SkinColorMode.isDark(context)；Context 在 JVM 单测里是桩）。
+     */
+    fun deriveScheme(
+        context: Context,
+        snapshot: SkinSnapshot,
+        isDarkOverride: Boolean? = null,
+    ): KeyboardColors.ColorScheme {
+        val isDark = isDarkOverride ?: SkinColorMode.isDark(context)
+        return deriveSchemeForDark(snapshot, isDark)
+    }
+
+    /**
+     * deriveScheme 的纯函数核：深浅已决议，不触 Context。
+     * CI 红 round 3：JVM 单测里 Context 是桩，匿名子类须实现全部
+     * 抽象成员——测试改调本函数，不再传 Context。
+     */
+    internal fun deriveSchemeForDark(
+        snapshot: SkinSnapshot,
+        isDark: Boolean,
+    ): KeyboardColors.ColorScheme {
         val base = KeyboardTheme.byId(snapshot.skinId).colors
-        val isDark = SkinColorMode.isDark(context)
-        val roles = if (isDark) snapshot.style.darkColors else snapshot.style.colors
+        // m2：深色取表加 isNotEmpty 护栏，与 applySnapshotColors 同口径——
+        // 空深色槽回落浅色槽，不再取空表。
+        val roles = if (isDark && snapshot.style.darkColors.isNotEmpty()) {
+            snapshot.style.darkColors
+        } else {
+            snapshot.style.colors
+        }
+        // m1：背景图与背景色同理进方案——深色取 darkBackgroundImage，
+        // 无则回落 backgroundImage，再无则保基线值（与 applySnapshotColors
+        // 同口径；此前草稿分支丢 backgroundImage，补丁导入的背景图渲染时丢）。
+        val backgroundImage = if (isDark) {
+            snapshot.style.darkBackgroundImage ?: snapshot.style.backgroundImage
+        } else {
+            snapshot.style.backgroundImage
+        }
         return SkinColorRoles.roleMapToScheme(base, roles).copy(
+            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
             cornerRadius = snapshot.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = snapshot.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = snapshot.style.spacing.visualInsetX?.toFloat() ?: 3f,

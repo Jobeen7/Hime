@@ -2,7 +2,6 @@ package com.jobeen.hime.data.keyboard.theme
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Build
 import androidx.annotation.RequiresApi
 
@@ -16,8 +15,16 @@ object MonetPalette {
     fun isDark(context: Context): Boolean =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-    fun build(context: Context): KeyboardColors.ColorScheme {
-        val dark = isDark(context)
+    /**
+     * m3：深浅双轨统一——[dark] 未指定时仍读 configuration（兼容
+     * WallpaperPalette 的强制深浅包装 Context）；真实 Context 的
+     * 调用方须传 SkinColorMode.isDark(context)（UiModeManager 显式值
+     * 优先，与快照路径同口径），否则系统刚切深色、回调仍报旧值的
+     * 时间窗内莫奈底色与快照深浅差一帧（themeFor 同款竞态已修，
+     * 莫奈此前未修）。
+     */
+    fun build(context: Context, dark: Boolean? = null): KeyboardColors.ColorScheme {
+        val dark = dark ?: isDark(context)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return if (dark) DarkFallback else LightFallback
         }
@@ -47,13 +54,13 @@ object MonetPalette {
         return KeyboardColors.ColorScheme(
             keyBackground = keyBackground,
             keyPressed = keyPressed,
-            keyBorderStroke = Color.argb(0, 0, 0, 0),
+            keyBorderStroke = 0x00000000.toInt(),
             specialKeyBackground = specialBackground,
             specialKeyPressed = specialPressed,
-            specialKeyBorderStroke = Color.argb(0, 0, 0, 0),
+            specialKeyBorderStroke = 0x00000000.toInt(),
             accentKeyBackground = accent,
             accentKeyPressed = accentPressed,
-            accentKeyBorderStroke = Color.argb(0, 0, 0, 0),
+            accentKeyBorderStroke = 0x00000000.toInt(),
             keyText = keyText,
             specialKeyText = specialText,
             accentKeyText = accentText,
@@ -70,7 +77,7 @@ object MonetPalette {
                 candidateText = keyText,
                 candidateIndex = altText,
                 candidateDivider = withAlpha(100, altText),
-                selectedCandidateText = Color.rgb(35, 200, 145),
+                selectedCandidateText = 0xFF23C891.toInt(),
                 toolbarPressed = keyPressed,
             ),
             pinner = KeyboardColors.ColorScheme.PinnerColors(
@@ -109,13 +116,13 @@ object MonetPalette {
         return KeyboardColors.ColorScheme(
             keyBackground = keyBackground,
             keyPressed = keyPressed,
-            keyBorderStroke = Color.argb(0, 0, 0, 0),
+            keyBorderStroke = 0x00000000.toInt(),
             specialKeyBackground = specialBackground,
             specialKeyPressed = specialPressed,
-            specialKeyBorderStroke = Color.argb(0, 0, 0, 0),
+            specialKeyBorderStroke = 0x00000000.toInt(),
             accentKeyBackground = accent,
             accentKeyPressed = accentPressed,
-            accentKeyBorderStroke = Color.argb(0, 0, 0, 0),
+            accentKeyBorderStroke = 0x00000000.toInt(),
             keyText = keyText,
             specialKeyText = specialText,
             accentKeyText = accentText,
@@ -131,7 +138,7 @@ object MonetPalette {
                 candidateText = keyText,
                 candidateIndex = altText,
                 candidateDivider = withAlpha(100, altText),
-                selectedCandidateText = Color.rgb(35, 200, 145),
+                selectedCandidateText = 0xFF23C891.toInt(),
                 toolbarPressed = keyPressed,
             ),
             pinner = KeyboardColors.ColorScheme.PinnerColors(
@@ -147,78 +154,78 @@ object MonetPalette {
     private fun withAlpha(alpha: Int, color: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
 
     val LightFallback = KeyboardColors.ColorScheme(
-        keyBackground = Color.rgb(253, 251, 255),
-        keyPressed = Color.rgb(226, 226, 236),
+        keyBackground = 0xFFFDFBFF.toInt(),
+        keyPressed = 0xFFE2E2EC.toInt(),
         // 2026-11-05：内置描边全部去掉（含回车强调键），三项描边透明。
-        keyBorderStroke = Color.argb(0, 0, 0, 0),
-        specialKeyBackground = Color.rgb(220, 226, 249),
-        specialKeyPressed = Color.rgb(198, 206, 235),
-        specialKeyBorderStroke = Color.argb(0, 0, 0, 0),
-        accentKeyBackground = Color.rgb(65, 95, 145),
-        accentKeyPressed = Color.rgb(51, 78, 128),
-        accentKeyBorderStroke = Color.argb(0, 0, 0, 0),
-        keyText = Color.rgb(26, 27, 32),
-        specialKeyText = Color.rgb(41, 50, 72),
-        accentKeyText = Color.rgb(255, 255, 255),
-        altText = Color.rgb(116, 119, 127),
-        background = Color.rgb(238, 240, 248),
+        keyBorderStroke = 0x00000000.toInt(),
+        specialKeyBackground = 0xFFDCE2F9.toInt(),
+        specialKeyPressed = 0xFFC6CEEB.toInt(),
+        specialKeyBorderStroke = 0x00000000.toInt(),
+        accentKeyBackground = 0xFF415F91.toInt(),
+        accentKeyPressed = 0xFF334E80.toInt(),
+        accentKeyBorderStroke = 0x00000000.toInt(),
+        keyText = 0xFF1A1B20.toInt(),
+        specialKeyText = 0xFF293248.toInt(),
+        accentKeyText = 0xFFFFFFFF.toInt(),
+        altText = 0xFF74777F.toInt(),
+        background = 0xFFEEF0F8.toInt(),
         surfaceStyle = KeyboardColors.SurfaceStyle.Raised,
         panel = KeyboardColors.ColorScheme.PanelColors(
-            background = Color.rgb(238, 240, 248),
-            toolbarText = Color.rgb(26, 27, 32),
-            toolbarActived = Color.rgb(65, 95, 145),
-            toolbarIcon = Color.rgb(41, 50, 72),
-            candidateBackground = Color.rgb(238, 240, 248),
-            candidateText = Color.rgb(26, 27, 32),
-            candidateIndex = Color.rgb(116, 119, 127),
-            candidateDivider = Color.argb(100, 116, 119, 127),
-            selectedCandidateText = Color.rgb(35, 200, 145),
-            toolbarPressed = Color.rgb(226, 226, 236),
+            background = 0xFFEEF0F8.toInt(),
+            toolbarText = 0xFF1A1B20.toInt(),
+            toolbarActived = 0xFF415F91.toInt(),
+            toolbarIcon = 0xFF293248.toInt(),
+            candidateBackground = 0xFFEEF0F8.toInt(),
+            candidateText = 0xFF1A1B20.toInt(),
+            candidateIndex = 0xFF74777F.toInt(),
+            candidateDivider = 0x6474777F.toInt(),
+            selectedCandidateText = 0xFF23C891.toInt(),
+            toolbarPressed = 0xFFE2E2EC.toInt(),
         ),
         pinner = KeyboardColors.ColorScheme.PinnerColors(
-            background = Color.rgb(253, 251, 255),
-            textColor = Color.rgb(26, 27, 32),
-            secondaryTextColor = Color.rgb(116, 119, 127),
+            background = 0xFFFDFBFF.toInt(),
+            textColor = 0xFF1A1B20.toInt(),
+            secondaryTextColor = 0xFF74777F.toInt(),
         ),
-        toastBackground = Color.rgb(48, 48, 52),
-        toastText = Color.rgb(242, 240, 244),
+        toastBackground = 0xFF303034.toInt(),
+        toastText = 0xFFF2F0F4.toInt(),
     )
 
     val DarkFallback = KeyboardColors.ColorScheme(
-        keyBackground = Color.rgb(30, 31, 37),
-        keyPressed = Color.rgb(46, 48, 54),
+        keyBackground = 0xFF1E1F25.toInt(),
+        keyPressed = 0xFF2E3036.toInt(),
         // 2026-11-05：内置描边全部去掉（含回车强调键），三项描边透明。
-        keyBorderStroke = Color.argb(0, 0, 0, 0),
-        specialKeyBackground = Color.rgb(52, 60, 82),
-        specialKeyPressed = Color.rgb(68, 77, 102),
-        specialKeyBorderStroke = Color.argb(0, 0, 0, 0),
-        accentKeyBackground = Color.rgb(170, 199, 255),
-        accentKeyPressed = Color.rgb(196, 212, 244),
-        accentKeyBorderStroke = Color.argb(0, 0, 0, 0),
-        keyText = Color.rgb(227, 226, 230),
-        specialKeyText = Color.rgb(218, 226, 249),
-        accentKeyText = Color.rgb(17, 41, 75),
-        altText = Color.rgb(142, 144, 153),
-        background = Color.rgb(17, 19, 24),
+        keyBorderStroke = 0x00000000.toInt(),
+        specialKeyBackground = 0xFF343C52.toInt(),
+        specialKeyPressed = 0xFF444D66.toInt(),
+        specialKeyBorderStroke = 0x00000000.toInt(),
+        accentKeyBackground = 0xFFAAC7FF.toInt(),
+        accentKeyPressed = 0xFFC4D4F4.toInt(),
+        accentKeyBorderStroke = 0x00000000.toInt(),
+        keyText = 0xFFE3E2E6.toInt(),
+        specialKeyText = 0xFFDAE2F9.toInt(),
+        accentKeyText = 0xFF11294B.toInt(),
+        altText = 0xFF8E9099.toInt(),
+        background = 0xFF111318.toInt(),
         surfaceStyle = KeyboardColors.SurfaceStyle.Raised,
         panel = KeyboardColors.ColorScheme.PanelColors(
-            background = Color.rgb(17, 19, 24),
-            toolbarText = Color.rgb(227, 226, 230),
-            toolbarActived = Color.rgb(170, 199, 255),
-            toolbarIcon = Color.rgb(218, 226, 249),
-            candidateBackground = Color.rgb(17, 19, 24),
-            candidateText = Color.rgb(227, 226, 230),
-            candidateIndex = Color.rgb(142, 144, 153),
-            candidateDivider = Color.argb(100, 142, 144, 153),
-            selectedCandidateText = Color.rgb(35, 200, 145),
-            toolbarPressed = Color.rgb(46, 48, 54),
+            background = 0xFF111318.toInt(),
+            toolbarText = 0xFFE3E2E6.toInt(),
+            toolbarActived = 0xFFAAC7FF.toInt(),
+            toolbarIcon = 0xFFDAE2F9.toInt(),
+            candidateBackground = 0xFF111318.toInt(),
+            candidateText = 0xFFE3E2E6.toInt(),
+            candidateIndex = 0xFF8E9099.toInt(),
+            candidateDivider = 0x648E9099.toInt(),
+            selectedCandidateText = 0xFF23C891.toInt(),
+            toolbarPressed = 0xFF2E3036.toInt(),
         ),
         pinner = KeyboardColors.ColorScheme.PinnerColors(
-            background = Color.rgb(30, 31, 37),
-            textColor = Color.rgb(227, 226, 230),
-            secondaryTextColor = Color.rgb(142, 144, 153),
+            background = 0xFF1E1F25.toInt(),
+            textColor = 0xFFE3E2E6.toInt(),
+            secondaryTextColor = 0xFF8E9099.toInt(),
         ),
-        toastBackground = Color.rgb(46, 48, 54),
-        toastText = Color.rgb(242, 240, 244),
+        toastBackground = 0xFF2E3036.toInt(),
+        toastText = 0xFFF2F0F4.toInt(),
     )
 }

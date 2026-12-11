@@ -14,8 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 15 键模式补入（取自上游 T15 布局，模式名 `t15`）：
- * layout_9_18_26keys.json 内 `t15` 模式在位、行列与字母键数正确、
+ * 15 键模式补入（取自上游 T15 布局，模式名 `wanxiang_15key`，
+ * E1 FMT-m37 已与 schema id 改齐）：
+ * layout_9_18_26keys.json 内 `wanxiang_15key` 模式在位、行列与字母键数正确、
  * `displayText` 全在位（双字母键面无空格分隔）、sharedLetters 零残留、
  * aux_bar 数据在位。JSON 经 [JsonUtil.lenient] 解析。
  * 只读源码树资产，不触 Android 运行时。
@@ -63,7 +64,7 @@ class LayoutT15ModeTest {
         }
 
     private fun auxBar(rime: JsonObject): JsonObject {
-        val mode = rime["t15"] as? JsonObject
+        val mode = rime["wanxiang_15key"] as? JsonObject
             ?: throw AssertionError("mode t15 missing")
         val meta = mode["__meta__"] as? JsonObject
             ?: throw AssertionError("mode t15 has no __meta__")
@@ -78,7 +79,7 @@ class LayoutT15ModeTest {
         val rime = loadRime()
         // 只断言包含，不钉死全集：并行的 14/17 键 PR (#309) 合入后会再加
         // wanxiang_14key / wanxiang_17key，全集断言会因合入顺序变红。
-        for (mode in listOf("__meta__", "default", "wanxiang_t9", "wanxiang_zrm_18keys", "数字", "t15")) {
+        for (mode in listOf("__meta__", "default", "wanxiang_t9", "wanxiang_zrm_18keys", "数字", "wanxiang_15key")) {
             assertTrue("mode $mode must exist", rime.containsKey(mode))
         }
         // 现有主键盘不动：仍为 4 行。
@@ -87,7 +88,7 @@ class LayoutT15ModeTest {
 
     @Test fun `t15 mode has 4 file rows 6 6 6 5 and effective rows 7 6 6 5 with 15 alphabet keys`() {
         val rime = loadRime()
-        val rows = modeRows(rime, "t15")
+        val rows = modeRows(rime, "wanxiang_15key")
         assertEquals(listOf(6, 6, 6, 5), rows.map { it.size })
         // 行 0 的第 7 键是 aux_bar 侧栏（文件内不占行内位置，运行时补占位键）。
         assertTrue("t15 must carry __meta__.aux_bar", (auxBar(rime)).isNotEmpty())
@@ -106,7 +107,7 @@ class LayoutT15ModeTest {
         // 红线：仓库不得出现第三方输入法名。`t15` 为布局名（与 Kotlin 布局名
         // T15 一致），不含方案归属；登记名用「中文15键」，见开工单 §1.3。
         val rime = loadRime()
-        val text = (rime["t15"] as JsonObject).toString().lowercase()
+        val text = (rime["wanxiang_15key"] as JsonObject).toString().lowercase()
         for (banned in RimeKnowledgeAssetsTest.BANNED_NAMES) {
             assertTrue("t15 must not contain $banned", !text.contains(banned.lowercase()))
         }
@@ -114,7 +115,7 @@ class LayoutT15ModeTest {
 
     @Test fun `displayTexts are all present and double letters are unspaced`() {
         val rime = loadRime()
-        val found = alphabetKeys(modeRows(rime, "t15")).mapNotNull {
+        val found = alphabetKeys(modeRows(rime, "wanxiang_15key")).mapNotNull {
             stringOf(it, "displayText")
         }.toSet()
         assertEquals(
@@ -133,7 +134,7 @@ class LayoutT15ModeTest {
 
     @Test fun `alphabet mains and alts match the source key table`() {
         val rime = loadRime()
-        val alphas = alphabetKeys(modeRows(rime, "t15"))
+        val alphas = alphabetKeys(modeRows(rime, "wanxiang_15key"))
         val expectedMainToAlt = mapOf(
             "Q" to "1", "W" to "2", "E" to "3", "R" to "4", "T" to "5",
             "A" to "6", "S" to "7", "D" to "8", "F" to "9", "G" to "0",
@@ -154,7 +155,7 @@ class LayoutT15ModeTest {
             )
         }
         // 每行首个字母键补 rowHeightPercent 21.1（与 18 键同口径）。
-        val rows = modeRows(rime, "t15")
+        val rows = modeRows(rime, "wanxiang_15key")
         for (row in rows.take(3)) {
             assertEquals(
                 21.1,
@@ -193,7 +194,7 @@ class LayoutT15ModeTest {
 
     @Test fun `row 3 function keys match the 18-key bottom row spellings`() {
         val rime = loadRime()
-        val row3 = modeRows(rime, "t15")[3]
+        val row3 = modeRows(rime, "wanxiang_15key")[3]
         assertEquals(
             listOf("LayoutSwitchKey", "LanguageKey", "SpaceKey", "SymbolKey", "ReturnKey"),
             row3.map { stringOf(it, "type") },
@@ -209,7 +210,7 @@ class LayoutT15ModeTest {
 
     @Test fun `row end keys are backspace clear and at-sign`() {
         val rime = loadRime()
-        val rows = modeRows(rime, "t15")
+        val rows = modeRows(rime, "wanxiang_15key")
         // 行 0 末键：退格（18 键行 3 写法，上滑清空）。
         assertEquals("BackspaceKey", stringOf(rows[0][5], "type"))
         assertEquals(0.15, (rows[0][5]["weight"] as? JsonPrimitive)?.doubleOrNull!!, 1e-9)
@@ -228,5 +229,19 @@ class LayoutT15ModeTest {
         val longPress = ((zero["longPress"] as? JsonObject)?.get("macro") as? JsonArray)
             ?: throw AssertionError("zero key has no longPress macro")
         assertEquals("0", stringOf((longPress[0] as JsonObject), "text"))
+    }
+
+    // E1：FMT-m37 守卫——15 键三元组钉死：JSON 模式名 == schema id
+    // `wanxiang_15key`（SchemeIdMap 登记在内）；键盘名 `T15` 是 T 系列
+    // 键盘名口径（T9/T14/T15/T17/T18），与模式名不同名是既定口径，
+    // 方案→布局绑定只走显式登记，禁止按名推导。
+    @Test fun companionNaming_tripleIsPinned() {
+        val rime = loadRime()
+        assertTrue(rime.containsKey("wanxiang_15key"))
+        assertTrue(!rime.containsKey("t15"))
+        assertTrue(
+            com.jobeen.hime.data.merge.SchemeIdMap.BUILTIN_IDS.contains("wanxiang_15key"),
+        )
+        assertEquals("T15", com.jobeen.hime.input.keyboard.impl.T15Keyboard.NAME)
     }
 }

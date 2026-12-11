@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -54,5 +55,24 @@ class SkinCompatReadersTest {
     @Test fun customMissingRowsReturnsNull() {
         val tree = Json.parseToJsonElement("""{"name":"X"}""") as JsonObject
         assertNull(CustomLayoutReader.parse(tree, "sy2"))
+    }
+
+    // E1：FMT-m36 —— 坏宽度与缺 label 的键记 issue（旧代码静默回落/跳过）。
+    // 红（旧代码）：issuesOut 为空（parse 无 issues 通道）。
+    @Test fun customJson_badWidthAndMissingLabelReported() {
+        val json = """{"name":"SY","rows":[{"keys":[
+            {"label":"A","text":"a","width":"xx"},
+            {"width":2},
+            {"label":"B","text":"b","width":2}
+        ]}]}"""
+        val tree = Json.parseToJsonElement(json) as JsonObject
+        val issues = mutableListOf<LayoutModelJson.LayoutDecodeIssue>()
+        val layout = CustomLayoutReader.parse(tree, "sy3", issues)
+        assertNotNull(layout)
+        assertEquals(2, layout!!.rows[0].size)
+        assertEquals(1.0, layout.rows[0][0].widthWeight, 0.001)
+        assertEquals(2.0, layout.rows[0][1].widthWeight, 0.001)
+        assertEquals(1, issues.filter { it.template == R.string.layout_issue_key_width_invalid }.size)
+        assertEquals(1, issues.filter { it.template == R.string.layout_issue_key_label_missing }.size)
     }
 }

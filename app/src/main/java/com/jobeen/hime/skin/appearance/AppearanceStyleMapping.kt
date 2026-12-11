@@ -26,6 +26,9 @@ import com.jobeen.hime.skin.model.SkinStyle
  * - spacing 不映射：外观 JSON 的 visualInset 是键内留白，与键盘键距
  *   （keyHMargin/keyVMargin）语义不同，映射会改键距——留给编辑器
  *   后续按同一口径处理。
+ *
+ * m21 同步注：三处手写映射之一，另两处见 SkinColorRoles.roleMapToScheme
+ * 与 KeyboardColors.applySnapshotColors——改任一处时同步核对另外两处。
  */
 object AppearanceStyleMapping {
 
@@ -53,7 +56,10 @@ object AppearanceStyleMapping {
             accentKeyText = role("accentText") ?: base.accentKeyText,
             altText = role("secondaryText") ?: base.altText,
             keyPressed = role("pressed") ?: base.keyPressed,
-            specialKeyPressed = role("selected") ?: base.specialKeyPressed,
+            // m6：一 role 两义拆开——"selected" 只作首选底（preferredBackground，
+            // 预设里是淡彩 tint，作按压色极淡）；功能键按压改取 "pressed"
+            //（与普通键按压同口径，按压反馈本来就该与键按压一致）。
+            specialKeyPressed = role("pressed") ?: base.specialKeyPressed,
             keyBorderStroke = borderStroke,
             specialKeyBorderStroke = borderStroke,
             accentKeyBorderStroke = borderStroke,

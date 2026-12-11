@@ -143,6 +143,44 @@ class SkinSnapshotFactoryTest {
         }
     }
 
+    // E1：F-16 —— 入口上限与 BDS 解析层对齐为 64 MiB（此前 256 MiB，
+    // 64–256 MiB 的包必在解析层被拒，却已先占满内存）。
+    @Test fun importLimitAlignedWithBdsArchive() {
+        assertEquals(64 * 1024 * 1024, SkinImporter.MAX_SKIN_IMPORT_BYTES)
+        val root = tempRoot()
+        try {
+            val big = ByteArray(SkinImporter.MAX_SKIN_IMPORT_BYTES + 1)
+            val result = SkinImporter.import(root, big, "big.bds")
+            assertNull(result.snapshot)
+            assertTrue(result.issues.any { it.code == "file_too_large" })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    // E1：F-17 —— 空 ZIP（PK\x05\x06）与分卷标记（PK\x07\x08）走 BDS
+    // 分支报 invalid_archive，不再报“未知格式”。
+    @Test fun sniffKind_emptyZipGoesToBdsBranch() {
+        assertEquals(
+            com.jobeen.hime.skin.model.SkinSource.BDS,
+            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x05, 0x06, 0, 0)),
+        )
+        assertEquals(
+            com.jobeen.hime.skin.model.SkinSource.BDS,
+            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x07, 0x08, 0, 0)),
+        )
+        val root = tempRoot()
+        try {
+            val result = SkinImporter.import(
+                root, byteArrayOf(0x50, 0x4B, 0x05, 0x06) + ByteArray(18), "empty.zip",
+            )
+            assertNull(result.snapshot)
+            assertTrue(result.issues.any { it.code == "invalid_archive" })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun sniffKinds() {
         val zipMagic = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0, 0)
         assertEquals(

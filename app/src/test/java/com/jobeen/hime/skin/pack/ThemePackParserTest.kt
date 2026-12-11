@@ -461,4 +461,103 @@ class ThemePackParserTest {
         assertEquals(0f, pack.backgroundBlurRadius, 0f)
         assertEquals(1f, pack.backgroundBrightness, 0f)
     }
+
+    // E1：FMT-m1 / F-18 —— version 只读不验的旧口径作废。
+    // 红（旧代码）：version "9.9" / 2.1（数字）与缺失三者行为一致，
+    // 均解析成功；期望：未知版本拒收，缺失仍接受。
+    @Test fun unknownVersionIsRejectedMissingVersionStillAccepted() {
+        val base = packJsonWithOptional(emptyList())
+        val future = ThemePackParser.parse(
+            base.replace("}", """, "version": "9.9"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Failed, got $future", future is ThemePackResult.Failed)
+        assertEquals("unsupported_version", (future as ThemePackResult.Failed).reason)
+        val v3 = ThemePackParser.parse(
+            base.replace("}", """, "version": "3.0"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue(v3 is ThemePackResult.Failed)
+        assertEquals("unsupported_version", (v3 as ThemePackResult.Failed).reason)
+        val ok21 = ThemePackParser.parse(
+            base.replace("}", """, "version": "2.1"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $ok21", ok21 is ThemePackResult.Ok)
+        assertEquals("2.1", (ok21 as ThemePackResult.Ok).pack.version)
+        // 缺失 version：旧包兼容，仍接受，version 为 ""。
+        val missing = ThemePackParser.parse(
+            base.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $missing", missing is ThemePackResult.Ok)
+        assertEquals("", (missing as ThemePackResult.Ok).pack.version)
+        // CI round 4：version "1" 是已发行的旧格式（ThemeBindingTest
+        // 既有夹具即用 "1"），按旧版接受；只拒未来版。
+        val v1 = ThemePackParser.parse(
+            base.replace("}", """, "version": "1"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $v1", v1 is ThemePackResult.Ok)
+        assertEquals("1", (v1 as ThemePackResult.Ok).pack.version)
+    }
+
+    // E1：FMT-m2 —— isDark 只接受布尔节点，字符串 "true" 不再被接受。
+    // 红（旧代码）：content 取值使字符串 "true" 也解析为 true。
+    @Test fun stringIsDarkIsRejected() {
+        val json = packJsonWithOptional(emptyList())
+            .replace("\"isDark\": false", "\"isDark\": \"true\"")
+        val result = ThemePackParser.parse(
+            json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Failed, got $result", result is ThemePackResult.Failed)
+        assertEquals("missing_is_dark", (result as ThemePackResult.Failed).reason)
+    }
+
+    // E1：FMT-m3 —— backgroundImage 与 keySounds 同口径做路径安全校验。
+    // 红（旧代码）：`..` 与绝对路径均可通过解析。
+    @Test fun unsafeBackgroundImageIsRejected() {
+        val base = packJsonWithOptional(emptyList())
+        for (bad in listOf("../etc/passwd", "/abs/path.png", "a/../../b.png")) {
+            val json = base.replace("}", """, "backgroundImage": "$bad"}""")
+            val result = ThemePackParser.parse(
+                json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+            )
+            assertTrue("expected Failed for $bad, got $result", result is ThemePackResult.Failed)
+            assertEquals(
+                "invalid_background_image",
+                (result as ThemePackResult.Failed).reason,
+            )
+        }
+        val ok = ThemePackParser.parse(
+            base.replace("}", """, "backgroundImage": "scenery/moyun.jpg"}""")
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $ok", ok is ThemePackResult.Ok)
+        assertEquals("scenery/moyun.jpg", (ok as ThemePackResult.Ok).pack.backgroundImage)
+    }
+
+    // E1：FMT-m4 —— 未知键记一条汇总 issue，不拒收；已知键不误报。
+    // 红（旧代码）：未知键静默忽略，Ok 不带任何未知键记录。
+    @Test fun unknownKeysAreReportedNotDropped() {
+        val json = packJsonWithOptional(emptyList())
+            .replace("}", """, "keyTextColour": -1, "bogusKey": 1}""")
+        val result = ThemePackParser.parse(
+            json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        assertEquals(
+            listOf("bogusKey", "keyTextColour"),
+            (result as ThemePackResult.Ok).unknownKeys,
+        )
+        // 16 套内置包只含已知键：未知键表须全空（新解析字段须同步进
+        // KNOWN_KEYS，否则此处先红）。
+        for (pack in parseAll()) {
+            val r = ThemePackParser.parse(
+                resourceBytes(allFiles.first { it.second == pack.skinId }.first),
+                pack.skinId, "skin/bundled/themes/x.json",
+            )
+            assertEquals(emptyList<String>(), (r as ThemePackResult.Ok).unknownKeys)
+        }
+    }
 }

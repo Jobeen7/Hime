@@ -154,9 +154,13 @@ object CrossDeviceJson {
     ) {
         val keyCount: Int get() = rows.sumOf { it.keys.size }
 
-        /** 主行 → [LayoutModel]（复用 F10 的动作映射）。侧栏不进主行，记 issue。 */
-        fun toLayoutModel(): LayoutModel {
-            val issues = issues.toMutableList()
+        /**
+         * 主行 → [LayoutModel]（复用 F10 的动作映射）。侧栏不进主行，记 issue。
+         * FMT-m15：转换期新产生的 issue（侧栏保留、动作映射）经 [issuesOut]
+         * 返回调用方——此前只进局部表，随返回的 LayoutModel 一起丢弃。
+         */
+        fun toLayoutModel(issuesOut: MutableList<SkinIssue>? = null): LayoutModel {
+            val issues = mutableListOf<SkinIssue>()
             val areaKeys = auxiliaryAreas.orEmpty().sumOf { it.keys.size }
             if (areaKeys > 0) {
                 issues += skinReadIssue(
@@ -193,6 +197,7 @@ object CrossDeviceJson {
                     )
                 }
             }
+            issuesOut?.addAll(issues)
             return LayoutModel(layoutId = id, name = name, rows = rows)
         }
 
@@ -240,13 +245,15 @@ object CrossDeviceJson {
         val input = WireInput(schemaID, builtinLayout)
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
         if (rowsNode.isEmpty()) return null
+        // FMT-m32：issues 表提前建（decodeKey 的宽度 issue 在此收集）。
+        val issues = mutableListOf<SkinIssue>()
         val rows = mutableListOf<WireRow>()
         for (rowNode in rowsNode) {
             val keysNode = (rowNode as? JsonObject)?.get("keys")?.asSafeArray() ?: return null
             if (keysNode.isEmpty()) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
-                keys += decodeKey(keyNode as? JsonObject ?: return null) ?: return null
+                keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
             }
             rows += WireRow(keys)
         }
@@ -261,7 +268,7 @@ object CrossDeviceJson {
             val keysNode = area["keys"]?.asSafeArray() ?: return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
-                keys += decodeKey(keyNode as? JsonObject ?: return null) ?: return null
+                keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
             }
             if (role == "disambiguation" && keys.isNotEmpty()) return null
             WireAuxiliaryArea(position, role, keys)
@@ -300,7 +307,11 @@ object CrossDeviceJson {
             // 空串选内置序列；非空须字符互不重复。
             if (t9QuickSymbols.toSet().size != t9QuickSymbols.length) return null
         }
-        val issues = mutableListOf<SkinIssue>()
+        // FMT-m32 注：wire 的 width 是任意权重（空格 4.0 等），不是占比，
+        // 故不在此按行归一（归一是运行时构建期的事）；无效宽度已在
+        // decodeKey 里记 issue 并按 1 份计（width = null → 1.0），
+        // 即 LayoutModelJson “记 issue + 行内均分”在 wire 语义下的等价口径。
+        // issues 表已在行循环前建好（decodeKey 的宽度 issue 在此收集）。
         if (tree["input"]?.asSafeObject()?.containsKey("schemaID") == true && schemaID == null) {
             issues += skinReadIssue(
                 "wire_input_empty_schema",
@@ -326,11 +337,28 @@ object CrossDeviceJson {
         )
     }
 
-    private fun decodeKey(obj: JsonObject): WireKey? {
+    /**
+     * FMT-m32：宽度非法与 [LayoutModelJson] 统一——记 issue 后行内均分，
+     * 不再整文件拒收（单个坏宽度拒整文件过重）。均分在本函数外做：
+     * 本函数只记 issue 并把宽度置 null（= 1 份），调用方
+     * [decodeLayoutTree] 在行和 > 1.0 时按行归一。
+     */
+    private fun decodeKey(
+        obj: JsonObject,
+        issues: MutableList<SkinIssue>,
+    ): WireKey? {
         val label = obj["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
         if (label.isEmpty()) return null
-        val width = obj["width"]?.asSafePrimitive()?.doubleOrNull
-        if (width != null && (!width.isFinite() || width <= 0.0)) return null
+        val widthRaw = obj["width"]?.asSafePrimitive()?.doubleOrNull
+        val width = if (widthRaw != null && (!widthRaw.isFinite() || widthRaw <= 0.0)) {
+            issues += skinReadIssue(
+                "wire_key_width_invalid", "",
+                template = R.string.skin_issue_wire_key_width_invalid, args = listOf(label),
+            )
+            null
+        } else {
+            widthRaw
+        }
         val action = decodeAction(obj["action"] as? JsonObject ?: return null) ?: return null
         val longPress = (obj["longPress"] as? JsonArray)?.map { item ->
             val opt = item as? JsonObject ?: return null
@@ -422,6 +450,34 @@ object CrossDeviceJson {
                 template = R.string.skin_issue_patch_of_not_in_wire,
             )
         }
+        // FMT-m16：其余丢弃字段同样记 issue（与 heightPercent/patchOf
+        // 同口径，每类至多一条）：auxBar、swipe 四向、preedit*、
+        // uppercasedTap、repeat、styleRef、styleOverrides、rowSpan、
+        // spanCol/End、landscapeWidthWeight。
+        val allKeys = model.rows.flatten()
+        fun fieldIssue(field: String) {
+            issues += skinReadIssue(
+                "layout_field_not_in_wire",
+                "",
+                model.layoutId,
+                template = R.string.skin_issue_layout_field_not_in_wire,
+                args = listOf(field),
+            )
+        }
+        if (model.auxBar != null) fieldIssue("auxBar")
+        if (allKeys.any { it.swipeUp != null || it.swipeDown != null || it.swipeLeft != null || it.swipeRight != null }) {
+            fieldIssue("swipeUp/swipeDown/swipeLeft/swipeRight")
+        }
+        if (allKeys.any { it.preeditTap != null || it.preeditSwipeUp != null || it.preeditSwipeDown != null || it.preeditSwipeLeft != null || it.preeditSwipeRight != null }) {
+            fieldIssue("preeditTap/preeditSwipe*")
+        }
+        if (allKeys.any { it.uppercasedTap != null }) fieldIssue("uppercasedTap")
+        if (allKeys.any { it.repeat != null }) fieldIssue("repeat")
+        if (allKeys.any { it.styleRef != null }) fieldIssue("styleRef")
+        if (allKeys.any { it.styleOverrides != null }) fieldIssue("styleOverrides")
+        if (allKeys.any { it.rowSpan != 1 }) fieldIssue("rowSpan")
+        if (allKeys.any { it.spanCol != null || it.spanColEnd != null }) fieldIssue("spanCol/spanColEnd")
+        if (allKeys.any { it.landscapeWidthWeight != null }) fieldIssue("landscapeWidthWeight")
         val rows = model.rows.map { row ->
             WireRow(row.map { key -> keyFromModel(key, issues) })
         }
@@ -635,8 +691,11 @@ object CrossDeviceJson {
      */
     fun decodeAppearance(text: String): CrossDeviceAppearance? {
         if (text.isBlank()) return null
-        val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        // FMT-m38：与 AppearanceJsonReader.decode 同口径——先按三档上限的
+        // 最大值（带图 2 MB）粗限，再解析成树查精确上限。
         val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_APPEARANCE_BYTES_WITH_IMAGE) return null
+        val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val limit = if (AppearanceJsonReader.backgroundImagePresent(tree)) {
             MAX_APPEARANCE_BYTES_WITH_IMAGE
         } else {

@@ -47,8 +47,9 @@ import kotlinx.serialization.json.jsonPrimitive
  * 导入（[decode]）：手写 YAML 子集解析器（块映射／块序列／引号与
  * 纯量／`|`／`>` 块标量／`#` 注释；不支持流式 `{}`／`[]` 之外的
  * 写法、不支持 Tab 缩进、不支持多文档／标签／合并键——遇到一律
- * 报诚实错误，不静默跳过）。有界：全文 1MB、单布局 ≤4096 键、
- * 行号 1–128、嵌套 ≤32 层。
+ * 报诚实错误，不静默跳过）。缩进须为偶数空格（FMT-m33 口径说明：
+ * 1 空格缩进的合法 YAML 在此子集里拒收，见 layout_issue_yaml_odd_indent）。
+ * 有界：全文 1MB、单布局 ≤4096 键、行号 1–128、嵌套 ≤32 层。
  *
  * 动作 token 口径（导出与导入共用一张表）：
  * - 单字符 token 即输入该字符；`space`／`BackSpace`／`Return`／
@@ -87,8 +88,15 @@ object LayoutYamlCodec {
      * 由展示方按当前语言解析；[message] 仅供日志（模板 id＋参数），
      * 不直接展示。
      */
-    class YamlException(@StringRes val template: Int, val args: List<Any> = emptyList()) :
-        IllegalArgumentException("YamlException(template=$template, args=$args)") {
+    /**
+     * FMT-m6：全键盘非法时抛出的异常不再丢弃已积累的 issues——[issues]
+     * 随异常带给调用方展示；无积累时为空表。旧的双参调用保持行为不变。
+     */
+    class YamlException(
+        @StringRes val template: Int,
+        val args: List<Any> = emptyList(),
+        val issues: List<YamlIssue> = emptyList(),
+    ) : IllegalArgumentException("YamlException(template=$template, args=$args)") {
         fun format(resources: Resources): String =
             resources.getString(template, *args.toTypedArray())
     }
@@ -142,9 +150,10 @@ object LayoutYamlCodec {
                 row.forEach { key ->
                     val data = linkedMapOf<String, JsonElement>(
                         "label" to JsonPrimitive(key.label),
-                        "width" to JsonPrimitive(
-                            ((key.widthWeight * 10000).toLong() / 100.0),
-                        ),
+                        // FMT-m10：宽度写全精度（与 JSON 侧 JsonPrimitive(widthWeight)
+                        // 同口径）。旧口径截断到 2 位小数（0.333333→33.33），
+                        // 一次性精度损失；全精度往返后 widthOf 再 /100 还原。
+                        "width" to JsonPrimitive(key.widthWeight * 100.0),
                         "height" to JsonPrimitive(60),
                     )
                     key.tap?.let { data["click"] = JsonPrimitive(actionToken(it)) }
@@ -224,6 +233,10 @@ object LayoutYamlCodec {
         out.append("# 修改 label/click/long_click/swipe_up 等绑定，width 为百分比，height 为行高(dp)。\n")
         out.append("# hime.row 从 1 开始，用于保留行分组；hime.stable_id 是按键的稳定身份，重排不改 id。\n")
         out.append("# hime.tap 等节点是本应用导回时的精确动作；普通主题加载器只读取标准字段。\n")
+        out.append("# preset_keys 里 {\"command\": \"none\"} 的条目是 Hime 内部占位：\n")
+        out.append("# Combine / SendKeys / SendKeyEvent / Delay 四类动作在主题层无对应字段，\n")
+        out.append("# 精确动作只写在 hime 节点里；本应用导回时 none 读作无操作（WhitelistAction.NONE），\n")
+        out.append("# 外部加载器可忽略此类条目。\n")
         out.writeYaml(root, 0)
         val bytes = out.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_TEXT_BYTES) throw YamlException(R.string.layout_issue_yaml_export_too_large)
@@ -246,7 +259,13 @@ object LayoutYamlCodec {
         else -> null
     }
 
-    /** 动作 → preset_keys 条目（主题加载器可读的最佳近似；精确动作在 hime 节点里）。 */
+    /**
+     * 动作 → preset_keys 条目（主题加载器可读的最佳近似；精确动作在 hime 节点里）。
+     * FMT-m9：无对应字段的动作（Combine / SendKeys / SendKeyEvent / Delay）
+     * 返回 null，调用方写 `{"command": "none"}` 占位——"none" 是本仓标准惰性
+     * 命令名（WhitelistAction.NONE.formatName），导回时 resolvePresetKey 经
+     * fromFormatName 读作无操作；导出文件头注亦有说明，外部加载器可忽略此类条目。
+     */
     private fun tokenPresetEntry(action: SkinAction): JsonElement? = when (action) {
         is SkinAction.Text -> obj("commit" to action.value)
         is SkinAction.Command -> when (action.action) {
@@ -299,7 +318,7 @@ object LayoutYamlCodec {
             }
             decodeKeyboard(id, node, presetKeys, issues)?.let { layouts[id] = it }
         }
-        if (layouts.isEmpty()) throw YamlException(R.string.layout_issue_yaml_no_layouts)
+        if (layouts.isEmpty()) throw YamlException(R.string.layout_issue_yaml_no_layouts, issues = issues)
         return DecodedYaml(layouts, issues)
     }
 
@@ -311,14 +330,34 @@ object LayoutYamlCodec {
     ): LayoutModel? {
         val name = node["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id
         val himeMeta = node["hime"] as? JsonObject
-        /** 总高分档字段（D 项）：hime.height_percent_*，域 50–200，越界静默忽略（与 height_percent 同口径）。 */
-        fun heightTier(field: String): Double? =
-            himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.takeIf { it in 50.0..200.0 }
-        val heightPercent = heightTier("height_percent")
-        val heightPercentLandscape = heightTier("height_percent_landscape")
-        val heightPercentTablet = heightTier("height_percent_tablet")
-        val heightPercentTabletLandscape = heightTier("height_percent_tablet_landscape")
-        val items = node["keys"]?.jsonArray
+        /**
+         * FMT-m7：总高分档字段（D 项）：hime.height_percent_*，域 50–200，
+         * 越界记 issue 后忽略——与 LayoutModelJson 同口径。旧口径“静默忽略”
+         *（注释还称“与 height_percent 同口径”，实际并不相同）已作废；
+         * LayoutPackReader 的越界记 note 是其自有诊断通道，同样不静默。
+         */
+        fun heightTier(field: String, template: Int): Double? =
+            himeMeta?.get(field)?.jsonPrimitive?.doubleOrNull?.let { h ->
+                if (h in 50.0..200.0) h else {
+                    issues += YamlIssue(null, "", template, listOf(h))
+                    null
+                }
+            }
+        val heightPercent = heightTier("height_percent", R.string.layout_issue_height_percent)
+        val heightPercentLandscape = heightTier(
+            "height_percent_landscape", R.string.layout_issue_height_percent_landscape,
+        )
+        val heightPercentTablet = heightTier(
+            "height_percent_tablet", R.string.layout_issue_height_percent_tablet,
+        )
+        val heightPercentTabletLandscape = heightTier(
+            "height_percent_tablet_landscape",
+            R.string.layout_issue_height_percent_tablet_landscape,
+        )
+        // CI round 4：此处须用 as? JsonArray——`?.jsonArray` 在 keys
+        // 为非数组标量（如 `keys: not-a-map`）时抛 IllegalArgumentException，
+        // 绕过本函数的 YamlException 口径；as? 则走下面的缺 keys issue。
+        val items = node["keys"] as? JsonArray
         if (items == null) {
             issues += YamlIssue(null, "", R.string.layout_issue_yaml_missing_keys, listOf(id))
             return null
@@ -499,6 +538,12 @@ object LayoutYamlCodec {
         return null
     }
 
+    /**
+     * FMT-m34：本表只用于 YAML 布局格式（action token → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 ThemeModelBuilder.mapClickAction、
+     * BdsSkinParser.mapAction、AppearanceJsonReader.mapAction、
+     * LayoutPackReader.mapKeyName 各表头注）。
+     */
     private fun tokenToAction(token: String): SkinAction? = when (token) {
         "space", " " -> SkinAction.Command(WhitelistAction.SPACE)
         "BackSpace" -> SkinAction.Command(WhitelistAction.DELETE)
