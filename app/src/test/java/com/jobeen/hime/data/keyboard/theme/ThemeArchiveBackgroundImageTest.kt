@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-H8 守门（虎鹅对照 M-8）：主题 ZIP 分享/备份须含背景图资产。
+ * M-H8 守门：主题 ZIP 分享/备份须含背景图资产。
  * 现状：`ThemeArchive` v1 只有 theme.json + manifest.json，导入遇未知条目
  * 直接拒收——背景图无处可放，分享/备份后主题只剩配色。修法：归档格式扩到
  * 图片条目（条目名即资产 id，统一格式见 ThemeArchive KDoc；与 theme.json

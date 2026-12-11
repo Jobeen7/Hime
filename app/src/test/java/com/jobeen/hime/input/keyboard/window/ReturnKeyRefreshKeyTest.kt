@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-H5 守门（虎鹅对照 M-5）：回车图标换框时强制刷新。
+ * M-H5 守门：回车图标换框时强制刷新。
  * 证据复核：报告称“去重三元组（动作／空／组字）不含多行与不要换行标志”，
  * 但基底 `KeyboardStateManager.updateReturnKeyIfNeeded` 的去重键早已是
  * 五元组（`ReturnKeyRefreshKey`：动作／空／组字／单行多行／不要换行标志，

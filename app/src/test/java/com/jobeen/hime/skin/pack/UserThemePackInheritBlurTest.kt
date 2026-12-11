@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-H2 守门（虎鹅对照 C5）：新建主题须继承源主题的模糊／亮度，
+ * M-H2 守门：新建主题须继承源主题的模糊／亮度，
  * 不只继承配色。源主题带背景图 blur 12dp、亮度 0.8 时，新建包
  * 须原值携带（构造 + 落盘 JSON 往返均须保留）。
  */

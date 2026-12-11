@@ -63,7 +63,7 @@ object AiRealClient {
 
     /**
      * 拼 Chat Completions 请求地址：endpoint 是 baseURL，统一补 `/chat/completions`
-     * 后缀（与 JIME `baseURL + apiPath + chat/completions` 拼法同形）；
+     * 后缀（与既有 `baseURL + apiPath + chat/completions` 拼法同形）；
      * 若已以 `/chat/completions` 结尾则原样使用，不重复追加。
      */
     fun chatUrl(endpoint: String): String {
@@ -72,7 +72,7 @@ object AiRealClient {
     }
 
     /**
-     * 构造 Chat Completions 请求体（与 JIME `AiChatClient` 的 `buildChatRequest` 同形）：
+     * 构造 Chat Completions 请求体（与既有 `AiChatClient` 的 `buildChatRequest` 同形）：
      * `model`（空则省略）、`messages: [{role, content}]`、`stream: true`、
      * `stream_options.include_usage: true`、`max_tokens`。
      * `prompt` 放在单个 `user` 消息里（调用方已把指令与上下文拼好）。

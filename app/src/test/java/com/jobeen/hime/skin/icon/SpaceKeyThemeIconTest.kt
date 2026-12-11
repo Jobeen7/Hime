@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-H3 守门（虎鹅对照 M-3）：出厂空格键须按 `keys.space` 绘制主题图标。
+ * M-H3 守门：出厂空格键须按 `keys.space` 绘制主题图标。
  * 槽位侧早已就绪（`slotFor(SpaceAction) == "keys.space"`），断点在视图侧：
  * 空格键是 `TextKeyView`（无 `applyThemeIcon`），建键只对 `ImageKeyView`
  * 调主题图标。修法：`TextKeyView` 加主题图标能力（画图标时藏方案名文本，

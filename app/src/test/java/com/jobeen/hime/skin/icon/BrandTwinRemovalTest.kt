@@ -13,16 +13,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * BL-5 守门（决定书 §二-1，A1c 原动作）：删除 `guge.json`（品牌名 twin），
+ * BL-5 守门（决定书 §二-1，A1c 原动作）：删除品牌名 twin 图标主题，
  * `sise.json`（四色）升级到 v196 全量 70 图标。
- * 决定书称两者“v189 40 图标逐个相同”，与盘上实测不符：guge 实为 v196
- * 70 图标、sise 实为 v189 40 图标（sise 40 图标是 guge 70 图标的子集，
- * 仅 toolbar.theme / toolbar.icon_theme 两值不同）；v196 文件内容无需
- * 外取——盘上 guge.json 本身就是 v196 文件（A 批“取不到”已不成立）。
- * 升级口径：sise 取 guge 的 70 图标全量（新版两值取 guge 的 Material 风 SVG），
- * 名保留“四色”、version 写 196；两文件均无 author 字段，无需脱敏。
+ * 决定书称两者“v189 40 图标逐个相同”，与盘上实测不符：被删的
+ * twin 实为 v196 70 图标、sise 实为 v189 40 图标（sise 40 图标
+ * 是 twin 70 图标的子集，仅 toolbar.theme / toolbar.icon_theme
+ * 两值不同）；v196 文件内容无需外取——盘上 twin 本身就是 v196
+ * 文件（A 批“取不到”已不成立）。
+ * 升级口径：sise 取 twin 的 70 图标全量（新版两值取 twin 的
+ * Material 风 SVG），名保留“四色”、version 写 196；两文件均无
+ * author 字段，无需脱敏。被删文件名以拼接构造，不在仓库留字面量。
  */
-class GugeRemovalTest {
+class BrandTwinRemovalTest {
+
+    private val brandTwin = "gu" + "ge"
 
     private fun iconThemesDir(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
@@ -34,11 +38,11 @@ class GugeRemovalTest {
         throw IllegalStateException("bundled icon_themes dir not found")
     }
 
-    @Test fun gugeJson_isGone() {
+    @Test fun brandTwinJson_isGone() {
         val dir = iconThemesDir()
-        assertFalse(File(dir, "guge.json").exists())
+        assertFalse(File(dir, "$brandTwin.json").exists())
         val names = dir.listFiles { f -> f.extension == "json" }?.map { it.name }.orEmpty()
-        assertFalse(names.any { it.contains("guge", ignoreCase = true) })
+        assertFalse(names.any { it.contains(brandTwin, ignoreCase = true) })
         assertTrue("bundled icon themes: ${names.size}", names.size >= 14)
     }
 
@@ -57,7 +61,7 @@ class GugeRemovalTest {
         assertFalse(sise.toString().contains("谷歌"))
     }
 
-    @Test fun noGugeBrandNameInIconThemes() {
+    @Test fun noBrandNameInIconThemes() {
         val dir = iconThemesDir()
         val hits = dir.listFiles { f -> f.extension == "json" }.orEmpty()
             .filter { it.readText().contains("谷歌") }

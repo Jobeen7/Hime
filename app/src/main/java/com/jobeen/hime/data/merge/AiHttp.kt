@@ -30,7 +30,7 @@ object AiHttp {
     interface Client { fun send(r: Request): Response }
 
     /**
-     * 地址准入（与 JIME AiChatClient.isAllowedBaseUrl 同口径）：
+     * 地址准入（与既有 AiChatClient.isAllowedBaseUrl 同口径）：
      * https 一律放行；http 只放行局域网（localhost/127.0.0.1/::1、10.*、
      * 192.168.*、172.16-31.*），其余 scheme、公网 http、无 scheme 一律拒绝。
      * 输入是 baseURL（含 scheme 与 host，路径不参与准入判定）。
