@@ -21,6 +21,8 @@ import okhttp3.Request
 class SchemeHostClient(
     private val client: OkHttpClient,
     private val token: String = "",
+    private val maxDownloadBytes: Long = MAX_DOWNLOAD_BYTES,
+    private val maxResponseBytes: Long = MAX_RESPONSE_BYTES,
 ) {
 
     class SchemeHostException(message: String) : Exception(message)
@@ -72,6 +74,11 @@ class SchemeHostClient(
                 }
                 val body = response.body ?: throw SchemeHostException("下载失败：空响应（$path）")
                 val total = body.contentLength()
+                if (total > maxDownloadBytes) {
+                    throw SchemeHostException(
+                        "下载失败：文件过大（$total 字节，超过上限 $maxDownloadBytes 字节，$path）",
+                    )
+                }
                 var done = 0L
                 FileOutputStream(part).use { out ->
                     val buf = ByteArray(8192)
@@ -79,6 +86,11 @@ class SchemeHostClient(
                         var n: Int
                         while (input.read(buf).also { n = it } >= 0) {
                             if (isCancelled()) throw CancelledException()
+                            if (done + n > maxDownloadBytes) {
+                                throw SchemeHostException(
+                                    "下载失败：文件过大（超过上限 $maxDownloadBytes 字节，$path）",
+                                )
+                            }
                             out.write(buf, 0, n)
                             done += n
                             onProgress?.invoke(done, total)
@@ -112,14 +124,36 @@ class SchemeHostClient(
                 if (!response.isSuccessful) {
                     throw SchemeHostException("请求失败：HTTP ${response.code}（$url）")
                 }
-                return response.body?.string()
+                val body = response.body
                     ?: throw SchemeHostException("请求失败：空响应（$url）")
+                return readBodyCapped(body, url)
             }
         } catch (e: SchemeHostException) {
             throw e
         } catch (e: Exception) {
             throw SchemeHostException("请求失败：${e.message}（$url）")
         }
+    }
+
+    /** 响应体限长读入内存：超限抛错，不整段无界 string()（G4-M2）。 */
+    private fun readBodyCapped(body: okhttp3.ResponseBody, url: String): String {
+        val charset = body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        val out = java.io.ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            val buf = ByteArray(8192)
+            var total = 0L
+            var n: Int
+            while (input.read(buf).also { n = it } >= 0) {
+                total += n
+                if (total > maxResponseBytes) {
+                    throw SchemeHostException(
+                        "请求失败：响应过大（超过上限 $maxResponseBytes 字节，$url）",
+                    )
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString(charset.name())
     }
 
     private fun buildRequest(url: String): Request {
@@ -131,6 +165,12 @@ class SchemeHostClient(
     }
 
     companion object {
+        /** 单文件下载上限：与词典文件同档 64MiB（G4-M2）。 */
+        const val MAX_DOWNLOAD_BYTES = 64L * 1024 * 1024
+
+        /** tree/releases JSON 响应上限（tree API 本身约 7MB 截断，取 16MiB 余量）。 */
+        const val MAX_RESPONSE_BYTES = 16L * 1024 * 1024
+
         private val json = JsonUtil.lenient
 
         fun treeUrl(repo: String, branch: String): String =

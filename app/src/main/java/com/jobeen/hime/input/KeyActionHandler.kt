@@ -715,31 +715,29 @@ class KeyActionHandler(
     }
 
     /**
-     * 组合动作分发（2026-11-16 N8）：同步分发首个 delay 之前的子动作；
-     * 遇 delay 时余部改走 appScope 挂起延时（delay，不睡线程），到期
-     * 后在主线程续分发；多 delay 递归同理。延时中换输入框（纪元推进）
-     * 时门控丢弃余部，不向旧框分发。delay ≤ 0 或余部为空时不启动协程，直接续分发／返回。
+     * 组合动作分发（2026-11-16 N8）：与窗口路径共用
+     * [CombineActionDispatcher]；延时续发走 appScope 挂起延时
+     * （不睡线程），到期在主线程续分发。延时中换输入框（纪元
+     * 推进）时门控丢弃余部，不向旧框分发。
      */
-    private fun dispatchCombine(actions: List<KeyboardAction>) {
-        val split = splitCombineAtDelay(actions)
-        for (sub in split.prefix) onKeyAction(sub)
-        val delayMs = split.delayMs ?: return
-        if (split.rest.isEmpty()) return
-        if (delayMs <= 0) {
-            dispatchCombine(split.rest)
-            return
-        }
-        val capturedEpoch = inputKeyGate.capture()
-        appScope.launch {
-            delay(delayMs.toLong())
-            if (inputKeyGate.check(capturedEpoch, "combine_delayed")
-                !is InputKeyGateResult.Allow
-            ) {
-                return@launch
+    private val combineDispatcher = CombineActionDispatcher(
+        dispatch = { sub -> onKeyAction(sub) },
+        schedule = { delayMs, block ->
+            val capturedEpoch = inputKeyGate.capture()
+            appScope.launch {
+                delay(delayMs)
+                if (inputKeyGate.check(capturedEpoch, "combine_delayed")
+                    !is InputKeyGateResult.Allow
+                ) {
+                    return@launch
+                }
+                block()
             }
-            dispatchCombine(split.rest)
-        }
-    }
+        },
+    )
+
+    private fun dispatchCombine(actions: List<KeyboardAction>) =
+        combineDispatcher.dispatchCombine(actions)
 
     /**
      * 面板快捷入口（W19-6 panel 板）：各目标只接已有等价操作，
@@ -962,6 +960,37 @@ internal data class CombineSplit(
     /** delay 之后的子动作（延时后续分发）。 */
     val rest: List<KeyboardAction>,
 )
+
+/**
+ * 组合动作分发器（G3-M1）：窗口路径与分发层共用同一实现，避免
+ * 窗口层先展开 Combine 把 delay 语义丢掉。同步分发首个 delay
+ * 之前的子动作；遇 delay 时余部经 [schedule] 延时续发（多 delay
+ * 递归同理）；delay ≤ 0 或余部为空时不调度、直接续分发／返回。
+ * 嵌套 Combine 递归展开，子动作逐个经 [dispatch]，窗口层拦截
+ * （布局切换／返回／语音等）不被绕过（G3-m1）。
+ */
+internal class CombineActionDispatcher(
+    private val dispatch: (KeyboardAction) -> Unit,
+    private val schedule: (delayMs: Long, block: () -> Unit) -> Unit,
+) {
+    fun dispatchCombine(actions: List<KeyboardAction>) {
+        val split = splitCombineAtDelay(actions)
+        for (sub in split.prefix) {
+            if (sub is KeyboardAction.CombineAction) {
+                dispatchCombine(sub.actions)
+            } else {
+                dispatch(sub)
+            }
+        }
+        val delayMs = split.delayMs ?: return
+        if (split.rest.isEmpty()) return
+        if (delayMs <= 0) {
+            dispatchCombine(split.rest)
+            return
+        }
+        schedule(delayMs.toLong()) { dispatchCombine(split.rest) }
+    }
+}
 
 internal fun splitCombineAtDelay(actions: List<KeyboardAction>): CombineSplit {
     val index = actions.indexOfFirst { it is KeyboardAction.DelayAction }

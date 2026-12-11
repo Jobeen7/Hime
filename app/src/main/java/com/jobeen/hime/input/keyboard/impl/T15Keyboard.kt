@@ -70,11 +70,9 @@ class T15Keyboard(
         const val NAME = "T15"
 
         /**
-         * 生效布局（详设 §4.2 接缝）：出厂布局经当前皮肤快照的覆写
-         * 装配；无快照/无命中时恒等返回出厂布局。编辑器预览传入
-         * 显式 layout 时不走此路（不碰全局快照槽，详设 §10.2-7）。
-         * 回车变体按 EnterKeyVariant 现算（皮肤生效跟皮肤、无皮肤
-         * 跟内置主题），覆写在其结果上做。
+         * 生效布局：皮肤 v3 下线后无覆写，恒等返回出厂布局（与
+         * T14/T17/T18 同口径）；单键补丁在 BaseKeyboard init 经
+         * patchLayoutId 打，不在此处。回车变体按 Variant 现算。
          */
         fun effectiveLayout(context: Context, returnVariant: Variant): List<List<KeyDef>> {
             val raw = buildLayout(returnVariant)

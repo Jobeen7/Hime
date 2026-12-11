@@ -23,19 +23,6 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_openRimeConfig(
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_jobeen_hime_engine_rime_core_RimeConfig_openRimeUserConfig(
-        JNIEnv *env, jclass, jstring config_id) {
-    auto *api = rime_get_api();
-    jni::StringChars id(env, config_id);
-    auto *config = new RimeConfig;
-    if (!api->user_config_open(id.get(), config)) {
-        delete config;
-        return 0;
-    }
-    return reinterpret_cast<jlong>(config);
-}
-
-JNIEXPORT jlong JNICALL
 Java_com_jobeen_hime_engine_rime_core_RimeConfig_openRimeSchema(
         JNIEnv *env, jclass, jstring schema_id) {
     auto *api = rime_get_api();
@@ -63,6 +50,7 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_closeRimeConfig(
 JNIEXPORT jobject JNICALL
 Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigInt(
         JNIEnv *env, jclass, jlong peer, jstring key) {
+    if (peer == 0) return nullptr;
     auto *api = rime_get_api();
     jni::StringChars k(env, key);
     int value = 0;
@@ -76,6 +64,7 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigInt(
 JNIEXPORT jstring JNICALL
 Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigString(
         JNIEnv *env, jclass, jlong peer, jstring key) {
+    if (peer == 0) return nullptr;
     auto *api = rime_get_api();
     jni::StringChars k(env, key);
     const char *value = api->config_get_cstring(
@@ -87,6 +76,7 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigString(
 JNIEXPORT jobject JNICALL
 Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigBool(
         JNIEnv *env, jclass, jlong peer, jstring key) {
+    if (peer == 0) return nullptr;
     auto *api = rime_get_api();
     jni::StringChars k(env, key);
     Bool value = False;
@@ -101,6 +91,9 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigBool(
 JNIEXPORT jobjectArray JNICALL
 Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigListItemPath(
         JNIEnv *env, jclass, jlong peer, jstring key) {
+    if (peer == 0) {
+        return env->NewObjectArray(0, jni::g_refs->String, nullptr);
+    }
     auto *api = rime_get_api();
     auto *config = reinterpret_cast<RimeConfig *>(peer);
     jni::StringChars k(env, key);
@@ -124,14 +117,6 @@ Java_com_jobeen_hime_engine_rime_core_RimeConfig_getRimeConfigListItemPath(
     }
     api->config_end(&iter);
     return arr;
-}
-
-JNIEXPORT void JNICALL
-Java_com_jobeen_hime_engine_rime_core_RimeConfig_setRimeConfigBool(
-        JNIEnv *env, jclass, jlong peer, jstring key, jboolean value) {
-    auto *api = rime_get_api();
-    jni::StringChars k(env, key);
-    api->config_set_bool(reinterpret_cast<RimeConfig *>(peer), k.get(), value);
 }
 
 }  // extern "C"

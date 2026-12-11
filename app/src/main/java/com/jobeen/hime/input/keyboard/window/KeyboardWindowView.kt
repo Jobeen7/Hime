@@ -99,7 +99,10 @@ import com.jobeen.hime.base.speech.failover.BackupCandidate
 import com.jobeen.hime.base.speech.failover.resolveBackupPluginId
 import com.jobeen.hime.base.speech.failover.toAsrFailureKind
 import com.jobeen.hime.base.util.TraditionalConverter
+import com.jobeen.hime.input.CombineActionDispatcher
 import com.jobeen.hime.input.ImeInputMethodService
+import com.jobeen.hime.input.InputKeyGate
+import com.jobeen.hime.input.InputKeyGateResult
 import com.jobeen.hime.input.TypedUndoLedger
 import com.jobeen.hime.input.ImeInputConnection
 import com.jobeen.hime.input.dialog.SchemaPickerDialog
@@ -513,14 +516,32 @@ class KeyboardWindowView(
     var keyActionListener: KeyActionListener
         get() = keyboardStateManager.keyActionListener
         set(value) {
-            keyboardStateManager.keyActionListener = KeyActionListener { action ->
-                // 组合动作（审计 E：combine）：窗口路径先展开——子动作
-                // 各经 transformed（布局切换/返回/语音等拦截照常生效），
-                // 再交下游分发；嵌套 combine 由下游递归处理。
-                if (action is KeyboardAction.CombineAction) {
-                    for (sub in action.actions) {
-                        transformed(sub)?.let { value.onKeyAction(it) }
+            // 组合动作（G3-M1）：与分发层共用 CombineActionDispatcher
+            // 做 delay 切分与延时续发，子动作在实际分发时点逐个经
+            // transformed（布局切换/返回/语音等拦截照常生效，嵌套
+            // combine 同路）；旧实现窗口层立即展开，delay 被静默丢弃。
+            // 延时中换输入框（纪元推进）时丢弃余部，与分发层同口径。
+            val gate = InputKeyGate()
+            val combineDispatcher = CombineActionDispatcher(
+                dispatch = { sub ->
+                    transformed(sub)?.let { value.onKeyAction(it) }
+                },
+                schedule = { delayMs, block ->
+                    val capturedEpoch = gate.capture()
+                    appScope.launch {
+                        delay(delayMs)
+                        if (gate.check(capturedEpoch, "combine_delayed")
+                            !is InputKeyGateResult.Allow
+                        ) {
+                            return@launch
+                        }
+                        block()
                     }
+                },
+            )
+            keyboardStateManager.keyActionListener = KeyActionListener { action ->
+                if (action is KeyboardAction.CombineAction) {
+                    combineDispatcher.dispatchCombine(action.actions)
                 } else {
                     transformed(action)?.let { value.onKeyAction(it) }
                 }
