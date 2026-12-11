@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -54,7 +53,7 @@ fun SchemeToolDiffPickerDialog(
     val modified = diff.count { it.status == DiffStatus.MODIFIED }
     val unchanged = diff.count { it.status == DiffStatus.UNCHANGED }
     val localOnly = diff.count { it.status == DiffStatus.LOCAL_ONLY }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_pick_title)) },
         text = {
@@ -151,7 +150,7 @@ fun SchemeToolHealthReportDialog(
         if (item.fix != null) index else null
     }
     var selected by remember { mutableStateOf(fixable.toSet()) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_health_report)) },
         text = {
@@ -219,7 +218,7 @@ fun SchemeToolRepairPreviewDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_repair_preview)) },
         text = {
@@ -262,7 +261,7 @@ fun SchemeToolHistoryDialog(
     records: List<SchemeHistoryRecord>,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_history)) },
         text = {
@@ -302,7 +301,7 @@ fun SchemeToolBackupsDialog(
     onDelete: (File) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_backups)) },
         text = {
@@ -343,7 +342,7 @@ fun SchemeToolStatusDialog(
     status: LocalStatus,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.scheme_tool_local_status)) },
         text = {
@@ -371,7 +370,7 @@ fun SchemeToolConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("请确认") },
         text = { Text(message) },

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,7 @@ import androidx.core.content.FileProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.ui.screen.GlassAlertDialog
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
@@ -265,7 +265,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         val isDir = file.isDirectory
         // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用此 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, file.name)
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text(stringResource(if (isDir) R.string.dict_manage_delete_dir else R.string.dict_manage_delete_file)) },
             text = {
@@ -288,7 +288,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     }
 
     if (showExportDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showExportDialog = false },
             title = { Text(stringResource(R.string.dict_manage_export_title)) },
             text = { Text(stringResource(R.string.dict_manage_export_desc)) },

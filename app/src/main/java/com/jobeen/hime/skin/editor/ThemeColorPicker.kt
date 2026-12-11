@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.screen.GlassAlertDialog
 
 /**
  * 取色器（Hime 自有 Compose 实现）：
@@ -226,7 +226,7 @@ fun ThemeColorPickerDialog(
     onConfirm: (Int) -> Unit,
 ) {
     var current by remember(initialArgb) { mutableStateOf(initialArgb) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title, fontSize = 15.sp) },
         text = {

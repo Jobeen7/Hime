@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -278,7 +277,7 @@ fun PoetryScreen(onBack: () -> Unit) {
         val checked = remember(packs) {
             packs.map { (id, _) -> PoetryPrefs.isPackEnabled(context, id) }.toMutableStateList()
         }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showPackDialog = false },
             title = { Text(text = stringResource(R.string.poetry_pack_choose)) },
             text = {

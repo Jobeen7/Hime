@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.merge.DictRegistry
+import com.jobeen.hime.ui.screen.GlassAlertDialog
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
@@ -135,7 +135,7 @@ fun DictionarySettingsScreen(
         // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用这些 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, entry.name)
         val msgDeleteFailed = stringResource(R.string.dict_manage_delete_failed)
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.dict_manage_delete_file)) },
             text = { Text(stringResource(R.string.dict_manage_delete_confirm, entry.name)) },
