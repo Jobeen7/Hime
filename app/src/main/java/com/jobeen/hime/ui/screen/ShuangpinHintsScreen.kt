@@ -4,7 +4,6 @@ package com.jobeen.hime.ui.screen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,12 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpClientFactory
@@ -45,6 +42,8 @@ import com.jobeen.hime.skin.layout.ShuangpinHintPresets
 import com.jobeen.hime.skin.layout.ShuangpinHintProblem
 import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
 import com.jobeen.hime.skin.layout.ShuangpinHints
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -441,114 +440,108 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_title)) {
-            ScreenComponent.SwitchRow(
+            val shuangpinHintsSwitchChange: (Boolean) -> Unit = { saveSnapshot(snapshot.copy(enabled = it)) }
+            PrismRow(
                 title = stringResource(R.string.shuangpin_hints_enable),
                 subtitle = stringResource(R.string.shuangpin_hints_enable_desc),
-                checked = snapshot.enabled,
-                onCheckedChange = { saveSnapshot(snapshot.copy(enabled = it)) },
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_enable)),
+                onClick = { shuangpinHintsSwitchChange(!snapshot.enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = snapshot.enabled, onCheckedChange = shuangpinHintsSwitchChange)
+                },
             )
             snapshot.presets.forEach { preset ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = preset.id == snapshot.selectedPresetId,
-                        onClick = { selectPreset(preset) },
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectPreset(preset) }
-                            .padding(vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = preset.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                PrismRow(
+                    title = preset.name,
+                    subtitle = presetSubtitle(preset),
+                    leading = {
+                        RadioButton(
+                            selected = preset.id == snapshot.selectedPresetId,
+                            onClick = { selectPreset(preset) },
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = presetSubtitle(preset),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { menuPreset = preset }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = moreText)
+                    },
+                    onClick = { selectPreset(preset) },
+                    showChevron = false,
+                    trailing = {
+                        Box {
+                            IconButton(onClick = { menuPreset = preset }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = moreText)
+                            }
+                            DropdownMenu(
+                                expanded = menuPreset == preset,
+                                onDismissRequest = { menuPreset = null },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(copyText) },
+                                    onClick = {
+                                        menuPreset = null
+                                        duplicatePreset(preset)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(editText) },
+                                    enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                                    onClick = {
+                                        menuPreset = null
+                                        openEditor(preset)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(exportText) },
+                                    onClick = {
+                                        menuPreset = null
+                                        exportPreset = preset
+                                        exportAllPending = false
+                                        exportLauncher.launch(preset.name + ".json")
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(deleteText) },
+                                    enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                                    onClick = {
+                                        menuPreset = null
+                                        deleteTarget = preset
+                                    },
+                                )
+                            }
                         }
-                        DropdownMenu(
-                            expanded = menuPreset == preset,
-                            onDismissRequest = { menuPreset = null },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(copyText) },
-                                onClick = {
-                                    menuPreset = null
-                                    duplicatePreset(preset)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(editText) },
-                                enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                onClick = {
-                                    menuPreset = null
-                                    openEditor(preset)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(exportText) },
-                                onClick = {
-                                    menuPreset = null
-                                    exportPreset = preset
-                                    exportAllPending = false
-                                    exportLauncher.launch(preset.name + ".json")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(deleteText) },
-                                enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                onClick = {
-                                    menuPreset = null
-                                    deleteTarget = preset
-                                },
-                            )
-                        }
-                    }
-                }
+                    },
+                )
             }
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = newPresetText,
+                modifier = Modifier.rowAnchor(newPresetText),
                 onClick = { openEditor(null) },
             )
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_group_manage)) {
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = stringResource(R.string.shuangpin_hints_import_file),
                 subtitle = stringResource(R.string.shuangpin_hints_import_file_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_file)),
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = stringResource(R.string.shuangpin_hints_import_link),
                 subtitle = stringResource(R.string.shuangpin_hints_import_link_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_link)),
                 onClick = { showImportLink = true },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = stringResource(R.string.shuangpin_hints_export_all),
                 subtitle = stringResource(R.string.shuangpin_hints_export_all_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_export_all)),
                 onClick = {
                     exportPreset = null
                     exportAllPending = true
                     exportLauncher.launch("shuangpin-hints.json")
                 },
             )
-            ScreenComponent.NavRow(
+            PrismRow(
                 title = stringResource(R.string.shuangpin_hints_reset),
                 subtitle = stringResource(R.string.shuangpin_hints_reset_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_reset)),
                 onClick = { showResetConfirm = true },
             )
         }

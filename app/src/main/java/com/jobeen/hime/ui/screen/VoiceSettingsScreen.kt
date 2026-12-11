@@ -58,8 +58,8 @@ import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.base.speech.external.ExternalVoiceSwitchStore
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import java.io.File
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
@@ -381,39 +381,49 @@ fun VoiceSettingsScreen(
         // 裸行（2026-10-29 23:00 Lee 裁图）：标题＋开关，无卡片、无行内说明。
         // 落盘失败 toast 文案在组合期取好（回调里调 context.getString 会被 lint 拦）。
         val voiceSwitchSaveFailedText = stringResource(R.string.voice_input_switch_save_failed)
-        SwitchRow(
+        val voiceInputSwitchChange: (Boolean) -> Unit = {
+            // V-低1（WO36）：落盘失败时给 toast 明示，不再静默回弹；
+            // toast 做法与相邻设置页同款（ToastUtil.showToast）。
+            // 回弹逻辑本身不动：UI 永远显示 store 真值。
+            if (voiceSwitchSaveFailed(voiceSwitchStore.setEnabled(it))) {
+                ToastUtil.showToast(
+                    context,
+                    voiceSwitchSaveFailedText,
+                )
+            }
+            // V-低1：UI 永远显示 store 真值——写盘失败时 setEnabled
+            // 不翻内存，重读回滚本地态，不无条件跟随拨动值。
+            voiceEnabled = voiceSwitchStore.enabled
+        }
+        PrismRow(
             title = stringResource(R.string.voice_input_enable),
-            checked = voiceEnabled,
-            onCheckedChange = {
-                // V-低1（WO36）：落盘失败时给 toast 明示，不再静默回弹；
-                // toast 做法与相邻设置页同款（ToastUtil.showToast）。
-                // 回弹逻辑本身不动：UI 永远显示 store 真值。
-                if (voiceSwitchSaveFailed(voiceSwitchStore.setEnabled(it))) {
-                    ToastUtil.showToast(
-                        context,
-                        voiceSwitchSaveFailedText,
-                    )
-                }
-                // V-低1：UI 永远显示 store 真值——写盘失败时 setEnabled
-                // 不翻内存，重读回滚本地态，不无条件跟随拨动值。
-                voiceEnabled = voiceSwitchStore.enabled
+            modifier = Modifier.rowAnchor(stringResource(R.string.voice_input_enable)),
+            onClick = { voiceInputSwitchChange(!voiceEnabled) },
+            showChevron = false,
+            trailing = {
+                PrismSwitch(checked = voiceEnabled, onCheckedChange = voiceInputSwitchChange)
             },
         )
         Spacer(Modifier.height(12.dp))
         // D05 外部语音开关（裸行同款）：默认关；开启后与 Hime 同签名的应用
         // 才能经 AIDL 调用 Hime 语音识别，识别结果只发给调用方。
-        SwitchRow(
+        val externalVoiceSwitchChange: (Boolean) -> Unit = {
+            if (voiceSwitchSaveFailed(externalVoiceSwitchStore.setEnabled(it))) {
+                ToastUtil.showToast(
+                    context,
+                    voiceSwitchSaveFailedText,
+                )
+            }
+            externalVoiceEnabled = externalVoiceSwitchStore.enabled
+        }
+        PrismRow(
             title = stringResource(R.string.external_voice_enable),
             subtitle = stringResource(R.string.external_voice_enable_desc),
-            checked = externalVoiceEnabled,
-            onCheckedChange = {
-                if (voiceSwitchSaveFailed(externalVoiceSwitchStore.setEnabled(it))) {
-                    ToastUtil.showToast(
-                        context,
-                        voiceSwitchSaveFailedText,
-                    )
-                }
-                externalVoiceEnabled = externalVoiceSwitchStore.enabled
+            modifier = Modifier.rowAnchor(stringResource(R.string.external_voice_enable)),
+            onClick = { externalVoiceSwitchChange(!externalVoiceEnabled) },
+            showChevron = false,
+            trailing = {
+                PrismSwitch(checked = externalVoiceEnabled, onCheckedChange = externalVoiceSwitchChange)
             },
         )
         Spacer(Modifier.height(12.dp))
@@ -424,8 +434,9 @@ fun VoiceSettingsScreen(
             if (micGranted) {
                 VoiceStaticRow(title = stringResource(R.string.voice_mic_on))
             } else {
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.voice_mic_grant),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_mic_grant)),
                     onClick = {
                         val intent = Intent(
                             context,
@@ -435,16 +446,18 @@ fun VoiceSettingsScreen(
                     },
                 )
             }
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_preferred_input),
                 subtitle = providerDisplay,
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_preferred_input)),
                 onClick = { providerDialog = true },
             )
             // S7/D3：备用识别服务商（主引擎失败／超时后先切它，再本地）：
             // 未指定＝自动选择；点按进选择对话框（自动＋除首选外可用插件）。
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_backup_provider),
                 subtitle = backupDisplay,
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_backup_provider)),
                 onClick = { backupDialog = true },
             )
         val providerHint = voiceProviderHint(
@@ -506,9 +519,10 @@ fun VoiceSettingsScreen(
                 subtitle = modelSubtitle,
             )
         } else {
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_local_model),
                 subtitle = modelSubtitle,
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_local_model)),
                 onClick = { modelClick() },
             )
         }
@@ -567,9 +581,10 @@ fun VoiceSettingsScreen(
                 subtitle = punctSubtitle,
             )
         } else {
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_punct_model),
                 subtitle = punctSubtitle,
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_punct_model)),
                 onClick = { punctClick() },
             )
         }
@@ -601,14 +616,16 @@ fun VoiceSettingsScreen(
         // 先弹确认框，确认后先卸后删（释放已加载引擎→删模型文件
         // →清清单标识），删完刷新就绪态与更新检查态。
         if (punctModelReady && !punctDownloading) {
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_punct_delete),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_punct_delete)),
                 onClick = { punctDeleteConfirm = true },
             )
         }
-        NavRow(
+        PrismRow(
             title = stringResource(R.string.voice_js_plugins),
             subtitle = stringResource(R.string.cloud_voice_plugins_desc),
+            modifier = Modifier.rowAnchor(stringResource(R.string.voice_js_plugins)),
             onClick = { onOpenCloudVoicePlugins(null) },
         )
         }
@@ -698,13 +715,19 @@ fun VoiceSettingsScreen(
                 if (onClick == null) {
                     VoiceStaticRow(title = entry.displayName, subtitle = subtitle)
                 } else {
-                    NavRow(title = entry.displayName, subtitle = subtitle, onClick = onClick)
+                    PrismRow(
+                        title = entry.displayName,
+                        subtitle = subtitle,
+                        modifier = Modifier.rowAnchor(entry.displayName),
+                        onClick = onClick,
+                    )
                 }
             }
             OfflineAsrModelCatalog.MODELS.forEach { entry ->
                 if (entry.id in catalogReadyIds && catalogSelectedId != entry.id) {
-                    NavRow(
+                    PrismRow(
                         title = stringResource(R.string.voice_model_uninstall, entry.displayName),
+                        modifier = Modifier.rowAnchor(stringResource(R.string.voice_model_uninstall, entry.displayName)),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
                                 AsrModelStore.forApp(context).uninstall(entry.id)
@@ -732,12 +755,17 @@ fun VoiceSettingsScreen(
         Spacer(Modifier.height(12.dp))
         // F11 语音纠错：开关默认关；开后出词表（每行一条：错词 空格 正词）。
         GroupCard {
-            SwitchRow(
+            val voiceCorrectionSwitchChange: (Boolean) -> Unit = {
+                VoiceCorrectionPrefs.setEnabled(context, it)
+                correctionSettings = VoiceCorrectionPrefs.load(context)
+            }
+            PrismRow(
                 title = stringResource(R.string.voice_correction),
-                checked = correctionSettings.enabled,
-                onCheckedChange = {
-                    VoiceCorrectionPrefs.setEnabled(context, it)
-                    correctionSettings = VoiceCorrectionPrefs.load(context)
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_correction)),
+                onClick = { voiceCorrectionSwitchChange(!correctionSettings.enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = correctionSettings.enabled, onCheckedChange = voiceCorrectionSwitchChange)
                 },
             )
             if (correctionSettings.enabled) {
