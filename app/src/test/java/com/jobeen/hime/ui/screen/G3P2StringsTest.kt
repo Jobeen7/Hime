@@ -337,7 +337,7 @@ class G3P2StringsTest {
             "ui/screen/LogScreen.kt" to "import androidx.compose.foundation.layout.Row",
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.geometry.Rect",
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.graphics.painter.Painter",
-            "ui/screen/MainScreen.kt" to "import androidx.compose.foundation.border",
+            // MainScreen border 已复活为真用（顶栏 34dp 圆环描边，液态玻璃批），移出清单。
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.draw.drawBehind",
             "ui/screen/MergedSections.kt" to "import kotlinx.coroutines.Dispatchers",
             "ui/screen/MergedSections.kt" to "import kotlinx.coroutines.withContext",
