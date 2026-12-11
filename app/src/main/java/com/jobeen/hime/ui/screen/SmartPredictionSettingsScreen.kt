@@ -14,14 +14,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.SmartPredictionSettingsViewModel
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 
 /**
  * 智能预测设置页（C02）：
@@ -84,11 +85,20 @@ fun SmartPredictionSettingsScreen(
         onBack = onBack,
     ) {
         SettingsGroup(title = stringResource(R.string.smart_prediction_group_switch)) {
-            SwitchRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_enable),
                 subtitle = stringResource(R.string.smart_prediction_enable_desc),
-                checked = uiState.isEnabled,
-                onCheckedChange = { viewModel.setEnabled(context, it) },
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_enable),
+                ),
+                onClick = { viewModel.setEnabled(context, !uiState.isEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = uiState.isEnabled,
+                        onCheckedChange = { viewModel.setEnabled(context, it) },
+                    )
+                },
             )
         }
 
@@ -130,8 +140,11 @@ fun SmartPredictionSettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_retrain),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_retrain),
+                ),
                 subtitle = if (uiState.modelLoaded) {
                     stringResource(R.string.smart_prediction_retrain_desc)
                 } else {
@@ -155,27 +168,39 @@ fun SmartPredictionSettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_export),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_export),
+                ),
                 subtitle = stringResource(R.string.smart_prediction_export_desc),
                 onClick = {
                     exportFile.launch(SmartPredictionSettingsViewModel.EXPORT_FILE_NAME)
                 },
             )
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_import),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_import),
+                ),
                 subtitle = stringResource(R.string.smart_prediction_import_desc),
                 // 不按类型筛：md、srt 等在很多手机上没有 text/plain 类型，
                 // 选了再看内容是不是文字。
                 onClick = { importFile.launch(arrayOf("*/*")) },
             )
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_save),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_save),
+                ),
                 subtitle = stringResource(R.string.smart_prediction_save_desc),
                 onClick = { viewModel.saveLearningData(context) },
             )
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.smart_prediction_refresh),
+                modifier = Modifier.rowAnchor(
+                    stringResource(R.string.smart_prediction_refresh),
+                ),
                 onClick = { viewModel.refresh(context) },
             )
             if (uiState.statusMessage.isNotBlank()) {
