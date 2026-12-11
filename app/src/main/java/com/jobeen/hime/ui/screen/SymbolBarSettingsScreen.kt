@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +52,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarConfig
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import kotlin.math.roundToInt
 
 /**
@@ -237,7 +237,7 @@ private fun SymbolList(
                 }
             }
             if (index < symbols.lastIndex) {
-                HorizontalDivider()
+                PrismRowDivider()
             }
         }
     }

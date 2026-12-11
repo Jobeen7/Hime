@@ -4,7 +4,6 @@ package com.jobeen.hime.ui.screen
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,10 +63,9 @@ import com.jobeen.hime.data.scheme.SyncMode
 import com.jobeen.hime.data.scheme.LocalStatus
 import com.jobeen.hime.data.scheme.HealthReport
 import com.jobeen.hime.engine.rime.data.DataManager
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -396,57 +394,48 @@ fun SchemeToolScreen() {
                 .padding(16.dp),
         ) {
             SettingsGroup(title = stringResource(R.string.scheme_tool_status_title)) {
-                ActionRow(
+                PrismRow(
                     title = SchemeDirs.currentDirName(context),
                     subtitle = "$lastSyncText\n$statusSummary",
+                    modifier = Modifier.rowAnchor(SchemeDirs.currentDirName(context)),
+                    showChevron = false,
                     trailing = {},
                 )
             }
             SettingsGroup(title = stringResource(R.string.scheme_tool_scheme_title)) {
                 val entry = selectedEntry
-                NavRow(
+                PrismRow(
                     title = entry?.name ?: "—",
                     subtitle = entry?.let { "${it.repo}@${it.branch}" },
+                    modifier = Modifier.rowAnchor(entry?.name ?: "—"),
                     onClick = { showCatalogPicker = true },
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = mode == SyncMode.INCREMENTAL,
-                        onClick = { mode = SyncMode.INCREMENTAL },
-                    )
-                    Column {
-                        Text(stringResource(R.string.scheme_tool_mode_incremental))
-                        Text(
-                            stringResource(R.string.scheme_tool_mode_incremental_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                PrismRow(
+                    title = stringResource(R.string.scheme_tool_mode_incremental),
+                    subtitle = stringResource(R.string.scheme_tool_mode_incremental_desc),
+                    leading = {
+                        RadioButton(
+                            selected = mode == SyncMode.INCREMENTAL,
+                            onClick = { mode = SyncMode.INCREMENTAL },
                         )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = mode == SyncMode.OVERWRITE,
-                        onClick = { mode = SyncMode.OVERWRITE },
-                    )
-                    Column {
-                        Text(stringResource(R.string.scheme_tool_mode_fresh))
-                        Text(
-                            stringResource(R.string.scheme_tool_mode_fresh_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    },
+                )
+                PrismRow(
+                    title = stringResource(R.string.scheme_tool_mode_fresh),
+                    subtitle = stringResource(R.string.scheme_tool_mode_fresh_desc),
+                    leading = {
+                        RadioButton(
+                            selected = mode == SyncMode.OVERWRITE,
+                            onClick = { mode = SyncMode.OVERWRITE },
                         )
-                    }
-                }
+                    },
+                )
                 val target = selectedEntry?.let { targetDir(it) }
-                ActionRow(
+                PrismRow(
                     title = stringResource(R.string.scheme_tool_target_dir),
                     subtitle = target?.path,
+                    modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_target_dir)),
+                    showChevron = false,
                     trailing = {},
                 )
                 Button(
@@ -475,12 +464,14 @@ fun SchemeToolScreen() {
                 }
             }
             SettingsGroup(title = stringResource(R.string.scheme_tool_tools_title)) {
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.scheme_tool_check_update),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_check_update)),
                     onClick = { startSync(SyncMode.INCREMENTAL) },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.scheme_tool_local_status),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_local_status)),
                     onClick = {
                         scope.launch {
                             val dir = currentPackageDir()
@@ -490,8 +481,9 @@ fun SchemeToolScreen() {
                         }
                     },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.scheme_tool_history),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_history)),
                     onClick = {
                         scope.launch {
                             historyRecords = withContext(Dispatchers.IO) {
@@ -500,8 +492,9 @@ fun SchemeToolScreen() {
                         }
                     },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.scheme_tool_backups),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_backups)),
                     onClick = {
                         scope.launch {
                             backupFiles = withContext(Dispatchers.IO) {
