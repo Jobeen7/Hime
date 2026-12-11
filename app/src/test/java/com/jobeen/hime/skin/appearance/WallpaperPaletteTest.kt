@@ -55,6 +55,16 @@ class WallpaperPaletteTest {
         ),
     )
 
+    // E1：m5 —— 半透明先与不透明白底合成再算亮度（文档口径）。
+    // 半透明黑 0x80000000 → 与白底 50% 合成得中灰 0.5，线性化后 ≈ 0.214。
+    @Test
+    fun luminance_compositesSemiTransparentOverWhite() {
+        assertEquals(0.214, WallpaperPalette.luminance(0x80000000.toInt()), 0.002)
+        assertEquals(1.0, WallpaperPalette.luminance(0x00000000.toInt()), 0.001)
+        // 全不透明与旧算值一致。
+        assertEquals(0.0, WallpaperPalette.luminance(0xFF000000.toInt()), 0.001)
+    }
+
     @Test
     fun luminanceAndContrast_knownValues() {
         assertEquals(0.0, WallpaperPalette.luminance(0xFF000000.toInt()), 0.001)
@@ -69,10 +79,12 @@ class WallpaperPaletteTest {
             colors = mapOf(
                 "panel" to "#ECEFEA", "key" to "#FFFFFF", "accent" to "#2A593F",
                 "text" to "#191D1A", "secondaryText" to "#586159", "accentText" to "#FFFFFF",
+                "control" to "#DDE3DA", "specialKeyText" to "#586159", "candidateText" to "#191D1A",
             ),
             darkColors = mapOf(
                 "panel" to "#121513", "key" to "#454D47", "accent" to "#8FD7AA",
                 "text" to "#E2E5E0", "secondaryText" to "#B4BEB5", "accentText" to "#003820",
+                "control" to "#383E3A", "specialKeyText" to "#B4BEB5", "candidateText" to "#E2E5E0",
             ),
         )
         assertEquals(emptyList<WallpaperPalette.ContrastProblem>(), WallpaperPalette.audit(good))
@@ -120,6 +132,12 @@ class WallpaperPaletteTest {
         assertEquals("#FFFFFFFF", style.colors["key"])
         assertEquals("#FF2A593F", style.colors["accent"])
         assertEquals("#FF191D1A", style.colors["text"])
+        // E1 m6：styleFromSchemes 补 specialKeyText/candidateText（与
+        // applyToScheme 同口径）；"selected" 在 panel.preferredBackground
+        // 为空时回落 specialKeyPressed（莫奈方案不设该字段）。
+        assertEquals("#FF586159", style.colors["specialKeyText"])
+        assertEquals("#FF191D1A", style.colors["candidateText"])
+        assertEquals("#FFD8E6DB", style.colors["selected"])
         assertEquals("#FF121513", style.darkColors["panel"])
         assertEquals("#FF8FD7AA", style.darkColors["accent"])
         assertEquals(5.0, style.keycap.cornerRadius!!, 0.0)

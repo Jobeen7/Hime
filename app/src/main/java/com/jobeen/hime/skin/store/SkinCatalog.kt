@@ -128,6 +128,22 @@ object SkinCatalog {
         return parsed
     }
 
+    /**
+     * F-24：外部写盘方（备份还原直接写 skins.json，绕过 [save]）调用——
+     * 使下次 [load] 重读，不再信任 mtime+长度的 stat。站内写盘一律走
+     * [save]/[upsert]，已在写盘时刷新缓存；外部写盘是同秒同长 stale
+     * 的唯一来源（还原后进程重启本会清缓存，此处另守 600ms 窗口内
+     * 的并发读/写）。
+     */
+    fun invalidate(root: File) {
+        synchronized(cacheLock) {
+            if (cachedRootPath == root.path) {
+                cachedCatalog = null
+                cachedStat = null
+            }
+        }
+    }
+
     fun save(root: File, catalog: Catalog): Boolean {
         return runCatching {
             AtomicFiles.write(file(root), json.encodeToString(Catalog.serializer(), catalog))

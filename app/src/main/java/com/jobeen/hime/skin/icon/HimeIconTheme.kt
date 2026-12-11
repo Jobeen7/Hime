@@ -118,7 +118,7 @@ data class HimeIconTheme(
             else -> CATEGORY_FUNCTION_KEYS
         }
 
-        /** 键盘键槽位（仅校验与保留，本批不接绘制）。 */
+        /** 键盘键槽位（仅校验与保留，本批不接绘制）。共 28 个。 */
         val KEY_SLOTS: List<String> = listOf(
             "keys.capslock.none",
             "keys.capslock.once",
@@ -132,8 +132,12 @@ data class HimeIconTheme(
             "keys.return.previous",
             "keys.return.done",
             "keys.language",
+            // FMT-m26：随包图标主题自带的两个槽位补进登记表（此前文件里有、
+            // 登记表里无）：ascii 切换、数字层回主键盘的 ABC 键。
+            "keys.language_ascii",
             "keys.space",
             "keys.numpad",
+            "keys.numpad.layout",
             "keys.emoji",
             "keys.symbols",
             "keys.unicode",

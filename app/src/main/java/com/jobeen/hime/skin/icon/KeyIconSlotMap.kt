@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.input.keyboard.impl.EmojiKeyboard
 import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
+import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.SymbolKeyboard
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.model.KeyboardTypes
@@ -40,6 +41,10 @@ import com.jobeen.hime.skin.model.KeyboardTypes
  * - 常用语：ShowPhraseViewAction（#showPhraseView）。
  * - `keys.unicode`：Hime 内无对应键动作（全仓无 unicode 键盘／
  *   动作），永不返回，槽位保留给将来接通——不编造映射。
+ * - `text_editor.*` 10 槽位：FMT-m26 定夺——无动作映射、不编造。
+ *   文本编辑器 UI 不消费本映射，图标只随布局文件的 `iconSlot`
+ *   直取（见 layout_pulan.json 的 `text_editor.*`）；槽位保留，
+ *   不进 [HimeIconTheme.KEY_SLOTS]，不进本表。
  */
 object KeyIconSlotMap {
 
@@ -90,11 +95,13 @@ object KeyIconSlotMap {
         // 空格。
         is KeyboardAction.SpaceAction -> "keys.space"
 
-        // 中英切换（LangSwitchAction）与 ascii 模式切换
-        // （ToggleAsciiModeAction，同为语言键）。
-        is KeyboardAction.LangSwitchAction,
-        is KeyboardAction.ToggleAsciiModeAction,
-        -> "keys.language"
+        // 中英切换（LangSwitchAction）→ 语言键图标。
+        is KeyboardAction.LangSwitchAction -> "keys.language"
+
+        // FMT-m26：ascii 模式切换（ToggleAsciiModeAction）不再与语言切换
+        // 共用 keys.language——随包图标主题（pulan/shuicai）有专用的
+        // keys.language_ascii 图，动作与图标一一对应。
+        is KeyboardAction.ToggleAsciiModeAction -> "keys.language_ascii"
 
         // 皮肤 cursor_left／cursor_right（KeyActionMapping：
         // CursorMoveAction(-1／+1)）；0 方向无意义，回落。
@@ -132,10 +139,14 @@ object KeyIconSlotMap {
         }
 
         // 切板：目标为出厂板名（Emoji／Number／Symbol）。
+        // FMT-m26：切回主键盘（Qwerty）→ keys.numpad.layout——随包布局
+        // （layout_pulan.json 数字/符号层的 ABC 键）的 iconSlot 同名，
+        // 动作与图标一一对应。
         is KeyboardAction.LayoutSwitchAction -> when (action.target) {
             EmojiKeyboard.NAME -> "keys.emoji"
             NumberKeyboard.NAME -> "keys.numpad"
             SymbolKeyboard.NAME -> "keys.symbols"
+            QwertyKeyboard.NAME -> "keys.numpad.layout"
             else -> null
         }
 

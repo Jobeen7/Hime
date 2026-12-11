@@ -47,7 +47,15 @@ object LayoutEditorValidator {
     const val MIN_HEIGHT_PERCENT = 50.0
     const val MAX_HEIGHT_PERCENT = 200.0
 
-    fun validate(model: LayoutModel): List<LayoutIssue> {
+    /**
+     * FMT-m22：校验器补三处缺口——
+     * - 跨列区间：spanCol/spanColEnd 任一出现即校验 0 ≤ spanCol < spanColEnd；
+     * - 悬空 styleRef：给 [keyStyles]（keyStyles 表名集合）时才校验，
+     *   不给则跳过（布局文件本身不带该表，渲染期按快照 style 回落）；
+     * - 长按多项：沿用既有 `long_press_too_many`（编辑器只保留首个，
+     *   解码期 [com.jobeen.hime.skin.compat.LayoutModelJson] 同码记 issue）。
+     */
+    fun validate(model: LayoutModel, keyStyles: Set<String>? = null): List<LayoutIssue> {
         val issues = mutableListOf<LayoutIssue>()
         if (model.rows.isEmpty()) {
             issues += LayoutIssue(-1, -1, "layout_empty", R.string.layout_issue_validator_empty)
@@ -126,6 +134,30 @@ object LayoutEditorValidator {
                         R.string.layout_issue_validator_bad_row_span,
                         listOf(rowIdx + 1, colIdx + 1, key.rowSpan),
                     )
+                }
+                if (key.spanCol != null || key.spanColEnd != null) {
+                    val spanOk = key.spanCol != null && key.spanColEnd != null &&
+                        key.spanCol >= 0 && key.spanCol < key.spanColEnd
+                    if (!spanOk) {
+                        issues += LayoutIssue(
+                            rowIdx, colIdx, "bad_span",
+                            R.string.layout_issue_validator_bad_span,
+                            listOf(
+                                rowIdx + 1, colIdx + 1,
+                                key.spanCol?.toString() ?: "?",
+                                key.spanColEnd?.toString() ?: "?",
+                            ),
+                        )
+                    }
+                }
+                key.styleRef?.let { ref ->
+                    if (keyStyles != null && ref !in keyStyles) {
+                        issues += LayoutIssue(
+                            rowIdx, colIdx, "dangling_style_ref",
+                            R.string.layout_issue_validator_dangling_style_ref,
+                            listOf(rowIdx + 1, colIdx + 1, ref),
+                        )
+                    }
                 }
             }
             if (sum > MAX_ROW_SUM + EPSILON) {

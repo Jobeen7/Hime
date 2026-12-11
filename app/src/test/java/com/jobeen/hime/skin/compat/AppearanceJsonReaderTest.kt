@@ -198,4 +198,83 @@ class AppearanceJsonReaderTest {
         assertEquals(SkinAction.Text("a"), decoded.layout.rows[0][0].tap)
         assertNull(decoded.style)
     }
+
+    // E1：FMT-m14 —— SKIN 分支不再丢 decodeSkin 的 issues（image 背景未解析应带回）。
+    // 红（旧代码）：裸皮肤分支 issues 恒为空，image_background_unresolved 丢失。
+    @Test fun bareSkinBranchKeepsDecodeSkinIssues() {
+        val doc = """
+            {"formatVersion":1,"id":"imgskin","name":"Img",
+             "variants":{"light":{"colors":{"key":"#FFFFFF"},
+               "background":{"type":"image","image":"bg.jpg"}}}}
+        """.trimIndent()
+        val decoded = AppearanceJsonReader.decode(doc)
+        assertNotNull(decoded)
+        assertTrue(decoded!!.issues.any { it.code == "image_background_unresolved" })
+        assertEquals("bg.jpg", decoded.style!!.backgroundImage)
+    }
+
+    // E1：FMT-m17 —— decodeSkin 不再丢颜色 alpha（8 位色值原样保留）。
+    @Test fun decodeSkinKeepsColorAlpha() {
+        val doc = """
+            {"formatVersion":1,"id":"alphaskin","name":"Alpha",
+             "variants":{"light":{"colors":{"key":"#80FF0000","text":"#FF000000"}}}}
+        """.trimIndent()
+        val decoded = AppearanceJsonReader.decode(doc)
+        assertNotNull(decoded)
+        assertEquals("#80FF0000", decoded!!.style!!.colors["key"])
+        assertEquals("#000000", decoded.style.colors["text"])
+    }
+
+    // E1：FMT-m18 —— 未知 background.type 拒收整文件（与“非法值拒绝”同口径）。
+    @Test fun decodeSkinUnknownBackgroundTypeRejectsFile() {
+        val doc = """
+            {"formatVersion":1,"id":"badbg","name":"Bad",
+             "variants":{"light":{"colors":{"key":"#FFFFFF"},
+               "background":{"type":"video","color":"#FFFFFF"}}}}
+        """.trimIndent()
+        assertNull(AppearanceJsonReader.decode(doc))
+    }
+
+    // E1：FMT-m19 —— 布局 longPressDelay 解码即丢，记一条 issue（不设模型字段）。
+    @Test fun layoutLongPressDelayIgnoredWithIssue() {
+        val doc = """
+            {"id":"mini-layout","name":"Mini","input":{},"longPressDelay":500,
+             "rows":[{"keys":[{"label":"A","action":{"type":"literal","value":"a"}}]}]}
+        """.trimIndent()
+        val decoded = AppearanceJsonReader.decode(doc)
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.layout!!.keyCount)
+        assertTrue(decoded.issues.any { it.code == "long_press_delay_ignored" })
+    }
+
+    // E1：FMT-m20 —— 未知动作种落空操作 + issue，不再拒收整文件。
+    // 红（旧代码）：decode 返回 null，整套布局被炸掉。
+    @Test fun layoutUnknownActionFallsBackToNoop() {
+        val doc = """
+            {"id":"mini-layout","name":"Mini","input":{},
+             "rows":[{"keys":[
+               {"label":"A","action":{"type":"literal","value":"a"}},
+               {"label":"?","action":{"type":"futureAction","value":"x"}}
+             ]}]}
+        """.trimIndent()
+        val decoded = AppearanceJsonReader.decode(doc)
+        assertNotNull(decoded)
+        assertEquals(2, decoded!!.layout!!.keyCount)
+        assertEquals(SkinAction.Text("a"), decoded.layout.rows[0][0].tap)
+        assertEquals(SkinAction.Command(WhitelistAction.NONE), decoded.layout.rows[0][1].tap)
+        assertTrue(decoded.issues.any { it.code == "unknown_action" })
+    }
+
+    // E1：FMT-m38 —— 超 2 MB 的文档在解析前即拒收（粗限为三档上限的最大值）。
+    @Test fun oversizedDocRejectedBeforeParse() {
+        val big = """{"id":"big","name":"Big","input":{},"rows":[{"keys":[
+            {"label":"A","action":{"type":"literal","value":"a"}}]}],
+            "padding":"""" + "x".repeat(2 * 1024 * 1024) + """"}"""
+        assertNull(AppearanceJsonReader.decode(big))
+        // 256 KB 以上、无图的裸皮肤档仍按精确上限拒收。
+        val skin = """{"formatVersion":1,"id":"bigskin","name":"Big",
+            "variants":{"light":{"colors":{"key":"#FFFFFF"}}},
+            "padding":"""" + "x".repeat(300 * 1024) + """"}"""
+        assertNull(AppearanceJsonReader.decode(skin))
+    }
 }

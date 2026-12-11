@@ -188,12 +188,18 @@ class ThemeBindingTest {
             ),
         )
         val family = groupFamilies(listOf(light, dark)).single()
-        val merged = family.binding()
-        assertEquals(FontChoice.System("serif"), merged.font)
-        // 冲突字段浅色变体优先。
-        assertEquals("icon:wuti", merged.iconThemeId)
-        assertEquals("custom-dark", merged.layoutId)
-        assertEquals(40, merged.sound?.volume)
+        // E1 m7：绑定取当前深浅的变体优先——浅色下浅色赢，深色下深色赢
+        //（旧测试把“恒浅色优先”锁死，已按修法改）。
+        val mergedLight = family.binding(isDark = false)
+        assertEquals(FontChoice.System("serif"), mergedLight.font)
+        assertEquals("icon:wuti", mergedLight.iconThemeId)
+        assertEquals("custom-dark", mergedLight.layoutId)
+        assertEquals(40, mergedLight.sound?.volume)
+        val mergedDark = family.binding(isDark = true)
+        assertEquals(FontChoice.System("serif"), mergedDark.font)
+        assertEquals("icon:sise", mergedDark.iconThemeId)
+        assertEquals("custom-dark", mergedDark.layoutId)
+        assertEquals(40, mergedDark.sound?.volume)
     }
 
     @Test fun familyBindingSingleVariant() {

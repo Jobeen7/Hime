@@ -24,7 +24,15 @@ data class SkinSnapshot(
     val source: SkinSource,
     /** 源文件 sha256（十六进制小写）：缓存失效依据。 */
     val sourceHash: String,
-    /** 快照代次：每次重建 +1；深浅切换亦 +1（颜色随之切换时诊断行可观测）。 */
+    /**
+     * 快照代次。m14：同名字段两种语义，诊断时勿混读——
+     * (a) 工厂快照（SkinSnapshotFactory）：持久化代次，存于
+     * skins.json（SkinCatalog.Entry.generation），深浅翻转 +1、
+     * 进程重启后继续；
+     * (b) 编辑器 Store 快照（SkinSnapshotStore）：进程内计数
+     * （generations 表），重启归零，仅诊断与缓存用，不作持久身份。
+     * 本字段只说“该快照是第几代”，不说代次从哪来。
+     */
     val generation: Int,
     val layout: LayoutModel,
     val style: SkinStyle,
@@ -59,10 +67,13 @@ internal fun skinReadIssue(
     args: List<Any> = emptyList(),
     @StringRes template: Int? = null,
 ): SkinIssue {
+    // FMT-m25：kind 分类补全——映射/页面丢失类进 RETAINED_INACTIVE，
+    // 字段回落类进 FIELD_FALLBACK，资源缺失类进 RESOURCE_FALLBACK；
+    // 仍无分类的才落 INFO（新 code 须在此登记，不得静默落 INFO）。
     val kind = when (code) {
         "invalid_archive", "no_chinese_page", "no_usable_variant", "too_few_keys",
         "yaml_parse_failed", "json_decode_failed", "unknown_format", "empty_file",
-        "file_too_large",
+        "file_too_large", "background_type_unknown",
         "staging_failed", "import_failed" -> SkinIssue.Kind.REJECTED
         "action_unsupported", "unknown_action", "unknown_page_target",
         "action_missing_value", "ascii_value_ignored", "merged_codes_skipped",
@@ -70,9 +81,17 @@ internal fun skinReadIssue(
         "unknown_keys_dropped",
         "style_stored_pending_layout",
         "auxiliary_area_retained", "height_percent_not_in_wire",
-        "patch_of_not_in_wire", "action_no_wire_equivalent" -> SkinIssue.Kind.RETAINED_INACTIVE
-        "bad_image_name" -> SkinIssue.Kind.RESOURCE_FALLBACK
-        "bad_panel_size" -> SkinIssue.Kind.FIELD_FALLBACK
+        "patch_of_not_in_wire", "action_no_wire_equivalent",
+        "page_switch_unsupported", "unmapped_function_key", "unmapped_click",
+        "long_press_delay_ignored", "wire_input_empty_schema",
+        "unsupported_merge_key", "layout_field_not_in_wire" -> SkinIssue.Kind.RETAINED_INACTIVE
+        "bad_image_name", "bad_image", "bad_image_ref", "bad_sprite_rect",
+        "missing_resource", "image_too_large", "too_many_images",
+        "asset_write_failed" -> SkinIssue.Kind.RESOURCE_FALLBACK
+        "bad_panel_size", "invalid_color_value", "unresolved_color_alias",
+        "unsupported_sections_skipped", "background_image_guessed",
+        "back_style_truncated", "layout_decode_issue",
+        "info_missing" -> SkinIssue.Kind.FIELD_FALLBACK
         else -> SkinIssue.Kind.INFO
     }
     return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)
@@ -250,6 +269,11 @@ data class SkinStyle(
                 if (!isValidHex(value)) issues += "variants.$mode.colors.$role: 非法色值 $value"
             }
         }
+        // FMT-m24：backgroundColor 是自由字符串，须过 isValidHex
+        //（AppearanceJsonReader 的 solid 背景色原样入库，未在此校验）。
+        if (backgroundColor != null && !isValidHex(backgroundColor)) {
+            issues += "backgroundColor: 非法色值 $backgroundColor"
+        }
         fun range(name: String, value: Double?, range: ClosedFloatingPointRange<Double>) {
             if (value != null && value !in range) issues += "$name 越界"
         }
@@ -283,11 +307,16 @@ data class SkinStyle(
     companion object {
         /**
          * 外观 JSON 的颜色角色全集（与外观文档的角色表一致）：
-         * panel/key/control/accent/text/secondaryText/accentText/pressed/selected/border。
+         * panel/key/control/accent/text/secondaryText/accentText/pressed/selected/border
+         * ＋ specialKeyText/candidateText（E1 m6：audit 新增的两对
+         * specialKeyText/control 与 candidateText/panel 所需，预设与
+         * styleFromSchemes 均已出这两个角色，须进全集否则 validate
+         * 判“未知角色”）。
          */
         val COLOR_ROLES: List<String> = listOf(
             "panel", "key", "control", "accent", "text",
             "secondaryText", "accentText", "pressed", "selected", "border",
+            "specialKeyText", "candidateText",
         )
 
         /** #RRGGBB 或 #AARRGGBB（严格 # 前缀；0x 形式不在此口径，用 [parseSkinHexColor]）。 */

@@ -189,6 +189,15 @@ object SkinColorRoles {
      * 全部沿用 base），只把角色表里有的颜色槽写进去。非法 hex 跳过该槽，
      * 不拒整表。
      */
+    /**
+     * m21 同步注：wire 角色→方案字段的手写映射有三处，须同步改——
+     * (1) 本函数 roleMapToScheme（包角色名：back_color/key_back_color…）；
+     * (2) KeyboardColors.applySnapshotColors（外观短角色名：panel/key/…）；
+     * (3) AppearanceStyleMapping.applyToScheme（同短角色名）。
+     * 三处词汇不同（包名 vs 短名），未收敛到一张共享表——收敛须统一
+     * 两套角色词汇并改已存格式，成本高于收益，本批取“钉同步注 +
+     * 守门测试”口径：改任一处映射时，同步核对另外两处对应字段。
+     */
     fun roleMapToScheme(
         base: KeyboardColors.ColorScheme,
         roles: Map<String, String>,

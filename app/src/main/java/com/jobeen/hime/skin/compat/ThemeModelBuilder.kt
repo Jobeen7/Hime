@@ -52,14 +52,33 @@ object ThemeModelBuilder {
     private const val MAX_ALIAS_DEPTH = 8
 
     /** 顶层字段中一期不消费的（记一条汇总 issue，不逐项刷屏）。 */
+    // FMT-m35：`round_corner` 曾列在此又被过滤条件排除——extractStyle
+    // 实际消费它（style.round_corner / 顶层 round_corner），不是跳过项；
+    // 死条目已删。`key_colors`（逐键配色）仍只记汇总 issue 后丢弃：
+    // YAML 主题格式无法携带逐键配色（源格式本身的限制，见格式组 §6.1），不另造字段。
     private val SKIPPED_TOP_KEYS = setOf(
         "liquid_keyboard", "tool_bar", "window", "preedit", "height",
-        "key_colors", "config_version", "__build_info", "round_corner",
+        "key_colors", "config_version", "__build_info",
     )
 
-    fun parseTheme(text: String, fallbackId: String): ParsedTheme? {
+    /**
+     * FMT-m6：返回 null 时已积累的 issues 不再丢弃——调用方传 [issuesOut]
+     * 即可在失败时拿到“无键盘”之前的诊断（如未解别名、不支持段），
+     * 由调用方展示；成功时 issues 同样进 [issuesOut]（与
+     * [ParsedTheme.issues] 一致）。旧的无参调用保持行为不变。
+     */
+    fun parseTheme(
+        text: String,
+        fallbackId: String,
+        issuesOut: MutableList<SkinIssue>? = null,
+    ): ParsedTheme? {
         val root = LayoutImport.parseTree(text) as? MapNode ?: return null
         val issues = mutableListOf<SkinIssue>()
+        // FMT-m6：任一 return null 前先把已积累的 issues 交给调用方。
+        fun fail(): ParsedTheme? {
+            issuesOut?.addAll(issues)
+            return null
+        }
         // 第七遍 G3-P2-3：诊断只存模板 id＋参数；去重按 code＋模板＋参数。
         fun issue(
             code: String,
@@ -87,15 +106,15 @@ object ThemeModelBuilder {
         val style = extractStyle(fields)
         val presetKeys = extractPresetKeys(fields["preset_keys"] as? MapNode)
         val keyboards = fields["preset_keyboards"] as? MapNode
-        if (keyboards == null || keyboards.entries.isEmpty()) return null
+        if (keyboards == null || keyboards.entries.isEmpty()) return fail()
         val chosenName = if (keyboards.entries.any { it.first == "default" }) "default"
             else keyboards.entries.first().first
         val chosen = keyboards.entries.first { it.first == chosenName }.second as? MapNode
-            ?: return null
-        val keysNode = (chosen.entries.toMap()["keys"] as? ListNode)?.items ?: return null
-        if (keysNode.isEmpty()) return null
+            ?: return fail()
+        val keysNode = (chosen.entries.toMap()["keys"] as? ListNode)?.items ?: return fail()
+        if (keysNode.isEmpty()) return fail()
         val rows = splitRows(keysNode, chosenName, presetKeys, ::issue)
-        if (rows.isEmpty()) return null
+        if (rows.isEmpty()) return fail()
         if (keyboards.entries.size > 1) {
             issue(
                 "extra_keyboards_skipped", "", R.string.skin_issue_extra_keyboards_skipped, listOf(chosenName, keyboards.entries.size - 1),
@@ -107,6 +126,7 @@ object ThemeModelBuilder {
             rows = rows,
             style = CompatStyleSnapshot(),
         )
+        issuesOut?.addAll(issues)
         return ParsedTheme(name, colors, style, layout, issues)
     }
 
@@ -136,13 +156,19 @@ object ThemeModelBuilder {
         issue: (String, String, Int?, List<Any>) -> Unit,
     ): Map<String, String> {
         val out = linkedMapOf<String, String>()
+        // FMT-m5：非法色值不再静默丢弃——计数后记一条去重 issue
+        //（沿用 issue() 的 50 条上限与去重口径）。
+        var invalidColors = 0
         val rawColors = (fields["colors"] as? MapNode)?.entries?.toMap() ?: emptyMap()
         val base = mutableMapOf<String, String>()
         for ((k, v) in rawColors) {
-            val hex = (v as? Scalar)?.text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
+            val text = (v as? Scalar)?.text
+            val hex = text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
             if (hex != null) {
                 base[k] = hex
                 out[k] = hex
+            } else if (text != null) {
+                invalidColors++
             }
         }
         var unresolvedAliases = 0
@@ -151,6 +177,9 @@ object ThemeModelBuilder {
             val resolved = resolveAlias((target as? Scalar)?.text, fallbacks, base)
             if (resolved != null) out[alias] = resolved else unresolvedAliases++
         }
+        // CI round 4：invalid_color_value 的计数须含 preset_color_schemes
+        // 的非法项——此前 issue 在 schemes 循环前已发出，方案里的非法值
+        // 只累加不计数（测试期望 3、实得 2）。现移到循环后统一发出。
         if (unresolvedAliases > 0) {
             issue(
                 "unresolved_color_alias", "", R.string.skin_issue_unresolved_color_alias, listOf(unresolvedAliases),
@@ -162,9 +191,20 @@ object ThemeModelBuilder {
             val active = if ("default" in schemes) "default" else schemes.keys.first()
             val scheme = schemes[active] as? MapNode
             scheme?.entries?.forEach { (k, v) ->
-                val hex = (v as? Scalar)?.text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
-                if (hex != null && k !in out) out[k] = hex
+                val text = (v as? Scalar)?.text
+                val hex = text?.let { parseSkinHexColor(it)?.let(::formatSkinHexColor) }
+                if (hex != null && k !in out) {
+                    out[k] = hex
+                } else if (text != null && hex == null) {
+                    invalidColors++
+                }
             }
+        }
+        if (invalidColors > 0) {
+            issue(
+                "invalid_color_value", "", R.string.skin_issue_invalid_color_value,
+                listOf(invalidColors),
+            )
         }
         return out
     }
@@ -292,6 +332,12 @@ object ThemeModelBuilder {
      * 主题 click 名 → 强类型动作。`send` 形（`Control+BackSpace`）走组合键；
      * 跨键盘切换（`Keyboard_*`/`K_*`）一期不支持（目标键盘未导入），记 issue 后落空操作；
      * 未知功能名同理，绝不编造动作。
+     */
+    /**
+     * FMT-m34：本表只用于 YAML 主题格式（click/swipe 名字 → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 LayoutYamlCodec.tokenToAction、
+     * BdsSkinParser.mapAction、AppearanceJsonReader.mapAction、
+     * LayoutPackReader.mapKeyName 各表头注）。
      */
     fun mapClickAction(
         click: String,

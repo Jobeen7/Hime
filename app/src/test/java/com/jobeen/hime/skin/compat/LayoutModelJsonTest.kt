@@ -273,6 +273,70 @@ class LayoutModelJsonTest {
         assertEquals(1, decoded.model.rows.size)
     }
 
+    // E1：FMT-m21 —— rowSpan 非法记 issue 并回落 1（旧代码静默回落）。
+    // 红（旧代码）：issues 为空。
+    @Test fun decode_rowSpanInvalid_reportsIssueAndFallsBackToOne() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":0.5,"rowSpan":0},
+            {"stableId":"b","label":"w","width":0.5,"rowSpan":-2}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-span")
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.model.rows[0][0].rowSpan)
+        assertEquals(1, decoded.model.rows[0][1].rowSpan)
+        assertEquals(2, decoded.issues.filter { it.template == R.string.layout_issue_row_span_invalid }.size)
+    }
+
+    // E1：FMT-m21 —— spanCol/spanColEnd 非法记 issue 并双双回落 null（旧口径）。
+    @Test fun decode_spanInvalid_reportsIssueAndFallsBackToLegacy() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":0.3,"spanCol":2,"spanColEnd":2},
+            {"stableId":"b","label":"w","width":0.3,"spanCol":1},
+            {"stableId":"c","label":"e","width":0.3,"spanCol":0,"spanColEnd":1}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-span2")
+        assertNotNull(decoded)
+        val row = decoded!!.model.rows[0]
+        assertNull(row[0].spanCol)
+        assertNull(row[0].spanColEnd)
+        assertNull(row[1].spanCol)
+        assertNull(row[1].spanColEnd)
+        assertEquals(0, row[2].spanCol)
+        assertEquals(1, row[2].spanColEnd)
+        assertEquals(2, decoded.issues.filter { it.template == R.string.layout_issue_span_invalid }.size)
+    }
+
+    // E1：FMT-m22 —— 长按多项解码期记 issue（与校验器同口径），数据保留不截断。
+    @Test fun decode_longPressMultiple_reportsIssueAndKeepsList() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":1.0,
+             "longPress":[{"kind":"text","value":"1"},{"kind":"text","value":"2"}]}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-lp")
+        assertNotNull(decoded)
+        assertEquals(2, decoded!!.model.rows[0][0].longPress?.size)
+        assertEquals(1, decoded.issues.filter { it.template == R.string.layout_issue_long_press_too_many }.size)
+    }
+
+    // E1：FMT-m30 —— AuxBar 两处静默记 issue（非 left 位置、显式 keys 全坏）。
+    @Test fun decode_auxBarSilencesReported() {
+        val right = """{"name":"T","__meta__":{"aux_bar":{"position":"right","size_percent":12}},
+            "rows":[{"keys":[{"stableId":"a","label":"q","width":1.0}]}]}"""
+        val decodedRight = LayoutModelJson.decode(right, "t-aux1")
+        assertNotNull(decodedRight)
+        assertNull(decodedRight!!.model.auxBar)
+        assertEquals(1, decodedRight.issues.filter { it.template == R.string.layout_issue_aux_bar_position_unsupported }.size)
+
+        val badKeys = """{"name":"T","__meta__":{"aux_bar":{"position":"left","size_percent":12,
+            "keys":[{"stableId":"x"}]}},
+            "rows":[{"keys":[{"stableId":"a","label":"q","width":1.0}]}]}"""
+        val decodedBad = LayoutModelJson.decode(badKeys, "t-aux2")
+        assertNotNull(decodedBad)
+        assertNotNull(decodedBad!!.model.auxBar)
+        assertEquals(7, decodedBad.model.auxBar!!.keys.size)
+        assertEquals(1, decodedBad.issues.filter { it.template == R.string.layout_issue_aux_bar_keys_fallback_default }.size)
+    }
+
     @Test fun missingStableId_derivedFromRowCol_deterministically() {
         // M-F7 守门（报告 FMT-M8）：缺 stableId 的键按行列确定性派生，
         // 与 CrossDeviceJson.toLayoutModel 同口径（r{行}c{列}，0 起）；

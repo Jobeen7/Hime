@@ -4,6 +4,7 @@ package com.jobeen.hime.skin.ai
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.ai.SseParser
 import com.jobeen.hime.data.merge.Assistant
+import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.model.KeyStyleRole
 import com.jobeen.hime.skin.model.SkinStyle
 import kotlinx.serialization.json.Json
@@ -55,7 +56,7 @@ object AiThemeAssist {
         你是 Hime 输入法的主题助手。根据当前外观快照和用户需求，输出一个 JSON 主题补丁。
         只输出 JSON，不要解释。JSON 结构：
         {"summary":"一句话中文说明","colors":{角色名:"#RRGGBB"},"darkColors":{角色名:"#RRGGBB"},"backgroundColor":"#RRGGBB 或 null","backgroundImage":"资产 id 或 null","keySizeSp":数字,"cornerRadiusDp":数字,"keyBorderWidthDp":数字,"shadowDp":数字,"shadowDyDp":数字,"keyHMarginDp":数字,"keyVMarginDp":数字,"keyPatches":{布局名:{"行:列":{单键字段:"值"}}}}
-        可改的颜色角色（只能用这 10 个）：panel、key、control、accent、text、secondaryText、accentText、pressed、selected、border。
+        可改的颜色角色（只能用这 12 个）：panel、key、control、accent、text、secondaryText、accentText、pressed、selected、border、specialKeyText、candidateText。
         colors 改当前配色槽，darkColors 改深色槽；只改当前槽（快照 schemeId 所示），另一槽保持不变，不要把两槽写成一样。
         数值范围：keySizeSp 16-28，cornerRadiusDp 0-16，keyBorderWidthDp 0-2，shadowDp 0-8，shadowDyDp 0-4，keyHMarginDp 0-6，keyVMarginDp 0-6；越界值会被忽略。
         单键字段（只能用这些）：face、pressed、text、altText、border、icon、pressedBorder、lowerEdge、pressedLowerEdge、pressedText；值是颜色串。
@@ -273,8 +274,17 @@ object AiThemeAssist {
                     addChange("$field → 清除")
                 }
                 is JsonPrimitive -> if (value.isString) {
-                    keptBackground[field] = JsonPrimitive(value.content)
-                    addChange("$field → ${value.content}")
+                    // F-20：backgroundImage 复用 SkinImageStoreLogic.isSafeAssetId
+                    // 校验——非法资产 id（如 ../../etc/passwd）警告+忽略，
+                    // 不再原样进覆盖层文件（下游是否拦截此前未核实，此处先拦）。
+                    if (field == "backgroundImage" &&
+                        !SkinImageStoreLogic.isSafeAssetId(value.content)
+                    ) {
+                        warnings += "$field：非法资产 id，已忽略"
+                    } else {
+                        keptBackground[field] = JsonPrimitive(value.content)
+                        addChange("$field → ${value.content}")
+                    }
                 } else {
                     warnings += "$field：不是字符串，已忽略"
                 }

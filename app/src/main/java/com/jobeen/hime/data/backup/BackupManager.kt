@@ -35,6 +35,7 @@ import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction
 import org.json.JSONArray
@@ -2305,10 +2306,15 @@ object BackupManager {
                 SkinSnapshotFactory.invalidateAll()
                 ThemeStore.refresh()
                 ThemePackStore.invalidate()
+                // F-24：同上，显式失效登记表缓存——还原直接写盘（含
+                // skins.json），绕过 SkinCatalog.save；600ms 重启窗口内
+                // 的并发读不再读 stale。
+                SkinCatalog.invalidate(App.skinLibraryDir)
                 onSectionDone?.invoke(RestoreJournal.SECTION_THEMES)
             }
             if (forRollback) {
                 clearOrphanThemeFiles(files.map { it.relPath }.toSet())
+                SkinCatalog.invalidate(App.skinLibraryDir)
             }
         }
 

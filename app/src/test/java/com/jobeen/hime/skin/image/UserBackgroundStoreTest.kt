@@ -86,6 +86,57 @@ class UserBackgroundStoreTest {
             assertEquals(0, prefs.editCalls)
         }
 
+    // E1：F-22 —— 保存失败按原因码分流（超限／格式／IO 三档）。
+    // 红（旧代码）：saveTo 只返回 null，三档失败同一 Toast。
+    @Test
+    fun `saveWithReason distinguishes over limit format and success`() =
+        runWithTempDir { dir ->
+            val prefs = FakePrefs()
+            val over = UserBackgroundStore.saveToWithReason(dir, prefs, pngBytes(1_048_577))
+            assertEquals(
+                UserBackgroundStore.SaveResult.Failed(
+                    UserBackgroundStore.SaveFailure.OVER_LIMIT,
+                ),
+                over,
+            )
+            val badFormat = UserBackgroundStore.saveToWithReason(dir, prefs, ByteArray(100))
+            assertEquals(
+                UserBackgroundStore.SaveResult.Failed(
+                    UserBackgroundStore.SaveFailure.UNSUPPORTED_FORMAT,
+                ),
+                badFormat,
+            )
+            val ok = UserBackgroundStore.saveToWithReason(dir, prefs, pngBytes())
+            assertTrue(ok is UserBackgroundStore.SaveResult.Ok)
+            // GIF 仍可保存（首帧提示在 UI 层）；此处只钉格式识别。
+            // 真实 1x1 GIF（PIL 生成）；M-I8 后校验含界限解码，魔数＋填充不再合法（与 pngBytes 同口径）。
+            val gif = java.util.Base64.getDecoder().decode(
+                "R0lGODdhAQABAIEAAP8AAAAAAAAAAAAAACwAAAAAAQABAAAIBAABBAQAOw==",
+            )
+            assertEquals("gif", UserBackgroundStoreLogic.detectExtension(gif))
+            assertTrue(
+                UserBackgroundStore.saveToWithReason(dir, prefs, gif)
+                    is UserBackgroundStore.SaveResult.Ok,
+            )
+        }
+
+    // E1 m13 余项：悬空覆盖值（文件已丢／非法 id）读作 null 的同时清掉
+    // prefs 残留。
+    @Test
+    fun `overrideAssetId clears dangling prefs value`() = runWithTempDir { dir ->
+        val prefs = FakePrefs()
+        val id = UserBackgroundStore.saveTo(dir, prefs, pngBytes())!!
+        assertEquals(id, UserBackgroundStore.overrideAssetId(prefs, dir))
+        // 外部删文件 → 读作 null，且残留值被清。
+        assertTrue(File(dir, "assets/$id").delete())
+        assertNull(UserBackgroundStore.overrideAssetId(prefs, dir))
+        assertFalse(prefs.contains(UserBackgroundStore.KEY_OVERRIDE_ASSET))
+        // 非法 id 同样清掉。
+        prefs.edit().putString(UserBackgroundStore.KEY_OVERRIDE_ASSET, "../../etc/passwd")
+        assertNull(UserBackgroundStore.overrideAssetId(prefs, dir))
+        assertFalse(prefs.contains(UserBackgroundStore.KEY_OVERRIDE_ASSET))
+    }
+
     @Test
     fun `save twice replaces file and prefs old file deleted`() = runWithTempDir { dir ->
         val prefs = FakePrefs()

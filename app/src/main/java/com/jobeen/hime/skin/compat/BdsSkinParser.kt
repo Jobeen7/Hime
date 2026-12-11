@@ -206,7 +206,7 @@ object BdsSkinParser {
         val w = size[0].toInt()
         val h = size[1].toInt()
         val background = run {
-            val layers = ids(panel["BACK_STYLE"])
+            val layers = ids(panel["BACK_STYLE"], backStyleTruncatedIssue(issue))
                 .mapNotNull { reader.imageRef(prefix, css, it) }
             layers.firstOrNull()?.let { (assetId, _) -> assetId }
                 ?: reader.firstPngUnder("$prefix/")
@@ -225,8 +225,8 @@ object BdsSkinParser {
             if (center.isBlank()) return@forEach
             val up = value["UP"]
             val spriteRef = run {
-                val backIds = ids(value["BACK_STYLE"])
-                val foreIds = ids(value["FORE_STYLE"])
+                val backIds = ids(value["BACK_STYLE"], backStyleTruncatedIssue(issue))
+                val foreIds = ids(value["FORE_STYLE"], backStyleTruncatedIssue(issue))
                 (backIds + foreIds).firstNotNullOfOrNull { reader.imageRef(prefix, css, it) }
             }
             placed += PlacedKey(
@@ -263,7 +263,7 @@ object BdsSkinParser {
         val prefix = "$tone/res"
         val css = runCatching { BdsIni(zip.text("$prefix/default.css")) }.getOrNull() ?: return null
         val gen = runCatching { BdsIni(zip.text("$tone/$direction/gen.ini")) }.getOrNull() ?: return null
-        val layers = ids(gen["PANEL"]["BACK_STYLE"])
+        val layers = ids(gen["PANEL"]["BACK_STYLE"], backStyleTruncatedIssue(issue))
             .mapNotNull { reader.imageRef(prefix, css, it) }
         return layers.firstOrNull()?.first
     }
@@ -308,13 +308,39 @@ object BdsSkinParser {
             return assetId to rect.joinToString(",")
         }
 
-        /** 首个 PNG（背景回落用）：按名字排序取第一张可提取的。 */
+        /**
+         * 首个 PNG（背景回落用）。FMT-m12：旧口径按名字排序取第一张，
+         * 该图可能是按键切图而非背景图——现优先文件名含 background/bg
+         * 特征的图；无此类图时仍取首张（行为不变），但记一条 issue
+         * 说明背景为猜测值。
+         */
         fun firstPngUnder(prefix: String): String? {
-            val candidates = zip.entries.keys.filter { it.startsWith(prefix) && it.endsWith(".png", true) }.sorted()
-            for (path in candidates) {
-                extractPng(path)?.let { return it }
+            val candidates = zip.entries.keys.filter {
+                it.startsWith(prefix) && it.endsWith(".png", true)
+            }.sorted()
+            val ordered = candidates.sortedWith(
+                compareByDescending<String> { isBackgroundName(it) }.thenBy { it },
+            )
+            for (path in ordered) {
+                extractPng(path)?.let { assetId ->
+                    if (!isBackgroundName(path)) {
+                        issue(
+                            "background_image_guessed", "",
+                            R.string.skin_issue_background_image_guessed,
+                            listOf(path.substringAfterLast('/')),
+                        )
+                    }
+                    return assetId
+                }
             }
             return null
+        }
+
+        /** 背景图特征名：含 background，或 bg 开头/含 _bg / -bg。 */
+        private fun isBackgroundName(path: String): Boolean {
+            val name = path.substringAfterLast('/').lowercase()
+            return "background" in name || name.startsWith("bg") ||
+                "_bg." in name || "-bg." in name
         }
 
         /** PNG 提取并落盘：返回资产逻辑 id（`<skinId>/assets/<file>`，图片存储可解析）。 */
@@ -424,8 +450,24 @@ object BdsSkinParser {
     private fun floats(value: String?) =
         value.orEmpty().split(',').mapNotNull { it.trim().toFloatOrNull()?.takeIf(Float::isFinite) }
 
-    private fun ids(value: String?) =
-        value.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { id -> id > 0 } }.take(20)
+    /**
+     * FMT-m13：BACK_STYLE 超 20 层不再静默截断——超出部分计数后经
+     * [onTruncate] 记一条 issue；调用方三处（背景层、键前后层、深色背景）
+     * 均接同一回调。
+     */
+    private fun ids(value: String?, onTruncate: ((dropped: Int) -> Unit)? = null) =
+        value.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { id -> id > 0 } }
+            .also { if (it.size > 20) onTruncate?.invoke(it.size - 20) }.take(20)
+
+    /** BACK_STYLE 截断的 issue（m13 三处共用）。 */
+    private fun backStyleTruncatedIssue(
+        issue: (String, String, Int?, List<Any>) -> Unit,
+    ): (Int) -> Unit = { dropped ->
+        issue(
+            "back_style_truncated", "",
+            R.string.skin_issue_back_style_truncated, listOf(dropped),
+        )
+    }
 
     /** PNG 尺寸（IHDR）：非 PNG 或截断返回 null。 */
     fun pngDimensions(bytes: ByteArray): Pair<Int, Int>? {
@@ -463,6 +505,12 @@ object BdsSkinParser {
      * F36 退格 / F38 空格 / F39 回车 / F10 上档 / F62 收起 / F76·F31 设置 /
      * F15·F16 中英切换；F1/F6/F4 跨页切换一期不支持（目标页未作为独立布局导入），
      * 记 issue 后落为空操作，不静默编造切换目标；未知 F 码同理。
+     */
+    /**
+     * FMT-m34：本表只用于 BDS 皮肤包格式（功能键名 → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 ThemeModelBuilder.mapClickAction、
+     * LayoutYamlCodec.tokenToAction、AppearanceJsonReader.mapAction、
+     * LayoutPackReader.mapKeyName 各表头注）。
      */
     private fun mapAction(value: String?, issue: (String, String, Int?, List<Any>) -> Unit): SkinAction? {
         if (value.isNullOrBlank()) return null

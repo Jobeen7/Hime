@@ -124,27 +124,35 @@ data class AuxBar(
 
         /**
          * 解析 `__meta__.aux_bar` 节点：null 节点 → null（无栏）；
-         * 位置非 left → null（不支持，不抛）；`size_percent` 缺失取 12、
-         * 越界钳制 5–30；显式 `keys` 全不可解析时回落默认符号（栏仍显示，
-         * 不因个别坏键丢整栏）；`keys` 缺失直接取默认符号。
+         * `size_percent` 缺失取 12、越界钳制 5–30；`keys` 缺失直接取默认符号。
+         * FMT-m30：两处旧静默现经 [onIssue] 上报（code 串由调用方译成
+         * 各自的 issue/note 口径，本层不依赖 compat 的 issue 类型）——
+         * 位置非 left → null（不支持，不抛）；显式 `keys` 全不可解析时
+         * 回落默认符号（栏仍显示，不因个别坏键丢整栏）。
          * [parseKey] 由调用方提供（各读器的键形不同），入参为键节点与下标。
          */
         fun parse(
             auxNode: JsonObject?,
             parseKey: (JsonObject, Int) -> LayoutKeyModel?,
+            onIssue: ((code: String, arg: String) -> Unit)? = null,
         ): AuxBar? {
             val node = auxNode ?: return null
             val position = (node["position"] as? JsonPrimitive)?.contentOrNull
                 ?.takeIf { it.isNotBlank() } ?: POSITION_LEFT
-            if (position != POSITION_LEFT) return null
+            if (position != POSITION_LEFT) {
+                onIssue?.invoke("aux_bar_position_unsupported", position)
+                return null
+            }
             val sizePercent = (node["size_percent"] as? JsonPrimitive)?.doubleOrNull
                 ?.coerceIn(5.0, 30.0) ?: 12.0
-            val keys = (node["keys"] as? JsonArray)
+            val explicitKeys = (node["keys"] as? JsonArray)
                 ?.mapIndexedNotNull { index, item ->
                     (item as? JsonObject)?.let { parseKey(it, index) }
                 }
-                ?.takeIf { it.isNotEmpty() }
-                ?: defaultKeys()
+            if (node["keys"] != null && explicitKeys.isNullOrEmpty()) {
+                onIssue?.invoke("aux_bar_keys_fallback_default", "")
+            }
+            val keys = explicitKeys?.takeIf { it.isNotEmpty() } ?: defaultKeys()
             return AuxBar(position = position, sizePercent = sizePercent, keys = keys)
         }
     }

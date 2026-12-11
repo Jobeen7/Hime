@@ -46,6 +46,22 @@ class SceneryBackgroundsTest {
         "crimson_wall" to (1448 to 1086),
     )
 
+    // E1 m9：两表一致断言——7 个风景预设的 backgroundImageAsset 须逐一
+    // 落在登记表内（此前只核 7 图齐全，未核预设 id 对应；登记表与
+    // 预设表 drift 即类初始化崩溃，requireNotNull 带 id 文案）。
+    @Test
+    fun `preset scenery ids match registry`() {
+        val presets = com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets.SceneryThemes
+        assertEquals(7, presets.size)
+        val registered = SceneryBackgrounds.ALL.map { it.assetId }.toSet()
+        for (preset in presets) {
+            val assetId = preset.colors.backgroundImageAsset
+            assertNotNull("preset ${preset.id} has no background image", assetId)
+            assertTrue("preset ${preset.id} asset $assetId not in registry", assetId in registered)
+        }
+        assertEquals(registered, presets.map { it.colors.backgroundImageAsset }.toSet())
+    }
+
     @Test
     fun `registry lists exactly seven entries with unique ids and ascii names`() {
         assertEquals(7, SceneryBackgrounds.ALL.size)

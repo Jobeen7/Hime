@@ -597,7 +597,11 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         val overwrites = myEntriesNow.any { it.id == pending.id || it.name == pending.name }
         val conflictsPresetId = entries.any { it.isPreset && it.id == pending.id }
         // 第七遍 G3-P2-3：诊断统一走 SkinIssue.text()（模板＋参数按当前语言解析）。
-        val pendingIssues = pending.issues.map { it.text() }.filter { it.isNotBlank() }
+        // FMT-m15：转换期 issue（侧栏保留、动作映射）也在确认前算出并展示——
+        // 此前 toLayoutModel() 的局部 issue 表随模型一起丢弃，用户看不到。
+        val modelIssues = remember(pending) { mutableListOf<com.jobeen.hime.skin.model.SkinIssue>() }
+        val previewModel = remember(pending) { pending.toLayoutModel(modelIssues) }
+        val pendingIssues = (pending.issues + modelIssues).map { it.text() }.filter { it.isNotBlank() }
         SettingsDialog(
             onDismissRequest = { pendingCrossDevice = null },
             title = stringResource(R.string.layout_editor_import_cross_device_title),
@@ -647,7 +651,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                         val layout = pending
                         pendingCrossDevice = null
                         scope.launch {
-                            val model = layout.toLayoutModel()
+                            // FMT-m15：复用确认框里已算好的模型（含转换期 issue）。
+                            val model = previewModel
                             val problems = LayoutEditorValidator.validate(model)
                             if (problems.isNotEmpty()) {
                                 notice = EditorNotice.ImportFailed(problems.map { it.format(context.resources) })

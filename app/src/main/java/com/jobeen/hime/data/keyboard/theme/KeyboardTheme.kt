@@ -62,6 +62,20 @@ data class KeyboardTheme(
         val DEFAULT: KeyboardTheme
             get() = KeyboardThemePresets.Amoled
 
-        fun byId(id: String) = KeyboardThemePresets.ALL.find { it.id == id } ?: DEFAULT
+        /**
+         * m20：未知 id 回落 DEFAULT 时记一条诊断（id 本身可记，无隐私
+         * 内容）。此前静默回落暗夜，损坏／过期槽位值、未加载的自定义
+         * 主题都会悄悄变暗夜，诊断难。
+         */
+        fun byId(id: String): KeyboardTheme {
+            val found = KeyboardThemePresets.ALL.find { it.id == id }
+            if (found == null) {
+                com.jobeen.hime.skin.diag.DiagLog.w(
+                    "theme", "theme_id_unknown_fallback_default",
+                    mapOf("id" to id),
+                )
+            }
+            return found ?: DEFAULT
+        }
     }
 }

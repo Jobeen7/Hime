@@ -17,7 +17,7 @@ import org.junit.Test
  * 读器 `ellipsis` 映射（TDD：先写失败测试再写实现）：
  * `mapKeyName` 此前全表无 `ellipsis` 条目，`...` 的 tap 落空为
  * Command(NONE) → NoOpAction，JSON 路由（GenericLayoutKeyboard）下
- * t15 的 `...` 键点按无反应。修后 `...` 解析为 Text("...")，
+ * wanxiang_15key 的 `...` 键点按无反应。修后 `...` 解析为 Text("...")，
  * 经 toSidePanelDefs 为 CommitAction("...")。
  * 只测解析与纯映射，不建键盘视图（本模块单测无 Robolectric，
  * 与 T14AuxBarWiringTest 同口径）。
@@ -34,8 +34,8 @@ class EllipsisMappingTest {
             ?: throw AssertionError("layout pack assets dir missing (tried $candidates)")
     }
 
-    /** 真实 JSON 里的 t15 模型（与 modelForKeyboard 同解析口径）。 */
-    private fun t15Model(): LayoutModel {
+    /** 真实 JSON 里的 wanxiang_15key 模型（与 modelForKeyboard 同解析口径）。 */
+    private fun wanxiang15Model(): LayoutModel {
         val file = File(assetsRoot(), "skin/bundled/layouts/layout_9_18_26keys.json")
         assertTrue("layout_9_18_26keys.json must exist", file.isFile)
         val result = LayoutPackReader.parse(
@@ -43,7 +43,7 @@ class EllipsisMappingTest {
             "pack-9-18-26keys",
             "9+18+26键",
             "skin/bundled/layouts/layout_9_18_26keys.json",
-            keyboardName = "t15",
+            keyboardName = "wanxiang_15key",
         )
         assertTrue("expected Ok, got $result", result is LayoutPackResult.Ok)
         return (result as LayoutPackResult.Ok).pack.model
@@ -56,9 +56,9 @@ class EllipsisMappingTest {
         (def.appearance as KeyDef.Appearance.Text).displayText
 
     @Test
-    fun t15AuxBar_ellipsisKeyParsesToText() {
-        val bar = t15Model().auxBar
-        assertTrue("t15 model must have an aux bar", bar != null)
+    fun wanxiang15AuxBar_ellipsisKeyParsesToText() {
+        val bar = wanxiang15Model().auxBar
+        assertTrue("wanxiang_15key model must have an aux bar", bar != null)
         assertEquals(
             listOf("，", "。", "？", "！", "：", "~", "...", "符"),
             bar!!.keys.map { it.label },
@@ -87,8 +87,8 @@ class EllipsisMappingTest {
     }
 
     @Test
-    fun t15AuxBar_ellipsisKeyCommitsOnPress() {
-        val defs = LayoutKeyDefBuilder.toSidePanelDefs(t15Model())
+    fun wanxiang15AuxBar_ellipsisKeyCommitsOnPress() {
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(wanxiang15Model())
         assertEquals(8, defs.size)
         val ellipsis = defs.single { label(it) == "..." }
         assertEquals(KeyboardAction.CommitAction("..."), pressAction(ellipsis))

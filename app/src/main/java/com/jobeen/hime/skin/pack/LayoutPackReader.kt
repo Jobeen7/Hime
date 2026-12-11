@@ -79,9 +79,21 @@ object LayoutPackReader {
         // aux_bar 左侧栏（14 键）：所选键盘 __meta__.aux_bar；无显式 keys
         // 时取默认 7 符号；位置非 left 时忽略并记 note（键盘仍可用）。
         val auxBarNode = metaNode?.get("aux_bar") as? JsonObject
-        val auxBar = AuxBar.parse(auxBarNode) { keyObj, index ->
-            buildKey(keyObj, layoutId, 0, index)?.copy(stableId = "aux$index")
-        }
+        // FMT-m30：显式 keys 全坏回落默认符号记一条 note（位置非 left 的
+        // note 在下行既有口径里，AuxBar.parse 不再重复报）。
+        val auxBar = AuxBar.parse(
+            auxBarNode,
+            // CI 红 round 2：尾随 lambda 恒绑最后一个形参 onIssue，parseKey
+            // 须显式具名传参。
+            parseKey = { keyObj, index ->
+                buildKey(keyObj, layoutId, 0, index)?.copy(stableId = "aux$index")
+            },
+            onIssue = { code, _ ->
+                if (code == "aux_bar_keys_fallback_default") {
+                    notes.add("aux_bar 显式 keys 全部无法解析，已回落默认 7 符号")
+                }
+            },
+        )
         if (auxBarNode != null && auxBar == null) notes.add("aux_bar 位置不是 left，已忽略")
         val rows = ArrayList<List<LayoutKeyModel>>()
         for ((rowIndex, rowNode) in rowsNode.withIndex()) {
@@ -460,6 +472,12 @@ object LayoutPackReader {
      * 键按白名单映射；虎整句18键双字母键自定义码（0x0100e100–
      * 0x0100e107）按双字母喂组字；上下翻页无白名单动作 → null
      * （上层落空操作）。
+     */
+    /**
+     * FMT-m34：本表只用于预置包 JSON 格式（键名 → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 ThemeModelBuilder.mapClickAction、
+     * LayoutYamlCodec.tokenToAction、BdsSkinParser.mapAction、
+     * AppearanceJsonReader.mapAction 各表头注）。
      */
     private fun mapKeyName(name: String): SkinAction? {
         if (name.length == 1) return SkinAction.Text(name)

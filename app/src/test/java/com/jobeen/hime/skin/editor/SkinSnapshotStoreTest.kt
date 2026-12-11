@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.skin.editor
 
+
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.store.SkinImporter
 import com.jobeen.hime.skin.store.SkinSnapshotFactory
@@ -168,6 +169,35 @@ class SkinSnapshotStoreTest {
             SkinSnapshotFactory.invalidate("yamlskin")
             root.deleteRecursively()
         }
+    }
+
+    // E1：m1/m2 —— deriveScheme 接背景图（深色取 darkBackgroundImage，
+    // 无则回落 backgroundImage）且空深色槽回落浅色槽。
+    // CI 红 round 3：JVM 单测里 Context 是桩，匿名子类须实现全部抽象
+    // 成员——测试改调纯函数核 deriveSchemeForDark，不再传 Context。
+    @Test
+    fun deriveScheme_keepsBackgroundImageAndFallsBackDarkSlot() {
+        val base = EditorTestFixtures.testSnapshot(skinId = "amoled")
+        val style = EditorTestFixtures.testStyle().copy(
+            backgroundImage = "user_background/bg.png",
+            darkBackgroundImage = "user_background/bg-dark.png",
+            darkColors = emptyMap(),
+        )
+        val snapshot = base.copy(style = style)
+        // 浅色：取 backgroundImage；深色槽空 → 颜色回落浅色槽，
+        // 背景图取 darkBackgroundImage。
+        val light = SkinSnapshotStore.deriveSchemeForDark(snapshot, isDark = false)
+        assertEquals("user_background/bg.png", light.backgroundImageAsset)
+        val dark = SkinSnapshotStore.deriveSchemeForDark(snapshot, isDark = true)
+        assertEquals("user_background/bg-dark.png", dark.backgroundImageAsset)
+        assertEquals(light.keyBackground, dark.keyBackground)
+        // 无背景图时保基线值（不写空）。
+        val noBg = snapshot.copy(style = style.copy(backgroundImage = null, darkBackgroundImage = null))
+        val noBgScheme = SkinSnapshotStore.deriveSchemeForDark(noBg, isDark = true)
+        assertEquals(
+            com.jobeen.hime.data.keyboard.theme.KeyboardTheme.byId("amoled").colors.backgroundImageAsset,
+            noBgScheme.backgroundImageAsset,
+        )
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.SpriteFrame
 import com.jobeen.hime.skin.model.parseSpriteMaps
 import com.jobeen.hime.skin.model.WhitelistAction
+import com.jobeen.hime.skin.model.formatSkinHexColor
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -41,6 +42,11 @@ import com.jobeen.hime.base.util.asSafePrimitive
  * 6. 无等价物的动作种（模式切换/假名等）：落空操作（记 `action_unsupported`）；
  * 7. `keyStyles`：Hime 自有扩展字段（M-I7），wire 皮肤文档可带；
  *    跨端编码时保留，解码时解析；缺失 = 无单键样式。
+ * 8. 布局的 `longPressDelay`：不消费（记 `long_press_delay_ignored`）——
+ *    FMT-m19 定夺：长按时延走全局手势设置（见 BaseKeyboard 的
+ *    Gesture.getLongPressTimeoutMs / CustomGestureView 常量 250ms），
+ *    不设 LayoutModel 字段（无消费方，设了也是死数据）；跨端编解码器
+ *    仍原样透传该字段（见 CrossDeviceJson）。
  */
 object AppearanceJsonReader {
 
@@ -222,7 +228,12 @@ object AppearanceJsonReader {
 
     fun decode(text: String, skinIdHint: String? = null): Decoded? {
         val bytes = text.toByteArray(Charsets.UTF_8)
-        // 先解析成树：嗅探与上限判定都按树上节点做，不按全文子串。
+        // FMT-m38：上限检查移到解析之前——先按三档上限的最大值（带图 2 MB）
+        // 粗限，超限直接拒收，不再先付全量解析成本；通过后再按嗅探结果
+        // 查精确上限（布局 1 MB / 外观无图 256 KB / 带图 2 MB）。
+        // 粗限不能取 256 KB：布局档上限是 1 MB，档种未知时不能先拒。
+        if (bytes.size > MAX_APPEARANCE_BYTES_WITH_IMAGE) return null
+        // 嗅探与精确上限判定都按树上节点做，不按全文子串。
         val tree = runCatching { json.parseToJsonElement(text) as? JsonObject }
             .getOrNull() ?: return null
         // M-R2：顶层 sprites 节点一次解析，三种文档共用（布局／外观／裸皮肤）。
@@ -410,6 +421,10 @@ object AppearanceJsonReader {
         }
         if (asciiIgnored) issues += skinReadIssue("ascii_value_ignored", "", doc.id, template = R.string.skin_issue_ascii_value_ignored)
         if (codesSkipped) issues += skinReadIssue("merged_codes_skipped", "", doc.id, template = R.string.skin_issue_merged_codes_skipped)
+        // FMT-m19：longPressDelay 解码即丢，记一条 issue（见文件头损耗清单第 8 条）。
+        if (doc.longPressDelay != null) {
+            issues += skinReadIssue("long_press_delay_ignored", "", doc.id, template = R.string.skin_issue_long_press_delay_ignored)
+        }
         return Decoded(
             skinId = skinIdHint?.takeIf { it.isNotBlank() } ?: id,
             name = doc.name,
@@ -456,7 +471,9 @@ object AppearanceJsonReader {
             for ((k, v) in colors) {
                 if (k !in SkinStyle.COLOR_ROLES) return null
                 val hex = parseSkinHexColor(v) ?: return null
-                out[k] = "#%06X".format(hex and 0xFFFFFF)
+                // FMT-m17：旧口径 `and 0xFFFFFF` 丢 alpha（半透明角色被写死
+                // 不透明）——改用 formatSkinHexColor：FF 时 6 位，否则 8 位。
+                out[k] = formatSkinHexColor(hex)
             }
             return out
         }
@@ -464,6 +481,18 @@ object AppearanceJsonReader {
         val dark = variantColors(doc.variants.dark)
         if (doc.variants.light?.colors != null && light == null) return null
         if (doc.variants.dark?.colors != null && dark == null) return null
+        // FMT-m18：未知 background.type 不再静默当无背景——非法值与本函数
+        // “非法值拒绝整文件”同口径：记 issue 后拒收。
+        for (variant in listOf(doc.variants.light, doc.variants.dark)) {
+            val type = variant?.background?.type
+            if (type != null && type !in setOf("solid", "gradient", "image")) {
+                issues += skinReadIssue(
+                    "background_type_unknown", "", doc.id,
+                    template = R.string.skin_issue_background_type_unknown, args = listOf(type),
+                )
+                return null
+            }
+        }
         fun background(variant: SkinVariantDoc?): Pair<String?, String?> {
             val bg = variant?.background ?: return null to null
             return when (bg.type) {
@@ -528,6 +557,12 @@ object AppearanceJsonReader {
      * 布局动作种 → 强类型动作。无 Hime 等价物的种（跨布局页切换、日文假名、
      * 模式循环）记 issue 后落空操作，不编造目标。
      */
+    /**
+     * FMT-m34：本表只用于外观/布局 JSON 格式（动作种 → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 ThemeModelBuilder.mapClickAction、
+     * LayoutYamlCodec.tokenToAction、BdsSkinParser.mapAction、
+     * LayoutPackReader.mapKeyName 各表头注）。
+     */
     fun mapAction(action: LayoutActionDoc, issues: MutableList<SkinIssue>): SkinAction? {
         return when (action.type) {
             "code", "literal" -> {
@@ -560,9 +595,12 @@ object AppearanceJsonReader {
                 issues += skinReadIssue("action_unsupported", "", template = R.string.skin_issue_action_unsupported, args = listOf(action.type))
                 SkinAction.Command(WhitelistAction.NONE)
             }
+            // FMT-m20：未知动作种与已知无等价物同口径——记 issue 后落空操作，
+            // 不再拒收整文件（单个未知键动作不该炸掉整套可用布局；空值、
+            // 未知 pageSwitch 目标仍属畸形动作，保持拒收）。
             else -> {
                 issues += skinReadIssue("unknown_action", "", template = R.string.skin_issue_unknown_action, args = listOf(action.type))
-                null
+                SkinAction.Command(WhitelistAction.NONE)
             }
         }
     }
