@@ -81,6 +81,12 @@ object AppLanguage {
         return normalizeTag(prefs(context).getString(KEY_TAG, FOLLOW_SYSTEM))
     }
 
+    /** 当前生效 locale 的 tag：未选时为系统首选语言（仅供展示／诊断）。 */
+    fun currentLocaleTag(context: Context): String =
+        selectedTag(context).ifEmpty {
+            Resources.getSystem().configuration.locales[0]?.toLanguageTag().orEmpty()
+        }
+
     /** 启动时调用：33+ 把 33 以下存的旧偏好一次性迁入框架 locale。 */
     fun initialize(context: Context) {
         if (!isUserUnlocked(context)) return

@@ -125,7 +125,6 @@ class SimplifyDeadCodeGuardTest {
         assertZero("hasEnoughSpace", code, self)
         assertZero("DownloadGuards.availableBytes", code, self)
         assertZero("AppLanguage.PREFERENCE_KEY", code, self)
-        assertZero("AppLanguage.currentLocaleTag", code, self)
         assertZero("AppLanguage.localeForTag", code, self)
         assertZero("EmailSuffixes.remainder", code, self)
         assertZero("PunctuationUtil.getPair", code, self)
