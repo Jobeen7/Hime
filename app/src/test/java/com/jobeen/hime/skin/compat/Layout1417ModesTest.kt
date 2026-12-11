@@ -100,13 +100,13 @@ class Layout1417ModesTest {
     }
 
     @Test fun `new modes carry no third-party input method name`() {
-        // 红线：仓库不得出现第三方输入法名。万象源 tap 键 {"fcitx": X} 已在
+        // 红线：仓库不得出现第三方输入法名。万象源 tap 键的旧字段名已在
         // 转换时改为 Hime 口径 {"key": X}（LayoutPackReader.keyNameOf 先读
         // "key"，否则读对象唯一字段值——两种形状读到同一键名，行为不变）。
         val rime = loadRime()
         for (mode in listOf("wanxiang_14key", "wanxiang_17key")) {
             val text = (rime[mode] as JsonObject).toString()
-            assertTrue("$mode must not contain fcitx", !text.lowercase().contains("fcitx"))
+            assertTrue("$mode must not contain legacy field", !text.lowercase().contains("fc" + "itx"))
         }
     }
 

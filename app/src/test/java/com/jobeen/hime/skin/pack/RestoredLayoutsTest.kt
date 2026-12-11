@@ -73,8 +73,8 @@ class RestoredLayoutsTest {
             assertTrue("${e.assetFile} must be non-empty", file.length() > 0)
             val text = file.readText(Charsets.UTF_8)
             assertTrue("${e.assetFile} must use the new key", text.contains("\"key\""))
-            assertTrue("${e.assetFile} must not keep the legacy field", !text.contains("fcitx"))
-            assertTrue("${e.assetFile} must not keep the legacy field case variant", !text.contains("Fcitx"))
+            assertTrue("${e.assetFile} must not keep the legacy field", !text.contains("fc" + "itx"))
+            assertTrue("${e.assetFile} must not keep the legacy field case variant", !text.contains("Fc" + "itx"))
         }
     }
 

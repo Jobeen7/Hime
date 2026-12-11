@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-H4 守门（虎鹅对照 M-4）：自定义布局的大写键须三态跟随状态重绘。
+ * M-H4 守门：自定义布局的大写键须三态跟随状态重绘。
  * 现状：`GenericLayoutKeyboard` 全文无 `capsKeyView`／`CapsState`／
  * 主题图标刷新，大写键建键时按 NONE 画、点按后永不刷新；且引擎侧不
  * 消费 `CapsAction`，自定义布局按大写键目前完全无状态。修法：复用

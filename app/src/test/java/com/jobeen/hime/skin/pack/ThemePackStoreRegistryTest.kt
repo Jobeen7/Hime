@@ -40,15 +40,14 @@ class ThemePackStoreRegistryTest {
         }
     }
 
-    @Test fun bundledIconThemesCoverAllAssetFilesExceptGuge() {
-        // guge.json 除外：删留由研究员另行定夺（BL-5），本批不动 guge；
-        // 除 guge 外盘上每套图标主题都须登记，否则 keys.* 接线触达不到。
+    @Test fun bundledIconThemesCoverAllAssetFiles() {
+        // 盘上每套图标主题都须登记，否则 keys.* 接线触达不到（BL-5）。
         val dir = bundledDir("icon_themes")
         val onDisk = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-            ?.map { it.name }?.toSet().orEmpty() - "guge.json"
+            ?.map { it.name }?.toSet().orEmpty()
         val registered = ThemePackStore.BUNDLED_ICON_THEMES.map { it.first }.toSet()
         assertEquals(
-            "图标主题登记须覆盖盘上全部文件（guge 除外）（登记 $registered，盘上 $onDisk）",
+            "图标主题登记须覆盖盘上全部文件（登记 $registered，盘上 $onDisk）",
             onDisk,
             registered,
         )
