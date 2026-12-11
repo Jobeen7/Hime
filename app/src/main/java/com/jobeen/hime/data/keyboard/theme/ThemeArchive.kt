@@ -5,6 +5,7 @@ package com.jobeen.hime.data.keyboard.theme
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.theme.CompactTheme
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
+import com.jobeen.hime.skin.image.UserBackgroundStoreLogic
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -206,6 +207,43 @@ object ThemeArchive {
             if (it.isLetterOrDigit() || it == '-' || it == '_' || it == '.') it else '_'
         }.joinToString("").ifBlank { "theme" }
         return "hime-theme-$safe.zip"
+    }
+
+    /**
+     * 恢复随包背景图到皮肤库 `assets/<assetId>`（与导出侧
+     * resolveArchiveBackground 读的路径同口径：皮肤库相对路径
+     * 资产，如 `skins/pack-x/assets/bg.png`，不只内容寻址的
+     * 用户背景 id）。校验：id 安全、字节是合法图片且不超单条目
+     * 上限、目标 canonical 路径在 assets/ 内；内容寻址 id 另须
+     * 字节哈希与 id 一致。目标已有不同字节文件时拒绝覆盖
+     * （可能是已装皮肤的图），返回 false 由调用方如实提示丢图。
+     */
+    fun restoreBackgroundAsset(libraryDir: File, asset: BackgroundAsset): Boolean {
+        val assetId = asset.assetId
+        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return false
+        if (asset.bytes.size > MAX_ENTRY_BYTES) return false
+        if (!UserBackgroundStoreLogic.isValidImage(asset.bytes)) return false
+        if (assetId.startsWith(UserBackgroundStoreLogic.ASSET_DIR + "/") &&
+            UserBackgroundStoreLogic.assetIdFor(asset.bytes) != assetId
+        ) {
+            return false
+        }
+        val assetsDir = File(libraryDir, "assets")
+        val file = File(assetsDir, assetId)
+        val assetsCanonical = runCatching { assetsDir.canonicalPath }.getOrNull()
+            ?: return false
+        val fileCanonical = runCatching { file.canonicalPath }.getOrNull()
+            ?: return false
+        if (!fileCanonical.startsWith(assetsCanonical + File.separator)) return false
+        if (file.isFile) {
+            return runCatching { file.readBytes().contentEquals(asset.bytes) }
+                .getOrDefault(false)
+        }
+        return runCatching {
+            file.parentFile?.mkdirs()
+            file.writeBytes(asset.bytes)
+            true
+        }.getOrDefault(false)
     }
 
     /** 写 zip 到文件（DiagExport.writeDiagZip 同款：自动建父目录），返回落盘文件。 */

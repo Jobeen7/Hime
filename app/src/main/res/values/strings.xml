@@ -1814,6 +1814,7 @@
     <string name="skin_lib_archive_invalid_body">该文件不是有效的主题归档。</string>
     <string name="skin_lib_archive_imported_title">已导入主题</string>
     <string name="skin_lib_archive_imported">已导入“%1$s”，并设为当前主题。</string>
+    <string name="skin_lib_archive_background_missing">归档里没有随包的背景图（或恢复失败），主题已按纯色背景导入。</string>
     <string name="skin_lib_share_skin">分享皮肤</string>
     <string name="skin_lib_export_skin">导出</string>
     <string name="skin_lib_reset_builtin">重置内置</string>

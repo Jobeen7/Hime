@@ -1974,6 +1974,7 @@
     <string name="skin_lib_archive_invalid_body">This file is not a valid theme archive.</string>
     <string name="skin_lib_archive_imported_title">Theme imported</string>
     <string name="skin_lib_archive_imported">Imported “%1$s” and set it as the current theme.</string>
+    <string name="skin_lib_archive_background_missing">The archive did not include the background image (or it could not be restored), so the theme was imported with a plain background.</string>
     <string name="skin_lib_scan_prompt">Scan a skin QR code</string>
     <string name="skin_lib_share_skin">Share skin</string>
     <string name="slot_double_tap">Double-tap</string>
