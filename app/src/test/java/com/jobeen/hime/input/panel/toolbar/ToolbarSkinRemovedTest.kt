@@ -37,9 +37,11 @@ class ToolbarSkinRemovedTest {
             resolveMainRoot(),
             "input/panel/toolbar/ToolbarRenderer.kt",
         ).readText()
+        // E2 m5：直接用出厂默认动作，但图标解不到的按钮 mapNotNull 过滤，
+        // 不建空白可触发按钮；仍不经死壳分流。
         assertTrue(
             "中央区按钮应直接用出厂默认动作，不经死壳分流",
-            source.contains("fallbackCenterActions.map { action ->"),
+            source.contains("fallbackCenterActions.mapNotNull { action ->"),
         )
     }
 

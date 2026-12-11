@@ -23,6 +23,33 @@ import java.util.zip.ZipOutputStream
 object DiagExporter {
 
     /**
+     * m-19：性能报告导出上限（5 MiB）——perf-*.jsonl 原无大小上限，
+     * 长期积累会把诊断包撑大到无法分享；超限时取最新的文件（见
+     * [selectPerformanceFiles]），旧的留盘不删。
+     */
+    const val MAX_PERF_EXPORT_BYTES: Long = 5L * 1024 * 1024
+
+    /**
+     * m-19：性能文件选取（纯函数，JVM 可单测）——按名倒序（文件名
+     * 含日期戳，倒序即最新优先）累加到上限为止；最新一个文件即使
+     * 单独超限也保留（不丢最新数据），其余超限文件本次不导出。
+     */
+    internal fun selectPerformanceFiles(
+        files: List<File>,
+        maxBytes: Long = MAX_PERF_EXPORT_BYTES,
+    ): List<File> {
+        val newestFirst = files.sortedByDescending { it.name }
+        val selected = mutableListOf<File>()
+        var total = 0L
+        for (file in newestFirst) {
+            if (selected.isNotEmpty() && total + file.length() > maxBytes) continue
+            selected += file
+            total += file.length()
+        }
+        return selected.sortedBy { it.name }
+    }
+
+    /**
      * @param logsDir [DiagLog] 的日志目录
      * @param crashDir CrashTrap 的崩溃目录（filesDir/crash），可为 null
      * @param outDir zip 落点（须在 FileProvider 已声明的共享路径内）
@@ -76,10 +103,13 @@ object DiagExporter {
         return zipFile
     }
 
-    private fun collectPerformance(performanceDir: File?): List<File> =
-        performanceDir?.listFiles { f ->
+    private fun collectPerformance(performanceDir: File?): List<File> {
+        val files = performanceDir?.listFiles { f ->
             f.isFile && f.name.startsWith("perf-") && f.name.endsWith(".jsonl")
-        }?.sortedBy { it.name } ?: emptyList()
+        }?.toList() ?: emptyList()
+        // m-19：无上限会把诊断包撑大——最新优先取到 5 MiB 为止。
+        return selectPerformanceFiles(files)
+    }
 
     /** logs/ 收集口径：DiagLog 滚动保留的 diag-*.log（关于页复用）。 */
     internal fun collectLogs(logsDir: File): List<File> =

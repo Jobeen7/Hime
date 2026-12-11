@@ -98,4 +98,16 @@ class AppearanceStyleMappingTest {
         assertEquals(0x00000000, mapped.accentKeyBorderStroke)
         assertEquals(6f, mapped.cornerRadius)
     }
+
+    @Test
+    fun accentPressedStaysBaseline_specialPressedTakesPressed() {
+        // E1 m6 取代 m-21：specialKeyPressed 改取 pressed（selected 只作
+        // 首选底，作按压色极淡）；accentKeyPressed 故意不映射，保留基线值。
+        val mapped = AppearanceStyleMapping.applyToScheme(baseScheme(), style(), dark = false)
+        assertEquals(0xFF161718.toInt(), mapped.specialKeyPressed)
+        assertEquals(0xFF888888.toInt(), mapped.accentKeyPressed)
+        val dark = AppearanceStyleMapping.applyToScheme(baseScheme(), style(), dark = true)
+        assertEquals(0xFF363738.toInt(), dark.specialKeyPressed)
+        assertEquals(0xFF888888.toInt(), dark.accentKeyPressed)
+    }
 }

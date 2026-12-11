@@ -43,8 +43,8 @@ object PerfPanelLabels {
     fun resolve(context: Context): Map<PerfMonitor.Event, String> =
         PerfMonitor.Event.entries.associateWith { context.getString(labelResId(it)) }
 
-    /** 聚合文案模板（与 `perf_aggregate_format` 同值）：%1$count %2$avg %3$unit %4$max。 */
-    const val DEFAULT_AGGREGATE_TEMPLATE = "%1\$d 次，均值 %2\$.1f %3\$s，最大 %4\$d %3\$s"
+    /** 聚合文案模板（与 `perf_aggregate_format` 同值）：%1$count %2$avg %3$unit %4$max %5$min %6$p95。 */
+    const val DEFAULT_AGGREGATE_TEMPLATE = "%1\$d 次，均值 %2\$.1f %3\$s，最大 %4\$d %3\$s，最小 %5\$d %3\$s，p95 %6\$d %3\$s"
 
     /** 运行时从资源取聚合文案模板。 */
     fun aggregateTemplate(context: Context): String =

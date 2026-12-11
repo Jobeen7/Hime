@@ -111,6 +111,40 @@ class PreviewLiveParityTest {
     }
 
     @Test
+    fun returnKeyVariant_matchesLiveSkinActiveVariant() {
+        // m-23：预览回车变体默认 Accent（真机皮肤生效时 EnterKeyVariant
+        // 即 Accent）；旧口径 Normal 把回车画成普通键，accent 槽色在
+        // 预览里永远看不到。回车键以 viewId（button_return）识别。
+        for (layout in EditorKeyboards.ALL) {
+            val (layoutId, defs) = EditorKeyboards.defs(layout)
+            val returns = defs.flatten().filter {
+                it.appearance.viewId == com.jobeen.hime.input.keyboard.key.KeyView.button_return
+            }
+            assertTrue("layout $layoutId 无回车键", returns.isNotEmpty())
+            returns.forEach {
+                assertEquals(
+                    "layout $layoutId 回车变体",
+                    com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant.Accent,
+                    it.appearance.variant,
+                )
+            }
+        }
+        // 显式传参仍生效（内置默认主题的 Normal 口径）。
+        val (_, qwerty) = EditorKeyboards.defs(
+            BuiltinPreviewLayout.QWERTY,
+            com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant.Normal,
+        )
+        qwerty.flatten()
+            .filter { it.appearance.viewId == com.jobeen.hime.input.keyboard.key.KeyView.button_return }
+            .forEach {
+                assertEquals(
+                    com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant.Normal,
+                    it.appearance.variant,
+                )
+            }
+    }
+
+    @Test
     fun previewAndLivePaths_agreeOnPatchedKey() {
         // 预览路径：ThemeEditorState.previewKeyDefs（草稿补丁）。
         // 真机路径：SkinSnapshotStore.patchedKeyDefs（快照补丁）。

@@ -230,6 +230,11 @@ fun BuiltinThemeScreen(
     var randomBackup by remember { mutableStateOf(ThemeStore.loadRandomBackup(App.themesDir)) }
     var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // m-02：主题包／图标主题加载态——异步加载完成前两组不直接隐藏
+    // （旧口径无加载标志，空列表时整组消失，用户以为页坏了）。
+    var packsLoading by remember {
+        mutableStateOf(!ThemePackStore.isLoaded() || !ThemePackStore.isIconLoaded())
+    }
     // M-A7/M-I9：协程作用域须在本地函数（activateRandomTheme／删除入口）
     // 声明之前，局部函数体只认声明点之前的 val。
     val scope = rememberCoroutineScope()
@@ -255,6 +260,8 @@ fun BuiltinThemeScreen(
         val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
         iconThemes = icons.iconThemes
         iconFailures = icons.failures
+        // m-02：两路加载完成，加载态收起（失败也收起——失败数如实展示，不留加载中）。
+        packsLoading = false
         // P1-2 升级对齐：旧版点行只写了包 id，未建编辑器侧主题；若
         // 编辑器侧活动名与已选包名不一致，该选择从未真正应用，清掉
         // 皮肤页的包 id，避免行上挂着未生效的选中态。
@@ -307,6 +314,8 @@ fun BuiltinThemeScreen(
     val scanPromptText = stringResource(R.string.skin_lib_scan_prompt)
     val legacyQrInvalidTitleText = stringResource(R.string.skin_lib_legacy_qr_invalid_title)
     val legacyQrInvalidBodyText = stringResource(R.string.skin_lib_legacy_qr_invalid_body)
+    // m-01：二维码生成失败提示（回调里调 stringResource 会被 lint 拦，组合期取全）。
+    val qrFailedText = stringResource(R.string.keyboard_theme_qr_failed)
     val legacyImportedTitleText = stringResource(R.string.skin_lib_legacy_imported_title)
     val legacyImportedFormat = stringResource(R.string.skin_lib_legacy_imported)
     val cameraPermissionNeededText = stringResource(R.string.skin_lib_camera_permission_needed)
@@ -387,6 +396,8 @@ fun BuiltinThemeScreen(
         if (!deactivateImportedSkin()) return
         SkinLibraryPrefs.setActivePackFamily(context, family.familyId)
         activePackFamily = family.familyId
+        // m-11：包家族激活口进诊断日志（只记家族 id 元数据）。
+        DiagLog.i("library", "pack_family_apply", mapOf("id" to family.familyId))
         toast(String.format(skinSwitchedFormat, family.displayName))
     }
     fun clearPackFamily() {
@@ -417,6 +428,8 @@ fun BuiltinThemeScreen(
         themeId = activation.themeId
         themeLightId = activation.lightThemeId
         themeDarkId = activation.darkThemeId
+        // m-11：风景激活口进诊断日志（只记主题 id 元数据）。
+        DiagLog.i("library", "scenery_apply", mapOf("id" to theme.id))
         toast(String.format(skinSwitchedFormat, theme.displayName()))
     }
     // C4 随机主题激活（M-A7 收敛后）：生成包经 UserThemePack.savePack
@@ -447,6 +460,11 @@ fun BuiltinThemeScreen(
                 UserThemePack.savePack(App.skinLibraryDir, pack)
             }
             if (!saved) {
+                // m-11：随机激活失败口进诊断日志（只记包 id 与原因元数据）。
+                DiagLog.w(
+                    "library", "random_apply_failed",
+                    mapOf("id" to pack.skinId, "reason" to "save_failed"),
+                )
                 toast(randomApplyFailedText)
                 return@launch
             }
@@ -456,8 +474,14 @@ fun BuiltinThemeScreen(
                 it.familyId == familyIdFor(pack.name)
             }
             if (family != null) {
+                // m-11：随机激活口进诊断日志（只记包 id 元数据）。
+                DiagLog.i("library", "random_apply", mapOf("id" to pack.skinId))
                 activatePackFamily(family)
             } else {
+                DiagLog.w(
+                    "library", "random_apply_failed",
+                    mapOf("id" to pack.skinId, "reason" to "family_missing"),
+                )
                 toast(randomApplyFailedText)
             }
         }
@@ -519,6 +543,8 @@ fun BuiltinThemeScreen(
         themeId = KeyboardTheme.DARK_DEFAULT_ID
         themeLightId = KeyboardTheme.LIGHT_DEFAULT_ID
         themeDarkId = KeyboardTheme.DARK_DEFAULT_ID
+        // m-11：默认主题激活口进诊断日志。
+        DiagLog.i("library", "default_theme_apply")
         toast(String.format(skinSwitchedFormat, builtinThemeDefaultText))
     }
     // 切莫奈主题：先停用导入皮肤（B3），再清生效包家族（不留双生效）。
@@ -544,6 +570,8 @@ fun BuiltinThemeScreen(
         themeId = activation.themeId
         themeLightId = activation.lightThemeId
         themeDarkId = activation.darkThemeId
+        // m-11：莫奈激活口进诊断日志（只记主题 id 元数据）。
+        DiagLog.i("library", "monet_apply", mapOf("id" to monetTheme.id))
         toast(String.format(skinSwitchedFormat, monetTheme.displayName()))
     }
     // 重置内置：先停用导入皮肤（B3），再清生效包家族、把深色／浅色
@@ -996,7 +1024,15 @@ fun BuiltinThemeScreen(
                         text = { Text(stringResource(R.string.skin_lib_export_skin)) },
                         onClick = {
                             showTopMenu = false
-                            qrCodeText = ThemeCode.encode(currentTheme())
+                            val code = ThemeCode.encode(currentTheme())
+                            // m-01：先同步验算二维码可生成——失败时 toast，不开
+                            // 对话框（旧口径只置 showQrDialog，qrBitmap 为
+                            // null 时对话框守卫静默拦住，用户以为没反应）。
+                            if (ThemeCode.toBitmapOrNull(code) == null) {
+                                toast(qrFailedText)
+                                return@DropdownMenuItem
+                            }
+                            qrCodeText = code
                             qrTheme = currentTheme()
                             showQrDialog = true
                         },
@@ -1172,13 +1208,29 @@ fun BuiltinThemeScreen(
                 },
             )
         }
-        // F09b 内置主题包（16 个家族，20 套）：与内置卡同形（迷你预览＋
+        // F09b 内置主题包：与内置卡同形（迷你预览＋
         // 名称，选中态绿框＋对勾）；点卡即切该家族，深浅由颜色模式决定
         // （双变体家族跟随切换，单变体家族保持原样，不伪造变体，卡片
         // 副标题标“仅一侧”）。损坏的包不进列表，失败数如实展示
         // （见诊断日志），不静默跳过。
-        if (packFamilies.isNotEmpty() || packFailures.isNotEmpty()) {
+        // m-02：加载中显示加载行、加载完空列表显示“暂无主题包”，
+        // 不再整组消失（涉及其液态玻璃在改范围的布局结论，待 Lee
+        // 新设置页落地后复核）。
+        if (packsLoading || packFamilies.isNotEmpty() || packFailures.isNotEmpty()) {
             SettingsGroup(title = stringResource(R.string.theme_pack_section)) {
+                if (packsLoading) {
+                    Text(
+                        text = stringResource(R.string.layout_editor_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                } else if (packFamilies.isEmpty() && packFailures.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.theme_pack_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
                 if (packFailures.isNotEmpty()) {
                     Text(
                         text = String.format(
@@ -1316,13 +1368,22 @@ fun BuiltinThemeScreen(
         // C3 用户自选背景图：风景背景组之后、图标主题组之前；自包含
         // Section（选图＋落盘＋清除），不新开设置页。
         UserBackgroundSection()
-        // F09b 图标主题（14 套登记）：点行即选即应用（P1-2：按包名建成
+        // F09b 图标主题：点行即选即应用（P1-2：按包名建成
         // 编辑器侧主题，经 IconThemeManager.applyTheme 走 C25 应用入口，
         // 不再只写包 id）；选中态圆底对勾；损坏的套数如实展示。首行
         // “系统默认”是不选入口（P3-7：清活动主题，桌面图标回默认）。
         // 编辑收进本页子页（组末“编辑图标主题”行）。
-        if (iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
+        // m-02：加载中显示加载行（空列表时“系统默认”行仍是有效入口，
+        // 组不消失；涉及其液态玻璃在改范围的布局结论，待 Lee 新设置页落地后复核）。
+        if (packsLoading || iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
             SettingsGroup(title = stringResource(R.string.icon_theme_section)) {
+                if (packsLoading) {
+                    Text(
+                        text = stringResource(R.string.layout_editor_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
                 if (iconFailures.isNotEmpty()) {
                     Text(
                         text = String.format(

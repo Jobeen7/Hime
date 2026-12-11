@@ -14,14 +14,14 @@ import java.io.IOException
 /**
  * 内置主题包加载器（F09b）。
  *
- * 清单制，不扫 assets 目录：20 套主题包与 14 套图标主题的资产文件名
+ * 清单制，不扫 assets 目录：主题包与图标主题的资产文件名
  * 与稳定 id 在 [BUNDLED_THEMES] / [BUNDLED_ICON_THEMES] 里显式列出
  * （启动期与热路径一律不做 assets 全量扫描）。
  *
  * 加载时机：
- * - 主题包（20 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
+ * - 主题包（每套 < 1 KB）：App 启动步 `loadThemePacks`
  *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
- * - 图标主题（14 套，最大约 490 KB）：只在主题页首次打开时解析元数据
+ * - 图标主题（最大约 490 KB）：只在主题页首次打开时解析元数据
  *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
  *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeRegistry）。
  * 损坏的内置包：跳过该套并记错 + 进 [LoadReport.failures]（主题页
@@ -29,7 +29,7 @@ import java.io.IOException
  */
 object ThemePackStore {
 
-    /** 资产文件 -> 稳定 id（20 套；文件名与 id 的映射是清单的一部分，不现算）。 */
+    /** 资产文件 -> 稳定 id（文件名与 id 的映射是清单的一部分，不现算）。 */
     val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
@@ -53,7 +53,7 @@ object ThemePackStore {
         "isGboard.json" to "pack:isgboard",
     )
 
-    /** 资产文件 -> 稳定 id（14 套图标主题；guge.json 除外，删留另定）。 */
+    /** 资产文件 -> 稳定 id（图标主题）。 */
     val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
         "wuti.json" to "icon:wuti",
         "sise.json" to "icon:sise",
@@ -114,6 +114,9 @@ object ThemePackStore {
 
     fun isLoaded(): Boolean = loadedReport != null
 
+    /** 图标主题是否已加载（m-02 加载态判据；SK-D12 曾以零调用删除，m-02 给它调用方后复活）。 */
+    fun isIconLoaded(): Boolean = loadedIcons != null
+
     /**
      * M-I13：清包清单缓存（主题包＋图标主题）。磁盘文件被外部改写后
      * （如备份还原写盘）须调本函数，下次 `load`／`loadIconThemes`
@@ -126,7 +129,7 @@ object ThemePackStore {
     }
 
     /**
-     * 加载 20 套主题包（进程内一次；重复调用返回缓存报告）。
+     * 加载主题包（进程内一次；重复调用返回缓存报告）。
      * 读 assets -> 解析 -> 登记 skins.json；任一环节对单套失败只影响该套。
      */
     @Synchronized
@@ -175,6 +178,11 @@ object ThemePackStore {
                 mapOf("skinId" to failure.skinId, "reason" to failure.reason),
             )
         }
+        // m-17：加载前已暂存的新包（见 addUserPack）并进来——加载
+        // 在途时创建的新包，磁盘回读可能已错过它（创建晚于读盘），
+        // 只靠“下次 load()”要等到下次进程启动才可见。
+        packs.addAll(mergePendingUserPacks(packs, pendingUserPacks))
+        pendingUserPacks.clear()
         val catalog = runCatching {
             SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
@@ -195,13 +203,22 @@ object ThemePackStore {
     }
 
     /**
-     * C5：新建主题落盘后把新包并进已缓存的报告（下次 load() 本就从磁盘
-     * 回读，无须处理未加载态；重复调用方在创建成功后调一次）。
-     * 只改缓存，不写盘、不动内置包。
+     * C5：新建主题落盘后把新包并进已缓存的报告（只改缓存，不写盘、
+     * 不动内置包；重复调用方在创建成功后调一次）。
+     * m-17：旧口径 loadedReport == null 时静默 return——新建主题
+     * 发生在加载完成前（应用启动后立刻打开主题页点新增）时，新包
+     * 暂不进列表，只能等下次 load() 从盘回读；现暂存进
+     * pendingUserPacks，load() 收尾时并入（已在盘里的去重，不重复）。
      */
     @Synchronized
     fun addUserPack(pack: ThemePack) {
-        val report = loadedReport ?: return
+        val report = loadedReport
+        if (report == null) {
+            if (pendingUserPacks.none { it.skinId == pack.skinId }) {
+                pendingUserPacks += pack
+            }
+            return
+        }
         val packs = report.packs + pack
         loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
     }
@@ -230,7 +247,22 @@ object ThemePackStore {
     }
 
     /**
-     * 加载 14 套图标主题的元数据（主题页首次打开时在 IO 线程调；
+     * m-17：待并入新包合并（纯函数，JVM 可单测）——已在列表里的
+     * id（加载时已从盘读到）不重复加，只补盘里没有的新包。
+     */
+    internal fun mergePendingUserPacks(
+        packs: List<ThemePack>,
+        pending: List<ThemePack>,
+    ): List<ThemePack> {
+        val ids = packs.map { it.skinId }.toSet()
+        return pending.filter { it.skinId !in ids }
+    }
+
+    /** m-17：加载前暂存的新建主题包（addUserPack 在未加载时写入，load() 收尾时并入并清空）。 */
+    private val pendingUserPacks = mutableListOf<ThemePack>()
+
+    /**
+     * 加载图标主题的元数据（主题页首次打开时在 IO 线程调；
      * 只解析元数据与键名，SVG 全文不进常驻内存）。
      */
     @Synchronized

@@ -41,6 +41,10 @@ class KeyFaceDiagTest {
             overrideColor = 0xFFFF0000.toInt(),
             skinFaceColor = 0xFF00FF00.toInt(),
             variantDefaultColor = 0xFF0000FF.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         assertEquals(KeyFaceDiag.KeyFaceSource.RUNTIME_OVERRIDE, info.source)
         assertEquals(0xFFFF0000.toInt(), info.faceColor)
@@ -56,6 +60,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = 0xFF112233.toInt(),
             variantDefaultColor = 0xFF0000FF.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         assertEquals(KeyFaceDiag.KeyFaceSource.NAMED_STYLE, info.source)
         assertEquals("#FF112233", info.faceHex)
@@ -70,6 +78,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = null,
             variantDefaultColor = 0xFF888888.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         assertEquals(KeyFaceDiag.KeyFaceSource.VARIANT_DEFAULT, info.source)
         assertEquals(KeyFaceDiag.KeyFaceFallback.NO_SNAPSHOT, info.fallback)
@@ -84,6 +96,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = null,
             variantDefaultColor = 0xFF888888.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         assertEquals(KeyFaceDiag.KeyFaceFallback.NO_KEY_STYLES, info.fallback)
     }
@@ -97,6 +113,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = null,
             variantDefaultColor = 0xFF888888.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         assertEquals(KeyFaceDiag.KeyFaceFallback.NO_STYLE_FOR_KEY, info.fallback)
     }
@@ -114,6 +134,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = null,
             variantDefaultColor = 0xFF888888.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         KeyFaceDiag.log(info)
         core.flush()
@@ -127,6 +151,32 @@ class KeyFaceDiagTest {
         assertTrue(lines[0].contains("source=variant_default"))
         assertTrue(lines[0].contains("face=#FF888888"))
         assertTrue(lines[0].contains("reason=no_style_for_key"))
+        // m-08：三态补充＋变体随同一行落盘。
+        assertTrue(lines[0].contains("pressed=#FF111111"))
+        assertTrue(lines[0].contains("text=#FF222222"))
+        assertTrue(lines[0].contains("stroke=#FF333333"))
+        assertTrue(lines[0].contains("variant=normal"))
+    }
+
+    @Test
+    fun resolve_carriesThreeStatesAndVariant() {
+        // m-08：只换按压色也须重发诊断——resolve 携带三态值与变体，
+        // 调用方签名据此变化（见 KeyView.logKeyFaceOnce）。
+        val info = KeyFaceDiag.resolve(
+            keyLabel = "Q",
+            skinId = "skin-a", generation = 3, keyStylesEmpty = false,
+            overrideColor = null,
+            skinFaceColor = 0xFF112233.toInt(),
+            variantDefaultColor = 0xFF0000FF.toInt(),
+            pressedColor = 0xFF445566.toInt(),
+            textColor = 0xFF778899.toInt(),
+            strokeColor = 0xFFAABBCC.toInt(),
+            variant = KeyDef.Appearance.Variant.Accent,
+        )
+        assertEquals("#FF445566", info.pressedHex)
+        assertEquals("#FF778899", info.textHex)
+        assertEquals("#FFAABBCC", info.strokeHex)
+        assertEquals(KeyDef.Appearance.Variant.Accent, info.variant)
     }
 
     @Test
@@ -142,6 +192,10 @@ class KeyFaceDiagTest {
             overrideColor = null,
             skinFaceColor = 0xFF112233.toInt(),
             variantDefaultColor = 0xFF888888.toInt(),
+            pressedColor = 0xFF111111.toInt(),
+            textColor = 0xFF222222.toInt(),
+            strokeColor = 0xFF333333.toInt(),
+            variant = KeyDef.Appearance.Variant.Normal,
         )
         KeyFaceDiag.log(info)
         core.flush()

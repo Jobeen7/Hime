@@ -934,14 +934,21 @@ object KeyboardStateManager {
     fun handleEngineMessage(message: EngineMessage) {
         when (message) {
             is EngineMessage.Status -> {
+                val composingChanged = message.isComposing != isComposing
                 isComposing = message.isComposing
                 updateReturnKeyIfNeeded()
+                // m5：组字态变化时同步空格标（组字中 →「选定」，否则回方案名／皮肤文案）。
+                if (composingChanged) {
+                    currentKeyboardName?.let { keyboards[it]?.updateSpaceKeyComposing(isComposing) }
+                }
             }
 
             is EngineMessage.Commit -> {
                 if (isComposing) {
                     isComposing = false
                     updateReturnKeyIfNeeded()
+                    // m5：上屏后组字结束，空格标回方案名／皮肤文案。
+                    currentKeyboardName?.let { keyboards[it]?.updateSpaceKeyComposing(false) }
                 }
             }
 

@@ -218,6 +218,26 @@ class ThemePackParserTest {
         assertFalse(scheme.glassEnabled)
     }
 
+    @Test fun caramelFamilyUsesNewEnterAndCandidateRoles() {
+        // m9：Caramel 家族作新角色的回归锚——回车两档底色与首选候选文字色
+        // 由包内角色出，不再回落缺省值；keySounds 无随包音频资产，
+        // 不做声音锚（包内无音频文件，硬引会造死引用）。
+        // 不用 Rose 作锚：Caramel 两变体的新角色齐全且无等式钉死，
+        // 适合作回归锚。
+        checkCaramelRoles("Caramel Dawn", neutral = -1802, accent = -7321023, preferred = -7321023)
+        checkCaramelRoles("Caramel Ember", neutral = -12437707, accent = -19288, preferred = -19288)
+    }
+
+    private fun checkCaramelRoles(name: String, neutral: Int, accent: Int, preferred: Int) {
+        val pack = parseAll().first { it.name == name }
+        val scheme = pack.toColorScheme()
+        assertEquals(neutral, scheme.enterKeyNeutralBackground)
+        assertEquals(accent, scheme.enterKeyAccentBackground)
+        assertEquals(neutral, scheme.resolvedEnterKeyNeutralBackground)
+        assertEquals(accent, scheme.resolvedEnterKeyAccentBackground)
+        assertEquals(preferred, scheme.panel.selectedCandidateText)
+    }
+
     @Test fun toSkinStyleKeepsAllRolesAsHex() {
         val pack = parseAll().first { it.name == "普蓝" }
         val style = pack.toSkinStyle()

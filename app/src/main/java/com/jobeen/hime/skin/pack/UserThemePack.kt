@@ -17,7 +17,7 @@ import java.io.File
  * 用户新建主题（C5 新增主题入口）：空白主题包的创建与回读。
  *
  * 落盘只走既有口径，不新建存储文件／格式：
- * - 包文件：与 14 套内置包同一 ThemePack JSON 格式（[ThemePackParser] 可读），
+ * - 包文件：与内置包同一 ThemePack JSON 格式（[ThemePackParser] 可读），
  *   存 `skins/<id>/theme-pack.json`，与导入皮肤的源文件同一目录布局；
  *   写盘走 [AtomicFiles.write]（[SkinImporter] 内部装源文件同一原子写 helper）。
  * - 登记：[SkinCatalog.upsert]，来源 [SOURCE]，不碰内置包登记；
@@ -25,7 +25,7 @@ import java.io.File
  *   用户条目不受影响。
  *
  * 列表机制（勘查结论）：主题页清单的唯一数据源是
- * [ThemePackStore.families()]（内置 14 套，进程内缓存）；用户导入皮肤
+ * [ThemePackStore.families()]（内置包，进程内缓存）；用户导入皮肤
  * 在本页没有列表入口，只有已激活那一条的停用行（`MergeWiring.activeSkin()`）。
  * 因此新建主题要进清单，必须进 `families()`：[ThemePackStore.load] 在
  * 内置包之后追加 [loadAll] 的结果，[ThemePackStore.addUserPack] 在创建后

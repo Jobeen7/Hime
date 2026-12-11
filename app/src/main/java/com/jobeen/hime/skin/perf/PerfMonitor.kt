@@ -56,7 +56,22 @@ object PerfMonitor {
         FRAME_LAG, FRAME_SUSPEND,
     }
 
-    data class Aggregate(val count: Long, val avg: Double, val max: Long)
+    /**
+     * m-20：聚合（min/p95 新增）——只有均值＋最大看不出尾部延迟；
+     * min 为全量精确最小值；p95 取自有界样本水库（容量 200，见
+     * [SAMPLE_RESERVOIR_CAPACITY]），非全量排序。MEMORY 的 avg/
+     * max/min/p95 单位为 KB，其余为 ms。
+     */
+    data class Aggregate(
+        val count: Long,
+        val avg: Double,
+        val max: Long,
+        val min: Long,
+        val p95: Long,
+    )
+
+    /** m-20：p95 样本水库容量（每事件最多保留 200 个样本）。 */
+    const val SAMPLE_RESERVOIR_CAPACITY = 200
 
     /** 掉帧阈值：帧间隔超过它记一次 SLOW_FRAME。 */
     const val SLOW_FRAME_THRESHOLD_MS = 100L
@@ -97,6 +112,12 @@ object PerfMonitor {
 
     private val lock = Any()
     private val aggregates = mutableMapOf<Event, Aggregate>()
+    // m-20：每事件 p95 样本水库（容量 SAMPLE_RESERVOIR_CAPACITY）与
+    // 全量精确最小值。Random(0) 定种：同一记录序列得同一 p95，
+    // 单测可复现；与 aggregates 同锁保护。
+    private val samples = mutableMapOf<Event, MutableList<Long>>()
+    private val exactMins = mutableMapOf<Event, Long>()
+    private var reservoirRandom = java.util.Random(0)
     private var perfDir: File? = null
     private var processStartMs: Long = -1L
     private var coldStartRecorded = false
@@ -384,13 +405,27 @@ object PerfMonitor {
     fun record(event: Event, value: Long, meta: Map<String, String> = emptyMap()) {
         synchronized(lock) {
             val prev = aggregates[event]
+            // m-20：min 全量精确；p95 用水库采样（前 200 个全留，
+            // 之后以 200/n 概率替换一槽，定种随机）。
+            val reservoir = samples.getOrPut(event) { mutableListOf() }
+            val count = (prev?.count ?: 0L) + 1
+            if (reservoir.size < SAMPLE_RESERVOIR_CAPACITY) {
+                reservoir += value
+            } else if (reservoirRandom.nextInt(count.toInt()) < SAMPLE_RESERVOIR_CAPACITY) {
+                reservoir[reservoirRandom.nextInt(reservoir.size)] = value
+            }
+            val min = minOf(exactMins[event] ?: value, value)
+            exactMins[event] = min
+            val p95 = p95Of(reservoir)
             aggregates[event] = if (prev == null) {
-                Aggregate(1, value.toDouble(), value)
+                Aggregate(1, value.toDouble(), value, value, value)
             } else {
                 Aggregate(
                     prev.count + 1,
                     (prev.avg * prev.count + value) / (prev.count + 1),
                     maxOf(prev.max, value),
+                    min,
+                    p95,
                 )
             }
         }
@@ -410,6 +445,17 @@ object PerfMonitor {
                 File(dir, name).appendText(line + "\n", Charsets.UTF_8)
             }
         }
+    }
+
+    /**
+     * m-20：样本 p95（纯函数，JVM 可单测）——排序后取 ceil(0.95*n)
+     * 个顺序统计量（1 起）；空样本返回 0。
+     */
+    internal fun p95Of(sample: List<Long>): Long {
+        if (sample.isEmpty()) return 0L
+        val sorted = sample.sorted()
+        val index = (kotlin.math.ceil(sorted.size * 0.95).toInt() - 1).coerceIn(0, sorted.size - 1)
+        return sorted[index]
     }
 
     /** 开发页读数：各事件聚合快照（MEMORY 的 avg/max 单位为 KB）。 */
@@ -435,6 +481,10 @@ object PerfMonitor {
     internal fun resetForTest() {
         synchronized(lock) {
             aggregates.clear()
+            // m-20：样本水库与全量最小值、定种随机一并复位。
+            samples.clear()
+            exactMins.clear()
+            reservoirRandom = java.util.Random(0)
             coldStartRecorded = false
             lastPressMs = 0L
             lastKeyDispatchMs = 0L

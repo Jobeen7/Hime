@@ -24,7 +24,7 @@ package com.jobeen.hime.data.merge
  * 图标（42 项 Alias 登记只改启用位）、工具栏覆盖经
  * buildToolbarRenderer 的 centerIconOverrides 接线、QR 导入经
  * IconThemeQrImporter 解码校验后落盘，三者均有生产调用。
- * 主题包（theme_packs）为 14 套内置主题包经登记表进键盘配色解析，
+ * 主题包（theme_packs）为内置主题包经登记表进键盘配色解析，
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 粤语目录/下载/安装/切换/释义已接通，单测通过；真机逐项——下载安装、
@@ -72,7 +72,7 @@ package com.jobeen.hime.data.merge
  * space_cursor_drag（C20 空格滑行移光标）：PREVIEW——空格键滑行按
  * 14dp 起步、24/12dp 自适应步进接通生产键盘（出厂空格 + 自创布局
  * 空格）与引擎移光标，单测通过；真机滑行手感尚未验证，核验通过后翻 READY。
- * layout_packs（F05b 预置键盘布局包）：PREVIEW——12 套内置包经登记表
+ * layout_packs（F05b 预置键盘布局包）：PREVIEW——内置包经登记表
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
  * 渲染尚未验证，核验通过后翻 READY。
@@ -233,7 +233,7 @@ object FeatureRegistry {
         // 切换板第二行与布局编辑器附加布局组均可切入，单测通过；
         // 真机逐套渲染尚未验证，核验通过后翻 READY。
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
-        // F05b 预置键盘布局包：12 套内置包解析为 LayoutModel，主键盘构建链已接通
+        // F05b 预置键盘布局包：内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
         Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
         // E01 上屏回退：退格右滑删最近一笔上屏，账本按实删量扣账；

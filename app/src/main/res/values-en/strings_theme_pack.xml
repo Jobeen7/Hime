@@ -10,6 +10,7 @@
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
     <string name="theme_pack_failed_names">Damaged packs: %1$s</string>
     <string name="theme_pack_section">Built-in theme packs</string>
+    <string name="theme_pack_empty">No theme packs</string>
     <string name="theme_pack_single_variant">One side only</string>
     <string name="skin_builtin_section">Built-in themes</string>
     <string name="skin_edit_current_theme">Edit current theme</string>

@@ -430,4 +430,38 @@ class PerfMonitorTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun aggregatesTrackMinAndP95() {
+        // m-20：min 全量精确；p95 取自水库（100 个样本内全留，p95 精确）。
+        PerfMonitor.resetForTest()
+        (1L..100L).forEach { PerfMonitor.record(PerfMonitor.Event.KEY_TO_COMMIT, it) }
+        val agg = PerfMonitor.aggregates().getValue(PerfMonitor.Event.KEY_TO_COMMIT)
+        assertEquals(100L, agg.count)
+        assertEquals(1L, agg.min)
+        assertEquals(100L, agg.max)
+        assertEquals(95L, agg.p95)
+    }
+
+    @Test
+    fun p95Of_picksCeil95thOrderStatistic() {
+        // m-20：p95 纯函数——20 个样本取第 19 个（ceil(0.95*20)=19）。
+        assertEquals(19L, PerfMonitor.p95Of((1L..20L).toList()))
+        assertEquals(5L, PerfMonitor.p95Of(listOf(5L)))
+        assertEquals(0L, PerfMonitor.p95Of(emptyList()))
+    }
+
+    @Test
+    fun reservoirCapsAt200AndMinStaysExact() {
+        // m-20：超 200 个样本后水库不再增长；min 仍是全量最小值。
+        PerfMonitor.resetForTest()
+        (1L..500L).forEach { PerfMonitor.record(PerfMonitor.Event.SLOW_FRAME, it) }
+        val agg = PerfMonitor.aggregates().getValue(PerfMonitor.Event.SLOW_FRAME)
+        assertEquals(500L, agg.count)
+        assertEquals(1L, agg.min)
+        assertEquals(500L, agg.max)
+        // 水库 200 样本的 p95 必在 [190, 500] 内（定种采样可复现，
+        // 不钉死具体值，只钉范围）。
+        assertTrue(agg.p95 in 190L..500L)
+    }
 }

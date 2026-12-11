@@ -88,10 +88,12 @@ class SimplifySkinDeadCodeGuardTest {
         assertZero("popupPreset", code, self)
         assertZero("loadedPopupPreset", code, self)
         assertZero("popupKeys", code, self)
-        // SK-D10 / SK-D11 / SK-D12：ThemePackStore 三个一行透传/零调用访问器
+        // SK-D10 / SK-D11：ThemePackStore 两个一行透传/零调用访问器
         assertZero("activeFamilyId", code, self)
         assertZero("familyForSkinId", code, self)
-        assertZero("isIconLoaded", code, self)
+        // SK-D12 已复活，不 gate：E2 m-02 主题包/图标主题加载态以
+        // ThemePackStore.isIconLoaded() 判断图标主题是否已加载，零调用前提
+        // 不再成立；保留访问器与调用方，删除会使加载态无法区分未加载/空清单。
         // SK-D14：KeyActionMapping.T9_SYMBOLS_COLLECTION_DEFAULT（STABLE_ID 是活口，不 gate）
         assertZero("T9_SYMBOLS_COLLECTION_DEFAULT", code, self)
         // SK-D15：SkinSnapshotStore.snapshotForTest（测试实际用 setForTest）

@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * 返回的原始值）与键槽位，拿 Drawable 去画。本文件不动 KeyView /
  * BaseKeyboard，不碰设置页 / 编辑器页。
  *
- * 图标值的三种实测形式（13 套图标主题 JSON 全量统计）：
+ * 图标值的三种实测形式（内置图标主题 JSON 全量统计）：
  * - `data:image/png[;tint=1];base64,…`：base64 PNG；`tint=1` 时调用方
  *   传键文字色着色（无标记或无色值时不着色）。
  * - 内联 SVG（`<svg …>`，或 `<?xml …?>` 前缀 + `<svg`）：Android 原生

@@ -3,6 +3,9 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.view.inputmethod.EditorInfo
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.input.EnterField
+import com.jobeen.hime.input.EnterFieldAction
+import com.jobeen.hime.input.EnterOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,14 +16,10 @@ import org.junit.Test
  */
 class EnterKeyTierTest {
 
-    @Test fun goSearchSendDoneNextAreAccent() {
+    @Test fun goSendDoneNextAreAccent() {
         assertEquals(
             EnterKeyTier.Accent,
             enterKeyTierFor(EditorInfo.IME_ACTION_GO),
-        )
-        assertEquals(
-            EnterKeyTier.Accent,
-            enterKeyTierFor(EditorInfo.IME_ACTION_SEARCH),
         )
         assertEquals(
             EnterKeyTier.Accent,
@@ -33,6 +32,14 @@ class EnterKeyTierTest {
         assertEquals(
             EnterKeyTier.Accent,
             enterKeyTierFor(EditorInfo.IME_ACTION_NEXT),
+        )
+    }
+
+    @Test fun searchIsNeutral() {
+        // m1：搜索跟来源仓走灰档，不是提交类动作。
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierFor(EditorInfo.IME_ACTION_SEARCH),
         )
     }
 
@@ -56,6 +63,78 @@ class EnterKeyTierTest {
         assertEquals(EnterKeyTier.Neutral, enterKeyTierFor(999))
         assertEquals(EnterKeyTier.Neutral, enterKeyTierFor(-1))
         assertEquals(EnterKeyTier.Neutral, enterKeyTierFor(0x00000100))
+    }
+
+    @Test fun composingKeepsTypeColor_sendStaysAccent() {
+        // m4：组字中保持类型色——SEND 字段组字中仍显蓝档，不强制普通档。
+        val field = EnterField(
+            isMultiLine = false,
+            noEnterAction = false,
+            action = EnterFieldAction.SEND,
+        )
+        assertEquals(
+            EnterKeyTier.Accent,
+            enterKeyTierForOutcome(EnterOutcome.CommitCandidate, field, empty = false),
+        )
+        // 同字段不组字时也是蓝档（类型色一致）。
+        assertEquals(
+            EnterKeyTier.Accent,
+            enterKeyTierForOutcome(
+                EnterOutcome.PerformAction(EnterFieldAction.SEND),
+                field,
+                empty = false,
+            ),
+        )
+    }
+
+    @Test fun emptyBoxDisabledTierBeatsTypeColor() {
+        // m3：禁用优先于类型色——空框时 SEND 字段也只显普通档（灰底）。
+        val field = EnterField(
+            isMultiLine = false,
+            noEnterAction = false,
+            action = EnterFieldAction.SEND,
+        )
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierForOutcome(EnterOutcome.CommitCandidate, field, empty = true),
+        )
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierForOutcome(
+                EnterOutcome.PerformAction(EnterFieldAction.SEND),
+                field,
+                empty = true,
+            ),
+        )
+    }
+
+    @Test fun composingUnspecifiedFieldStaysNeutral() {
+        // 组字中类型色跟字段声明动作：未声明动作为普通档。
+        val field = EnterField(
+            isMultiLine = false,
+            noEnterAction = false,
+            action = EnterFieldAction.UNSPECIFIED,
+        )
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierForOutcome(EnterOutcome.CommitCandidate, field, empty = false),
+        )
+    }
+
+    @Test fun insertNewlineAndNoOpAreNeutral() {
+        val field = EnterField(
+            isMultiLine = true,
+            noEnterAction = false,
+            action = EnterFieldAction.UNSPECIFIED,
+        )
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierForOutcome(EnterOutcome.InsertNewline, field, empty = false),
+        )
+        assertEquals(
+            EnterKeyTier.Neutral,
+            enterKeyTierForOutcome(EnterOutcome.NoOp, field, empty = false),
+        )
     }
 
     @Test fun tierSelectsSchemeEnterBackground() {

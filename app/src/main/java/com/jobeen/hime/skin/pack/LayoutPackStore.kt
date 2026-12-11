@@ -23,7 +23,7 @@ import java.io.IOException
  */
 object LayoutPackStore {
 
-    /** 资产文件 → 稳定 id → 显示名（12 套；映射是清单的一部分，不现算）。 */
+    /** 资产文件 → 稳定 id → 显示名（映射是清单的一部分，不现算）。 */
     data class PackEntry(
         val assetFile: String,
         val layoutId: String,
@@ -44,6 +44,10 @@ object LayoutPackStore {
         PackEntry("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘"),
         PackEntry("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士"),
         PackEntry("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键"),
+        // m-9：企鹅布局（盘上早有文件，登记表漏登）：旧节点词表
+        // （AlphabetKey/CapsKey/…）解析器本就支持，34 键中仅 ?123
+        // 层切换键为空操作（本批基线未接 #320 分支），其余 33 键已映射。
+        PackEntry("TextKeyboardLayout.企鹅.json", "pack-qie", "企鹅"),
         PackEntry("default.json", "pack-default", "default"),
     )
 

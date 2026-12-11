@@ -110,4 +110,47 @@ class DiagExporterTest {
             )
         }
     }
+
+    @Test
+    fun selectPerformanceFiles_newestFirstUpToCap() {
+        // m-19：上限内取最新文件；超限的旧文件不导出。
+        val root = Files.createTempDirectory("diag-export-perf").toFile()
+        val old = File(root, "perf-20260101.jsonl").apply { writeText("x".repeat(100)) }
+        val mid = File(root, "perf-20260201.jsonl").apply { writeText("x".repeat(100)) }
+        val newest = File(root, "perf-20260301.jsonl").apply { writeText("x".repeat(100)) }
+        assertEquals(
+            listOf(mid, newest),
+            DiagExporter.selectPerformanceFiles(listOf(old, mid, newest), maxBytes = 250),
+        )
+    }
+
+    @Test
+    fun selectPerformanceFiles_newestKeptEvenWhenAloneOverCap() {
+        // m-19：最新文件单独超限也保留（不丢最新数据）。
+        val root = Files.createTempDirectory("diag-export-perf2").toFile()
+        val old = File(root, "perf-20260101.jsonl").apply { writeText("x".repeat(100)) }
+        val newest = File(root, "perf-20260301.jsonl").apply { writeText("x".repeat(300)) }
+        assertEquals(
+            listOf(newest),
+            DiagExporter.selectPerformanceFiles(listOf(old, newest), maxBytes = 250),
+        )
+    }
+
+    @Test
+    fun zipCapsPerformanceFiles() {
+        // m-19：端到端——perf 目录超 5 MiB 时 zip 里只留最新的文件。
+        val root = Files.createTempDirectory("diag-export-test3").toFile()
+        val logsDir = File(root, "logs").apply { mkdirs() }
+        File(logsDir, "diag-20261023-100000-000.log").writeText("only\n")
+        val perfDir = File(root, "performance").apply { mkdirs() }
+        File(perfDir, "perf-20260101.jsonl").writeText("x".repeat(3 * 1024 * 1024))
+        File(perfDir, "perf-20260201.jsonl").writeText("x".repeat(3 * 1024 * 1024))
+        val zip = DiagExporter.buildExportZip(logsDir, null, File(root, "out"), perfDir) { 1_762_000_000_000L }
+        ZipFile(zip).use { zf ->
+            val names = zf.entries().toList().map { it.name }.toSet()
+            assertTrue(names.contains("logs/diag-20261023-100000-000.log"))
+            assertTrue(names.contains("performance/perf-20260201.jsonl"))
+            assertTrue(!names.contains("performance/perf-20260101.jsonl"))
+        }
+    }
 }
