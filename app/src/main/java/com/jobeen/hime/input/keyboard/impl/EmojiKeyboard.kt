@@ -225,7 +225,7 @@ class EmojiKeyboard(
     private var sidePanelItemDefs: List<KeyDef> = emptyList()
 
     init {
-        sideReturnBtn.borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context)
+        sideReturnBtn.borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
         sideReturnBtn.hMargin = 0
         sideReturnBtn.vMargin = 0
         sideReturnBtn.setOnClickListener {

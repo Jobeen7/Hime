@@ -90,6 +90,9 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             ?: IconThemeEditorViewModel()
     }
     var themes by editorVm.themesState
+    // M-I4：损坏的图标主题文件名（可读但解析失败）；列表页灰显一行，可删。
+    var corruptThemes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pendingDeleteCorrupt by rememberSaveable { mutableStateOf<String?>(null) }
     var activeName by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by editorVm.editingState
     /** 打开编辑时的原名（null = 新建）：重名检查与改名后删旧文件用。 */
@@ -123,8 +126,9 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
 
     fun refresh() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) { IconThemeStore.list(context) }
+            val (loaded, corrupt) = withContext(Dispatchers.IO) { IconThemeStore.listWithCorrupt(context) }
             themes = loaded
+            corruptThemes = corrupt
             activeName = IconThemeStore.getActiveName(context)
         }
     }
@@ -154,7 +158,11 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             is IconThemeQrImporter.ScanResult.WrongType ->
                 errorText = msgQrWrongType
             is IconThemeQrImporter.ScanResult.Invalid ->
-                errorText = msgQrInvalid
+                // M-I4：带原因的 Invalid 如实报错（是“码不对”“版本不对”
+                // 还是“映射非法”）；无原因时回落笼统无效。
+                errorText = result.template?.let {
+                    IconThemeDiagException(it, result.args).format(context.resources)
+                } ?: msgQrInvalid
         }
     }
 
@@ -214,7 +222,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         if (draft == null) {
             // ---- 主题列表 ----
             GroupCard {
-                if (themes.isEmpty()) {
+                if (themes.isEmpty() && corruptThemes.isEmpty()) {
                     Text(
                         text = stringResource(R.string.icon_theme_no_themes),
                         modifier = Modifier.padding(16.dp),
@@ -227,6 +235,28 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         subtitle = LauncherIcon.displayName(context, theme.launcherIcon.ifEmpty { LauncherIcon.getSelected(context) }),
                         onClick = { editing = theme; originalName = theme.name; errorText = null },
                     )
+                }
+                // M-I4：损坏的图标主题灰显一行（副标题“已损坏，可删除”），
+                // 点删除弹确认；不进可用列表、不谎报为可用主题。
+                corruptThemes.forEach { name ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = name,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.icon_theme_corrupt_row),
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(onClick = { pendingDeleteCorrupt = name }) {
+                            Text(stringResource(R.string.icon_theme_delete))
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -310,13 +340,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = {
                 val name = draft.name.trim()
-                if (name.isEmpty()) {
-                    errorText = msgNameHint
-                    return@Button
-                }
-                if (themes.any { it.name == name && it.name != originalName }) {
-                    errorText = msgNameExists
-                    return@Button
+                // m-04：保存与应用共用 validateIconThemeName（空名／重名
+                // 同口径拒绝；重名排除自身原名）。
+                when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
+                    IconThemeNameError.EMPTY -> {
+                        errorText = msgNameHint
+                        return@Button
+                    }
+                    IconThemeNameError.DUPLICATE -> {
+                        errorText = msgNameExists
+                        return@Button
+                    }
+                    null -> {}
                 }
                 val toSave = draft.copy(name = name)
                 scope.launch {
@@ -342,9 +377,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Button(onClick = {
                 val name = draft.name.trim()
-                if (name.isEmpty()) {
-                    errorText = msgNameHint
-                    return@Button
+                // m-04：与保存同一口径——应用前也校验空名与重名（旧口径
+                // 只查空名，重名会直接应用并删旧文件）。
+                when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
+                    IconThemeNameError.EMPTY -> {
+                        errorText = msgNameHint
+                        return@Button
+                    }
+                    IconThemeNameError.DUPLICATE -> {
+                        errorText = msgNameExists
+                        return@Button
+                    }
+                    null -> {}
                 }
                 scope.launch {
                     runCatching {
@@ -421,6 +465,30 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             )
         }
 
+        // M-I4：损坏的图标主题删除确认（列表页灰显行触发）。
+        pendingDeleteCorrupt?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteCorrupt = null },
+                title = { Text(stringResource(R.string.icon_theme_delete)) },
+                text = { Text(stringResource(R.string.icon_theme_delete_confirm, target)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingDeleteCorrupt = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { IconThemeStore.delete(context, target) }
+                            refresh()
+                            toast(msgDeleted)
+                        }
+                    }) { Text(stringResource(R.string.icon_theme_delete)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteCorrupt = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
         if (showQrDialog) {
             val code = runCatching { IconThemeQrCodec.encode(draft) }.getOrNull()
             val bitmap = remember(code) {
@@ -474,4 +542,22 @@ internal class IconThemeEditorViewModel : ViewModel() {
     fun discardEditing() {
         editingState.value = null
     }
+}
+
+/** m-04：图标主题名校验失败原因（保存与应用共用同一口径）。 */
+internal enum class IconThemeNameError { EMPTY, DUPLICATE }
+
+/**
+ * m-04：图标主题名校验（纯函数，JVM 可单测）——保存与应用共用：
+ * 空名拒绝；与他人重名拒绝；改回自身原名不算重名。
+ * 调用方先 trim 再传 name。
+ */
+internal fun validateIconThemeName(
+    name: String,
+    existingNames: List<String>,
+    originalName: String?,
+): IconThemeNameError? {
+    if (name.isEmpty()) return IconThemeNameError.EMPTY
+    if (existingNames.any { it == name && it != originalName }) return IconThemeNameError.DUPLICATE
+    return null
 }

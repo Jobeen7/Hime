@@ -55,4 +55,55 @@ class SkinStyleTest {
         assertEquals("#222222", merged.darkColors["key"])
         assertEquals(base, SkinStyle.EMPTY.mergedOver(base))
     }
+
+    // E1：FMT-m24 —— validate() 校验 backgroundColor（旧代码只校验 colors 表）。
+    @Test
+    fun validate_backgroundColorHexChecked() {
+        val bad = style().copy(backgroundColor = "red")
+        assertTrue(bad.validate().any { it.contains("backgroundColor") })
+        assertTrue(style().copy(backgroundColor = "#80FF0000").validate().isEmpty())
+        assertTrue(style().copy(backgroundColor = null).validate().isEmpty())
+    }
+
+    // E1：FMT-m25 —— skinReadIssue 的 kind 分类补全（映射丢失 / 字段回落 /
+    // 资源缺失不再一律落 INFO）。
+    @Test
+    fun skinReadIssue_kindClassification() {
+        assertEquals(
+            SkinIssue.Kind.RETAINED_INACTIVE,
+            skinReadIssue("unmapped_click", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.RETAINED_INACTIVE,
+            skinReadIssue("page_switch_unsupported", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.RETAINED_INACTIVE,
+            skinReadIssue("long_press_delay_ignored", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.FIELD_FALLBACK,
+            skinReadIssue("unresolved_color_alias", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.FIELD_FALLBACK,
+            skinReadIssue("background_image_guessed", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.FIELD_FALLBACK,
+            skinReadIssue("back_style_truncated", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.RESOURCE_FALLBACK,
+            skinReadIssue("missing_resource", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.RESOURCE_FALLBACK,
+            skinReadIssue("image_too_large", "").kind,
+        )
+        assertEquals(
+            SkinIssue.Kind.REJECTED,
+            skinReadIssue("background_type_unknown", "").kind,
+        )
+    }
 }

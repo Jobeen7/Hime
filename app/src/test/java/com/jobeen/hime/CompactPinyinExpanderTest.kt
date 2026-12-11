@@ -17,6 +17,7 @@ class CompactPinyinExpanderTest {
 
     private val t9 = CompactLayoutGenerator.groupingFor(9)!!
     private val t14 = CompactLayoutGenerator.groupingFor(14)!!
+    private val t17 = CompactLayoutGenerator.groupingFor(17)!!
     private val t18 = CompactLayoutGenerator.groupingFor(18)!!
 
     @Test
@@ -59,6 +60,29 @@ class CompactPinyinExpanderTest {
         assertEquals(
             listOf("wa", "q", "w"),
             PinYinUtil.possibleCompactCombinations(t18, "qa").toList(),
+        )
+    }
+
+    @Test
+    fun t17QuHasNoQiButYu() {
+        // 17 键的 i 自成一组、u 与 y 同组：qu 的码是 QY——qi 的码是
+        // QI，不在 QY 前缀里；yu 的码是 YY，仍在。
+        assertEquals(
+            listOf("qu", "wu", "q", "w"),
+            PinYinUtil.possibleCompactCombinations(t17, "qu").toList(),
+        )
+        assertEquals(
+            listOf("q", "w"),
+            PinYinUtil.possibleCompactCombinations(t17, "q").toList(),
+        )
+        assertEquals(
+            listOf("yu", "y"),
+            PinYinUtil.possibleCompactCombinations(t17, "yu").toList(),
+        )
+        // a/s 同组：单键 a 展开 a、s。
+        assertEquals(
+            listOf("a", "s"),
+            PinYinUtil.possibleCompactCombinations(t17, "a").toList(),
         )
     }
 

@@ -375,13 +375,13 @@ class WanxiangUpdateManagerTest {
 
     // ---- P3-6：fetchRelease 1 MiB 有界读接线 ----
 
-    private fun fakeReleaseClient(body: String): OkHttpClient =
+    private fun fakeReleaseClient(body: String, status: Int = 200): OkHttpClient =
         OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
+                .code(status)
+                .message(if (status == 200) "OK" else "Not Found")
                 .body(body.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build()
@@ -389,10 +389,10 @@ class WanxiangUpdateManagerTest {
     @Test
     fun fetchRelease_over1MiB_throwsBodyTooLarge() {
         // P3-6：超 1 MiB 的 Release 体即检查失败（不整读、不解析）。
-        // 注意：本接线调 ClipSyncTransport.bodyStringAtMost，委托共享
-        // BoundedRead.bodyStringAtMost，超限抛共享 BodyTooLargeException
-        //（仍是 IOException；消息为 "HTTP body exceeds limit"）——
-        // 断言类型＋文案双钉。
+        // 注意：B-C3 后本接线经 githubGetResult 委托共享
+        // BoundedRead.bodyStringAtMost，超限原样重抛共享
+        // BodyTooLargeException（仍是 IOException；消息为
+        // "HTTP body exceeds limit"）——断言类型＋文案双钉。
         val big = "x".repeat(WanxiangUpdateManager.MAX_RELEASE_BYTES.toInt() + 1)
         val ex = assertThrows(BodyTooLargeException::class.java) {
             WanxiangUpdateManager.fetchRelease(
@@ -401,6 +401,32 @@ class WanxiangUpdateManagerTest {
             )
         }
         assertTrue(ex.message?.contains("exceeds limit") == true)
+    }
+
+    /**
+     * 守门测试（D 批 B-C3）：fetchRelease 转调 githubGetResult 后，
+     * 非 2xx 仍须报带 HTTP 码的旧文案（不许吞成笼统失败）。
+     */
+    @Test
+    fun fetchRelease_http404_reportsStatusCode() {
+        val ex = assertThrows(IllegalStateException::class.java) {
+            WanxiangUpdateManager.fetchRelease(
+                fakeReleaseClient("{}", status = 404),
+                "owner/repo/releases/latest",
+            )
+        }
+        assertTrue(ex.message?.contains("HTTP 404") == true)
+    }
+
+    @Test
+    fun fetchRelease_emptyBody_reportsEmpty() {
+        val ex = assertThrows(IllegalStateException::class.java) {
+            WanxiangUpdateManager.fetchRelease(
+                fakeReleaseClient(""),
+                "owner/repo/releases/latest",
+            )
+        }
+        assertTrue(ex.message?.contains("版本检查返回为空") == true)
     }
 
     @Test

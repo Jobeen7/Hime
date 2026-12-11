@@ -252,7 +252,10 @@ class StyledKeyDrawable(
         val radius = min(cornerRadiusPx, min(rect.width(), rect.height()) / 2f)
             .coerceAtLeast(0f)
         val path = cornerPath(rect, radius, continuous)
-        if (shadowColor != null) {
+        // m2：半径为 0 时阴影画笔无模糊滤镜（init 只在 radius > 0 时设
+        // BlurMaskFilter），原条件只看 shadowColor != null，会把偏移后
+        // 的实色轮廓当阴影画出——须同时要求半径 > 0。
+        if (shadowColor != null && shadowRadiusPx > 0f) {
             canvas.save()
             canvas.translate(shadowDxPx, shadowDyPx)
             canvas.drawPath(path, shadowPaint)
@@ -298,8 +301,11 @@ class StyledKeyDrawable(
     }
 
     private fun shaderFor(gradient: KeyGradient, rect: RectF): Shader {
-        val colors = gradient.colors.toIntArray()
-        val positions = gradient.locations?.toFloatArray()
+        // m3：颜色与停靠点先过 gradientStops 归一化（长度不等／停靠点
+        // 越界／非递增时丢弃停靠点走均匀分布；少于 2 色时补齐），
+        // 否则 LinearGradient/RadialGradient/SweepGradient 在长度
+        // 不等时抛 IllegalArgumentException。
+        val (colors, positions) = gradientStops(gradient.colors, gradient.locations)
         return when (gradient.type) {
             KeyGradientType.LINEAR -> {
                 val start = gradient.startPoint
@@ -341,12 +347,40 @@ class StyledKeyDrawable(
         fillPaint.colorFilter = colorFilter
         strokePaint.colorFilter = colorFilter
         lowerEdgePaint.colorFilter = colorFilter
+        // m1：与 setAlpha/applyAlpha 覆盖的五支画笔对齐——阴影与内阴影
+        // 也须跟随滤镜，否则灰度/去色滤镜下阴影仍以原色出现。
+        shadowPaint.colorFilter = colorFilter
+        innerShadowPaint?.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
     companion object {
+        /**
+         * m3：渐变停靠点归一化（纯函数，JVM 可单测）。
+         * - 空颜色表 → 双透明色均匀渐变（不崩）；
+         * - 单色 → 复制为双色；
+         * - 停靠点与颜色不等长、越界 [0,1] 或非严格递增 → 丢弃停靠点，
+         *   返回 null（调用方走均匀分布）。
+         */
+        internal fun gradientStops(
+            colors: List<Int>,
+            locations: List<Float>?,
+        ): Pair<IntArray, FloatArray?> {
+            val safeColors = when {
+                colors.isEmpty() -> intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT)
+                colors.size == 1 -> intArrayOf(colors[0], colors[0])
+                else -> colors.toIntArray()
+            }
+            val safePositions = locations?.toFloatArray()?.takeIf { positions ->
+                positions.size == safeColors.size &&
+                    positions.all { it in 0f..1f } &&
+                    positions.asList().zipWithNext().all { (a, b) -> a < b }
+            }
+            return safeColors to safePositions
+        }
+
         /**
          * 圆角路径：连续曲线用三次贝塞尔（控制距 0.75r），
          * 圆弧用系统圆角矩形。

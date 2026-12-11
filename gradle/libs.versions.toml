@@ -21,6 +21,9 @@ commonsCompress = "1.27.1"
 zxing = "4.3.0"
 rhino = "1.8.0"
 autofill = "1.1.0"
+# SVG→Drawable（B3，com.caverock:androidsvg-aar，Apache 2.0）：图标主题
+# 的内联 SVG 经 AndroidSvgRenderer 转 Drawable；AAR 202,395 字节。
+androidsvg = "1.4"
 # 折叠屏折痕和半折姿态（FoldingFeature，§3.2-19）。
 androidxWindow = "1.5.1"
 # Lint API 版本与 AGP 同步：AGP X.Y.Z → lint (X+23).Y.Z（googlesamples
@@ -30,6 +33,10 @@ lint = "32.1.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+# B-D9 跟进：主源码直接 import androidx.appcompat（ImeToastView 继承 AppCompatTextView、
+# LauncherIconPainter 用 AppCompatResources），以前靠 material 传递带入编译类路径；
+# 删 material 后编译类路径无 appcompat，必须直引（版本取基底解析的 1.7.0）。
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version = "1.7.0" }
 androidx-autofill = { group = "androidx.autofill", name = "autofill", version.ref = "autofill" }
 androidx-window = { group = "androidx.window", name = "window", version.ref = "androidxWindow" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -43,12 +50,14 @@ androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graph
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 splitties-bitflags = { module = "com.louiscad.splitties:splitties-bitflags", version.ref = "splitties" }
 splitties-views-dsl = { module = "com.louiscad.splitties:splitties-views-dsl", version.ref = "splitties" }
 splitties-views-dsl-constraintlayout = { module = "com.louiscad.splitties:splitties-views-dsl-constraintlayout", version.ref = "splitties" }
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
+# SVG→Drawable（B3，Apache 2.0，见上 androidsvg 版本注）。
+androidsvg = { group = "com.caverock", name = "androidsvg-aar", version.ref = "androidsvg" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

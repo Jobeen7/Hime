@@ -57,7 +57,8 @@ class RimeKnowledgeAssetsTest {
             "bambooime", "typefree", "foxy", "rimeinn", "weasel",
             "squirrel", "ibus", "agent-skills", "rime-plum", "rime-weasel",
             "trime", "hamster", "lyraime", "xime", "cobra",
-            "小狼毫", "同文输入法", "元书输入法", "仓输入法", "灵韵输入法", "曦码输入法", "超越输入法",
+            "小狼毫", "同文输入法", "元书输入法", "元书", "仓输入法", "灵韵输入法", "曦码输入法", "超越输入法",
+            "虎鹅", "tigirl",
         )
     }
 

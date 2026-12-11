@@ -111,6 +111,10 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
     var fuzzyGroups by remember {
         mutableStateOf(MergeWiring.fuzzyGroups(context))
     }
+    // F08 常用句学习总开关（默认关）。
+    var sentenceLearningEnabled by remember {
+        mutableStateOf(MergeWiring.isSentenceLearningEnabled(context))
+    }
     var showFuzzyGroupsDialog by remember { mutableStateOf(false) }
     val fuzzyGroupsAllText = stringResource(
         R.string.candidate_fuzzy_groups_all,
@@ -234,6 +238,15 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 )
                 // F15 计算器候选门控（默认开）：关时算式不再注入候选栏首位。
                 MergedGateRow(MergeFeatureGate.Feature.CALCULATOR)
+                SwitchRow(
+                    title = stringResource(R.string.sentence_learning_title),
+                    subtitle = stringResource(R.string.sentence_learning_desc),
+                    checked = sentenceLearningEnabled,
+                    onCheckedChange = {
+                        sentenceLearningEnabled = it
+                        MergeWiring.setSentenceLearningEnabled(context, it)
+                    },
+                )
             }
 
             SettingsGroup(title = stringResource(R.string.candidate_window)) {

@@ -149,14 +149,6 @@ class RichMediaCommitterTest {
         )
     }
 
-    @Test
-    fun gateRefusesNonContentScheme() {
-        assertFalse(RichMediaGate.isContentScheme("file:///x/a.png"))
-        assertFalse(RichMediaGate.isContentScheme("/x/a.png"))
-        assertFalse(RichMediaGate.isContentScheme(""))
-        assertTrue(RichMediaGate.isContentScheme("content://com.example/p/1"))
-    }
-
     // ---- RichMediaStaging（纯文件 IO，JVM 可测） ----
 
     @Test

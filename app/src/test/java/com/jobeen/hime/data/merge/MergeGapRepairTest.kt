@@ -71,20 +71,6 @@ class MergeGapRepairTest {
     }
 
     @Test
-    fun backup_rejectsBadChecksumDupAndTraversal() {
-        assertNull(UnifiedBackup.build(listOf(UnifiedBackup.Entry("data/a", 10, "zzzzzzzz"))))
-        assertNull(UnifiedBackup.build(listOf(UnifiedBackup.Entry("../etc", 10, "abcd1234"))))
-        assertNull(
-            UnifiedBackup.build(
-                listOf(
-                    UnifiedBackup.Entry("data/a", 10, "abcd1234"),
-                    UnifiedBackup.Entry("data/a", 10, "abcd1234"),
-                ),
-            ),
-        )
-    }
-
-    @Test
     fun script_rejectsUnsafeCommandName() {
         val bad = listOf(ScriptExtension.Command("../evil", 1))
         assertTrue(ScriptExtension.validate("s", "1.0", bad) != null)

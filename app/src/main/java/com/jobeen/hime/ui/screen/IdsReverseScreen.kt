@@ -138,15 +138,10 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                             withContext(Dispatchers.Main) {
                                 when (result) {
                                     is IdsSync.Result.Success -> {
-                                        IdsPrefs.setLastSyncMs(
-                                            context, System.currentTimeMillis()
-                                        )
-                                        IdsPrefs.setLastResult(context, "ok")
                                         IdsIndex.invalidate()
                                         message = downloadOkFormat.format(result.entries)
                                     }
                                     is IdsSync.Result.Failed -> {
-                                        IdsPrefs.setLastResult(context, result.reason)
                                         message = downloadFailedFormat.format(result.reason)
                                     }
                                 }

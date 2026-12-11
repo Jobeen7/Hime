@@ -62,7 +62,7 @@ EXPECTED_VERSION_CODE="${3:?usage: verify_release.sh <apk> <versionName> <versio
 EXPECTED_SIGNER_SHA256="3b7c73facdfe4e2c53b6dc1aafe249662d2d5fd211a65ec6d938e118eb074c5a"
 # 2026-11-28 修正：原常量 511831… 原常量与当前仓库签名不一致
 # Hime 自有证书：CN=Hime, OU=Hime, O=Jobeen7, L=Shanghai, ST=Shanghai, C=CN。CI keystore 固定，包之间可覆盖升级。
-EXPECTED_RESOURCE_SHA256="651892f881f19209257314e4c7182554f94cff5917d0a4d7de793659fd844b0c"
+EXPECTED_RESOURCE_SHA256="3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48"
 # 自编 sherpa-onnx 库（关 TTS）在 APK lib/arm64-v8a 下的未压缩字节数
 EXPECTED_SHERPA_JNI=3514248
 EXPECTED_SHERPA_CAPI=3265488
@@ -192,7 +192,6 @@ DEX_STRINGS="$(strings "$TMPDIR_V"/classes*.dex)"
 PRESENT_REQUIRED="
 Lcom/jobeen/hime/engine/rime/core/Rime;
 Lcom/jobeen/hime/engine/rime/core/RimeConfig;
-Lcom/jobeen/hime/engine/rime/core/RimeKeyEvent;
 Lcom/jobeen/hime/engine/rime/core/CandidateProto;
 Lcom/jobeen/hime/engine/rime/core/CommitProto;
 Lcom/jobeen/hime/engine/rime/core/ContextProto;

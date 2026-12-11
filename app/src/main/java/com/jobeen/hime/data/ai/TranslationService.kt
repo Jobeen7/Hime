@@ -6,6 +6,7 @@ import com.jobeen.hime.base.net.BoundedRead.bodyStringAtMost
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.util.JsonStringEscape
 import com.jobeen.hime.base.util.JsonUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -307,6 +308,8 @@ class OnlineTranslator(
                 out.append(part.substring(end))
             }
             TranslationResult.Ok(out.toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             TranslationResult.Fail("network", e.message.orEmpty())
         }
@@ -424,9 +427,6 @@ object OfflineTranslator {
     fun resetEngine() {
         engine = PhrasebookOfflineEngine
     }
-
-    /** 当前引擎是否为 Foxlet 引擎（接线自查用）。 */
-    fun isFoxletEngine(): Boolean = engine is FoxletOfflineEngine
 
     /**
      * 支持的设备上把引擎换成 Foxlet（已换过则不做任何事）。

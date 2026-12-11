@@ -23,6 +23,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
@@ -76,6 +77,13 @@ object KeyboardStateManager {
     private fun updateCurrentSchema(schema: EngineMessage.Schema?) {
         currentSchema = schema
         com.jobeen.hime.input.stats.InputStats.setScheme(schema?.id.orEmpty())
+        // 诊断“最后已知状态”（审计第 2 项）：切方案时把最后已知方案
+        // id 写进 prefs；schema 为空时不写（保留上次已知值）。写盘走
+        // apply() 异步（见 persistDiagLastKnownSchema），不阻塞切换。
+        // appContext 在参数求值时抛错（JVM 单测无 Application 时
+        // IllegalStateException），函数内的 runCatching 只盖写盘、
+        // 盖不住参数求值，故整句在调用方包 runCatching。
+        runCatching { persistDiagLastKnownSchema(appContext, schema?.id) }
     }
     private var defaultKeyboardName = QwertyKeyboard.NAME
 
@@ -118,6 +126,15 @@ object KeyboardStateManager {
     // 设置页接线，本轮不碰设置页。
     private const val KEY_SCHEME_KEYBOARD_MEMORY_ENABLED = "scheme_keyboard_memory_enabled"
     private const val KEY_SCHEME_KEYBOARD_PREFIX = "scheme_keyboard."
+    /**
+     * 诊断“最后已知状态”键（审计第 2 项）：切方案／切键盘时写进
+     * keyboard_settings（与 KeyboardManager 偏好同文件）；导出快照节
+     * （工人 A）读此三键，从未写过时读不到、导出写“未知”。键名已与
+     * 导出侧定死，不得擅自改名。只记 id／名，不记用户数据。
+     */
+    const val KEY_DIAG_LAST_SCHEMA_ID = "diag_last_schema_id"
+    const val KEY_DIAG_LAST_KEYBOARD_NAME = "diag_last_keyboard_name"
+    const val KEY_DIAG_LAST_KEYBOARD_TYPE = "diag_last_keyboard_type"
     private val schemeKeyboardMemory: MutableMap<String, String> = hashMapOf()
 
     /** 内置主键盘名（可用性校验：内置名恒可建，见 createKeyboard 回退链）。 */
@@ -126,6 +143,7 @@ object KeyboardStateManager {
         T9Keyboard.NAME,
         T14Keyboard.NAME,
         T15Keyboard.NAME,
+        T17Keyboard.NAME,
         T18Keyboard.NAME,
     )
 
@@ -142,6 +160,11 @@ object KeyboardStateManager {
             }
         }
     }
+
+    /** 诊断快照读口（导出侧用；从未写过返回 null，导出写“未知”）。 */
+    fun lastKnownSchemaId(): String? = readDiagLastKnownSchemaId(appContext)
+    fun lastKnownKeyboardName(): String? = readDiagLastKnownKeyboardName(appContext)
+    fun lastKnownKeyboardType(): String? = readDiagLastKnownKeyboardType(appContext)
 
     /** 本方案记过的键盘 id（内存缓存读穿 SharedPreferences）；无记忆/开关关时返回 null。 */
     fun rememberedKeyboardId(schemeId: String?): String? {
@@ -721,6 +744,16 @@ object KeyboardStateManager {
         if (currentKeyboardName == name && type != null && typeState.switchTo(type)) {
             if (persist) persistType(type)
         }
+        // 诊断“最后已知状态”（审计第 2 项）：键盘确已挂上
+        // （currentKeyboardName == name；factory 未注入致 attach
+        // 失败时名未变、不写）才记最后已知键盘名／类型；去重早返
+        // 时上次已写过，不重复写。场景强制键盘（persist=false 的
+        // 数字／密码分支）同样记——记的是实际最后一次显示的键盘，
+        // 与恢复用 persistType 的写盘口径无关，导出只读、不恢复。
+        // appContext 参数求值抛错须在调用方吞掉（同 updateCurrentSchema）。
+        if (currentKeyboardName == name) {
+            runCatching { persistDiagLastKnownKeyboard(appContext, name, typeState.current) }
+        }
         val kb = keyboards[name]
         kb?.updateSpaceKeyText(spaceFallbackText())
         // 双拼提示（C19）：与标点模式同批刷新——切方案同名复用实例时
@@ -901,14 +934,21 @@ object KeyboardStateManager {
     fun handleEngineMessage(message: EngineMessage) {
         when (message) {
             is EngineMessage.Status -> {
+                val composingChanged = message.isComposing != isComposing
                 isComposing = message.isComposing
                 updateReturnKeyIfNeeded()
+                // m5：组字态变化时同步空格标（组字中 →「选定」，否则回方案名／皮肤文案）。
+                if (composingChanged) {
+                    currentKeyboardName?.let { keyboards[it]?.updateSpaceKeyComposing(isComposing) }
+                }
             }
 
             is EngineMessage.Commit -> {
                 if (isComposing) {
                     isComposing = false
                     updateReturnKeyIfNeeded()
+                    // m5：上屏后组字结束，空格标回方案名／皮肤文案。
+                    currentKeyboardName?.let { keyboards[it]?.updateSpaceKeyComposing(false) }
                 }
             }
 
@@ -1268,6 +1308,65 @@ internal fun schemeKeyboardMemoryAction(
     if (keyboardName == schemeLayout) return SchemeKeyboardMemoryAction.Forget
     return SchemeKeyboardMemoryAction.Remember(keyboardName)
 }
+
+/**
+ * 诊断“最后已知状态”写侧（审计第 2 项，可单测）：切方案时把最后
+ * 已知方案 id 写进 keyboard_settings（与 KeyboardManager 偏好同
+ * 文件）。只记 id，不记用户数据。id 为空时不写（保留上次已知值，
+ * 方案表空时无已知方案可记）。androidx edit 默认 apply() 异步写
+ * 盘，不阻塞调用方；写盘失败内部吞掉（真机偏好异常不得影响切换）。
+ * 注意：调用方须另包 runCatching——appContext 在参数求值时抛错
+ * （JVM 单测无 Application），函数内的 runCatching 盖不住参数求值。
+ */
+internal fun persistDiagLastKnownSchema(context: Context, schemaId: String?) {
+    if (schemaId.isNullOrBlank()) return
+    runCatching {
+        context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KeyboardStateManager.KEY_DIAG_LAST_SCHEMA_ID, schemaId)
+        }
+    }
+}
+
+/**
+ * 诊断“最后已知状态”写侧（审计第 2 项，可单测）：键盘确已挂上时
+ * 把最后已知键盘名／类型写进同一偏好文件。只记名，不记用户数据。
+ * 名为空时整条不写（无已知键盘可记）；类型为空时只写名、不动
+ * 类型键（保留上次已知类型）。与 persistDiagLastKnownSchema 同
+ * 口径：apply() 异步写盘，失败内部吞掉。
+ */
+internal fun persistDiagLastKnownKeyboard(
+    context: Context,
+    keyboardName: String?,
+    keyboardType: String?,
+) {
+    if (keyboardName.isNullOrBlank()) return
+    runCatching {
+        context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_NAME, keyboardName)
+            if (!keyboardType.isNullOrBlank()) {
+                putString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_TYPE, keyboardType)
+            }
+        }
+    }
+}
+
+/** 诊断“最后已知状态”读侧（导出侧用；从未写过返回 null，导出写“未知”）。 */
+internal fun readDiagLastKnownSchemaId(context: Context): String? = runCatching {
+    context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KeyboardStateManager.KEY_DIAG_LAST_SCHEMA_ID, null)
+}.getOrNull()
+
+/** 诊断“最后已知状态”读侧（导出侧用；从未写过返回 null，导出写“未知”）。 */
+internal fun readDiagLastKnownKeyboardName(context: Context): String? = runCatching {
+    context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_NAME, null)
+}.getOrNull()
+
+/** 诊断“最后已知状态”读侧（导出侧用；从未写过返回 null，导出写“未知”）。 */
+internal fun readDiagLastKnownKeyboardType(context: Context): String? = runCatching {
+    context.getSharedPreferences(KeyboardManager.PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KeyboardStateManager.KEY_DIAG_LAST_KEYBOARD_TYPE, null)
+}.getOrNull()
 
 /** 新窗口复位决策（纯决策，可单测）。 */
 internal sealed interface WindowReset {

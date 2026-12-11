@@ -3,6 +3,7 @@
 package com.jobeen.hime.data.ai.edit
 
 import com.jobeen.hime.base.util.JsonUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
@@ -257,6 +258,8 @@ class AiEditRerunCoordinator(
         val pcm = audioCache.read(recordId) ?: return AiEditRerunResult.Failed("audio_unavailable")
         val raw = try {
             recognizer.recognize(pcm)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         } ?: return AiEditRerunResult.Failed("recognize_failed")

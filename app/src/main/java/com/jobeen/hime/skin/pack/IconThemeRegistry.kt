@@ -11,14 +11,14 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * 图标主题（F09b）：随包发行的 5 套图标主题文件（assets 内
+ * 图标主题（F09b）：随包发行的图标主题文件（assets 内
  * `skin/bundled/icon_themes/` 目录下的 JSON 文件，来源记“内置图标主题”）。
  *
  * 文件格式：`{name, author, version, thumbnail_svg, icons: {key: svg}}`，
  * key 如 `keys.capslock.none` / `keys.letter.a`，值为内联 SVG 字符串。
  * 登记表只存元数据（id / 名称 / 作者 / 版本 / 图标数 / 源哈希 /
  * 资产路径），不存 SVG 全文；SVG 内容只在激活某套主题时按需解析
- * 一次并缓存（单套缓存，切换即换出——图标主题文件最大 273 KB，
+ * 一次并缓存（单套缓存，切换即换出——图标主题文件最大约 490 KB，
  * 启动期与热路径一律不解析）。
  *
  * 本文件只做登记与按需取图；图标主题编辑 / QR 导入是 C25 的事，
@@ -46,7 +46,7 @@ sealed class IconThemeResult {
 
 object IconThemeParser {
 
-    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；5 套均 < 300 KB）。 */
+    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径）。 */
     const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
 
     private val json = JsonUtil.lenient
@@ -56,6 +56,12 @@ object IconThemeParser {
      * SVG 全文不进内存常驻——解析期取键名后即丢弃）。
      * 失败口径：超限 / 非 JSON / 缺 name / icons 非对象或为空 /
      * version 非整数——一律 Failed，不抛异常。
+     *
+     * m-1：只消费标准槽位（[HimeIconTheme.KEY_SLOTS]）——
+     * KeyIconSlotMap.slotFor 只产出这些槽位。来源主题里超出此表的
+     * keys.* 槽（如水彩的 keys.letter.*／keys.numpad.*／标点槽）
+     * 校验照收（B 批 M-F4 已放宽），键名保留在登记表内，但绘制链路永不取用；
+     * 不跨主题复制资产、不把来源槽硬映射到标准槽。
      */
     fun parse(bytes: ByteArray, iconThemeId: String, assetPath: String): IconThemeResult {
         if (bytes.size > MAX_ICON_THEME_BYTES) {
@@ -75,8 +81,16 @@ object IconThemeParser {
         val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
             ?: return IconThemeResult.Failed("missing_name", "name absent or blank")
         val author = (root["author"] as? JsonPrimitive)?.content.orEmpty()
-        val version = (root["version"] as? JsonPrimitive)?.content?.toIntOrNull()
-            ?: return IconThemeResult.Failed("missing_version", "version absent or not int")
+        // FMT-m28：缺失 version 取 1，与模型 HimeIconTheme.version
+        // 的默认值一致（此前登记比模型严格，手写缺 version 的文件在
+        // 登记处被拒）；在位但非整数仍 Failed（畸形值，不是缺失）。
+        val versionNode = root["version"] as? JsonPrimitive
+        val version = if (versionNode == null) {
+            1
+        } else {
+            versionNode.content.toIntOrNull()
+                ?: return IconThemeResult.Failed("bad_version", "version is not int")
+        }
         val icons = root["icons"] as? JsonObject
             ?: return IconThemeResult.Failed("missing_icons", "icons absent or not object")
         if (icons.isEmpty()) {

@@ -460,9 +460,6 @@ class AssistantConversationState(
         }
     }
 
-    fun hasAppliedProposal(): Boolean =
-        pending?.let { it.applied && !closed && gate.current(it.ticket) } == true
-
     /** 经原始读／提案校验重建一份明确未消费的提案。 */
     fun restorePendingProposal() {
         if (closed || busy || pending != null) return

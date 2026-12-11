@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
  */
 object AppReset {
     /** 内置 Lite 方案集，顺序与默认 default.yaml 的 schema_list 一致。 */
-    val BUILTIN_LITE_IDS = listOf("wanxiang_t9", "wanxiang_lite", "wanxiang_english", "wanxiang_mixedcode")
+    val BUILTIN_LITE_IDS = listOf("wanxiang_t9", "wanxiang_lite", "wanxiang_english", "wanxiang_mixedcode", "wanxiang_14key", "wanxiang_15key", "wanxiang_17key")
 
     /**
      * 重置时清空的偏好文件名白名单（只列全树实际存在的，不凭空编造；
@@ -56,6 +56,8 @@ object AppReset {
         RimeSyncPrefs.PREFS_NAME, // rime_sync：WebDAV 同步 UUID 与绑定
         WanxiangUpdateManager.PREFS_NAME, // wanxiang_update：方案更新本地记录
         "clipboard_settings", // ClipboardManager 私有 PREFS_NAME：剪贴板设置
+        "clipboard_sync", // ClipSyncPrefs 私有 PREFS_NAME：同步服务器/账号/密文口令/过滤规则随重置清除
+        "clipboard_extract", // ClipExtractPrefs 私有 PREFS_NAME：自定义提取规则随重置清除
         "phrase_prefs", // PhraseManager 私有 PREFS_NAME：常用语设置
         "deleted_words", // DeletedWordsStore 私有 PREFS_NAME：删词记录
         "speech_client", // SherpaSpeechClient 私有 PREFS_NAME：语音设置

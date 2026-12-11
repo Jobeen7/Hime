@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import com.jobeen.hime.base.feedback.InputFeedbacks
+import com.jobeen.hime.base.feedback.KeySoundKind
 
 open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
@@ -180,6 +181,13 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
 
     /** 逐键显式静音（皮肤 sound:""）：true 时 DOWN 不发任何点按音。 */
     var skinSoundMuted: Boolean = false
+
+    /**
+     * M-Y1：主题级按键音档位（由 BaseKeyboard 按 Press 动作注入，
+     * 见 [keySoundKindForPressAction]；null = 本键无主题音档位）。
+     * DOWN 优先级：显式静音 > 逐键覆写音 > 主题档位音 > 标准音。
+     */
+    var themeKeySoundKind: KeySoundKind? = null
     private val touchSlop: Float = ViewConfiguration.get(ctx).scaledTouchSlop.toFloat()
 
     init {
@@ -248,6 +256,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
                     // 显式静音：不发声
                 } else if (skinAsset != null) {
                     InputFeedbacks.skinSoundEffect(context, skinAsset)
+                } else if (themeKeySoundKind != null) {
+                    // M-Y1：主题档位音（未装表／该档未定义时回退出厂音）。
+                    InputFeedbacks.themeKeySoundEffect(context, themeKeySoundKind!!)
                 } else {
                     InputFeedbacks.soundEffect(context, soundEffect)
                 }
@@ -520,3 +531,17 @@ internal fun shouldCancelRepeatOnLongPress(longPressTriggered: Boolean): Boolean
  */
 internal fun shouldStartRepeat(longPressTriggered: Boolean, repeatEnabled: Boolean): Boolean =
     repeatEnabled && !longPressTriggered
+
+/**
+ * M-Y1：Press 动作 → 主题按键音档位（纯函数，可单测）。
+ * Delete：退格与向前删除／删词；Modifier：大小写（shift）键；
+ * 其余一律 Click（空格／回车／布局切换等普通点按；`actions[]`
+ * 逐动作音随后补时再细分，不与主链路同 PR）。
+ */
+fun keySoundKindForPressAction(action: KeyboardAction): KeySoundKind = when (action) {
+    is KeyboardAction.BackspaceAction,
+    is KeyboardAction.DeleteForwardAction,
+    is KeyboardAction.DeleteTextAction -> KeySoundKind.Delete
+    is KeyboardAction.CapsAction -> KeySoundKind.Modifier
+    else -> KeySoundKind.Click
+}

@@ -325,7 +325,7 @@ class ApkDownloadService : Service() {
             PendingIntent.getActivity(
                 this,
                 0,
-                installIntent(file),
+                AppUpdateManager.buildApkInstallIntent(this, file),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
@@ -355,17 +355,6 @@ class ApkDownloadService : Service() {
             .setAutoCancel(true)
             .build()
         notificationManager.notify(NotificationChannels.APP_UPDATE_NOTIFICATION_ID, notification)
-    }
-
-    private fun installIntent(file: File): Intent {
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            this, "$packageName.fileprovider", file,
-        )
-        return Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
     }
 
     private fun cancelPendingIntent(): PendingIntent =

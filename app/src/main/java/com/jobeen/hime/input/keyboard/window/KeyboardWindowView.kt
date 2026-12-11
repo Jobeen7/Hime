@@ -33,6 +33,9 @@ import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.skin.runtime.GlassMaterialPolicy
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.skin.image.SkinImageStore
+import com.jobeen.hime.skin.image.UserBackgroundStore
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import com.jobeen.hime.skin.symbolbar.AppSymbolBarTypeStore
 import com.jobeen.hime.skin.symbolbar.SymbolBarConfig
@@ -97,13 +100,17 @@ import com.jobeen.hime.base.speech.failover.BackupCandidate
 import com.jobeen.hime.base.speech.failover.resolveBackupPluginId
 import com.jobeen.hime.base.speech.failover.toAsrFailureKind
 import com.jobeen.hime.base.util.TraditionalConverter
+import com.jobeen.hime.input.CombineActionDispatcher
 import com.jobeen.hime.input.ImeInputMethodService
+import com.jobeen.hime.input.InputKeyGate
+import com.jobeen.hime.input.InputKeyGateResult
 import com.jobeen.hime.input.TypedUndoLedger
 import com.jobeen.hime.input.ImeInputConnection
 import com.jobeen.hime.input.dialog.SchemaPickerDialog
 import com.jobeen.hime.input.keyboard.impl.GenericLayoutKeyboard
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
+import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.model.OptionLabelResolver
 import com.jobeen.hime.skin.model.OptionStateMapper
@@ -122,6 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.panel.PanelListener
 import kotlin.math.roundToInt
@@ -144,7 +152,29 @@ class KeyboardWindowView(
 
         /** 配色刷新防抖窗口：窗口内的多次设置变更合并为一次全量刷新 */
         const val REFRESH_COLORS_DEBOUNCE_MS = 200L
+
+        /**
+         * m8/m-12：窗口背景解码回调的去留判定（纯函数，JVM 可单测）。
+         * - 位图为 null → 解码失败（不重试，见 #330 设计口径）；
+         * - 请求资产 ≠ 当前资产或 ≠ 有效资产 → 过期结果；
+         * - 其余 → 应用。
+         */
+        internal fun decideWindowBackgroundApply(
+            bitmapNull: Boolean,
+            requestedAsset: String?,
+            currentAsset: String?,
+            effectiveAsset: String?,
+        ): WindowBackgroundDecision {
+            if (bitmapNull) return WindowBackgroundDecision.DECODE_FAILED
+            if (requestedAsset != currentAsset || requestedAsset != effectiveAsset) {
+                return WindowBackgroundDecision.STALE
+            }
+            return WindowBackgroundDecision.APPLY
+        }
     }
+
+    /** m8/m-12：窗口背景解码回调的去留判定结果。 */
+    internal enum class WindowBackgroundDecision { APPLY, DECODE_FAILED, STALE }
 
     private var cachedColors: KeyboardColors.ColorScheme = KeyboardColors.resolve(context)
 
@@ -166,12 +196,22 @@ class KeyboardWindowView(
      */
     private var pendingInlineAutofill: Pair<List<View>, List<View>>? = null
 
-    /** 当前窗口背景 GIF 动图（SDK≥28 时解原文件；无 GIF 时 null）。 */
-    private var gifDrawable: android.graphics.drawable.AnimatedImageDrawable? = null
+    // M-R6：GIF 背景只显示首帧（BitmapFactory 解码无动画路径；
+    // 旧动图字段已删——它永不赋非 null，只有 stop 后置 null）。
 
     /** 当前已应用的背景图资产 id；解码完成前为请求中的 id，位图到手后不变。 */
     private var windowBackgroundAsset: String? = null
+    /** C3：上次应用的背景是否来自用户覆盖（refreshColorsIfChanged 门控用）。 */
+    private var windowBackgroundIsUserOverride: Boolean = false
     private var windowBackgroundBitmap: android.graphics.Bitmap? = null
+    /**
+     * 背景图效果变换后的位图缓存（C1+C2）：原图仍在
+     * windowBackgroundBitmap；变换（模糊/亮度）只在主题刷新时做一次，
+     * 键 = 资产 + 半径 + 亮度（见 [BackgroundImageEffect.effectCacheKey]），
+     * 不进按键热路径。无效果时本字段恒 null，直接挂原图。
+     */
+    private var windowBackgroundEffectKey: String? = null
+    private var windowBackgroundTransformedBitmap: android.graphics.Bitmap? = null
     /** 玻璃模糊背景层（独立 ImageView，只在玻璃+背景图时出现）。 */
     private var glassBlurLayer: android.widget.ImageView? = null
 
@@ -477,14 +517,32 @@ class KeyboardWindowView(
     var keyActionListener: KeyActionListener
         get() = keyboardStateManager.keyActionListener
         set(value) {
-            keyboardStateManager.keyActionListener = KeyActionListener { action ->
-                // 组合动作（审计 E：combine）：窗口路径先展开——子动作
-                // 各经 transformed（布局切换/返回/语音等拦截照常生效），
-                // 再交下游分发；嵌套 combine 由下游递归处理。
-                if (action is KeyboardAction.CombineAction) {
-                    for (sub in action.actions) {
-                        transformed(sub)?.let { value.onKeyAction(it) }
+            // 组合动作（G3-M1）：与分发层共用 CombineActionDispatcher
+            // 做 delay 切分与延时续发，子动作在实际分发时点逐个经
+            // transformed（布局切换/返回/语音等拦截照常生效，嵌套
+            // combine 同路）；旧实现窗口层立即展开，delay 被静默丢弃。
+            // 延时中换输入框（纪元推进）时丢弃余部，与分发层同口径。
+            val gate = InputKeyGate()
+            val combineDispatcher = CombineActionDispatcher(
+                dispatch = { sub ->
+                    transformed(sub)?.let { value.onKeyAction(it) }
+                },
+                schedule = { delayMs, block ->
+                    val capturedEpoch = gate.capture()
+                    appScope.launch {
+                        delay(delayMs)
+                        if (gate.check(capturedEpoch, "combine_delayed")
+                            !is InputKeyGateResult.Allow
+                        ) {
+                            return@launch
+                        }
+                        block()
                     }
+                },
+            )
+            keyboardStateManager.keyActionListener = KeyActionListener { action ->
+                if (action is KeyboardAction.CombineAction) {
+                    combineDispatcher.dispatchCombine(action.actions)
                 } else {
                     transformed(action)?.let { value.onKeyAction(it) }
                 }
@@ -721,7 +779,23 @@ class KeyboardWindowView(
                 requestLayout()
             }
 
-            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID -> scheduleRefreshColors()
+            // SK-N5：主题切换时采一次内存（键盘进程内采样，聚合进本
+            // 进程 PerfMonitor，性能面板即读；诊断门控 + 5s 限速，
+            // 关时零调用）。风景/莫奈/默认/重置各激活口都经偏好监听
+            // 走到此处，不必在各激活口重复采样。
+            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> {
+                PerfMonitor.sampleMemoryIfDue(context)
+                scheduleRefreshColors()
+            }
+
+            KeyboardManager.Keyboard.KeyRadius.KEY, KeyboardManager.Keyboard.Gap.KEY_HORIZONTAL, KeyboardManager.Keyboard.Gap.KEY_VERTICAL -> scheduleRefreshColors()
+
+            // BL-6：图标主题切换不改配色（resolve 不读图标主题），
+            // 普通配色路会被“配色未变”门控整份挡下；须走 force 路
+            // 全量刷新（refreshColors 内重建键盘，新实例的 lazy
+            // 解析器绑定新主题），否则已建键盘键面图标直到进程
+            // 重建才变。
+            SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME -> scheduleRefreshDisplaySettings()
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(
@@ -730,6 +804,7 @@ class KeyboardWindowView(
             }
 
             KeyboardManager.Keyboard.KeyBorderStroke.KEY,
+            KeyboardManager.Keyboard.KeyBorderOutline.KEY,
             KeyboardManager.Keyboard.ExpandBorder.KEY,
             KeyboardManager.Keyboard.Mnemonic.KEY,
             KeyboardManager.Keyboard.Decoration.KEY,
@@ -764,6 +839,38 @@ class KeyboardWindowView(
         (view.parent as? ViewGroup)?.removeView(view)
     }
 
+    /**
+     * 当前键盘所用的布局模型（D 项）：切换回调（onShowKeyboard／
+     * onKeyboardChanged）按键盘名解析后赋值，收起回调
+     * （onHideKeyboard）清零；内置出厂键盘／解析失败时为 null。
+     * contentHeight 读它取布局总高分档。按名解析而不用构建时
+     * 赋值：键盘实例有缓存，切回已建键盘不重建（create 不走
+     * factory），构建时赋值会在切回时丢档；切换回调每次切换都
+     * 到，缓存命中也不漏。分档值本身与方向无关（四档全在模型
+     * 里），旋转只重测不重建时仍有效。
+     */
+    private var currentLayoutModel: LayoutModel? = null
+
+    /**
+     * 按键盘名解析布局模型（D 项）：与 buildCustomKeyboard 同一条
+     * 回退链（快照 → 预置布局包 → 编辑器存盘 → 附加预设），只取
+     * 模型不建键盘；非自创布局名返回 null。切换时调一次，不进
+     * onMeasure 热路径。
+     */
+    private fun layoutModelForHeight(name: String): LayoutModel? {
+        val layoutId = LayoutTypeRouting.layoutIdOf(name) ?: return null
+        runCatching {
+            com.jobeen.hime.data.App.skinLibraryDir
+        }.onSuccess { libraryDir ->
+            com.jobeen.hime.skin.store.SkinSnapshotFactory.configure(libraryDir)
+        }
+        com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)?.layout?.let { return it }
+        LayoutPackStore.ensureLoaded(context)
+        LayoutPackStore.model(layoutId)?.let { return it }
+        CustomLayoutStore.loadModel(context, layoutId)?.model?.let { return it }
+        return com.jobeen.hime.skin.layout.ExtraLayouts.byId(layoutId)
+    }
+
     private fun createKeyboard(name: String): IKeyboard {
         val b = try {
             when {
@@ -774,6 +881,7 @@ class KeyboardWindowView(
                     T14Keyboard.NAME -> T14Keyboard(context, cachedColors)
                     T18Keyboard.NAME -> T18Keyboard(context, cachedColors)
                     T15Keyboard.NAME -> T15Keyboard(context, cachedColors)
+                    T17Keyboard.NAME -> T17Keyboard(context, cachedColors)
                     T9Keyboard.NAME -> T9Keyboard(context, cachedColors)
                     SymbolKeyboard.NAME -> SymbolKeyboard(context, cachedColors)
                     EmojiKeyboard.NAME -> EmojiKeyboard(context, cachedColors)
@@ -832,13 +940,22 @@ class KeyboardWindowView(
             }
             val snapshot = com.jobeen.hime.skin.store.SkinSnapshotFactory.peek(layoutId)
             if (snapshot != null) {
-                val keyDefs = com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
-                    com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
-                    snapshot.style.keyStyles,
+                val keyDefs = com.jobeen.hime.skin.editor.KeyAnimationApplier.applyToRows(
+                    com.jobeen.hime.skin.editor.KeyFaceImageResolver.applyToRows(
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toKeyDefs(snapshot.layout),
+                        snapshot.style.keyStyles,
+                    ),
+                    // SK-N2：快照样式里的主题级动效规格/动效表解到键外观槽
+                    // 位（无动效声明时原样返回同一对象，零开销）。降级门控
+                    // 尚未有现成信号（见 KeyAnimationApplier 头注），先默认
+                    // 启用；F05b 包模型/F06 编辑器存布局无快照样式，不解动效。
+                    snapshot.style,
                 )
                 if (keyDefs.isNotEmpty()) {
-                    val keyboard = GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
-                    applySnapshotBackground(keyboard, snapshot)
+                    val keyboard = GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        com.jobeen.hime.skin.layout.LayoutKeyDefBuilder.toSidePanelDefs(snapshot.layout),
+                    )
                     return keyboard
                 }
                 DiagLog.e(
@@ -852,7 +969,10 @@ class KeyboardWindowView(
             if (packModel != null) {
                 val keyDefs = LayoutKeyDefBuilder.toKeyDefs(packModel)
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(packModel),
+                    )
                 }
                 DiagLog.e(
                     "layout", "layout_keyboard_build_failed",
@@ -874,7 +994,10 @@ class KeyboardWindowView(
                             ),
                         )
                     }
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(model),
+                    )
                 }
             }
             // C21 附加布局预设（快照／用户文件未命中时）：同一构建器
@@ -884,7 +1007,10 @@ class KeyboardWindowView(
             if (preset != null) {
                 val keyDefs = LayoutKeyDefBuilder.toKeyDefs(preset)
                 if (keyDefs.isNotEmpty() && keyDefs.any { it.isNotEmpty() }) {
-                    return GenericLayoutKeyboard(context, cachedColors, name, keyDefs)
+                    return GenericLayoutKeyboard(
+                        context, cachedColors, name, keyDefs,
+                        LayoutKeyDefBuilder.toSidePanelDefs(preset),
+                    )
                 }
             }
         }
@@ -901,8 +1027,19 @@ class KeyboardWindowView(
                     val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
                     SkinImageStore.requestBytes(bgBytes, reqW, 480) { bitmap ->
                         if (bitmap != null) {
+                            // M-R7：自创布局背景同样经主背景管线的效果变换
+                            //（模糊／亮度，见 effectedBackgroundBitmap），
+                            // 不再直接挂原图；仍挂键盘视图（布局背景优先
+                            // 于主题背景图，见主路 kbHost 层级）。
                             (keyboard as android.view.View).background =
-                                android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                                android.graphics.drawable.BitmapDrawable(
+                                    resources,
+                                    effectedBackgroundBitmap(
+                                        bitmap,
+                                        cachedColors.backgroundBlurRadiusDp,
+                                        cachedColors.backgroundBrightness,
+                                    ),
+                                )
                         }
                     }
                 }
@@ -921,48 +1058,18 @@ class KeyboardWindowView(
     }
 
 
-    /**
-     * 快照背景图铺底：经 [SkinImageStore] 异步解码，与窗口背景走同一
-     * 缓存、同一采样、同一像素预算（S9 两路合一，不再另起同步解码；
-     * 旧的 4 MB 文件上限由导入层 1 MiB + 解码层 2400 万像素预算接替）。
-     * 构建期先留颜色底，解完再挂图；回调只作用于本次构建的 keyboard
-     * 实例（旧键盘的迟到结果贴不到新键盘上）。失败回调 null 时保持
-     * 颜色背景兜底。资产 id 先按原值解析，miss 时再按
-     * `<skinId>/assets/<文件名>` 补一次（外观文档只写裸文件名时用）。
-     */
-    private fun applySnapshotBackground(
-        keyboard: GenericLayoutKeyboard,
-        snapshot: com.jobeen.hime.skin.model.SkinSnapshot,
-    ) {
-        val raw = snapshot.style.backgroundImage?.takeIf { it.isNotBlank() } ?: return
-        val fileName = raw.substringAfterLast('/').takeIf { it.isNotEmpty() && !it.contains("..") } ?: return
-        val reqW = resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
-        val reqH = 480
-        val scoped = "${snapshot.skinId}/assets/$fileName"
-        fun tryAsset(assetId: String, onMiss: () -> Unit) {
-            SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
-                if (bitmap != null) {
-                    (keyboard as android.view.View).background =
-                        android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                } else {
-                    onMiss()
-                }
-            }
-        }
-        if (raw == scoped) tryAsset(raw) {} else tryAsset(raw) { tryAsset(scoped) {} }
-    }
-
     private val keyboardFactory: (String) -> IKeyboard = { name -> createKeyboard(name) }
 
     /**
-     * 紧凑键盘分组推送（14/18 键侧栏拼音路由）：引擎本身不知道键盘，
-     * 切键盘时把当前分组推给引擎；T14/T18 按出厂分组（与键盘自身
+     * 紧凑键盘分组推送（14/17/18 键侧栏拼音路由）：引擎本身不知道键盘，
+     * 切键盘时把当前分组推给引擎；T14/T17/T18 按出厂分组（与键盘自身
      * buildLayout 用的 groupingFor 同值），其他键盘推 null 清除
      * （T9 走 native 表、26 键走全拼，都不走紧凑展开）。
      */
     private fun pushCompactGrouping(keyboard: IKeyboard) {
         val grouping = when (keyboard.name()) {
             T14Keyboard.NAME -> CompactLayoutGenerator.groupingFor(14)
+            T17Keyboard.NAME -> CompactLayoutGenerator.groupingFor(17)
             T18Keyboard.NAME -> CompactLayoutGenerator.groupingFor(18)
             else -> null
         }
@@ -970,6 +1077,7 @@ class KeyboardWindowView(
     }
 
     fun onShowKeyboard(keyboard: IKeyboard) {
+        currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -978,10 +1086,12 @@ class KeyboardWindowView(
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
+        currentLayoutModel = null
         removeKeyboardView(keyboard)
     }
 
     fun onKeyboardChanged(keyboard: IKeyboard) {
+        currentLayoutModel = layoutModelForHeight(keyboard.name())
         pushCompactGrouping(keyboard)
         pushDynamicTexts()
         addKeyboardView(keyboard)
@@ -1151,6 +1261,8 @@ class KeyboardWindowView(
         if (lastFrameMs > 0L) {
             com.jobeen.hime.skin.perf.PerfMonitor.noteFrameInterval(ms - lastFrameMs)
         }
+        // 细化探针（2026-12-09）：vsync 迟到（主线程忙），超 16ms 才记。
+        com.jobeen.hime.skin.perf.PerfMonitor.noteFrameLag(ms)
         lastFrameMs = ms
         if (isAttachedToWindow) {
             Choreographer.getInstance().postFrameCallback(frameCallback)
@@ -1162,8 +1274,6 @@ class KeyboardWindowView(
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
         // （平时 5s 防抖写，detach 是兜底 flush）。
         com.jobeen.hime.input.stats.InputStats.flush()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) gifDrawable?.stop()
-        gifDrawable = null
         optionPrefs.unregisterOnSharedPreferenceChangeListener(optionPrefsListener)
         panel.onFinishInputView(true)
         // 方案选择弹窗挂在本窗口的 token 上，窗口销毁时一并关掉，
@@ -1853,7 +1963,20 @@ class KeyboardWindowView(
      */
     private var lastOrientation: Int = resources.configuration.orientation
 
-    fun refreshColors() {
+    /**
+     * P-06：上次全量刷新时记录的字体缩放与密度。字体缩放改的是 sp 换算、
+     * 密度改的是 dp 换算，配色不变——旧门控只比配色会把两者漏掉，键文字号
+     * stale 直到下一次配色变化；两者变化本身成为重建触发条件。
+     */
+    private var lastFontScale: Float = resources.configuration.fontScale
+    private var lastDensityDpi: Int = resources.configuration.densityDpi
+
+    /**
+     * P-03：全量刷新（门控命中／force 直达）。[resolved] 非空时复用门控已算出
+     * 的配色，不再重调 `ensureLoaded()` + `resolve()`（单次主题变化只解析
+     * 一次）；force 路（显示设置变更）无参调用，仍走全量加载 + 解析重建。
+     */
+    fun refreshColors(resolved: KeyboardColors.ColorScheme? = null) {
         // 全量刷新会重建键盘，主题切换又常与系统界面变化（深浅色连带状态
         // 栏/导航栏外观、边距）同时发生：全高与底部边距同属「窗口几何」
         // 缓存，一并失效待下次查询重算（边距另有 insets 监听回填、0 为
@@ -1863,16 +1986,21 @@ class KeyboardWindowView(
         cachedFullScreenHeight = -1
         cachedBottomInset = 0
         lastOrientation = resources.configuration.orientation
+        lastFontScale = resources.configuration.fontScale
+        lastDensityDpi = resources.configuration.densityDpi
         panel.view.setExpanded(false)
         // 主题编辑器覆盖层：先保证当前主题快照已加载（有覆盖层
         // 且 stamp 变化时重建；无变化时只做一次文件 stat），再解
-        // 配色——否则编辑器「应用」后本窗口仍用旧快照。
-        runCatching {
-            SkinSnapshotStore.ensureLoaded(
-                context, KeyboardColors.themeFor(context).id,
-            )
+        // 配色——否则编辑器「应用」后本窗口仍用旧快照。P-03：门控
+        // 已加载并解出配色时直接复用，不再重算。
+        if (resolved == null) {
+            runCatching {
+                SkinSnapshotStore.ensureLoaded(
+                    context, KeyboardColors.themeFor(context).id,
+                )
+            }
         }
-        cachedColors = KeyboardColors.resolve(context)
+        cachedColors = resolved ?: KeyboardColors.resolve(context)
         applyWindowBackground()
         applyWindowCorners()
         panel.refreshTheme(keyboardStateManager.currentKeyboardType)
@@ -1898,11 +2026,8 @@ class KeyboardWindowView(
      * 模糊与色罩合成），否则回退快照/主题的纯色背景（八.3 不空白）。
      */
     private fun applyWindowBackground() {
-        // 动画 GIF（SDK≥28）：解原文件成 AnimatedImageDrawable 按
-        // 自身帧率重绘；模糊／调节不作用动图帧（见控制器注释）；
-        // 解码失败回落制备位图（原有口径）；28 以下静态首帧。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) gifDrawable?.stop()
-        gifDrawable = null
+        // M-R6：GIF 背景只显示首帧（BitmapFactory 解码，无动画路径；
+        // 旧注释称“解原文件成 AnimatedImageDrawable”无对应代码，已删）。
         // 原生皮肤：玻璃（半透明底 + 背景层模糊）与背景图（异步解码、
         // 失败/无图回落纯色底）。背景位图只在主题刷新时请求，不进按键热路径。
         val scheme = cachedColors
@@ -1917,10 +2042,14 @@ class KeyboardWindowView(
         } else {
             scheme.background
         }
-        val assetId = scheme.backgroundImageAsset?.takeIf { it.isNotBlank() }
+        // C3：用户自选背景优先于主题自带图（同一解码／挂载路径）。
+        val userOverride = UserBackgroundStore.getOverrideAssetId(context)
+        val assetId = userOverride ?: scheme.backgroundImageAsset?.takeIf { it.isNotBlank() }
         if (assetId == null) {
             windowBackgroundAsset = null
+            windowBackgroundIsUserOverride = false
             windowBackgroundBitmap = null
+            clearTransformedBackground()
             hideGlassLayer()
             kbHost.background = null
             kbHost.setBackgroundColor(baseColor)
@@ -1929,11 +2058,20 @@ class KeyboardWindowView(
         }
         val cachedBitmap = windowBackgroundBitmap
         if (assetId == windowBackgroundAsset && cachedBitmap != null) {
-            applyBackgroundBitmap(cachedBitmap, glass, scheme.backgroundImageMode, baseColor)
+            applyBackgroundBitmap(
+                cachedBitmap,
+                glass,
+                scheme.backgroundImageMode,
+                baseColor,
+                scheme.backgroundBlurRadiusDp,
+                scheme.backgroundBrightness,
+            )
             return
         }
         windowBackgroundAsset = assetId
+        windowBackgroundIsUserOverride = userOverride != null
         windowBackgroundBitmap = null
+        clearTransformedBackground()
         hideGlassLayer()
         // 先铺底色，避免异步解码期间空白（背景归键盘卡，悬浮根保持透明）
         kbHost.background = null
@@ -1942,45 +2080,142 @@ class KeyboardWindowView(
         val reqW = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.takeIf { it > 0 } ?: 1080
         val reqH = height.takeIf { it > 0 } ?: 480
         SkinImageStore.request(context, assetId, reqW, reqH) { bitmap ->
-            // 回调恒主线程；资产已变化（主题切换）时丢弃
-            if (bitmap != null && windowBackgroundAsset == assetId &&
-                cachedColors.backgroundImageAsset == assetId
+            // 回调恒主线程；资产已变化（主题切换／用户改图）时丢弃。
+            // C3：比有效资产（用户覆盖 ?: 主题图），不是只比主题图——
+            // 否则覆盖图的解码结果恒被本 guard 丢弃。
+            // m8/m-12：丢弃分支此前静默——解码失败与过期结果无从区分；
+            // 去留由纯函数 decideWindowBackgroundApply 判定并记 DiagLog。
+            when (
+                decideWindowBackgroundApply(
+                    bitmapNull = bitmap == null,
+                    requestedAsset = assetId,
+                    currentAsset = windowBackgroundAsset,
+                    effectiveAsset = effectiveBackgroundAssetId(cachedColors.backgroundImageAsset),
+                )
             ) {
-                windowBackgroundBitmap = bitmap
-                applyBackgroundBitmap(
-                    bitmap,
-                    cachedColors.glassEnabled,
-                    cachedColors.backgroundImageMode,
-                    baseColor,
+                WindowBackgroundDecision.APPLY -> {
+                    windowBackgroundBitmap = bitmap!!
+                    applyBackgroundBitmap(
+                        bitmap,
+                        cachedColors.glassEnabled,
+                        cachedColors.backgroundImageMode,
+                        baseColor,
+                        cachedColors.backgroundBlurRadiusDp,
+                        cachedColors.backgroundBrightness,
+                    )
+                }
+                WindowBackgroundDecision.DECODE_FAILED -> DiagLog.d(
+                    "skin-image", "window_background_decode_failed",
+                    mapOf("assetId" to assetId),
+                )
+                WindowBackgroundDecision.STALE -> DiagLog.d(
+                    "skin-image", "window_background_stale",
+                    mapOf("assetId" to assetId),
                 )
             }
         }
     }
 
     /**
-     * 背景位图挂载：玻璃开启且 Android 12+ 时，图片只上独立背景层并
+     * 背景位图挂载（C1+C2）：玻璃开启且 Android 12+ 时，图片只上独立背景层并
      * 挂 RenderEffect 模糊（只作用背景层，不进按键热路径）；其余直接
      * 设视图背景。低版本玻璃请调用方传 glass=false 走半透明回落。
+     * 背景图效果：主题模糊半径 > 0 时玻璃层用主题半径（= 0 时保留原有
+     * 写死 18px 玻璃半径）；亮度走色滤镜；非玻璃路在主题刷新时一次
+     * 生成变换位图（缓存见 windowBackgroundTransformedBitmap），
+     * 无效果时直接挂原图（旧行为逐字节一致）。
      */
     private fun applyBackgroundBitmap(
         bitmap: android.graphics.Bitmap,
         glass: Boolean,
         mode: String,
         baseColor: Int,
+        blurRadiusDp: Float,
+        brightness: Float,
     ) {
+        val blurRadiusPx = BackgroundImageEffect.blurRadiusPx(
+            blurRadiusDp, resources.displayMetrics.density,
+        )
+        val normalizedBrightness = BackgroundImageEffect.normalizeBrightness(brightness)
         if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 玻璃层自带 RenderEffect 模糊，不用变换位图；旧变换结果
+            // 不再展示即回收，不空占一份背景图内存。
+            clearTransformedBackground()
             kbHost.background = null
             kbHost.setBackgroundColor(baseColor)
             if (!floatingOn) setBackgroundColor(baseColor)
-            showGlassLayer(bitmap, mode)
+            showGlassLayer(bitmap, mode, blurRadiusPx, normalizedBrightness)
         } else {
             hideGlassLayer()
-            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+            val display = if (BackgroundImageEffect.needsTransform(blurRadiusDp, normalizedBrightness)) {
+                transformedBackgroundBitmap(bitmap, blurRadiusPx, normalizedBrightness)
+            } else {
+                clearTransformedBackground()
+                bitmap
+            }
+            kbHost.background = android.graphics.drawable.BitmapDrawable(resources, display)
         }
     }
 
+    /**
+     * 背景位图效果变换（M-R7，与主路 [applyBackgroundBitmap] 共用同一
+     * [BackgroundImageEffect]）：无缓存版——供自创布局背景（字节无稳定
+     * 资产 id，不进变换缓存；键盘重建时随解码重算一次，低频）。
+     * 无效果时返回原图（旧行为逐字节一致）。
+     */
+    private fun effectedBackgroundBitmap(
+        bitmap: android.graphics.Bitmap,
+        blurRadiusDp: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        val blurRadiusPx = BackgroundImageEffect.blurRadiusPx(
+            blurRadiusDp, resources.displayMetrics.density,
+        )
+        val normalizedBrightness = BackgroundImageEffect.normalizeBrightness(brightness)
+        return if (BackgroundImageEffect.needsTransform(blurRadiusDp, normalizedBrightness)) {
+            BackgroundImageEffect.transformBitmap(bitmap, blurRadiusPx, normalizedBrightness)
+        } else {
+            bitmap
+        }
+    }
+
+    /**
+     * 背景图效果变换位图（C1+C2）：键命中即复用原变换结果，键变化
+     * 时旧图回收后重算；只在主题刷新调用的 applyBackgroundBitmap
+     * 内触发，不进按键热路径。
+     */
+    private fun transformedBackgroundBitmap(
+        bitmap: android.graphics.Bitmap,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        val key = BackgroundImageEffect.effectCacheKey(windowBackgroundAsset, blurRadiusPx, brightness)
+        val cached = windowBackgroundTransformedBitmap
+        if (cached != null && !cached.isRecycled && windowBackgroundEffectKey == key) return cached
+        clearTransformedBackground()
+        val transformed = BackgroundImageEffect.transformBitmap(bitmap, blurRadiusPx, brightness)
+        windowBackgroundEffectKey = key
+        windowBackgroundTransformedBitmap = transformed
+        return transformed
+    }
+
+    /** 回收效果变换位图（C1+C2）：回收前查 isRecycled；无效果时字段恒 null。 */
+    private fun clearTransformedBackground() {
+        val transformed = windowBackgroundTransformedBitmap
+        if (transformed != null && !transformed.isRecycled && transformed !== windowBackgroundBitmap) {
+            transformed.recycle()
+        }
+        windowBackgroundTransformedBitmap = null
+        windowBackgroundEffectKey = null
+    }
+
     /** 玻璃模糊背景层：独立 ImageView 垫底，只在玻璃+背景图时出现。 */
-    private fun showGlassLayer(bitmap: android.graphics.Bitmap, mode: String) {
+    private fun showGlassLayer(
+        bitmap: android.graphics.Bitmap,
+        mode: String,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ) {
         val layer = glassBlurLayer ?: android.widget.ImageView(context).also {
             glassBlurLayer = it
             it.isClickable = false
@@ -2000,20 +2235,37 @@ class KeyboardWindowView(
             else -> android.widget.ImageView.ScaleType.CENTER_CROP
         }
         layer.setImageBitmap(bitmap)
+        // C1+C2 亮度：ImageView 色滤镜只作用本背景层（按键层不受影响）；
+        // 亮度 = 1 时清除滤镜（旧行为一致）。
+        if (brightness != 1f) {
+            layer.colorFilter = android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix(
+                    BackgroundImageEffect.brightnessColorMatrix(brightness),
+                ),
+            )
+        } else {
+            layer.clearColorFilter()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // F09 玻璃材质策略：模糊后端由 GlassMaterialPolicy 决策，
             // 半径经 effectiveBlurRadius 计算（拖动降半）。拖动态钩子
             // 未接窗口拖动层，isDragging 恒 false，半径恒全值。
             // SYSTEM/WINDOW 两种后端在本背景层均走 RenderEffect。
+            // C1+C2：主题模糊半径 > 0 时用主题半径（dp 已转 px），
+            // = 0 时保留原有写死 18px 玻璃半径（玻璃路径语义不变）。
             val backend = GlassMaterialPolicy.blurBackend(
                 Build.VERSION.SDK_INT,
                 hasSystemBlur = true,
             )
             if (backend != GlassMaterialPolicy.BlurBackend.NONE) {
-                val radiusPx = GlassMaterialPolicy.effectiveBlurRadius(
-                    isDragging = false,
-                    fullRadiusPx = 18,
-                ).toFloat()
+                val radiusPx = if (blurRadiusPx > 0f) {
+                    blurRadiusPx
+                } else {
+                    GlassMaterialPolicy.effectiveBlurRadius(
+                        isDragging = false,
+                        fullRadiusPx = 18,
+                    ).toFloat()
+                }
                 layer.setRenderEffect(
                     android.graphics.RenderEffect.createBlurEffect(
                         radiusPx,
@@ -2052,8 +2304,8 @@ class KeyboardWindowView(
     }
 
     /**
-     * 条区高度（审计 B 项）：皮肤 toolbarHeight 优先（数字 = dp；
-     * `"Nvh"` 按全屏高度换算），未定义/快照缺失走旧 48dp。
+     * 条区高度固定 48dp（M-R4：皮肤工具栏高度入口已随皮肤工具栏
+     * 删除，无模型字段可接，不接线；工具栏定制只走图标主题覆盖）。
      * onMeasure 与 onLayout 同调本函数，度量与布局不得各算一套。
      */
     private fun panelBarHeightPx(density: Float): Int {
@@ -2064,8 +2316,8 @@ class KeyboardWindowView(
     // 仅当解析出的配色与当前缓存不一致时才全量刷新（主题/跟随系统深浅变化等场景）。
     // 2026-10-27 第一组旋转加固：方向变化同样触发全量刷新——
     // 配色相等不代表布局相等：自创布局横屏结构、键盘高度百分比
-    // （竖/横屏分别取）都随方向变，只比配色会漏重建。其他配置
-    // 变化（字体缩放/区域等）仍走旧口径：配色不变即不重建。
+    // （竖/横屏分别取）都随方向变，只比配色会漏重建。P-06：字体缩放／
+    // 密度变化同样触发全量刷新（键文字号随 sp／dp 换算变，只比配色会漏重建）。
     // 服务侧 onConfigurationChanged 与本视图 onConfigurationChanged
     // 可能各调一次：首调在 refreshColors() 内更新 lastOrientation，
     // 次调方向已一致、配色已一致，自然 no-op，不重复重建。
@@ -2079,11 +2331,28 @@ class KeyboardWindowView(
         }
         val resolved = KeyboardColors.resolve(context)
         val orientationChanged = resources.configuration.orientation != lastOrientation
-        if (resolved != cachedColors || orientationChanged) {
-            // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控
-            refreshColors()
+        // P-06：字体缩放／密度变化本身触发重建（配色不变也会重建取新字号）。
+        val fontScaleChanged = resources.configuration.fontScale != lastFontScale
+        val densityChanged = resources.configuration.densityDpi != lastDensityDpi
+        val userOverride = UserBackgroundStore.getOverrideAssetId(context)
+        if (decideRefreshColors(
+                resolved, cachedColors, orientationChanged, userOverride,
+                windowBackgroundAsset, windowBackgroundIsUserOverride,
+            ) || fontScaleChanged || densityChanged
+        ) {
+            // 几何缓存的失效在 refreshColors() 内统一做，这里只管门控。
+            // P-03：把门控已算出的 resolved 传进全量刷新，不再重算。
+            refreshColors(resolved)
         }
     }
+
+    /**
+     * C3 用户自选背景的有效资产 id：用户图优先于主题自带图，走同一条
+     * 解码／挂载路径（C1+C2 的模糊／亮度也对其生效）；未设置回落主题图。
+     */
+    private fun effectiveBackgroundAssetId(schemeAsset: String?): String? =
+        UserBackgroundStore.getOverrideAssetId(context)
+            ?: schemeAsset?.takeIf { it.isNotBlank() }
 
     fun refreshLayout() = requestLayout()
 
@@ -2264,6 +2533,8 @@ class KeyboardWindowView(
         lastCandidateHighlightedIndex = highlightedIndex
         lastCandidatePageNo = pageNo
         lastCandidateIsLastPage = isLastPage
+        // 细化探针（2026-12-09）：面板刷新起点；丢弃帧不记（门后才计时）。
+        val panelStart = com.jobeen.hime.skin.perf.PerfMonitor.stageStart()
         // 候选恢复 v1.1.20 行为（a408a4d1，tag v1.1.20）：候选恒走
         // 内嵌栏。63a081cd（WO52 1.4）把内嵌开时的候选改道浮动窗并
         // 清空内嵌栏，但浮动窗自引入起就没正常显示过候选（.2 网格
@@ -2272,6 +2543,12 @@ class KeyboardWindowView(
         // 代码整体删除，不再保留。
         val embedded = CandidateManager.isInlineInputModeEnabled(context)
         panel.setCandidates(list, hasMore, highlightedIndex, pageNo, isLastPage, pagingMode)
+        // 细化探针（2026-12-09，Hime 适配）：对照实现的注记点在 preedit
+        // pinner 分支之后；Hime 此处无该分支，阶段即 panel.setCandidates
+        // 同步调用本身，紧随其后记。
+        com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
+            com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_PANEL, panelStart,
+        )
         // E04：候选帧到达即刷新学习条（门控关／无候选／无释义行时隐藏）。
         updateGlossaryStrip(list, highlightedIndex)
         lastCandidateFirst = list.firstOrNull()?.text
@@ -2459,27 +2736,40 @@ class KeyboardWindowView(
             }
         }
         // 高度百分比优先级（2026-10-28 布局专用高度加入；2026-11-01
-        // 横屏专属高度加入；多主槽一期加入类型高度）：
+        // 横屏专属高度加入；多主槽一期加入类型高度；D 项接通布局分档；
+        // M-R5/M-Y3 接通主题四档）：
         // 0. 当前类型的表项高度（keyboards 表该类型该方向，横屏
-        //    无专属值时回落竖屏值；无类型/无表项/无高度时跳过）；
-        // 1. 当前布局的布局专用 heightPercent（内置覆盖/自创布局
-        //    文件顶层，50–200；横屏取横屏绑定，无则取竖屏绑定）；
-        // 2. 皮肤 geometry 横屏专属 heightPercentLandscape（仅横屏，
-        //    优先于通用 heightPercent）；
-        // 3. 皮肤 geometry heightPercent（竖横屏同值覆盖 App 设置）；
-        // 4. 未指定时按方向读原有竖/横屏设置。peek() 不触发快照
-        // 加载（应用事务的强制 refreshColors 已先装好快照并重建
-        // 键盘，重测时快照必已就位）；快照缺失 = 无皮肤生效，
-        // 走原路径。当前键盘为空（尚未显示）时布局项取不到，
-        // 安全回退到皮肤级/App 设置，显示后重测即生效。
+        //    无专属值时回落竖屏值；无类型/无表项/无高度时跳过——
+        //    类型表项至今未建，本级恒为 null，见 resolveHeightPercent）；
+        // 1. 当前布局的布局专用高度（切换回调按键盘名解析的
+        //    LayoutModel 四档分档，手机/平板 × 竖/横，未指定的档
+        //    逐级回落，全未指定跳过）；
+        // 2/3. 主题四档（当前方案 keyboardHeight，按设备/方向取一档；
+        //    主题自身的四档回落已在 percentFor 内完成，故只占通用槽，
+        //    横屏专属槽为 null；无主题高度时跳过）；
+        // 4. 未指定时按方向读原有竖/横屏设置（读写已钳制到滑杆域，
+        //    出口再钳制 20–100%，见 resolveHeightPercent）。
+        // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
+        // App 设置，显示后重测即生效。
+        // 当前键盘为空（尚未显示）时布局项取不到，安全回退到
+        // App 设置，显示后重测即生效。
         // 类型取自状态管理器当前类型：场景键盘（数字/密码直达）
         // 不改类型，故场景键盘高度不受上一个类型高度牵连，仍走
         // 既有链；类型高度只在类型键盘显示时生效。
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // 皮肤 v3 死壳删除后快照恒为 null，全部皮肤级高度恒缺席，走 App 设置。
+        // 平板判定：最小宽度 ≥ 600dp（Android sw600dp 口径）。
+        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+        val layoutPercent = currentLayoutModel
+            ?.heightPercentFor(isTablet, isLandscape)
+            ?.roundToInt()
+        // M-R5/M-Y3：主题四档按设备/方向取一档（四档回落已在
+        // percentFor 内完成）；无主题高度时为 null，回落 App 设置。
+        val themePercent = cachedColors.keyboardHeight
+            ?.percentFor(isTablet, isLandscape)
+            ?.roundToInt()
         val percent = resolveHeightPercent(
-            null,
-            null,
+            layoutPercent,
+            themePercent,
             null,
             isLandscape,
             KeyboardManager.Keyboard.getHeightPercent(context),
@@ -3113,4 +3403,136 @@ class KeyboardWindowView(
     }
 
     fun switchKeyboard(name: String) = keyboardStateManager.switchTo(name)
+}
+
+/**
+ * 背景图效果纯函数（C1+C2）：数值归一化、变换判定、亮度矩阵、
+ * 变换缓存键、非玻璃路一次位图变换。数值部分 JVM 单测覆盖；
+ * [transformBitmap] 涉 Bitmap，JVM 单测跑不起来（仓内禁
+ * Robolectric），接线由 BackgroundBlurBrightnessTest 的源码
+ * 护栏锁定。变换只在主题刷新时触发（见 KeyboardWindowView
+ * 的 applyBackgroundBitmap），不进 onMeasure / 按键热路径。
+ */
+internal object BackgroundImageEffect {
+
+    /** 背景图模糊半径上限（dp，与主题包格式 0–25 同口径）。 */
+    const val MAX_BLUR_RADIUS_DP = 25f
+
+    /** 背景图亮度乘子范围（1.0 = 不变）。 */
+    const val MIN_BRIGHTNESS = 0f
+    const val MAX_BRIGHTNESS = 2f
+
+    /** 模糊半径归一化：NaN/负数 = 0（不模糊），越界钳制到 0–25dp。 */
+    fun normalizeBlurRadiusDp(value: Float): Float =
+        if (value.isNaN()) 0f else value.coerceIn(0f, MAX_BLUR_RADIUS_DP)
+
+    /** 亮度归一化：NaN = 1（不变），越界钳制到 0–2。 */
+    fun normalizeBrightness(value: Float): Float =
+        if (value.isNaN()) 1f else value.coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS)
+
+    /** 是否需要位图变换：半径 > 0 或亮度 ≠ 1 时才变换，否则直接挂原图。 */
+    fun needsTransform(blurRadiusDp: Float, brightness: Float): Boolean =
+        normalizeBlurRadiusDp(blurRadiusDp) > 0f ||
+            normalizeBrightness(brightness) != 1f
+
+    /** 是否应模糊（外部模型 shouldApplyBlur 同款判定）：有图且半径 > 0。 */
+    fun shouldApplyBlur(hasImage: Boolean, blurRadiusDp: Float): Boolean =
+        hasImage && normalizeBlurRadiusDp(blurRadiusDp) > 0f
+
+    /** dp 半径转 px（RenderEffect / 下采样用 px）。 */
+    fun blurRadiusPx(blurRadiusDp: Float, density: Float): Float =
+        normalizeBlurRadiusDp(blurRadiusDp) * density
+
+    /** 亮度矩阵（4x5）：RGB 同乘亮度，Alpha 不变，偏移全 0。 */
+    fun brightnessColorMatrix(brightness: Float): FloatArray {
+        val b = normalizeBrightness(brightness)
+        return floatArrayOf(
+            b, 0f, 0f, 0f, 0f,
+            0f, b, 0f, 0f, 0f,
+            0f, 0f, b, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    }
+
+    /** 变换缓存键（含资产、半径、亮度；与外部模型模糊缓存键同款口径）。 */
+    fun effectCacheKey(assetId: String?, blurRadiusPx: Float, brightness: Float): String =
+        "blur|${assetId ?: ""}|$blurRadiusPx|$brightness"
+
+    /**
+     * 一次位图变换（非玻璃路，主题刷新时调用）：
+     * 先下采样再放大近似模糊（半径越大下采样越狠），再以亮度
+     * 矩阵画到新位图。返回恒为新位图（调用方可安全回收旧变换
+     * 结果）；中间临时位图内部回收。源位图来自 SkinImageStore
+     *（ARGB_8888 解码），不碰原图。
+     */
+    fun transformBitmap(
+        src: android.graphics.Bitmap,
+        blurRadiusPx: Float,
+        brightness: Float,
+    ): android.graphics.Bitmap {
+        var working = src
+        var small: android.graphics.Bitmap? = null
+        var upscaled: android.graphics.Bitmap? = null
+        if (blurRadiusPx > 0f) {
+            val scale = (12f / blurRadiusPx).coerceIn(0.05f, 1f)
+            val w = (src.width * scale).toInt().coerceAtLeast(1)
+            val h = (src.height * scale).toInt().coerceAtLeast(1)
+            val down = android.graphics.Bitmap.createScaledBitmap(src, w, h, true)
+            small = down
+            val up = android.graphics.Bitmap.createScaledBitmap(down, src.width, src.height, true)
+            upscaled = up
+            working = up
+        }
+        val out = android.graphics.Bitmap.createBitmap(
+            src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val paint = android.graphics.Paint().apply {
+            isFilterBitmap = true
+            if (brightness != 1f) {
+                colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix(brightnessColorMatrix(brightness)),
+                )
+            }
+        }
+        android.graphics.Canvas(out).drawBitmap(working, 0f, 0f, paint)
+        // 中间位图只回收本次新建的实例（与源图同一实例时不回收）。
+        if (upscaled != null && upscaled !== src) upscaled.recycle()
+        if (small != null && small !== src && small !== upscaled) small.recycle()
+        return out
+    }
+}
+
+/**
+ * 配色刷新门控的纯决策（[KeyboardWindowView.refreshColorsIfChanged] 的
+ * 纯决策部分，可单测；与 decideReattach / decideWindowReset 同口径）。
+ * 仅当解析出的配色与当前缓存不一致、方向变化、或背景资产变化时才全量
+ * 刷新（主题/跟随系统深浅变化等场景）。2026-10-27 第一组旋转加固：
+ * 方向变化同样触发全量刷新——配色相等不代表布局相等。
+ * C3：用户覆盖图不在配色内，配色相等时仍须比有效背景资产——否则选图／
+ * 清图后下次开键盘不刷新。只认覆盖相关的变化：有覆盖时比覆盖 id，
+ * 未设覆盖且上次应用的是用户图时（刚清掉）必刷新回落主题图；其余情况
+ * 沿用旧门控，不多一次重建。
+ * 风景首帧（2026-12-10）：新鲜实例上 cachedColors 构造时已是当前主题，
+ * 配色相等会把“背景图从未应用过”误判为无变化——applyWindowBackground
+ * 从未跑过，解码请求从未发出。有效背景资产（用户覆盖 ?: 主题图）非空
+ * 但从未应用过时同样刷新；应用过一次后 windowBackgroundAsset 非空，
+ * 不再重复触发（解码失败亦不重试，与既有口径一致）。
+ */
+internal fun decideRefreshColors(
+    resolved: KeyboardColors.ColorScheme,
+    cached: KeyboardColors.ColorScheme,
+    orientationChanged: Boolean,
+    userOverride: String?,
+    windowBackgroundAsset: String?,
+    windowBackgroundIsUserOverride: Boolean,
+): Boolean {
+    val backgroundChanged = if (userOverride != null) {
+        userOverride != windowBackgroundAsset
+    } else {
+        windowBackgroundIsUserOverride
+    }
+    val effectiveAsset = userOverride
+        ?: resolved.backgroundImageAsset?.takeIf { it.isNotBlank() }
+    val backgroundNeverApplied = effectiveAsset != null && windowBackgroundAsset == null
+    return resolved != cached || orientationChanged || backgroundChanged || backgroundNeverApplied
 }

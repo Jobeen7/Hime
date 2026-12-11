@@ -70,13 +70,6 @@ class MergePhase2Test {
     }
 
     @Test
-    fun backup_verify_roundtrip() {
-        val m = UnifiedBackup.build(listOf(UnifiedBackup.Entry("data/a", 10, "abcd1234")))
-        assertTrue(m != null && UnifiedBackup.verify(m))
-        assertFalse(UnifiedBackup.verify(UnifiedBackup.Manifest(99, emptyList())))
-    }
-
-    @Test
     fun layoutconvert_yaml_ini_dvorak() {
         val keys = listOf(LayoutImport.KeyDef("A", "a"), LayoutImport.KeyDef("B", "b"))
         assertEquals(2, LayoutConvert.toYaml(keys).lines().size)

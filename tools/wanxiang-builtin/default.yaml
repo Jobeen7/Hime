@@ -10,6 +10,9 @@ schema_list:
   - schema: wanxiang_lite
   - schema: wanxiang_english
   - schema: wanxiang_mixedcode
+  - schema: wanxiang_14key
+  - schema: wanxiang_15key
+  - schema: wanxiang_17key
 #  - schema: wanxiang_t9i
 #  - schema: wanxiang_lite
 # 菜单

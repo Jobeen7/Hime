@@ -38,13 +38,13 @@ import com.jobeen.hime.data.merge.ClipboardSync
 import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.JyutpingGlossSeed
 import com.jobeen.hime.data.merge.LayoutImport
+import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.MultilangInstall
 import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
-import com.jobeen.hime.data.merge.UnifiedBackup
 import com.jobeen.hime.ui.settings.GlossDictionaryStatus
 import com.jobeen.hime.skin.store.SkinImporter
 import java.io.ByteArrayOutputStream
@@ -124,81 +124,28 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature) {
         checked = checked,
         onCheckedChange = { on ->
             MergeWiring.setFeature(context, feature, on)
+            // 剪贴板同步门控关：常驻监听立即停，不等下一次同步触发。
+            if (feature == MergeFeatureGate.Feature.CLIPBOARD_SYNC && !on) {
+                ClipSyncCoordinator.stopOneClipLiveSync()
+            }
             checked = on
         },
     )
 }
 
 /**
- * 助手分段（命令面板页）：AI_ASSISTANT 门控＋助手演示＋AI 端点。
- * 端点只保存、不联网；空端点表示未配置。
+ * 助手分段（命令面板页）：AI_ASSISTANT 门控＋AI 端点。
+ * 端点保存后供助手窄链在调用时使用；空端点表示未配置。
  */
 @Composable
 fun MergedAssistantSection() {
     val context = LocalContext.current
-    var assistantIntent by remember { mutableStateOf(Assistant.Intent.SUMMARIZE) }
-    var assistantContext by remember { mutableStateOf("") }
-    var assistantCommand by remember { mutableStateOf("/summarize") }
-    val assistantPromptText = remember(assistantIntent, assistantContext) {
-        MergeWiring.assistantPrompt(assistantIntent, assistantContext)
-    }
-    val assistantParseText = remember(assistantCommand) {
-        MergeWiring.assistantParseIntent(assistantCommand)
-    }
-    val assistantCleanText = remember(assistantContext) {
-        MergeWiring.assistantCleanReply(assistantContext).take(120)
-    }
     var aiEndpointInput by remember { mutableStateOf(MergeWiring.assistantEndpoint(context)) }
     var endpointNotice by remember { mutableStateOf<String?>(null) }
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
 
     MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_assistant)) {
-        val intents = listOf(
-            Assistant.Intent.SUMMARIZE to stringResource(R.string.merged_intent_summarize),
-            Assistant.Intent.TRANSLATE to stringResource(R.string.merged_intent_translate),
-            Assistant.Intent.REWRITE to stringResource(R.string.merged_intent_rewrite),
-            Assistant.Intent.UNKNOWN to stringResource(R.string.merged_intent_unknown),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((intent, label) in intents) {
-                if (intent == assistantIntent) {
-                    Button(onClick = { assistantIntent = intent }) { Text(label) }
-                } else {
-                    OutlinedButton(onClick = { assistantIntent = intent }) { Text(label) }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
-            value = assistantContext,
-            onValueChange = { assistantContext = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_assistant_context)) },
-            placeholder = { Text(stringResource(R.string.merged_assistant_context_hint)) },
-        )
-        Text(
-            text = stringResource(R.string.merged_assistant_prompt) + ": " + (assistantPromptText.ifBlank { "" }),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedTextField(
-            value = assistantCommand,
-            onValueChange = { assistantCommand = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_assistant_command)) },
-            placeholder = { Text(stringResource(R.string.merged_assistant_command_hint)) },
-        )
-        Text(
-            text = stringResource(R.string.merged_assistant_parse) + ": " + assistantParseText,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(R.string.merged_assistant_clean) + ": " + (assistantCleanText.ifBlank { "" }),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
     ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
         Text(
             text = stringResource(R.string.merged_endpoint_note),
@@ -237,15 +184,13 @@ fun MergedAssistantSection() {
 }
 
 /**
- * 多语言分段（输入方案页内）：MULTILANG_ENGINE 门控＋路由测试＋
+ * 多语言分段（输入方案页内）：MULTILANG_ENGINE 门控＋
  * 方案目录（下载/安装/切换）＋释义查询。
  */
 @Composable
 fun MergedMultilangSection() {
     val context = LocalContext.current
     var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
-    var multilangInput by remember { mutableStateOf("") }
-    val multilangResult = remember(multilangInput) { MergeWiring.multilangRoute(multilangInput) }
     val schemePool = remember { MergeWiring.installedSchemePool(context) }
     var multilangInstalled by remember { mutableStateOf(schemePool?.toSet() ?: emptySet()) }
     var multilangNotice by remember { mutableStateOf<String?>(null) }
@@ -270,18 +215,6 @@ fun MergedMultilangSection() {
 
     MergedGateRow(MergeFeatureGate.Feature.MULTILANG_ENGINE)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
-        OutlinedTextField(
-            value = multilangInput,
-            onValueChange = { multilangInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_multilang_input)) },
-            placeholder = { Text(stringResource(R.string.merged_multilang_input_hint)) },
-        )
-        Text(
-            text = stringResource(R.string.merged_multilang_result) + ": " + multilangResult,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.merged_multilang_directory),
             style = MaterialTheme.typography.bodyMedium,
@@ -408,8 +341,8 @@ fun MergedMultilangSection() {
 }
 
 /**
- * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点＋
- * 编解码演示。端点分 host:port（明文）与 token（掩码）两字段保存；
+ * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点。
+ * 端点保存后供外部动作在调用时建连；端点分 host:port（明文）与 token（掩码）两字段保存；
  * token 经系统密钥加密落盘（G7-P1-1），保存后回显只剩 host:port，
  * token 位永不回显（G7-P3-1）。保存非空新端点时先弹明文风险确认，
  * 已配置时常驻明文警示（G7-P1-2，复用剪贴板同步明文开关口径）；
@@ -418,7 +351,6 @@ fun MergedMultilangSection() {
 @Composable
 fun MergedExternalSection() {
     val context = LocalContext.current
-    var externalInput by remember { mutableStateOf("") }
     // 设置页进入时迁移一次旧明文 token 存量（G7-P1-1）；读侧已解密，
     // 迁移前后内存形态不变，故初值不受影响。
     LaunchedEffect(Unit) { MergeWiring.migrateLegacyExternalEndpointIfNeeded(context) }
@@ -434,8 +366,6 @@ fun MergedExternalSection() {
     var endpointNotice by remember { mutableStateOf<String?>(null) }
     var pendingLiteral by remember { mutableStateOf<String?>(null) }
     var showPlaintextConfirm by remember { mutableStateOf(false) }
-    val externalBytes = remember(externalInput) { MergeWiring.externalEncode(externalInput) }
-    val externalDecoded = remember(externalBytes) { MergeWiring.externalDecode(externalBytes) }
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
     val endpointKeystoreUnavailableText = stringResource(R.string.merged_endpoint_keystore_unavailable)
@@ -517,28 +447,6 @@ fun MergedExternalSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_external)) {
-        OutlinedTextField(
-            value = externalInput,
-            onValueChange = { externalInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_external_input)) },
-            placeholder = { Text(stringResource(R.string.merged_external_input_hint)) },
-        )
-        Text(
-            text = stringResource(R.string.merged_external_encoded) + ": " + externalBytes.size.toString(),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(R.string.merged_external_decoded) + ": " + externalDecoded,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(R.string.merged_external_note),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     if (showPlaintextConfirm) {
         SettingsConfirmDialog(
@@ -809,10 +717,6 @@ fun runMergedSelfCheck(context: Context): String {
     }
     line("scriptBadCount") {
         MergeWiring.scriptValidate("demo", "1.0", listOf(ScriptExtension.Command("say", 99)))
-    }
-    line("backup") {
-        val m = MergeWiring.backupBuild(listOf(UnifiedBackup.Entry("rime.lua", 42, "deadbeef")))
-        if (m == null) "gated-off" else "verify=${MergeWiring.backupVerify(m)}"
     }
     line("clipsync") {
         val d = MergeWiring.clipboardSyncDiff(

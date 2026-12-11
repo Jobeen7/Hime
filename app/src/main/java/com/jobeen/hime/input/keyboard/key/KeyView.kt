@@ -66,6 +66,16 @@ private val alignBoundsScratch = Rect()
  * 加在 TextView 的 padding 上，省了它，居中就多算一个留白量、整体推右
  * （实测约 4px，见 key-sublabel-not-centered-20261110.md）。
  */
+/**
+ * 禁用字色（m3）：原色 alpha 乘 0.38（Android 禁用文字惯用透明度），
+ * RGB 不动。纯整数运算，可 JVM 单测（不用 android.graphics.Color，
+ * 其静态方法在纯 JVM 单测里是 stub）。
+ */
+internal fun disabledTextColor(color: Int): Int {
+    val alpha = (((color ushr 24) * 0.38f).toInt()).coerceIn(0, 255)
+    return (color and 0x00FFFFFF) or (alpha shl 24)
+}
+
 internal fun visibleTextCenterOffset(
     containerWidth: Float,
     viewLeft: Float,
@@ -129,6 +139,26 @@ abstract class KeyView(
     fun refreshBackground() {
         setupBackgroundWithPress()
     }
+
+    /**
+     * M-H3：主题图标着色（G1 icon 角色优先于文字色，无则按变体取色）
+     * 与基准边（px）：原只在 ImageKeyView 上，文字键（出厂空格键）
+     * 画主题图标时同需，故上提基类；ImageKeyView 的 iconSizeDp
+     * 口径由其 override 保留。加载器缩放时再乘 key_icon_scale。
+     */
+    open val themeIconTintColor: Int
+        get() = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
+            Variant.Normal, Variant.AltForeground -> colors.keyText
+            Variant.Alternative -> colors.specialKeyText
+            Variant.Accent -> colors.accentKeyText
+            Variant.None -> colors.keyText
+        }
+
+    /** 主题图标基准边（px）：无 iconSizeDp 的键取 24dp。 */
+    open val themeIconBasePx: Int
+        get() = ((24f) *
+            (resources.displayMetrics.density.takeIf { it > 0f } ?: 1f))
+            .roundToInt().coerceAtLeast(1)
 
     var borderStroke: Boolean = true
         set(value) {
@@ -257,8 +287,10 @@ abstract class KeyView(
     /**
      * 异步图片回填（施工单 6 第 5 条）：构造期先 [peek]，命中即
      * 同步应用（主线程构造期）；未命中走 [request]，解码完成后
-     * 切主线程应用——仅当仍属请求时代次时生效（切换皮肤后的
-     * 迟到结果直接丢弃）。位图 null（无图／解码失败）时以 null
+     * 切主线程应用。m13：此处无代次门控——迟到结果直接应用到本
+     * 视图（transformGeneration 只门控按压动画，不门控图片回填）；
+     * 切换皮肤会重建键盘视图，旧视图上的迟到结果不可见，不冒泡
+     * 为新皮肤图片。位图 null（无图／解码失败）时以 null
      * 落定、不应用，颜色／文字占位即回退结果；多图收集仍计入
      * 落定（失败帧跳过、不卡住整组，旧口径 mapNotNull 同理）。
      */
@@ -445,7 +477,12 @@ abstract class KeyView(
         ref: com.jobeen.hime.skin.model.SkinImageRef,
         mode: com.jobeen.hime.skin.model.ImageContentMode?,
     ): Drawable? {
-        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> = emptyMap()
+        // M-R2：裁剪用的表取回调时刻的当前快照（与 logKeyFaceOnce
+        // 同一取法）；代次已变时请求层已丢弃回调，不会用新快照的表
+        // 裁旧 sheet；无快照／无表时按整图计（旧口径不变）。
+        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> =
+            runCatching { com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.spriteMaps }
+                .getOrNull() ?: emptyMap()
         val descriptor = com.jobeen.hime.skin.model.SkinImageDescriptor.File(
             normal = ref,
             highlight = null,
@@ -487,7 +524,7 @@ abstract class KeyView(
         add(appearanceView, lParams(matchParent, matchParent))
         // G1 单键图片键面：有接纳资产且位图可解时铺满键面（在子类
         // 文本/图标加入之前，最底层）；无图或解码失败时不加任何层，
-        // 颜色键面即回退结果（失败日志由 SkinKeyImageStore 记一次）。
+        // 颜色键面即回退结果（失败日志由 SkinImageStore 记一次）。
         // 精灵图键面（工具项 8）：sheet+子图经 drawable 路径裁剪
         // （帧矩形＋cap 边框），不再整图铺面；帧脏/解码失败时无面层。
         // 施工单 6 第 5 条：构造期只读缓存 peek、未命中异步回填，
@@ -746,7 +783,10 @@ abstract class KeyView(
      * id/代次、逐键样式解析结果与面色最终取值＋来源；签名变化
      * 才发一条（键盘重建／快照换代／覆盖变化），渲染结果不动。
      */
-    private fun logKeyFaceOnce(variantFace: Int) {
+    private fun logKeyFaceOnce(
+        variantFace: Int,
+        face: com.jobeen.hime.skin.editor.KeyFacePainter.KeyFace,
+    ) {
         // 诊断模式关时直接返回：不 peek 快照、不拼签名，热路径零开销。
         if (!com.jobeen.hime.skin.diag.DiagPrefs.isDiagnosticMode(context)) return
         val snapshot = runCatching {
@@ -763,8 +803,15 @@ abstract class KeyView(
             overrideColor = backgroundOverride,
             skinFaceColor = def.skinFaceColor,
             variantDefaultColor = variantFace,
+            // m-08：三态补充取 resolveFace 的已决议值（与渲染同一口径）。
+            pressedColor = face.pressedColor,
+            textColor = face.textColor,
+            strokeColor = face.strokeColor,
+            variant = def.variant,
         )
-        val sig = "${info.skinId}|${info.generation}|${info.keyLabel}|${info.source}|${info.faceHex}"
+        // m-08：签名加入按压／文字／描边三态与变体——只换按压色也重发。
+        val sig = "${info.skinId}|${info.generation}|${info.keyLabel}|${info.source}|" +
+            "${info.faceHex}|${info.pressedHex}|${info.textHex}|${info.strokeHex}|${info.variant}"
         if (sig == lastKeyFaceSig) return
         lastKeyFaceSig = sig
         KeyFaceDiag.log(info)
@@ -803,11 +850,12 @@ abstract class KeyView(
             Variant.None -> Color.TRANSPARENT
         }
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
-        logKeyFaceOnce(variantFace)
+        // m-08：先决议 face 再记诊断（诊断取 resolveFace 的已决议三态值）。
         val density = resources.displayMetrics.density
         val face = KeyFacePainter.resolveFace(
             colors, def, backgroundOverride, bordered, borderStroke,
         )
+        logKeyFaceOnce(variantFace, face)
         val normalBg = KeyFacePainter.stateDrawable(
             face, pressed = false, density,
             hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
@@ -1070,16 +1118,39 @@ abstract class KeyView(
     private fun interpolatorFor(
         easing: com.jobeen.hime.skin.model.KeyAnimationEasing,
     ): TimeInterpolator = when (easing) {
-        com.jobeen.hime.skin.model.KeyAnimationEasing.LINEAR -> LinearInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_OUT -> DecelerateInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT ->
-            AccelerateDecelerateInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OvershootInterpolator(2f)
+        // m15：插值器无状态（只读张力系数），四档各共享一个实例，
+        // 不再每次按压 new（按压是热路径，每键每按一次分配）。
+        com.jobeen.hime.skin.model.KeyAnimationEasing.LINEAR -> LINEAR_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_OUT -> EASE_OUT_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT -> EASE_IN_OUT_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OVERSHOOT_INTERPOLATOR
     }
 
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
         appearanceView.alpha = if (enabled) 1f else 0.3f
+    }
+
+    private var savedLabelTextColor: Int? = null
+
+    /**
+     * 禁用字色（m3）：只改主标签文字透明度，不动按键行为
+     * （与 setEnabled(false) 不同，后者会拦点击；空框禁用档
+     * 只是视觉，行为仍由 EnterDecision 定）。
+     * 多次置灰不叠加（以保存的原色为准）；恢复时回到原色。
+     */
+    fun setLabelDisabled(disabled: Boolean) {
+        val label = labelView as? android.widget.TextView ?: return
+        if (disabled) {
+            val base = savedLabelTextColor
+                ?: label.currentTextColor.also { savedLabelTextColor = it }
+            label.setTextColor(disabledTextColor(base))
+        } else {
+            savedLabelTextColor?.let {
+                label.setTextColor(it)
+                savedLabelTextColor = null
+            }
+        }
     }
 
     override fun drawableStateChanged() {
@@ -1326,6 +1397,13 @@ abstract class KeyView(
         var button_peroid = R.id.button_period
         var button_caps = R.id.button_caps
         var button_lang = R.id.button_lang
+
+        // m15：共享按压插值器（四档各一实例；TimeInterpolator 实现
+        // 无状态，跨动画复用安全，见 interpolatorFor）。
+        private val LINEAR_INTERPOLATOR = LinearInterpolator()
+        private val EASE_OUT_INTERPOLATOR = DecelerateInterpolator()
+        private val EASE_IN_OUT_INTERPOLATOR = AccelerateDecelerateInterpolator()
+        private val OVERSHOOT_INTERPOLATOR = OvershootInterpolator(2f)
     }
 }
 
@@ -1437,6 +1515,60 @@ class TextKeyView(
         MaterialSymbols.applyToTextView(
             mainText, context, if (pressed) pressedSymbol else normal,
         )
+    }
+
+    /**
+     * M-H3：主题图标（出厂空格键 `keys.space`）：TextKeyView 原无此能力，
+     * 主题图标永不绘制（槽位侧早已就绪）。画图标时藏方案名文本
+     * （mainText GONE）、把 img 挂进键面中央；清除时摘 img、恢复文本。
+     * 无主题图标时不动（回落既有文字逻辑）。同一 Drawable 实例重复
+     * 传入时不重设（刷新去重，与 ImageKeyView.applyThemeIcon 同口径）。
+     * 主题图标自带颜色（PNG 全彩／SVG 显式 fill），img 的 imageTintList
+     * 会把全彩图染成单色，故暂清；隐藏按键符号设置下图标不可见。
+     */
+    private var themeIconShown = false
+    private var themeIconAddedImg = false
+
+    /** 隐藏按键符号设置（建键时取值，下次键盘重建生效；与 ImageKeyView 同口径）。 */
+    private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
+
+    /** 是否正在显示主题图标（与 ImageKeyView.isThemeIconShown 同口径）。 */
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    private val img = imageView {
+        isClickable = false
+        isFocusable = false
+    }
+
+    fun applyThemeIcon(drawable: Drawable) {
+        if (themeIconShown && img.drawable === drawable) return
+        mainText.visibility = android.view.View.GONE
+        if (img.parent == null) {
+            // M-H3：lParams 须在 appearanceView.apply {} 内取
+            // ConstraintLayout 参数（与 ImageKeyView 同款写法），
+            // 裸调 appearanceView.add(img, lParams {...}) 会取错参数类型。
+            appearanceView.apply {
+                add(img, lParams(wrapContent, wrapContent) {
+                    centerInParent()
+                })
+            }
+            themeIconAddedImg = true
+        }
+        img.imageTintList = null
+        img.setImageDrawable(drawable)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    /** 清除主题图标，恢复方案名文本（未显示主题图标时无操作）。 */
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        if (themeIconAddedImg) {
+            appearanceView.removeView(img)
+            themeIconAddedImg = false
+        }
+        mainText.visibility = android.view.View.VISIBLE
     }
 }
 
@@ -1780,18 +1912,42 @@ class ImageKeyView(
     colors: KeyboardColors.ColorScheme,
     def: KeyDef.Appearance.Image,
 ) : KeyView(ctx, colors, def) {
+    /**
+     * 图标染色（B3，与 img.imageTintList 同口径）：G1 icon 角色优先于
+     * 文字色，无则按变体取色。加载器 tint=1 的 PNG 用它着色；
+     * 主题图标显示时 imageTintList 会暂清（见 [applyThemeIcon]），
+     * 清除时用此值恢复。
+     */
+    private val iconTintColor: Int = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
+        Variant.Normal, Variant.AltForeground -> colors.keyText
+        Variant.Alternative -> colors.specialKeyText
+        Variant.Accent -> colors.accentKeyText
+        Variant.None -> colors.keyText
+    }
+
+    /** 主题图标着色（B3 调用方传入加载器作 tintColor）。 */
+    override val themeIconTintColor: Int get() = iconTintColor
+
+    /**
+     * 本键的 Image 外观：构造参数 def（Image 型）只在属性初始化器与
+     * init 块可见，成员函数里的 def 是基类 KeyView.def（Appearance
+     * 型，无 iconSizeDp／src），故此处转回 Image 型再用。
+     */
+    private val imageAppearance: KeyDef.Appearance.Image get() = def as KeyDef.Appearance.Image
+
+    /**
+     * 主题图标基准边（px）：iconSizeDp 有值时按它，否则 24dp；
+     * 供加载器缩放算目标尺寸（加载器再乘 key_icon_scale）。
+     */
+    override val themeIconBasePx: Int
+        get() = ((imageAppearance.iconSizeDp ?: 24f) *
+            (resources.displayMetrics.density.takeIf { it > 0f } ?: 1f))
+            .roundToInt().coerceAtLeast(1)
+
     val img = imageView {
         isClickable = false
         isFocusable = false
-        imageTintList = ColorStateList.valueOf(
-            // G1 图标染色角色优先于文字色（无 icon 角色时与旧口径一致）
-            def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
-                Variant.Normal, Variant.AltForeground -> colors.keyText
-                Variant.Alternative -> colors.specialKeyText
-                Variant.Accent -> colors.accentKeyText
-                Variant.None -> colors.keyText
-            },
-        )
+        imageTintList = ColorStateList.valueOf(iconTintColor)
         imageResource = def.src
     }
 
@@ -1904,6 +2060,69 @@ class ImageKeyView(
         if (isTextLabelShown) {
             textLabel.visibility = android.view.View.GONE
             displayedIconView.visibility = initialIconVisibility
+        }
+    }
+
+    /** 是否正在显示主题图标（B3 回车／大小写刷新去重与回落判断用）。 */
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    /** 主题图标是否在显示（见 [applyThemeIcon]）。 */
+    private var themeIconShown = false
+
+    /** 主题图标是否由本方法把 img 挂进键面（有字形视图时 img 原本不在键面内）。 */
+    private var themeIconAddedImg = false
+
+    /**
+     * 显示主题图标（B3）：把加载器给的 Drawable 画到键面中央。
+     * - 有字形视图（symbolView）时藏字形、把 img 挂进键面中央；
+     *   无字形时直接换 img 资源。
+     * - 主题图标自带颜色（PNG 全彩／SVG 显式 fill），img 的
+     *   imageTintList 会把全彩图染成单色，故暂清；清除时恢复。
+     * - 隐藏按键符号设置下图标不可见（与既有口径一致）。
+     * - 同一 Drawable 实例重复传入时不重设（刷新去重）。
+     */
+    fun applyThemeIcon(drawable: Drawable) {
+        if (themeIconShown && img.drawable === drawable) return
+        if (symbolView != null) {
+            symbolView.visibility = android.view.View.GONE
+            if (img.parent == null) {
+                appearanceView.apply {
+                    val iconSize = imageAppearance.iconSizeDp
+                    if (iconSize != null) {
+                        add(img, lParams(dp(iconSize).toInt(), dp(iconSize).toInt()) {
+                            centerInParent()
+                        })
+                    } else {
+                        add(img, lParams(wrapContent, wrapContent) {
+                            centerInParent()
+                        })
+                    }
+                }
+                themeIconAddedImg = true
+            }
+        }
+        img.imageTintList = null
+        img.setImageDrawable(drawable)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    /**
+     * 清除主题图标，恢复建键时的图标（字形或工厂图＋染色）。
+     * 未显示主题图标时无操作。回车／大小写键的状态刷新在主题图
+     * 消失时调它，再由调用方贴回当前态的既有图标。
+     */
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        if (themeIconAddedImg) {
+            appearanceView.removeView(img)
+            themeIconAddedImg = false
+            symbolView?.visibility = initialIconVisibility
+        } else {
+            img.setImageResource(imageAppearance.src)
+            img.imageTintList = ColorStateList.valueOf(iconTintColor)
+            img.visibility = initialIconVisibility
         }
     }
 

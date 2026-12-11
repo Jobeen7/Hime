@@ -20,7 +20,6 @@ class SmartLearningSettingsTest {
         assertFalse(s.corpusEnabled)
         // 新词自动入库默认开，但只在总开关开时才生效（易误读点）
         assertTrue(s.newWordEnabled)
-        assertFalse(s.wordPredictionEnabled)
         assertEquals(5, s.newWordThreshold)
         assertEquals(0L, s.lastLearningTime)
         assertEquals(0, s.lastImportedCount)
@@ -35,12 +34,27 @@ class SmartLearningSettingsTest {
         s.learningEnabled = true
         s.corpusEnabled = true
         s.newWordEnabled = false
-        s.wordPredictionEnabled = true
         val reread = SmartLearningSettings(prefs)
         assertTrue(reread.learningEnabled)
         assertTrue(reread.corpusEnabled)
         assertFalse(reread.newWordEnabled)
-        assertTrue(reread.wordPredictionEnabled)
+    }
+
+    @Test
+    fun noDeadPredictionKey_allSettingsToggled_writesNoWordPredictionKey() {
+        // DUP-1 回归：死键 word_prediction_enabled 不得再被写入；
+        // 生效的预测开关是 CandidateManager 的 prediction_enabled 键。
+        val prefs = FakePrefs()
+        val s = SmartLearningSettings(prefs)
+        s.learningEnabled = true
+        s.corpusEnabled = true
+        s.newWordEnabled = false
+        s.newWordThreshold = 10
+        s.lastLearningTime = 1L
+        s.lastImportedCount = 1
+        s.lastLearningDetail = "x"
+        s.learnedWordCount = 1
+        assertFalse("word_prediction_enabled" in prefs.all)
     }
 
     @Test

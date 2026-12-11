@@ -8,6 +8,7 @@ import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
+import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.ai.AiBackupCodec
 import com.jobeen.hime.data.ai.AiBackupData
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
@@ -28,9 +29,15 @@ import com.jobeen.hime.data.database.dedupeClipboardByText
 import com.jobeen.hime.data.database.PhraseRecord
 import com.jobeen.hime.data.manager.CandidatePreferCache
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.data.manager.PhraseManager
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.skin.store.SkinCatalog
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
@@ -168,21 +175,25 @@ object BackupManager {
         val report: BackupListF14.BackupSectionReport,
     )
 
+    /**
+     * 备份门控（设置页开关）：关时打包在采集前即拒绝、不落盘；
+     * 还原/回滚不受门控管（已有备份不能被开关困住）。
+     */
+    private fun requireBackupGateEnabled() {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) {
+            throw BackupException("备份未开启，请先在备份页打开备份开关")
+        }
+    }
+
     /** 采集当前数据并加密，返回完整备份文件字节（头部行 + 密文） */
     suspend fun createBackup(password: CharArray): CreatedBackup {
+        requireBackupGateEnabled()
         val collected = collectPayload("备份")
         return CreatedBackup(
             bytes = encryptPayload(collected.json, password),
             report = collected.report,
         )
     }
-
-    /**
-     * 便携 JSON 备份的源数据（§3.2-15）：复用 [collectPayload] 同一采集
-     * 路径（prefs＋Room 五表＋AI 七表＋统计＋主题＋用户词库），不另造
-     * 一套。投影／落盘见 [PortableBackup]；本函数不动加密 zip 口径。
-     */
-    internal suspend fun collectPayloadForPortable(): JSONObject = collectPayload("便携备份").json
 
     /** 把已收集的载荷 JSON 加密为备份文件字节。头部组装（JSONObject）
      * 与 [encryptBytes] 的字符串拼装同格式、不同形状（org.json 在 JVM
@@ -313,13 +324,9 @@ object BackupManager {
         val clips = JSONArray()
         // 只导出有效行：历史软删除存量不进备份（删除已改物理删，此为存量兜底）
         for (r in clipRows) {
-            clips.put(
-                JSONObject()
-                    .put("id", r.id).put("text", r.text).put("timestamp", r.timestamp)
-                    .put("cloud", r.cloud).put("deleted", r.deleted).put("deletedAt", r.deletedAt)
-                    .put("pinned", r.pinned).put("sortOrder", r.sortOrder)
-                    .put("groupId", r.groupId).put("isFavorite", r.isFavorite)
-            )
+            val obj = JSONObject()
+            for ((key, value) in clipboardRecordBackupFields(r)) obj.put(key, value)
+            clips.put(obj)
         }
         root.put("clipboard", clips)
 
@@ -513,7 +520,7 @@ object BackupManager {
         }
 
         // —— 布局主题目录（F14，上游归档格式的外部段对齐）：旧主题
-        // 目录 themes/ 与皮肤库 skin_library/ 两目录文件逐项进包
+        // 目录 themes/、皮肤库 skin_library/ 与图标主题 icon_themes/ 三目录文件逐项进包
         // （相对路径＋校验和＋base64，见 BackupListF14）；段整体超
         // 8MB 时整段跳过只记日志、不阻塞整包（类 KDoc 口径）。
         // 每文件经 BackupChangeGuard 读（采集中途被改即整包失败）；
@@ -521,12 +528,20 @@ object BackupManager {
         // 重枚举，主题目录无），属已知残余窗口。
         val themesResult = collectThemeSection(guard, operation)
         if (themesResult.encoded != null) root.put(BackupListF14.THEMES_SECTION, themesResult.encoded)
+        // 段完整性随包记录：任一根被跳过即不完整。回滚快照不完整时
+        // 不得做 orphan 清理（跳过根的原文件不在快照集里，删即丢数据），
+        // 且覆盖判定须报 uncovered。旧包无此字段按不完整处理（保守）。
+        root.put("themes_complete", themesResult.skips.isEmpty())
 
         // —— 用户词库段（B6 a）：逐库 `.userdb.txt` 文本快照；引擎
         // 未就绪／导出失败／超限时只跳过该库、不阻塞整包（跳过明细
         // 进完成报告）。引擎会话是独立会话，不扰动输入法会话。
         val userDbResult = collectUserDbSection()
         if (userDbResult.encoded != null) root.put(BackupListF14.USERDB_SECTION, userDbResult.encoded)
+        root.put(
+            "userdb_complete",
+            userDbResult.skips.isEmpty() && !userDbResult.engineUnavailable,
+        )
 
         // —— 结算重验（WO33 第 1 项，D-M1 残余窗口的缓解）——
         // 采集全部结束、清单附上之前，把本次读过的全部文件（prefs
@@ -598,7 +613,7 @@ object BackupManager {
         val report = BackupListF14.buildSectionReport(
             flags = listFlags,
             inputStatsSkip = inputStatsSkip,
-            themesSkip = themesResult.skip,
+            themesSkips = themesResult.skips,
             userDbIncludedCount = userDbResult.snapshots.size,
             userDbSkips = userDbResult.skips,
             userDbEngineUnavailable = userDbResult.engineUnavailable,
@@ -608,13 +623,15 @@ object BackupManager {
     }
 
 
-    /** F14：两主题目录的根（相对路径前缀 → 磁盘目录）。 */
+    /** F14：三主题目录的根（相对路径前缀 → 磁盘目录）。 */
     private fun themeRoots(): List<Pair<String, File>> = listOf(
         BackupListF14.THEME_ROOT_THEMES to App.themesDir,
         BackupListF14.THEME_ROOT_SKIN_LIBRARY to App.skinLibraryDir,
+        // M-I12：图标主题目录同进备份（还原／回滚／孤儿清理共用本表）。
+        BackupListF14.THEME_ROOT_ICON_THEMES to IconThemeStore.dir(appContext),
     )
 
-    /** F14：两主题目录下全部文件（相对路径 → 文件），供采集与回滚对账共用；符号链接逃逸出目录的跳过。 */
+    /** F14：三主题目录下全部文件（相对路径 → 文件），供采集与回滚对账共用；符号链接逃逸出目录的跳过。 */
     private fun listThemeFiles(): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for ((rootName, dir) in themeRoots()) {
@@ -633,15 +650,18 @@ object BackupManager {
     }
 
     /**
-     * F14：采集两主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
+     * F14：采集三主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
      * 返回 null 编码＋超限明细（只记日志，不阻塞整包；明细进完成
      * 报告）。每文件经守卫读，采集中途被改或消失即整包失败；
      * 读不到的单个文件同样按变了处理。
+     * M-I12 分段：超限按根取舍（整根跳过、其余根照常采集），
+     * 跳过明细逐根带根名；段总上限仍为 8MB（整包明文上限同为
+     * 8MB，分段不放大总预算）。
      */
     internal data class ThemeSectionResult(
         val encoded: String?,
         val totalBytes: Long,
-        val skip: BackupListF14.SectionSkip?,
+        val skips: List<BackupListF14.SectionSkip>,
     )
 
     private fun collectThemeSection(guard: BackupChangeGuard, operation: String): ThemeSectionResult =
@@ -659,51 +679,99 @@ object BackupManager {
         files: List<Pair<String, File>>,
         codec: Base64Codec = AndroidBase64Codec,
     ): ThemeSectionResult {
+        // M-I12 分段：按根分段采集，段总上限仍为 8MB。每根整根取舍：
+        // 本根超限（单文件超限、或本根加入后总量超限、或读中途总量
+        // 超限）即整根跳过并记明细（带根名），其余根照常采集——旧口径
+        // “任一超限即整段丢弃”会让一个超限根拖垮全部皮肤备份。
+        val byRoot = files.groupBy { it.first.substringBefore('/') }
+        // M-I12：根顺序用常量表，不调 themeRoots()——后者读 App.themesDir／
+        // IconThemeStore.dir(appContext)，纯 JVM 单测无 Application 会在
+        // App 静态初始化里抛 IllegalStateException（BackupThemeSectionTest
+        // 的 ExceptionInInitializerError 即此）；顺序与 themeRoots() 一致。
+        val rootOrder = listOf(
+            BackupListF14.THEME_ROOT_THEMES,
+            BackupListF14.THEME_ROOT_SKIN_LIBRARY,
+            BackupListF14.THEME_ROOT_ICON_THEMES,
+        )
+        val orderedRoots = byRoot.keys.sortedWith(
+            compareBy(
+                { rootOrder.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE },
+                { it },
+            ),
+        )
         val themeFiles = ArrayList<BackupListF14.ThemeFile>()
+        val skips = ArrayList<BackupListF14.SectionSkip>()
         var total = 0L
-        for ((rel, file) in files) {
-            if (file.length() > BackupListF14.MAX_THEMES_BYTES) {
-                // 单文件已超皮肤段上限：整段注定超限，不读文件直接跳过
-                // （先查长再读：皮肤文件最大 256 MiB，整读进内存再判是纯浪费）。
-                Timber.w("theme file over 8MB, section skipped without reading: %s", rel)
-                val over = total + file.length()
-                return ThemeSectionResult(
-                    encoded = null,
-                    totalBytes = over,
-                    skip = BackupListF14.SectionSkip(
-                        BackupListF14.SectionSkipReason.OVER_LIMIT,
-                        actualBytes = over,
-                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
-                    ),
+        for (rootName in orderedRoots) {
+            val rootFiles = byRoot.getValue(rootName)
+            // 先查长再读：单文件已超上限即本根注定超限，不读文件直接跳过
+            // （皮肤文件最大 256 MiB，整读进内存再判是纯浪费）。
+            val overFile = rootFiles.firstOrNull {
+                it.second.length() > BackupListF14.MAX_THEMES_BYTES
+            }
+            if (overFile != null) {
+                Timber.w("theme file over 8MB, root skipped without reading: %s", overFile.first)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + overFile.second.length(),
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
+                )
+                continue
+            }
+            val rootTotal = rootFiles.sumOf { it.second.length() }
+            if (total + rootTotal > BackupListF14.MAX_THEMES_BYTES) {
+                Timber.w("theme root over 8MB, skipped in backup: %s", rootName)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + rootTotal,
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
+                )
+                continue
+            }
+            val rootStartIndex = themeFiles.size
+            val rootStartTotal = total
+            var rootOverflow = false
+            for ((rel, file) in rootFiles) {
+                val bytes = guard.guard(file, operation) {
+                    runCatching { file.readBytes() }.getOrNull()
+                        ?: throw BackupDataChangedException(operation)
+                }
+                total += bytes.size
+                if (total > BackupListF14.MAX_THEMES_BYTES) {
+                    // 读中途总量超限（文件在查长后长大）：整根回退。
+                    rootOverflow = true
+                    break
+                }
+                themeFiles += BackupListF14.ThemeFile(rel, bytes)
+            }
+            if (rootOverflow) {
+                themeFiles.subList(rootStartIndex, themeFiles.size).clear()
+                total = rootStartTotal
+                Timber.w("theme root over 8MB during read, skipped in backup: %s", rootName)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + rootTotal,
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
                 )
             }
-            val bytes = guard.guard(file, operation) {
-                runCatching { file.readBytes() }.getOrNull()
-                    ?: throw BackupDataChangedException(operation)
-            }
-            total += bytes.size
-            if (total > BackupListF14.MAX_THEMES_BYTES) {
-                Timber.w("theme section over 8MB, skipped in backup")
-                return ThemeSectionResult(
-                    encoded = null,
-                    totalBytes = total,
-                    skip = BackupListF14.SectionSkip(
-                        BackupListF14.SectionSkipReason.OVER_LIMIT,
-                        actualBytes = total,
-                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
-                    ),
-                )
-            }
-            themeFiles += BackupListF14.ThemeFile(rel, bytes)
         }
-        val encoded = BackupListF14.encodeThemeFiles(themeFiles, codec)
+        // 全根跳过时段不存在（还原口径：无段 = 不碰现皮肤）；有根采到
+        // （哪怕空根）时段在场，编码为空字符串。
+        val encoded = if (themeFiles.isEmpty() && skips.isNotEmpty()) {
+            null
+        } else {
+            BackupListF14.encodeThemeFiles(themeFiles, codec)
+        }
         return ThemeSectionResult(
             encoded = encoded,
             totalBytes = total,
-            skip = if (encoded == null) {
-                BackupListF14.SectionSkip(BackupListF14.SectionSkipReason.EXPORT_FAILED)
+            skips = if (encoded == null && themeFiles.isNotEmpty()) {
+                skips + BackupListF14.SectionSkip(BackupListF14.SectionSkipReason.EXPORT_FAILED)
             } else {
-                null
+                skips
             },
         )
     }
@@ -864,6 +932,8 @@ object BackupManager {
             themes = snapshot.themes,
             userdb = snapshot.userdb,
             ai = patched,
+            themesComplete = snapshot.themesComplete,
+            userdbComplete = snapshot.userdbComplete,
         )
     }
 
@@ -934,22 +1004,36 @@ object BackupManager {
             withContext(NonCancellable) {
                 counts = applyPayload(
                     merged,
+                    onSectionStart = { section ->
+                        // 段开始标记是强制落盘：journal 写不了就不写该段——
+                        // 半写段无标记时回滚覆盖判定会谎报全覆盖。
+                        val current = RestoreJournal.read(journalDir)
+                            ?: journalEntry.copy(phase = RestoreJournal.Phase.REPLACING)
+                        try {
+                            RestoreJournal.write(
+                                journalDir,
+                                current.markSectionStarted(section),
+                            )
+                        } catch (e: Exception) {
+                            throw BackupException(
+                                backupString(
+                                    R.string.backup_restore_prepare_journal_failed,
+                                    e.message ?: backupString(R.string.backup_disk_write_failed),
+                                ),
+                            )
+                        }
+                    },
                     onSectionDone = { section ->
-                        // 段进度是尽力而为的记录：journal 写失败不阻断
-                        // 还原本体（阶段已是 REPLACING，中断后照常提示）；
-                        // 段进度丢了也不影响回滚覆盖判定（见
-                        // uncoveredSectionsForRollback 的 KDoc：可部分写
-                        // 的段要么原子、要么快照恒覆盖）。
+                        // 段完成记录是尽力而为：journal 写失败不阻断
+                        // 还原本体（开始标记已强制落盘，段仍记在
+                        // inProgress 里，覆盖判定按已触碰计，保守不谎报）。
                         // 失败只记日志（失败改 Timber.e 大声上报，不再静默 w）。
                         runCatching {
                             val current = RestoreJournal.read(journalDir)
                                 ?: journalEntry.copy(phase = RestoreJournal.Phase.REPLACING)
                             RestoreJournal.write(
                                 journalDir,
-                                current.copy(
-                                    completedSections = current.completedSections + section,
-                                    inProgressSections = current.inProgressSections - section,
-                                ),
+                                current.markSectionDone(section),
                             )
                         }.onFailure { Timber.e(it, "restore journal progress update failed") }
                     },
@@ -979,8 +1063,24 @@ object BackupManager {
                     )
                 }
             }.isSuccess
-            // 回放成功才算回滚成功。
-            val rolledBack = replayed
+            // 回放成功且快照覆盖全部已触碰段才算回滚成功：部分快照
+            // （主题/词库有跳过）回放后仍有段回不来，不得谎报已恢复、
+            // 不得清 journal。
+            val journalNow = RestoreJournal.read(journalDir)
+            val uncovered = if (journalNow == null) {
+                emptyList()
+            } else {
+                uncoveredSectionsForRollback(
+                    completedSections = journalNow.completedSections,
+                    snapshotHasInputStats = snapshotParsed.inputStatsJson != null,
+                    snapshotHasThemes = snapshotParsed.themes != null,
+                    snapshotHasUserDb = snapshotParsed.userdb != null,
+                    inProgressSections = journalNow.inProgressSections,
+                    snapshotThemesComplete = snapshotParsed.themesComplete,
+                    snapshotUserDbComplete = snapshotParsed.userdbComplete,
+                )
+            }
+            val rolledBack = replayed && uncovered.isEmpty()
             if (rolledBack) {
                 // 内存回滚已把状态恢复到还原前：中断记录不再有意义，
                 // 清掉，下次启动不提示。
@@ -1266,8 +1366,11 @@ object BackupManager {
             RestoreJournal.clear(dir, entry)
             return DiskRollbackResult.NoJournal
         }
+        if (!RestoreJournal.isValidSnapshotFileName(entry.snapshotFile)) {
+            return DiskRollbackResult.SnapshotMissing
+        }
         val snapshotFile = File(dir, entry.snapshotFile)
-        if (entry.snapshotFile.isEmpty() || !snapshotFile.isFile) {
+        if (!snapshotFile.isFile) {
             return DiskRollbackResult.SnapshotMissing
         }
         val snapshotJson = try {
@@ -1286,6 +1389,8 @@ object BackupManager {
             snapshotHasThemes = snapshotParsed.themes != null,
             snapshotHasUserDb = snapshotParsed.userdb != null,
             inProgressSections = entry.inProgressSections,
+            snapshotThemesComplete = snapshotParsed.themesComplete,
+            snapshotUserDbComplete = snapshotParsed.userdbComplete,
         )
         // 失败还原新建的偏好文件：以当前 shared_prefs 目录为准（磁盘
         // 回滚没有内存里的 merged 目标可比）。
@@ -1346,6 +1451,8 @@ object BackupManager {
         snapshotHasThemes: Boolean = false,
         snapshotHasUserDb: Boolean = false,
         inProgressSections: Set<String> = emptySet(),
+        snapshotThemesComplete: Boolean = true,
+        snapshotUserDbComplete: Boolean = true,
     ): List<String> {
         val uncovered = ArrayList<String>()
         val touched = { section: String ->
@@ -1356,12 +1463,18 @@ object BackupManager {
         }
         // F14：皮肤段是条件段，缺段且被写过即 uncovered（旧快照无段，
         // 失败还原写过的皮肤回滚不回来，只能重导）。
-        if (touched(RestoreJournal.SECTION_THEMES) && !snapshotHasThemes) {
+        // 部分快照（有根被跳过）同样 uncovered：被跳过根里被失败还原
+        // 覆盖的文件回滚不回来。
+        if (touched(RestoreJournal.SECTION_THEMES) &&
+            (!snapshotHasThemes || !snapshotThemesComplete)
+        ) {
             uncovered += RestoreJournal.SECTION_THEMES
         }
         // B6 a：用户词库段同理——快照无段（旧快照或采集时引擎未就
         // 绪）且失败还原写过词库时，合并导入的词条回滚不回来。
-        if (touched(RestoreJournal.SECTION_USERDB) && !snapshotHasUserDb) {
+        if (touched(RestoreJournal.SECTION_USERDB) &&
+            (!snapshotHasUserDb || !snapshotUserDbComplete)
+        ) {
             uncovered += RestoreJournal.SECTION_USERDB
         }
         return uncovered
@@ -1449,16 +1562,33 @@ object BackupManager {
         val userdb: List<BackupListF14.UserDbSnapshot>?,
         /** AI 七表（null = 旧备份无此段，还原不碰现 AI 表；有段即整表替换，见 applyPayload） */
         val ai: AiBackupData?,
+        /** 皮肤段是否完整采集（有根被跳过或旧包无标记时为 false，见 collectPayload）。 */
+        val themesComplete: Boolean = false,
+        /** 用户词库段是否完整采集（有库被跳过/引擎未就绪/旧包无标记时为 false）。 */
+        val userdbComplete: Boolean = false,
     )
 
     /**
      * 把解密后的 JSON 完整解析为内存对象。任何结构/类型错误抛
      * [BackupException]，此时尚未写入任何数据。
      */
+    /** 段在场时类型必须正确：类型错误整包拒绝，不回落空段静默清空。 */
+    private fun requireSectionArray(root: JSONObject, name: String): JSONArray? {
+        if (!root.has(name)) return null
+        return root.optJSONArray(name)
+            ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
+    }
+
+    private fun requireSectionObject(root: JSONObject, name: String): JSONObject? {
+        if (!root.has(name)) return null
+        return root.optJSONObject(name)
+            ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
+    }
+
     private fun parsePayload(root: JSONObject): ParsedBackup {
         try {
             val prefs = LinkedHashMap<String, Map<String, Any>>()
-            val prefsJson = root.optJSONObject("prefs") ?: JSONObject()
+            val prefsJson = requireSectionObject(root, "prefs") ?: JSONObject()
             val names = prefsJson.keys()
             while (names.hasNext()) {
                 val name = names.next()
@@ -1492,35 +1622,25 @@ object BackupManager {
             // 原脱敏＋本机现值回填五层规则随之退场，旧备份里的
             // webdavPassword 专用字段也不再有人读（忽略即可）
 
-            val clips = root.optJSONArray("clipboard") ?: JSONArray()
+            val clips = requireSectionArray(root, "clipboard") ?: JSONArray()
             val clipList = ArrayList<ClipboardRecord>(clips.length())
             for (i in 0 until clips.length()) {
                 val o = clips.getJSONObject(i)
                 // 软删行不写回：导出侧只导有效行，此为旧备份/异常包的兜底——
                 // 已删除内容还原回库只会重新成为墓碑行，不应复活也不应占位
                 if (o.optBoolean("deleted")) continue
-                clipList += ClipboardRecord(
-                    id = o.optLong("id", 0),
-                    text = o.optString("text"),
-                    timestamp = o.optLong("timestamp"),
-                    cloud = o.optBoolean("cloud"),
-                    deleted = o.optBoolean("deleted"),
-                    deletedAt = o.optLong("deletedAt"),
-                    // 旧备份无此字段，按未置顶还原
-                    pinned = o.optBoolean("pinned"),
-                    // 旧备份无此字段，按未分组还原
-                    groupId = o.optLong("groupId"),
-                    // 旧备份无此字段，按未收藏还原
-                    isFavorite = o.optBoolean("isFavorite"),
-                    // 旧备份无排序序号：用 -timestamp 派生，保持备份内的时间倒序
-                    sortOrder = if (o.has("sortOrder")) o.optLong("sortOrder")
-                    else -o.optLong("timestamp"),
-                )
+                val fields = HashMap<String, Any?>()
+                val fieldKeys = o.keys()
+                while (fieldKeys.hasNext()) {
+                    val key = fieldKeys.next()
+                    fields[key] = o.opt(key)
+                }
+                clipList += clipboardRecordFromBackupFields(fields)
             }
 
             // 自定义分组（H2-4）：旧备份无此段时为空列表，还原不碰现分组
             val groupList = ArrayList<ClipboardGroup>()
-            val groupsJson = root.optJSONArray("clipboard_groups") ?: JSONArray()
+            val groupsJson = requireSectionArray(root, "clipboard_groups") ?: JSONArray()
             for (i in 0 until groupsJson.length()) {
                 val o = groupsJson.getJSONObject(i)
                 val name = o.optString("name").trim()
@@ -1533,7 +1653,15 @@ object BackupManager {
                 )
             }
 
-            val phrases = root.optJSONArray("phrases") ?: JSONArray()
+            // 分组主键/名称重复在解析阶段拒绝，不等写库时才冲突。
+            if (groupList.map { it.id }.filter { it != 0L }.distinct().size !=
+                groupList.count { it.id != 0L } ||
+                groupList.map { it.name }.distinct().size != groupList.size
+            ) {
+                throw BackupException(backupString(R.string.backup_content_parse_failed))
+            }
+
+            val phrases = requireSectionArray(root, "phrases") ?: JSONArray()
             val phraseList = ArrayList<PhraseRecord>(phrases.length())
             for (i in 0 until phrases.length()) {
                 val o = phrases.getJSONObject(i)
@@ -1555,7 +1683,7 @@ object BackupManager {
                 )
             }
 
-            val prefers = root.optJSONArray("candidatePrefers") ?: JSONArray()
+            val prefers = requireSectionArray(root, "candidatePrefers") ?: JSONArray()
             val preferList = ArrayList<CandidatePrefer>(prefers.length())
             for (i in 0 until prefers.length()) {
                 val o = prefers.getJSONObject(i)
@@ -1569,11 +1697,11 @@ object BackupManager {
                 )
             }
 
-            val sortings = root.optJSONArray("candidateSortings") ?: JSONArray()
+            val sortings = requireSectionArray(root, "candidateSortings") ?: JSONArray()
             val sortingList = ArrayList<CandidateSorting>(sortings.length())
             for (i in 0 until sortings.length()) {
                 val o = sortings.getJSONObject(i)
-                val ids = o.optJSONArray("candidateIds") ?: JSONArray()
+                val ids = requireSectionArray(o, "candidateIds") ?: JSONArray()
                 sortingList += CandidateSorting(
                     key = o.optString("key"),
                     candidateIds = (0 until ids.length()).map { ids.optInt(it) },
@@ -1587,7 +1715,7 @@ object BackupManager {
             val ai = if (!root.has("ai_providers")) {
                 null
             } else {
-                val providersJson = root.optJSONArray("ai_providers") ?: JSONArray()
+                val providersJson = requireSectionArray(root, "ai_providers") ?: JSONArray()
                 val providerList = ArrayList<AIProvider>(providersJson.length())
                 for (i in 0 until providersJson.length()) {
                     val o = providersJson.getJSONObject(i)
@@ -1615,7 +1743,7 @@ object BackupManager {
                         ),
                     )
                 }
-                val modelsJson = root.optJSONArray("ai_provider_models") ?: JSONArray()
+                val modelsJson = requireSectionArray(root, "ai_provider_models") ?: JSONArray()
                 val modelList = ArrayList<AIProviderModel>(modelsJson.length())
                 for (i in 0 until modelsJson.length()) {
                     val o = modelsJson.getJSONObject(i)
@@ -1628,7 +1756,7 @@ object BackupManager {
                         isEnabled = o.optBoolean("isEnabled", true),
                     )
                 }
-                val sysJson = root.optJSONArray("ai_system_prompts") ?: JSONArray()
+                val sysJson = requireSectionArray(root, "ai_system_prompts") ?: JSONArray()
                 val sysList = ArrayList<AISystemPrompt>(sysJson.length())
                 for (i in 0 until sysJson.length()) {
                     val o = sysJson.getJSONObject(i)
@@ -1646,7 +1774,7 @@ object BackupManager {
                         builtInCanBeDelete = o.optBoolean("builtInCanBeDelete", true),
                     )
                 }
-                val userJson = root.optJSONArray("ai_user_prompts") ?: JSONArray()
+                val userJson = requireSectionArray(root, "ai_user_prompts") ?: JSONArray()
                 val userList = ArrayList<AIUserPrompt>(userJson.length())
                 for (i in 0 until userJson.length()) {
                     val o = userJson.getJSONObject(i)
@@ -1663,7 +1791,7 @@ object BackupManager {
                         builtInCanBeDelete = o.optBoolean("builtInCanBeDelete", true),
                     )
                 }
-                val insJson = root.optJSONArray("ai_instructions") ?: JSONArray()
+                val insJson = requireSectionArray(root, "ai_instructions") ?: JSONArray()
                 val insList = ArrayList<AIInstruction>(insJson.length())
                 for (i in 0 until insJson.length()) {
                     val o = insJson.getJSONObject(i)
@@ -1677,7 +1805,7 @@ object BackupManager {
                         sort = o.optInt("sort"),
                     )
                 }
-                val convJson = root.optJSONArray("ai_conversations") ?: JSONArray()
+                val convJson = requireSectionArray(root, "ai_conversations") ?: JSONArray()
                 val convList = ArrayList<AIConversation>(convJson.length())
                 for (i in 0 until convJson.length()) {
                     val o = convJson.getJSONObject(i)
@@ -1693,7 +1821,7 @@ object BackupManager {
                         snapshotJSON = if (o.has("snapshotJSON")) o.optString("snapshotJSON") else null,
                     )
                 }
-                val msgJson = root.optJSONArray("ai_messages") ?: JSONArray()
+                val msgJson = requireSectionArray(root, "ai_messages") ?: JSONArray()
                 val msgList = ArrayList<AIMessage>(msgJson.length())
                 for (i in 0 until msgJson.length()) {
                     val o = msgJson.getJSONObject(i)
@@ -1716,6 +1844,14 @@ object BackupManager {
                         isSuperseded = o.optBoolean("isSuperseded"),
                         configSnapshotJSON = if (o.has("configSnapshotJSON")) o.optString("configSnapshotJSON") else null,
                     )
+                }
+                // 服务商主键/唯一名称重复在解析阶段拒绝，避免整表替换时才冲突。
+                if (providerList.map { it.id }.filter { it.isNotBlank() }.distinct().size !=
+                    providerList.count { it.id.isNotBlank() } ||
+                    providerList.map { it.name }.filter { it.isNotBlank() }.distinct().size !=
+                    providerList.count { it.name.isNotBlank() }
+                ) {
+                    throw BackupException(backupString(R.string.backup_content_parse_failed))
                 }
                 AiBackupData(
                     providers = providerList,
@@ -1758,7 +1894,16 @@ object BackupManager {
                 // 直插会撞唯一索引、整表事务回滚让还原全灭。解析阶段
                 // 先按统一口径去重（pinned 优先、timestamp 最新、
                 // id 最大，与库内迁移去重一致）
-                clipboard = dedupeClipboardByText(clipList),
+                clipboard = dedupeClipboardByText(
+                    normalizeClipboardGroupRefs(
+                        clipList,
+                        if (root.has("clipboard_groups")) {
+                            groupList.mapTo(HashSet()) { it.id }
+                        } else {
+                            null
+                        },
+                    ),
+                ),
                 clipboardGroups = groupList,
                 phrases = phraseList,
                 prefers = preferList,
@@ -1803,6 +1948,8 @@ object BackupManager {
                         ?: throw BackupException(backupString(R.string.backup_content_parse_failed))
                 },
                 ai = ai,
+                themesComplete = root.optBoolean("themes_complete", false),
+                userdbComplete = root.optBoolean("userdb_complete", false),
             )
         } catch (e: BackupException) {
             throw e
@@ -1908,6 +2055,79 @@ object BackupManager {
     internal fun isSkippedPrefsFile(name: String): Boolean =
         name in DEVICE_LOCAL_PREFS || name == "scheme_dirs"
 
+    /** 剪贴板行备份投影：全部字段含 F13 四字段（kind/localUri/remoteSource/sourceDevice）。 */
+    internal fun clipboardRecordBackupFields(r: ClipboardRecord): Map<String, Any> = linkedMapOf(
+        "id" to r.id,
+        "text" to r.text,
+        "timestamp" to r.timestamp,
+        "cloud" to r.cloud,
+        "deleted" to r.deleted,
+        "deletedAt" to r.deletedAt,
+        "pinned" to r.pinned,
+        "sortOrder" to r.sortOrder,
+        "groupId" to r.groupId,
+        "isFavorite" to r.isFavorite,
+        "kind" to r.kind,
+        "localUri" to r.localUri,
+        "remoteSource" to r.remoteSource,
+        "sourceDevice" to r.sourceDevice,
+    )
+
+    /** 备份投影还原为剪贴板行：旧包缺字段走默认（kind=TEXT、其余空/false）。 */
+    internal fun clipboardRecordFromBackupFields(fields: Map<String, Any?>): ClipboardRecord {
+        fun long(key: String): Long = (fields[key] as? Number)?.toLong() ?: 0L
+        fun bool(key: String): Boolean = fields[key] as? Boolean ?: false
+        fun str(key: String): String = fields[key] as? String ?: ""
+        val timestamp = long("timestamp")
+        return ClipboardRecord(
+            id = long("id"),
+            text = str("text"),
+            timestamp = timestamp,
+            cloud = bool("cloud"),
+            deleted = bool("deleted"),
+            deletedAt = long("deletedAt"),
+            pinned = bool("pinned"),
+            groupId = long("groupId"),
+            isFavorite = bool("isFavorite"),
+            // 旧备份无排序序号：用 -timestamp 派生，保持备份内的时间倒序
+            sortOrder = if (fields.containsKey("sortOrder")) long("sortOrder") else -timestamp,
+            kind = str("kind").takeIf { it.isNotBlank() } ?: "TEXT",
+            localUri = str("localUri"),
+            remoteSource = bool("remoteSource"),
+            sourceDevice = str("sourceDevice"),
+        )
+    }
+
+    /**
+     * 悬空 groupId 回落未分组：分组段在场时，指向不存在分组的行
+     * groupId 置 0；无分组段（旧包）时原样保留（合并阶段再重映射）。
+     */
+    internal fun normalizeClipboardGroupRefs(
+        records: List<ClipboardRecord>,
+        groupIds: Set<Long>?,
+    ): List<ClipboardRecord> {
+        if (groupIds == null) return records
+        return records.map { r ->
+            if (r.groupId != 0L && r.groupId !in groupIds) r.copy(groupId = 0L) else r
+        }
+    }
+
+    /**
+     * 还原一段的执行接缝：写前先记开始（journal inProgress 落盘），
+     * 写完再记完成；中途失败/被杀时开始标记留在 journal 里，
+     * 回滚覆盖判定据此把半写段算作已触碰。
+     */
+    internal suspend fun runRestoreSection(
+        section: String,
+        onSectionStart: ((String) -> Unit)?,
+        onSectionDone: ((String) -> Unit)?,
+        block: suspend () -> Unit,
+    ) {
+        onSectionStart?.invoke(section)
+        block()
+        onSectionDone?.invoke(section)
+    }
+
     /**
      * 还原合并语义（D31）：四表“当前优先、备份补缺”取并集。冲突键
      * 以当前行为准（备份后新学／新改的内容不被备份时点的旧行覆盖）；
@@ -1941,6 +2161,8 @@ object BackupManager {
             // AI 七表是整表替换口径（备份原样透传；缺段时
             // 为 null，下游 applyPayload 不碰现表）
             ai = backup.ai,
+            themesComplete = backup.themesComplete,
+            userdbComplete = backup.userdbComplete,
         )
     }
 
@@ -2073,6 +2295,7 @@ object BackupManager {
         parsed: ParsedBackup,
         forRollback: Boolean = false,
         rollbackExtraPrefsFiles: Set<String> = emptySet(),
+        onSectionStart: ((String) -> Unit)? = null,
         onSectionDone: ((String) -> Unit)? = null,
     ): RestoreCounts {
         val db = AppDatabase.getInstance(appContext)
@@ -2086,144 +2309,153 @@ object BackupManager {
         // 不成中止还原」的耦合随之解除，直接整表替换
 
         // —— Room 五表：各自单事务内整表替换，中途失败整表回滚
-        clipDb.withTransaction {
-            clipDb.clipboardDao().deleteAllRaw()
-            if (parsed.clipboard.isNotEmpty()) {
-                // 还原入口同样限长：旧备份里的超限文本不能把毒化行带回库里。
-                // 截断会新造重复（两条长文前 MAX_TEXT_LENGTH 字相同），
-                // 解析阶段的去重防不住这一格，插入前按同一口径再去重
-                // 一次，避免撞 text 唯一索引整表回滚
-                truncatedClipboard = parsed.clipboard.count {
-                    it.text.length > ClipboardManager.MAX_TEXT_LENGTH
-                }
-                val clipped = dedupeClipboardByText(
-                    parsed.clipboard.map { r ->
-                        if (r.text.length > ClipboardManager.MAX_TEXT_LENGTH) {
-                            r.copy(text = r.text.take(ClipboardManager.MAX_TEXT_LENGTH))
-                        } else r
+        runRestoreSection(RestoreJournal.SECTION_CLIPBOARD, onSectionStart, onSectionDone) {
+            clipDb.withTransaction {
+                clipDb.clipboardDao().deleteAllRaw()
+                if (parsed.clipboard.isNotEmpty()) {
+                    // 还原入口同样限长：旧备份里的超限文本不能把毒化行带回库里。
+                    // 截断会新造重复（两条长文前 MAX_TEXT_LENGTH 字相同），
+                    // 解析阶段的去重防不住这一格，插入前按同一口径再去重
+                    // 一次，避免撞 text 唯一索引整表回滚
+                    truncatedClipboard = parsed.clipboard.count {
+                        it.text.length > ClipboardManager.MAX_TEXT_LENGTH
                     }
-                )
-                dedupedClipboard = parsed.clipboard.size - clipped.size
-                clipDb.clipboardDao().insertAll(clipped)
-            }
-            // 自定义分组（H2-4）：与剪贴板行同一事务整表替换；
-            // 旧备份无此段时 parsed.clipboardGroups 为空列表，还原
-            // 不碰现分组（见 parsePayload）；groupId 已在合并阶段
-            // 按合并后的分组表重映射（见 mergeForRestore）。回滚
-            // 模式下恒替换：快照里的分组表就是还原前状态，空表即
-            // “还原前无分组”，必须把失败还原新建的分组清掉，而
-            // 不是只在非空时才替换（D-M2 的分组残留）。
-            if (forRollback || parsed.clipboardGroups.isNotEmpty()) {
-                clipDb.clipboardDao().deleteAllGroups()
-                clipDb.clipboardDao().insertGroups(parsed.clipboardGroups)
-            }
-        }
-        onSectionDone?.invoke(RestoreJournal.SECTION_CLIPBOARD)
-        db.withTransaction {
-            db.phraseDao().deleteAll()
-            if (parsed.phrases.isNotEmpty()) db.phraseDao().insertAll(parsed.phrases)
-            db.candidatePreferDao().deleteAll()
-            if (parsed.prefers.isNotEmpty()) db.candidatePreferDao().insertAll(parsed.prefers)
-            db.candidateSortingDao().deleteAll()
-            if (parsed.sortings.isNotEmpty()) db.candidateSortingDao().insertAll(parsed.sortings)
-            // —— AI 七表（WO52 9.1）：有段即整表替换（与导出段对应；
-            // 旧备份无段时 parsed.ai 为 null，不碰现 AI 表）。同一事务
-            // 内先清后写；provider↔model 外键为 DEFERRABLE，提交时才
-            // 校验，清／写顺序不限。服务商 token 在解析段已强制清空，
-            // 还原无 token 时保留本机 token（L-31：导出文件永不含
-            // token，实际效果恒为保留本机；回滚快照经内存补丁带真
-            // token 时同样不被空 token 盖回）。
-            parsed.ai?.let { ai ->
-                val localTokens = db.aiProviderDao().getAll()
-                    .associate { it.id to it.apiToken }
-                db.aiProviderModelDao().deleteAll()
-                db.aiProviderDao().deleteAll()
-                db.aiSystemPromptDao().deleteAll()
-                db.aiUserPromptDao().deleteAll()
-                db.aiInstructionDao().deleteAll()
-                db.aiMessageDao().deleteAll()
-                db.aiConversationDao().deleteAll()
-                if (ai.providers.isNotEmpty()) {
-                    db.aiProviderDao().insertAll(
-                        ai.providers.map { provider ->
-                            provider.copy(
-                                apiToken = provider.apiToken
-                                    .ifEmpty { localTokens[provider.id] ?: "" },
-                            )
-                        },
+                    val clipped = dedupeClipboardByText(
+                        parsed.clipboard.map { r ->
+                            if (r.text.length > ClipboardManager.MAX_TEXT_LENGTH) {
+                                r.copy(text = r.text.take(ClipboardManager.MAX_TEXT_LENGTH))
+                            } else r
+                        }
                     )
+                    dedupedClipboard = parsed.clipboard.size - clipped.size
+                    clipDb.clipboardDao().insertAll(clipped)
                 }
-                if (ai.models.isNotEmpty()) db.aiProviderModelDao().insertAll(ai.models)
-                if (ai.systemPrompts.isNotEmpty()) db.aiSystemPromptDao().insertAll(ai.systemPrompts)
-                if (ai.userPrompts.isNotEmpty()) db.aiUserPromptDao().insertAll(ai.userPrompts)
-                if (ai.instructions.isNotEmpty()) db.aiInstructionDao().insertAll(ai.instructions)
-                if (ai.conversations.isNotEmpty()) db.aiConversationDao().insertAll(ai.conversations)
-                // 孤儿消息（L-33）：conversationId 不在恢复会话集内
-                // 的跳过（null conversationId 是合法值，FK 不约束
-                // NULL，保留）；跳过数由调用方提示用户。
-                val (keptMessages, skippedMessages) = filterOrphanMessages(
-                    ai.messages,
-                    ai.conversations.mapTo(HashSet()) { it.id },
-                )
-                skippedAiMessages = skippedMessages
-                if (keptMessages.isNotEmpty()) db.aiMessageDao().insertAll(keptMessages)
+                // 自定义分组（H2-4）：与剪贴板行同一事务整表替换；
+                // 旧备份无此段时 parsed.clipboardGroups 为空列表，还原
+                // 不碰现分组（见 parsePayload）；groupId 已在合并阶段
+                // 按合并后的分组表重映射（见 mergeForRestore）。回滚
+                // 模式下恒替换：快照里的分组表就是还原前状态，空表即
+                // “还原前无分组”，必须把失败还原新建的分组清掉，而
+                // 不是只在非空时才替换（D-M2 的分组残留）。
+                if (forRollback || parsed.clipboardGroups.isNotEmpty()) {
+                    clipDb.clipboardDao().deleteAllGroups()
+                    clipDb.clipboardDao().insertGroups(parsed.clipboardGroups)
+                }
             }
         }
-        onSectionDone?.invoke(RestoreJournal.SECTION_APPDB)
+        runRestoreSection(RestoreJournal.SECTION_APPDB, onSectionStart, onSectionDone) {
+            db.withTransaction {
+                db.phraseDao().deleteAll()
+                if (parsed.phrases.isNotEmpty()) db.phraseDao().insertAll(parsed.phrases)
+                db.candidatePreferDao().deleteAll()
+                if (parsed.prefers.isNotEmpty()) db.candidatePreferDao().insertAll(parsed.prefers)
+                db.candidateSortingDao().deleteAll()
+                if (parsed.sortings.isNotEmpty()) db.candidateSortingDao().insertAll(parsed.sortings)
+                // —— AI 七表（WO52 9.1）：有段即整表替换（与导出段对应；
+                // 旧备份无段时 parsed.ai 为 null，不碰现 AI 表）。同一事务
+                // 内先清后写；provider↔model 外键为 DEFERRABLE，提交时才
+                // 校验，清／写顺序不限。服务商 token 在解析段已强制清空，
+                // 还原无 token 时保留本机 token（L-31：导出文件永不含
+                // token，实际效果恒为保留本机；回滚快照经内存补丁带真
+                // token 时同样不被空 token 盖回）。
+                parsed.ai?.let { ai ->
+                    val localTokens = db.aiProviderDao().getAll()
+                        .associate { it.id to it.apiToken }
+                    db.aiProviderModelDao().deleteAll()
+                    db.aiProviderDao().deleteAll()
+                    db.aiSystemPromptDao().deleteAll()
+                    db.aiUserPromptDao().deleteAll()
+                    db.aiInstructionDao().deleteAll()
+                    db.aiMessageDao().deleteAll()
+                    db.aiConversationDao().deleteAll()
+                    if (ai.providers.isNotEmpty()) {
+                        db.aiProviderDao().insertAll(
+                            ai.providers.map { provider ->
+                                provider.copy(
+                                    apiToken = provider.apiToken
+                                        .ifEmpty { localTokens[provider.id] ?: "" },
+                                )
+                            },
+                        )
+                    }
+                    if (ai.models.isNotEmpty()) db.aiProviderModelDao().insertAll(ai.models)
+                    if (ai.systemPrompts.isNotEmpty()) db.aiSystemPromptDao().insertAll(ai.systemPrompts)
+                    if (ai.userPrompts.isNotEmpty()) db.aiUserPromptDao().insertAll(ai.userPrompts)
+                    if (ai.instructions.isNotEmpty()) db.aiInstructionDao().insertAll(ai.instructions)
+                    if (ai.conversations.isNotEmpty()) db.aiConversationDao().insertAll(ai.conversations)
+                    // 孤儿消息（L-33）：conversationId 不在恢复会话集内
+                    // 的跳过（null conversationId 是合法值，FK 不约束
+                    // NULL，保留）；跳过数由调用方提示用户。
+                    val (keptMessages, skippedMessages) = filterOrphanMessages(
+                        ai.messages,
+                        ai.conversations.mapTo(HashSet()) { it.id },
+                    )
+                    skippedAiMessages = skippedMessages
+                    if (keptMessages.isNotEmpty()) db.aiMessageDao().insertAll(keptMessages)
+                }
+            }
+        }
 
         // —— prefs 整表覆盖（先清后写，与备份时点的一致状态）
-        for ((name, entries) in parsed.prefs) {
-            // 整表跳过的文件根本不碰：循环开头 continue，绝不走到
-            // 下面的 editor.clear()。scheme_dirs 是现行多目录状态
-            // （current_dir / migrated_to_dirs），不是旧残留——先
-            // clear 再逐条跳过会把它清空，且回滚回放走同一路径
-            // 同样救不回来；与 DEVICE_LOCAL_PREFS 的“整表跳过
-            // 不碰”口径一致。
-            if (isSkippedPrefsFile(name)) continue
-            val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
-            editor.clear()
-            for ((key, value) in entries) {
-                // 旧多目录状态文件条目不还原（见 isLegacyMultiDirPref；
-                // scheme_dirs 整表已在循环开头跳过，此处是第二道 guard）。
-                // schema_settings 的分目录键是现行模型，必须写回，
-                // 不再按旧口径跳过。
-                if (isLegacyMultiDirPref(name, key)) continue
-                putPrefValue(editor, key, value)
+        runRestoreSection(RestoreJournal.SECTION_PREFS, onSectionStart, onSectionDone) {
+            for ((name, entries) in parsed.prefs) {
+                // 整表跳过的文件根本不碰：循环开头 continue，绝不走到
+                // 下面的 editor.clear()。scheme_dirs 是现行多目录状态
+                // （current_dir / migrated_to_dirs），不是旧残留——先
+                // clear 再逐条跳过会把它清空，且回滚回放走同一路径
+                // 同样救不回来；与 DEVICE_LOCAL_PREFS 的“整表跳过
+                // 不碰”口径一致。
+                if (isSkippedPrefsFile(name)) continue
+                val editor = appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                editor.clear()
+                for ((key, value) in entries) {
+                    // 旧多目录状态文件条目不还原（见 isLegacyMultiDirPref；
+                    // scheme_dirs 整表已在循环开头跳过，此处是第二道 guard）。
+                    // schema_settings 的分目录键是现行模型，必须写回，
+                    // 不再按旧口径跳过。
+                    if (isLegacyMultiDirPref(name, key)) continue
+                    putPrefValue(editor, key, value)
+                }
+                // prefs 回写必须同步落盘：随后可能马上重启进程，异步 apply 有丢失窗口；
+                // 同步提交失败必须让整个还原判失败（触发快照回滚），只记日志继续
+                // 会留下数据库是新数据、偏好是旧数据的混杂状态
+                if (!editor.commit()) throw BackupException(backupString(R.string.backup_prefs_write_failed, name))
             }
-            // prefs 回写必须同步落盘：随后可能马上重启进程，异步 apply 有丢失窗口；
-            // 同步提交失败必须让整个还原判失败（触发快照回滚），只记日志继续
-            // 会留下数据库是新数据、偏好是旧数据的混杂状态
-            if (!editor.commit()) throw BackupException(backupString(R.string.backup_prefs_write_failed, name))
-        }
-        // 回滚模式：删掉失败还原新建的偏好文件（D-M2 的偏好残留）。
-        // deleteSharedPreferences 同时清内存缓存实例（API 24+，minSdk 24）；
-        // 残留的 .bak 一并清掉。
-        if (forRollback) {
-            val prefsDir = File(appContext.applicationInfo.dataDir, "shared_prefs")
-            for (name in rollbackExtraPrefsFiles) {
-                appContext.deleteSharedPreferences(name)
-                File(prefsDir, "$name.xml.bak").delete()
+            // 回滚模式：删掉失败还原新建的偏好文件（D-M2 的偏好残留）。
+            // deleteSharedPreferences 同时清内存缓存实例（API 24+，minSdk 24）；
+            // 残留的 .bak 一并清掉。
+            if (forRollback) {
+                val prefsDir = File(appContext.applicationInfo.dataDir, "shared_prefs")
+                for (name in rollbackExtraPrefsFiles) {
+                    appContext.deleteSharedPreferences(name)
+                    File(prefsDir, "$name.xml.bak").delete()
+                }
             }
         }
-        onSectionDone?.invoke(RestoreJournal.SECTION_PREFS)
 
         // 引擎侧候选偏好有内存快照，还原后显式失效，不依赖随后的杀进程重启
         CandidatePreferCache.invalidate()
+
+        // 常用语输入码查询同样有内存缓存（P1-2）：还原直接写 phrase 表、
+        // 绕开 PhraseManager 写路径，此处不失效则还原后的常用语在进程
+        // 重启前一直按旧表出候选。
+        PhraseManager.invalidateShortcutCache()
 
         // —— 输入统计文件：写回后还原流程末尾重启进程，InputStats
         // 下次启动读回新文件；无字段（旧备份）时不碰现文件。
         // 临时文件＋改名：中途失败不留半截 stats.json（启动侧损坏
         // 本就容错为空，但能不脏就不脏）
         parsed.inputStatsJson?.let { json ->
-            try {
-                AtomicFiles.write(
-                    File(File(appContext.filesDir, "input_stats"), "stats.json"),
-                    json.toByteArray(Charsets.UTF_8),
-                )
-            } catch (e: java.io.IOException) {
-                throw BackupException(backupString(R.string.backup_input_stats_write_failed))
+            runRestoreSection(RestoreJournal.SECTION_INPUT_STATS, onSectionStart, onSectionDone) {
+                try {
+                    AtomicFiles.write(
+                        File(File(appContext.filesDir, "input_stats"), "stats.json"),
+                        json.toByteArray(Charsets.UTF_8),
+                    )
+                } catch (e: java.io.IOException) {
+                    throw BackupException(backupString(R.string.backup_input_stats_write_failed))
+                }
             }
-            onSectionDone?.invoke(RestoreJournal.SECTION_INPUT_STATS)
         }
 
         // —— 布局主题目录（F14）：有段且非空时合并写回（只覆盖同路径
@@ -2233,11 +2465,27 @@ object BackupManager {
         // （旧快照）时不碰——无从判定孤儿，见 uncovered 判定。
         parsed.themes?.let { files ->
             if (files.isNotEmpty()) {
-                writeThemeFiles(files)
-                onSectionDone?.invoke(RestoreJournal.SECTION_THEMES)
+                runRestoreSection(RestoreJournal.SECTION_THEMES, onSectionStart, onSectionDone) {
+                    writeThemeFiles(files)
+                    // M-I13：写盘后立即失效皮肤内存态。进程重启（600ms 后）
+                    // 是兜底，但重启前键盘可能已按偏好监听刷新（偏好段先于
+                    // 皮肤段写盘），缓存的旧快照／旧包清单会让同 id 新内容
+                    // 继续显示旧外观；先失效再让重启兜底。快照失效含
+                    // SkinImageStore 世代失效（见 SkinSnapshotFactory）。
+                    SkinSnapshotFactory.invalidateAll()
+                    ThemeStore.refresh()
+                    ThemePackStore.invalidate()
+                    // F-24：同上，显式失效登记表缓存——还原直接写盘（含
+                    // skins.json），绕过 SkinCatalog.save；600ms 重启窗口内
+                    // 的并发读不再读 stale。
+                    SkinCatalog.invalidate(App.skinLibraryDir)
+                }
             }
-            if (forRollback) {
+            // 部分快照禁 orphan 清理：被跳过根的原文件不在快照集里，
+            // 清理会把还原前就存在的文件当孤儿删掉。
+            if (forRollback && parsed.themesComplete) {
                 clearOrphanThemeFiles(files.map { it.relPath }.toSet())
+                SkinCatalog.invalidate(App.skinLibraryDir)
             }
         }
 
@@ -2248,8 +2496,9 @@ object BackupManager {
         if (!forRollback) {
             parsed.userdb?.let { snapshots ->
                 if (snapshots.isNotEmpty()) {
-                    applyUserDbSnapshots(snapshots)
-                    onSectionDone?.invoke(RestoreJournal.SECTION_USERDB)
+                    runRestoreSection(RestoreJournal.SECTION_USERDB, onSectionStart, onSectionDone) {
+                        applyUserDbSnapshots(snapshots)
+                    }
                 }
             }
         }
@@ -2325,7 +2574,7 @@ object BackupManager {
         }
     }
 
-    /** F14：相对路径 → 磁盘目标文件；规范路径逃逸出两目录的返回 null。 */
+    /** F14：相对路径 → 磁盘目标文件；规范路径逃逸出三目录的返回 null。 */
     private fun themeTargetFile(relPath: String): File? {
         val rootName = relPath.substringBefore('/')
         val base = themeRoots().firstOrNull { it.first == rootName }?.second ?: return null

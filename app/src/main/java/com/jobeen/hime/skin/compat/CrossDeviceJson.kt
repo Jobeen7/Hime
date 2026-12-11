@@ -10,6 +10,8 @@ import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.model.WhitelistAction
 import com.jobeen.hime.skin.model.skinReadIssue
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -19,9 +21,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
+import com.jobeen.hime.base.util.asSafeArray
+import com.jobeen.hime.base.util.asSafeObject
+import com.jobeen.hime.base.util.asSafePrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 跨端布局/外观 JSON 互通（C22）：布局与外观 JSON 按共享 wire format
@@ -114,6 +117,9 @@ object CrossDeviceJson {
         val gapFraction: Double? = null,
         val rowBreaks: List<Int>? = null,
     ) {
+        // SK-M3 注：保持公开。调用方在 WireSplit 类外（本文件 decode 路）；
+        // 成员的 private 是类内可见，不是文件内可见，收窄会断编译
+        //（PR #338 首轮 CI 红）。
         fun toSplitConfiguration(): SplitConfiguration = SplitConfiguration(
             activation = when (activation) {
                 "off" -> SplitConfiguration.Activation.OFF
@@ -148,9 +154,13 @@ object CrossDeviceJson {
     ) {
         val keyCount: Int get() = rows.sumOf { it.keys.size }
 
-        /** 主行 → [LayoutModel]（复用 F10 的动作映射）。侧栏不进主行，记 issue。 */
-        fun toLayoutModel(): LayoutModel {
-            val issues = issues.toMutableList()
+        /**
+         * 主行 → [LayoutModel]（复用 F10 的动作映射）。侧栏不进主行，记 issue。
+         * FMT-m15：转换期新产生的 issue（侧栏保留、动作映射）经 [issuesOut]
+         * 返回调用方——此前只进局部表，随返回的 LayoutModel 一起丢弃。
+         */
+        fun toLayoutModel(issuesOut: MutableList<SkinIssue>? = null): LayoutModel {
+            val issues = mutableListOf<SkinIssue>()
             val areaKeys = auxiliaryAreas.orEmpty().sumOf { it.keys.size }
             if (areaKeys > 0) {
                 issues += skinReadIssue(
@@ -187,6 +197,7 @@ object CrossDeviceJson {
                     )
                 }
             }
+            issuesOut?.addAll(issues)
             return LayoutModel(layoutId = id, name = name, rows = rows)
         }
 
@@ -222,80 +233,86 @@ object CrossDeviceJson {
     }
 
     fun decodeLayoutTree(tree: JsonObject): CrossDeviceLayout? {
-        val id = tree["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val name = tree["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val id = tree["id"]?.asSafePrimitive()?.contentOrNull?.trim().orEmpty()
+        val name = tree["name"]?.asSafePrimitive()?.contentOrNull.orEmpty()
         if (id.isEmpty() || name.isBlank()) return null
         val inputObj = tree["input"] as? JsonObject ?: return null
-        val schemaID = inputObj["schemaID"]?.jsonPrimitive?.contentOrNull
-        val builtinLayout = inputObj["builtinLayout"]?.jsonPrimitive?.contentOrNull
+        val schemaID = inputObj["schemaID"]?.asSafePrimitive()?.contentOrNull
+        val builtinLayout = inputObj["builtinLayout"]?.asSafePrimitive()?.contentOrNull
         if (schemaID != null && schemaID.isBlank()) return null
         if (builtinLayout != null && builtinLayout !in BUILTIN_LAYOUTS) return null
         if (schemaID == null && builtinLayout == null) return null
         val input = WireInput(schemaID, builtinLayout)
-        val rowsNode = tree["rows"]?.jsonArray ?: return null
+        val rowsNode = tree["rows"]?.asSafeArray() ?: return null
         if (rowsNode.isEmpty()) return null
+        // FMT-m32：issues 表提前建（decodeKey 的宽度 issue 在此收集）。
+        val issues = mutableListOf<SkinIssue>()
         val rows = mutableListOf<WireRow>()
         for (rowNode in rowsNode) {
-            val keysNode = (rowNode as? JsonObject)?.get("keys")?.jsonArray ?: return null
+            val keysNode = (rowNode as? JsonObject)?.get("keys")?.asSafeArray() ?: return null
             if (keysNode.isEmpty()) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
-                keys += decodeKey(keyNode as? JsonObject ?: return null) ?: return null
+                keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
             }
             rows += WireRow(keys)
         }
         val isPhone = builtinLayout == "phone9"
         val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)?.map { areaNode ->
             val area = areaNode as? JsonObject ?: return null
-            val position = area["position"]?.jsonPrimitive?.contentOrNull ?: return null
-            val role = area["role"]?.jsonPrimitive?.contentOrNull ?: return null
+            val position = area["position"]?.asSafePrimitive()?.contentOrNull ?: return null
+            val role = area["role"]?.asSafePrimitive()?.contentOrNull ?: return null
             if (position != "leading" && position != "trailing") return null
             if (role != "punctuation" && role != "editing" && role != "disambiguation") return null
             // 消歧侧栏是动态引擎区，静态键不合法。
-            val keysNode = area["keys"]?.jsonArray ?: return null
+            val keysNode = area["keys"]?.asSafeArray() ?: return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
-                keys += decodeKey(keyNode as? JsonObject ?: return null) ?: return null
+                keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
             }
             if (role == "disambiguation" && keys.isNotEmpty()) return null
             WireAuxiliaryArea(position, role, keys)
         }
         val candidateArea = (tree["candidateArea"] as? JsonObject)?.let { area ->
-            val candidates = area["candidates"]?.jsonPrimitive?.booleanOrNull ?: return null
-            val reading = area["reading"]?.jsonPrimitive?.booleanOrNull ?: return null
+            val candidates = area["candidates"]?.asSafePrimitive()?.booleanOrNull ?: return null
+            val reading = area["reading"]?.asSafePrimitive()?.booleanOrNull ?: return null
             if (reading && !candidates) return null
             WireCandidateArea(candidates, reading)
         }
         val split = (tree["split"] as? JsonObject)?.let { splitObj ->
-            val activation = splitObj["activation"]?.jsonPrimitive?.contentOrNull ?: return null
+            val activation = splitObj["activation"]?.asSafePrimitive()?.contentOrNull ?: return null
             if (activation != "off" && activation != "automatic" && activation != "always") return null
-            val automaticGap = splitObj["automaticGap"]?.jsonPrimitive?.booleanOrNull
-            val gapFraction = splitObj["gapFraction"]?.jsonPrimitive?.doubleOrNull
+            val automaticGap = splitObj["automaticGap"]?.asSafePrimitive()?.booleanOrNull
+            val gapFraction = splitObj["gapFraction"]?.asSafePrimitive()?.doubleOrNull
             if (gapFraction != null && (!gapFraction.isFinite() || gapFraction !in 0.0..0.85)) return null
             val rowBreaks = (splitObj["rowBreaks"] as? JsonArray)?.map { item ->
-                item.jsonPrimitive.intOrNull ?: return null
+                item.asSafePrimitive()?.intOrNull ?: return null
             }
             val wireSplit = WireSplit(activation, automaticGap, gapFraction, rowBreaks)
             runCatching { wireSplit.toSplitConfiguration().validate(rows.map { it.keys.size }) }
                 .getOrNull() ?: return null
             wireSplit
         }
-        val note = tree["note"]?.jsonPrimitive?.contentOrNull
-        val longPressDelay = tree["longPressDelay"]?.jsonPrimitive?.doubleOrNull
+        val note = tree["note"]?.asSafePrimitive()?.contentOrNull
+        val longPressDelay = tree["longPressDelay"]?.asSafePrimitive()?.doubleOrNull
         if (longPressDelay != null && (!longPressDelay.isFinite() || longPressDelay <= 0.0)) return null
-        val t9FirstKeyBehavior = tree["t9FirstKeyBehavior"]?.jsonPrimitive?.contentOrNull
+        val t9FirstKeyBehavior = tree["t9FirstKeyBehavior"]?.asSafePrimitive()?.contentOrNull
         if (t9FirstKeyBehavior != null) {
             if (t9FirstKeyBehavior != "quickSymbols" && t9FirstKeyBehavior != "custom") return null
             if (!isPhone) return null
         }
-        val t9QuickSymbols = tree["t9QuickSymbols"]?.jsonPrimitive?.contentOrNull
+        val t9QuickSymbols = tree["t9QuickSymbols"]?.asSafePrimitive()?.contentOrNull
         if (t9QuickSymbols != null) {
             if (!isPhone) return null
             // 空串选内置序列；非空须字符互不重复。
             if (t9QuickSymbols.toSet().size != t9QuickSymbols.length) return null
         }
-        val issues = mutableListOf<SkinIssue>()
-        if (tree["input"]?.jsonObject?.containsKey("schemaID") == true && schemaID == null) {
+        // FMT-m32 注：wire 的 width 是任意权重（空格 4.0 等），不是占比，
+        // 故不在此按行归一（归一是运行时构建期的事）；无效宽度已在
+        // decodeKey 里记 issue 并按 1 份计（width = null → 1.0），
+        // 即 LayoutModelJson “记 issue + 行内均分”在 wire 语义下的等价口径。
+        // issues 表已在行循环前建好（decodeKey 的宽度 issue 在此收集）。
+        if (tree["input"]?.asSafeObject()?.containsKey("schemaID") == true && schemaID == null) {
             issues += skinReadIssue(
                 "wire_input_empty_schema",
                 "",
@@ -320,37 +337,54 @@ object CrossDeviceJson {
         )
     }
 
-    private fun decodeKey(obj: JsonObject): WireKey? {
-        val label = obj["label"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    /**
+     * FMT-m32：宽度非法与 [LayoutModelJson] 统一——记 issue 后行内均分，
+     * 不再整文件拒收（单个坏宽度拒整文件过重）。均分在本函数外做：
+     * 本函数只记 issue 并把宽度置 null（= 1 份），调用方
+     * [decodeLayoutTree] 在行和 > 1.0 时按行归一。
+     */
+    private fun decodeKey(
+        obj: JsonObject,
+        issues: MutableList<SkinIssue>,
+    ): WireKey? {
+        val label = obj["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
         if (label.isEmpty()) return null
-        val width = obj["width"]?.jsonPrimitive?.doubleOrNull
-        if (width != null && (!width.isFinite() || width <= 0.0)) return null
+        val widthRaw = obj["width"]?.asSafePrimitive()?.doubleOrNull
+        val width = if (widthRaw != null && (!widthRaw.isFinite() || widthRaw <= 0.0)) {
+            issues += skinReadIssue(
+                "wire_key_width_invalid", "",
+                template = R.string.skin_issue_wire_key_width_invalid, args = listOf(label),
+            )
+            null
+        } else {
+            widthRaw
+        }
         val action = decodeAction(obj["action"] as? JsonObject ?: return null) ?: return null
         val longPress = (obj["longPress"] as? JsonArray)?.map { item ->
             val opt = item as? JsonObject ?: return null
-            val optLabel = opt["label"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val optLabel = opt["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
             if (optLabel.isEmpty()) return null
             val optAction = decodeAction(opt["action"] as? JsonObject ?: return null) ?: return null
             WireOption(optLabel, optAction)
         }
-        val titleMode = obj["titleMode"]?.jsonPrimitive?.contentOrNull
+        val titleMode = obj["titleMode"]?.asSafePrimitive()?.contentOrNull
         if (titleMode != null && titleMode != "automatic" && titleMode != "custom") return null
         return WireKey(
             label = label,
-            secondaryLabel = obj["secondaryLabel"]?.jsonPrimitive?.contentOrNull,
+            secondaryLabel = obj["secondaryLabel"]?.asSafePrimitive()?.contentOrNull,
             width = width,
             action = action,
             longPress = longPress,
             titleMode = titleMode,
-            codes = obj["codes"]?.jsonPrimitive?.contentOrNull,
+            codes = obj["codes"]?.asSafePrimitive()?.contentOrNull,
         )
     }
 
     /** 动作校验（wire 规则）：种与取值的组合不合法即整文件拒收。 */
     private fun decodeAction(obj: JsonObject): WireAction? {
-        val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: return null
-        val value = obj["value"]?.jsonPrimitive?.contentOrNull
-        val asciiValue = obj["asciiValue"]?.jsonPrimitive?.contentOrNull
+        val type = obj["type"]?.asSafePrimitive()?.contentOrNull ?: return null
+        val value = obj["value"]?.asSafePrimitive()?.contentOrNull
+        val asciiValue = obj["asciiValue"]?.asSafePrimitive()?.contentOrNull
         if (type != "literal" && asciiValue != null) return null
         when (type) {
             "code" -> {
@@ -397,7 +431,10 @@ object CrossDeviceJson {
         longPressDelay: Double? = null,
     ): CrossDeviceLayout {
         val issues = mutableListOf<SkinIssue>()
-        if (model.heightPercent != null) {
+        // 总高分档字段（D 项）同样是 Hime 自有字段：任一在位即记一条诊断。
+        if (model.heightPercent != null || model.heightPercentLandscape != null ||
+            model.heightPercentTablet != null || model.heightPercentTabletLandscape != null
+        ) {
             issues += skinReadIssue(
                 "height_percent_not_in_wire",
                 "",
@@ -413,6 +450,34 @@ object CrossDeviceJson {
                 template = R.string.skin_issue_patch_of_not_in_wire,
             )
         }
+        // FMT-m16：其余丢弃字段同样记 issue（与 heightPercent/patchOf
+        // 同口径，每类至多一条）：auxBar、swipe 四向、preedit*、
+        // uppercasedTap、repeat、styleRef、styleOverrides、rowSpan、
+        // spanCol/End、landscapeWidthWeight。
+        val allKeys = model.rows.flatten()
+        fun fieldIssue(field: String) {
+            issues += skinReadIssue(
+                "layout_field_not_in_wire",
+                "",
+                model.layoutId,
+                template = R.string.skin_issue_layout_field_not_in_wire,
+                args = listOf(field),
+            )
+        }
+        if (model.auxBar != null) fieldIssue("auxBar")
+        if (allKeys.any { it.swipeUp != null || it.swipeDown != null || it.swipeLeft != null || it.swipeRight != null }) {
+            fieldIssue("swipeUp/swipeDown/swipeLeft/swipeRight")
+        }
+        if (allKeys.any { it.preeditTap != null || it.preeditSwipeUp != null || it.preeditSwipeDown != null || it.preeditSwipeLeft != null || it.preeditSwipeRight != null }) {
+            fieldIssue("preeditTap/preeditSwipe*")
+        }
+        if (allKeys.any { it.uppercasedTap != null }) fieldIssue("uppercasedTap")
+        if (allKeys.any { it.repeat != null }) fieldIssue("repeat")
+        if (allKeys.any { it.styleRef != null }) fieldIssue("styleRef")
+        if (allKeys.any { it.styleOverrides != null }) fieldIssue("styleOverrides")
+        if (allKeys.any { it.rowSpan != 1 }) fieldIssue("rowSpan")
+        if (allKeys.any { it.spanCol != null || it.spanColEnd != null }) fieldIssue("spanCol/spanColEnd")
+        if (allKeys.any { it.landscapeWidthWeight != null }) fieldIssue("landscapeWidthWeight")
         val rows = model.rows.map { row ->
             WireRow(row.map { key -> keyFromModel(key, issues) })
         }
@@ -558,12 +623,12 @@ object CrossDeviceJson {
 
     private fun sourceKeyNode(tree: JsonObject, rowIdx: Int, colIdx: Int, section: String?): JsonObject? {
         val rowsNode = if (section == null) {
-            tree["rows"]?.jsonArray
+            tree["rows"]?.asSafeArray()
         } else {
-            tree[section]?.jsonArray
+            tree[section]?.asSafeArray()
         } ?: return null
         val rowObj = rowsNode.getOrNull(rowIdx) as? JsonObject ?: return null
-        return rowObj["keys"]?.jsonArray?.getOrNull(colIdx) as? JsonObject
+        return rowObj["keys"]?.asSafeArray()?.getOrNull(colIdx) as? JsonObject
     }
 
     private fun encodeKey(key: WireKey, sourceKey: JsonObject? = null): JsonObject {
@@ -626,8 +691,11 @@ object CrossDeviceJson {
      */
     fun decodeAppearance(text: String): CrossDeviceAppearance? {
         if (text.isBlank()) return null
-        val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        // FMT-m38：与 AppearanceJsonReader.decode 同口径——先按三档上限的
+        // 最大值（带图 2 MB）粗限，再解析成树查精确上限。
         val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_APPEARANCE_BYTES_WITH_IMAGE) return null
+        val tree = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
         val limit = if (AppearanceJsonReader.backgroundImagePresent(tree)) {
             MAX_APPEARANCE_BYTES_WITH_IMAGE
         } else {
@@ -640,10 +708,10 @@ object CrossDeviceJson {
         return CrossDeviceAppearance(
             id = decoded.skinId,
             name = decoded.name,
-            author = tree["author"]?.jsonPrimitive?.contentOrNull
-                ?: tree["skin"]?.jsonObject?.get("author")?.jsonPrimitive?.contentOrNull,
+            author = tree["author"]?.asSafePrimitive()?.contentOrNull
+                ?: tree["skin"]?.asSafeObject()?.get("author")?.asSafePrimitive()?.contentOrNull,
             appearance = if (isAppearance) {
-                tree["appearance"]?.jsonPrimitive?.contentOrNull ?: "system"
+                tree["appearance"]?.asSafePrimitive()?.contentOrNull ?: "system"
             } else {
                 null
             },
@@ -679,7 +747,7 @@ object CrossDeviceJson {
 
     private fun encodeAppearanceTree(doc: CrossDeviceAppearance): String {
         val style = doc.style
-        val sourceSkin = doc.sourceTree["skin"]?.jsonObject
+        val sourceSkin = doc.sourceTree["skin"]?.asSafeObject()
             ?: if ("variants" in doc.sourceTree) doc.sourceTree else null
         val isAppearance = doc.appearance != null || "skin" in doc.sourceTree
         val skinTree = buildSkinTree(style, sourceSkin, doc.id, doc.name)
@@ -710,7 +778,7 @@ object CrossDeviceJson {
     }
 
     private fun sourceFormatVersion(tree: JsonObject): Int =
-        tree["formatVersion"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..2 } ?: 1
+        tree["formatVersion"]?.asSafePrimitive()?.intOrNull?.takeIf { it in 1..2 } ?: 1
 
     /**
      * SkinStyle → skin 节点：只覆写样式建模的字段（颜色/背景/
@@ -722,11 +790,11 @@ object CrossDeviceJson {
         val source = sourceSkin ?: JsonObject(emptyMap())
         val out = source.toMutableMap()
         out["formatVersion"] = JsonPrimitive(
-            source["formatVersion"]?.jsonPrimitive?.intOrNull?.takeIf { it in 1..2 } ?: 1,
+            source["formatVersion"]?.asSafePrimitive()?.intOrNull?.takeIf { it in 1..2 } ?: 1,
         )
         out["id"] = JsonPrimitive(id)
         out["name"] = JsonPrimitive(name)
-        val sourceVariants = source["variants"]?.jsonObject ?: JsonObject(emptyMap())
+        val sourceVariants = source["variants"]?.asSafeObject() ?: JsonObject(emptyMap())
         fun variantTree(
             colors: Map<String, String>,
             backgroundImage: String?,
@@ -757,20 +825,20 @@ object CrossDeviceJson {
             return JsonObject(variant)
         }
         val variants = mutableMapOf<String, JsonElement>()
-        val lightSource = sourceVariants["light"]?.jsonObject
+        val lightSource = sourceVariants["light"]?.asSafeObject()
         if (style.colors.isNotEmpty() || style.backgroundImage != null || style.backgroundColor != null) {
             variants["light"] = variantTree(style.colors, style.backgroundImage, style.backgroundColor, lightSource)
         } else if (lightSource != null) {
             variants["light"] = lightSource
         }
-        val darkSource = sourceVariants["dark"]?.jsonObject
+        val darkSource = sourceVariants["dark"]?.asSafeObject()
         if (style.darkColors.isNotEmpty() || style.darkBackgroundImage != null) {
             variants["dark"] = variantTree(style.darkColors, style.darkBackgroundImage, null, darkSource)
         } else if (darkSource != null) {
             variants["dark"] = darkSource
         }
         if (variants.isNotEmpty()) out["variants"] = JsonObject(variants)
-        val typography = (source["typography"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val typography = (source["typography"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.typography.keySize?.let { typography["keySize"] = num(it, fieldNode(source, "typography", "keySize")) }
         style.typography.secondarySize?.let {
             typography["secondarySize"] = num(it, fieldNode(source, "typography", "secondarySize"))
@@ -780,17 +848,24 @@ object CrossDeviceJson {
         }
         style.typography.family?.let { typography["family"] = JsonPrimitive(it) }
         if (typography.isNotEmpty()) out["typography"] = JsonObject(typography)
-        val keycap = (source["keycap"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val keycap = (source["keycap"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.keycap.cornerRadius?.let { keycap["cornerRadius"] = num(it, fieldNode(source, "keycap", "cornerRadius")) }
         style.keycap.borderWidth?.let { keycap["borderWidth"] = num(it, fieldNode(source, "keycap", "borderWidth")) }
         style.keycap.shadow?.let { keycap["shadow"] = JsonPrimitive(it) }
         if (keycap.isNotEmpty()) out["keycap"] = JsonObject(keycap)
-        val spacing = (source["spacing"]?.jsonObject?.toMutableMap() ?: mutableMapOf())
+        val spacing = (source["spacing"]?.asSafeObject()?.toMutableMap() ?: mutableMapOf())
         style.spacing.visualInsetX?.let { spacing["visualInsetX"] = num(it, fieldNode(source, "spacing", "visualInsetX")) }
         style.spacing.visualInsetY?.let { spacing["visualInsetY"] = num(it, fieldNode(source, "spacing", "visualInsetY")) }
         if (spacing.isNotEmpty()) out["spacing"] = JsonObject(spacing)
         if (style.keyStyles.isNotEmpty() && "keyStyles" !in source) {
-            // wire 皮肤文档无 keyStyles 字段：不编造位置，丢弃并由调用方 issue 说明。
+            // M-I7：keyStyles 是 Hime 自有扩展字段，保留进 wire 皮肤文档
+            //（源树已有时沿用源节点；无源节点时按模型编码；解码侧见
+            // AppearanceJsonReader.decodeSkin）。encodeToJsonElement 须
+            // 显式 serializer（无 reified 重载）。
+            out["keyStyles"] = prettyJson.encodeToJsonElement(
+                MapSerializer(String.serializer(), SkinStyle.KeyFaceStyle.serializer()),
+                style.keyStyles,
+            )
         }
         return JsonObject(out)
     }

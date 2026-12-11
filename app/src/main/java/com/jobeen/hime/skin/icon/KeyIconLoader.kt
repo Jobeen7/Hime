@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.skin.icon
+
+import android.content.res.ColorStateList
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
+import com.jobeen.hime.base.speech.cloud.Base64Codec
+import kotlin.math.roundToInt
+
+/**
+ * B2 图标加载（外观全接批）：把图标主题里的图标值转成 Android Drawable。
+ *
+ * 只建加载器，不接渲染：调用方（B3，KeyView / BaseKeyboard 的键路径）
+ * 传图标值字符串（[com.jobeen.hime.skin.pack.IconThemeRegistry.svgFor]
+ * 返回的原始值）与键槽位，拿 Drawable 去画。本文件不动 KeyView /
+ * BaseKeyboard，不碰设置页 / 编辑器页。
+ *
+ * 图标值的三种实测形式（内置图标主题 JSON 全量统计）：
+ * - `data:image/png[;tint=1];base64,…`：base64 PNG；`tint=1` 时调用方
+ *   传键文字色着色（无标记或无色值时不着色）。
+ * - 内联 SVG（`<svg …>`，或 `<?xml …?>` 前缀 + `<svg`）：Android 原生
+ *   不支持 SVG；经 [SvgRenderer] 缝口分发，生产默认
+ *   [AndroidSvgRenderer]（com.caverock:androidsvg-aar 1.4，B3 接入）。
+ * - Android Vector XML（`<vector xmlns:android=…>`，仅 1 处）：与 SVG
+ *   同走 [SvgRenderer] 缝口（[AndroidSvgRenderer] 内转
+ *   VectorDrawableCompat 解析）。
+ *
+ * 缩放：`key_icon_scale` / `space_icon_scale` 是图标主题 JSON 顶层的
+ * 字段（实测 0.95 / 1.15–1.32，缺失默认 1.0），HimeIconTheme.kt 里没有
+ * 这两个字段——调用方从主题 JSON 读出后经 [IconScales] 传入；空格键
+ * （`keys.space`）用 space scale，其余用 key scale。
+ *
+ * 可测性：值解析 / 缩放 / 缓存键是纯函数（JVM 单测覆盖，不用
+ * Robolectric）；Android 位图路径经 [PngIconRenderer] /
+ * [SvgRenderer] 注入，生产实现只有 [AndroidPngIconRenderer] 一层薄
+ * 壳（BitmapFactory 解码 + 缩放 + 着色），JVM 单测覆盖不到，由 CI
+ * 编译 + 代码评审覆盖，不谎称已执行验证。
+ */
+
+/** 图标值的形式。 */
+enum class IconValueKind {
+    /** `data:image/png[;tint=1];base64,…` */
+    PNG_DATA_URI,
+    /** 内联 SVG 字符串（可带 `<?xml …?>` 前缀）。 */
+    INLINE_SVG,
+    /** Android Vector XML（`<vector xmlns:android=…>`）。 */
+    ANDROID_VECTOR,
+    /** 非空但无法识别的值。 */
+    UNSUPPORTED,
+}
+
+/** [KeyIconValueParser.parse] 的解析结果（纯数据，可 JVM 单测）。 */
+data class ParsedIconValue(
+    val kind: IconValueKind,
+    /** PNG 解码后的字节（仅 [IconValueKind.PNG_DATA_URI]）。 */
+    val pngBytes: ByteArray? = null,
+    /** data URI 头含 `tint=1`（仅 PNG；着色与否还看调用方是否传色值）。 */
+    val tint: Boolean = false,
+    /** SVG / Vector 原文（仅 [IconValueKind.INLINE_SVG] / [IconValueKind.ANDROID_VECTOR]）。 */
+    val svgText: String? = null,
+)
+
+/**
+ * 图标值解析（纯函数）：分类 + base64 解码 + tint 标记。
+ * 失败口径：空值 / base64 非法 / 空 payload / PNG 魔数不符 → null，
+ * 不抛异常；未知非空值 → [IconValueKind.UNSUPPORTED]，不冒充他类。
+ * Base64 经 [Base64Codec]（生产 [AndroidBase64Codec]），不另起编解码。
+ */
+object KeyIconValueParser {
+
+    /** PNG 文件头魔数。 */
+    private val PNG_MAGIC = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    fun parse(value: String, codec: Base64Codec): ParsedIconValue? {
+        if (value.isBlank()) return null
+        val trimmed = value.trim()
+        if (trimmed.startsWith("data:image/png;") || trimmed.startsWith("data:image/png;base64,")) {
+            val comma = trimmed.indexOf(',')
+            if (comma < 0) return null
+            val header = trimmed.substring(0, comma)
+            val payload = trimmed.substring(comma + 1)
+            if (payload.isBlank() || !header.endsWith(";base64")) return null
+            val bytes = runCatching { codec.decode(payload) }.getOrNull() ?: return null
+            if (!isPng(bytes)) return null
+            return ParsedIconValue(
+                kind = IconValueKind.PNG_DATA_URI,
+                pngBytes = bytes,
+                tint = header.contains(";tint=1"),
+            )
+        }
+        if (trimmed.startsWith("<vector") ||
+            (trimmed.startsWith("<?xml") && "<vector" in trimmed)
+        ) {
+            return ParsedIconValue(kind = IconValueKind.ANDROID_VECTOR, svgText = trimmed)
+        }
+        if (trimmed.startsWith("<svg") ||
+            (trimmed.startsWith("<?xml") && "<svg" in trimmed)
+        ) {
+            return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = trimmed)
+        }
+        // M-F4：`svg:` 方案前缀 + 内联 SVG（水彩主题 4 键：keys.language／
+        // keys.language_ascii／keys.space／keys.symbols）。前缀是显式
+        // 方案标记，去掉后即标准内联 SVG；渲染侧收 svgText 原文。
+        if (trimmed.startsWith("svg:")) {
+            val body = trimmed.removePrefix("svg:").trimStart()
+            if (body.startsWith("<svg")) {
+                return ParsedIconValue(kind = IconValueKind.INLINE_SVG, svgText = body)
+            }
+        }
+        return ParsedIconValue(kind = IconValueKind.UNSUPPORTED)
+    }
+
+    private fun isPng(bytes: ByteArray): Boolean {
+        if (bytes.size < PNG_MAGIC.size) return false
+        return PNG_MAGIC.indices.all { bytes[it] == PNG_MAGIC[it] }
+    }
+}
+
+/**
+ * 图标缩放（纯数据 + 纯函数）：值来自图标主题 JSON 顶层
+ * `key_icon_scale` / `space_icon_scale`，缺失默认 1.0。
+ */
+data class IconScales(
+    val keyIconScale: Float = 1.0f,
+    val spaceIconScale: Float = 1.0f,
+) {
+    companion object {
+        const val SPACE_SLOT = "keys.space"
+
+        /** 缩放钳制区间：主题给离谱值时不炸布局。 */
+        const val MIN_SCALE = 0.25f
+        const val MAX_SCALE = 2.0f
+
+        /** 空格键用 space scale，其余槽位用 key scale；非法值回落 1.0。 */
+        fun scaleForSlot(slot: String, scales: IconScales): Float {
+            val raw = if (slot == SPACE_SLOT) scales.spaceIconScale else scales.keyIconScale
+            if (raw.isNaN() || raw <= 0f) return 1.0f
+            return raw.coerceIn(MIN_SCALE, MAX_SCALE)
+        }
+
+        /** 按缩放算目标像素尺寸（四舍五入；无基准尺寸时返回 0 to 0，调用方用原图尺寸）。 */
+        fun scaledSize(widthPx: Int, heightPx: Int, scale: Float): Pair<Int, Int> {
+            if (widthPx <= 0 || heightPx <= 0) return 0 to 0
+            return (widthPx * scale).roundToInt().coerceAtLeast(1) to
+                (heightPx * scale).roundToInt().coerceAtLeast(1)
+        }
+    }
+}
+
+/** 一次加载的调用方参数。 */
+data class KeyIconLoadOptions(
+    /** tint=1 图标的着色（键文字色）；null = 不着色。 */
+    val tintColor: Int? = null,
+    /** 主题 JSON 顶层的 key / space 缩放。 */
+    val scales: IconScales = IconScales(),
+    /** 键的基准像素尺寸（B3 传入键宽高）；0 = 用 PNG 原图尺寸。 */
+    val baseWidthPx: Int = 0,
+    val baseHeightPx: Int = 0,
+)
+
+/** PNG 字节 → Drawable 的 Android 实现缝口（JVM 单测用假实现注入）。 */
+interface PngIconRenderer {
+    fun render(pngBytes: ByteArray, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable?
+}
+
+/** SVG / Vector 文本 → Drawable 的缝口（生产默认 [AndroidSvgRenderer]）。 */
+interface SvgRenderer {
+    fun render(svgText: String, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable?
+}
+
+/** 兜底 SVG 渲染器：SVG 返回 null，调用方保留默认图标（不以空白冒充）。 */
+object NoOpSvgRenderer : SvgRenderer {
+    override fun render(svgText: String, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable? = null
+}
+
+/** 位图字节解码缝口（JVM 单测无 Android 环境，生产用 [AndroidIconBitmapDecoder]）。 */
+interface IconBitmapDecoder {
+    fun decode(bytes: ByteArray): Bitmap?
+}
+
+/** 生产位图解码：BitmapFactory（minSdk 24 全版本可用）。 */
+object AndroidIconBitmapDecoder : IconBitmapDecoder {
+    override fun decode(bytes: ByteArray): Bitmap? =
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+}
+
+/**
+ * 生产 PNG 渲染：解码 → 按目标尺寸缩放 → BitmapDrawable → tint=1 且有色值时着色。
+ * 目标尺寸为 0（调用方未给基准尺寸）时用原图尺寸，不缩放。
+ */
+class AndroidPngIconRenderer(
+    private val resources: Resources,
+    private val decoder: IconBitmapDecoder = AndroidIconBitmapDecoder,
+) : PngIconRenderer {
+    override fun render(pngBytes: ByteArray, widthPx: Int, heightPx: Int, tintColor: Int?): Drawable? {
+        val bitmap = decoder.decode(pngBytes) ?: return null
+        val scaled = if (widthPx > 0 && heightPx > 0 &&
+            (bitmap.width != widthPx || bitmap.height != heightPx)
+        ) {
+            Bitmap.createScaledBitmap(bitmap, widthPx, heightPx, true)
+                .also { if (it !== bitmap) bitmap.recycle() }
+        } else {
+            bitmap
+        }
+        return BitmapDrawable(resources, scaled).apply {
+            if (tintColor != null) setTintList(ColorStateList.valueOf(tintColor))
+        }
+    }
+}
+
+/**
+ * 图标加载器：值解析 → 分发（PNG / SVG / Vector）→ 内存缓存。
+ * 缓存 key = 槽位 + 着色 + 目标尺寸 + 图标值全文；同一图标不重复解码。
+ * LRU 上限默认 64 条（图标值全文约数 KB，键内存可忽略；Drawable 本身
+ * 随主题切换由 [clearCache] 释放，调用方在切换图标主题时调一次）。
+ * 线程安全：加载与缓存读写同步（渲染在主线程、预热可能在后台线程）。
+ */
+class KeyIconLoader(
+    private val codec: Base64Codec = AndroidBase64Codec,
+    private val pngRenderer: PngIconRenderer,
+    private val svgRenderer: SvgRenderer = NoOpSvgRenderer,
+    private val maxCacheEntries: Int = 64,
+) {
+    /** 生产用构造：PNG 走 [AndroidPngIconRenderer]，SVG 走 [AndroidSvgRenderer]。 */
+    constructor(
+        resources: Resources,
+        codec: Base64Codec = AndroidBase64Codec,
+        svgRenderer: SvgRenderer = AndroidSvgRenderer(resources),
+        maxCacheEntries: Int = 64,
+    ) : this(codec, AndroidPngIconRenderer(resources), svgRenderer, maxCacheEntries)
+
+    private val cache = object : LinkedHashMap<String, Drawable>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Drawable>?): Boolean =
+            size > maxCacheEntries
+    }
+
+    /**
+     * 加载图标值对应的 Drawable；非法值 / 解码失败返回 null
+     * （调用方保留默认图标），不抛异常。
+     */
+    @Synchronized
+    fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
+        val parsed = KeyIconValueParser.parse(value, codec) ?: return null
+        val scale = IconScales.scaleForSlot(slot, options.scales)
+        val (targetWidth, targetHeight) =
+            IconScales.scaledSize(options.baseWidthPx, options.baseHeightPx, scale)
+        val tint = if (parsed.tint) options.tintColor else null
+        val key = buildString {
+            append(slot)
+            append('|')
+            append(tint)
+            append('|')
+            append(targetWidth)
+            append('x')
+            append(targetHeight)
+            append('|')
+            append(value)
+        }
+        cache[key]?.let { return it }
+        val drawable: Drawable = when (parsed.kind) {
+            IconValueKind.PNG_DATA_URI ->
+                parsed.pngBytes?.let { pngRenderer.render(it, targetWidth, targetHeight, tint) }
+
+            IconValueKind.INLINE_SVG, IconValueKind.ANDROID_VECTOR ->
+                parsed.svgText?.let { svgRenderer.render(it, targetWidth, targetHeight, tint) }
+
+            IconValueKind.UNSUPPORTED -> null
+        } ?: return null
+        cache[key] = drawable
+        return drawable
+    }
+
+    /** 缓存条数（单测用）。 */
+    @Synchronized
+    fun cacheSize(): Int = cache.size
+
+    /** 清缓存（切换图标主题时调）。 */
+    @Synchronized
+    fun clearCache() {
+        cache.clear()
+    }
+}

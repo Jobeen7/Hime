@@ -87,7 +87,7 @@
   }
 
   function panel(input, target, message, isError) {
-    const t = stringsFor(foxy.locale);
+    const t = stringsFor(hime.locale);
     const children = [
       {type: 'header', gap: 4, children: [
         {type: 'text', text: t.name, size: 20, bold: true, weight: 1},
@@ -122,7 +122,7 @@
       style: 'filled'
     });
     children.push({type: 'actions', children: buttons});
-    return foxy.ui.dialog.show({
+    return hime.ui.dialog.show({
       maxWidth: 380, maxHeight: 440,
       layout: {type: 'column', gap: 8, children: children}
     });
@@ -132,13 +132,13 @@
   function clearResult() {
     result = '';
     resultKey = '';
-    return foxy.editor.clearComposition();
+    return hime.editor.clearComposition();
   }
 
   function translate(text, target, t) {
     const url = 'https://aidemo.youdao.com/trans?from=auto&to=' +
       encodeURIComponent(target) + '&q=' + encodeURIComponent(text);
-    return foxy.http.request({
+    return hime.http.request({
       url: url, method: 'GET', timeoutMs: 30000
     }).then(function (raw) {
       const response = JSON.parse(raw);
@@ -173,9 +173,9 @@
     });
   }
 
-  foxy.plugin.register({
+  hime.plugin.register({
     id: 'youdao-free-translate',
-    name: stringsFor(foxy.locale).name,
+    name: stringsFor(hime.locale).name,
     version: '1.0.0',
     hosts: ['aidemo.youdao.com'],
     features: [],
@@ -187,13 +187,13 @@
     }
   });
 
-  foxy.app.register({
+  hime.app.register({
     id: 'youdao_translate',
-    label: stringsFor(foxy.locale).name,
+    label: stringsFor(hime.locale).name,
     permissions: ['editor.read_selection', 'editor.composition', 'editor.commit', 'network.request'],
     onOpen: function (context) {
       const event = context.event;
-      const t = stringsFor(foxy.locale);
+      const t = stringsFor(hime.locale);
       const values = context.values || {};
       let input = typeof values.input === 'string' ? values.input : '';
       let target = validTarget(values.target);
@@ -205,7 +205,7 @@
         function showFailed() {
           return panel(input, target, t.failed + message, true);
         }
-        return foxy.editor.clearComposition().then(showFailed, showFailed);
+        return hime.editor.clearComposition().then(showFailed, showFailed);
       }
       return Promise.resolve().then(function () {
         if (event === 'close' || event === 'cancel' || event === 'dismiss') {
@@ -218,7 +218,7 @@
           result = '';
           resultKey = '';
           target = validTarget((context.settings || {}).defaultTarget);
-          return foxy.editor.getSelection().then(function (selected) {
+          return hime.editor.getSelection().then(function (selected) {
             input = String(selected || '');
             openedWithSelection = input.trim().length > 0;
             return panel(input, target);
@@ -238,7 +238,7 @@
             if (!result || resultKey !== key) {
               return panel(input, target, t.changed, true);
             }
-            return foxy.editor.commit(result).then(function () {
+            return hime.editor.commit(result).then(function () {
               result = '';
               resultKey = '';
               openedWithSelection = false;
@@ -259,7 +259,7 @@
               function showResult() {
                 return panel(input, target, previewUnavailable ? t.previewUnavailable : '');
               }
-              return foxy.editor.setComposition(translated).then(showResult, function () {
+              return hime.editor.setComposition(translated).then(showResult, function () {
                 previewUnavailable = true;
                 return showResult();
               });

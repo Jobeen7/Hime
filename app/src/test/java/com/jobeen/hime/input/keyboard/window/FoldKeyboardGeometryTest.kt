@@ -24,37 +24,11 @@ class FoldKeyboardGeometryTest {
         val half = FoldKeyboardGeometry.halfWidth(768f, gap, gutter)
         // 每半占那块屏的 72%。
         assertEquals(384f * FoldKeyboardGeometry.DEFAULT_HALF_PANEL_FRACTION, half, 0.01f)
-        val sides = FoldKeyboardGeometry.centeredSides(panels, half, gutter)!!
-        assertEquals(sides.first, sides.second, 0.01f)
-        // 左半中心 = 左块屏中心，右半中心 = 右块屏中心。
-        val leftCentre = sides.first + gutter + half / 2f
-        val rightCentre = 768f - sides.second - gutter - half / 2f
-        assertEquals(192f, leftCentre, 0.01f)
-        assertEquals(576f, rightCentre, 0.01f)
-        // 留白以后键不变小：变窄的键盘区里每半还是这么宽，中缝盖住折痕。
-        val after = FoldKeyboardGeometry.gapAfterSides(768f, gap, gutter, sides)
-        val inner = 768f - sides.first - sides.second
-        assertEquals(half, FoldKeyboardGeometry.halfWidth(inner, after, gutter), 0.01f)
-        val gapLeft = sides.first + gutter + half
-        assertEquals(true, gapLeft < 384f && 768f - gapLeft > 384f)
     }
 
     @Test fun aHingeWithWidthSplitsTheRemainingPanels() {
         val hinge = bookInner.copy(left = 374f, right = 394f)
         assertEquals(374f to 374f, FoldKeyboardGeometry.splitPanels(hinge, 0f, 768f))
-    }
-
-    @Test fun userGapKeepsItsKeySizeAndOnlyMovesTheHalves() {
-        val panels = 384f to 384f
-        val saved = 0.12f
-        val half = FoldKeyboardGeometry.halfWidth(768f, saved, gutter)
-        val sides = FoldKeyboardGeometry.centeredSides(panels, half, gutter)!!
-        val after = FoldKeyboardGeometry.gapAfterSides(768f, saved, gutter, sides)
-        assertEquals(half, FoldKeyboardGeometry.halfWidth(768f - sides.first - sides.second, after, gutter), 0.01f)
-    }
-
-    @Test fun halvesWiderThanTheirPanelStayAtTheEdges() {
-        assertNull(FoldKeyboardGeometry.centeredSides(384f to 384f, 380f, gutter))
     }
 
     @Test fun noCentringWithoutAVerticalFoldAcrossAFullWidthKeyboard() {

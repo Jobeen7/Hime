@@ -98,16 +98,45 @@ private fun fetchReleaseId(
 }
 
 /** G5 合并项：`githubGet` 有界读的单测接缝（测试经本函数直接钉 1 MiB 上限，不经 org.json——JVM 单测里 org.json 是 Android 存根）。 */
-internal fun githubGet(client: OkHttpClient, url: String): String? {
+internal fun githubGet(client: OkHttpClient, url: String): String? =
+    when (val result = githubGetResult(client, url)) {
+        is GithubGetResult.Ok -> result.body
+        else -> null
+    }
+
+/**
+ * GitHub GET 的带原因结果（D 批 B-C3：[githubGet] 与
+ * WanxiangUpdateManager.fetchRelease 的共用核心——同一份请求构造、
+ * 同一份 Accept 头、同一份 1 MiB 有界读）。
+ *
+ * 失败分三档，调用方各取所需：
+ * - [GithubGetResult.HttpError]：非 2xx，带状态码（fetchRelease
+ *   据此报“版本检查失败：HTTP 码”，旧文案不变）；
+ * - [GithubGetResult.Failed]：有界读超限等异常，原样带回 cause
+ *   （fetchRelease 直接重抛，旧口径 BodyTooLargeException 的
+ *   类型与文案不变）；
+ * - 执行层 IOException（建连／读流失败）不在此包——直接抛给调用方，
+ *   与旧两路一致。
+ */
+internal sealed interface GithubGetResult {
+    data class Ok(val body: String) : GithubGetResult
+    data class HttpError(val code: Int) : GithubGetResult
+    data class Failed(val cause: Throwable) : GithubGetResult
+}
+
+internal fun githubGetResult(client: OkHttpClient, url: String): GithubGetResult {
     val request = Request.Builder()
         .url(url)
         .header("Accept", "application/vnd.github+json")
         .build()
     return client.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) return@use null
+        if (!response.isSuccessful) return@use GithubGetResult.HttpError(response.code)
         // 有界读 1 MiB（BoundedRead 默认值，不另造数值）：超限按失败
         // 计，调用方已有空串／空列表兜底，不拒下载。
-        runCatching { response.bodyStringAtMost() }.getOrNull()
+        runCatching { response.bodyStringAtMost() }.fold(
+            onSuccess = { GithubGetResult.Ok(it) },
+            onFailure = { GithubGetResult.Failed(it) },
+        )
     }
 }
 

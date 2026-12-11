@@ -11,10 +11,13 @@ import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AISystemPrompt
 import com.jobeen.hime.data.database.AIUserPrompt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,6 +94,24 @@ class AiEditPolisherTest {
         assertEquals("润色后文本", (result as AiEditPolishResult.Success).text)
         assertEquals(1, client.calls)
         assertTrue(client.lastMessages!!.any { it.content.contains("你好世界") })
+    }
+
+    @Test
+    fun polishCancellationPropagatesInsteadOfNetworkFail() = runBlocking {
+        val cancelling = object : AiChatClient {
+            override fun stream(
+                provider: AIProvider, modelId: String, messages: List<AiChatMessage>,
+            ): Flow<AiStreamEvent> = flow { throw CancellationException("cancelled") }
+        }
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                polisher(client = cancelling).polish(
+                    BUILTIN_POLISH_PRESETS.first { it.id == DEFAULT_POLISH_PRESET_ID },
+                    "你好世界",
+                )
+            }
+        }
+        Unit
     }
 
     @Test

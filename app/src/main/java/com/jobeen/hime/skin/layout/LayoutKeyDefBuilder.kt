@@ -15,6 +15,14 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  *
  * 口径：
  * - 宽度：行内按原始 widthWeight 归一（比例只在构建期算，永不回写）；
+ *   FMT-m23①核实：单键宽钳制 0.05–0.95 不会留缺口——BaseKeyboard
+ *   按行缩放（rowSpanScales = (1 - spanSum) / inRowSum）恒把行总和
+ *   补到 1.0，独占一行的键同样铺满，故钳制保留不改。
+ * - 侧栏项：FMT-m23②核实：toSidePanelDefs 的 percentWidth 0.5f 在侧栏
+ *   渲染路径不被消费（SidePanelRender.toItem 只读 label/textSize/
+ *   textStyle/textColor/action，竖向列表无单项宽度概念），模型
+ *   widthWeight 在此无映射目标；textSize 15f 是侧栏字号，走同一
+ *   toItem 通道，故两处硬编码保留不改。
  * - 动作：tap/swipe/longPress/repeat/preedit/uppercased 经 [KeyActionMapping]；
  *   映射失败（白名单缺值等）的槽位跳过，tap 失败时回落 Text(label)；
  * - 副标：有 secondaryLabel 时走 AltText 外观，否则 Text；
@@ -24,8 +32,11 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  */
 object LayoutKeyDefBuilder {
 
+    /** aux_bar 占位键的 stableId（行内无此键，BaseKeyboard 按 SidePannel 外观建侧栏视图）。 */
+    const val AUX_BAR_STABLE_ID = "auxBar"
+
     fun toKeyDefs(model: LayoutModel): List<List<KeyDef>> {
-        return model.rows.map { row ->
+        val rows = model.rows.map { row ->
             val sum = row.sumOf { it.widthWeight.coerceAtLeast(0.1) }.takeIf { it > 0 } ?: 1.0
             row.map { key ->
                 val width = (key.widthWeight.coerceAtLeast(0.1) / sum).toFloat()
@@ -33,6 +44,56 @@ object LayoutKeyDefBuilder {
                 buildKey(model.layoutId, key, width)
             }
         }.filter { it.isNotEmpty() }
+        // aux_bar 左侧栏（14 键）：首行首位补一个 SidePannel 占位键——
+        // 宽 = sizePercent、跨全部行、列首（spanCol 缺省＋alignSpanEnd=false
+        // 即左列，见 BaseKeyboard.spacerCol）；BaseKeyboard 按行链口径
+        // 每行预留该列宽、主行键等比缩进，项由 toSidePanelDefs 另行喂栏。
+        // 无栏的布局原样返回（占位键不进 rows、不占 keyCount）。
+        val bar = model.auxBar ?: return rows
+        if (rows.isEmpty()) return rows
+        val placeholder = KeyDef(
+            appearance = KeyDef.Appearance.SidePannel(
+                rowSpan = rows.size,
+                visableRow = 4,
+                percentWidth = (bar.sizePercent / 100.0).toFloat().coerceIn(0.05f, 0.3f),
+                variant = KeyDef.Appearance.Variant.Alternative,
+                margin = false,
+            ),
+            behaviors = emptySet(),
+            id = LayoutModel.logicalId(model.layoutId, AUX_BAR_STABLE_ID),
+        )
+        return rows.mapIndexed { index, row ->
+            if (index == 0) listOf(placeholder) + row else row
+        }
+    }
+
+    /**
+     * aux_bar → 侧栏项定义（与 SymbolKeyboard.buildSidePanelItemDefs 同口径：
+     * Text 外观＋点按上屏；SidePanelKeyView 只认 Text 外观）。
+     * 文本键直提（CommitAction，与出厂侧栏符号同款）；命令键走同一动作
+     * 映射（NONE 等映为空操作，与包内空操作键同口径）；映射失败的键跳过，
+     * 不冒充上屏。无栏返回空表。
+     */
+    fun toSidePanelDefs(model: LayoutModel): List<KeyDef> {
+        val bar = model.auxBar ?: return emptyList()
+        return bar.keys.mapNotNull { key ->
+            val pressAction = when (val tap = key.tap) {
+                is SkinAction.Text -> KeyboardAction.CommitAction(tap.value)
+                null -> KeyboardAction.CommitAction(key.label)
+                else -> toRuntimeOrNull(tap) ?: return@mapNotNull null
+            }
+            KeyDef(
+                appearance = KeyDef.Appearance.Text(
+                    displayText = key.label,
+                    textSize = 15f,
+                    percentWidth = 0.5f,
+                    margin = false,
+                    variant = KeyDef.Appearance.Variant.Alternative,
+                ),
+                behaviors = setOf(KeyDef.Behavior.Press(pressAction)),
+                id = LayoutModel.logicalId(model.layoutId, key.stableId),
+            )
+        }
     }
 
     private fun buildKey(layoutId: String, key: LayoutKeyModel, percentWidth: Float): KeyDef {
@@ -107,7 +168,15 @@ object LayoutKeyDefBuilder {
                 else KeyboardAction.CombineAction(longPress)
             behaviors += KeyDef.Behavior.LongPress(action)
         }
-        key.repeat?.let { toRuntimeOrNull(it) }?.let { behaviors += KeyDef.Behavior.Repeat(it) }
+        // 退格长按重复删除缺省：点按为退格时补 Repeat，与出厂退格键同款；
+        // 显式 repeat 映射成功时用显式值。FMT-m23③：repeat 在位但映射
+        // 失败时同样回落默认 Repeat——“在位但坏”不应比“缺失”更差。
+        val repeatAction = key.repeat?.let { toRuntimeOrNull(it) }
+        if (repeatAction != null) {
+            behaviors += KeyDef.Behavior.Repeat(repeatAction)
+        } else if (tapAction is KeyboardAction.BackspaceAction) {
+            behaviors += KeyDef.Behavior.Repeat(tapAction)
+        }
         // C20 空格滑行移光标：点按为空格的键（与出厂空格同款）
         // 挂滑行移光标行为，走 BaseKeyboard 与出厂空格同一条手势路径。
         if (tapAction is KeyboardAction.SpaceAction) {

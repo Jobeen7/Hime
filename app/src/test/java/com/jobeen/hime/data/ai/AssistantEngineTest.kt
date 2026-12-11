@@ -8,11 +8,14 @@ import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AISystemPrompt
 import com.jobeen.hime.data.database.AIUserPrompt
 import com.jobeen.hime.data.merge.AiHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -30,10 +33,15 @@ class AssistantEngineTest {
         private val models: List<AIProviderModel> = emptyList(),
     ) : AiDataSource {
         var streamCalls = 0
+        /** VA-M2 守门计数：一次 complete() 只应解析默认服务商一次。 */
+        var defaultProviderCalls = 0
         override suspend fun getInstructionById(id: String): AIInstruction? = null
         override suspend fun getSystemPromptById(id: String): AISystemPrompt? = null
         override suspend fun getUserPromptById(id: String): AIUserPrompt? = null
-        override suspend fun getDefaultProvider(): AIProvider? = provider
+        override suspend fun getDefaultProvider(): AIProvider? {
+            defaultProviderCalls++
+            return provider
+        }
         override suspend fun getProviderById(id: String): AIProvider? = provider?.takeIf { it.id == id }
         override suspend fun getModelById(id: String): AIProviderModel? = models.firstOrNull { it.id == id }
         override suspend fun getModelsByProviderId(providerId: String): List<AIProviderModel> = models
@@ -69,6 +77,33 @@ class AssistantEngineTest {
         assertTrue(engine.availability() is EngineAvailability.Available)
         val result = engine.complete("sys", "hello")
         assertEquals(EngineResult.Ok("你好"), result)
+    }
+
+    @Test
+    fun `byok complete parses provider once`() = runBlocking {
+        // 守门测试（D 批 VA-M2）：complete() 只解析一次（原 resolve() +
+        // resolvedProvider() 两遍 Room 查询已合并为一次 resolveOnce()）。
+        val source = FakeDataSource(provider(), listOf(model()))
+        val engine = ByokCloudEngine(
+            source,
+            FakeChatClient(listOf(AiStreamEvent.Delta("x"), AiStreamEvent.Done)),
+        )
+        assertEquals(EngineResult.Ok("x"), engine.complete("sys", "hi"))
+        assertEquals(1, source.defaultProviderCalls)
+    }
+
+    @Test
+    fun `byok cancellation propagates instead of network fail`() = runBlocking {
+        val cancelling = object : AiChatClient {
+            override fun stream(
+                provider: AIProvider, modelId: String, messages: List<AiChatMessage>,
+            ): Flow<AiStreamEvent> = flow { throw CancellationException("cancelled") }
+        }
+        val engine = ByokCloudEngine(FakeDataSource(provider(), listOf(model())), cancelling)
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking { engine.complete("", "你好") }
+        }
+        Unit
     }
 
     @Test

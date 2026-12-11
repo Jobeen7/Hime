@@ -81,6 +81,19 @@ class SymbolKeyboard(
         }
 
         /**
+         * 左侧竖栏单项（M4：与 NumberKeyboard 数字板 8 符号同形构造的
+         * 共用实现；单项本身不带“自定义”入口，入口只由
+         * [buildSidePanelItemDefs] 在末尾追加）。
+         */
+        internal fun sidePanelItemDef(display: String): KeyDef = KeyDef(
+            appearance = KeyDef.Appearance.Text(
+                displayText = display, textSize = 15f, percentWidth = 0.5f,
+                margin = false, variant = KeyDef.Appearance.Variant.Alternative,
+            ),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
+        )
+
+        /**
          * 左侧竖栏项（WO43 v7，纯函数，可 JVM 单测）：用户符号
          * （15sp、Variant.Alternative）＋末尾“自定义”入口（第 17 项，
          * 12sp、Variant.Normal，点开符号设置页），与九宫格左竖栏
@@ -88,16 +101,7 @@ class SymbolKeyboard(
          */
         internal fun buildSidePanelItemDefs(
             displays: List<String>,
-        ): List<KeyDef> =
-            displays.map { display ->
-                KeyDef(
-                    appearance = KeyDef.Appearance.Text(
-                        displayText = display, textSize = 15f, percentWidth = 0.5f,
-                        margin = false, variant = KeyDef.Appearance.Variant.Alternative,
-                    ),
-                    behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
-                )
-            } + customEntryDef()
+        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef()
 
         /** 左竖栏“自定义”入口（WO43 v7）：与九宫格左竖栏同口径（见 T9Keyboard.customEntryDef）。 */
         internal fun customEntryDef(): KeyDef = KeyDef(
@@ -222,13 +226,6 @@ class SymbolKeyboard(
     private val boardState = SubClassifiedBoardState(twoStageSymbols)
 
 
-    /** 横向符号条（48dp 横条，子条之下、网格之上；无规格时隐藏）。 */
-    private val hStripView: LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setBackgroundColor(colors.specialKeyBackground)
-        visibility = View.GONE
-    }
-
     /** 二级子条（48dp 横条，栏条之下、网格之上；单子类时隐藏）。 */
     private val subStripView: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -253,7 +250,7 @@ class SymbolKeyboard(
     private var swipeLatchedDx: Float? = null
 
     init {
-        sideReturnBtn.borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context)
+        sideReturnBtn.borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
         sideReturnBtn.hMargin = 0
         sideReturnBtn.vMargin = 0
         sideReturnBtn.setOnClickListener {
@@ -282,14 +279,12 @@ class SymbolKeyboard(
             }
         }
         rebuildSubStrip()
-        rebuildHorizontalStrip()
 
 
         addView(sidePanelKey, lParams(0, matchParent))
         addView(sideReturnBtn, lParams(0, matchParent))
         addView(gridView, lParams(0, matchParent))
         addView(subStripView, lParams(matchParent, 0))
-        addView(hStripView, lParams(matchParent, 0))
         barView?.let { addView(it, lParams(matchParent, 0)) }
         addView(rippleView, LayoutParams(matchParent, matchParent))
     }
@@ -499,17 +494,10 @@ class SymbolKeyboard(
             sub.badgeText?.let { badge ->
                 // S12：角标字号／颜色按皮肤（未写沿用旧 9／specialKeyText；
                 // 选中格用高亮色，未写高亮时沿用常规色）。
-                val badgeSelected = index == boardState.subIndex
                 val badgeView = TextView(context).apply {
                     gravity = Gravity.CENTER
                     setTextSize(9f)
-                    setTextColor(
-                        if (badgeSelected) {
-                            colors.specialKeyText
-                        } else {
-                            colors.specialKeyText
-                        },
-                    )
+                    setTextColor(colors.specialKeyText)
                     text = badge
                 }
                 cell.addView(
@@ -529,17 +517,6 @@ class SymbolKeyboard(
             )
         }
     }
-
-    /**
-     * 横向符号条重建：皮肤 v3 死壳删除后恒无规格，恒隐藏
-     * （旧板行为不变）。
-     */
-    private fun rebuildHorizontalStrip() {
-        // 皮肤 v3 死壳删除后横向符号条恒无规格，恒隐藏。
-        hStripView.visibility = View.GONE
-        hStripView.removeAllViews()
-    }
-
 
     /**
      * 左侧竖栏重建（2026-11-12 符号栏重做，WO43 v7）：显示用户自定义符号列
@@ -566,8 +543,7 @@ class SymbolKeyboard(
         // 栏隐藏时 barH=0，与旧布局完全一致。子条同口径占顶 48dp。
         val barH = if (barView?.visibility == View.VISIBLE) context.dp(48) else 0
         val subH = if (subStripView.visibility == View.VISIBLE) context.dp(48) else 0
-        val hH = if (hStripView.visibility == View.VISIBLE) context.dp(48) else 0
-        val contentH = th - barH - subH - hH
+        val contentH = th - barH - subH
         // WO43 v7：侧栏 4/5、返回区 1/5（见 sidePanelGeometry）。
         val (sidePanelH, returnRegionH) = sidePanelGeometry(contentH)
         sidePanelKey.measure(mES(sw, MeasureSpec.EXACTLY), mES(sidePanelH, MeasureSpec.EXACTLY))
@@ -576,7 +552,6 @@ class SymbolKeyboard(
         )
         gridView.measure(mES(gw, MeasureSpec.EXACTLY), mES(contentH, MeasureSpec.EXACTLY))
         subStripView.measure(mES(tw, MeasureSpec.EXACTLY), mES(subH, MeasureSpec.EXACTLY))
-        hStripView.measure(mES(tw, MeasureSpec.EXACTLY), mES(hH, MeasureSpec.EXACTLY))
         barView?.measure(mES(tw, MeasureSpec.EXACTLY), mES(barH, MeasureSpec.EXACTLY))
         // 同 EmojiKeyboard：波纹层补 measure/layout，否则宽高恒 0、
         // 波纹从不显示（L1）
@@ -588,14 +563,12 @@ class SymbolKeyboard(
         val sw = ((r - l) * 0.15f).toInt()
         val barH = if (barView?.visibility == View.VISIBLE) context.dp(48) else 0
         val subH = if (subStripView.visibility == View.VISIBLE) context.dp(48) else 0
-        val hH = if (hStripView.visibility == View.VISIBLE) context.dp(48) else 0
-        val contentH = (b - t) - barH - subH - hH
+        val contentH = (b - t) - barH - subH
         // WO43 v7：与 onMeasure 同一口径（见 sidePanelGeometry）。
         val sidePanelH = sidePanelGeometry(contentH).first
         barView?.layout(0, 0, r - l, barH)
         subStripView.layout(0, barH, r - l, barH + subH)
-        hStripView.layout(0, barH + subH, r - l, barH + subH + hH)
-        val top = barH + subH + hH
+        val top = barH + subH
         sidePanelKey.layout(0, top, sw, top + sidePanelH)
         sideReturnBtn.layout(0, top + sidePanelH, sw, top + contentH)
         gridView.layout(sw, top, r - l, top + contentH)

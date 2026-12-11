@@ -4,6 +4,7 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
@@ -72,7 +73,7 @@ class KeyIdReconciliationTest {
         val ids = idsOf(T9Keyboard.buildLayout(Variant.Accent)).toSet()
         for (forbidden in listOf("T9_KEY_0", "T9_KEY_1", "T9_KEY_STAR", "T9_KEY_HASH")) {
             assertFalse("T9 不得出现 $forbidden", forbidden in ids)
-            assertFalse("登记表不得出现 $forbidden", KeyIds.isRegistered(forbidden))
+            assertFalse("登记表不得出现 $forbidden", KeyIds.isOverridable(forbidden) || KeyIds.isAnchor(forbidden))
         }
         // 侧栏占位不登记
         assertNull(T9Keyboard.buildLayout(Variant.Accent)[0][0].id)
@@ -104,6 +105,21 @@ class KeyIdReconciliationTest {
         assertEquals(21, expected.size)
         assertReconciled("T14", T14Keyboard.buildLayout(Variant.Accent), expected, KeyIds.T14.ALL)
         assertNull(T14Keyboard.buildLayout(Variant.Accent)[0][0].id)
+    }
+
+    @Test
+    fun t17IdsReconciled() {
+        val expected = setOf(
+            "T17_KEY_1", "T17_KEY_2", "T17_KEY_3", "T17_KEY_4", "T17_KEY_5",
+            "T17_KEY_6", "T17_KEY_7", "T17_KEY_8", "T17_KEY_9", "T17_KEY_10",
+            "T17_KEY_11", "T17_KEY_12", "T17_KEY_13", "T17_KEY_14", "T17_KEY_15",
+            "T17_KEY_16", "T17_KEY_17",
+            "T17_DELETE", "T17_NEWLINE", "T17_ENTER", "T17_LAYOUT_NUMBER",
+            "T17_PERIOD", "T17_SPACE", "T17_SCHEMA",
+        )
+        assertEquals(24, expected.size)
+        assertReconciled("T17", T17Keyboard.buildLayout(Variant.Accent), expected, KeyIds.T17.ALL)
+        assertNull(T17Keyboard.buildLayout(Variant.Accent)[0][0].id)
     }
 
     @Test
@@ -175,8 +191,8 @@ class KeyIdReconciliationTest {
 
     @Test
     fun registryGovernance() {
-        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋25（18 键）＋20（数字）＝138。
-        assertEquals(138, KeyIds.OVERRIDABLE.size)
+        // 33（26 键）＋16（九宫格）＋21（14 键）＋23（15 键）＋24（17 键）＋25（18 键）＋20（数字）＝162。
+        assertEquals(162, KeyIds.OVERRIDABLE.size)
         assertEquals(18, KeyIds.ANCHORS.size)
         assertTrue(KeyIds.OVERRIDABLE.intersect(KeyIds.ANCHORS).isEmpty())
         assertTrue(KeyIds.DEPRECATED.intersect(KeyIds.OVERRIDABLE + KeyIds.ANCHORS).isEmpty())

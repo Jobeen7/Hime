@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.merge
 
+import com.jobeen.hime.skin.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -39,7 +40,13 @@ object MergeFeatureGate {
             block()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            // 只记功能名与异常类名（元数据），不静默吞掉。
+            DiagLog.w(
+                "merge", "gate_block_failed",
+                mapOf("feature" to feature.name, "error" to e.javaClass.simpleName),
+                e,
+            )
             default
         }
     }

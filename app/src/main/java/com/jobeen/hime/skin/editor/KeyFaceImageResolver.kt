@@ -76,21 +76,11 @@ object KeyFaceImageResolver {
         val copy = KeyPatchApplier.copyAppearance(appearance)
         copy.skinFaceSpriteRef = nextFace
         copy.skinPressedFaceSpriteRef = nextPressed
-        return KeyDef(copy, def.behaviors, def.popups, def.id).also { copyDefVars(def, it) }
+        return KeyDef(copy, def.behaviors, def.popups, def.id).also { it.copyDefVarsFrom(def) }
     }
 
     /** 邻键样式含任意贴图（连通判定用；查无样式/无引用 = 无图）。 */
     private fun KeyDef.hasFaceImage(keyStyles: Map<String, SkinStyle.KeyFaceStyle>): Boolean =
         skinStyleRef?.let { keyStyles[it] }?.hasAnyImage() ?: false
 
-    /**
-     * KeyDef 级 var 槽位抄写（与 KeyPatchApplier.copyDefVars 同步：
-     * 那边加槽时这边同加，否则复制后丢槽）。
-     */
-    private fun copyDefVars(source: KeyDef, target: KeyDef) {
-        target.skinSoundAssetId = source.skinSoundAssetId
-        target.skinSoundMuted = source.skinSoundMuted
-        target.skinStyleRef = source.skinStyleRef
-        target.skinStyleOverrides = source.skinStyleOverrides
-    }
 }

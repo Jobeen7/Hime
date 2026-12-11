@@ -234,16 +234,25 @@ object AppUpdateManager {
         context.startActivity(intent)
     }
 
-    /** 调起系统安装器安装已下载的 APK */
-    fun installApk(context: Context, file: File) {
+    /**
+     * APK 安装 Intent 共用构造器（D 批 B-C5）：与
+     * ApkDownloadService.installIntent 同款 FileProvider 安装
+     * Intent（ACTION_VIEW＋APK mime＋读授权＋NEW_TASK），只留一份；
+     * 通知点按（PendingIntent）与直接安装（startActivity）共用。
+     */
+    internal fun buildApkInstallIntent(context: Context, file: File): Intent {
         val uri = FileProvider.getUriForFile(
             context, "${context.packageName}.fileprovider", file,
         )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
+        return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+    }
+
+    /** 调起系统安装器安装已下载的 APK */
+    fun installApk(context: Context, file: File) {
+        context.startActivity(buildApkInstallIntent(context, file))
     }
 }

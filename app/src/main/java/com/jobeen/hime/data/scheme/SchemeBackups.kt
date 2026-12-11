@@ -11,6 +11,24 @@ import java.io.File
  * 与 [com.jobeen.hime.data.manager.SchemeDirs.MIGRATION_BACKUP_DIR] 与包安装
  * 的 swapped-backup 互不干扰（各管各的前缀与目录）。
  */
+/**
+ * 共用目录复制（E-NEW-2：备份路与（已删）目录导入路曾共用同一实现，
+ * 各传跳过谓词；导入路删除后只剩备份路——备份跳过 `.backup-*` /
+ * `.staging` / `build`）。
+ */
+internal fun copySchemeTree(src: File, dest: File, skip: (String) -> Boolean) {
+    for (child in src.listFiles() ?: return) {
+        if (skip(child.name)) continue
+        val target = File(dest, child.name)
+        if (child.isDirectory) {
+            target.mkdirs()
+            copySchemeTree(child, target, skip)
+        } else {
+            child.copyTo(target, overwrite = true)
+        }
+    }
+}
+
 object SchemeBackups {
 
     const val PREFIX = ".backup-"
@@ -33,25 +51,13 @@ object SchemeBackups {
         }
         return try {
             dest.mkdirs()
-            copyTree(packageDir, dest)
+            copySchemeTree(packageDir, dest) { name ->
+                name.startsWith(PREFIX) || name == ".staging" || name == "build"
+            }
             dest
         } catch (e: Exception) {
             runCatching { dest.deleteRecursively() }
             null
-        }
-    }
-
-    private fun copyTree(src: File, dest: File) {
-        for (child in src.listFiles() ?: return) {
-            if (child.name.startsWith(PREFIX)) continue
-            if (child.name == ".staging" || child.name == "build") continue
-            val target = File(dest, child.name)
-            if (child.isDirectory) {
-                target.mkdirs()
-                copyTree(child, target)
-            } else {
-                child.copyTo(target, overwrite = true)
-            }
         }
     }
 
@@ -79,7 +85,9 @@ object SchemeBackups {
                 if (child == kept || child.name.startsWith(PREFIX)) continue
                 child.deleteRecursively()
             }
-            copyTree(backupDir, packageDir)
+            copySchemeTree(backupDir, packageDir) { name ->
+                name.startsWith(PREFIX) || name == ".staging" || name == "build"
+            }
             true
         } catch (e: Exception) {
             false

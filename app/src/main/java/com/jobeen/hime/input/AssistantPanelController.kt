@@ -90,11 +90,10 @@ class AssistantPanelController(
     private var editPolishJob: Job? = null
 
     init {
-        // D06：面板可用时才注册为语音编辑宿主；最后一次注册胜出。
+        // D06：恒注册为语音编辑宿主；面板总开关在弹出时复查
+        // （设置页切换即时生效，不必等服务重建）。最后一次注册胜出。
         // 控制器无 destroy 钩子——服务存活期即注册期。
-        if (AiEditPrefs.isPanelEnabled(service)) {
-            AiEditPanelRegistry.register(this)
-        }
+        AiEditPanelRegistry.register(this)
     }
 
     /** 触发词上下文（确认上屏时复检纪元用）；选中路径为空。 */
@@ -122,6 +121,9 @@ class AssistantPanelController(
             tab = tab,
             input = contextText,
             focusToken = epochCapture(),
+            // VA-N1：从上次模式起；触发词意图的模式在下方 .copy 里覆盖。
+            writeModeId = AssistantPrefs.getLastWriteMode(service),
+            askModeId = AssistantPrefs.getLastAskMode(service),
         ).let {
             // 翻译意图进翻译页签（源自动、目标中文）；其余意图进帮写页签并选中对应模式。
             if (tab == AssistantTab.TRANSLATE) {
@@ -142,7 +144,14 @@ class AssistantPanelController(
         if (!canShow()) return false
         triggerOriginal = null
         epochIsCurrent = null
-        val state = AssistantPanelStateMachine.initial(tab = tab, input = selectedText, focusToken = 0L)
+        val state = AssistantPanelStateMachine.initial(
+            tab = tab,
+            input = selectedText,
+            focusToken = 0L,
+            // VA-N1：从上次模式起（无历史时 AssistantPrefs 即回常量默认）。
+            writeModeId = AssistantPrefs.getLastWriteMode(service),
+            askModeId = AssistantPrefs.getLastAskMode(service),
+        )
         show(state)
         return true
     }
@@ -196,6 +205,8 @@ class AssistantPanelController(
     // ---- D06 语音编辑宿主（AiAssistantPanelHost）----
 
     override fun showAiEditPanel(session: AiEditSession) {
+        // 面板总开关关时不弹面板，识别文本照常上屏（设置页即时切换）。
+        if (!AiEditPrefs.isPanelEnabled(service)) return
         if (!canShow()) return
         editPolishJob?.cancel()
         val holder = mutableStateOf(session)

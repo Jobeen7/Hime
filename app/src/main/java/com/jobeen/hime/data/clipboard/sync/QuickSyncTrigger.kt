@@ -6,17 +6,20 @@ import android.service.quicksettings.Tile
 import com.jobeen.hime.R
 
 /**
- * F13c 剪贴板同步快捷触发（QSTile 一键同步的传输接缝）：
+ * F13c 剪贴板同步快捷触发（QSTile 一键同步）：
  *
- * 磁贴与设置页只认 [QuickSyncTrigger] 这个窄口径——是否已配置 +
+ * 磁贴与设置页只调本文件的两个薄函数——是否已配置 +
  * 跑一次同步 + 三态结果（未配置／成功／失败），不直接依赖任何传输
  * 实现。结果文案与磁贴状态的映射收在 [QuickSyncTileLogic]（纯函数，
  * 单测覆盖），不碰 Android 框架。
  *
- * 默认触发器 [QuickSyncTriggers.default] 委托 F13 的
- * ClipSyncCoordinator（isConfigured → ClipSyncCoordinator.isConfigured，
- * syncNow → ClipSyncCoordinator.syncNow 并把 SyncResult 映射为
- * [QuickSyncResult]）；未配置不联网。
+ * D 批 D5-N5：原先的 [QuickSyncTrigger] 接口＋唯一实现
+ * CoordinatedQuickSyncTrigger＋可变 holder QuickSyncTriggers.default
+ * 三层接缝已折叠——唯一实现只是委托 ClipSyncCoordinator，可变
+ * holder 从无测试替换（全仓唯一写入点是初始化本身），留着只是
+ * 间接层。现调用方直调 [isQuickSyncConfigured]／[quickSyncNow]；
+ * SyncResult→QuickSyncResult 的映射抽成纯函数 [mapQuickSyncResult]
+ * （单测钉死三分支）；未配置不联网。
  */
 sealed interface QuickSyncResult {
     data object NotConfigured : QuickSyncResult
@@ -24,33 +27,25 @@ sealed interface QuickSyncResult {
     data class Failed(val reason: String) : QuickSyncResult
 }
 
-/** 一次同步的触发口径：与 F13 的 ClipSyncCoordinator 同形（是否配置 + 跑一次）。 */
-interface QuickSyncTrigger {
-    fun isConfigured(context: Context): Boolean
-    suspend fun syncNow(context: Context): QuickSyncResult
-}
+/** 是否已配置跨设备同步（直通 ClipSyncCoordinator；未配置不联网）。 */
+fun isQuickSyncConfigured(context: Context): Boolean =
+    ClipSyncCoordinator.isConfigured(context)
 
-/** 默认触发器：委托 F13 的 ClipSyncCoordinator，映射 SyncResult。 */
-object CoordinatedQuickSyncTrigger : QuickSyncTrigger {
-    override fun isConfigured(context: Context): Boolean =
-        ClipSyncCoordinator.isConfigured(context)
+/** 跑一次同步：经 ClipSyncCoordinator 跑真实同步，结果映射为三态。 */
+suspend fun quickSyncNow(context: Context): QuickSyncResult =
+    mapQuickSyncResult(ClipSyncCoordinator.syncNow(context))
 
-    override suspend fun syncNow(context: Context): QuickSyncResult =
-        when (val result = ClipSyncCoordinator.syncNow(context)) {
-            ClipSyncCoordinator.SyncResult.NotConfigured -> QuickSyncResult.NotConfigured
-            is ClipSyncCoordinator.SyncResult.Succeeded -> QuickSyncResult.Succeeded(
-                pulled = result.pulled,
-                pushed = result.pushed,
-                rejected = result.rejected,
-            )
-            is ClipSyncCoordinator.SyncResult.Failed -> QuickSyncResult.Failed(result.reason)
-        }
-}
-
-/** 默认触发器持有者：委托 ClipSyncCoordinator（见文件头注），调用方不动。 */
-object QuickSyncTriggers {
-    var default: QuickSyncTrigger = CoordinatedQuickSyncTrigger
-}
+/** SyncResult→QuickSyncResult 的纯映射（D5-N5 折叠后唯一逻辑点，单测钉死）。 */
+fun mapQuickSyncResult(result: ClipSyncCoordinator.SyncResult): QuickSyncResult =
+    when (result) {
+        ClipSyncCoordinator.SyncResult.NotConfigured -> QuickSyncResult.NotConfigured
+        is ClipSyncCoordinator.SyncResult.Succeeded -> QuickSyncResult.Succeeded(
+            pulled = result.pulled,
+            pushed = result.pushed,
+            rejected = result.rejected,
+        )
+        is ClipSyncCoordinator.SyncResult.Failed -> QuickSyncResult.Failed(result.reason)
+    }
 
 /** 磁贴状态与结果文案的纯逻辑：不碰 Context、不碰框架，单测直接覆盖。 */
 object QuickSyncTileLogic {

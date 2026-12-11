@@ -40,7 +40,7 @@ object AppearanceStore {
     }
 
     /** 激活 id 的基线样式：预设取预设表，壁纸取空样式（覆盖层即自身）。 */
-    fun baseStyleFor(id: String): SkinStyle? = when (id) {
+    private fun baseStyleFor(id: String): SkinStyle? = when (id) {
         AppearancePresets.WALLPAPER_ID -> SkinStyle.EMPTY
         else -> AppearancePresets.byId(id)?.style
     }

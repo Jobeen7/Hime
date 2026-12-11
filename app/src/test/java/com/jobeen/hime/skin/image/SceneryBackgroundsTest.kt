@@ -46,6 +46,22 @@ class SceneryBackgroundsTest {
         "crimson_wall" to (1448 to 1086),
     )
 
+    // E1 m9：两表一致断言——7 个风景预设的 backgroundImageAsset 须逐一
+    // 落在登记表内（此前只核 7 图齐全，未核预设 id 对应；登记表与
+    // 预设表 drift 即类初始化崩溃，requireNotNull 带 id 文案）。
+    @Test
+    fun `preset scenery ids match registry`() {
+        val presets = com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets.SceneryThemes
+        assertEquals(7, presets.size)
+        val registered = SceneryBackgrounds.ALL.map { it.assetId }.toSet()
+        for (preset in presets) {
+            val assetId = preset.colors.backgroundImageAsset
+            assertNotNull("preset ${preset.id} has no background image", assetId)
+            assertTrue("preset ${preset.id} asset $assetId not in registry", assetId in registered)
+        }
+        assertEquals(registered, presets.map { it.colors.backgroundImageAsset }.toSet())
+    }
+
     @Test
     fun `registry lists exactly seven entries with unique ids and ascii names`() {
         assertEquals(7, SceneryBackgrounds.ALL.size)
@@ -107,38 +123,12 @@ class SceneryBackgroundsTest {
     }
 
     @Test
-    fun `applyToStyle sets each image as the style background`() {
-        for (entry in SceneryBackgrounds.ALL) {
-            val result = SceneryBackgrounds.applyToStyle(SkinStyle(), entry.id)
-            assertTrue(result is SceneryBackgrounds.ApplyResult.Applied)
-            val style = (result as SceneryBackgrounds.ApplyResult.Applied).style
-            assertEquals(entry.assetId, style.backgroundImage)
-            // 只改背景图，不动其他样式字段。
-            assertEquals(SkinStyle().colors, style.colors)
-            assertNull(style.darkBackgroundImage)
-        }
-    }
-
-    @Test
-    fun `unknown scenery id is honestly reported, never silently applied`() {
-        for (bad in listOf("no_such_scenery", "", "  ", "scenery/black_gold.png", "../secret")) {
-            val result = SceneryBackgrounds.applyToStyle(SkinStyle(), bad)
-            assertTrue("id '$bad' must be UnknownId", result is SceneryBackgrounds.ApplyResult.UnknownId)
-            assertEquals(bad, (result as SceneryBackgrounds.ApplyResult.UnknownId).id)
-        }
-        // 未知 id 不改样式：原样式原样保留，无背景图即无背景图。
-        val base = SkinStyle(backgroundImage = "scenery/black_gold.png")
-        val result = SceneryBackgrounds.applyToStyle(base, "nope")
-        assertTrue(result is SceneryBackgrounds.ApplyResult.UnknownId)
-    }
-
-    @Test
     fun `snapshot chain carries each background into the resolved scheme`() {
         val base = sampleScheme()
         for (entry in SceneryBackgrounds.ALL) {
-            val applied = SceneryBackgrounds.applyToStyle(SkinStyle(), entry.id)
-                as SceneryBackgrounds.ApplyResult.Applied
-            val snapshot = snapshotWithStyle(applied.style)
+            // M-R10：样式直写法已删；样式直接带背景图资产 id（预设 id 路同款）。
+            val style = SkinStyle(backgroundImage = entry.assetId)
+            val snapshot = snapshotWithStyle(style)
             // 浅色：背景图资产 id 原样进 resolved scheme（渲染层即用它取图）。
             assertEquals(entry.assetId, KeyboardColors.applySnapshotColors(base, snapshot, false).backgroundImageAsset)
             // 深色：无深色背景图时跟随浅色背景图。

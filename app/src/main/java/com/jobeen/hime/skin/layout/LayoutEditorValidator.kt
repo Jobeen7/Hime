@@ -43,11 +43,19 @@ object LayoutEditorValidator {
     /** 浮点比较容差：导出／导入的百分比换算允许此量级的舍入误差。 */
     const val EPSILON = 1e-6
 
-    /** 布局高度百分比域（[LayoutModel.heightPercent] 的既有域 50–200）。 */
+    /** 布局高度百分比域（[LayoutModel] 四档总高字段的既有域 50–200）。 */
     const val MIN_HEIGHT_PERCENT = 50.0
     const val MAX_HEIGHT_PERCENT = 200.0
 
-    fun validate(model: LayoutModel): List<LayoutIssue> {
+    /**
+     * FMT-m22：校验器补三处缺口——
+     * - 跨列区间：spanCol/spanColEnd 任一出现即校验 0 ≤ spanCol < spanColEnd；
+     * - 悬空 styleRef：给 [keyStyles]（keyStyles 表名集合）时才校验，
+     *   不给则跳过（布局文件本身不带该表，渲染期按快照 style 回落）；
+     * - 长按多项：沿用既有 `long_press_too_many`（编辑器只保留首个，
+     *   解码期 [com.jobeen.hime.skin.compat.LayoutModelJson] 同码记 issue）。
+     */
+    fun validate(model: LayoutModel, keyStyles: Set<String>? = null): List<LayoutIssue> {
         val issues = mutableListOf<LayoutIssue>()
         if (model.rows.isEmpty()) {
             issues += LayoutIssue(-1, -1, "layout_empty", R.string.layout_issue_validator_empty)
@@ -55,6 +63,19 @@ object LayoutEditorValidator {
         }
         model.heightPercent?.let { h ->
             if (h.isNaN() || h < MIN_HEIGHT_PERCENT || h > MAX_HEIGHT_PERCENT) {
+                issues += LayoutIssue(
+                    -1, -1, "bad_height_percent",
+                    R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),
+                )
+            }
+        }
+        // 总高分档字段（D 项）：与 heightPercent 同域（50–200），同码。
+        listOf(
+            model.heightPercentLandscape,
+            model.heightPercentTablet,
+            model.heightPercentTabletLandscape,
+        ).forEach { h ->
+            if (h != null && (h.isNaN() || h < MIN_HEIGHT_PERCENT || h > MAX_HEIGHT_PERCENT)) {
                 issues += LayoutIssue(
                     -1, -1, "bad_height_percent",
                     R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),
@@ -113,6 +134,30 @@ object LayoutEditorValidator {
                         R.string.layout_issue_validator_bad_row_span,
                         listOf(rowIdx + 1, colIdx + 1, key.rowSpan),
                     )
+                }
+                if (key.spanCol != null || key.spanColEnd != null) {
+                    val spanOk = key.spanCol != null && key.spanColEnd != null &&
+                        key.spanCol >= 0 && key.spanCol < key.spanColEnd
+                    if (!spanOk) {
+                        issues += LayoutIssue(
+                            rowIdx, colIdx, "bad_span",
+                            R.string.layout_issue_validator_bad_span,
+                            listOf(
+                                rowIdx + 1, colIdx + 1,
+                                key.spanCol?.toString() ?: "?",
+                                key.spanColEnd?.toString() ?: "?",
+                            ),
+                        )
+                    }
+                }
+                key.styleRef?.let { ref ->
+                    if (keyStyles != null && ref !in keyStyles) {
+                        issues += LayoutIssue(
+                            rowIdx, colIdx, "dangling_style_ref",
+                            R.string.layout_issue_validator_dangling_style_ref,
+                            listOf(rowIdx + 1, colIdx + 1, ref),
+                        )
+                    }
                 }
             }
             if (sum > MAX_ROW_SUM + EPSILON) {

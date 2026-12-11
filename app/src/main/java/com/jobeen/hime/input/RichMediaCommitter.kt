@@ -148,8 +148,6 @@ object ClipMediaMime {
  */
 object RichMediaGate {
 
-    fun isContentScheme(uriString: String): Boolean = uriString.startsWith("content://")
-
     fun allowsRichCommit(
         inputType: Int,
         imeOptions: Int,

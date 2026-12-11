@@ -7,12 +7,14 @@ import com.jobeen.hime.input.keyboard.impl.NumberKeyboard
 import com.jobeen.hime.input.keyboard.impl.QwertyKeyboard
 import com.jobeen.hime.input.keyboard.impl.T14Keyboard
 import com.jobeen.hime.input.keyboard.impl.T15Keyboard
+import com.jobeen.hime.input.keyboard.impl.T17Keyboard
 import com.jobeen.hime.input.keyboard.impl.T18Keyboard
 import com.jobeen.hime.input.keyboard.impl.T9Keyboard
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.compat.AppearanceJsonReader
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.model.SkinSnapshot
+import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import kotlinx.serialization.json.JsonObject
 
@@ -22,26 +24,38 @@ import kotlinx.serialization.json.JsonObject
  * 同一口径——预览里点的键与真机里被改的键是同一 (布局，行，列)。
  */
 object EditorKeyboards {
-    /** (布局名, 行结构)：回车变体取 Normal（预览中回车按普通键着色）。 */
-    fun defs(layout: BuiltinPreviewLayout): Pair<String, List<List<KeyDef>>> =
+    /**
+     * (布局名, 行结构)：回车变体默认 Accent（m-23：与真机皮肤生效时
+     * 一致——EnterKeyVariant.resolve 在快照生效时取 Accent，编辑器
+     * 预览的正是皮肤生效态；旧口径传 Normal 把回车画成普通键，
+     * accent 槽色在预览里永远看不到）。调用方有真机变体时显式传
+     * returnVariant（如内置默认主题的 Normal）。
+     */
+    fun defs(
+        layout: BuiltinPreviewLayout,
+        returnVariant: KeyDef.Appearance.Variant = KeyDef.Appearance.Variant.Accent,
+    ): Pair<String, List<List<KeyDef>>> =
         when (layout) {
             BuiltinPreviewLayout.T9 -> T9Keyboard.NAME to T9Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.QWERTY -> QwertyKeyboard.NAME to QwertyKeyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T15 -> T15Keyboard.NAME to T15Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T14 -> T14Keyboard.NAME to T14Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
+            )
+            BuiltinPreviewLayout.T17 -> T17Keyboard.NAME to T17Keyboard.buildLayout(
+                returnVariant,
             )
             BuiltinPreviewLayout.T18 -> T18Keyboard.NAME to T18Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.NUMBER -> NumberKeyboard.NAME to NumberKeyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
         }
 
@@ -50,6 +64,7 @@ object EditorKeyboards {
         BuiltinPreviewLayout.T9,
         BuiltinPreviewLayout.T14,
         BuiltinPreviewLayout.T15,
+        BuiltinPreviewLayout.T17,
         BuiltinPreviewLayout.T18,
         BuiltinPreviewLayout.NUMBER,
     )
@@ -117,7 +132,9 @@ class ThemeEditorState(
         // 恢复已有单键补丁：快照只带整套样式，单键补丁存在 store 的
         // 内存表里（ensureLoaded 时解析）；不恢复的话草稿的补丁表
         // 为空，下次应用会整文件覆写、把已有单键补丁丢掉。
-        draft.patches.putAll(SkinSnapshotStore.allPatches())
+        // BL-2：按本快照主题过滤，不把另一主题的补丁带进草稿。
+        draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
+        draft.markPatchesAsBaseline()
     }
 
     val isDirty: Boolean get() = draft.isDirty()
@@ -136,14 +153,22 @@ class ThemeEditorState(
         )
     }
 
-    /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。 */
-    fun previewScheme(base: KeyboardColors.ColorScheme): KeyboardColors.ColorScheme {
+    /** 当前预览的配色方案（草稿样式 → 方案；供预览与几何共用）。
+     * M-U1：按真机顺序算——草稿角色先叠，已激活的外观层最后再叠
+     * （`KeyboardColors.resolve` 同款：外观层最后赢）。不叠外观层时
+     * 预览显示草稿赢、真机是外观赢，所见非所得。
+     * `appearanceStyle` 由调用方（有 Context 的 UI 层）从
+     * `AppearanceStore.resolveActiveStyle` 取；null = 无外观激活。 */
+    fun previewScheme(
+        base: KeyboardColors.ColorScheme,
+        appearanceStyle: SkinStyle? = null,
+    ): KeyboardColors.ColorScheme {
         val roles = if (draft.schemeId == ThemeDraft.DARK) {
             draft.style.darkColors
         } else {
             draft.style.colors
         }
-        return SkinColorRoles.roleMapToScheme(base, roles).copy(
+        val drafted = SkinColorRoles.roleMapToScheme(base, roles).copy(
             cornerRadius = draft.style.keycap.cornerRadius?.toFloat() ?: 5f,
             keyBorderWidthDp = draft.style.keycap.borderWidth?.toFloat() ?: 1f,
             keyHMargin = draft.style.spacing.visualInsetX?.toFloat() ?: 3f,
@@ -159,6 +184,12 @@ class ThemeEditorState(
             },
             keyShadowDp = draft.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = draft.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+        )
+        val style = appearanceStyle ?: return drafted
+        return com.jobeen.hime.skin.appearance.AppearanceStyleMapping.applyToScheme(
+            drafted,
+            style,
+            draft.schemeId == ThemeDraft.DARK,
         )
     }
 
@@ -208,7 +239,7 @@ class ThemeEditorState(
         draft.clearKey(path)
     }
 
-    /** 恢复出厂：草稿回到基线、补丁清空（不删盘上覆盖层，点「应用」才写盘）。 */
+    /** 恢复出厂：草稿回到基线（含基线补丁）（不删盘上覆盖层，点「应用」才写盘）。 */
     fun resetToBaseline() {
         pushUndo()
         draft.resetToBase()
@@ -357,8 +388,10 @@ class ThemeEditorState(
             schemeId = keepScheme,
             layoutId = EditorKeyboards.defs(keepLayout).first,
         )
-        // 与 init 同理：恢复 store 里该主题已有的单键补丁。
-        draft.patches.putAll(SkinSnapshotStore.allPatches())
+        // 与 init 同理：恢复 store 里该主题已有的单键补丁
+        // （BL-2：按本快照主题过滤，不带另一主题的补丁）。
+        draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
+        draft.markPatchesAsBaseline()
         selectedKey = null
     }
 

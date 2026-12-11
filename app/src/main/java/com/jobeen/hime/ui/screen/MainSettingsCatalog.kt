@@ -126,13 +126,13 @@ fun catalogPages(): List<CatalogPage> = listOf(
  * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
  */
 fun parentPageKey(key: String): String = when (key) {
-    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang" -> "schema"
-    "smart_prediction", "contacts" -> "candidates"
+    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang", "scheme_tool" -> "schema"
+    "smart_prediction", "contacts", "smart_learning" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
     "t9_quick_symbols" -> "symbol_bar"
     "clipboard_sync" -> "clipboard"
-    "neural_rerank", "assistant" -> "ai"
+    "neural_rerank", "assistant", "ai_theme_assistant" -> "ai"
     "external_dir" -> "files"
     else -> key
 }
@@ -193,18 +193,25 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.model_prediction_enable, "candidates", R.string.candidate_content),
     CatalogRow(R.string.model_rerank_enable, "candidates", R.string.candidate_content),
     CatalogRow(R.string.rare_characters_enable, "candidates", R.string.candidate_content),
+    // F15 计算器候选门控（MISSING-9）：开关在候选页内容组
+    // （CandidateSettingsScreen 的 MergedGateRow(CALCULATOR)），目录行补上才搜得到“计算器”；
+    // 落点照同组其余行：candidates 页 + candidate_content 分段。
+    CatalogRow(R.string.calculator_title, "candidates", R.string.candidate_content),
     CatalogRow(R.string.candidate_show_index, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_show_comment, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_border, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_line_limit, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_max_lines, "candidates", R.string.candidate_window),
     CatalogRow(R.string.candidate_auto_shrink, "candidates", R.string.candidate_window),
-    // 智能预测（C02）：开关／重训／导出／导入／清除行都进索引，搜得到、定得到位。
+    // 智能预测（C02）：开关／重训／导出／导入行都进索引，搜得到、定得到位。
+    // （DUP-2：清除行已随预测页清除入口删除，清除只留自学习页一处。）
     CatalogRow(R.string.smart_prediction_enable, "smart_prediction", R.string.smart_prediction_group_switch),
     CatalogRow(R.string.smart_prediction_retrain, "smart_prediction", R.string.smart_prediction_group_model),
     CatalogRow(R.string.smart_prediction_export, "smart_prediction", R.string.smart_prediction_group_learning),
     CatalogRow(R.string.smart_prediction_import, "smart_prediction", R.string.smart_prediction_group_learning),
-    CatalogRow(R.string.smart_prediction_clear, "smart_prediction", R.string.smart_prediction_group_learning),
+    // E3：词库自学习页（§3.2-1）挂接——页标题行一列；页内 4 个开关
+    // 按 NEW-4(a) 不单独立行（经本页标题搜到、再点进页内找到）。
+    CatalogRow(R.string.smart_learning_title, "smart_learning"),
     // 部件反查 IDS（E08）：开关行与数据行都进反查页。
     CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
     CatalogRow(R.string.ids_data_download, "ids_lookup"),
@@ -267,9 +274,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_multilang_title, "multilang"),
     CatalogRow(R.string.merged_external_title, "rime"),
     // S3：Rime AI 助手在 RIME 页内，搜索直达输入方案页的助手分段。
-    // 行页键用分段别名键（同 merged_external_title 用 "rime" 的做法），
-    // 不用父页键 "schema"：schema 页不用脚手架、不消费定位请求。
-    CatalogRow(R.string.rime_assistant_title, "rime_assistant", sectionKey = "rime_assistant"),
+    // sectionKey 行的 pageKey 必须是父页键（onOpenSection 只认父页键，
+    // 别名键点击落空）；sectionKey 保持分段键直达助手分段。
+    CatalogRow(R.string.rime_assistant_title, "schema", sectionKey = "rime_assistant"),
     // G08：JS 工具栏插件页也有同名开关行（脚本扩展总开关），搜得到、定得到位。
     CatalogRow(R.string.merged_script_title, "js_toolbar_plugins"),
     CatalogRow(R.string.merged_backup_title, "backup"),
@@ -308,11 +315,21 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // F21：外部目录页（页级结果，无行级定位）。
     CatalogRow(R.string.external_rime_dir_title, "external_dir"),
     // 关于：无分段。
+    CatalogRow(R.string.about_diag_mode, "about"),
     CatalogRow(R.string.about_diag_export, "about"),
     CatalogRow(R.string.about_reset, "about"),
     CatalogRow(R.string.licenses_index, "about"),
     // 命令面板：离线翻译语言包（F12b）。
     CatalogRow(R.string.translation_packs_title, "ai"),
+    // AI 编辑两开关（命令面板页 ai 分段）＋常用句学习开关（候选页）。
+    CatalogRow(R.string.ai_edit_panel_enabled_title, "ai", sectionKey = "ai"),
+    CatalogRow(R.string.ai_edit_auto_select_title, "ai", sectionKey = "ai"),
+    CatalogRow(
+        R.string.sentence_learning_title, "candidates",
+        R.string.candidate_content, sectionKey = "candidates",
+    ),
+    // E3：AI 主题助手页（§3.2-2）挂接——页标题行一列。
+    CatalogRow(R.string.ai_theme_assistant_title, "ai_theme_assistant"),
     // 外观：应用外观、应用语言（C10）。
     CatalogRow(R.string.app_appearance, "appearance", R.string.app_appearance),
     CatalogRow(R.string.app_language, "appearance", R.string.app_appearance, R.string.app_language),
@@ -327,6 +344,8 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.rime_title, "schema"),
     CatalogRow(R.string.ids_reverse_title, "schema"),
     CatalogRow(R.string.language_learning_title, "schema"),
+    // E3：方案工具页（§3.2-4）挂接——页标题行一列。
+    CatalogRow(R.string.scheme_tool_title, "scheme_tool"),
     // 键盘菜单页：列表是用户自选菜单（动态），页内唯一静态操作标题是
     // 底部“恢复默认”按钮（TextButton，无行锚点，点按只开页）。
     CatalogRow(R.string.reset_default, "keyboardMenu"),
@@ -377,14 +396,14 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "symbol_bar",
+    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning", "scheme_tool", "symbol_bar",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "performance", "skin", "js_toolbar_plugins",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
-    "multilang", "assistant", "layout_editor",
+    "multilang", "assistant", "ai_theme_assistant", "layout_editor",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */

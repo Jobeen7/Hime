@@ -10,7 +10,6 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
 import com.jobeen.hime.input.keyboard.key.KeyIds
 import com.jobeen.hime.skin.runtime.SkinColorMode
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.atKey
 import com.jobeen.hime.input.keyboard.key.backspaceKey
 import com.jobeen.hime.input.keyboard.key.clearKey
@@ -120,20 +119,10 @@ class NumberKeyboard(
          * （SidePanelView 按内容高算 maxScroll）：19 项＞单屏 4 项即滚；
          * 横屏双列见 SidePannel.dualColumnInLandscape。
          */
+        // 构造层与 SymbolKeyboard.buildSidePanelItemDefs 共用单项实现（M4）。
         internal val SYMBOL_BAR_ITEMS: List<KeyDef> =
             listOf("+", "-", "*", "/", "=", "(", ")", ">", "<", "≥", "≤", "!", "^", "√", ":", "@", "#", "~", "?")
-                .map { symbol -> symbolBarItem(symbol) }
-
-        private fun symbolBarItem(text: String): KeyDef = KeyDef(
-            appearance = KeyDef.Appearance.Text(
-                displayText = text,
-                textSize = 15f,
-                percentWidth = 0.5f,
-                margin = false,
-                variant = Variant.Alternative,
-            ),
-            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(text))),
-        )
+                .map { symbol -> SymbolKeyboard.sidePanelItemDef(symbol) }
 
         /**
          * 百分号键（§3.1-7）：点按提交「%」，长按弹窗单项「‰」

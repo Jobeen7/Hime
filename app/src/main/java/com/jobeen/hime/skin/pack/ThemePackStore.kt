@@ -2,25 +2,26 @@
 package com.jobeen.hime.skin.pack
 
 import android.content.Context
+import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.store.SkinCatalog
+import java.io.File
 import java.io.IOException
 
 /**
  * 内置主题包加载器（F09b）。
  *
- * 清单制，不扫 assets 目录：14 套主题包与 5 套图标主题的资产文件名
+ * 清单制，不扫 assets 目录：主题包与图标主题的资产文件名
  * 与稳定 id 在 [BUNDLED_THEMES] / [BUNDLED_ICON_THEMES] 里显式列出
  * （启动期与热路径一律不做 assets 全量扫描）。
  *
  * 加载时机：
- * - 主题包（14 套，每套 < 1 KB）：App 启动步 `loadThemePacks`
+ * - 主题包（每套 < 1 KB）：App 启动步 `loadThemePacks`
  *   解析一次并登记进 `skins.json`；之后常驻内存，热路径只读缓存。
- * - 图标主题（5 套，最大 273 KB）：只在主题页首次打开时解析元数据
+ * - 图标主题（最大约 490 KB）：只在主题页首次打开时解析元数据
  *   并登记进 `icon_themes.json`（[loadIconThemes]，IO 线程调）；
  *   SVG 全文永不随加载进内存，取图时才按需解析（见 IconThemeRegistry）。
  * 损坏的内置包：跳过该套并记错 + 进 [LoadReport.failures]（主题页
@@ -28,10 +29,12 @@ import java.io.IOException
  */
 object ThemePackStore {
 
-    /** 资产文件 -> 稳定 id（14 套；文件名与 id 的映射是清单的一部分，不现算）。 */
+    /** 资产文件 -> 稳定 id（文件名与 id 的映射是清单的一部分，不现算）。 */
     val BUNDLED_THEMES: List<Pair<String, String>> = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
+        "Rose Dawn.json" to "pack:rose-dawn",
+        "Rose Ember.json" to "pack:rose-ember",
         "Chat Green Dark.json" to "pack:chat-green-dark",
         "minimal-dark.json" to "pack:minimal-dark",
         "minimal-light.json" to "pack:minimal-light",
@@ -44,15 +47,28 @@ object ThemePackStore {
         "changri-jiangjin.json" to "pack:changri-jiangjin",
         "pulan.json" to "pack:pulan",
         "shuicai.json" to "pack:shuicai",
+        "baihu.json" to "pack:baihu",
+        "ios.json" to "pack:ios",
+        "ios-dark.json" to "pack:ios-dark",
+        "isGboard.json" to "pack:isgboard",
     )
 
-    /** 资产文件 -> 稳定 id（5 套图标主题）。 */
+    /** 资产文件 -> 稳定 id（图标主题）。 */
     val BUNDLED_ICON_THEMES: List<Pair<String, String>> = listOf(
         "wuti.json" to "icon:wuti",
         "sise.json" to "icon:sise",
         "changri-jiangjin.json" to "icon:changri-jiangjin",
         "pulan.json" to "icon:pulan",
         "shuicai.json" to "icon:shuicai",
+        "fengchuihe.json" to "icon:fengchuihe",
+        "lingshipu.json" to "icon:lingshipu",
+        "mitangcaihui.json" to "icon:mitangcaihui",
+        "songniyiduoxiaohonghua.json" to "icon:songniyiduoxiaohonghua",
+        "tangguomengwu.json" to "icon:tangguomengwu",
+        "xiangsumengchong.json" to "icon:xiangsumengchong",
+        "xiaobaihu.json" to "icon:xiaobaihu",
+        "zhijianshenghua.json" to "icon:zhijianshenghua",
+        "zuimoren.json" to "icon:zuimoren",
     )
 
     const val THEME_ASSET_DIR = "skin/bundled/themes"
@@ -62,6 +78,8 @@ object ThemePackStore {
         val skinId: String,
         val assetPath: String,
         val reason: String,
+        /** 展示名（用户包取登记名；内置包为空，展示时回落资产文件名）。 */
+        val displayName: String? = null,
     )
 
     data class LoadReport(
@@ -96,10 +114,22 @@ object ThemePackStore {
 
     fun isLoaded(): Boolean = loadedReport != null
 
+    /** 图标主题是否已加载（m-02 加载态判据；SK-D12 曾以零调用删除，m-02 给它调用方后复活）。 */
     fun isIconLoaded(): Boolean = loadedIcons != null
 
     /**
-     * 加载 14 套主题包（进程内一次；重复调用返回缓存报告）。
+     * M-I13：清包清单缓存（主题包＋图标主题）。磁盘文件被外部改写后
+     * （如备份还原写盘）须调本函数，下次 `load`／`loadIconThemes`
+     * 重新从磁盘读；不调时 `packs()`／`iconThemes()` 继续返回旧报告。
+     */
+    @Synchronized
+    fun invalidate() {
+        loadedReport = null
+        loadedIcons = null
+    }
+
+    /**
+     * 加载主题包（进程内一次；重复调用返回缓存报告）。
      * 读 assets -> 解析 -> 登记 skins.json；任一环节对单套失败只影响该套。
      */
     @Synchronized
@@ -132,6 +162,27 @@ object ThemePackStore {
                 }
             }
         }
+        // C5：用户新建主题包（登记表来源 `user-theme-pack` 的 ThemePack
+        // JSON）与内置包进同一 families() 列表：主题页清单的唯一数据源
+        // 是 families()，用户包不走这里就永远进不了清单；损坏的用户包
+        // 由 UserThemePack.loadAll 跳过，不影响内置包加载与登记。
+        // M-I3：损坏的用户包不静默消失——失败并进 LoadReport.failures
+        //（与内置包同一展示行：计数 + 名称）并记 DiagLog。
+        val (userPacks, userFailures) = UserThemePack.loadAllWithFailures(App.skinLibraryDir)
+        packs.addAll(userPacks)
+        for (failure in userFailures) {
+            failures.add(failure)
+            DiagLog.e(
+                "theme-pack",
+                if (failure.reason == "file_missing") "pack_asset_missing" else "pack_parse_failed",
+                mapOf("skinId" to failure.skinId, "reason" to failure.reason),
+            )
+        }
+        // m-17：加载前已暂存的新包（见 addUserPack）并进来——加载
+        // 在途时创建的新包，磁盘回读可能已错过它（创建晚于读盘），
+        // 只靠“下次 load()”要等到下次进程启动才可见。
+        packs.addAll(mergePendingUserPacks(packs, pendingUserPacks))
+        pendingUserPacks.clear()
         val catalog = runCatching {
             SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
@@ -152,7 +203,70 @@ object ThemePackStore {
     }
 
     /**
-     * 加载 5 套图标主题的元数据（主题页首次打开时在 IO 线程调；
+     * C5：新建主题落盘后把新包并进已缓存的报告（只改缓存，不写盘、
+     * 不动内置包；重复调用方在创建成功后调一次）。
+     * m-17：旧口径 loadedReport == null 时静默 return——新建主题
+     * 发生在加载完成前（应用启动后立刻打开主题页点新增）时，新包
+     * 暂不进列表，只能等下次 load() 从盘回读；现暂存进
+     * pendingUserPacks，load() 收尾时并入（已在盘里的去重，不重复）。
+     */
+    @Synchronized
+    fun addUserPack(pack: ThemePack) {
+        val report = loadedReport
+        if (report == null) {
+            val merged = mergeUserPack(pendingUserPacks, pack)
+            pendingUserPacks.clear()
+            pendingUserPacks += merged
+            return
+        }
+        val packs = mergeUserPack(report.packs, pack)
+        loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
+     * M-A7/M-I14：内存里去掉一用户包（磁盘侧由
+     * [UserThemePack.delete] 负责；未加载或无此包时空操作）。
+     */
+    fun removeUserPack(skinId: String) {
+        val report = loadedReport ?: return
+        val packs = report.packs.filter { it.skinId != skinId }
+        if (packs.size == report.packs.size) return
+        loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
+     * M-I3：从缓存报告里去掉一条包失败（损坏用户包被删后调用；
+     * 未加载或无此失败时空操作）。
+     */
+    @Synchronized
+    fun removePackFailure(skinId: String) {
+        val report = loadedReport ?: return
+        val failures = report.failures.filter { it.skinId != skinId }
+        if (failures.size == report.failures.size) return
+        loadedReport = report.copy(failures = failures)
+    }
+
+    /**
+     * m-17：待并入新包合并（纯函数，JVM 可单测）——已在列表里的
+     * id（加载时已从盘读到）不重复加，只补盘里没有的新包。
+     */
+    /** 同 id 用户包替换而非追加（随机主题同内容重复激活不累积重复项）。 */
+    internal fun mergeUserPack(packs: List<ThemePack>, pack: ThemePack): List<ThemePack> =
+        packs.filter { it.skinId != pack.skinId } + pack
+
+    internal fun mergePendingUserPacks(
+        packs: List<ThemePack>,
+        pending: List<ThemePack>,
+    ): List<ThemePack> {
+        val ids = packs.map { it.skinId }.toSet()
+        return pending.filter { it.skinId !in ids }
+    }
+
+    /** m-17：加载前暂存的新建主题包（addUserPack 在未加载时写入，load() 收尾时并入并清空）。 */
+    private val pendingUserPacks = mutableListOf<ThemePack>()
+
+    /**
+     * 加载图标主题的元数据（主题页首次打开时在 IO 线程调；
      * 只解析元数据与键名，SVG 全文不进常驻内存）。
      */
     @Synchronized
@@ -212,10 +326,6 @@ object ThemePackStore {
 
     // ---- 激活与解析（键盘配色路径） ----
 
-    /** 当前生效的包家族 id（null = 未选包，走内置主题）。 */
-    fun activeFamilyId(context: Context): String? =
-        SkinLibraryPrefs.getActivePackFamily(context)
-
     /**
      * 生效包家族的键盘主题（按深浅取家族内对应变体；单变体家族取唯一一侧）。
      * 家族不存在 / 包损坏时返回 null（调用方回落内置并记错，不静默冒充）。
@@ -226,12 +336,27 @@ object ThemePackStore {
         return family.packFor(isDark).toKeyboardTheme()
     }
 
-    /** 按包 skinId 取家族（供登记表 iconThemeId 链接与诊断用）。 */
-    fun familyForSkinId(context: Context, skinId: String): ThemePackFamily? {
+    /**
+     * M-Y1：家族主题按键音安装表（供切主题／启动时安装）：按深浅取家族内
+     * 对应变体 → keySounds.installFiles。包目录只认用户包
+     * （assetPath = `skins/<skinId>/theme-pack.json`，目录即皮肤库下
+     * 同名目录）；内置包声音在 assets 内、无磁盘文件，安装表为空。
+     * 返回 null = 无音可装（调用方卸载旧音，不留 stale 注册表）。
+     */
+    fun keySoundInstallForFamily(
+        context: Context,
+        familyId: String,
+        isDark: Boolean,
+    ): Pair<Map<KeySoundKind, String>, Map<String, File>>? {
         val report = if (isLoaded()) loadedReport!! else load(context)
-        return report.families.firstOrNull { family ->
-            family.light?.skinId == skinId || family.dark?.skinId == skinId
-        }
+        val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
+        val pack = family.packFor(isDark)
+        if (pack.keySounds.isEmpty) return null
+        if (!pack.assetPath.startsWith("skins/")) return null
+        val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
+        val files = pack.keySounds.installFiles(pack.skinId, packDir)
+        if (files.isEmpty()) return null
+        return pack.keySounds.assetIds(pack.skinId) to files
     }
 
     /**
@@ -240,9 +365,9 @@ object ThemePackStore {
      * 调用前包已就绪——切换路径上不做 assets IO，不把加载失败变成
      * 切换失败）。
      */
-    fun bindingForFamily(familyId: String): ThemeBinding? {
+    fun bindingForFamily(familyId: String, isDark: Boolean = false): ThemeBinding? {
         val report = loadedReport ?: return null
-        return report.families.firstOrNull { it.familyId == familyId }?.binding()
+        return report.families.firstOrNull { it.familyId == familyId }?.binding(isDark)
     }
 
     /**

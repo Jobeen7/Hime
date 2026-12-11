@@ -44,14 +44,15 @@ class LayoutSwitchKeyboard(
             return raw
         }
 
-        /** 出厂行（纯函数）：首行五钮，次行四钮（C21 附加布局），行宽和各为 1.0。 */
+        /** 出厂行（纯函数）：首行六钮，次行四钮（C21 附加布局），行宽和各为 1.0。 */
         fun buildLayout(): List<List<KeyDef>> = listOf(
             listOf(
-                layoutButton("9键", T9Keyboard.NAME, 0.2f),
-                layoutButton("14键", T14Keyboard.NAME, 0.2f),
-                layoutButton("15键", T15Keyboard.NAME, 0.2f),
-                layoutButton("18键", T18Keyboard.NAME, 0.2f),
-                layoutButton("26键", QwertyKeyboard.NAME, 0.2f),
+                layoutButton("9键", T9Keyboard.NAME, 1f / 6),
+                layoutButton("14键", T14Keyboard.NAME, 1f / 6),
+                layoutButton("15键", T15Keyboard.NAME, 1f / 6),
+                layoutButton("17键", T17Keyboard.NAME, 1f / 6),
+                layoutButton("18键", T18Keyboard.NAME, 1f / 6),
+                layoutButton("26键", QwertyKeyboard.NAME, 1f / 6),
             ),
             listOf(
                 layoutButton("注音", LayoutTypeRouting.nameFor("zhuyin41"), 0.25f),

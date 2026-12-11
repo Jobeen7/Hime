@@ -12,13 +12,6 @@ import com.jobeen.hime.input.panel.PanelAction
  */
 object ToolbarToggleState {
 
-    fun isToggle(action: PanelAction): Boolean =
-        action == PanelAction.TogglePrediction ||
-            action == PanelAction.ToggleShowComment ||
-            action == PanelAction.ToggleTraditionalChinese ||
-            action == PanelAction.ToggleEmojiInput ||
-            action == PanelAction.ToggleAsciiMode
-
     fun isActive(context: Context, action: PanelAction): Boolean = when (action) {
         PanelAction.TogglePrediction -> CandidateManager.isPredictionEnabled(context)
         PanelAction.ToggleShowComment -> CandidateManager.isShowComment(context)

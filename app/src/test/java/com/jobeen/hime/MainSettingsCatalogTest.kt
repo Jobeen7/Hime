@@ -161,14 +161,26 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun catalogRows_totalCountUnchanged() {
+        // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
+        // 总行数钉死 162：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
+        // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
+        // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
+        // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
+        assertEquals(162, catalogRows().size)
+    }
+
+    @Test
     fun catalogPages_twentyTwoKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页、6 组 → 7 组。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
         // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
-        // 多语言；候选与预测页 ← smart_prediction／contacts；词库页 ←
-        // dict_manage／poetry；工具栏页 ← js_toolbar_plugins；符号栏页 ←
-        // t9_quick_symbols；剪贴板页 ← clipboard_sync；命令面板页 ←
-        // neural_rerank／助手；文件页 ← external_dir；
+        // 多语言／方案工具；候选与预测页 ← smart_prediction／contacts／
+        // 词库自学习；词库页 ← dict_manage／poetry；工具栏页 ←
+        // js_toolbar_plugins；符号栏页 ← t9_quick_symbols；剪贴板页 ←
+        // clipboard_sync；命令面板页 ← neural_rerank／助手／AI 主题助手；
+        // 文件页 ← external_dir；
         // 合并功能页解散（merged 键删除）。
         // 旧期望随单子改（测试期望与单子相背时按单子改期望）。
         val keys = catalogPages().map { it.key }
@@ -222,8 +234,10 @@ class MainSettingsCatalogTest {
             "ids_lookup" to "schema",
             "language_learning" to "schema",
             "multilang" to "schema",
+            "scheme_tool" to "schema",
             "smart_prediction" to "candidates",
             "contacts" to "candidates",
+            "smart_learning" to "candidates",
             "dict_manage" to "userdict",
             "poetry" to "userdict",
             "js_toolbar_plugins" to "toolbar",
@@ -231,6 +245,7 @@ class MainSettingsCatalogTest {
             "clipboard_sync" to "clipboard",
             "neural_rerank" to "ai",
             "assistant" to "ai",
+            "ai_theme_assistant" to "ai",
             "external_dir" to "files",
         )
         for ((alias, parent) in aliases) {
@@ -250,13 +265,49 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogRows_rimeAssistantRow_opensSchemaRimeAssistantSection() {
-        // S3：Rime 助手入口行进索引；行页键是分段别名键（同 merged_external_title
-        // 用 "rime"），搜索点击走 onOpenSection("rime_assistant", "rime_assistant")，
-        // 父页键由 parentPageKey("rime_assistant") 解析为 "schema"。
+        // S3：Rime 助手入口行进索引；搜索点击走
+        // onOpenSection("schema", "rime_assistant") 直达输入方案页助手分段
+        // （pageKey 必须是父页键，别名键在 MainActivity 落空）。
         val row = catalogRows().single { it.titleRes == R.string.rime_assistant_title }
-        assertEquals("rime_assistant", row.pageKey)
+        assertEquals("schema", row.pageKey)
         assertEquals("rime_assistant", row.sectionKey)
         assertEquals("schema", parentPageKey(row.pageKey))
+    }
+
+    @Test
+    fun catalogRows_sectionKeyRows_pageKeyIsOpenSectionTarget() {
+        // 落点守门：sectionKey 行搜索点击走 onOpenSection(pageKey, sectionKey)，
+        // MainActivity 只认父页键；别名键行点击后静默落空（rime_assistant 曾断链）。
+        val targets = setOf(
+            "schema", "candidates", "userdict", "toolbar",
+            "symbol_bar", "clipboard", "ai", "files",
+        )
+        val broken = catalogRows().filter { it.sectionKey != null && it.pageKey !in targets }
+        assertTrue("sectionKey 行 pageKey 不是 onOpenSection 目标: $broken", broken.isEmpty())
+    }
+
+    @Test
+    fun catalogRows_aiEditAndSentenceLearningSwitches_uniqueEntries() {
+        // AiEdit 两开关（命令面板页 ai 分段）与常用句学习开关（候选页）
+        // 各恰一行索引，落点分段与宿主 Activity 的 section 键一致。
+        val expected = mapOf(
+            R.string.ai_edit_panel_enabled_title to ("ai" to "ai"),
+            R.string.ai_edit_auto_select_title to ("ai" to "ai"),
+            R.string.sentence_learning_title to ("candidates" to "candidates"),
+        )
+        // default_to_last_asr 无消费端（语音指令入口未接线），开关行已删，
+        // 目录不得再索引它（复核关口 G7-02）。
+        assertTrue(
+            catalogRows().none {
+                it.titleRes == R.string.ai_edit_default_last_asr_title
+            },
+        )
+        for ((titleRes, target) in expected) {
+            val rows = catalogRows().filter { it.titleRes == titleRes }
+            assertEquals("标题 $titleRes 应恰一行", 1, rows.size)
+            assertEquals(target.first, rows.single().pageKey)
+            assertEquals(target.second, rows.single().sectionKey)
+        }
     }
 
     @Test
@@ -442,9 +493,17 @@ class MainSettingsCatalogTest {
     }
 
     @Test
+    fun realCatalog_aboutRows_includeDiagMode() {
+        // 诊断模式：关于页开关行进索引，设置目录搜索「诊断模式」可达。
+        val rows = catalogRows().filter { it.pageKey == "about" }
+        assertTrue(rows.any { it.titleRes == R.string.about_diag_mode })
+    }
+
+    @Test
     fun realCatalog_smartPredictionRows_focusToRenderedRows() {
-        // 智能预测页（C02）：开关／重训／导出／导入／清除 5 行都进索引；
-        // 定位标题缺省为行标题本身——5 个标题在
+        // 智能预测页（C02）：开关／重训／导出／导入 4 行都进索引；
+        // （DUP-2：清除行已删，清除只留自学习页一处。）
+        // 定位标题缺省为行标题本身——4 个标题在
         // SmartPredictionSettingsScreen 内均真实渲染（SwitchRow／NavRow
         // 的 rowAnchor 即行标题），U-M3 口径下可达；分段即所在分组标题。
         val rows = catalogRows().filter { it.pageKey == "smart_prediction" }
@@ -454,7 +513,6 @@ class MainSettingsCatalogTest {
                 R.string.smart_prediction_retrain,
                 R.string.smart_prediction_export,
                 R.string.smart_prediction_import,
-                R.string.smart_prediction_clear,
             ),
             rows.map { it.titleRes },
         )
@@ -462,7 +520,6 @@ class MainSettingsCatalogTest {
             listOf(
                 R.string.smart_prediction_group_switch,
                 R.string.smart_prediction_group_model,
-                R.string.smart_prediction_group_learning,
                 R.string.smart_prediction_group_learning,
                 R.string.smart_prediction_group_learning,
             ),
@@ -497,6 +554,29 @@ class MainSettingsCatalogTest {
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("assistant"))
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("layout_editor"))
         assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))
+    }
+
+    @Test
+    fun catalogRows_calculatorGateRow_searchable() {
+        // MISSING-9：计算器门控开关在候选页内容组有渲染行
+        // （CandidateSettingsScreen 的 MergedGateRow(CALCULATOR)，标题 calculator_title“计算器”），
+        // 目录里却无对应行，搜“计算器”搜不到；补行后搜得到、定得到位。
+        // 落点照同组其余行（model_prediction_enable 等）：candidates 页 + candidate_content 分段，
+        // focusTitleRes 缺省＝行标题本身“计算器”，是页内真实渲染的行标题（U-M3）。
+        val row = catalogRows().single { it.titleRes == R.string.calculator_title }
+        assertEquals("candidates", row.pageKey)
+        assertEquals(R.string.candidate_content, row.sectionRes)
+        assertNull(row.focusTitleRes)
+        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("candidates"))
+        // 搜索路径：解析后的行标题即“计算器”，搜“计算器”精确命中该行。
+        val got = searchCatalog(
+            "计算器",
+            listOf(ResolvedPage("candidates", "候选与预测", null, "输入")),
+            listOf(ResolvedRow("计算器", "candidates", "候选与预测", "输入", "候选内容", "计算器")),
+        )
+        assertEquals(listOf("计算器"), got.map { it.title })
+        assertEquals("candidates", got[0].pageKey)
+        assertEquals("计算器", got[0].focusTitle)
     }
 
     // ── U-M3：语音行定位标题须是页内真实渲染的行 ──

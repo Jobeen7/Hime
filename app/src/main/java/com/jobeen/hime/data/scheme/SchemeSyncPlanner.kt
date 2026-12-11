@@ -32,10 +32,11 @@ object SchemeSyncPlanner {
         val unchanged = mutableListOf<SchemeEntry>()
         for (entry in remote) {
             val old = localByPath[entry.path]
-            when {
-                old == null -> added += entry
-                old.size != entry.size || (entry.sha.isNotEmpty() && old.sha != entry.sha) -> modified += entry
-                else -> unchanged += entry
+            when (classifySchemeEntry(entry, old)) {
+                DiffStatus.ADDED -> added += entry
+                DiffStatus.MODIFIED -> modified += entry
+                DiffStatus.UNCHANGED -> unchanged += entry
+                DiffStatus.LOCAL_ONLY -> Unit // 远端条目永不为 LOCAL_ONLY
             }
         }
         val remotePaths = remote.map { it.path }.toSet()

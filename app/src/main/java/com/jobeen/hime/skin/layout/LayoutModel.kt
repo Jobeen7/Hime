@@ -1,11 +1,13 @@
 package com.jobeen.hime.skin.layout
 
 import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 /**
  * 自创布局强类型模型（B3 详设 §2.1/§2.2）：layout.json 校验通过后的
@@ -15,6 +17,11 @@ import kotlinx.serialization.json.contentOrNull
  * 键身份 = 逻辑 ID `{layout_id}:K-<stableId>`：stableId 在键创建
  * 时生成并随文件落盘，身份与行列坐标分离——重排/增删其他键，
  * 存量键 ID 不变（定稿六.2）。
+ *
+ * 宽度单位裁定（M-F2）：`widthWeight` 是分数（行和 ≤ 1.0，与
+ * `LayoutEditorValidator.MAX_ROW_SUM` 同口径）；BDS 解析期把百分制
+ * 除以 100 入模型（与 YAML 侧同口径），模型本身无单位标记，调用方
+ * 不再换算。
  */
 data class LayoutKeyModel(
     val stableId: String,
@@ -36,9 +43,14 @@ data class LayoutKeyModel(
     val spanCol: Int? = null,
     val spanColEnd: Int? = null,
     /**
-     * 点按动作；null = 文件未写 tap（仅内置布局文件允许，见
-     * LayoutValidator.allowMissingTap）：沿用出厂键行为，不由
-     * 布局文件定义。自创布局的 tap 必填，校验器保证非空。
+     * 点按动作；null = 文件未写 tap：构建器按 label 文字上屏
+     * （[LayoutKeyDefBuilder.buildKey]：`tap?.let { toRuntimeOrNull(it) }
+     * ?: KeySequenceAction(label)`；tap 不可映射时同此回落）。
+     * M-F6：旧注所称的回落语义无实现——全仓核对：8 个解码／读入点
+     * 全部默认或丢弃，预设要求非 null tap，唯一 null tap 产生点是
+     * 编辑器空新建键（校验器 missing_tap 拦保存），文档曾引用的
+     * 校验开关在代码中不存在。
+     * 自创布局的 tap 必填，校验器保证非空。
      */
     val tap: SkinAction?,
     val swipeUp: SkinAction?,
@@ -74,6 +86,78 @@ data class LayoutKeyModel(
     val secondaryLabel: String? = null,
 )
 
+/**
+ * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
+ * 形状（与来源文件同款）：`{"position":"left","size_percent":12,
+ * "keys":[{...与主行键同形...}]}`；`keys` 缺失时栏取默认 7 符号。
+ * `code_choices` 是来源仓的布局提示（底行是否通栏等），本模型不消费。
+ * 渲染：[LayoutKeyDefBuilder] 据此在首行首位补一个 SidePannel 占位键
+ * （宽 = sizePercent，跨全部行），项定义经同一构建器转侧栏项；
+ * 位置只接 `left`，其他值解析时直接忽略（键盘仍可用，只是不出栏）。
+ */
+data class AuxBar(
+    val position: String,
+    /** 栏宽占键盘宽百分比，如 12.0；解析期钳制在 5–30。 */
+    val sizePercent: Double,
+    val keys: List<LayoutKeyModel>,
+) {
+    companion object {
+        const val POSITION_LEFT = "left"
+
+        /** 无显式 keys 时的默认符号栏（14 键 aux_bar 只给位置与宽度时的符号）。 */
+        val DEFAULT_SYMBOLS: List<String> = listOf("，", "。", "？", "！", "、", "：", "；")
+
+        /** 默认符号键（点按即提交该符号本身；stableId `aux0…`）。 */
+        fun defaultKeys(): List<LayoutKeyModel> = DEFAULT_SYMBOLS.mapIndexed { index, symbol ->
+            LayoutKeyModel(
+                stableId = "aux$index",
+                label = symbol,
+                widthWeight = 0.1,
+                rowSpan = 1,
+                alignSpanEnd = false,
+                tap = SkinAction.Text(symbol),
+                swipeUp = null,
+                swipeDown = null,
+                longPress = null,
+            )
+        }
+
+        /**
+         * 解析 `__meta__.aux_bar` 节点：null 节点 → null（无栏）；
+         * `size_percent` 缺失取 12、越界钳制 5–30；`keys` 缺失直接取默认符号。
+         * FMT-m30：两处旧静默现经 [onIssue] 上报（code 串由调用方译成
+         * 各自的 issue/note 口径，本层不依赖 compat 的 issue 类型）——
+         * 位置非 left → null（不支持，不抛）；显式 `keys` 全不可解析时
+         * 回落默认符号（栏仍显示，不因个别坏键丢整栏）。
+         * [parseKey] 由调用方提供（各读器的键形不同），入参为键节点与下标。
+         */
+        fun parse(
+            auxNode: JsonObject?,
+            parseKey: (JsonObject, Int) -> LayoutKeyModel?,
+            onIssue: ((code: String, arg: String) -> Unit)? = null,
+        ): AuxBar? {
+            val node = auxNode ?: return null
+            val position = (node["position"] as? JsonPrimitive)?.contentOrNull
+                ?.takeIf { it.isNotBlank() } ?: POSITION_LEFT
+            if (position != POSITION_LEFT) {
+                onIssue?.invoke("aux_bar_position_unsupported", position)
+                return null
+            }
+            val sizePercent = (node["size_percent"] as? JsonPrimitive)?.doubleOrNull
+                ?.coerceIn(5.0, 30.0) ?: 12.0
+            val explicitKeys = (node["keys"] as? JsonArray)
+                ?.mapIndexedNotNull { index, item ->
+                    (item as? JsonObject)?.let { parseKey(it, index) }
+                }
+            if (node["keys"] != null && explicitKeys.isNullOrEmpty()) {
+                onIssue?.invoke("aux_bar_keys_fallback_default", "")
+            }
+            val keys = explicitKeys?.takeIf { it.isNotEmpty() } ?: defaultKeys()
+            return AuxBar(position = position, sizePercent = sizePercent, keys = keys)
+        }
+    }
+}
+
 /** 校验通过的布局（行序 = 文件数组序）。 */
 data class LayoutModel(
     val layoutId: String,
@@ -84,8 +168,25 @@ data class LayoutModel(
      * 布局专用高度百分比（2026-10-28 编辑器布局改版）：文件顶层
      * heightPercent，域 50–200；null = 未指定（走皮肤级 geometry /
      * App 设置）。键盘显示该布局时覆盖皮肤级 geometry 高度。
+     * 分档口径（D 项）：本字段是手机竖屏档，也是其余三档的回落基线。
      */
     val heightPercent: Double? = null,
+    /**
+     * 手机横屏档（D 项）：文件顶层 heightPercentLandscape，域 50–200；
+     * null = 回落 [heightPercent]。
+     */
+    val heightPercentLandscape: Double? = null,
+    /**
+     * 平板竖屏档（D 项）：文件顶层 heightPercentTablet，域 50–200；
+     * null = 回落 [heightPercent]。
+     */
+    val heightPercentTablet: Double? = null,
+    /**
+     * 平板横屏档（D 项）：文件顶层 heightPercentTabletLandscape，域
+     * 50–200；null = 回落顺序 heightPercentLandscape →
+     * heightPercentTablet → [heightPercent]。
+     */
+    val heightPercentTabletLandscape: Double? = null,
     /**
      * 横屏补丁声明（2026-11-02 工具项 6）：文件顶层 patchOf，
      * 指向本布局作为横屏补丁的竖屏布局 id；仅快照工厂的横屏
@@ -93,8 +194,26 @@ data class LayoutModel(
      * null = 完整布局（非补丁）。
      */
     val patchOf: String? = null,
+    /**
+     * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
+     * null = 该布局无侧栏（既有布局全是 null，行为不变）。
+     */
+    val auxBar: AuxBar? = null,
 ) {
     val keyCount: Int get() = rows.sumOf { it.size }
+
+    /**
+     * 按设备/方向取布局总高（D 项）：手机/平板 × 竖/横四档，
+     * 未指定的档逐级回落；全未指定返回 null（调用方回落 App 设置）。
+     * 平板判定由调用方按 smallestScreenWidthDp ≥ 600dp 给出。
+     */
+    fun heightPercentFor(isTablet: Boolean, isLandscape: Boolean): Double? =
+        KeyboardHeightTiers(
+            portrait = heightPercent,
+            landscape = heightPercentLandscape,
+            tabletPortrait = heightPercentTablet,
+            tabletLandscape = heightPercentTabletLandscape,
+        ).percentFor(isTablet, isLandscape)
 
     fun logicalId(key: LayoutKeyModel): String = logicalId(layoutId, key.stableId)
 

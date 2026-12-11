@@ -8,6 +8,7 @@ import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -67,6 +68,59 @@ class LayoutYamlCodecTest {
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), back.rows[0][1].tap)
         assertEquals(SkinAction.Text("你好"), back.rows[0][2].tap)
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
+    }
+
+    @Test fun roundTrip_heightTiers() {
+        val model = LayoutModel(
+            layoutId = "layout-tiers",
+            name = "分档",
+            rows = listOf(listOf(key("k1", "q", 1.0))),
+            heightPercent = 100.0,
+            heightPercentLandscape = 80.0,
+            heightPercentTablet = 140.0,
+            heightPercentTabletLandscape = 120.0,
+        )
+        val yaml = LayoutYamlCodec.encode(mapOf(model.layoutId to model))
+        val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-tiers")
+        assertEquals(100.0, back.heightPercent!!, 1e-9)
+        assertEquals(80.0, back.heightPercentLandscape!!, 1e-9)
+        assertEquals(140.0, back.heightPercentTablet!!, 1e-9)
+        assertEquals(120.0, back.heightPercentTabletLandscape!!, 1e-9)
+    }
+
+    @Test fun decode_heightTierOutOfRange_ignored() {
+        val yaml = """
+            name: "越界"
+            config_version: "1.0"
+            preset_keyboards:
+              layout-range:
+                name: "越界"
+                width: 10
+                height: 60
+                columns: -1
+                hime:
+                  height_percent: 100
+                  height_percent_landscape: 250
+                  height_percent_tablet: 10
+                keys:
+                  - label: "a"
+                    width: 100
+                    height: 60
+                    click: "a"
+        """.trimIndent()
+        val decoded = LayoutYamlCodec.decode(yaml)
+        val back = decoded.layouts.getValue("layout-range")
+        assertEquals(100.0, back.heightPercent!!, 1e-9)
+        assertNull(back.heightPercentLandscape)
+        assertNull(back.heightPercentTablet)
+        assertNull(back.heightPercentTabletLandscape)
+        // E1：FMT-m7 —— 越界档位不再静默忽略，记 issue（与 JSON 侧同口径）。
+        // 红（旧代码）：issues 为空，250 / 10 两档无声消失。
+        val tierIssues = decoded.issues.filter {
+            it.template == R.string.layout_issue_height_percent_landscape ||
+                it.template == R.string.layout_issue_height_percent_tablet
+        }
+        assertEquals(2, tierIssues.size)
     }
 
     @Test fun roundTrip_twoLayouts() {
@@ -175,6 +229,14 @@ class LayoutYamlCodecTest {
             assertEquals(R.string.layout_issue_yaml_tab_indent, e.template)
             assertEquals(listOf(2), e.args)
         }
+        // E1 FMT-m33：1 空格缩进拒收（缩进须为 2 的倍数，见文件头口径说明）。
+        try {
+            LayoutYamlCodec.decode("preset_keyboards:\n layout-a:\n  name: \"x\"\n")
+            fail("应拒绝 1 空格缩进")
+        } catch (e: LayoutYamlCodec.YamlException) {
+            assertEquals(R.string.layout_issue_yaml_odd_indent, e.template)
+            assertEquals(listOf(2), e.args)
+        }
         // 未闭合引号。
         try {
             LayoutYamlCodec.decode("preset_keyboards:\n  layout-a:\n    name: \"未闭合\n")
@@ -234,5 +296,110 @@ class LayoutYamlCodecTest {
             SkinAction.Command(WhitelistAction.SWITCH_LAYOUT, "custom:layout-9"),
             back.rows[0][0].tap,
         )
+    }
+
+    // E1：FMT-m6（LayoutYamlCodec 侧）—— 全键盘非法时抛出的 YamlException
+    // 不再丢弃已积累的 issues；异常自带 per-keyboard 诊断。
+    // 红（旧代码）：YamlException 只有 template/args，issues 丢失。
+    @Test fun decode_allKeyboardsInvalid_exceptionCarriesIssues() {
+        val yaml = """
+            preset_keyboards:
+              bad1:
+                keys: not-a-map
+              bad2: 42
+        """.trimIndent()
+        try {
+            LayoutYamlCodec.decode(yaml)
+            throw AssertionError("expected YamlException")
+        } catch (e: LayoutYamlCodec.YamlException) {
+            assertTrue("expected accumulated issues, got ${e.issues}", e.issues.isNotEmpty())
+        }
+    }
+
+    // E1：FMT-m9 —— 无主题层对应字段的动作导出为 {"command": "none"} 占位，
+    // 文件头注写明这是 Hime 内部占位、精确动作只在 hime 节点；导回读作无操作。
+    // 红（旧代码）：头注无此说明，外部加载器读到未知命令 none 行为未定义。
+    @Test fun encode_unmappableAction_emitsDocumentedNonePlaceholder() {
+        val model = LayoutModel(
+            layoutId = "layout-none",
+            name = "占位",
+            rows = listOf(
+                listOf(
+                    key(
+                        "k1", "q", 1.0,
+                        tap = SkinAction.Combine(
+                            listOf(SkinAction.Text("a"), SkinAction.Text("b")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val yaml = LayoutYamlCodec.encode(mapOf(model.layoutId to model))
+        assertTrue(yaml.contains("Hime 内部占位"))
+        assertTrue(yaml.contains("command: \"none\""))
+        val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-none")
+        assertEquals(
+            SkinAction.Combine(listOf(SkinAction.Text("a"), SkinAction.Text("b"))),
+            back.rows[0][0].tap,
+        )
+    }
+
+    // E1：FMT-m10 —— YAML 导出宽度写全精度，不再截断到 2 位小数。
+    // 红（旧代码）：0.333333 导出为 33.33，一次性精度损失。
+    @Test fun encode_widthKeepsFullPrecision() {
+        val model = LayoutModel(
+            layoutId = "layout-prec",
+            name = "精度",
+            rows = listOf(
+                listOf(
+                    key("k1", "a", 1.0 / 3.0),
+                    key("k2", "b", 1.0 / 3.0),
+                    key("k3", "c", 1.0 / 3.0),
+                ),
+            ),
+        )
+        val yaml = LayoutYamlCodec.encode(mapOf(model.layoutId to model))
+        assertTrue("expected full precision width in export", yaml.contains("33.33333333333333"))
+        assertTrue(!yaml.contains("33.33,") && !yaml.contains("33.33\n"))
+        val back = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-prec")
+        assertEquals(1.0 / 3.0, back.rows[0][0].widthWeight, 1e-9)
+    }
+
+    @Test fun missingStableId_derivedFromRowCol_deterministically() {
+        // M-F7 守门（报告 FMT-M8，YAML 侧）：缺 stableId 的键按行列
+        // 确定性派生（r{行}c{列}，0 起，与 JSON／CrossDevice 同口径）；
+        // 两次解码同一文件得到同一组 id。现状是随机 UUID，每次不同，
+        // 且不记 issue。
+        val yaml = """
+            name: "测"
+            config_version: "1.0"
+            preset_keyboards:
+              layout-x:
+                name: "测"
+                width: 10
+                height: 60
+                columns: -1
+                keys:
+                  - label: "q"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 1
+                  - label: "w"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 1
+                  - label: "a"
+                    width: 50
+                    height: 60
+                    hime:
+                      row: 2
+        """.trimIndent()
+        val first = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-x")
+        val second = LayoutYamlCodec.decode(yaml).layouts.getValue("layout-x")
+        val firstIds = first.rows.flatten().map { it.stableId }
+        assertEquals(listOf("r0c0", "r0c1", "r1c0"), firstIds)
+        assertEquals(firstIds, second.rows.flatten().map { it.stableId })
     }
 }

@@ -132,8 +132,13 @@ object SkinColorMode {
         val explicit = runCatching {
             (context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager)?.nightMode
         }.getOrNull()
-        val systemNight = context.resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        // CI round 4：FakeContext 等最小桩无 resources——配置读取
+        // 失败时按浅色（systemNight=false）处理，不抛；真机上
+        // resources 恒可用，行为不变。
+        val systemNight = runCatching {
+            context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }.getOrDefault(false)
         return isDark(get(context), NightModePolicy.resolve(explicit, systemNight))
     }
 }

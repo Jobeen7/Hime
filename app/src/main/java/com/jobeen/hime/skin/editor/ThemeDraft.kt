@@ -59,6 +59,23 @@ class ThemeDraft(
     /** 单键补丁：定位 → 字段 → 值（null = 删除该字段）。 */
     val patches = linkedMapOf<KeyLayoutGeometry.KeyPath, LinkedHashMap<String, String?>>()
 
+    /**
+     * 基线补丁集（打开编辑器/应用后已生效的单键补丁副本）。
+     * isDirty 以「当前补丁 vs 基线补丁」判脏、resetToBase 恢复
+     * 基线补丁——已应用补丁不是未保存改动，回基线也不得删它。
+     */
+    private var basePatches: Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> = emptyMap()
+
+    /** 把当前补丁集登记为基线（init/refresh 灌入已应用补丁后调用）。 */
+    fun markPatchesAsBaseline() {
+        basePatches = patches.mapValues { it.value.toMap() }
+    }
+
+    private fun normalizedPatches(
+        source: Map<KeyLayoutGeometry.KeyPath, Map<String, String?>>,
+    ): Map<KeyLayoutGeometry.KeyPath, Map<String, String?>> =
+        source.filterValues { it.isNotEmpty() }
+
     /** 当前配色槽的颜色表（light/dark 二选一）。 */
     fun currentColors(): Map<String, String> =
         if (schemeId == DARK) style.darkColors else style.colors
@@ -72,7 +89,9 @@ class ThemeDraft(
             style.spacing != baseStyle.spacing ||
             style.backgroundColor != baseStyle.backgroundColor ||
             style.backgroundImage != baseStyle.backgroundImage ||
-            patches.values.any { it.isNotEmpty() }
+            style.backgroundBlurRadius != baseStyle.backgroundBlurRadius ||
+            style.backgroundBrightness != baseStyle.backgroundBrightness ||
+            normalizedPatches(patches) != normalizedPatches(basePatches)
 
     /** 改当前槽一个配色角色键（hex 串；非法 hex 由调用方先校验）。 */
     fun setColor(roleKey: String, hex: String) {
@@ -146,36 +165,6 @@ class ThemeDraft(
 
     fun hasPatches(): Boolean = patches.values.any { it.isNotEmpty() }
 
-    /**
-     * 单键补丁打到布局模型上：重建一份 [LayoutModel]（不改入参对象——
-     * 键颜色字段只在构建期读一次，改内存对象不会重排）。
-     * 补丁字段按 [KeyStyleRole] 写入键的 styleOverrides；null 字段
-     * 从 overrides 里删掉（回退继承）；未知字段跳过，不拒整批。
-     */
-    fun patchedLayout(base: LayoutModel): LayoutModel {
-        val mine = patches.filterKeys { it.layoutId == base.layoutId }
-        if (mine.isEmpty()) return base
-        val rows = base.rows.mapIndexed { r, row ->
-            row.mapIndexed { c, key ->
-                val patch = mine[KeyLayoutGeometry.KeyPath(base.layoutId, r, c)]
-                    ?: return@mapIndexed key
-                var overrides = key.styleOverrides?.toMutableMap() ?: mutableMapOf()
-                var changed = false
-                for ((field, value) in patch) {
-                    val role = KeyStyleRole.byJsonName(field) ?: continue
-                    if (value == null) {
-                        if (overrides.remove(role) != null) changed = true
-                    } else {
-                        overrides[role] = value
-                        changed = true
-                    }
-                }
-                if (!changed) key else key.copy(styleOverrides = overrides.ifEmpty { null })
-            }
-        }
-        return base.copy(rows = rows)
-    }
-
     /** 草稿写进覆盖层文件的 JSON（样式全量 + 单键补丁）。 */
     fun toPatchJson(): JsonObject {
         val colors = JsonObject(style.colors.mapValues { JsonPrimitive(it.value) })
@@ -211,6 +200,9 @@ class ThemeDraft(
             style.keycap.borderWidth?.let { put("keyBorderWidthDp", JsonPrimitive(it.toFloat())) }
             style.keycap.shadowDp?.let { put("shadowDp", JsonPrimitive(it.toFloat())) }
             style.keycap.shadowDyDp?.let { put("shadowDyDp", JsonPrimitive(it.toFloat())) }
+            // M-U7：模糊／亮度只写非 null 值（null = 未指定、走回退链）。
+            style.backgroundBlurRadius?.let { put("backgroundBlurRadius", JsonPrimitive(it.toFloat())) }
+            style.backgroundBrightness?.let { put("backgroundBrightness", JsonPrimitive(it.toFloat())) }
             style.spacing.visualInsetX?.let { put("keyHMarginDp", JsonPrimitive(it.toFloat())) }
             style.spacing.visualInsetY?.let { put("keyVMarginDp", JsonPrimitive(it.toFloat())) }
             style.typography.keySize?.let { put("keySizeSp", JsonPrimitive(it.toFloat())) }
@@ -252,6 +244,14 @@ class ThemeDraft(
         (patch["shadowDyDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
             style = style.copy(keycap = style.keycap.copy(shadowDyDp = v.coerceIn(0f, 4f).toDouble()))
         }
+        // 模糊/亮度读回（与 toPatchJson 写出口径对称）：读时不钳制，
+        // 精确往返撤销快照；渲染投影侧钳制 0-25 / 0-2。
+        (patch["backgroundBlurRadius"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+            style = style.copy(backgroundBlurRadius = v.toDouble())
+        }
+        (patch["backgroundBrightness"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+            style = style.copy(backgroundBrightness = v.toDouble())
+        }
         (patch["keyHMarginDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
             style = style.copy(spacing = style.spacing.copy(visualInsetX = v.toDouble()))
         }
@@ -282,7 +282,7 @@ class ThemeDraft(
         revision++
     }
 
-    /** 回到基线：样式恢复基线值、补丁清空（只改草稿，不碰盘）。 */
+    /** 回到基线：样式恢复基线值、补丁恢复基线补丁集（只改草稿，不碰盘）。 */
     fun resetToBase() {
         style = baseStyle.copy(
             colors = baseStyle.colors.toMap(),
@@ -290,6 +290,9 @@ class ThemeDraft(
             keyStyles = baseStyle.keyStyles.toMap(),
         )
         patches.clear()
+        for ((path, fields) in basePatches) {
+            patches[path] = LinkedHashMap(fields)
+        }
         revision++
     }
 

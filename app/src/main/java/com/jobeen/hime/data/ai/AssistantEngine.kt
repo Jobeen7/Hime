@@ -5,6 +5,7 @@ package com.jobeen.hime.data.ai
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.AiRealClient
 import com.jobeen.hime.data.merge.Assistant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import java.io.File
 
@@ -53,37 +54,41 @@ class ByokCloudEngine(
 
     private data class Resolved(val provider: com.jobeen.hime.data.database.AIProvider, val modelId: String)
 
-    private suspend fun resolve(): EngineResult? {
-        val provider = repository.getDefaultProvider()
-            ?: return EngineResult.Fail("no_provider", "未配置 AI 服务商")
-        if (!provider.isEnabled) return EngineResult.Fail("no_provider", "默认服务商未启用")
-        if (provider.apiToken.isBlank()) return EngineResult.Fail("missing_token", "请先在服务商设置里填写 API Token")
-        val modelId = provider.defaultModelId?.let { repository.getModelById(it)?.modelID }
-            ?: repository.getModelsByProviderId(provider.id).firstOrNull { it.isEnabled }?.modelID
-            ?: return EngineResult.Fail("no_model", "服务商未配置模型")
-        return null
+    /**
+     * 一次解析（VA-M2：原 resolve() 与 resolvedProvider() 两遍同款解析
+     * 的唯一实现；一次 Room 查询，失败码与成功结果同路返回，
+     * [availability] 与 [complete] 共用）。
+     */
+    private sealed interface ResolveOutcome {
+        data class Ok(val resolved: Resolved) : ResolveOutcome
+        data class Fail(val code: String, val message: String = "") : ResolveOutcome
     }
 
-    private suspend fun resolvedProvider(): Resolved? {
-        val provider = repository.getDefaultProvider() ?: return null
-        if (!provider.isEnabled || provider.apiToken.isBlank()) return null
+    private suspend fun resolveOnce(): ResolveOutcome {
+        val provider = repository.getDefaultProvider()
+            ?: return ResolveOutcome.Fail("no_provider", "未配置 AI 服务商")
+        if (!provider.isEnabled) return ResolveOutcome.Fail("no_provider", "默认服务商未启用")
+        if (provider.apiToken.isBlank()) return ResolveOutcome.Fail("missing_token", "请先在服务商设置里填写 API Token")
         val modelId = provider.defaultModelId?.let { repository.getModelById(it)?.modelID }
             ?: repository.getModelsByProviderId(provider.id).firstOrNull { it.isEnabled }?.modelID
-            ?: return null
-        return Resolved(provider, modelId)
+            ?: return ResolveOutcome.Fail("no_model", "服务商未配置模型")
+        return ResolveOutcome.Ok(Resolved(provider, modelId))
     }
 
     override suspend fun availability(): EngineAvailability {
-        val fail = resolve()
-        return if (fail == null) EngineAvailability.Available
-        else EngineAvailability.Unavailable((fail as EngineResult.Fail).code, fail.message)
+        return when (val outcome = resolveOnce()) {
+            is ResolveOutcome.Ok -> EngineAvailability.Available
+            is ResolveOutcome.Fail -> EngineAvailability.Unavailable(outcome.code, outcome.message)
+        }
     }
 
     override suspend fun complete(systemPrompt: String, userText: String): EngineResult {
         val text = userText.trim()
         if (text.isEmpty()) return EngineResult.Fail("empty_input", "没有可发送的文字")
-        resolve()?.let { return it }
-        val resolved = resolvedProvider() ?: return EngineResult.Fail("no_provider", "未配置 AI 服务商")
+        val resolved = when (val outcome = resolveOnce()) {
+            is ResolveOutcome.Fail -> return EngineResult.Fail(outcome.code, outcome.message)
+            is ResolveOutcome.Ok -> outcome.resolved
+        }
         val messages = buildList {
             if (systemPrompt.isNotBlank()) add(AiChatMessage("system", systemPrompt.trim()))
             add(AiChatMessage("user", text))
@@ -99,6 +104,8 @@ class ByokCloudEngine(
                     is AiStreamEvent.Usage -> Unit
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return EngineResult.Fail("network", e.message.orEmpty())
         }

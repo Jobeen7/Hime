@@ -91,7 +91,6 @@ abstract class SidePanelRender(
      * 帧一次 volatile 读 + 字符串比较，无逐项分配），其余帧走
      * 原缓存。渲染实例跨皮肤复用时也不会沿用旧字体。
      */
-    private var cachedSkinFamily: String? = null
     private var cachedFontVersion: Int = -1
 
     var items: List<Item> = emptyList()
@@ -163,10 +162,11 @@ abstract class SidePanelRender(
     ) {
         val itemHeight = itemHeight(panel.height())
         if (itemHeight <= 0f) return
-        val skinFamily = SkinFonts.familyName()
+        // m16：SkinFonts.familyName() 是恒 null 死桩（唯一调用方就是
+        // 这里的缓存比较，恒 false），已删；字体缓存失效只看
+        // GlobalFonts.version。
         val fontVersion = GlobalFonts.version(context)
-        if (skinFamily != cachedSkinFamily || fontVersion != cachedFontVersion) {
-            cachedSkinFamily = skinFamily
+        if (fontVersion != cachedFontVersion) {
             cachedFontVersion = fontVersion
             typefaceCache.clear()
         }

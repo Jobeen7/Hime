@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.ai
 
 import com.jobeen.hime.data.merge.AiRealClient
 import com.jobeen.hime.skin.model.SkinStyle
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -162,7 +163,7 @@ class AiThemeAssistTest {
     @Test
     fun systemPrompt_listsHimeEditableFieldsOnly() {
         val prompt = AiThemeAssist.SYSTEM_PROMPT
-        // Hime 可改字段：10 个编辑器角色 + SkinStyle 数值字段。
+        // Hime 可改字段：12 个编辑器角色 + SkinStyle 数值字段。
         for (role in SkinStyle.COLOR_ROLES) {
             assertTrue("system prompt 缺角色 $role", prompt.contains(role))
         }
@@ -251,6 +252,25 @@ class AiThemeAssistTest {
         assertEquals(
             "https://api.example.com/v1/chat/completions",
             AiRealClient.chatUrl("https://api.example.com/v1/chat/completions"),
+        )
+    }
+
+    // E1：F-20 —— AI 补丁的非法 backgroundImage 资产 id 警告+忽略。
+    // 红（旧代码）：`../../etc/passwd` 原样进补丁。
+    @Test fun parseThemePatch_illegalBackgroundImageIgnored() {
+        val obj = Json.parseToJsonElement(
+            """{"summary":"x","backgroundImage":"../../etc/passwd"}""",
+        ) as JsonObject
+        val parsed = AiThemeAssist.parseThemePatch(obj)
+        assertTrue(parsed.warnings.any { it.contains("backgroundImage") })
+        assertTrue(!parsed.patch.containsKey("backgroundImage"))
+        val ok = Json.parseToJsonElement(
+            """{"summary":"x","backgroundImage":"testskin/assets/bg.png"}""",
+        ) as JsonObject
+        val parsedOk = AiThemeAssist.parseThemePatch(ok)
+        assertEquals(
+            "testskin/assets/bg.png",
+            (parsedOk.patch["backgroundImage"] as JsonPrimitive).content,
         )
     }
 }

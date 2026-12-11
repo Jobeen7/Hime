@@ -4,13 +4,13 @@ package com.jobeen.hime.skin.appearance
 
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 
 /**
  * 覆盖层机制（E11 契约，见 f10-plan.md §2.3 第 3 条；C26 先行实现，
@@ -20,8 +20,8 @@ import kotlinx.serialization.json.buildJsonObject
  * “应用”时把草稿以深合并写进覆盖层文件
  * `skins/<id>/overrides/<themeId>.json`：
  * 对象递归合并、标量整体替换、`null` 表示删除回退基线。
- * 解析侧把覆盖层 JSON 深合并到基线样式上再解码；快照缓存 key 混入
- * 覆盖层 mtime（见 [overlayRevision]），改了立即重载。
+ * 解析侧把覆盖层 JSON 深合并到基线样式上再解码；覆盖层改了立即重载
+ *（读侧每次直读覆盖层 JSON，无缓存）。
  * 覆盖层文件损坏时读侧返回 null（回落基线），并记一条诊断日志，
  * 不抛错、不让键盘无样式可用。
  *
@@ -39,19 +39,17 @@ import kotlinx.serialization.json.buildJsonObject
  * 语义（本路读-改-写深合并，对方整文件覆盖写），不要合一。边界条件：
  * 若将来新增内置主题 id 叫 `wallpaper` 或 `preset-*`，或外观侧开始
  * 写预设覆盖层，两路会撞同一文件——改 id 前先核对另一路的 id 集合。
+ * M-A6：导入侧已由 [com.jobeen.hime.skin.store.SkinImporter.isReservedSkinId] 强制保留
+ * （`wallpaper` / `preset-*` / 内置主题 id 不可作导入皮肤 id），
+ * 导入皮肤删盘不再能误删外观数据；本路与编辑器路自身的 id 集合
+ * 仍以头注为准，不互相写对方的 id。
  */
 object SkinOverlayStore {
 
     private val json = JsonUtil.lenient
 
-    fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
+    private fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
-
-    /** 覆盖层 mtime（0 = 无覆盖层）：快照缓存 key 的一部分。 */
-    fun overlayRevision(libraryDir: File, skinId: String, themeId: String): Long {
-        val file = overlayFile(libraryDir, skinId, themeId)
-        return if (file.isFile) file.lastModified() else 0L
-    }
 
     /** 读覆盖层 JSON；不存在或损坏返回 null（调用方回落基线）。 */
     fun readOverlayJson(libraryDir: File, skinId: String, themeId: String): JsonObject? {
@@ -91,13 +89,6 @@ object SkinOverlayStore {
         AtomicFiles.writeAtomically(dir, file.name, text)
         file.lastModified()
     }
-
-    /** 删覆盖层文件：回到出厂外观。返回 true = 文件已删或本来就不存在。 */
-    fun deleteOverlay(libraryDir: File, skinId: String, themeId: String): Boolean {
-        val file = overlayFile(libraryDir, skinId, themeId)
-        if (!file.exists()) return true
-        return runCatching { file.delete() }.getOrDefault(false)
-    }
 }
 
 /**
@@ -116,24 +107,9 @@ object AppearanceJsonMerge {
     fun decodeStyle(element: JsonElement): SkinStyle =
         json.decodeFromJsonElement(SkinStyle.serializer(), element)
 
-    /**
-     * 深合并：对象递归合并、标量（含数组）整体替换、patch 侧 [JsonNull]
-     * 表示删除该键。base 侧未被 patch 提及的键原样保留。
-     */
-    fun deepMerge(base: JsonObject, patch: JsonObject): JsonObject = buildJsonObject {
-        for ((key, value) in base) {
-            if (key !in patch) put(key, value)
-        }
-        for ((key, patchValue) in patch) {
-            if (patchValue is JsonNull) continue
-            val baseValue = base[key]
-            if (patchValue is JsonObject && baseValue is JsonObject) {
-                put(key, deepMerge(baseValue, patchValue))
-            } else {
-                put(key, patchValue)
-            }
-        }
-    }
+    /** 深合并唯一实现见 [SkinOverrides.merge]，此处只转发不另写一份。 */
+    fun deepMerge(base: JsonObject, patch: JsonObject): JsonObject =
+        SkinOverrides.merge(base, patch)
 
     /** 基线样式 + 覆盖层 JSON（null = 无覆盖层）-> 生效样式。 */
     fun resolveStyle(base: SkinStyle, overlay: JsonObject?): SkinStyle {

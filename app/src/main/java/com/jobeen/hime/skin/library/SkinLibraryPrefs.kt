@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.library
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.pack.ThemeBindingApplier
 import com.jobeen.hime.skin.pack.ThemePackStore
 
@@ -29,13 +30,6 @@ enum class SkinColorMode(val stored: String) {
     LIGHT("light"),
     DARK("dark");
 
-    /** 映射到 ImeTheme 的 themeMode（即 KeyboardManager.Theme 的 MODE_* 常量值）。 */
-    fun toThemeMode(): Int = when (this) {
-        SYSTEM -> KeyboardManager.Theme.MODE_SYSTEM
-        LIGHT -> KeyboardManager.Theme.MODE_LIGHT
-        DARK -> KeyboardManager.Theme.MODE_DARK
-    }
-
     /** 在给定系统深浅下的实际深色与否（纯函数，可单测）。 */
     fun effectiveDark(isSystemDark: Boolean): Boolean = when (this) {
         SYSTEM -> isSystemDark
@@ -54,8 +48,10 @@ object SkinLibraryPrefs {
     private const val KEY_COLOR_MODE = "color_mode"
     /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。 */
     private const val KEY_ACTIVE_PACK_FAMILY = "active_pack_family"
-    /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。 */
-    private const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
+    /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。
+     * 公开常量：KeyboardWindowView.onConfigChanged 的 BL-6 分支引用它
+     * （服务侧 skin_library 偏好监听把键变化转发到窗口）。 */
+    const val KEY_ACTIVE_ICON_THEME = "active_icon_theme"
 
     fun getColorMode(context: Context): SkinColorMode {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -88,11 +84,18 @@ object SkinLibraryPrefs {
             if (normalized == null) remove(KEY_ACTIVE_PACK_FAMILY)
             else putString(KEY_ACTIVE_PACK_FAMILY, normalized)
         }
+        // m7：切主题时把当前深浅传给绑定——深色模式下深色变体的绑定赢。
+        val isDark = com.jobeen.hime.skin.runtime.SkinColorMode.isDark(context)
         ThemeBindingApplier.onThemeSwitch(
             context, normalized,
-            bindingOf = { id -> ThemePackStore.bindingForFamily(id) },
+            bindingOf = { id -> ThemePackStore.bindingForFamily(id, isDark) },
             iconPackOf = { id -> ThemePackStore.iconPackFor(id) },
         )
+        // M-Y1：绑定切换后装／卸主题按键音（无音家族切走时卸载旧音）。
+        ThemeBindingApplier.installThemeKeySounds(context, normalized)
+        // M-R8：包家族真切换时图片缓存世代失效（上方的未变早返守门
+        // 保证同值调用不触发；主题 id 切换由 setThemeId 侧失效）。
+        SkinImageStore.invalidate()
     }
 
     /** 生效的图标主题（null = 未选）。 */

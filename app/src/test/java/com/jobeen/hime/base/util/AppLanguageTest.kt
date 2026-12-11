@@ -3,7 +3,6 @@ package com.jobeen.hime.base.util
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,14 +36,6 @@ class AppLanguageTest {
         assertEquals("", AppLanguage.normalizeTag("de"))
         assertEquals("", AppLanguage.normalizeTag("ja"))
         assertEquals("", AppLanguage.normalizeTag("not-a-language"))
-    }
-
-    @Test fun localeForTagMatchesNormalize() {
-        assertNull(AppLanguage.localeForTag(""))
-        assertNull(AppLanguage.localeForTag("de"))
-        assertEquals("en", AppLanguage.localeForTag("en")?.language)
-        assertEquals("zh", AppLanguage.localeForTag("zh-CN")?.language)
-        assertEquals("en", AppLanguage.localeForTag("en-US")?.language)
     }
 
     @Test fun supportedTagsAreFollowSystemZhCnEnInOrder() {

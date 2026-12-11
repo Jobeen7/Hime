@@ -34,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
+import com.jobeen.hime.base.CrashTrap
 import com.jobeen.hime.base.log.AppLogBuffer
+import com.jobeen.hime.base.log.DiagPackage
 import com.jobeen.hime.base.net.UpdateCheckResult
 import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.update.AppUpdateManager
@@ -44,11 +46,16 @@ import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.ui.MainActivity
 import com.jobeen.hime.base.log.DiagExport
+import com.jobeen.hime.skin.diag.DiagPrefs
+import com.jobeen.hime.skin.perf.PerfMonitor
+import com.jobeen.hime.skin.diag.DiagExporter
+import com.jobeen.hime.skin.diag.DiagLog
 import timber.log.Timber
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,12 +113,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgNeedPermission = stringResource(R.string.update_need_permission)
     val msgDebugUnsupported = stringResource(R.string.debug_update_unsupported)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
-    val msgDiagEmpty = stringResource(R.string.about_diag_empty)
     val msgContactOpenFailed = stringResource(R.string.about_contact_open_failed)
     val diagShareTitle = stringResource(R.string.about_diag_share)
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
+    // 诊断模式开关（与既有实现同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
+    // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
+    var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
     // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
     var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
@@ -159,37 +168,45 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
 
-    /** 诊断导出：本进程 Timber 日志 + 应用/设备头，打包成 zip 分享。
-     * 失败时把断点（步骤 + 异常类）写进日志缓冲（元数据级，无用户内容），
-     * 下次导出成功时可直接从日志里看到上次断在哪一步；用户侧仍只出 Toast。
-     * 日志与崩溃记录都为空时不分享空包，只出 Toast（正式版曾因缓冲
-     * 未装而恒为空包）。崩溃记录（CrashTrap）附在正文末尾，不经日志缓冲。
-     * 调用方在页面协程里调（scope 为主线程）：写 zip 在 IO 上下文跑，
-     * 完成后回主线程起分享 / 弹提示（沿用本页 doReset 的协程体例）。 */
+    /** 诊断导出：共用 diagnostic.txt 全文（头 + 状态快照 + 崩溃 +
+     * 资产核对 + 环形缓冲）+ logs/ + crash/（含 crash/index.txt
+     * 与 crash_journal.txt）+ performance/（PerfMonitor 的
+     * perf-*.jsonl），打包成 zip 分享。快照/资产/崩溃永远有内容，
+     * 故不再设“空包不分享”门（旧门只认缓冲与最近崩溃）。失败时把
+     * 断点（步骤 + 异常类）写进日志缓冲（元数据级，无用户内容），
+     * 下次导出成功时可直接从日志里看到上次断在哪一步；用户侧仍
+     * 只出 Toast。采集与写盘都在 IO 线程，不阻塞键盘；完成后回主
+     * 线程起分享 / 弹提示（沿用本页 doReset 的协程体例）。 */
     suspend fun exportDiag() {
-        val entries = AppLogBuffer.entries.value
-        val pendingCrash = com.jobeen.hime.base.CrashTrap.readPendingCrashInfo(context)
-        if (entries.isEmpty() && pendingCrash == null) {
-            toast(msgDiagEmpty)
-            return
-        }
         var step = "build-txt"
         runCatching {
             val now = FileStamp.stamp(System.currentTimeMillis())
-            var txt = DiagExport.buildDiagnosticText(
-                versionName = versionName,
-                packageName = context.packageName,
-                androidRelease = android.os.Build.VERSION.RELEASE,
-                sdkInt = android.os.Build.VERSION.SDK_INT,
-                manufacturer = android.os.Build.MANUFACTURER,
-                model = android.os.Build.MODEL,
-                now = now,
-                entries = entries,
-            )
-            if (pendingCrash != null) {
-                // 导出侧同样截断：新记录写侧已 cap，但旧版落盘的超长记录仍可能被导出。
-                txt += "\n\n=== 最近崩溃 ===\n" +
-                    com.jobeen.hime.base.truncateCrashText(pendingCrash.text)
+            val appContext = context.applicationContext
+            val built = withContext(Dispatchers.IO) {
+                val entries = AppLogBuffer.entries.value
+                val (overflowDropped, dedupDropped) = AppLogBuffer.droppedCounts()
+                val txt = DiagPackage.buildFullDiagnosticText(
+                    appContext, versionName, now, entries, overflowDropped, dedupDropped,
+                )
+                val extRoot = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+                val logsDir = DiagLog.logsDir() ?: java.io.File(extRoot, "logs")
+                val crashDir = java.io.File(appContext.filesDir, "crash")
+                val records = CrashTrap.listCrashRecords(crashDir)
+                val extraFiles = buildList {
+                    DiagExporter.collectLogs(logsDir).forEach { add("logs/${it.name}" to it) }
+                    DiagExporter.collectCrashes(crashDir)
+                        .forEach { add("crash/${it.name}" to it) }
+                    DiagExporter.collectJournal(crashDir)
+                        ?.let { add("crash/${it.name}" to it) }
+                    PerfMonitor.performanceFiles()
+                        .forEach { add("performance/${it.name}" to it) }
+                }
+                val extraTexts = listOf(
+                    "crash/index.txt" to DiagPackage.formatCrashIndex(
+                        records, versionName, FileStamp::formatDisplay,
+                    ),
+                )
+                Triple(txt, extraFiles, extraTexts)
             }
             step = "write-zip"
             // 落盘必须进 cacheDir/shared/（file_paths.xml 唯一覆盖诊断 zip 的根）；
@@ -197,7 +214,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
             val zipFile = withContext(Dispatchers.IO) {
                 DiagExport.writeDiagZip(
                     DiagExport.diagZipFile(context.cacheDir, now),
-                    txt,
+                    built.first, built.second, built.third,
                 )
             }
             step = "get-uri"
@@ -468,6 +485,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                 NavRow(
                     title = stringResource(R.string.app_logs),
                     onClick = onOpenLogs,
+                )
+                // 诊断模式开关（与既有实现同位置）：
+                // 在导出诊断日志行之上，副文沿用既有文案。
+                SwitchRow(
+                    title = stringResource(R.string.about_diag_mode),
+                    subtitle = stringResource(R.string.about_diag_mode_desc),
+                    checked = diagMode,
+                    onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
                 )
                 NavRow(
                     title = stringResource(R.string.about_diag_export),

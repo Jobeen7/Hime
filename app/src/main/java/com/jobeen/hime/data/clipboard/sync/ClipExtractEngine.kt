@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.jsonArray
+import timber.log.Timber
 
 /**
  * F13 剪贴板提取引擎（纯函数＋偏好）：
@@ -164,18 +165,21 @@ object ClipExtractEngine {
     /** 内置提取（地址取最长一处，链接／邮箱各取全部去重后结果）。 */
     fun extractBuiltin(text: String): List<ClipExtractMatch> {
         if (text.isBlank()) return emptyList()
+        // 与 extractWithRules/previewMatches 同口径截断扫描长度，
+        // 公开 API 本身有界，不靠入库上限兜底。
+        val haystack = text.take(MAX_SCAN_LENGTH)
         val out = mutableListOf<ClipExtractMatch>()
-        val address = (chineseAddressPattern.findAll(text) + englishAddressPattern.findAll(text))
+        val address = (chineseAddressPattern.findAll(haystack) + englishAddressPattern.findAll(haystack))
             .maxByOrNull { it.value.length }
         if (address != null) {
             out += ClipExtractMatch(KIND_ADDRESS, address.value, address.range.first)
         }
-        linkPattern.findAll(text).map { it.value }.distinct().forEach { link ->
-            val at = text.indexOf(link)
+        linkPattern.findAll(haystack).map { it.value }.distinct().forEach { link ->
+            val at = haystack.indexOf(link)
             out += ClipExtractMatch(KIND_LINK, link, at)
         }
-        emailPattern.findAll(text).map { it.value }.distinct().forEach { mail ->
-            val at = text.indexOf(mail)
+        emailPattern.findAll(haystack).map { it.value }.distinct().forEach { mail ->
+            val at = haystack.indexOf(mail)
             out += ClipExtractMatch(KIND_EMAIL, mail, at)
         }
         return out.sortedBy { it.start }
@@ -299,7 +303,11 @@ object ClipExtractPrefs {
     fun loadRules(context: Context): List<ClipExtractRule> {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_RULES, null) ?: return emptyList()
-        return ClipExtractRulesJson.decode(raw) ?: emptyList()
+        // 损坏 JSON 回落空规则但记日志，不静默吞掉用户规则丢失。
+        return ClipExtractRulesJson.decode(raw) ?: run {
+            Timber.w("clip extract rules corrupt, falling back to empty")
+            emptyList()
+        }
     }
 
     fun saveRules(context: Context, rules: List<ClipExtractRule>) {

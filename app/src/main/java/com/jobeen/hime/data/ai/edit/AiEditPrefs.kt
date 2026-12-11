@@ -10,8 +10,9 @@ import kotlinx.serialization.builtins.ListSerializer
 /**
  * AI 编辑面板的偏好（D06）：选中润色提示词 id、用户自定义预设、
  * 是否默认取上次语音文本作编辑目标。存 SharedPreferences，与 AiPrefs
- * 同风格；设置页入口由
- * F12 的助手 UI 提供（本批不另建设置页）。
+ * 同风格；面板总开关/自动选提示词两开关入口在命令面板页
+ * （AiSettingsScreen）。default_to_last_asr 键保留 PREVIEW：语音指令
+ * 入口未接线、无消费端，故不设开关行（复核关口 G7-02），接线时再上入口。
  *
  * 编解码是纯函数（[encodeCustomPresets]／[decodeCustomPresets]），
  * 可主机单测；损坏的 JSON 诚实丢弃（返回空表），不崩溃、不静默编造。
@@ -27,7 +28,7 @@ object AiEditPrefs {
     const val DEFAULT_TO_LAST_ASR = true
     const val DEFAULT_PANEL_ENABLED = true
 
-    /** 自动选提示词开关：默认关闭，由用户显式开启（开启入口待设置页接线，本批不动设置页）。 */
+    /** 自动选提示词开关：默认关闭，由用户显式开启（入口在命令面板页）。 */
     const val DEFAULT_AUTO_SELECT_PRESET = false
 
     private val json = JsonUtil.lenient
@@ -70,6 +71,7 @@ object AiEditPrefs {
         }
     }
 
+    /** PREVIEW：无消费端，设置页无开关行；语音指令入口接线后启用。 */
     fun isDefaultToLastAsr(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_DEFAULT_TO_LAST_ASR, DEFAULT_TO_LAST_ASR)

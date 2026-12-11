@@ -37,10 +37,34 @@ object SkinImporter {
 
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
 
-    /** 皮肤导入单文件上限 256 MiB：超限在入口即拒，不解析、不落盘（与方案 zip 256 MiB 上限同级）。 */
-    const val MAX_SKIN_IMPORT_BYTES: Int = 256 * 1024 * 1024
+    /**
+     * M-A6（N2 边界）：外观侧保留 id——导入皮肤 id 不得取这些值。
+     * 外观覆盖层（C26）只写 `("wallpaper", "wallpaper")`，预设 id 为
+     * `preset-*`；编辑器侧（F09b）只写内置主题 id（`amoled` /
+     * `light` / `monet` / `native_*` / `scenery_*`）。两路同落盘格式
+     * `skins/<id>/overrides/<id>.json`，导入 id 一旦撞保留字，删导入
+     * 皮肤可能连带删外观数据。保留校验进 [isValidSkinId]，三处写入口
+     * （hint、派生名、BDS 探查 id）同受益；派生名撞保留字时改名
+     * （`skin-<名>`），不拒导入。
+     */
+    private val RESERVED_SKIN_ID_EXACT = setOf("wallpaper", "amoled", "light", "monet")
 
-    fun isValidSkinId(id: String): Boolean = ID_PATTERN.matches(id)
+    fun isReservedSkinId(id: String): Boolean =
+        id in RESERVED_SKIN_ID_EXACT ||
+            id.startsWith("preset-") ||
+            id.startsWith("native_") ||
+            id.startsWith("scenery_")
+
+    fun isValidSkinId(id: String): Boolean = ID_PATTERN.matches(id) && !isReservedSkinId(id)
+
+    /**
+     * 皮肤导入单文件上限 64 MiB：超限在入口即拒，不解析、不落盘。
+     * F-16：与 BDS 解析层整文件上限对齐（BdsArchive.MAX_FILE_BYTES
+     * = 64 MiB）；其余格式解析上限更低（外观/布局 JSON ≤ 2 MB），
+     * 故 64–256 MiB 的包在任何格式下都不可能合法，不再走到解析层。
+     * 注：import() 入参已是整包字节，限流省的是解析成本而非读盘内存。
+     */
+    const val MAX_SKIN_IMPORT_BYTES: Int = 64 * 1024 * 1024
 
     fun import(
         root: File,
@@ -74,8 +98,17 @@ object SkinImporter {
 
     /** 内容嗅探：BDS magic / JSON（外观/布局/自有）/ YAML 主题。 */
     fun sniffKind(bytes: ByteArray): SkinSource? {
-        if (bytes.size >= 4 && bytes.sliceArray(0..3).contentEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04))) {
-            return SkinSource.BDS
+        // F-17：空 ZIP（PK\x05\x06，EOCD）与分卷标记（PK\x07\x08）
+        // 同样是 ZIP 签名——走 BDS 分支报 invalid_archive，不再报
+        // “未知格式”（文案级：空包是坏包，不是未知格式）。
+        if (bytes.size >= 4) {
+            val head = bytes.sliceArray(0..3)
+            if (head.contentEquals(byteArrayOf(0x50, 0x4B, 0x03, 0x04)) ||
+                head.contentEquals(byteArrayOf(0x50, 0x4B, 0x05, 0x06)) ||
+                head.contentEquals(byteArrayOf(0x50, 0x4B, 0x07, 0x08))
+            ) {
+                return SkinSource.BDS
+            }
         }
         val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
         val trimmed = text.trimStart()
@@ -110,7 +143,9 @@ object SkinImporter {
         if (hint != null) return hint
         val sanitized = parsedName.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
             .take(32).trim('-', '_')
-        val base = sanitized.ifEmpty { "skin-${hash.take(8)}" }
+        // M-A6：皮肤名派生出的 id 撞保留字时改名，不落盘到外观命名空间。
+        val base0 = sanitized.ifEmpty { "skin-${hash.take(8)}" }
+        val base = if (isReservedSkinId(base0)) "skin-$base0" else base0
         val existing = SkinCatalog.get(root, base)
         if (existing == null) return base
         if (existing.hash == hash) return base
@@ -127,7 +162,7 @@ object SkinImporter {
         layoutKind: SkinSource?,
         styleSource: String?,
         styleKind: SkinSource?,
-    ) {
+    ): Boolean {
         val existing = SkinCatalog.get(root, skinId)
         val generation = existing?.let { if (it.hash != hash) it.generation + 1 else it.generation } ?: 1
         val entry = SkinCatalog.Entry(
@@ -143,8 +178,9 @@ object SkinImporter {
             styleKind = styleKind?.name ?: existing?.styleKind,
             generation = generation,
         )
-        SkinCatalog.upsert(root, entry)
+        val saved = SkinCatalog.upsert(root, entry)
         SkinSnapshotFactory.invalidate(skinId)
+        return saved
     }
 
     private fun importBds(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
@@ -152,36 +188,109 @@ object SkinImporter {
         val stagingFile = File(stagingDir, "import-${hash.take(8)}.bds")
         runCatching { stagingFile.writeBytes(bytes) }.getOrNull()
             ?: return ImportResult(null, null, listOf(skinReadIssue("staging_failed", "", hintId ?: "skin", template = R.string.skin_issue_staging_failed)))
-        // 探查解析（名字未定前先用临时 id；最终 id 由皮肤名定，目录随之改名，
-        // 快照由工厂按最终 id 从源文件重建，资产逻辑 id 不会残留临时值）。
+        // 探查解析只写 staging 探查目录，绝不写 skins/<probeId>：
+        // hint 指向已装皮肤时，坏包解析失败不得删/改已装皮肤的
+        // 文件与资产（登记表仍指向它）。成功后才把资产装入目标。
         val probeId = hintId?.trim()?.takeIf { isValidSkinId(it) } ?: "skin-${hash.take(8)}"
-        val parsed = BdsSkinParser.parse(stagingFile, probeId, SkinCatalog.assetDir(root, probeId), hash)
+        val probeDir = File(stagingDir, "probe-${hash.take(8)}")
+        runCatching { probeDir.deleteRecursively() }
+        val probeAssets = File(probeDir, SkinCatalog.ASSETS_DIR)
+        val parsed = BdsSkinParser.parse(stagingFile, probeId, probeAssets, hash)
         val snapshot = parsed.snapshot
         if (snapshot == null) {
             runCatching { stagingFile.delete() }
-            runCatching { SkinCatalog.skinDir(root, probeId).deleteRecursively() }
+            runCatching { probeDir.deleteRecursively() }
             return ImportResult(null, null, parsed.issues)
         }
         val skinId = resolveSkinId(root, hintId, snapshot.name, hash)
-        if (skinId != probeId) {
-            runCatching {
-                SkinCatalog.skinDir(root, probeId)
-                    .renameTo(SkinCatalog.skinDir(root, skinId))
-            }
+        if (!installProbeAssets(root, skinId, probeAssets)) {
+            // 资产装入失败即整包失败（不静默吞掉）：只清 staging
+            // 探查目录，不上登记，报 rename_failed（原因可见）；
+            // 预置的未登记目标目录与已装皮肤文件均不动。
+            runCatching { probeDir.deleteRecursively() }
+            runCatching { stagingFile.delete() }
+            return ImportResult(
+                null, null,
+                listOf(skinReadIssue("rename_failed", "", skinId, template = R.string.skin_issue_rename_failed)),
+            )
         }
-        installSourceFile(root, skinId, "skin.bds", bytes)
+        runCatching { probeDir.deleteRecursively() }
+        if (!installSourceFile(root, skinId, "skin.bds", bytes)) {
+            runCatching { stagingFile.delete() }
+            return installFailed(skinId)
+        }
         runCatching { stagingFile.delete() }
-        upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)
+        if (!upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)) {
+            return installFailed(skinId)
+        }
         return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
     }
 
+    /**
+     * 把探查资产装入 skins/<skinId>/assets：
+     * - 目标未登记且目录非空（预置/孤儿目录）：拒绝，不覆盖不删除；
+     * - 目标已登记（同 id 更新）：只换 assets，旧资产先挪 staging
+     *   备份，新资产就位后删备份，失败恢复旧资产；其余文件
+     *   （覆盖层等）不动；
+     * - 目标不存在/空目录：建目录后移入。
+     * 探查无资产时按空资产集装入（更新包无图则旧图不残留）。
+     */
+    private fun installProbeAssets(root: File, skinId: String, probeAssets: File): Boolean {
+        val targetDir = SkinCatalog.skinDir(root, skinId)
+        val registered = SkinCatalog.get(root, skinId) != null
+        if (!registered && targetDir.isDirectory &&
+            (targetDir.listFiles()?.isNotEmpty() == true)
+        ) {
+            return false
+        }
+        val targetAssets = SkinCatalog.assetDir(root, skinId)
+        val stagingDir = SkinCatalog.stagingDir(root).apply { mkdirs() }
+        val backup = File(stagingDir, "assets-backup-$skinId")
+        runCatching { backup.deleteRecursively() }
+        val hadOldAssets = targetAssets.isDirectory
+        if (hadOldAssets && !moveDir(targetAssets, backup)) return false
+        val staged = if (probeAssets.isDirectory) probeAssets else File(probeAssets.path).apply { mkdirs() }
+        targetDir.mkdirs()
+        if (!moveDir(staged, targetAssets)) {
+            if (hadOldAssets) moveDir(backup, targetAssets)
+            return false
+        }
+        runCatching { backup.deleteRecursively() }
+        return true
+    }
+
+    /** 目录移动：同盘 rename，失败退拷贝后删源（跨文件系统兜底）。 */
+    private fun moveDir(from: File, to: File): Boolean {
+        if (from.renameTo(to)) return true
+        return runCatching {
+            from.copyRecursively(to, overwrite = false)
+            from.deleteRecursively()
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 写盘失败口径（M-I1）：不上登记、不返 skinId，只报 install_failed issue。 */
+    private fun installFailed(skinId: String): ImportResult =
+        ImportResult(
+            null, null,
+            listOf(skinReadIssue("install_failed", "", skinId, template = R.string.skin_issue_install_failed)),
+        )
+
     private fun importYaml(root: File, bytes: ByteArray, hash: String, hintId: String?): ImportResult {
         val text = bytes.toString(Charsets.UTF_8)
-        val parsed = ThemeModelBuilder.parseTheme(text, "skin")
-            ?: return ImportResult(null, null, listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)))
+        // FMT-m6：失败时把 parseTheme 已积累的 issues 一并带回（此前丢弃），
+        // 调用方得以向用户说明“无键盘”之前已发现的问题。
+        val flushedIssues = mutableListOf<SkinIssue>()
+        val parsed = ThemeModelBuilder.parseTheme(text, "skin", flushedIssues)
+            ?: return ImportResult(
+                null, null,
+                listOf(skinReadIssue("yaml_parse_failed", "", hintId ?: "yaml", template = R.string.skin_issue_yaml_parse_failed)) + flushedIssues,
+            )
         val skinId = resolveSkinId(root, hintId, parsed.name, hash)
-        installSourceFile(root, skinId, "theme.yaml", bytes)
-        upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)
+        if (!installSourceFile(root, skinId, "theme.yaml", bytes)) return installFailed(skinId)
+        if (!upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)) {
+            return installFailed(skinId)
+        }
         return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
     }
 
@@ -200,18 +309,24 @@ object SkinImporter {
             if (decoded.layout != null) {
                 // 纯布局文档存 layout.json；外观文档存 appearance.json，分文件，
                 // 先到的外观样式才不会被后到的布局覆盖（配对靠登记表，不靠同名）。
-                installSourceFile(root, skinId, "layout.json", bytes)
-                upsertEntry(
-                    root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
-                    "layout.json", SkinSource.APPEARANCE_JSON, null, null,
-                )
+                if (!installSourceFile(root, skinId, "layout.json", bytes)) return installFailed(skinId)
+                if (!upsertEntry(
+                        root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
+                        "layout.json", SkinSource.APPEARANCE_JSON, null, null,
+                    )
+                ) {
+                    return installFailed(skinId)
+                }
                 return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues)
             }
-            installSourceFile(root, skinId, "appearance.json", bytes)
-            upsertEntry(
-                root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
-                null, null, "appearance.json", SkinSource.APPEARANCE_JSON,
-            )
+            if (!installSourceFile(root, skinId, "appearance.json", bytes)) return installFailed(skinId)
+            if (!upsertEntry(
+                    root, skinId, decoded.name, SkinSource.APPEARANCE_JSON, hash,
+                    null, null, "appearance.json", SkinSource.APPEARANCE_JSON,
+                )
+            ) {
+                return installFailed(skinId)
+            }
             val issues = decoded.issues + skinReadIssue(
                 "style_stored_pending_layout",
                 "",
@@ -221,15 +336,23 @@ object SkinImporter {
             return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
         }
         val tree = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-        val compat = tree?.let { CustomLayoutReader.parse(it, "skin") }
+        // FMT-m36：CustomLayoutReader 的解码 issue 透传给导入结果（此前丢弃）。
+        val decodeIssues = mutableListOf<com.jobeen.hime.skin.compat.LayoutModelJson.LayoutDecodeIssue>()
+        val compat = tree?.let { CustomLayoutReader.parse(it, "skin", decodeIssues) }
             ?: return ImportResult(null, null, listOf(skinReadIssue("json_decode_failed", "", hintId ?: "json", template = R.string.skin_issue_layout_json_decode_failed)))
         val skinId = resolveSkinId(root, hintId, compat.name, hash)
-        installSourceFile(root, skinId, "layout.json", bytes)
-        upsertEntry(
-            root, skinId, compat.name, SkinSource.LAYOUT_JSON, hash,
-            "layout.json", SkinSource.LAYOUT_JSON, null, null,
-        )
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, emptyList())
+        if (!installSourceFile(root, skinId, "layout.json", bytes)) return installFailed(skinId)
+        if (!upsertEntry(
+                root, skinId, compat.name, SkinSource.LAYOUT_JSON, hash,
+                "layout.json", SkinSource.LAYOUT_JSON, null, null,
+            )
+        ) {
+            return installFailed(skinId)
+        }
+        val issues = decodeIssues.map {
+            skinReadIssue("layout_decode_issue", "", skinId, template = it.template, args = it.args)
+        }
+        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
     }
 
     private fun installSourceFile(root: File, skinId: String, fileName: String, bytes: ByteArray): Boolean {

@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.pack
 
 import android.content.Context
 import androidx.core.content.edit
+import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.keyboard.theme.FontChoice
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
@@ -12,6 +13,7 @@ import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.runtime.SkinColorMode
 
 /**
  * 主题绑定应用器（§3.2-9）：切主题时应用绑定，换回时恢复用户全局选择。
@@ -189,9 +191,49 @@ object ThemeBindingApplier {
     }
 
     /**
+     * M-Y1：主题按键音安装（由 [SkinLibraryPrefs.setActivePackFamily]
+     * 在绑定切换后调、由启动流程在包加载后对已生效家族调）：
+     * 有音的家族按深浅装变体音；无家族／家族无音／文件缺失时卸载旧音
+     * （不留 stale 注册表——切走有音主题后旧音不再响）。
+     * `actions[]` 逐动作音（space/enter 专属音）随后补，不与主链路同 PR。
+     */
+    fun installThemeKeySounds(context: Context, familyId: String?) {
+        // M-Y1：按键音安装是切主题的附带动作，失败（无深浅信息／包未加载／
+        // 音频子系统不可用）不得炸掉调用方（setActivePackFamily／启动流程）：
+        // 失败即卸载旧音（安全态：不留 stale 注册表），只记一条诊断日志。
+        runCatching {
+            if (familyId == null) {
+                InputFeedbacks.clearSkinSounds()
+                return
+            }
+            val install = ThemePackStore.keySoundInstallForFamily(
+                context, familyId, SkinColorMode.isDark(context),
+            )
+            if (install == null) {
+                InputFeedbacks.clearSkinSounds()
+                return
+            }
+            InputFeedbacks.installSkinSounds(context, install.second, install.first)
+        }.onFailure { e ->
+            runCatching { InputFeedbacks.clearSkinSounds() }
+            DiagLog.w(
+                "theme-key-sound",
+                "install_failed",
+                mapOf("error" to (e.message ?: e.javaClass.simpleName)),
+            )
+        }
+    }
+
+    /**
      * 主题切换入口（由 [SkinLibraryPrefs.setActivePackFamily] 在值
      * 真正变化后调）：有快照先恢复再清；新家族无绑定／未知时到此为止；
      * 有绑定时重新快照当前（已恢复的）用户全局再应用。
+     */
+    /**
+     * m18：三段各包一层失败隔离——此前恢复→存快照→应用全程无 try/catch，
+     * 中途抛错即留半应用态。恢复失败时中止（不把新绑定盖在未恢复的
+     * 全局选择上）；存快照失败时中止（无快照就应用，日后无法恢复）；
+     * 应用失败时记日志（已应用部分无法回滚，但快照在，下次切换可恢复）。
      */
     fun onThemeSwitch(
         context: Context,
@@ -199,14 +241,30 @@ object ThemeBindingApplier {
         bindingOf: (String) -> ThemeBinding?,
         iconPackOf: (String) -> IconThemePack?,
     ) {
-        loadSnapshot(context)?.let { (_, snapshot) ->
-            restoreSnapshot(context, snapshot)
-            clearSnapshot(context)
+        val restored = runCatching {
+            loadSnapshot(context)?.let { (_, snapshot) ->
+                restoreSnapshot(context, snapshot)
+                clearSnapshot(context)
+            }
+        }.onFailure {
+            DiagLog.w("theme-binding", "restore_snapshot_failed", mapOf("error" to (it.message ?: "?")))
         }
+        if (restored.isFailure) return
         if (newFamilyId == null) return
-        val binding = bindingOf(newFamilyId) ?: return
+        val binding = runCatching { bindingOf(newFamilyId) }.onFailure {
+            DiagLog.w("theme-binding", "binding_lookup_failed", mapOf("error" to (it.message ?: "?")))
+        }.getOrNull() ?: return
         if (binding.isEmpty) return
-        saveSnapshot(context, newFamilyId, snapshotOf(context))
-        applyBinding(context, binding, iconPackOf)
+        val saved = runCatching {
+            saveSnapshot(context, newFamilyId, snapshotOf(context))
+        }.onFailure {
+            DiagLog.w("theme-binding", "save_snapshot_failed", mapOf("error" to (it.message ?: "?")))
+        }
+        if (saved.isFailure) return
+        runCatching {
+            applyBinding(context, binding, iconPackOf)
+        }.onFailure {
+            DiagLog.w("theme-binding", "apply_binding_failed", mapOf("error" to (it.message ?: "?")))
+        }
     }
 }

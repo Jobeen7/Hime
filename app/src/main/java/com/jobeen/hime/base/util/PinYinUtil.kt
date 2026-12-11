@@ -4,7 +4,6 @@ import com.jobeen.hime.data.merge.NineKeyFuzzyReadings
 import com.jobeen.hime.data.merge.SyllableOption
 import com.jobeen.hime.data.merge.railOptions
 import com.jobeen.hime.skin.layout.CompactGrouping
-import com.jobeen.hime.skin.layout.CompactLayoutGenerator
 import java.util.concurrent.ConcurrentHashMap
 
 object PinYinUtil {
@@ -618,10 +617,6 @@ object PinYinUtil {
         }
         return result.toTypedArray()
     }
-
-    /** 9 键分组（回归锚点：与 [possibleT9Combinations] 的分组同值）。 */
-    fun t9Grouping(): CompactGrouping =
-        CompactLayoutGenerator.groupingFor(9) ?: error("unreachable T9 grouping")
 
     /**
      * 九键模糊音索引缓存（与 compactMapCache 同口径）：索引只与启用

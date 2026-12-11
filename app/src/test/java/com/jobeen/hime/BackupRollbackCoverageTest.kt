@@ -7,6 +7,7 @@ import com.jobeen.hime.data.backup.RestoreJournal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 /**
  * 磁盘回滚覆盖判定（D-S2）：快照里缺段、且 journal 显示该段已被
@@ -139,5 +140,124 @@ class BackupRollbackCoverageTest {
             ),
             result,
         )
+    }
+
+    @Test
+    fun inProgressThemesButSnapshotLacksIt_uncovered() {
+        // 半写段（已开始未完成）与完成段同等算已触碰。
+        val result = BackupManager.uncoveredSectionsForRollback(
+            completedSections = emptySet(),
+            snapshotHasInputStats = true,
+            snapshotHasThemes = false,
+            snapshotHasUserDb = true,
+            inProgressSections = setOf(RestoreJournal.SECTION_THEMES),
+        )
+        assertEquals(listOf(RestoreJournal.SECTION_THEMES), result)
+    }
+
+    @Test
+    fun partialThemesSnapshot_touched_uncovered() {
+        val result = BackupManager.uncoveredSectionsForRollback(
+            completedSections = setOf(RestoreJournal.SECTION_THEMES),
+            snapshotHasInputStats = true,
+            snapshotHasThemes = true,
+            snapshotHasUserDb = true,
+            snapshotThemesComplete = false,
+        )
+        assertEquals(listOf(RestoreJournal.SECTION_THEMES), result)
+    }
+
+    @Test
+    fun partialUserDbSnapshot_touched_uncovered() {
+        val result = BackupManager.uncoveredSectionsForRollback(
+            completedSections = emptySet(),
+            snapshotHasInputStats = true,
+            snapshotHasThemes = true,
+            snapshotHasUserDb = true,
+            inProgressSections = setOf(RestoreJournal.SECTION_USERDB),
+            snapshotUserDbComplete = false,
+        )
+        assertEquals(listOf(RestoreJournal.SECTION_USERDB), result)
+    }
+
+    @Test
+    fun partialSnapshot_untouched_notUncovered() {
+        val result = BackupManager.uncoveredSectionsForRollback(
+            completedSections = setOf(RestoreJournal.SECTION_CLIPBOARD),
+            snapshotHasInputStats = true,
+            snapshotHasThemes = true,
+            snapshotHasUserDb = true,
+            snapshotThemesComplete = false,
+            snapshotUserDbComplete = false,
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun journalMarkStartedThenDone_movesSection() {
+        val entry = RestoreJournal.Entry(
+            token = "t",
+            phase = RestoreJournal.Phase.REPLACING,
+            startedAt = 0,
+            backupFingerprint = "",
+            snapshotFile = "restore-snapshot-t.json",
+            completedSections = emptySet(),
+        )
+        val started = entry.markSectionStarted(RestoreJournal.SECTION_THEMES)
+        assertEquals(setOf(RestoreJournal.SECTION_THEMES), started.inProgressSections)
+        assertTrue(started.completedSections.isEmpty())
+        val done = started.markSectionDone(RestoreJournal.SECTION_THEMES)
+        assertTrue(done.inProgressSections.isEmpty())
+        assertEquals(setOf(RestoreJournal.SECTION_THEMES), done.completedSections)
+    }
+
+    @Test
+    fun runRestoreSection_startBeforeBlock_doneAfter() = runBlocking {
+        val events = mutableListOf<String>()
+        BackupManager.runRestoreSection(
+            RestoreJournal.SECTION_THEMES,
+            onSectionStart = { events += "start:$it" },
+            onSectionDone = { events += "done:$it" },
+        ) {
+            events += "write"
+        }
+        assertEquals(
+            listOf("start:themes", "write", "done:themes"),
+            events,
+        )
+    }
+
+    @Test
+    fun runRestoreSection_blockFails_doneNotCalled() = runBlocking {
+        val events = mutableListOf<String>()
+        val failed = runCatching {
+            BackupManager.runRestoreSection(
+                RestoreJournal.SECTION_THEMES,
+                onSectionStart = { events += "start:$it" },
+                onSectionDone = { events += "done:$it" },
+            ) {
+                events += "write"
+                throw IllegalStateException("boom")
+            }
+        }.isFailure
+        assertTrue(failed)
+        // 开始标记已记、完成未记：半写段留在 inProgress。
+        assertEquals(listOf("start:themes", "write"), events)
+    }
+
+    @Test
+    fun runRestoreSection_startFails_blockNotRun() = runBlocking {
+        var wrote = false
+        val failed = runCatching {
+            BackupManager.runRestoreSection(
+                RestoreJournal.SECTION_THEMES,
+                onSectionStart = { throw IllegalStateException("journal") },
+                onSectionDone = { },
+            ) {
+                wrote = true
+            }
+        }.isFailure
+        assertTrue(failed)
+        assertTrue(!wrote)
     }
 }

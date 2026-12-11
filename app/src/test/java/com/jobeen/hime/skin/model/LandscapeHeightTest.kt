@@ -50,4 +50,14 @@ class LandscapeHeightTest {
             resolveHeightPercent(null, null, null, false, 40, 50),
         )
     }
+
+    @Test fun exportClampedTo20_100() {
+        // M-R5：contentHeight 出口钳制 20–100%（备份恢复／异常值不得
+        // 算出 0 高或超屏高的键盘）。
+        assertEquals(100, resolveHeightPercent(150, null, null, false, 40, 50))
+        assertEquals(100, resolveHeightPercent(null, 200, null, false, 40, 50))
+        assertEquals(20, resolveHeightPercent(null, null, null, false, 5, 50))
+        assertEquals(20, resolveHeightPercent(0, null, null, false, 40, 50))
+        assertEquals(20, resolveHeightPercent(null, null, null, true, 40, 5))
+    }
 }

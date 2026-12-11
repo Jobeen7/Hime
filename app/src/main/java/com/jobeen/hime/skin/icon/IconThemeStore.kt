@@ -77,12 +77,23 @@ object IconThemeStore {
         return theme
     }
 
-    fun list(context: Context): List<HimeIconTheme> {
+    fun list(context: Context): List<HimeIconTheme> = listWithCorrupt(context).first
+
+    /**
+     * M-I4：与 [list] 同口径，但把损坏文件也带出来（文件名，不进可用列表）——
+     * 损坏的图标主题不得在列表里静默消失；列表页对其显示“已损坏，可删除”行。
+     */
+    fun listWithCorrupt(context: Context): Pair<List<HimeIconTheme>, List<String>> {
         val d = dir(context)
-        if (!d.isDirectory) return emptyList()
-        return d.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-            .orEmpty().sortedBy { it.name }
-            .mapNotNull { runCatching { load(context, it.nameWithoutExtension) }.getOrNull() }
+        if (!d.isDirectory) return emptyList<HimeIconTheme>() to emptyList()
+        val themes = ArrayList<HimeIconTheme>()
+        val corrupt = ArrayList<String>()
+        for (file in d.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+            .orEmpty().sortedBy { it.name }) {
+            val loaded = runCatching { load(context, file.nameWithoutExtension) }.getOrNull()
+            if (loaded != null) themes.add(loaded) else corrupt.add(file.nameWithoutExtension)
+        }
+        return themes to corrupt
     }
 
     /** 损坏文件不进入列表（读时已拒绝）；删除只删文件，不动偏好。 */

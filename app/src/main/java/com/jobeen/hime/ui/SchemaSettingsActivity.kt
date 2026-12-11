@@ -1,6 +1,5 @@
 package com.jobeen.hime.ui
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,11 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.R
-import com.jobeen.hime.base.util.appScope
-import com.jobeen.hime.data.manager.EngineDeployState
-import com.jobeen.hime.engine.rime.daemon.RimeDaemon
 import com.jobeen.hime.ui.screen.IdsReverseScreen
 import com.jobeen.hime.ui.screen.LanguageLearningScreen
 import com.jobeen.hime.ui.screen.MergedMultilangSection
@@ -25,6 +20,7 @@ import com.jobeen.hime.ui.screen.RimeAssistantScreen
 import com.jobeen.hime.ui.screen.RimeAssistantViewModel
 import com.jobeen.hime.ui.screen.RimeScreen
 import com.jobeen.hime.ui.screen.SchemaSettingsScreen
+import com.jobeen.hime.ui.screen.SchemeToolScreen
 import com.jobeen.hime.ui.screen.SchemeUpdateScreen
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
@@ -32,10 +28,9 @@ import com.jobeen.hime.ui.screen.SettingsPageScaffold
  * 输入方案页（分类迁移）：父页＋子页。
  * 子页：输入方案／方案更新／RIME／部件反查／外语学习／多语言引擎
  * （多语言门控＋路由／目录／下载／查词，见 MergedMultilangSection）。
- * RIME 子页沿用旧 RimeActivity 的部署／同步接线（与设置 home 的 FAB 同口径）。
+ * RIME 子页：部署／同步只走主页 FAB，重置只留关于页。
  */
 class SchemaSettingsActivity : ImeActivity() {
-    private val rimeSession by lazy { RimeDaemon.createSession("rime") }
 
     @Composable
     override fun Content() {
@@ -56,33 +51,11 @@ class SchemaSettingsActivity : ImeActivity() {
             previousSection = section
         }
         BackHandler(enabled = section != null) { section = null }
-        val deployRunning by EngineDeployState.running.collectAsStateWithLifecycle()
-        val syncRunning by FabSyncState.running.collectAsStateWithLifecycle()
         when (section) {
             "schema" -> SchemaSettingsScreen(onBack = { section = null })
             "scheme_update" -> SchemeUpdateScreen(onBack = { section = null })
             "rime" -> RimeScreen(
                 onBack = { section = null },
-                deployRunning = deployRunning,
-                // 与主界面 FAB 同口径：走引擎统一部署路径，不直连会话
-                // deploy()（会打断进行中的切换部署编译，见 MainActivity）。
-                onDeploy = { FabActions.deploy(this@SchemaSettingsActivity, appScope) },
-                syncRunning = syncRunning,
-                onSync = {
-                    FabActions.sync(
-                        this@SchemaSettingsActivity,
-                        appScope,
-                        sessionProvider = { rimeSession },
-                        onNotConfigured = {
-                            startActivity(
-                                Intent(
-                                    this@SchemaSettingsActivity,
-                                    UserDictActivity::class.java,
-                                ),
-                            )
-                        },
-                    )
-                },
                 onAssistantClick = { section = "rime_assistant" },
             )
             // S3：Rime AI 助手（Compose 屏，不另起 Activity；入口在 RIME 页
@@ -90,6 +63,15 @@ class SchemaSettingsActivity : ImeActivity() {
             "rime_assistant" -> RimeAssistantScreen(onBack = { section = "rime" })
             "ids_lookup" -> IdsReverseScreen(onBack = { section = null })
             "language_learning" -> LanguageLearningScreen(onBack = { section = null })
+            // E3：方案工具页（§3.2-4）挂接。本页无脚手架，宿主以
+            // SettingsPageScaffold 包裹（提供顶栏标题与返回、消费
+            // 搜索定位标题）。
+            "scheme_tool" -> SettingsPageScaffold(
+                title = stringResource(R.string.scheme_tool_title),
+                onBack = { section = null },
+            ) {
+                SchemeToolScreen()
+            }
             "multilang" -> SettingsPageScaffold(
                 title = stringResource(R.string.merged_multilang_title),
                 onBack = { section = null },
@@ -124,6 +106,11 @@ class SchemaSettingsActivity : ImeActivity() {
                         title = stringResource(R.string.language_learning_title),
                         subtitle = stringResource(R.string.row_sub_language_learning),
                         onClick = { section = "language_learning" },
+                    ),
+                    ParentSectionRow(
+                        title = stringResource(R.string.scheme_tool_title),
+                        subtitle = null,
+                        onClick = { section = "scheme_tool" },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.merged_multilang_title),

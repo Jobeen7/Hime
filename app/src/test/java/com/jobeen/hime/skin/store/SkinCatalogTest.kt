@@ -42,6 +42,39 @@ class SkinCatalogTest {
         assertEquals(entries, SkinCatalog.load(dir).entries)
     }
 
+    // E1：F-24 —— 外部写盘（同长、同 mtime）后 invalidate 使下次 load
+    // 重读；不失效时 stat 未变仍返回缓存（同秒同长 stale 的复现）。
+    @Test fun externalWriteSameStatInvalidated() {
+        val dir = tempDir()
+        val entries = listOf(
+            SkinCatalog.Entry(
+                id = "pack:example-light",
+                name = "Example Light",
+                source = SkinCatalog.BUNDLED_SOURCE,
+                hash = "a".repeat(64),
+                styleSource = "skin/bundled/themes/example-light.json",
+            ),
+        )
+        assertTrue(SkinCatalog.save(dir, SkinCatalog.Catalog(entries)))
+        assertEquals("Example Light", SkinCatalog.load(dir).entries.single().name)
+        // 外部写盘：同长内容（"Example Light"→"Example Night"，同为 13 字）
+        // + 恢复同一 mtime，模拟备份还原的同秒同长写盘。
+        val file = SkinCatalog.file(dir)
+        val mtime = file.lastModified()
+        val text = file.readText(Charsets.UTF_8)
+        assertTrue(text.contains("Example Light"))
+        val rewritten = text.replace("Example Light", "Example Night")
+        assertEquals(text.length, rewritten.length)
+        file.writeText(rewritten, Charsets.UTF_8)
+        file.setLastModified(mtime)
+        assertEquals(mtime to file.length(), mtime to file.length())
+        // 未失效：stat 未变，仍读缓存（stale，复现 F-24）。
+        assertEquals("Example Light", SkinCatalog.load(dir).entries.single().name)
+        // 失效后重读新内容。
+        SkinCatalog.invalidate(dir)
+        assertEquals("Example Night", SkinCatalog.load(dir).entries.single().name)
+    }
+
     @Test fun corruptCatalogLoadsAsEmpty() {
         val dir = tempDir()
         SkinCatalog.file(dir).apply {

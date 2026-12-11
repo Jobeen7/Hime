@@ -93,7 +93,7 @@ interface ClipboardDao {
     suspend fun setSortOrderByText(text: String, order: Long)
 
     @Query("UPDATE clipboard_records SET pinned = :pinned WHERE text = :text AND deleted = 0")
-    suspend fun setPinnedByText(text: String, pinned: Boolean)
+    suspend fun setPinnedByText(text: String, pinned: Boolean): Int
 
     @Query("SELECT isFavorite FROM clipboard_records WHERE text = :text AND deleted = 0 LIMIT 1")
     suspend fun favoriteByText(text: String): Boolean?
@@ -185,7 +185,7 @@ interface ClipboardDao {
     suspend fun renameGroupById(id: Long, name: String): Int
 
     @Query("DELETE FROM clipboard_groups WHERE id = :id")
-    suspend fun deleteGroupById(id: Long)
+    suspend fun deleteGroupById(id: Long): Int
 
     @Query("DELETE FROM clipboard_groups")
     suspend fun deleteAllGroups()
@@ -198,7 +198,7 @@ interface ClipboardDao {
 
     /** 把一条记录移进/移出分组（groupId = 0 为未分组）。 */
     @Query("UPDATE clipboard_records SET groupId = :groupId WHERE text = :text AND deleted = 0")
-    suspend fun setGroupByText(text: String, groupId: Long)
+    suspend fun setGroupByText(text: String, groupId: Long): Int
 
     @Query("SELECT groupId FROM clipboard_records WHERE text = :text AND deleted = 0 LIMIT 1")
     suspend fun getGroupByText(text: String): Long?

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipSha256": "651892f881f19209257314e4c7182554f94cff5917d0a4d7de793659fd844b0c",
+  "zipSha256": "3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48",
   "preserve": [
     "shared/opencc/wanxiang/Custom_"
   ],
@@ -62,8 +62,8 @@
     },
     {
       "path": "shared/default.yaml",
-      "size": 6424,
-      "crc": "6ec60146"
+      "size": 6505,
+      "crc": "9a87ded6"
     },
     {
       "path": "shared/dicts/abbrev.dict.yaml",
@@ -324,6 +324,21 @@
       "path": "shared/version.txt",
       "size": 8,
       "crc": "2895df8c"
+    },
+    {
+      "path": "shared/wanxiang_14key.schema.yaml",
+      "size": 32775,
+      "crc": "6f396142"
+    },
+    {
+      "path": "shared/wanxiang_15key.schema.yaml",
+      "size": 34579,
+      "crc": "dc47b523"
+    },
+    {
+      "path": "shared/wanxiang_17key.schema.yaml",
+      "size": 32904,
+      "crc": "de0448dd"
     },
     {
       "path": "shared/wanxiang_abbrev.dict.yaml",

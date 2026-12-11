@@ -21,30 +21,30 @@ class EngineDeployStateTest {
 
     @Test
     fun deployState_flagRoundTrip() {
-        EngineDeployState.setRunning(false)
+        EngineDeployState.releaseRunning()
         assertFalse(EngineDeployState.isRunning())
-        EngineDeployState.setRunning(true)
+        assertTrue(EngineDeployState.tryAcquireRunning())
         assertTrue(EngineDeployState.isRunning())
         assertTrue(EngineDeployState.running.value)
-        EngineDeployState.setRunning(false)
+        EngineDeployState.releaseRunning()
         assertFalse(EngineDeployState.isRunning())
     }
 
     @Test
     fun deployKeyGate_dropsWhenRunning() {
         try {
-            EngineDeployState.setRunning(true)
+            assertTrue(EngineDeployState.tryAcquireRunning())
             EngineDeployState.releaseOrphanRunning()
             assertTrue(DeployKeyGate.shouldDrop())
         } finally {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
         }
     }
 
     @Test
     fun deployKeyGate_dropsWhenOrphan() {
         try {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.tryAcquireOrphanRunning()
             assertTrue(DeployKeyGate.shouldDrop())
         } finally {
@@ -55,11 +55,11 @@ class EngineDeployStateTest {
     @Test
     fun deployKeyGate_passesWhenIdle() {
         try {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.releaseOrphanRunning()
             assertFalse(DeployKeyGate.shouldDrop())
         } finally {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.releaseOrphanRunning()
         }
     }
@@ -67,18 +67,18 @@ class EngineDeployStateTest {
     @Test
     fun deployWindow_truthTable() {
         try {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.releaseOrphanRunning()
             assertFalse(isDeployWindow())
-            EngineDeployState.setRunning(true)
+            assertTrue(EngineDeployState.tryAcquireRunning())
             assertTrue(isDeployWindow())
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.tryAcquireOrphanRunning()
             assertTrue(isDeployWindow())
-            EngineDeployState.setRunning(true)
+            assertTrue(EngineDeployState.tryAcquireRunning())
             assertTrue(isDeployWindow())
         } finally {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.releaseOrphanRunning()
         }
     }

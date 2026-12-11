@@ -120,6 +120,31 @@ class LayoutEditorDraftTest {
         )
     }
 
+    @Test fun heightTiers_outOfRange_rejected() {
+        val base = model(listOf(key("a", "q", 1.0)))
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentLandscape = 201.0))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentTablet = 10.0))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(base.copy(heightPercentTabletLandscape = Double.NaN))
+                .any { it.code == "bad_height_percent" },
+        )
+        assertTrue(
+            LayoutEditorValidator.validate(
+                base.copy(
+                    heightPercentLandscape = 80.0,
+                    heightPercentTablet = 140.0,
+                    heightPercentTabletLandscape = 120.0,
+                ),
+            ).isEmpty(),
+        )
+    }
+
     // ---- 草稿操作 ----
 
     @Test fun seeded26_rowsAre10_9_7_andLettersOnce() {
@@ -214,6 +239,40 @@ class LayoutEditorDraftTest {
         assertNotEquals(
             LayoutEditorDraft.newKey("x").stableId,
             LayoutEditorDraft.newKey("x").stableId,
+        )
+    }
+
+    // E1：FMT-m22 —— 校验器补跨列区间检查。
+    // 红（旧代码）：spanCol=2, spanColEnd=2 不报任何问题。
+    @Test fun validator_spanRangeChecked() {
+        val bad = key("a", "q", 0.5).copy(spanCol = 2, spanColEnd = 2)
+        val issues = LayoutEditorValidator.validate(model(listOf(bad, key("b", "w", 0.5))))
+        assertEquals(1, issues.filter { it.code == "bad_span" }.size)
+        val ok = key("a", "q", 0.5).copy(spanCol = 0, spanColEnd = 1)
+        assertTrue(
+            LayoutEditorValidator.validate(model(listOf(ok, key("b", "w", 0.5))))
+                .none { it.code == "bad_span" },
+        )
+    }
+
+    // E1：FMT-m22 —— 校验器给 keyStyles 表时查悬空 styleRef；不给表时不报。
+    @Test fun validator_danglingStyleRefCheckedWhenTableGiven() {
+        val keyWithRef = key("a", "q", 0.5).copy(styleRef = "ghost")
+        val issues = LayoutEditorValidator.validate(
+            model(listOf(keyWithRef, key("b", "w", 0.5))),
+            keyStyles = setOf("plain"),
+        )
+        assertEquals(1, issues.filter { it.code == "dangling_style_ref" }.size)
+        assertTrue(
+            LayoutEditorValidator.validate(model(listOf(keyWithRef, key("b", "w", 0.5))))
+                .none { it.code == "dangling_style_ref" },
+        )
+        val live = key("a", "q", 0.5).copy(styleRef = "plain")
+        assertTrue(
+            LayoutEditorValidator.validate(
+                model(listOf(live, key("b", "w", 0.5))),
+                keyStyles = setOf("plain"),
+            ).none { it.code == "dangling_style_ref" },
         )
     }
 }

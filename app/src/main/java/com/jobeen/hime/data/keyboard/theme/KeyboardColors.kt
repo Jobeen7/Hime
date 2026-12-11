@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -55,6 +56,18 @@ object KeyboardColors {
         val backgroundImageAsset: String? = null,
         /** 背景图内容模式：fill / center / fit，默认 fill。 */
         val backgroundImageMode: String = "fill",
+        /**
+         * 背景图模糊半径（C1+C2，dp）：0 = 不模糊，钳制 0–25；
+         * 缺失 = 0（旧包外观不变）。只在有背景图时生效
+         * （无图时纯色底不模糊）。
+         */
+        val backgroundBlurRadiusDp: Float = 0f,
+        /**
+         * 背景图亮度乘子（C1+C2）：1 = 不变，钳制 0–2；
+         * 缺失 = 1（旧包外观不变）。只在有背景图时生效
+         * （无图时纯色底不调亮暗）。
+         */
+        val backgroundBrightness: Float = 1f,
         /** 玻璃拟态：半透明底 + 系统背景模糊（低版本回落半透明）。 */
         val glassEnabled: Boolean = false,
         /**
@@ -84,6 +97,24 @@ object KeyboardColors {
         val spaceKeyIcon: Int? = null,
         val backspaceKeyText: Int? = null,
         val backspaceKeyIcon: Int? = null,
+        /**
+         * 回车两档底色（主题包可选角色 `enterKeyNeutralBackgroundColor` /
+         * `enterKeyAccentBackgroundColor` 的方案槽位）：全部可空，
+         * null = 包/快照未指定，渲染一律读下方 `resolved*` 解析值，
+         * 不直接读原始字段。回落链保证两档永不透明：普通档回落
+         * 重音键底色，蓝档回落重音键底色（包投影另给蓝档缺省蓝，
+         * 见 ThemePack.toColorScheme）；旧包与旧快照无此两项时恒为
+         * null，旧行为逐字节一致。
+         */
+        val enterKeyNeutralBackground: Int? = null,
+        val enterKeyAccentBackground: Int? = null,
+        /**
+         * 主题级键盘高度四档（M-R5/M-Y3，可选）：主题包 `keyboardHeight`
+         * 的投影；null = 本主题不覆盖高度（回落布局四档 → App 设置）。
+         * 只由包分支写入（见 ThemePack.toColorScheme）；旧包与旧快照
+         * 无此项时恒为 null，旧行为逐字节一致。
+         */
+        val keyboardHeight: KeyboardHeightTiers? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
@@ -98,6 +129,10 @@ object KeyboardColors {
         val resolvedSpaceKeyIcon: Int get() = spaceKeyIcon ?: resolvedKeyIcon
         val resolvedBackspaceKeyText: Int get() = backspaceKeyText ?: specialKeyText
         val resolvedBackspaceKeyIcon: Int get() = backspaceKeyIcon ?: resolvedAltKeyIcon
+        val resolvedEnterKeyNeutralBackground: Int get() =
+            enterKeyNeutralBackground ?: accentKeyBackground
+        val resolvedEnterKeyAccentBackground: Int get() =
+            enterKeyAccentBackground ?: accentKeyBackground
         @Serializable
         data class PanelColors(
             val background: Int,
@@ -127,6 +162,13 @@ object KeyboardColors {
              * 注释／序号色；null = 未指定（首选着色关闭）。
              * 不设对端默认值：三参考皮肤的首选绿各不相同
              * （#23C891 / #27dfa1 / #1fb382），无统一值可取。
+             * 与 selectedCandidateText 不是同一概念：首选档由
+             * 外观层（role "selected"）与编辑器
+             * （HILITED_CANDIDATE_* 角色）供值，主题包不写它；
+             * selectedCandidateText 是高亮候选文字色，由主题包
+             * preferredCandidateTextColor 供值。网格首位未设
+             * 首选色时回落 selectedCandidateText（M-R1，见
+             * gridFirstRowTextColor）；横条首选档不回落。
              */
             val preferredBackground: Int? = null,
             val preferredText: Int? = null,
@@ -171,11 +213,45 @@ object KeyboardColors {
         }
     }
 
+    /**
+     * 配色来源（resolve() 的纯决策；S17 守门测试钉死）：
+     * - FACTORY_SNAPSHOT：已激活的导入皮肤快照（SkinSnapshotFactory）；
+     * - STORE_DRAFT：主题编辑器覆盖层草稿（SkinSnapshotStore）；
+     * - BUILTIN：内置主题。
+     */
+    enum class ColorSource {
+        FACTORY_SNAPSHOT,
+        STORE_DRAFT,
+        BUILTIN,
+    }
+
+    /**
+     * resolve() 的分支决策（纯函数，可 JVM 单测）：
+     * - 已激活皮肤快照优先于一切（头注口径）：真机 resolve() 里，
+     *   编辑器草稿只在无已激活皮肤时生效（编辑器「应用」后的覆盖层
+     *   仍须在真机生效）；草稿在编辑器预览内直接生效
+     *   （ThemeEditorState.previewScheme），不受此函数约束；
+     * - 无已激活快照时，主题一致的编辑器草稿优先于内置主题；
+     * - 否则走内置主题。
+     * 旧代码把草稿分支写在快照分支之前（草稿命中即短路），双激活
+     * 时导入皮肤的配色被静默丢弃、布局与配色分家（S17，代码错、头注对）。
+     */
+    fun decideColorSource(
+        draftSkinId: String?,
+        themeId: String,
+        factorySnapshotActive: Boolean,
+    ): ColorSource = when {
+        factorySnapshotActive -> ColorSource.FACTORY_SNAPSHOT
+        draftSkinId != null && draftSkinId == themeId -> ColorSource.STORE_DRAFT
+        else -> ColorSource.BUILTIN
+    }
+
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
-        // 快照分支（F10）：已激活皮肤时，快照配色优先于内置主题；无快照走下方内置逻辑。
+        // 已激活皮肤快照分支（F10，SkinSnapshotFactory）：已激活皮肤时，
+        // 快照配色优先于内置主题；优先级由下方 decideColorSource 定。
         // B3：激活层已互斥（导入皮肤与主题包二选一，见 MergeWiring.activateSkin /
-        // deactivateSkin），此分支仅作防线——双激活若因旧数据或旁路残留仍出现，
+        // deactivateSkin），快照分支仅作防线——双激活若因旧数据或旁路残留仍出现，
         // 快照配色仍优先，不静默丢皮肤。
         // 深浅翻转时工厂代次 +1（noteDarkMode），先通知再取快照，重建后的快照即新代次。
         runCatching { SkinSnapshotFactory.configure(App.skinLibraryDir) }
@@ -184,33 +260,49 @@ object KeyboardColors {
         val theme = themeFor(context)
         // 莫奈色是动态主题：Android 12+ 跟随系统 Material You 取色，
         // 低版本或取色失败时 MonetPalette 内部回落静态色板。
-        val c = if (theme.id == MonetPalette.ID) MonetPalette.build(context) else theme.colors
+        // m3：真实 Context 下莫奈深浅走 SkinColorMode.isDark（与快照路径
+        // 同口径），不直接读 configuration.uiMode。
+        val c = if (theme.id == MonetPalette.ID) {
+            MonetPalette.build(context, dark = SkinColorMode.isDark(context))
+        } else {
+            theme.colors
+        }
         val userRadius = KeyboardManager.Keyboard.KeyRadius.getDp(context).toFloat()
         val userHMargin = KeyboardManager.Keyboard.Gap.getHorizontalDp(context).toFloat()
         val userVMargin = KeyboardManager.Keyboard.Gap.getVerticalDp(context).toFloat()
-        // 快照分支（主题编辑器覆盖层）：内存快照命中且主题一致时
-        // 以快照配色为底（编辑器所见即所得）；无快照时走下方 F10
-        // 已激活快照/内置路。
+        // 覆盖层分支（主题编辑器，SkinSnapshotStore 草稿）：内存草稿命中
+        // 且主题一致时以草稿配色为底（编辑器所见即所得）。此分支不是
+        // “快照分支”——已激活皮肤快照（上段）与编辑器覆盖层（本段）是
+        // 两条不同来源：快照是已激活的导入皮肤，覆盖层是编辑器在当前
+        // 主题上改的未发布草稿；两者口径分开写（S17 头注统一）。
         //
         // 分层链（2026-10-29 定）：皮肤内指定值 ＞ 用户全局设置 ＞
         // 系统默认。快照激活时圆角/键距/字号/阴影一律取快照值，
         // 不再用用户全局值覆盖——否则编辑器里改圆角真机永远不变。
         // 无快照时用户全局值照旧生效。
         val draft = SkinSnapshotStore.peek()
-        val resolved: ColorScheme = if (draft != null && draft.skinId == theme.id) {
-            SkinSnapshotStore.deriveScheme(context, draft)
-        } else if (snapshot == null) {
-            c.copy(
+        // 优先级（S17 守门测试钉死，见 decideColorSource）：
+        // 已激活皮肤快照（Factory）> 编辑器草稿（Store）> 内置主题。
+        val resolved: ColorScheme = when (
+            decideColorSource(draft?.skinId, theme.id, snapshot != null)
+        ) {
+            ColorSource.FACTORY_SNAPSHOT -> {
+                val active = checkNotNull(snapshot) { "FACTORY_SNAPSHOT requires an active snapshot" }
+                val styled = applySnapshotColors(c, active, isDark)
+                // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
+                val radius = active.style.keycap.cornerRadius?.toFloat() ?: userRadius
+                styled.copy(
+                    cornerRadius = radius,
+                    keyHMargin = userHMargin,
+                    keyVMargin = userVMargin,
+                )
+            }
+            ColorSource.STORE_DRAFT -> {
+                val active = checkNotNull(draft) { "STORE_DRAFT requires a matching draft" }
+                SkinSnapshotStore.deriveScheme(context, active)
+            }
+            ColorSource.BUILTIN -> c.copy(
                 cornerRadius = userRadius,
-                keyHMargin = userHMargin,
-                keyVMargin = userVMargin,
-            )
-        } else {
-            val styled = applySnapshotColors(c, snapshot, isDark)
-            // 分层链：皮肤内指定值（圆角）＞ 用户全局设置 ＞ 内置默认。
-            val radius = snapshot.style.keycap.cornerRadius?.toFloat() ?: userRadius
-            styled.copy(
-                cornerRadius = radius,
                 keyHMargin = userHMargin,
                 keyVMargin = userVMargin,
             )
@@ -219,6 +311,13 @@ object KeyboardColors {
         // 未激活或读取失败时返回解析结果（不改旧逻辑）；外观样式指定值按分层
         // 优先级高于用户全局设置，故映射在用户值之后应用；与 F10 快照共存时
         // 外观层在最后——激活外观是用户在外观编辑器里的显式选择。
+        //
+        // m19 层叠语义（已文档化，未互斥）：外观层叠在一切之上——内置主题、
+        // 主题包、导入皮肤、风景、随机、莫奈均不清理 appearance_active_id，
+        // 激活风景/随机/包后外观配色仍在，键色是外观色而非风景卡所示主题色
+        // （皮肤页风景卡按 effectiveThemeId 显示已选中，实际键色是外观色）。
+        // 这是当前既定语义，不是 bug；UI 侧是否改为互斥，待 Lee 新设置页
+        // 落地后复核（设置页改版是他的活，本批只钉文档，不改行为）。
         val style = runCatching { AppearanceStore.resolveActiveStyle(context) }.getOrNull()
         return if (style != null) {
             AppearanceStyleMapping.applyToScheme(resolved, style, SkinColorMode.isDark(context))
@@ -229,6 +328,8 @@ object KeyboardColors {
 
     /**
      * 快照配色叠加（纯函数）：按深浅取快照颜色槽，逐角色覆盖内置方案；
+     * m21 同步注：三处手写映射之一，另两处见 SkinColorRoles.roleMapToScheme
+     * 与 AppearanceStyleMapping.applyToScheme——改任一处时同步核对另外两处。
      * 快照未给的角色保持内置值（不猜颜色）。背景图资产 id 与背景色同理。
      * 角色名口径见 [SkinStyle.COLOR_ROLES]（外观 JSON）；YAML/皮肤包的颜色
      * 多为编号或图片引用，未落到角色名时不参与覆盖。
@@ -247,6 +348,12 @@ object KeyboardColors {
         } else {
             style.backgroundImage
         }
+        // M-R7：裸文件名补成皮肤内资产 id（与旧快照背景旁路的
+        // scoped 重试同口径），主背景管线才能直接解码；已含 `/`
+        // 的 id 原样不动。
+        val backgroundImageAsset = backgroundImage?.let { raw ->
+            if ('/' in raw) raw else "${snapshot.skinId}/assets/$raw"
+        }
         val panel = base.panel.copy(
             background = color("panel") ?: base.panel.background,
             toolbarText = color("text") ?: base.panel.toolbarText,
@@ -257,6 +364,9 @@ object KeyboardColors {
             candidateIndex = color("secondaryText") ?: base.panel.candidateIndex,
             candidateDivider = color("border") ?: base.panel.candidateDivider,
             toolbarPressed = color("pressed") ?: base.panel.toolbarPressed,
+            // 选中候选文字色：快照色表有该角色时覆盖，否则保持包/内置值。
+            selectedCandidateText = color("preferredCandidateTextColor")
+                ?: base.panel.selectedCandidateText,
         )
         val result = base.copy(
             keyBackground = color("key") ?: base.keyBackground,
@@ -282,11 +392,23 @@ object KeyboardColors {
             spaceKeyIcon = color("spaceKeyIconColor") ?: base.spaceKeyIcon,
             backspaceKeyText = color("backspaceKeyTextColor") ?: base.backspaceKeyText,
             backspaceKeyIcon = color("backspaceKeyIconColor") ?: base.backspaceKeyIcon,
+            // 回车两档：快照色表里包角色名（由包转快照原样带入）写回
+            // 方案字段；未给的角色保持基线值（含包投影的缺省蓝）。
+            enterKeyNeutralBackground = color("enterKeyNeutralBackgroundColor")
+                ?: base.enterKeyNeutralBackground,
+            enterKeyAccentBackground = color("enterKeyAccentBackgroundColor")
+                ?: base.enterKeyAccentBackground,
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,
+            // M-U7：模糊／亮度——样式指定值优先，未指定回落基线
+            //（包主题的基线值由 ThemePack.toColorScheme 投影）。
+            backgroundBlurRadiusDp = style.backgroundBlurRadius?.toFloat()?.coerceIn(0f, 25f)
+                ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
+                ?: base.backgroundBrightness,
             panel = panel,
-            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
         )
         return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }

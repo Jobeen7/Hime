@@ -16,6 +16,8 @@ import com.jobeen.hime.ui.theme.LauncherIcon
  *   不动 manifest 结构；桌面图标随之变化。
  * - 桌面 slug 为空 = 不改当前桌面图标（主题只换工具栏图标时
  *   不应把桌面图标打回默认）。
+ * - M-U6：用户在外观页显式选过桌面图标时，主题应用不覆写
+ *   （显式选择获胜）；清除时只在当前图标确由本主题所设时才重置。
  */
 object IconThemeManager {
     @Volatile
@@ -43,16 +45,32 @@ object IconThemeManager {
         cachedTheme = theme.normalized()
         cachedName = theme.name
         val slug = theme.launcherIcon
-        if (slug.isNotEmpty()) LauncherIcon.setSelected(context, slug)
+        // M-U6：用户在外观页显式选过桌面图标时，主题应用不覆写——
+        // 显式选择获胜（主题的工具栏映射照常应用，只桌面图标不动）。
+        if (slug.isNotEmpty() && !LauncherIcon.isExplicit(context)) {
+            LauncherIcon.setSelected(context, slug)
+        }
     }
 
-    /** 恢复出厂：清活动名 + 缓存，桌面图标回到默认（风青）。 */
+    /**
+     * 恢复出厂：清活动名 + 缓存；桌面图标只在确由本主题所设时
+     * 才回到默认（风青）——用户在外观页显式选的图标获胜，
+     * 不随主题清除而回默认。
+     */
     @Synchronized
     fun clearActive(context: Context) {
+        // 先取当前活动主题（清活动名后再取即默认主题，launcherIcon 为空）。
+        val active = activeTheme(context)
+        val currentSlug = LauncherIcon.getSelected(context)
         IconThemeStore.setActiveName(context, null)
         cachedTheme = HimeIconTheme.default()
         cachedName = null
-        LauncherIcon.setSelected(context, LauncherIcon.DEFAULT_SLUG)
+        if (!LauncherIcon.isExplicit(context) &&
+            active.launcherIcon.isNotEmpty() &&
+            currentSlug == active.launcherIcon
+        ) {
+            LauncherIcon.setSelected(context, LauncherIcon.DEFAULT_SLUG)
+        }
     }
 
     /**

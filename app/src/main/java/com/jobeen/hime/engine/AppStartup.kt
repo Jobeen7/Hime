@@ -12,7 +12,9 @@ import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.skin.pack.LayoutPackStore
+import com.jobeen.hime.skin.pack.ThemeBindingApplier
 import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.manager.SchemePackageImport
 import com.jobeen.hime.engine.rime.data.DataManager
@@ -64,6 +66,13 @@ object AppStartup {
             val resourcesReady =
                 runStep("releaseResourcesIfNeeded") { releaseResourcesIfNeeded(context) }
             runStep("setupInputFeedbacks") { setupInputFeedbacks(context) }
+            // M-Y1：冷启动恢复已生效包家族的按键音（新进程注册表为空，
+            // 不恢复则有音主题在下一次切换前一直静音／走出厂音）。
+            runStep("installThemeKeySounds") {
+                ThemeBindingApplier.installThemeKeySounds(
+                    context, SkinLibraryPrefs.getActivePackFamily(context),
+                )
+            }
             // Resolve a process death during paired dictionary/model update
             // before the engine can open either resource. 该步自身保证不
             // 抛错（损坏日志会被隔离），不在引擎的硬依赖内：一次恢复
@@ -159,7 +168,14 @@ object AppStartup {
             error("Engine setup gated by crash breaker; retry after cooldown")
         }
         val app = context.applicationContext as ImeApplication
+        // 细化探针（2026-12-09）：引擎切换子段（类加载＋.so 加载）耗时。
+        val switchStart = android.os.SystemClock.elapsedRealtime()
         val engine = EngineFactory.switchTo(context, RimeEngine::class)
+        com.jobeen.hime.skin.perf.PerfMonitor.noteStartupStep(
+            "engineSwitch",
+            android.os.SystemClock.elapsedRealtime() - switchStart,
+            true,
+        )
         // Native 信号取证：switchTo 已触达 Rime 伴生对象、.so 已加载，
         // 此时安装覆盖后续全部 Native 代码（同进程信号全局，含语音 .so）。
         // 安装失败仅丢 Native 取证，不影响引擎启动。

@@ -52,6 +52,10 @@ object BdsSkinParser {
         assetDir: File,
         sourceHash: String,
     ): Result {
+        // 资产目录归属：解析前已存在 = 调用方的目录（可能是已装
+        // 皮肤真实资产，重建路径），失败绝不删；解析中新建的才
+        // 是本次半成品，拒收时清理（不落盘口径）。
+        val assetDirPreExisted = assetDir.exists()
         val issues = mutableListOf<SkinIssue>()
         // 第七遍 G3-P2-3：诊断只存模板 id＋参数；去重按 code＋模板＋参数
         // （detail 为 "" 时按 code＋detail 去重会把同码不同参数的 issue 误并）。
@@ -70,15 +74,18 @@ object BdsSkinParser {
         } catch (e: Exception) {
             return Result(null, listOf(skinReadIssue("invalid_archive", e.message ?: "not a valid skin package", skinId)))
         }
-        return try {
+        val result = try {
             archive.use { zip ->
                 parseArchive(zip, skinId, assetDir, sourceHash, issues, ::issue)
             }
         } catch (e: Exception) {
             // 解析期任何抛错（CRC/加密/损坏）都转为整包拒收，绝不抛给调用方。
-            runCatching { assetDir.deleteRecursively() }
             Result(null, issues + skinReadIssue("invalid_archive", e.message ?: "skin parse failed", skinId))
         }
+        if (result.snapshot == null && !assetDirPreExisted) {
+            runCatching { assetDir.deleteRecursively() }
+        }
+        return result
     }
 
     private fun parseArchive(
@@ -155,7 +162,10 @@ object BdsSkinParser {
             return LayoutKeyModel(
                 stableId = stableId,
                 label = label,
-                widthWeight = (boxW * 100.0 / baseWidth).coerceAtLeast(0.1),
+                // M-F2：分数制（行和 ≤ 1.0，与全仓同口径）；旧百分制
+                // 除以 100 入模型，下限 0.001 即旧 0.1% 的等价值。
+                // boxW 是 Float、baseWidth 是 Int、widthWeight 是 Double。
+                widthWeight = (boxW.toDouble() / baseWidth).coerceAtLeast(0.001),
                 rowSpan = 1,
                 alignSpanEnd = false,
                 tap = mapAction(center, issue),
@@ -190,8 +200,10 @@ object BdsSkinParser {
         if (path !in zip.entries) return null
         val reader = ResourceReader(zip, assetDir, skinId, issue)
         val prefix = "$tone/res"
-        val css = BdsIni(zip.text("$prefix/default.css"))
-        val gen = BdsIni(zip.text("$tone/$direction/gen.ini"))
+        // M-F3：与 readVariantBackground 同口径——css/gen.ini 缺失只丢
+        // 本变体（返回 null 走深色回落），不抛、不整包拒收。
+        val css = runCatching { BdsIni(zip.text("$prefix/default.css")) }.getOrNull() ?: return null
+        val gen = runCatching { BdsIni(zip.text("$tone/$direction/gen.ini")) }.getOrNull() ?: return null
         val panel = gen["PANEL"]
         val size = floats(panel["SIZE"])
         if (size.size != 2 || !size.all { it in MIN_PANEL_SIZE..MAX_PANEL_SIZE }) {
@@ -201,7 +213,7 @@ object BdsSkinParser {
         val w = size[0].toInt()
         val h = size[1].toInt()
         val background = run {
-            val layers = ids(panel["BACK_STYLE"])
+            val layers = ids(panel["BACK_STYLE"], backStyleTruncatedIssue(issue))
                 .mapNotNull { reader.imageRef(prefix, css, it) }
             layers.firstOrNull()?.let { (assetId, _) -> assetId }
                 ?: reader.firstPngUnder("$prefix/")
@@ -220,8 +232,8 @@ object BdsSkinParser {
             if (center.isBlank()) return@forEach
             val up = value["UP"]
             val spriteRef = run {
-                val backIds = ids(value["BACK_STYLE"])
-                val foreIds = ids(value["FORE_STYLE"])
+                val backIds = ids(value["BACK_STYLE"], backStyleTruncatedIssue(issue))
+                val foreIds = ids(value["FORE_STYLE"], backStyleTruncatedIssue(issue))
                 (backIds + foreIds).firstNotNullOfOrNull { reader.imageRef(prefix, css, it) }
             }
             placed += PlacedKey(
@@ -258,7 +270,7 @@ object BdsSkinParser {
         val prefix = "$tone/res"
         val css = runCatching { BdsIni(zip.text("$prefix/default.css")) }.getOrNull() ?: return null
         val gen = runCatching { BdsIni(zip.text("$tone/$direction/gen.ini")) }.getOrNull() ?: return null
-        val layers = ids(gen["PANEL"]["BACK_STYLE"])
+        val layers = ids(gen["PANEL"]["BACK_STYLE"], backStyleTruncatedIssue(issue))
             .mapNotNull { reader.imageRef(prefix, css, it) }
         return layers.firstOrNull()?.first
     }
@@ -303,13 +315,39 @@ object BdsSkinParser {
             return assetId to rect.joinToString(",")
         }
 
-        /** 首个 PNG（背景回落用）：按名字排序取第一张可提取的。 */
+        /**
+         * 首个 PNG（背景回落用）。FMT-m12：旧口径按名字排序取第一张，
+         * 该图可能是按键切图而非背景图——现优先文件名含 background/bg
+         * 特征的图；无此类图时仍取首张（行为不变），但记一条 issue
+         * 说明背景为猜测值。
+         */
         fun firstPngUnder(prefix: String): String? {
-            val candidates = zip.entries.keys.filter { it.startsWith(prefix) && it.endsWith(".png", true) }.sorted()
-            for (path in candidates) {
-                extractPng(path)?.let { return it }
+            val candidates = zip.entries.keys.filter {
+                it.startsWith(prefix) && it.endsWith(".png", true)
+            }.sorted()
+            val ordered = candidates.sortedWith(
+                compareByDescending<String> { isBackgroundName(it) }.thenBy { it },
+            )
+            for (path in ordered) {
+                extractPng(path)?.let { assetId ->
+                    if (!isBackgroundName(path)) {
+                        issue(
+                            "background_image_guessed", "",
+                            R.string.skin_issue_background_image_guessed,
+                            listOf(path.substringAfterLast('/')),
+                        )
+                    }
+                    return assetId
+                }
             }
             return null
+        }
+
+        /** 背景图特征名：含 background，或 bg 开头/含 _bg / -bg。 */
+        private fun isBackgroundName(path: String): Boolean {
+            val name = path.substringAfterLast('/').lowercase()
+            return "background" in name || name.startsWith("bg") ||
+                "_bg." in name || "-bg." in name
         }
 
         /** PNG 提取并落盘：返回资产逻辑 id（`<skinId>/assets/<file>`，图片存储可解析）。 */
@@ -384,8 +422,25 @@ object BdsSkinParser {
         issue: (String, String, Int?, List<Any>) -> Unit,
     ): Pair<List<List<LayoutKeyModel>>, Map<String, SkinStyle.KeyFaceStyle>> {
         val keyStyles = mutableMapOf<String, SkinStyle.KeyFaceStyle>()
-        val grouped = keys.groupBy { it.boxY.toInt() }.toSortedMap()
-        val rows = grouped.values.mapIndexed { rowIdx, rowKeys ->
+        // M-F8：容差聚类——旧 `groupBy { boxY.toInt() }` 会把 y=100.9 与
+        // y=101.1（差 0.2px）劈成两行。先按 y 排序，依次归入当前行：
+        // 与行首键 y 差值 < 行首键高四分之一即同行，否则开新行。
+        // 偏离决定书（原“高一半”）：夹具实测——键高 270、行距 270 时，
+        // 半高容差 135 会把位移 101px 的键吞进行首行（3 行变 2 行）；
+        // 四分之一容差 67.5 仍远大于亚像素抖动（<1px），又小于任何
+        // 真实行位移（≥ 半个行距），行距 ≥ 键高时恒不吞相邻行。
+        val sorted = keys.sortedWith(compareBy({ it.boxY }, { it.boxX }))
+        val grouped = mutableListOf<MutableList<PlacedKey>>()
+        for (key in sorted) {
+            val current = grouped.lastOrNull()
+            val first = current?.firstOrNull()
+            if (first != null && key.boxY - first.boxY < first.boxH / 4f) {
+                current += key
+            } else {
+                grouped += mutableListOf(key)
+            }
+        }
+        val rows = grouped.mapIndexed { rowIdx, rowKeys ->
             rowKeys.sortedBy { it.boxX }.mapIndexed { colIdx, key ->
                 val stableId = "r${rowIdx}c${colIdx}"
                 key.spriteRef?.let { ref ->
@@ -402,8 +457,24 @@ object BdsSkinParser {
     private fun floats(value: String?) =
         value.orEmpty().split(',').mapNotNull { it.trim().toFloatOrNull()?.takeIf(Float::isFinite) }
 
-    private fun ids(value: String?) =
-        value.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { id -> id > 0 } }.take(20)
+    /**
+     * FMT-m13：BACK_STYLE 超 20 层不再静默截断——超出部分计数后经
+     * [onTruncate] 记一条 issue；调用方三处（背景层、键前后层、深色背景）
+     * 均接同一回调。
+     */
+    private fun ids(value: String?, onTruncate: ((dropped: Int) -> Unit)? = null) =
+        value.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { id -> id > 0 } }
+            .also { if (it.size > 20) onTruncate?.invoke(it.size - 20) }.take(20)
+
+    /** BACK_STYLE 截断的 issue（m13 三处共用）。 */
+    private fun backStyleTruncatedIssue(
+        issue: (String, String, Int?, List<Any>) -> Unit,
+    ): (Int) -> Unit = { dropped ->
+        issue(
+            "back_style_truncated", "",
+            R.string.skin_issue_back_style_truncated, listOf(dropped),
+        )
+    }
 
     /** PNG 尺寸（IHDR）：非 PNG 或截断返回 null。 */
     fun pngDimensions(bytes: ByteArray): Pair<Int, Int>? {
@@ -441,6 +512,12 @@ object BdsSkinParser {
      * F36 退格 / F38 空格 / F39 回车 / F10 上档 / F62 收起 / F76·F31 设置 /
      * F15·F16 中英切换；F1/F6/F4 跨页切换一期不支持（目标页未作为独立布局导入），
      * 记 issue 后落为空操作，不静默编造切换目标；未知 F 码同理。
+     */
+    /**
+     * FMT-m34：本表只用于 BDS 皮肤包格式（功能键名 → 动作），
+     * 不保证跨格式同 token 同义（另四张表见 ThemeModelBuilder.mapClickAction、
+     * LayoutYamlCodec.tokenToAction、AppearanceJsonReader.mapAction、
+     * LayoutPackReader.mapKeyName 各表头注）。
      */
     private fun mapAction(value: String?, issue: (String, String, Int?, List<Any>) -> Unit): SkinAction? {
         if (value.isNullOrBlank()) return null

@@ -42,6 +42,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.ai.AiInstructionContext
 import com.jobeen.hime.data.ai.AiInstructionRunner
 import com.jobeen.hime.data.ai.AiPrefs
+import com.jobeen.hime.data.ai.edit.AiEditPrefs
 import com.jobeen.hime.data.ai.AiRepository
 import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.ai.isAllowedBaseUrl
@@ -110,6 +111,10 @@ fun AiSettingsScreen(
     var aiPrefix by rememberSaveable { mutableStateOf(AiPrefs.getCommandViewAiPrefix(context)) }
     var aiHistoryPrefix by rememberSaveable { mutableStateOf(AiPrefs.getCommandViewAiHistoryPrefix(context)) }
     var historyLimit by rememberSaveable { mutableStateOf(AiPrefs.getConversationHistoryLimit(context).toString()) }
+    // AI 编辑面板两开关（AiEditPrefs）：面板总开关/自动选提示词。
+    // default_to_last_asr 键保留 PREVIEW（语音指令入口未接线，无开关行）。
+    var aiEditPanelEnabled by remember { mutableStateOf(AiEditPrefs.isPanelEnabled(context)) }
+    var aiEditAutoSelect by remember { mutableStateOf(AiEditPrefs.isAutoSelectPreset(context)) }
 
     // UI-1／L-37：Room 事务（ensureSeeded 内的 withTransaction）与 DAO
     // 读移出主线程——reload 改 suspend，直挂 LaunchedEffect，不再包 scope.launch。
@@ -499,6 +504,32 @@ fun AiSettingsScreen(
                 label = { Text(stringResource(R.string.ai_history_limit)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        ScreenComponent.GroupCard {
+            Text(
+                text = stringResource(R.string.ai_edit_panel_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            ScreenComponent.SwitchRow(
+                title = stringResource(R.string.ai_edit_panel_enabled_title),
+                subtitle = stringResource(R.string.ai_edit_panel_enabled_desc),
+                checked = aiEditPanelEnabled,
+                onCheckedChange = {
+                    aiEditPanelEnabled = it
+                    AiEditPrefs.setPanelEnabled(context, it)
+                },
+            )
+            ScreenComponent.SwitchRow(
+                title = stringResource(R.string.ai_edit_auto_select_title),
+                subtitle = stringResource(R.string.ai_edit_auto_select_desc),
+                checked = aiEditAutoSelect,
+                onCheckedChange = {
+                    aiEditAutoSelect = it
+                    AiEditPrefs.setAutoSelectPreset(context, it)
+                },
             )
         }
     }

@@ -19,7 +19,7 @@ import com.jobeen.hime.R
  */
 object PerfPanelLabels {
 
-    /** 事件 → strings.xml 串 ID（11 项全覆盖，见 [PerfMonitor.Event]）。 */
+    /** 事件 → strings.xml 串 ID（17 项全覆盖，见 [PerfMonitor.Event]）。 */
     fun labelResId(event: PerfMonitor.Event): Int = when (event) {
         PerfMonitor.Event.COLD_START -> R.string.perf_event_cold_start
         PerfMonitor.Event.KEY_TO_COMMIT -> R.string.perf_event_key_to_commit
@@ -32,14 +32,20 @@ object PerfPanelLabels {
         PerfMonitor.Event.KEY_COMMIT -> R.string.perf_event_key_commit
         PerfMonitor.Event.MAIN_LAG -> R.string.perf_event_main_lag
         PerfMonitor.Event.KEY_SPECULATION -> R.string.perf_event_key_speculation
+        PerfMonitor.Event.KEY_QUEUE -> R.string.perf_event_key_queue
+        PerfMonitor.Event.KEY_RIME_QUEUE -> R.string.perf_event_key_rime_queue
+        PerfMonitor.Event.CANDIDATE_RESTORE -> R.string.perf_event_candidate_restore
+        PerfMonitor.Event.CANDIDATE_PANEL -> R.string.perf_event_candidate_panel
+        PerfMonitor.Event.FRAME_LAG -> R.string.perf_event_frame_lag
+        PerfMonitor.Event.FRAME_SUSPEND -> R.string.perf_event_frame_suspend
     }
 
     /** 运行时从资源解析全部事件标签（面板显示与报告文本共用同一份）。 */
     fun resolve(context: Context): Map<PerfMonitor.Event, String> =
         PerfMonitor.Event.entries.associateWith { context.getString(labelResId(it)) }
 
-    /** 聚合文案模板（与 `perf_aggregate_format` 同值）：%1$count %2$avg %3$unit %4$max。 */
-    const val DEFAULT_AGGREGATE_TEMPLATE = "%1\$d 次，均值 %2\$.1f %3\$s，最大 %4\$d %3\$s"
+    /** 聚合文案模板（与 `perf_aggregate_format` 同值）：%1$count %2$avg %3$unit %4$max %5$min %6$p95。 */
+    const val DEFAULT_AGGREGATE_TEMPLATE = "%1\$d 次，均值 %2\$.1f %3\$s，最大 %4\$d %3\$s，最小 %5\$d %3\$s，p95 %6\$d %3\$s"
 
     /** 运行时从资源取聚合文案模板。 */
     fun aggregateTemplate(context: Context): String =
@@ -61,5 +67,11 @@ object PerfPanelLabels {
         PerfMonitor.Event.KEY_COMMIT to "提交上屏",
         PerfMonitor.Event.MAIN_LAG to "主线程卡顿",
         PerfMonitor.Event.KEY_SPECULATION to "按键推测",
+        PerfMonitor.Event.KEY_QUEUE to "按键排队",
+        PerfMonitor.Event.KEY_RIME_QUEUE to "引擎排队",
+        PerfMonitor.Event.CANDIDATE_RESTORE to "候选恢复",
+        PerfMonitor.Event.CANDIDATE_PANEL to "候选刷新",
+        PerfMonitor.Event.FRAME_LAG to "帧迟到",
+        PerfMonitor.Event.FRAME_SUSPEND to "帧挂起",
     )
 }

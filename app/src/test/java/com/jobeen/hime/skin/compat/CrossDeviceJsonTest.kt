@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.compat
 
+import com.jobeen.hime.skin.layout.LayoutKeyModel
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
@@ -189,6 +190,38 @@ class CrossDeviceJsonTest {
         assertEquals("q", back.rows[0].keys[0].action.value)
     }
 
+    @Test fun layoutFromModel_flagsHeightTiersNotInWire() {
+        val key = LayoutKeyModel(
+            stableId = "k1",
+            label = "q",
+            widthWeight = 1.0,
+            rowSpan = 1,
+            alignSpanEnd = false,
+            tap = SkinAction.Text("q"),
+            swipeUp = null,
+            swipeDown = null,
+            longPress = null,
+        )
+        val withTier = LayoutModel(
+            layoutId = "layout-wire-height",
+            name = "高度",
+            rows = listOf(listOf(key)),
+            heightPercentLandscape = 80.0,
+        )
+        val rebuilt = CrossDeviceJson.layoutFromModel(
+            withTier,
+            CrossDeviceJson.WireInput(builtinLayout = "merged18"),
+        )
+        // 任一分档字段在位都只记一条“高度百分比不进 wire”诊断。
+        assertEquals(1, rebuilt.issues.count { it.code == "height_percent_not_in_wire" })
+        val plain = withTier.copy(heightPercentLandscape = null)
+        val rebuiltPlain = CrossDeviceJson.layoutFromModel(
+            plain,
+            CrossDeviceJson.WireInput(builtinLayout = "merged18"),
+        )
+        assertTrue(rebuiltPlain.issues.none { it.code == "height_percent_not_in_wire" })
+    }
+
     // MARK: - 布局拒收
 
     @Test fun invalidLayoutDocsRejected() {
@@ -313,5 +346,76 @@ class CrossDeviceJsonTest {
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), model.rows[3][1].tap)
         // 侧栏键未进主行，但记了 issue（wire 文档中保留）。
         assertTrue(decoded.toLayoutModel().let { model.rows.flatten().none { it.label == "分词" } })
+    }
+
+    // E1：FMT-m15 —— toLayoutModel 的侧栏 issue 经 issuesOut 返回调用方。
+    // 红（旧代码）：toLayoutModel 无 issues 出口，auxiliary_area_retained 丢失。
+    @Test fun toLayoutModel_returnsSideBarIssue() {
+        val decoded = CrossDeviceJson.decodeLayout(resource("cross-device-layout-phone9.json"))!!
+        assertTrue(decoded.auxiliaryAreas.orEmpty().sumOf { it.keys.size } > 0)
+        val out = mutableListOf<com.jobeen.hime.skin.model.SkinIssue>()
+        val model = decoded.toLayoutModel(out)
+        assertNotNull(model)
+        assertTrue(out.any { it.code == "auxiliary_area_retained" })
+    }
+
+    // E1：FMT-m16 —— layoutFromModel 丢弃的 8 类字段同样记 issue。
+    @Test fun layoutFromModel_flagsDroppedFields() {
+        val key = LayoutKeyModel(
+            stableId = "k1",
+            label = "q",
+            widthWeight = 1.0,
+            rowSpan = 2,
+            alignSpanEnd = false,
+            tap = SkinAction.Text("q"),
+            swipeUp = SkinAction.Command(WhitelistAction.DELETE),
+            swipeDown = null,
+            longPress = null,
+            preeditTap = SkinAction.Text("q"),
+            repeat = SkinAction.Command(WhitelistAction.DELETE),
+            landscapeWidthWeight = 0.5,
+            styleRef = "ghost",
+            spanCol = 0,
+            spanColEnd = 1,
+        )
+        val model = LayoutModel(
+            layoutId = "layout-wire-drops",
+            name = "丢字段",
+            rows = listOf(listOf(key)),
+            auxBar = com.jobeen.hime.skin.layout.AuxBar(
+                position = "left",
+                sizePercent = 12.0,
+                keys = emptyList(),
+            ),
+        )
+        val rebuilt = CrossDeviceJson.layoutFromModel(
+            model,
+            CrossDeviceJson.WireInput(builtinLayout = "merged18"),
+        )
+        val dropped = rebuilt.issues.filter { it.code == "layout_field_not_in_wire" }
+            .map { it.args.firstOrNull() as? String }
+        for (field in listOf(
+            "auxBar", "swipeUp/swipeDown/swipeLeft/swipeRight", "preeditTap/preeditSwipe*",
+            "repeat", "styleRef", "rowSpan", "spanCol/spanColEnd", "landscapeWidthWeight",
+        )) {
+            assertTrue("missing issue for $field, got $dropped", field in dropped)
+        }
+    }
+
+    // E1：FMT-m32 —— wire 宽度非法记 issue + 按 1 份计，不再整文件拒收。
+    // 红（旧代码）：decodeLayout 返回 null。
+    @Test fun wireInvalidWidth_reportedNotRejected() {
+        val doc = """
+            {"id":"w1","name":"W","input":{"builtinLayout":"merged18"},
+             "rows":[{"keys":[
+               {"label":"A","width":0,"action":{"type":"literal","value":"a"}},
+               {"label":"B","width":2,"action":{"type":"literal","value":"b"}}
+             ]}]}
+        """.trimIndent()
+        val decoded = CrossDeviceJson.decodeLayout(doc)
+        assertNotNull(decoded)
+        assertTrue(decoded!!.issues.any { it.code == "wire_key_width_invalid" })
+        assertEquals(1.0, decoded.rows[0].keys[0].widthWeight, 0.001)
+        assertEquals(2.0, decoded.rows[0].keys[1].widthWeight, 0.001)
     }
 }

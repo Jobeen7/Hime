@@ -3,6 +3,8 @@ package com.jobeen.hime.data.manager
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.image.SkinImageStore
+import com.jobeen.hime.skin.library.SkinColorMode
 
 object KeyboardManager {
     const val PREFS_NAME = "keyboard_settings"
@@ -78,24 +80,34 @@ object KeyboardManager {
         fun getHeightPercent(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("$PREFIX.height", DEFAULT_KEYBOARD_HEIGHT)
+                .let { clampHeightPercent(it, false) }
         }
 
         fun setHeightPercent(context: Context, percent: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                putInt("$PREFIX.height", percent)
+                putInt("$PREFIX.height", clampHeightPercent(percent, false))
             }
         }
 
         fun getHeightPercentLandscape(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("$PREFIX.height_landscape", DEFAULT_KEYBOARD_HEIGHT_LANDSCAPE)
+                .let { clampHeightPercent(it, true) }
         }
 
         fun setHeightPercentLandscape(context: Context, percent: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                putInt("$PREFIX.height_landscape", percent)
+                putInt("$PREFIX.height_landscape", clampHeightPercent(percent, true))
             }
         }
+
+        /**
+         * App 设置高度百分率钳制（M-R5，纯函数，供单测）：读写同域，
+         * 与设置页滑杆域一致——竖屏 20–50、横屏 30–70。备份恢复／
+         * 异常 prefs 值（0、负数、300）在此拦下，不得进入高度决议。
+         */
+        internal fun clampHeightPercent(percent: Int, isLandscape: Boolean): Int =
+            if (isLandscape) percent.coerceIn(30, 70) else percent.coerceIn(20, 50)
 
         fun getIgnoreInsets(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -125,6 +137,8 @@ object KeyboardManager {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString("$PREFIX.theme", themeId)
             }
+            // M-R8：主题 id 写入即主题切换，图片缓存世代失效。
+            SkinImageStore.invalidate()
         }
 
         fun getLightThemeId(context: Context): String {
@@ -243,6 +257,37 @@ object KeyboardManager {
                 },
                 followSystem = themeId in REMOVED_BUILTIN_IDS,
             )
+        }
+
+        /** 单主题激活的槽位写回结果：三槽写回值。 */
+        data class SingleThemeActivation(
+            val themeId: String,
+            val lightThemeId: String,
+            val darkThemeId: String,
+        )
+
+        /**
+         * 单主题激活（风景／莫奈式口）的槽位写回决策（纯函数，主机单测覆盖）：
+         * 生效 id 在 LIGHT/DARK 模式下只读浅／深槽位（见
+         * KeyboardColors.effectiveBuiltinThemeId），单槽激活须把主题 id
+         * 同步写进当前模式对应的槽位，否则点卡只写单槽、键盘保持旧主题，
+         * Toast 却照常报“已切换”（风景背景真机不生效，2026-12-10）。
+         * - LIGHT → 浅槽写主题 id，深槽不动；
+         * - DARK → 深槽写主题 id，浅槽不动；
+         * - SYSTEM → 单槽本身即生效，两槽不动。
+         * 与 activateDefaultTheme / resetToDefault 的三槽写法对齐；#330
+         * 只修了风景，莫奈与随机主题由本批 M-A3 同款推广
+         * （见 activateMonetTheme / ThemeImport.apply）。
+         */
+        fun resolveSingleThemeActivation(
+            mode: SkinColorMode,
+            themeId: String,
+            lightThemeId: String,
+            darkThemeId: String,
+        ): SingleThemeActivation = when (mode) {
+            SkinColorMode.LIGHT -> SingleThemeActivation(themeId, themeId, darkThemeId)
+            SkinColorMode.DARK -> SingleThemeActivation(themeId, lightThemeId, themeId)
+            SkinColorMode.SYSTEM -> SingleThemeActivation(themeId, lightThemeId, darkThemeId)
         }
 
         object Padding {
@@ -546,6 +591,34 @@ object KeyboardManager {
 
         object KeyBorderStroke {
             const val KEY = "keyboard.key_border_stroke"
+
+            fun isEnabled(context: Context): Boolean {
+                return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(KEY, true)
+            }
+
+            fun setEnabled(context: Context, enabled: Boolean) {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                    putBoolean(KEY, enabled)
+                }
+            }
+
+            /**
+             * 生效描边：边框开关与描边开关须同时开。描边开关默认开，
+             * 故既有用户视觉不变；任一开关关 → 描边色取透明（只画填充）。
+             */
+            fun isStrokeDrawn(context: Context): Boolean =
+                isEnabled(context) && KeyBorderOutline.isEnabled(context)
+        }
+
+        /**
+         * 按键边框描边第二开关（C6：与“绘制按键边框”并列）：
+         * 只控制描边线是否画——关则只画填充不画描边，开则画描边。
+         * 默认开，与既有行为一致；设置页 UI 是后续项（等新设置页），
+         * 本项只落数据层（偏好键 + 默认值）。
+         */
+        object KeyBorderOutline {
+            const val KEY = "keyboard.key_border_outline"
 
             fun isEnabled(context: Context): Boolean {
                 return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

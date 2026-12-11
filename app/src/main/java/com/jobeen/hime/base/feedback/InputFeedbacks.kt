@@ -20,6 +20,18 @@ import com.jobeen.hime.skin.diag.DiagLog
 import java.io.File
 import timber.log.Timber
 
+/**
+ * 每皮按键音档位：普通键 / 删除键 / 修饰键——与主题包 `keySounds`
+ * 三档（click / delete / modifier）一一对应。档位是播放概念，
+ * 放反馈层；主题包只存每档引用的包内文件路径（ThemeKeySounds，
+ * 在 skin.pack；本文件不依赖它，只收它算好的资产 id 表）。
+ */
+enum class KeySoundKind {
+    Click,
+    Delete,
+    Modifier,
+}
+
 class InputFeedbacks private constructor() {
     enum class SoundEffect {
         Standard,
@@ -39,6 +51,29 @@ class InputFeedbacks private constructor() {
         // 出厂 pop（不进应用事务状态机，裁定 §10.1-8） ----
         @Volatile private var skinSounds: Map<String, Int> = emptyMap()
         @Volatile private var skinSoundsLoaded: Set<String> = emptySet()
+        /**
+         * M-Y1：主题按键音档位 → 资产 id（切主题时随 [installSkinSounds]
+         * 一并安装、随 [clearSkinSounds] 一并卸载；只保留文件已在
+         * 安装表内的档）。DOWN 路按档位经 [themeKeySoundEffect] 取用。
+         */
+        @Volatile private var themeKeySoundAssetIds: Map<KeySoundKind, String> = emptyMap()
+
+        /** 测试缝：当前已安装的主题按键音档位表（不碰 SoundPool）。 */
+        fun themeKeySoundAssetIdsForTest(): Map<KeySoundKind, String> = themeKeySoundAssetIds
+
+        /**
+         * M-Y1：主题按键音注册表更新（纯 bookkeeping，可 JVM 单测，
+         * 不碰 Context 与 SoundPool）：只保留文件已在安装表内的档，
+         * 缺失文件的档播放时回退出厂音（与 installFiles 同口径）。
+         */
+        fun installThemeKeySoundRegistry(
+            assetIds: Map<KeySoundKind, String>,
+            files: Map<String, File>,
+        ) {
+            synchronized(lock) {
+                themeKeySoundAssetIds = assetIds.filterValues { it in files }
+            }
+        }
         /** soundId → 资产 id（load 完成回调反查用，只在 lock 内读写）。 */
         private val pendingSkinLoads = mutableMapOf<Int, String>()
         /** 自定义音效池状态：路径变化时惰性换装，load 异步、就绪前播出厂音 */
@@ -200,9 +235,21 @@ class InputFeedbacks private constructor() {
             }
         }
 
+        /**
+         * B-X2：标准音放行判定（纯函数，可 JVM 单测）——App 开关开且
+         * 铃声模式为响铃。[soundEffect] 与 [skinSoundEffect] 共用同一
+         * 口径，与 [RingerGate] KDoc“作用于全部按键音”一致（此前
+         * soundEffect 不查门，静音/振动模式下标准音仍可能播放）。
+         */
+        internal fun shouldPlayStandardSound(soundEnabled: Boolean, ringerMode: Int): Boolean =
+            soundEnabled && RingerGate.shouldPlay(ringerMode)
+
         fun soundEffect(context: Context, effect: SoundEffect) {
             ensureFeedbackCache(context)
             if (cachedSoundEnabled != true) return
+            // B-X2：标准音补铃声模式门（与 skinSoundEffect 同款一行）；
+            // previewSoundEffect 经此路，试听与按键同闸（其 KDoc 原已如此承诺）。
+            if (!RingerGate.shouldPlay(context)) return
             // 服务销毁已释放池时惰性重建：AppStartup 的初始化步
             // 骤是进程内一次性的，服务在同进程重建不会再跑，靠这
             // 里按需拉起（load 异步，本次按键可能无声、与冷启动
@@ -210,17 +257,26 @@ class InputFeedbacks private constructor() {
             if (soundPool == null) initSoundPool(context)
             when (effect) {
                 SoundEffect.Standard -> {
-                    ensureCustomSoundLoaded()
-                    val vol = (cachedSoundVolume ?: 100) / 100f
-                    val customId = customSoundId
-                    if (cachedCustomSoundEnabled == true && customId != 0 &&
-                        customSoundLoadedPath != null
-                    ) {
-                        soundPool?.play(customId, vol, vol, 1, 0, 1.0f)
-                    } else if (isPopLoaded && popSoundId != 0) {
-                        soundPool?.play(popSoundId, vol, vol, 1, 0, 1.0f)
-                    }
+                    playCustomOrPop((cachedSoundVolume ?: 100) / 100f)
                 }
+            }
+        }
+
+        /**
+         * 自定义音效次之、出厂 pop 最后（B-C4：[soundEffect] 标准分支
+         * 与 [skinSoundEffect] 未就绪分支的同款回退，只留一份）。
+         * 不含任何闸口：开关与铃声模式门由调用方 [soundEffect] 在调前
+         * 判定（B-X2 已修：标准音经 soundEffect 补门，与皮肤音同闸）。
+         */
+        private fun playCustomOrPop(vol: Float) {
+            ensureCustomSoundLoaded()
+            val customId = customSoundId
+            if (cachedCustomSoundEnabled == true && customId != 0 &&
+                customSoundLoadedPath != null
+            ) {
+                soundPool?.play(customId, vol, vol, 1, 0, 1.0f)
+            } else if (isPopLoaded && popSoundId != 0) {
+                soundPool?.play(popSoundId, vol, vol, 1, 0, 1.0f)
             }
         }
 
@@ -265,9 +321,16 @@ class InputFeedbacks private constructor() {
          * 安装一版快照的皮肤音效（旧版整表卸载）：快照切换期由
          * 装配层调用（详设 §7.2-1）。load 异步进行，完成前该键
          * 播出厂 pop（见 [skinSoundEffect]）。
+         * M-Y1：[themeAssetIds] 为主题包的档位 → 资产 id 表（无则空）；
+         * 档位表随声音文件一并安装／卸载（见 [installThemeKeySoundRegistry]）。
          */
-        fun installSkinSounds(context: Context, files: Map<String, File>) {
+        fun installSkinSounds(
+            context: Context,
+            files: Map<String, File>,
+            themeAssetIds: Map<KeySoundKind, String> = emptyMap(),
+        ) {
             if (soundPool == null) initSoundPool(context)
+            installThemeKeySoundRegistry(themeAssetIds, files)
             synchronized(lock) {
                 val pool = soundPool
                 for ((_, soundId) in skinSounds) {
@@ -290,9 +353,10 @@ class InputFeedbacks private constructor() {
             }
         }
 
-        /** 卸载全部皮肤音效（回内置默认/失效时）。 */
+        /** 卸载全部皮肤音效（回内置默认/失效时）；主题按键音档位表一并清。 */
         fun clearSkinSounds() {
             synchronized(lock) {
+                themeKeySoundAssetIds = emptyMap()
                 for ((_, soundId) in skinSounds) {
                     runCatching { soundPool?.unload(soundId) }
                 }
@@ -323,16 +387,47 @@ class InputFeedbacks private constructor() {
                     mapOf("assetId" to assetId),
                 )
                 // 皮肤音未就绪：自定义音效次之，出厂音最后
-                ensureCustomSoundLoaded()
-                val customId = customSoundId
-                if (cachedCustomSoundEnabled == true && customId != 0 &&
-                    customSoundLoadedPath != null
-                ) {
-                    soundPool?.play(customId, vol, vol, 1, 0, 1.0f)
-                } else if (isPopLoaded && popSoundId != 0) {
-                    soundPool?.play(popSoundId, vol, vol, 1, 0, 1.0f)
-                }
+                playCustomOrPop(vol)
             }
+        }
+
+        /**
+         * 每皮按键音取用（纯函数，可 JVM 单测）：按档位取主题包算好的
+         * 资产 id；该档未定义返回 null，调用方回退标准音，不静默播错音。
+         */
+        fun resolveThemeKeySoundAssetId(
+            kind: KeySoundKind,
+            assetIds: Map<KeySoundKind, String>,
+        ): String? = assetIds[kind]
+
+        /**
+         * 每皮按键音播放（按键 DOWN 触发）：有该档资产 id 时走已有的
+         * 皮肤音注册表（[skinSoundEffect]，未就绪回退出厂音）；该档
+         * 未定义时走标准音（[soundEffect]，应用级自定义音效/出厂音）。
+         * 不新建播放器、不新增闸口：开关与铃声模式门与既有两路相同。
+         * 安装由调用方在切主题时做：把主题包的
+         * `keySounds.installFiles(skinId, packDir)` 传给
+         * [installSkinSounds]；卸载沿用 [clearSkinSounds]。
+         */
+        fun themeKeySoundEffect(
+            context: Context,
+            kind: KeySoundKind,
+            assetIds: Map<KeySoundKind, String>,
+        ) {
+            val assetId = resolveThemeKeySoundAssetId(kind, assetIds)
+            if (assetId != null) {
+                skinSoundEffect(context, assetId)
+            } else {
+                soundEffect(context, SoundEffect.Standard)
+            }
+        }
+
+        /**
+         * M-Y1：每皮按键音播放（按键 DOWN 触发，档位表取已安装表）：
+         * 切主题时由激活链装表；未装表／该档未定义时走标准音。
+         */
+        fun themeKeySoundEffect(context: Context, kind: KeySoundKind) {
+            themeKeySoundEffect(context, kind, themeKeySoundAssetIds)
         }
 
         fun release() {
@@ -342,6 +437,7 @@ class InputFeedbacks private constructor() {
                 popSoundId = 0
                 isPopLoaded = false
                 skinSounds = emptyMap()
+                themeKeySoundAssetIds = emptyMap()
                 skinSoundsLoaded = emptySet()
                 pendingSkinLoads.clear()
                 customSoundId = 0

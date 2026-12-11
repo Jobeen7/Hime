@@ -105,6 +105,16 @@ object ResourceExtractorUtil {
     }
 
     /**
+     * zip-slip 判定共用（D 批 B-C8）：目标路径是否落在目标目录内
+     * （等于目录本身也算在内）。必须带分隔符比较：纯前缀会被
+     * "<dest>2/..." 这类同前缀兄弟目录绕过。[resolveDestFile] 与
+     * WanxiangUpdateManager.extractDicts 共用此判定。
+     */
+    internal fun isPathInsideDir(destCanonicalPath: String, destFile: File): Boolean =
+        destFile.path == destCanonicalPath ||
+            destFile.path.startsWith(destCanonicalPath + File.separator)
+
+    /**
      * 条目目标解析（全量与差量共用）：跳过条目（白名单外的系统文件）
      * 与非法路径（zip slip）时记日志并返回 null；其余返回规范化目标文件。
      */
@@ -116,10 +126,7 @@ object ResourceExtractorUtil {
             return null
         }
         val destFile = File(destDir, name).canonicalFile
-        // 必须带分隔符比较：纯前缀会被 "<dest>2/..." 这类同前缀兄弟目录绕过
-        if (destFile.path != destCanonicalPath &&
-            !destFile.path.startsWith(destCanonicalPath + File.separator)
-        ) {
+        if (!isPathInsideDir(destCanonicalPath, destFile)) {
             Timber.w("  skipped illegal path: %s", name)
             return null
         }

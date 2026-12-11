@@ -248,7 +248,7 @@ class LauncherIconSmokeTest {
         val activity = launchHost()
         try {
             show(activity) {
-                BuiltinThemeScreen(onBack = {}, onOpenLayout = {})
+                BuiltinThemeScreen(onBack = {})
             }
             // LaunchedEffect 在 IO 线程加载主题包与图标主题，等它
             // 落盘重组后再断言（图标主题组只在加载成功时出现）。

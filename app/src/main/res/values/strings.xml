@@ -125,6 +125,7 @@
     <string name="layout_editor_action_value">内容</string>
     <string name="layout_editor_command_delete">退格</string>
     <string name="layout_editor_command_space">空格</string>
+    <string name="space_key_confirm">选定</string>
     <string name="layout_editor_command_enter">回车</string>
     <string name="layout_editor_command_caps">大写锁定</string>
     <string name="layout_editor_command_toggle_ascii_mode">中英切换</string>
@@ -256,11 +257,20 @@
     <string name="layout_editor_snippet_template">片段模板</string>
     <string name="layout_editor_keyboard_type_label">键盘类型</string>
     <string name="layout_issue_height_percent">heightPercent %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已现场生成</string>
+    <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s 超出 50–200，已忽略</string>
+    <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s 超出 50–200，已忽略</string>
+    <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s 超出 50–200，已忽略</string>
+    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已按行列派生</string>
     <string name="layout_issue_key_width_invalid">第 %1$d 行键“%2$s”宽度非法，已按行内均分处理</string>
     <string name="layout_issue_action_unparsable">第 %1$d 行键“%2$s”的 %3$s 无法解析，已回落为输入标签文字</string>
     <string name="layout_issue_action_not_array">第 %1$d 行键“%2$s”的 %3$s 不是数组，已忽略</string>
     <string name="layout_issue_action_item_unparsable">第 %1$d 行键“%2$s”的 %3$s 有一项无法解析，已跳过该项</string>
+    <string name="layout_issue_key_label_missing">第 %1$d 行有个按键缺少 label/text，已跳过</string>
+        <string name="layout_issue_row_span_invalid">第 %1$d 行键“%2$s”跨行数 %3$s 非法，已回落为 1</string>
+        <string name="layout_issue_span_invalid">第 %1$d 行键“%2$s”跨列区间 %3$s 非法，已回落旧口径</string>
+        <string name="layout_issue_long_press_too_many">第 %1$d 行键“%2$s”长按动作有 %3$d 个，编辑器只保留首个</string>
+        <string name="layout_issue_validator_bad_span">第 %1$d 行第 %2$d 键跨列区间 [%3$s, %4$s) 非法，应为 0 ≤ spanCol &lt; spanColEnd</string>
+        <string name="layout_issue_validator_dangling_style_ref">第 %1$d 行第 %2$d 键引用的样式“%3$s”不在 keyStyles 表中</string>
     <string name="layout_issue_style_role_unknown">第 %1$d 行键“%2$s”的样式角色 %3$s 未知，已忽略</string>
     <string name="layout_issue_yaml_hime_field">布局“%1$s”键“%2$s”的 hime.%3$s 无法解析，已用标准字段回落</string>
     <string name="layout_issue_yaml_token">布局“%1$s”键“%2$s”的 %3$s（%4$s）无法解析，已回落为输入标签文字</string>
@@ -335,6 +345,15 @@
     <string name="skin_issue_unsupported_merge_key">合并键 &lt;&lt; 不支持，已跳过</string>
     <string name="skin_issue_unsupported_sections_skipped">未消费的顶层字段：%1$s</string>
     <string name="skin_issue_unresolved_color_alias">%1$s 个颜色别名未解析到十六进制值（终点为角色名或图片引用），已跳过</string>
+    <string name="skin_issue_invalid_color_value">%1$s 个非法颜色值已跳过（不是有效的十六进制颜色）</string>
+    <string name="skin_issue_layout_field_not_in_wire">布局字段“%1$s”无 wire 等价物，已丢弃</string>
+        <string name="skin_issue_wire_key_width_invalid">键“%1$s”宽度非法，已按行内均分处理</string>
+    <string name="skin_issue_background_type_unknown">背景类型“%1$s”未知，整文件已拒绝</string>
+        <string name="skin_issue_long_press_delay_ignored">布局的 longPressDelay 已忽略：长按时延走全局手势设置，不按布局取值</string>
+        <string name="layout_issue_aux_bar_position_unsupported">侧栏位置“%1$s”不受支持（只接 left），侧栏已忽略</string>
+        <string name="layout_issue_aux_bar_keys_fallback_default">侧栏显式 keys 全部无法解析，已回落默认 7 符号</string>
+    <string name="skin_issue_background_image_guessed">背景图未在 BACK_STYLE 中声明，按文件名猜测为：%1$s（可能是按键切图）</string>
+        <string name="skin_issue_back_style_truncated">BACK_STYLE 层数超限，已截断，丢弃 %1$s 层</string>
     <string name="skin_issue_page_switch_cross_keyboard">跨键盘切换键一期不支持：%1$s（目标键盘未导入）</string>
     <string name="skin_issue_unmapped_click">未映射的主题功能键：%1$s</string>
     <string name="skin_issue_unmapped_send">未映射的组合键：%1$s</string>
@@ -343,6 +362,8 @@
     <string name="skin_issue_file_too_large">文件过大（超过 256 MiB）</string>
     <string name="skin_issue_unknown_format">无法识别的皮肤文件格式：%1$s</string>
     <string name="skin_issue_staging_failed">暂存文件写入失败</string>
+    <string name="skin_issue_install_failed">皮肤源文件写入失败</string>
+    <string name="skin_issue_rename_failed">皮肤目录改名失败</string>
     <string name="skin_issue_yaml_parse_failed">YAML 主题解析失败</string>
     <string name="skin_issue_json_decode_failed">外观/布局 JSON 解码失败</string>
     <string name="skin_issue_layout_json_decode_failed">自有布局 JSON 解码失败</string>
@@ -567,10 +588,11 @@
     <string name="about_us">关于我们</string>
     <!-- 诊断与复位卡 -->
     <string name="about_diag_export">导出诊断日志</string>
+    <string name="about_diag_mode">诊断模式</string>
+    <string name="about_diag_mode_desc">开启后记录按键到上屏的耗时，用于排查输入延迟</string>
     <string name="about_selfcheck">模块自检</string>
     <string name="about_diag_share">导出诊断日志</string>
     <string name="about_diag_failed">导出失败，请重试</string>
-    <string name="about_diag_empty">暂无日志可导出</string>
     <string name="about_contact_repo">开源仓库</string>
     <string name="about_contact_issues">反馈问题</string>
     <string name="about_contact_open_failed">无法打开链接，请检查是否安装浏览器</string>
@@ -603,11 +625,6 @@
     <string name="external_rime_dir_switching">切换中…</string>
     <string name="ime_not_current_switch">不是当前输入法，点按切换输入法</string>
     <string name="rime_assistant_title">Rime AI 助手</string>
-    <string name="rime_deploy">部署</string>
-    <string name="rime_deploy_running">部署中…</string>
-    <string name="rime_sync">同步</string>
-    <string name="rime_sync_running">同步中…</string>
-    <string name="rime_reset">方案重置</string>
     <string name="rime_notice">键盘显示 RIME 通知</string>
     <string name="rime_notice_desc">部署/同步完成后，下次打开键盘时在键盘区提示一次。关闭后不再提示。</string>
     <string name="rime_sync_folder">同步文件夹</string>
@@ -939,6 +956,9 @@
     <string name="ai_title">命令面板</string>
     <string name="row_sub_ai">管理命令面板、AI 与子模式设置</string>
 
+    <!-- AI 主题助手页（§3.2-2；E3 批挂接用标题串） -->
+    <string name="ai_theme_assistant_title">AI 主题助手</string>
+
     <!-- F12b 离线翻译语言包 -->
     <string name="translation_packs_title">离线翻译语言包</string>
     <string name="row_sub_translation_packs">下载、管理离线翻译语言包</string>
@@ -1009,22 +1029,7 @@
     <string name="merged_backup_sub">重功能，开启后备份打包可用</string>
     <string name="merged_layoutconv_title">布局转换</string>
     <string name="merged_layoutconv_sub">重功能，开启后布局导入/应用与皮肤包装配可用</string>
-    <string name="merged_group_assistant">智能助手演示</string>
-    <string name="merged_intent_summarize">总结</string>
-    <string name="merged_intent_translate">翻译</string>
-    <string name="merged_intent_rewrite">改写</string>
-    <string name="merged_intent_unknown">通用处理</string>
-    <string name="merged_assistant_context">上下文</string>
-    <string name="merged_assistant_context_hint">输入处理文本，测试提示词</string>
-    <string name="merged_assistant_prompt">生成提示词</string>
-    <string name="merged_assistant_command">命令字</string>
-    <string name="merged_assistant_command_hint">输入 /summarize 等</string>
-    <string name="merged_assistant_parse">意图解析</string>
-    <string name="merged_assistant_clean">回复清洗</string>
     <string name="merged_group_multilang">多语言路由</string>
-    <string name="merged_multilang_input">输入文本</string>
-    <string name="merged_multilang_input_hint">输入文本，测试路由</string>
-    <string name="merged_multilang_result">路由结果</string>
     <string name="merged_multilang_directory">方案目录</string>
     <string name="merged_multilang_not_connected">未接入</string>
     <string name="merged_multilang_not_installed">未安装</string>
@@ -1047,13 +1052,7 @@
     <string name="merged_multilang_gloss_lookup">查释义</string>
     <string name="merged_multilang_gloss_not_found">种子词表里没有这个词</string>
     <string name="merged_multilang_gloss_seed">释义种子词表已内置（%1$d 条），完整词表待后续下载包。</string>
-    <string name="merged_group_external">外部引擎编解码</string>
-    <string name="merged_external_input">输入文本</string>
-    <string name="merged_external_input_hint">输入 /external … 时发往已配端点（明文 TCP）；未配端点时只做编解码回显</string>
-    <string name="merged_external_encoded">编码字节数</string>
-    <string name="merged_external_decoded">解码回显</string>
-    <string name="merged_external_note">说明：已配置端点时走真实 Socket IPC：先发 HELLO 握手帧（含鉴权 token），再发明文文本；未配置端点时只做编解码回显，不建连。</string>
-    <string name="merged_group_endpoints">服务端点（仅保存，不联网）</string>
+    <string name="merged_group_endpoints">服务端点</string>
     <string name="merged_ai_endpoint">AI 助手端点</string>
     <string name="merged_ai_endpoint_hint">https 地址（http 仅限局域网）；空=未配置；保存只写偏好，不联网、不自动连接</string>
     <string name="merged_external_endpoint">外部引擎端点</string>
@@ -1061,7 +1060,7 @@
     <string name="merged_endpoint_save">保存端点</string>
     <string name="merged_endpoint_saved">已保存</string>
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
-    <string name="merged_endpoint_note">仅写入偏好，不发起网络请求、不自动连接；AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。外部端点以原始 TCP 明文传输，见上。</string>
+    <string name="merged_endpoint_note">保存本身不发起连接；功能被调用时才使用此端点。AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。外部端点以原始 TCP 明文传输，见上。</string>
     <string name="merged_endpoint_keystore_unavailable">系统密钥不可用，端点未保存</string>
     <string name="merged_external_token">鉴权 token</string>
     <string name="merged_external_token_hint">已保存 token，留空保持不变；填入则替换</string>
@@ -1154,6 +1153,14 @@
     <string name="ai_edit_skip_polish">跳过润色</string>
     <string name="ai_edit_failed">润色失败：%1$s</string>
     <string name="ai_edit_listening">正在听指令…</string>
+    <string name="ai_edit_panel_enabled_title">启用语音编辑面板</string>
+    <string name="ai_edit_panel_enabled_desc">语音识别后弹出 AI 编辑面板；关闭后识别文本照常上屏</string>
+    <string name="ai_edit_auto_select_title">自动选择润色提示词</string>
+    <string name="ai_edit_auto_select_desc">润色前先由 AI 判断适合的提示词；手动选过提示词时不自动判断</string>
+    <string name="ai_edit_default_last_asr_title">默认编辑上次语音</string>
+    <string name="ai_edit_default_last_asr_desc">无选区时，默认把上次语音识别文本作为编辑目标</string>
+    <string name="sentence_learning_title">常用句学习</string>
+    <string name="sentence_learning_desc">全本地记录常打的整句，7 天内满 3 次后可作为常用句建议</string>
 
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>
@@ -1223,13 +1230,6 @@
     <string name="smart_prediction_save_done">已保存到本机</string>
     <string name="smart_prediction_save_no_engine">引擎未运行，无待保存的学习</string>
     <string name="smart_prediction_refresh">刷新统计</string>
-    <string name="smart_prediction_clear">清除学习数据</string>
-    <string name="smart_prediction_clear_desc">清空本机学到的全部搭配</string>
-    <string name="smart_prediction_clear_title">清除学习数据</string>
-    <string name="smart_prediction_clear_text">清除后本机学到的搭配全部删除，打字时从空表重新学习。此操作不可恢复。</string>
-    <string name="smart_prediction_clear_confirm">清除</string>
-    <string name="smart_prediction_clear_done">已清除学习数据</string>
-    <string name="smart_prediction_clear_failed">清除失败：学习文件无法删除</string>
     <string name="smart_prediction_cancel">取消</string>
     <string name="smart_prediction_busy">处理中…</string>
     <string name="smart_prediction_failed">操作失败：%1$s</string>
@@ -1705,7 +1705,12 @@
     <string name="theme_editor_factory_restored">已恢复出厂样式</string>
     <string name="theme_editor_factory_failed">恢复失败</string>
     <string name="theme_color_alpha">透明度</string>
+    <string name="theme_color_alpha_zero">透明度为 0：颜色完全透明，键面将看不见此颜色。</string>
     <string name="theme_editor_reset_factory">恢复主题出厂样式</string>
+    <string name="theme_editor_reset_baseline">恢复到打开时状态</string>
+    <string name="theme_editor_discard_title">放弃未保存的修改？</string>
+    <string name="theme_editor_discard_message">当前主题有未保存的修改，返回将丢弃这些修改。</string>
+    <string name="theme_editor_discard">放弃</string>
     <string name="theme_editor_reset_factory_message">会删掉这个主题的所有自定义（%1$s），恢复成主题自带的样子。</string>
     <string name="theme_editor_reset_confirm">恢复</string>
     <string name="theme_editor_export_patch">导出我的改动（补丁）</string>
@@ -1762,6 +1767,8 @@
     <string name="theme_editor_color_toast_back">提示背景</string>
     <string name="theme_editor_color_toast_text">提示文字</string>
     <string name="theme_editor_slider_corner">圆角</string>
+    <string name="theme_editor_slider_blur">背景模糊</string>
+    <string name="theme_editor_slider_brightness">背景亮度</string>
     <string name="theme_editor_slider_border_width">描边宽</string>
     <string name="theme_editor_slider_inset_x">横向间距</string>
     <string name="theme_editor_slider_inset_y">纵向间距</string>
@@ -1792,6 +1799,13 @@
     <string name="color_mode_light">浅色</string>
     <string name="color_mode_dark">深色</string>
     <string name="skin_lib_scan_import">扫码导入</string>
+    <string name="skin_lib_import_archive_zip">导入归档 ZIP</string>
+    <string name="skin_lib_export_archive_zip">导出归档 ZIP</string>
+    <string name="skin_lib_archive_invalid_title">归档文件无效</string>
+    <string name="skin_lib_archive_invalid_body">该文件不是有效的主题归档。</string>
+    <string name="skin_lib_archive_imported_title">已导入主题</string>
+    <string name="skin_lib_archive_imported">已导入“%1$s”，并设为当前主题。</string>
+    <string name="skin_lib_archive_background_missing">归档里没有随包的背景图（或恢复失败），主题已按纯色背景导入。</string>
     <string name="skin_lib_share_skin">分享皮肤</string>
     <string name="skin_lib_export_skin">导出</string>
     <string name="skin_lib_reset_builtin">重置内置</string>
@@ -1801,8 +1815,10 @@
     <string name="skin_lib_reset_done">已恢复内置默认主题</string>
     <string name="keyboard_theme_share_title">键盘主题二维码</string>
     <string name="keyboard_theme_share_subtitle">用另一台设备扫码即可导入该主题</string>
+    <string name="theme_qr_colors_only">二维码仅分享配色：按键音、绑定与背景图资产不包含在内</string>
     <string name="keyboard_theme_share_text">键盘主题：%1$s\n主题码：%2$s</string>
     <string name="keyboard_theme_share_failed">分享失败，请重试</string>
+    <string name="keyboard_theme_qr_failed">二维码生成失败，请重试</string>
     <string name="keyboard_theme_copy_code">复制主题码</string>
     <string name="keyboard_theme_scan_source">选择导入方式</string>
     <string name="keyboard_theme_scan_camera">从相机扫描</string>
@@ -2146,6 +2162,11 @@
     <string name="color_custom">自定义颜色</string>
     <string name="fonts_title">字体</string>
     <string name="font_import_failed">导入失败：文件无效、格式不支持或超过 32MB。</string>
+    <string name="font_import_failed_size">导入失败：文件超过 32MB。</string>
+    <string name="font_import_failed_format">导入失败：格式不支持，仅支持 TTF/OTF 字体文件。</string>
+    <string name="font_import_failed_invalid">导入失败：文件无效，无法识别为字体文件。</string>
+    <string name="font_import_failed_io">导入失败：无法读取所选文件。</string>
+    <string name="font_bundled">主题绑定字体：%1$s</string>
     <string name="font_role_key">按键文字</string>
     <string name="font_role_candidate">候选文字</string>
     <string name="font_role_comment">候选注释</string>
@@ -2267,6 +2288,7 @@
     <string name="stats_img_privacy">数据仅存本机 · 只记数量与耗时，不记输入内容</string>
     <string name="perf_panel_title">键盘性能</string>
     <string name="perf_send">发送</string>
+    <string name="perf_copy">复制</string>
     <string name="perf_event_cold_start">冷启动</string>
     <string name="perf_event_key_to_commit">按键提交</string>
     <string name="perf_event_skin_apply">皮肤应用</string>
@@ -2278,7 +2300,13 @@
     <string name="perf_event_key_commit">提交上屏</string>
     <string name="perf_event_main_lag">主线程卡顿</string>
     <string name="perf_event_key_speculation">按键推测</string>
-    <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s</string>
+    <string name="perf_event_key_queue">按键排队</string>
+    <string name="perf_event_key_rime_queue">引擎排队</string>
+    <string name="perf_event_candidate_restore">候选恢复</string>
+    <string name="perf_event_candidate_panel">候选刷新</string>
+    <string name="perf_event_frame_lag">帧迟到</string>
+    <string name="perf_event_frame_suspend">帧挂起</string>
+    <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s，最小 %5$d %3$s，p95 %6$d %3$s</string>
     <string name="symbol_bar_config_invalid">符号栏配置无效</string>
     <string name="symbol_bar_not_configured">符号栏未配置</string>
     <string name="voice_hint_start_failed">语音启动失败，请重试</string>
@@ -2346,15 +2374,15 @@
     <string name="perf_report_section_storage">存储位置</string>
     <string name="perf_report_row_no_data">暂无数据</string>
     <string name="perf_report_row_total_memory">总内存</string>
-    <string name="perf_report_row_avail_memory">距上限剩余</string>
+    <string name="perf_report_row_avail_memory">系统可用内存</string>
     <string name="perf_report_row_cpu">CPU</string>
     <string name="perf_report_row_since_last">距上次采集</string>
     <string name="perf_report_row_keyboard_ui">键盘界面</string>
-    <string name="perf_report_row_skin_cache">皮肤图片缓存（估算）</string>
     <string name="perf_report_row_view_count">视图数量</string>
     <string name="perf_report_row_other">其余</string>
     <string name="perf_report_row_malloc_heap">malloc 堆</string>
     <string name="perf_report_row_graphics">图形</string>
+    <string name="perf_report_row_java_heap">Java 堆</string>
     <string name="perf_report_row_stack">栈</string>
     <string name="perf_report_row_code">代码与映射文件</string>
     <string name="perf_report_row_other_mem">其他</string>
@@ -2366,19 +2394,23 @@
     <string name="perf_report_no_data_value">冷启动／按键提交／皮肤应用／掉帧／内存五项随使用累计</string>
     <string name="perf_report_cpu_sampled">%1$.1f%%（采样值）</string>
     <string name="perf_report_first_collection">首次打开</string>
-    <string name="perf_report_keyboard_ui_value">%1$d 个视图 · 图形 %2$s</string>
-    <string name="perf_report_skin_cache_value">%1$d 项 · 约 %2$s</string>
+    <string name="perf_report_keyboard_ui_value">%1$s</string>
     <string name="perf_report_malloc_allocated_value">%1$s</string>
-    <string name="perf_report_rime_files_value">%1$d 个 · 共 %2$s（目录统计口径，非 fd 口径）</string>
+    <string name="perf_report_rime_files_value">%1$d 个 · 共 %2$s</string>
     <string name="perf_report_leveldb_empty">0 个</string>
-    <string name="perf_report_leveldb_value">%1$d 个：%2$s</string>
-    <string name="perf_report_leveldb_separator">、</string>
+    <string name="perf_report_leveldb_value">%1$d 个</string>
     <string name="perf_report_duration_hours_minutes">%1$d小时%2$d分</string>
     <string name="perf_report_duration_minutes_seconds">%1$d分%2$d秒</string>
     <string name="perf_report_duration_seconds">%1$d秒</string>
     <string name="perf_report_seconds">%1$.1f 秒</string>
     <string name="perf_report_title">键盘性能</string>
     <string name="perf_report_first_sample_note">首次采集（无差值）</string>
+    <string name="perf_report_note_overview">括号内为较上次采集的变化（MB）。排查泄漏时重复同样的操作并多次采集，只涨不降的项就是嫌疑。</string>
+    <string name="perf_report_note_attribution">图形与「其余」两项相加等于总内存（PSS）。键盘界面为图形内存，其下的视图数量是参考值，不参与相加。其余包含 RIME 引擎（词典、方案、语法模型等）与系统库。</string>
+    <string name="perf_report_note_memtype">按内存区域统计计入总内存的脏页与压缩页；与其他进程共享的内存不计入。其他包含未能按区域归类的部分（总内存减去各类之和）；区域统计是估算值，可能出现少量负数。Java 堆为应用 Java 对象占用的堆。</string>
+    <string name="perf_report_note_malloc">已分配为 malloc 内存活对象的字节数，不是总内存口径：分配了但尚未写入的页不计入总内存，因此它可能大于上方「malloc 堆」。排查泄漏看它是否持续增长：持续增长说明有对象未释放；只有 malloc 堆增长而它已分配不变，通常是释放后未归还系统的碎片。</string>
+    <string name="perf_report_note_process">RIME 打开的数据文件（词典、LevelDB 等）多为只读映射，未修改的页不计入总内存。</string>
+    <string name="perf_report_summary_format">MEM: %1$s | CPU: %2$s</string>
     <string name="backup_restore_interrupted_message_no_rollback">上次还原未完成（%1$s），部分数据可能已是新旧混杂。请重新导入备份文件。</string>
     <string name="backup_read_db_failed_locate_main">备份读取数据库失败：无法定位主库文件</string>
     <string name="backup_read_db_failed_locate_clip">备份读取数据库失败：无法定位剪贴板库文件</string>
@@ -2404,6 +2436,7 @@
     <string name="backup_report_included">%1$s：已包含</string>
     <string name="backup_report_not_present">%1$s：未包含（本机无此内容）</string>
     <string name="backup_report_skipped_limit">%1$s：未包含（%2$s，超 %3$s 上限）</string>
+    <string name="backup_report_skipped_limit_root">%1$s（%2$s）：未包含（%3$s，超 %4$s 上限）</string>
     <string name="backup_report_skipped_failed">%1$s：未包含（导出失败）</string>
     <string name="backup_report_userdb_included">%1$s：已包含 %2$d 个词库</string>
     <string name="backup_report_userdb_partial">%1$s：已包含 %2$d 个，跳过 %3$d 个（%4$s）</string>
@@ -2455,6 +2488,7 @@
     <string name="icon_theme_system_default">系统默认</string>
     <string name="icon_theme_default_icon">默认图标</string>
     <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
+    <string name="icon_theme_corrupt_row">已损坏，可删除</string>
     <string name="icon_theme_qr_share">分享二维码</string>
     <string name="icon_theme_qr_scan">扫码导入</string>
     <string name="icon_theme_qr_paste">粘贴码字导入</string>
@@ -2735,15 +2769,13 @@
     <string name="smart_learning_new_word_desc">仅总开关开启时生效；出现满阈值次数的词才入库</string>
     <string name="smart_learning_corpus">积累分词语料</string>
     <string name="smart_learning_corpus_desc">按会话攒分词后的语料，供以后改进联想用</string>
-    <string name="smart_learning_prediction">下词联想</string>
-    <string name="smart_learning_prediction_desc">上屏后按学到的搭配提示下一个词</string>
     <string name="smart_learning_threshold">入库阈值</string>
     <string name="smart_learning_threshold_times">次</string>
     <string name="smart_learning_learn_now">立即学习一次</string>
     <string name="smart_learning_learning">学习中…</string>
     <string name="smart_learning_failed">学习失败，请重试</string>
     <string name="smart_learning_clear">清除学习数据</string>
-    <string name="smart_learning_clear_confirm">清除日志、词频、语料与已导入记录？已写入用户词典的词条不受影响。</string>
+    <string name="smart_learning_clear_confirm">清除搭配、日志、词频、语料与已导入记录？已写入用户词典的词条不受影响。</string>
     <string name="smart_learning_learned_words">已学新词</string>
     <string name="smart_learning_learned_words_empty">暂无已学新词</string>
     <string name="smart_learning_delete_word">删除该词</string>

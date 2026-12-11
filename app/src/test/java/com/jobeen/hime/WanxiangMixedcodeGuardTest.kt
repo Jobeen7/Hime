@@ -39,7 +39,10 @@ class WanxiangMixedcodeGuardTest {
     @Test
     fun defaultSchemaListEnablesMixedcodeInOrder() {
         assertEquals(
-            listOf("wanxiang_t9", "wanxiang_lite", "wanxiang_english", "wanxiang_mixedcode"),
+            listOf(
+                "wanxiang_t9", "wanxiang_lite", "wanxiang_english", "wanxiang_mixedcode",
+                "wanxiang_14key", "wanxiang_15key", "wanxiang_17key",
+            ),
             defaultSchemaList(),
         )
     }

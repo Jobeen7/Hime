@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -63,7 +62,6 @@ object ScreenComponent {
     //  summary 为 14sp；此前 15/13 是自有取值）。
     val rowFontSize = 16.sp
     val rowSubFontSize = 14.sp
-    const val SWITCH_SCALE = 1f
 
     /**
      * 行间分隔：同组各行连成一整块 20dp 圆角面，视觉上就是「没有分隔线」。
@@ -323,7 +321,6 @@ object ScreenComponent {
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,
-                modifier = Modifier.scale(SWITCH_SCALE),
             )
         }
     }
@@ -506,7 +503,7 @@ object ScreenComponent {
     }
 
     /**
-     * 重置应用设置二次确认（关于页与 RIME 页共用，同一动作、同一文案）：
+     * 重置应用设置二次确认（关于页用）：
      * step 1 = 首确认（范围说明 + 不可撤销），step 2 = 再次确认；
      * 两次都只有取消 / 继续，绝不加“不再询问”。
      */

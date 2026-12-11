@@ -271,8 +271,6 @@ namespace jni {
         jclass SchemaItem = nullptr;
         jmethodID SchemaItemCtor = nullptr;
 
-        jclass KeyEvent = nullptr;
-        jmethodID KeyEventCtor = nullptr;
 
         explicit GlobalRefs(JavaVM *vm_) : vm(vm_) {
             JNIEnv *env = nullptr;
@@ -409,11 +407,6 @@ namespace jni {
             SchemaItemCtor = method(SchemaItem, "<init>",
                                     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
             if (!SchemaItemCtor) return false;
-
-            KeyEvent = global(findClass(
-                    "com/jobeen/hime/engine/rime/core/RimeKeyEvent"));
-            KeyEventCtor = method(KeyEvent, "<init>", "(IILjava/lang/String;)V");
-            if (!KeyEventCtor) return false;
 
             return true;
         }

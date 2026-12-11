@@ -3,6 +3,7 @@ package com.jobeen.hime.data.keyboard.theme
 import android.content.Context
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 
 /**
  * 旧主题导入的共享判定（主题设置页顶栏扫码与库页扫码共用，
@@ -28,8 +29,33 @@ object ThemeImport {
         if (ThemeStore.import(theme)) Outcome.Applied(theme) else Outcome.NeedsOverwriteSlot(theme)
 
     /** 与主题设置页 finishImport 相同的生效：只设主题 id，深浅由颜色模式三项决定
-     *（跟随系统下槽位对外的固定主题保持原样，见 KeyboardColors.effectiveBuiltinThemeId）。 */
-    fun apply(context: Context, theme: KeyboardTheme) {
-        KeyboardManager.Keyboard.setThemeId(context, theme.id)
+     *（跟随系统下槽位对外的固定主题保持原样，见 KeyboardColors.effectiveBuiltinThemeId）。
+     * M-A3：单槽写法推广——当前模式把主题 id 同步写进对应槽位
+     * （KeyboardManager.Keyboard.resolveSingleThemeActivation，与
+     * activateSceneryTheme / activateMonetTheme 同口径）；跟随系统模式下
+     * 单槽本身即生效，不多写。返回三槽写回值，调用方同步本地 state。
+     * M-A7：apply 各口统一清包家族（QR 导入与选槽覆盖同走本函数），不留
+     * 包 + 内置双生效。 */
+    fun apply(
+        context: Context,
+        theme: KeyboardTheme,
+    ): KeyboardManager.Keyboard.SingleThemeActivation {
+        SkinLibraryPrefs.setActivePackFamily(context, null)
+        val lightThemeId = KeyboardManager.Keyboard.getLightThemeId(context)
+        val darkThemeId = KeyboardManager.Keyboard.getDarkThemeId(context)
+        val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(
+            SkinLibraryPrefs.getColorMode(context),
+            theme.id,
+            lightThemeId,
+            darkThemeId,
+        )
+        KeyboardManager.Keyboard.setThemeId(context, activation.themeId)
+        if (activation.lightThemeId != lightThemeId) {
+            KeyboardManager.Keyboard.setLightThemeId(context, activation.lightThemeId)
+        }
+        if (activation.darkThemeId != darkThemeId) {
+            KeyboardManager.Keyboard.setDarkThemeId(context, activation.darkThemeId)
+        }
+        return activation
     }
 }

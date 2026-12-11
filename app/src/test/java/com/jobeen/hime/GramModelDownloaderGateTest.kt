@@ -73,17 +73,17 @@ class GramModelDownloaderGateTest {
 
     @Test
     fun deployBlocksUpdate_liveStateFollowsEngineDeployState() {
-        EngineDeployState.setRunning(false)
+        EngineDeployState.releaseRunning()
         EngineDeployState.releaseOrphanRunning()
         try {
             assertFalse(deployBlocksUpdate())
-            EngineDeployState.setRunning(true)
+            assertTrue(EngineDeployState.tryAcquireRunning())
             assertTrue(deployBlocksUpdate())
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.tryAcquireOrphanRunning()
             assertTrue(deployBlocksUpdate())
         } finally {
-            EngineDeployState.setRunning(false)
+            EngineDeployState.releaseRunning()
             EngineDeployState.releaseOrphanRunning()
         }
         assertFalse(deployBlocksUpdate())

@@ -61,6 +61,169 @@ class PerfMonitorTest {
         assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_TO_COMMIT])
     }
 
+    // 候选点选重定锚点（2026-12-09 根因：候选点选不走 onAction、不记
+    // 按键时间，KEY_TO_COMMIT 错配到末字母、含用户选词决策时间）：
+    // 点选时刻应成为配对锚点，提交量“点选→上屏”，不含决策时间。
+    @Test
+    fun keyToCommitPairsCandidateTapNotStaleKeyPress() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.noteKeyPress() // 末字母按键（t=1000）
+        now = 2000L // 用户看候选、选词 1000ms（决策时间）
+        PerfMonitor.noteCandidateTap() // 候选点选（t=2000）
+        now = 2005L // 提交 5ms 后到
+        PerfMonitor.noteCommit()
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.KEY_TO_COMMIT]!!
+        assertEquals(1L, agg.count)
+        assertEquals(5L, agg.max) // 点选→上屏，不是 1005ms
+    }
+
+    @Test
+    fun keyToCommitPairsCandidateTapWithoutPriorKeyPress() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.noteCandidateTap()
+        now = 1008L
+        PerfMonitor.noteCommit()
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.KEY_TO_COMMIT]!!
+        assertEquals(1L, agg.count)
+        assertEquals(8L, agg.max)
+    }
+
+    // ---- 细化探针（2026-12-09）：按键异步排队、候选刷新、帧迟到/挂起 ----
+
+    @Test
+    fun keyQueueRecordsDispatchToReduce() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.setDiagnosticEnabled(true)
+        PerfMonitor.noteKeyQueued()
+        now = 1005L
+        PerfMonitor.noteKeyDequeued()
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.KEY_QUEUE]!!
+        assertEquals(1L, agg.count)
+        assertEquals(5L, agg.max)
+        // 单槽已消费：再次出队不记
+        PerfMonitor.noteKeyDequeued()
+        assertEquals(1L, PerfMonitor.aggregates()[PerfMonitor.Event.KEY_QUEUE]!!.count)
+    }
+
+    @Test
+    fun keyQueueWithoutDispatchNotRecorded() {
+        PerfMonitor.resetForTest()
+        PerfMonitor.clockMs = { 1000L }
+        PerfMonitor.setDiagnosticEnabled(true)
+        PerfMonitor.noteKeyDequeued()
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_QUEUE])
+    }
+
+    @Test
+    fun keyQueueStaleDispatchNotRecorded() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.setDiagnosticEnabled(true)
+        PerfMonitor.noteKeyQueued()
+        now = 1000L + PerfMonitor.KEY_QUEUE_WINDOW_MS + 1L
+        PerfMonitor.noteKeyDequeued()
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_QUEUE])
+    }
+
+    @Test
+    fun rimeQueueRecordsReduceToNative() {
+        PerfMonitor.resetForTest()
+        var now = 2000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.setDiagnosticEnabled(true)
+        PerfMonitor.noteRimeQueued()
+        now = 2012L
+        PerfMonitor.noteRimeDequeued()
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.KEY_RIME_QUEUE]!!
+        assertEquals(1L, agg.count)
+        assertEquals(12L, agg.max)
+    }
+
+    @Test
+    fun rimeQueueWithoutDispatchNotRecorded() {
+        PerfMonitor.resetForTest()
+        PerfMonitor.clockMs = { 2000L }
+        PerfMonitor.setDiagnosticEnabled(true)
+        PerfMonitor.noteRimeDequeued()
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_RIME_QUEUE])
+    }
+
+    @Test
+    fun gateOff_queueProbesRecordNothing() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.noteKeyQueued()
+        now = 1005L
+        PerfMonitor.noteKeyDequeued()
+        PerfMonitor.noteRimeQueued()
+        now = 1010L
+        PerfMonitor.noteRimeDequeued()
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_QUEUE])
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.KEY_RIME_QUEUE])
+    }
+
+    @Test
+    fun candidateRestoreStageRecordsWhenGateOn() {
+        PerfMonitor.resetForTest()
+        var now = 3000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.setDiagnosticEnabled(true)
+        val start = PerfMonitor.stageStart()
+        now = 3040L
+        PerfMonitor.noteStage(PerfMonitor.Event.CANDIDATE_RESTORE, start)
+        assertEquals(40L, PerfMonitor.aggregates()[PerfMonitor.Event.CANDIDATE_RESTORE]!!.max)
+    }
+
+    @Test
+    fun candidatePanelStageRecordsWhenGateOn() {
+        PerfMonitor.resetForTest()
+        var now = 4000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.setDiagnosticEnabled(true)
+        val start = PerfMonitor.stageStart()
+        now = 4007L
+        PerfMonitor.noteStage(PerfMonitor.Event.CANDIDATE_PANEL, start)
+        assertEquals(7L, PerfMonitor.aggregates()[PerfMonitor.Event.CANDIDATE_PANEL]!!.max)
+    }
+
+    @Test
+    fun frameLagRecordsOnlyAboveThreshold() {
+        PerfMonitor.resetForTest()
+        var now = 1000L
+        PerfMonitor.clockMs = { now }
+        PerfMonitor.uptimeMs = { now }
+        // vsync 在 975，主线程 25ms 后才跑回调：超 16ms 阈值，记一次
+        PerfMonitor.noteFrameLag(975L)
+        val agg = PerfMonitor.aggregates()[PerfMonitor.Event.FRAME_LAG]!!
+        assertEquals(1L, agg.count)
+        assertEquals(25L, agg.max)
+        // 迟到 5ms 不记
+        PerfMonitor.noteFrameLag(995L)
+        assertEquals(1L, PerfMonitor.aggregates()[PerfMonitor.Event.FRAME_LAG]!!.count)
+    }
+
+    @Test
+    fun frameIntervalOverSuspendCapGoesToSuspendEvent() {
+        PerfMonitor.resetForTest()
+        // 61 秒间隔是后台挂起/恢复间隙，不是掉帧：不再污染 SLOW_FRAME 最大值
+        PerfMonitor.noteFrameInterval(61_000L)
+        assertNull(PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME])
+        val susp = PerfMonitor.aggregates()[PerfMonitor.Event.FRAME_SUSPEND]!!
+        assertEquals(1L, susp.count)
+        assertEquals(61_000L, susp.max)
+        // 150ms 仍记 SLOW_FRAME
+        PerfMonitor.noteFrameInterval(150L)
+        assertEquals(1L, PerfMonitor.aggregates()[PerfMonitor.Event.SLOW_FRAME]!!.count)
+    }
+
     @Test
     fun coldStartRecordedOnce() {
         PerfMonitor.resetForTest()
@@ -200,10 +363,12 @@ class PerfMonitorTest {
         PerfMonitor.resetForTest()
         val posts = mutableListOf<Runnable>()
         val removes = mutableListOf<Runnable>()
+        val delayedPosts = mutableListOf<Pair<Runnable, Long>>()
         PerfMonitor.watchdogFactory = { onLag ->
             MainThreadWatchdog(
                 post = { r -> posts.add(r) },
                 remove = { r -> removes.add(r) },
+                postDelayed = { r, delayMs -> delayedPosts.add(r to delayMs) },
                 clockMs = { 0L },
                 onLag = onLag,
             )
@@ -218,6 +383,26 @@ class PerfMonitorTest {
         PerfMonitor.setDiagnosticEnabled(true)
         assertEquals(2, posts.size)
         assertFalse(removes.last() === posts.last())
+    }
+
+    @Test
+    fun performanceFiles_listsPerfJsonlOnly() {
+        PerfMonitor.resetForTest()
+        val root = Files.createTempDirectory("perf").toFile()
+        try {
+            PerfMonitor.configure(root)
+            PerfMonitor.record(PerfMonitor.Event.SKIN_APPLY, 123)
+            PerfMonitor.flush()
+            val dir = File(root, "Logs/performance")
+            File(dir, "other.txt").writeText("x")
+            File(dir, "perf-20990101.jsonl").writeText("{}\n")
+            val files = PerfMonitor.performanceFiles()
+            assertEquals(2, files.size)
+            assertTrue(files.all { it.name.startsWith("perf-") && it.name.endsWith(".jsonl") })
+            assertEquals(files.map { it.name }, files.map { it.name }.sorted())
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
@@ -244,5 +429,39 @@ class PerfMonitorTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aggregatesTrackMinAndP95() {
+        // m-20：min 全量精确；p95 取自水库（100 个样本内全留，p95 精确）。
+        PerfMonitor.resetForTest()
+        (1L..100L).forEach { PerfMonitor.record(PerfMonitor.Event.KEY_TO_COMMIT, it) }
+        val agg = PerfMonitor.aggregates().getValue(PerfMonitor.Event.KEY_TO_COMMIT)
+        assertEquals(100L, agg.count)
+        assertEquals(1L, agg.min)
+        assertEquals(100L, agg.max)
+        assertEquals(95L, agg.p95)
+    }
+
+    @Test
+    fun p95Of_picksCeil95thOrderStatistic() {
+        // m-20：p95 纯函数——20 个样本取第 19 个（ceil(0.95*20)=19）。
+        assertEquals(19L, PerfMonitor.p95Of((1L..20L).toList()))
+        assertEquals(5L, PerfMonitor.p95Of(listOf(5L)))
+        assertEquals(0L, PerfMonitor.p95Of(emptyList()))
+    }
+
+    @Test
+    fun reservoirCapsAt200AndMinStaysExact() {
+        // m-20：超 200 个样本后水库不再增长；min 仍是全量最小值。
+        PerfMonitor.resetForTest()
+        (1L..500L).forEach { PerfMonitor.record(PerfMonitor.Event.SLOW_FRAME, it) }
+        val agg = PerfMonitor.aggregates().getValue(PerfMonitor.Event.SLOW_FRAME)
+        assertEquals(500L, agg.count)
+        assertEquals(1L, agg.min)
+        assertEquals(500L, agg.max)
+        // 水库 200 样本的 p95 必在 [190, 500] 内（定种采样可复现，
+        // 不钉死具体值，只钉范围）。
+        assertTrue(agg.p95 in 190L..500L)
     }
 }

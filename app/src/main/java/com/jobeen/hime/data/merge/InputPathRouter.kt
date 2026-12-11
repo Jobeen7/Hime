@@ -223,7 +223,7 @@ object InputPathRouter {
 
     /**
      * 编解码回显：编码再解码的纯函数往返，非法／超长按 ExternalEngine 口径。
-     * 不是真实引擎 IPC：无会话、无鉴权、无 librime 参与，输出恒为回显自身；不调用 EngineLink/EngineSocket。
+     * 不是真实引擎 IPC：无会话、无鉴权、无 librime 参与，输出恒为回显自身；不调用 EngineLink。
      * 调用方命中后须比较回显与载荷，不一致表示被截断，不得静默提交截断尾巴。
      */
     fun codecEcho(payload: String): String {

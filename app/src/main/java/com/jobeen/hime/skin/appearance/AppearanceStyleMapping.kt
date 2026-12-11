@@ -19,6 +19,10 @@ import com.jobeen.hime.skin.model.SkinStyle
  * - accentText -> 强调键文字
  * - pressed -> 键按压 / 工具栏按压
  * - selected -> 首选候选底（高亮候选的底色，最接近“选中”语义的字段）
+ *   E1 m6：specialKeyPressed 改取 pressed（selected 是淡彩 tint，
+ *   作按压色极淡）；accentKeyPressed 故意不映射（强调键按压无外观
+ *   角色，保留基线值，不借用 pressed / selected 拼一个近似值；
+ *   改动此处前须先确认强调键按压色的产品口径）。
  * - border -> 三档键描边；仅当 keycap.borderWidth > 0 时上色，否则透明
  *   （与内置主题 2026-11-05 去描边口径一致）
  * - keycap.cornerRadius -> 圆角（分层优先级：外观指定值 > 用户全局设置，
@@ -26,6 +30,9 @@ import com.jobeen.hime.skin.model.SkinStyle
  * - spacing 不映射：外观 JSON 的 visualInset 是键内留白，与键盘键距
  *   （keyHMargin/keyVMargin）语义不同，映射会改键距——留给编辑器
  *   后续按同一口径处理。
+ *
+ * m21 同步注：三处手写映射之一，另两处见 SkinColorRoles.roleMapToScheme
+ * 与 KeyboardColors.applySnapshotColors——改任一处时同步核对另外两处。
  */
 object AppearanceStyleMapping {
 
@@ -53,7 +60,10 @@ object AppearanceStyleMapping {
             accentKeyText = role("accentText") ?: base.accentKeyText,
             altText = role("secondaryText") ?: base.altText,
             keyPressed = role("pressed") ?: base.keyPressed,
-            specialKeyPressed = role("selected") ?: base.specialKeyPressed,
+            // m6：一 role 两义拆开——"selected" 只作首选底（preferredBackground，
+            // 预设里是淡彩 tint，作按压色极淡）；功能键按压改取 "pressed"
+            //（与普通键按压同口径，按压反馈本来就该与键按压一致）。
+            specialKeyPressed = role("pressed") ?: base.specialKeyPressed,
             keyBorderStroke = borderStroke,
             specialKeyBorderStroke = borderStroke,
             accentKeyBorderStroke = borderStroke,

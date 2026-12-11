@@ -10,8 +10,44 @@
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
     <string name="theme_pack_failed_names">Damaged packs: %1$s</string>
     <string name="theme_pack_section">Built-in theme packs</string>
+    <string name="theme_pack_empty">No theme packs</string>
     <string name="theme_pack_single_variant">One side only</string>
     <string name="skin_builtin_section">Built-in themes</string>
     <string name="skin_edit_current_theme">Edit current theme</string>
     <string name="icon_theme_edit">Edit icon theme</string>
+    <string name="theme_add_new">Add theme</string>
+    <string name="theme_add_new_subtitle">Create a blank theme using the current theme colors</string>
+    <string name="theme_add_new_done">Theme created</string>
+    <string name="theme_add_new_failed">Failed to create the theme. Please try again.</string>
+    <!-- M-A4: pack themes cannot be edited by the built-in editor yet. -->
+    <string name="theme_editor_pack_not_editable">Pack themes can\'t be edited yet. Switch back to a built-in theme first.</string>
+    <!-- C3 user-picked background image. -->
+    <string name="user_background_section">Background image</string>
+    <string name="user_background_pick">Choose image</string>
+    <string name="user_background_set">Custom background set</string>
+    <string name="user_background_unset">Not set — theme background is used</string>
+    <string name="user_background_clear">Remove background image</string>
+    <string name="user_background_saved">Background image set</string>
+    <string name="user_background_save_failed">Image is invalid or too large — try another</string>
+    <string name="user_background_save_failed_over_limit">Image is over 1MB — try a smaller one</string>
+    <string name="user_background_save_failed_format">Image format not supported (PNG/JPEG/GIF/WebP only)</string>
+    <string name="user_background_save_failed_io">Save failed — please retry</string>
+    <string name="user_background_gif_first_frame">Animated GIF shows the first frame only</string>
+    <string name="user_background_cleared">Background image removed</string>
+    <string name="random_theme_section">Random theme</string>
+    <string name="random_theme_hint">Generate a random color scheme; apply it to the keyboard once the score is good enough.</string>
+    <string name="random_theme_generate">Generate randomly</string>
+    <string name="random_theme_regenerate">Another one</string>
+    <string name="random_theme_apply">Apply theme</string>
+    <string name="random_theme_scores">Contrast %1$d · Hue %2$d · Saturation %3$d · Brightness %4$d · Total %5$d</string>
+    <string name="random_theme_scores_note">Total out of 100: contrast ×4, hue ×2, saturation ×2, brightness ×2 weighted average; scores are for reference only and never block applying</string>
+    <!-- M-A7: random theme save failure. -->
+    <string name="random_theme_apply_failed">Failed to save the random theme. Please try again.</string>
+    <string name="random_theme_restore">Restore previous</string>
+    <string name="random_theme_restored">Restored the theme before the last random apply</string>
+    <!-- M-I14: custom themes group (user packs + old-slot custom themes). -->
+    <string name="custom_theme_section">Custom themes</string>
+    <string name="custom_theme_delete_confirm">Delete the custom theme “%1$s”? This cannot be undone.</string>
+    <string name="custom_theme_deleted">Custom theme deleted</string>
+    <string name="custom_theme_corrupt">Corrupted</string>
 </resources>

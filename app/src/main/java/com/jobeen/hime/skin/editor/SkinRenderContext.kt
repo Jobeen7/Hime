@@ -66,7 +66,4 @@ class DraftSkinRenderContext(
         }
 
     override fun typefaceFamily(): String? = snapshot.style.typography.family
-
-    /** 自证用：当前槽的角色键数（预览顶栏显示，空配色一眼可见）。 */
-    fun colorCount(): Int = colors.size
 }

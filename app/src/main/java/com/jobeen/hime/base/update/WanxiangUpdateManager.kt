@@ -2,9 +2,12 @@ package com.jobeen.hime.base.update
 
 import androidx.core.content.edit
 import com.jobeen.hime.base.util.DigestUtil
+import com.jobeen.hime.base.util.ResourceExtractorUtil.isPathInsideDir
+import com.jobeen.hime.base.net.GithubGetResult
 import com.jobeen.hime.base.net.HttpClientFactory
+import com.jobeen.hime.base.net.githubGetResult
+import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.base.util.JsonUtil
-import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.bodyStringAtMost
 import com.jobeen.hime.base.ngram.DownloadGate
 import com.jobeen.hime.base.ngram.DownloadRecord
 import com.jobeen.hime.base.ngram.DownloadResult
@@ -357,36 +360,11 @@ object WanxiangUpdateManager {
     }
 
     /**
-     * "v18.0.15" 风格版本号逐段比较（internal 供单测）。
-     * 每段取前导数字比大小；数字相等时，有后缀（预发布）者小于无后缀
-     * 的正式版（B-L4：此前非数字段一律当 0，"18.1.12-rc1" 与
-     * "18.1.12" 会判相等，预发布用户收不到正式版提示）；后缀之间
-     * 按字典序。纯数字版本号的比较结果与旧口径一致。
+     * "v18.0.15" 风格版本号逐段比较（internal 供单测；D 批 B-C2：
+     * 转调正典 [VersionChecker.compareVersions]，实现只留一份）。
      */
-    internal fun compareVersions(left: String, right: String): Int {
-        fun parts(v: String): List<Pair<Long, String>> =
-            v.trim().removePrefix("v").removePrefix("V")
-                .split('.', '-', '_')
-                .map { seg ->
-                    val digits = seg.takeWhile { it.isDigit() }
-                    (digits.toLongOrNull() ?: 0L) to seg.substring(digits.length)
-                }
-        val a = parts(left)
-        val b = parts(right)
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val (an, aSuffix) = a.getOrElse(i) { 0L to "" }
-            val (bn, bSuffix) = b.getOrElse(i) { 0L to "" }
-            val r = an.compareTo(bn)
-            if (r != 0) return r
-            if (aSuffix != bSuffix) {
-                if (aSuffix.isEmpty()) return 1
-                if (bSuffix.isEmpty()) return -1
-                val s = aSuffix.compareTo(bSuffix)
-                if (s != 0) return s
-            }
-        }
-        return 0
-    }
+    internal fun compareVersions(left: String, right: String): Int =
+        VersionChecker.compareVersions(left, right)
 
     /** 语法模型更新判定的结果（见 [resolveGramUpdate]）。 */
     internal data class GramUpdateDecision(
@@ -1292,18 +1270,22 @@ object WanxiangUpdateManager {
      * 生产入口仍走固定 client；测试经本重载注入拦截器假客户端，
      * 不开真 socket、不碰网络。
      */
+    /**
+     * 取一个 GitHub Release 对象（D 批 B-C3：GET 与有界读转调共用的
+     * [GithubGetResult]，只留解码在本函数；失败口径与旧实现逐字一致：
+     * 非 2xx 报“版本检查失败：HTTP 码”、超限原样重抛
+     * BodyTooLargeException、空体报“版本检查返回为空”）。
+     */
     internal fun fetchRelease(client: OkHttpClient, apiPath: String): GhRelease {
-        val request = Request.Builder()
-            .url("https://api.github.com/repos/$apiPath")
-            .header("Accept", "application/vnd.github+json")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("版本检查失败：HTTP ${response.code}")
-            // Release JSON 正常为 KB 级：有界读 1 MiB，超限即检查失败（与仓内 bodyStringAtMost 纪律一致）。
-            val body = response.bodyStringAtMost(MAX_RELEASE_BYTES)
-            if (body.isEmpty()) error("版本检查返回为空")
-            return json.decodeFromString<GhRelease>(body)
+        val body = when (
+            val result = githubGetResult(client, "https://api.github.com/repos/$apiPath")
+        ) {
+            is GithubGetResult.Ok -> result.body
+            is GithubGetResult.HttpError -> error("版本检查失败：HTTP ${result.code}")
+            is GithubGetResult.Failed -> throw result.cause
         }
+        if (body.isEmpty()) error("版本检查返回为空")
+        return json.decodeFromString<GhRelease>(body)
     }
 
     private fun fetchRelease(apiPath: String): GhRelease = fetchRelease(client, apiPath)
@@ -1713,8 +1695,12 @@ object WanxiangUpdateManager {
                 // shared/dicts/dicts/，Rime 根本读不到，在线更新的词库从未真正生效）
                 val relName = name.removePrefix("dicts/")
                 val destFile = File(destDir, relName).canonicalFile
-                // 路径穿越防护（必须带分隔符：无分隔符前缀比较可被同前缀兄弟目录绕过）
-                if (destFile.path.startsWith(destCanonical + File.separator)) {
+                // 路径穿越防护（D 批 B-C8：判定复用
+                // ResourceExtractorUtil.isPathInsideDir，与 resolveDestFile
+                // 同款带分隔符比较；不等式里的“等于目录本身”分支在此
+                // 到不了——relName 非空，destFile 恒为子路径。直接写保持
+                // 不变：staging 目录置换是有意的，不改 tmp+rename）。
+                if (isPathInsideDir(destCanonical, destFile)) {
                     destFile.parentFile?.mkdirs()
                     // 解压体积上限：防 zip 炸弹（小压缩包解出数 GB 伪词库写满存储）
                     var entryBytes = 0L

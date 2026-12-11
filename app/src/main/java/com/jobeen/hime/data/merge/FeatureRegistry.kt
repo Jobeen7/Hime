@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 66 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 67 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -24,7 +24,7 @@ package com.jobeen.hime.data.merge
  * 图标（42 项 Alias 登记只改启用位）、工具栏覆盖经
  * buildToolbarRenderer 的 centerIconOverrides 接线、QR 导入经
  * IconThemeQrImporter 解码校验后落盘，三者均有生产调用。
- * 主题包（theme_packs）为 14 套内置主题包经登记表进键盘配色解析，
+ * 主题包（theme_packs）为内置主题包经登记表进键盘配色解析，
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
  * 粤语目录/下载/安装/切换/释义已接通，单测通过；真机逐项——下载安装、
@@ -38,14 +38,13 @@ package com.jobeen.hime.data.merge
  * 同步传输经 ClipSyncCoordinator 接通，未配置不联网）、
  * F14=backup_unified (READY，BackupManager 真源 + 同一套 JSON 头部口令加密接通：
  * 清单四项新配置按载荷实际内容实采（剪贴板同步配置去口令、语音预设、
- * 统计配置、布局主题目录皮肤段），加密清单经 backupPackEncrypted／
- * backupUnpackEncrypted 走口令加密，全量出包／还原经 backupFullCreate／
- * backupFullRestore 接 BackupManager）。
+ * 统计配置、布局主题目录皮肤段）；真备份唯一入口在 BackupManager，
+ * 合并侧无第二套备份实现）。
  * F02 音节条（syllable_strip）READY：组字时药丸上方一行显示当前
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 66 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 67 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -72,7 +71,7 @@ package com.jobeen.hime.data.merge
  * space_cursor_drag（C20 空格滑行移光标）：PREVIEW——空格键滑行按
  * 14dp 起步、24/12dp 自适应步进接通生产键盘（出厂空格 + 自创布局
  * 空格）与引擎移光标，单测通过；真机滑行手感尚未验证，核验通过后翻 READY。
- * layout_packs（F05b 预置键盘布局包）：PREVIEW——8 套内置包经登记表
+ * layout_packs（F05b 预置键盘布局包）：PREVIEW——内置包经登记表
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
  * 渲染尚未验证，核验通过后翻 READY。
@@ -233,7 +232,7 @@ object FeatureRegistry {
         // 切换板第二行与布局编辑器附加布局组均可切入，单测通过；
         // 真机逐套渲染尚未验证，核验通过后翻 READY。
         Entry("extra_layouts", Category.LAYOUT, Status.PREVIEW),
-        // F05b 预置键盘布局包：8 套内置包解析为 LayoutModel，主键盘构建链已接通
+        // F05b 预置键盘布局包：内置包解析为 LayoutModel，主键盘构建链已接通
         // + 布局页可切换，单测通过；逐套真机渲染尚未验证，核验通过后翻 READY。
         Entry("layout_packs", Category.LAYOUT, Status.PREVIEW),
         // E01 上屏回退：退格右滑删最近一笔上屏，账本按实删量扣账；

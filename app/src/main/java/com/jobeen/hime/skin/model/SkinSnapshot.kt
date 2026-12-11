@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.jobeen.hime.skin.layout.LayoutModel
 import java.io.File
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * 统一皮肤快照（F10）：三种来源格式直读后的唯一中间形态，只读值对象。
@@ -23,10 +24,22 @@ data class SkinSnapshot(
     val source: SkinSource,
     /** 源文件 sha256（十六进制小写）：缓存失效依据。 */
     val sourceHash: String,
-    /** 快照代次：每次重建 +1；深浅切换亦 +1（颜色随之切换时诊断行可观测）。 */
+    /**
+     * 快照代次。m14：同名字段两种语义，诊断时勿混读——
+     * (a) 工厂快照（SkinSnapshotFactory）：持久化代次，存于
+     * skins.json（SkinCatalog.Entry.generation），深浅翻转 +1、
+     * 进程重启后继续；
+     * (b) 编辑器 Store 快照（SkinSnapshotStore）：进程内计数
+     * （generations 表），重启归零，仅诊断与缓存用，不作持久身份。
+     * 本字段只说“该快照是第几代”，不说代次从哪来。
+     */
     val generation: Int,
     val layout: LayoutModel,
     val style: SkinStyle,
+    /** 精灵图表（M-R2）：sheet 资产逻辑 id → 子图名 → 帧；由皮肤 JSON
+     * 顶层 `sprites` 节点解析（见 parseSpriteMaps），空 = 本皮肤无
+     * 精灵图子图（KeyView 裁剪时按整图计，旧口径不变）。 */
+    val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     /** 解包/提取后的资产目录（`skins/<id>/assets`）。 */
     val assetDir: File,
 )
@@ -54,10 +67,13 @@ internal fun skinReadIssue(
     args: List<Any> = emptyList(),
     @StringRes template: Int? = null,
 ): SkinIssue {
+    // FMT-m25：kind 分类补全——映射/页面丢失类进 RETAINED_INACTIVE，
+    // 字段回落类进 FIELD_FALLBACK，资源缺失类进 RESOURCE_FALLBACK；
+    // 仍无分类的才落 INFO（新 code 须在此登记，不得静默落 INFO）。
     val kind = when (code) {
         "invalid_archive", "no_chinese_page", "no_usable_variant", "too_few_keys",
         "yaml_parse_failed", "json_decode_failed", "unknown_format", "empty_file",
-        "file_too_large",
+        "file_too_large", "background_type_unknown",
         "staging_failed", "import_failed" -> SkinIssue.Kind.REJECTED
         "action_unsupported", "unknown_action", "unknown_page_target",
         "action_missing_value", "ascii_value_ignored", "merged_codes_skipped",
@@ -65,9 +81,17 @@ internal fun skinReadIssue(
         "unknown_keys_dropped",
         "style_stored_pending_layout",
         "auxiliary_area_retained", "height_percent_not_in_wire",
-        "patch_of_not_in_wire", "action_no_wire_equivalent" -> SkinIssue.Kind.RETAINED_INACTIVE
-        "bad_image_name" -> SkinIssue.Kind.RESOURCE_FALLBACK
-        "bad_panel_size" -> SkinIssue.Kind.FIELD_FALLBACK
+        "patch_of_not_in_wire", "action_no_wire_equivalent",
+        "page_switch_unsupported", "unmapped_function_key", "unmapped_click",
+        "long_press_delay_ignored", "wire_input_empty_schema",
+        "unsupported_merge_key", "layout_field_not_in_wire" -> SkinIssue.Kind.RETAINED_INACTIVE
+        "bad_image_name", "bad_image", "bad_image_ref", "bad_sprite_rect",
+        "missing_resource", "image_too_large", "too_many_images",
+        "asset_write_failed" -> SkinIssue.Kind.RESOURCE_FALLBACK
+        "bad_panel_size", "invalid_color_value", "unresolved_color_alias",
+        "unsupported_sections_skipped", "background_image_guessed",
+        "back_style_truncated", "layout_decode_issue",
+        "info_missing" -> SkinIssue.Kind.FIELD_FALLBACK
         else -> SkinIssue.Kind.INFO
     }
     return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)
@@ -86,11 +110,36 @@ data class SkinStyle(
     val darkBackgroundImage: String? = null,
     /** 背景纯色 `#RRGGBB`；null = 无指定（走主题默认背景）。 */
     val backgroundColor: String? = null,
+    /**
+     * M-U7：背景模糊半径（dp，0–25；null = 未指定、走回退链）与
+     * 背景亮度乘子（0–2；null = 未指定、走回退链）。包 JSON 定的是
+     * 默认值，编辑器覆盖层写的是改动值，两者不冲突。
+     */
+    val backgroundBlurRadius: Double? = null,
+    val backgroundBrightness: Double? = null,
     val typography: Typography = Typography(),
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),
     /** 具名键面样式（键样式名 -> 面色等角色取值）；空 = 本皮肤无单键样式。 */
     val keyStyles: Map<String, KeyFaceStyle> = emptyMap(),
+    /**
+     * SK-N2 按键动效（主题级，皮肤 JSON 顶层 `keyAnimation` /
+     * `spaceAnimation` / `animations` 表解析结果；装配见
+     * [com.jobeen.hime.skin.editor.KeyAnimationApplier]）：
+     * - [keyAnimation]：全部键的默认按压缩放规格（null = 未声明）；
+     * - [spaceAnimation]：仅空格键，出现即整体取代通用规格（含
+     *   enabled=false 的显式关闭）；
+     * - [animations]：动效表（名 → 定义），键样式的 `animations`
+     *   名单经此表解析为逐键定义列表。
+     * @Transient：模型类型非 @Serializable，由直读器手工填充，
+     * 不参与 SkinStyle 的 kotlinx 编解码。
+     */
+    @Transient
+    val keyAnimation: KeyAnimationSpec? = null,
+    @Transient
+    val spaceAnimation: KeyAnimationSpec? = null,
+    @Transient
+    val animations: Map<String, KeyAnimationDef> = emptyMap(),
 ) {
     @Serializable
     data class Typography(
@@ -120,8 +169,12 @@ data class SkinStyle(
     /**
      * 单键样式的一组角色取值（角色名 -> 颜色/数值字符串，按原值保留）。
      *
-     * 逐键点九贴图（§3.2-6）：四态精灵图引用（sheet 资产逻辑 id + 子图名，
-     * 九宫格绘制复用既有 drawableFor）；null = 该态未配（选型时回落）。
+     * 逐键点九贴图（§3.2-6）：四槽实为“常态／按压 + 左连／右连选型”，
+     * 不是四个独立态；选型优先级 按压 > 左连 > 右连 > 常态（见
+     * [KeyFaceStyle.imageFor]，首个非空胜出；左右皆连时左连胜出）。
+     * 禁用态只有整体透明度 0.3 一种表现（KeyView.setEnabled），无贴图／
+     * 颜色分支；选中态是候选的概念，键面没有“选中”态，无贴图／颜色
+     * 分支。补禁用／选中贴图槽位是格式扩展，不在本修复批。
      * 颜色面（[values]）与贴图面互不取代：有贴图时贴图盖在颜色键面之上，
      * 无贴图/解码失败时颜色键面即回退（KeyView 面层口径）。
      */
@@ -136,6 +189,12 @@ data class SkinStyle(
         val leftConnectedImage: SkinImageRef? = null,
         /** 右连点九贴图：本键与右邻键贴图相接时用（右缘无缝）。 */
         val rightConnectedImage: SkinImageRef? = null,
+        /**
+         * SK-N2：本键样式的动效名（经皮肤级 `animations` 表解析为
+         * 定义列表；查无名丢弃）。BDS/外观直读目前不填（来源格式无
+         * 动效声明），由后续直读器或编辑器填。
+         */
+        val animations: List<String> = emptyList(),
     ) {
         /** 四态任一贴图已配（连通判定用：邻键有图才有缝可接）。 */
         fun hasAnyImage(): Boolean =
@@ -159,8 +218,12 @@ data class SkinStyle(
         }
     }
 
-    /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
-    fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
+    /**
+     * 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。
+     * M-F5：深色槽为空 = 无深色变体，回落浅色槽（与字段文档一致）。
+     */
+    fun colorsFor(dark: Boolean): Map<String, String> =
+        if (dark && darkColors.isNotEmpty()) darkColors else colors
 
     /**
      * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。
@@ -191,6 +254,10 @@ data class SkinStyle(
             visualInsetY = spacing.visualInsetY ?: base.spacing.visualInsetY,
         ),
         keyStyles = base.keyStyles + keyStyles,
+        // SK-N2：动效规格后到者胜出（补丁层覆盖基线）；动效表按名合并。
+        keyAnimation = keyAnimation ?: base.keyAnimation,
+        spaceAnimation = spaceAnimation ?: base.spaceAnimation,
+        animations = base.animations + animations,
     )
 
     /** 校验：返回全部问题（空 = 合法）。非法色值只记问题，不静默丢弃；null 字段 = 未指定，不校验。 */
@@ -201,6 +268,11 @@ data class SkinStyle(
                 if (role !in COLOR_ROLES) issues += "variants.$mode.colors.$role: 未知角色"
                 if (!isValidHex(value)) issues += "variants.$mode.colors.$role: 非法色值 $value"
             }
+        }
+        // FMT-m24：backgroundColor 是自由字符串，须过 isValidHex
+        //（AppearanceJsonReader 的 solid 背景色原样入库，未在此校验）。
+        if (backgroundColor != null && !isValidHex(backgroundColor)) {
+            issues += "backgroundColor: 非法色值 $backgroundColor"
         }
         fun range(name: String, value: Double?, range: ClosedFloatingPointRange<Double>) {
             if (value != null && value !in range) issues += "$name 越界"
@@ -235,11 +307,16 @@ data class SkinStyle(
     companion object {
         /**
          * 外观 JSON 的颜色角色全集（与外观文档的角色表一致）：
-         * panel/key/control/accent/text/secondaryText/accentText/pressed/selected/border。
+         * panel/key/control/accent/text/secondaryText/accentText/pressed/selected/border
+         * ＋ specialKeyText/candidateText（E1 m6：audit 新增的两对
+         * specialKeyText/control 与 candidateText/panel 所需，预设与
+         * styleFromSchemes 均已出这两个角色，须进全集否则 validate
+         * 判“未知角色”）。
          */
         val COLOR_ROLES: List<String> = listOf(
             "panel", "key", "control", "accent", "text",
             "secondaryText", "accentText", "pressed", "selected", "border",
+            "specialKeyText", "candidateText",
         )
 
         /** #RRGGBB 或 #AARRGGBB（严格 # 前缀；0x 形式不在此口径，用 [parseSkinHexColor]）。 */

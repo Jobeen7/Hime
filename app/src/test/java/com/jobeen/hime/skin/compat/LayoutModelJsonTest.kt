@@ -48,6 +48,9 @@ class LayoutModelJsonTest {
             ),
         ),
         heightPercent = 120.0,
+        heightPercentLandscape = 90.0,
+        heightPercentTablet = 150.0,
+        heightPercentTabletLandscape = 110.0,
     )
 
     @Test fun roundTrip_preservesLabelWidthActions() {
@@ -59,6 +62,9 @@ class LayoutModelJsonTest {
         assertEquals(model.layoutId, back.layoutId)
         assertEquals(model.name, back.name)
         assertEquals(model.heightPercent, back.heightPercent)
+        assertEquals(model.heightPercentLandscape, back.heightPercentLandscape)
+        assertEquals(model.heightPercentTablet, back.heightPercentTablet)
+        assertEquals(model.heightPercentTabletLandscape, back.heightPercentTabletLandscape)
         assertEquals(2, back.rows.size)
         assertEquals(3, back.rows[0].size)
         assertEquals(2, back.rows[1].size)
@@ -74,6 +80,35 @@ class LayoutModelJsonTest {
         assertEquals(SkinAction.Command(WhitelistAction.DELETE), backspace.tap)
         assertEquals(SkinAction.Command(WhitelistAction.SPACE), back.rows[1][0].tap)
         assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun heightTiers_outOfRange_ignoredWithIssue() {
+        val text = """{"name":"越界分档","heightPercent":100,
+            "heightPercentLandscape":250,"heightPercentTablet":10,"heightPercentTabletLandscape":201,
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+        val decoded = LayoutModelJson.decode(text, "layout-range")
+        assertNotNull(decoded)
+        val model = decoded!!.model
+        assertEquals(100.0, model.heightPercent!!, 1e-9)
+        assertNull(model.heightPercentLandscape)
+        assertNull(model.heightPercentTablet)
+        assertNull(model.heightPercentTabletLandscape)
+        assertEquals(3, decoded.issues.size)
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_landscape && it.args == listOf(250.0)
+        })
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_tablet && it.args == listOf(10.0)
+        })
+        assertTrue(decoded.issues.any {
+            it.template == R.string.layout_issue_height_percent_tablet_landscape && it.args == listOf(201.0)
+        })
+        // 编码不复活已丢弃的越界值：再解一次仍为空。
+        val again = LayoutModelJson.decode(LayoutModelJson.encode(model), "layout-range")
+        assertNotNull(again)
+        assertNull(again!!.model.heightPercentLandscape)
+        assertNull(again.model.heightPercentTablet)
+        assertNull(again.model.heightPercentTabletLandscape)
     }
 
     @Test fun legacyFile_labelTextWidth_readsWithTextTap() {
@@ -176,5 +211,147 @@ class LayoutModelJsonTest {
             ),
         )
         assertNull(LayoutActionJson.decode(forbidden))
+    }
+
+    // ---- aux_bar 左侧栏（14 键）：无显式 keys 时取默认 7 符号 ----
+
+    private fun auxBarJson(keysJson: String? = null): String {
+        val keys = if (keysJson == null) "" else ""","keys":[$keysJson]"""
+        return """{"name":"14 键","__meta__":{"aux_bar":{"position":"left","size_percent":12$keys}},
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+    }
+
+    @Test fun auxBar_withoutKeys_defaultsToSevenSymbols() {
+        val decoded = LayoutModelJson.decode(auxBarJson(), "layout-14")
+        assertNotNull(decoded)
+        val bar = decoded!!.model.auxBar
+        assertNotNull(bar)
+        assertEquals("left", bar!!.position)
+        assertEquals(12.0, bar.sizePercent, 1e-9)
+        assertEquals(listOf("，", "。", "？", "！", "、", "：", "；"), bar.keys.map { it.label })
+        assertTrue(bar.keys.all { it.tap == SkinAction.Text(it.label) })
+        assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun auxBar_withExplicitKeys_parsesTaps() {
+        val decoded = LayoutModelJson.decode(
+            auxBarJson(
+                """{"stableId":"a0","label":"？","width":0.1,"tap":{"kind":"text","value":"?"}},
+                {"stableId":"a1","label":"!","width":0.1,"tap":{"kind":"text","value":"!"}}""",
+            ),
+            "layout-t9",
+        )
+        assertNotNull(decoded)
+        val bar = decoded!!.model.auxBar
+        assertNotNull(bar)
+        assertEquals(12.0, bar!!.sizePercent, 1e-9)
+        assertEquals(listOf("？", "!"), bar.keys.map { it.label })
+        assertEquals(SkinAction.Text("?"), bar.keys[0].tap)
+        assertEquals(SkinAction.Text("!"), bar.keys[1].tap)
+        assertTrue(decoded.issues.isEmpty())
+    }
+
+    @Test fun auxBar_roundTrip_preservesBar() {
+        val decoded = LayoutModelJson.decode(auxBarJson(), "layout-14")
+        assertNotNull(decoded)
+        val first = decoded!!.model.auxBar
+        assertNotNull(first)
+        val again = LayoutModelJson.decode(
+            LayoutModelJson.encode(decoded.model, decoded.sourceTree),
+            "layout-14",
+        )
+        assertNotNull(again)
+        assertEquals(first, again!!.model.auxBar)
+    }
+
+    @Test fun auxBar_nonLeftPosition_ignored() {
+        val text = """{"name":"14 键","__meta__":{"aux_bar":{"position":"right","size_percent":12}},
+            "rows":[{"keys":[{"stableId":"k1","label":"q","width":1.0,"tap":{"kind":"text","value":"q"}}]}]}"""
+        val decoded = LayoutModelJson.decode(text, "layout-14")
+        assertNotNull(decoded)
+        assertNull(decoded!!.model.auxBar)
+        assertEquals(1, decoded.model.rows.size)
+    }
+
+    // E1：FMT-m21 —— rowSpan 非法记 issue 并回落 1（旧代码静默回落）。
+    // 红（旧代码）：issues 为空。
+    @Test fun decode_rowSpanInvalid_reportsIssueAndFallsBackToOne() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":0.5,"rowSpan":0},
+            {"stableId":"b","label":"w","width":0.5,"rowSpan":-2}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-span")
+        assertNotNull(decoded)
+        assertEquals(1, decoded!!.model.rows[0][0].rowSpan)
+        assertEquals(1, decoded.model.rows[0][1].rowSpan)
+        assertEquals(2, decoded.issues.filter { it.template == R.string.layout_issue_row_span_invalid }.size)
+    }
+
+    // E1：FMT-m21 —— spanCol/spanColEnd 非法记 issue 并双双回落 null（旧口径）。
+    @Test fun decode_spanInvalid_reportsIssueAndFallsBackToLegacy() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":0.3,"spanCol":2,"spanColEnd":2},
+            {"stableId":"b","label":"w","width":0.3,"spanCol":1},
+            {"stableId":"c","label":"e","width":0.3,"spanCol":0,"spanColEnd":1}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-span2")
+        assertNotNull(decoded)
+        val row = decoded!!.model.rows[0]
+        assertNull(row[0].spanCol)
+        assertNull(row[0].spanColEnd)
+        assertNull(row[1].spanCol)
+        assertNull(row[1].spanColEnd)
+        assertEquals(0, row[2].spanCol)
+        assertEquals(1, row[2].spanColEnd)
+        assertEquals(2, decoded.issues.filter { it.template == R.string.layout_issue_span_invalid }.size)
+    }
+
+    // E1：FMT-m22 —— 长按多项解码期记 issue（与校验器同口径），数据保留不截断。
+    @Test fun decode_longPressMultiple_reportsIssueAndKeepsList() {
+        val json = """{"name":"T","rows":[{"keys":[
+            {"stableId":"a","label":"q","width":1.0,
+             "longPress":[{"kind":"text","value":"1"},{"kind":"text","value":"2"}]}
+        ]}]}"""
+        val decoded = LayoutModelJson.decode(json, "t-lp")
+        assertNotNull(decoded)
+        assertEquals(2, decoded!!.model.rows[0][0].longPress?.size)
+        assertEquals(1, decoded.issues.filter { it.template == R.string.layout_issue_long_press_too_many }.size)
+    }
+
+    // E1：FMT-m30 —— AuxBar 两处静默记 issue（非 left 位置、显式 keys 全坏）。
+    @Test fun decode_auxBarSilencesReported() {
+        val right = """{"name":"T","__meta__":{"aux_bar":{"position":"right","size_percent":12}},
+            "rows":[{"keys":[{"stableId":"a","label":"q","width":1.0}]}]}"""
+        val decodedRight = LayoutModelJson.decode(right, "t-aux1")
+        assertNotNull(decodedRight)
+        assertNull(decodedRight!!.model.auxBar)
+        assertEquals(1, decodedRight.issues.filter { it.template == R.string.layout_issue_aux_bar_position_unsupported }.size)
+
+        val badKeys = """{"name":"T","__meta__":{"aux_bar":{"position":"left","size_percent":12,
+            "keys":[{"stableId":"x"}]}},
+            "rows":[{"keys":[{"stableId":"a","label":"q","width":1.0}]}]}"""
+        val decodedBad = LayoutModelJson.decode(badKeys, "t-aux2")
+        assertNotNull(decodedBad)
+        assertNotNull(decodedBad!!.model.auxBar)
+        assertEquals(7, decodedBad.model.auxBar!!.keys.size)
+        assertEquals(1, decodedBad.issues.filter { it.template == R.string.layout_issue_aux_bar_keys_fallback_default }.size)
+    }
+
+    @Test fun missingStableId_derivedFromRowCol_deterministically() {
+        // M-F7 守门（报告 FMT-M8）：缺 stableId 的键按行列确定性派生，
+        // 与 CrossDeviceJson.toLayoutModel 同口径（r{行}c{列}，0 起）；
+        // 两次解码同一文件得到同一组 id。现状是随机 UUID，每次不同。
+        val text = """{"name":"x","rows":[
+            {"keys":[{"label":"q","width":0.5},{"label":"w","width":0.5}]},
+            {"keys":[{"label":"a","width":1.0}]}
+        ]}"""
+        val first = LayoutModelJson.decode(text, "x")
+        val second = LayoutModelJson.decode(text, "x")
+        assertNotNull(first)
+        assertNotNull(second)
+        val firstIds = first!!.model.rows.flatten().map { it.stableId }
+        assertEquals(listOf("r0c0", "r0c1", "r1c0"), firstIds)
+        assertEquals(firstIds, second!!.model.rows.flatten().map { it.stableId })
+        assertTrue(first.issues.isNotEmpty())
     }
 }

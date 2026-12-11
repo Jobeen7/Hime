@@ -7,9 +7,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 
 /**
- * 内置主题包解析与映射单测（F09b）：解析用随包发行的 14 套真实文件
+ * 内置主题包解析与映射单测（F09b）：解析用随包发行的 16 套真实文件
  *（`src/test/resources/bundled-themes/`，与 assets 内文件同字节）。
  */
 class ThemePackParserTest {
@@ -24,6 +25,8 @@ class ThemePackParserTest {
     private val allFiles = listOf(
         "Caramel Dawn.json" to "pack:caramel-dawn",
         "Caramel Ember.json" to "pack:caramel-ember",
+        "Rose Dawn.json" to "pack:rose-dawn",
+        "Rose Ember.json" to "pack:rose-ember",
         "Chat Green Dark.json" to "pack:chat-green-dark",
         "minimal-dark.json" to "pack:minimal-dark",
         "minimal-light.json" to "pack:minimal-light",
@@ -44,12 +47,13 @@ class ThemePackParserTest {
         (result as ThemePackResult.Ok).pack
     }
 
-    @Test fun allFourteenPacksParse() {
+    @Test fun allSixteenPacksParse() {
         val packs = parseAll()
-        assertEquals(14, packs.size)
+        assertEquals(16, packs.size)
         assertEquals(
             listOf(
-                "Caramel Dawn", "Caramel Ember", "Chat Green Dark",
+                "Caramel Dawn", "Caramel Ember", "Rose Dawn", "Rose Ember",
+                "Chat Green Dark",
                 "Minimal Dark", "Minimal Light", "Slate Dark Dim",
                 "Industrial Orange Light", "Light Gray", "Sage Journey",
                 "Chat Green Light", "森林集·write", "长日将烬", "普蓝", "水彩",
@@ -58,7 +62,7 @@ class ThemePackParserTest {
         )
         assertEquals(
             listOf(
-                false, true, true, true, false, true,
+                false, true, false, true, true, true, false, true,
                 false, false, false, false, false, false, false, false,
             ),
             packs.map { it.isDark },
@@ -73,11 +77,11 @@ class ThemePackParserTest {
         assertEquals(listOf("普蓝", "水彩"), withRipple)
     }
 
-    @Test fun familiesGroupIntoElevenWithThreePairs() {
+    @Test fun familiesGroupIntoTwelveWithFourPairs() {
         val families = groupFamilies(parseAll())
-        assertEquals(11, families.size)
+        assertEquals(12, families.size)
         val paired = families.filter { it.hasBothVariants }.map { it.familyId }.sorted()
-        assertEquals(listOf("caramel", "chat-green", "minimal"), paired)
+        assertEquals(listOf("caramel", "chat-green", "minimal", "rose"), paired)
         val singleDark = families.filter { it.light == null }.map { it.familyId }
         assertEquals(listOf("slate"), singleDark)
         // 双变体家族按深浅取对应一侧；单变体家族取唯一一侧（不伪造变体）。
@@ -87,6 +91,9 @@ class ThemePackParserTest {
         val slate = families.first { it.familyId == "slate" }
         assertEquals("Slate Dark Dim", slate.packFor(false).name)
         assertEquals("Slate Dark Dim", slate.packFor(true).name)
+        val rose = families.first { it.familyId == "rose" }
+        assertEquals("Rose Dawn", rose.packFor(false).name)
+        assertEquals("Rose Ember", rose.packFor(true).name)
     }
 
     @Test fun dualVariantFamiliesShowBaseNameNotLightVariantName() {
@@ -97,6 +104,7 @@ class ThemePackParserTest {
         assertEquals("Caramel", names["caramel"])
         assertEquals("Chat Green", names["chat-green"])
         assertEquals("Minimal", names["minimal"])
+        assertEquals("Rose", names["rose"])
         // 单变体家族：仍用唯一那套的原名，不动。
         assertEquals("Slate Dark Dim", names["slate"])
         assertEquals("Industrial Orange Light", names["industrial-orange"])
@@ -210,6 +218,26 @@ class ThemePackParserTest {
         assertFalse(scheme.glassEnabled)
     }
 
+    @Test fun caramelFamilyUsesNewEnterAndCandidateRoles() {
+        // m9：Caramel 家族作新角色的回归锚——回车两档底色与首选候选文字色
+        // 由包内角色出，不再回落缺省值；keySounds 无随包音频资产，
+        // 不做声音锚（包内无音频文件，硬引会造死引用）。
+        // 不用 Rose 作锚：Caramel 两变体的新角色齐全且无等式钉死，
+        // 适合作回归锚。
+        checkCaramelRoles("Caramel Dawn", neutral = -1802, accent = -7321023, preferred = -7321023)
+        checkCaramelRoles("Caramel Ember", neutral = -12437707, accent = -19288, preferred = -19288)
+    }
+
+    private fun checkCaramelRoles(name: String, neutral: Int, accent: Int, preferred: Int) {
+        val pack = parseAll().first { it.name == name }
+        val scheme = pack.toColorScheme()
+        assertEquals(neutral, scheme.enterKeyNeutralBackground)
+        assertEquals(accent, scheme.enterKeyAccentBackground)
+        assertEquals(neutral, scheme.resolvedEnterKeyNeutralBackground)
+        assertEquals(accent, scheme.resolvedEnterKeyAccentBackground)
+        assertEquals(preferred, scheme.panel.selectedCandidateText)
+    }
+
     @Test fun toSkinStyleKeepsAllRolesAsHex() {
         val pack = parseAll().first { it.name == "普蓝" }
         val style = pack.toSkinStyle()
@@ -269,7 +297,7 @@ class ThemePackParserTest {
     }
 
     @Test fun optionalEightRolesAbsentKeepsParseOk() {
-        // 14 套内置包均无 8 项：解析仍 Ok，角色缺失不报错。
+        // 16 套内置包均无 8 项：解析仍 Ok，角色缺失不报错。
         val packs = parseAll()
         for (pack in packs) {
             for ((role, _) in optionalEight) assertNull(pack.color(role))
@@ -350,5 +378,206 @@ class ThemePackParserTest {
         assertEquals("#FFFFF5", style.colors["keyAltTextColor"])
         assertEquals("#FFFFF4", style.colors["keyIconColor"])
         assertEquals("#FFFFEE", style.colors["backspaceKeyIconColor"])
+    }
+
+    // C1+C2：背景模糊半径 + 背景亮度（可选字段，缺失回落现行值）。
+    // 口径勘查：16 套内置包均无此二键；外部模型用 blurRadius（0–25）
+    // 与 brightness（0–100，默认 70），Hime 取同一半径范围、亮度
+    // 改乘子语义（1.0 = 不变），旧包外观逐字节不变。
+    private fun packJsonWithBlurBrightness(blur: String?, brightness: String?): String =
+        buildString {
+            append("""{"name": "X", "isDark": false""")
+            for (role in ThemePackParser.REQUIRED_COLOR_ROLES) append(""", "$role": -1""")
+            if (blur != null) append(""", "backgroundBlurRadius": $blur""")
+            if (brightness != null) append(""", "backgroundBrightness": $brightness""")
+            append("}")
+        }
+
+    private fun parseBlurBrightness(blur: String?, brightness: String?): ThemePack {
+        val result = ThemePackParser.parse(
+            packJsonWithBlurBrightness(blur, brightness).toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        return (result as ThemePackResult.Ok).pack
+    }
+
+    @Test fun bundledPacksDefaultToNoBlurFullBrightness() {
+        for (pack in parseAll()) {
+            assertEquals(0f, pack.backgroundBlurRadius, 0f)
+            assertEquals(1f, pack.backgroundBrightness, 0f)
+            val scheme = pack.toColorScheme()
+            assertEquals(0f, scheme.backgroundBlurRadiusDp, 0f)
+            assertEquals(1f, scheme.backgroundBrightness, 0f)
+        }
+    }
+
+    @Test fun blurAndBrightnessParseWhenPresent() {
+        val pack = parseBlurBrightness("10", "0.7")
+        assertEquals(10f, pack.backgroundBlurRadius, 0f)
+        assertEquals(0.7f, pack.backgroundBrightness, 0f)
+        val scheme = pack.toColorScheme()
+        assertEquals(10f, scheme.backgroundBlurRadiusDp, 0f)
+        assertEquals(0.7f, scheme.backgroundBrightness, 0f)
+    }
+
+    // M-R5/M-Y3：主题包可选 keyboardHeight 四档百分比（与布局四档同语义）。
+    private fun packJsonWithKeyboardHeight(heightJson: String?): String =
+        buildString {
+            append("""{"name": "X", "isDark": false""")
+            for (role in ThemePackParser.REQUIRED_COLOR_ROLES) append(""", "$role": -1""")
+            if (heightJson != null) append(""", "keyboardHeight": $heightJson""")
+            append("}")
+        }
+
+    private fun parseKeyboardHeight(heightJson: String?): ThemePack {
+        val result = ThemePackParser.parse(
+            packJsonWithKeyboardHeight(heightJson).toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        return (result as ThemePackResult.Ok).pack
+    }
+
+    @Test fun keyboardHeightAbsent_defaultsNull() {
+        val pack = parseKeyboardHeight(null)
+        assertNull(pack.keyboardHeight)
+        assertNull(pack.toColorScheme().keyboardHeight)
+    }
+
+    @Test fun keyboardHeightParsesAndProjectsToScheme() {
+        val pack = parseKeyboardHeight(
+            """{"heightPercent": 90, "heightPercentLandscape": 70,
+               "heightPercentTablet": 130, "heightPercentTabletLandscape": 110}""",
+        )
+        assertEquals(
+            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            pack.keyboardHeight,
+        )
+        assertEquals(
+            KeyboardHeightTiers(90.0, 70.0, 130.0, 110.0),
+            pack.toColorScheme().keyboardHeight,
+        )
+    }
+
+    @Test fun keyboardHeightOutOfDomain_ignored() {
+        assertNull(parseKeyboardHeight("""{"heightPercent": 30}""").keyboardHeight)
+        assertNull(parseKeyboardHeight("""{"heightPercent": "90"}""").keyboardHeight)
+        assertNull(parseKeyboardHeight(""""90"""").keyboardHeight)
+    }
+
+    @Test fun blurAndBrightnessClampedToRange() {
+        val pack = parseBlurBrightness("30", "3")
+        assertEquals(25f, pack.backgroundBlurRadius, 0f)
+        assertEquals(2f, pack.backgroundBrightness, 0f)
+        val dark = parseBlurBrightness("-5", "-1")
+        assertEquals(0f, dark.backgroundBlurRadius, 0f)
+        assertEquals(0f, dark.backgroundBrightness, 0f)
+    }
+
+    @Test fun blurAndBrightnessInvalidAreIgnoredNotFailed() {
+        // 非数值只忽略、回落默认值，不失败（与点九开关同口径）。
+        val pack = parseBlurBrightness("\"strong\"", "\"dim\"")
+        assertEquals(0f, pack.backgroundBlurRadius, 0f)
+        assertEquals(1f, pack.backgroundBrightness, 0f)
+    }
+
+    // E1：FMT-m1 / F-18 —— version 只读不验的旧口径作废。
+    // 红（旧代码）：version "9.9" / 2.1（数字）与缺失三者行为一致，
+    // 均解析成功；期望：未知版本拒收，缺失仍接受。
+    @Test fun unknownVersionIsRejectedMissingVersionStillAccepted() {
+        val base = packJsonWithOptional(emptyList())
+        val future = ThemePackParser.parse(
+            base.replace("}", """, "version": "9.9"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Failed, got $future", future is ThemePackResult.Failed)
+        assertEquals("unsupported_version", (future as ThemePackResult.Failed).reason)
+        val v3 = ThemePackParser.parse(
+            base.replace("}", """, "version": "3.0"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue(v3 is ThemePackResult.Failed)
+        assertEquals("unsupported_version", (v3 as ThemePackResult.Failed).reason)
+        val ok21 = ThemePackParser.parse(
+            base.replace("}", """, "version": "2.1"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $ok21", ok21 is ThemePackResult.Ok)
+        assertEquals("2.1", (ok21 as ThemePackResult.Ok).pack.version)
+        // 缺失 version：旧包兼容，仍接受，version 为 ""。
+        val missing = ThemePackParser.parse(
+            base.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $missing", missing is ThemePackResult.Ok)
+        assertEquals("", (missing as ThemePackResult.Ok).pack.version)
+        // CI round 4：version "1" 是已发行的旧格式（ThemeBindingTest
+        // 既有夹具即用 "1"），按旧版接受；只拒未来版。
+        val v1 = ThemePackParser.parse(
+            base.replace("}", """, "version": "1"}""").toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $v1", v1 is ThemePackResult.Ok)
+        assertEquals("1", (v1 as ThemePackResult.Ok).pack.version)
+    }
+
+    // E1：FMT-m2 —— isDark 只接受布尔节点，字符串 "true" 不再被接受。
+    // 红（旧代码）：content 取值使字符串 "true" 也解析为 true。
+    @Test fun stringIsDarkIsRejected() {
+        val json = packJsonWithOptional(emptyList())
+            .replace("\"isDark\": false", "\"isDark\": \"true\"")
+        val result = ThemePackParser.parse(
+            json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Failed, got $result", result is ThemePackResult.Failed)
+        assertEquals("missing_is_dark", (result as ThemePackResult.Failed).reason)
+    }
+
+    // E1：FMT-m3 —— backgroundImage 与 keySounds 同口径做路径安全校验。
+    // 红（旧代码）：`..` 与绝对路径均可通过解析。
+    @Test fun unsafeBackgroundImageIsRejected() {
+        val base = packJsonWithOptional(emptyList())
+        for (bad in listOf("../etc/passwd", "/abs/path.png", "a/../../b.png")) {
+            val json = base.replace("}", """, "backgroundImage": "$bad"}""")
+            val result = ThemePackParser.parse(
+                json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+            )
+            assertTrue("expected Failed for $bad, got $result", result is ThemePackResult.Failed)
+            assertEquals(
+                "invalid_background_image",
+                (result as ThemePackResult.Failed).reason,
+            )
+        }
+        val ok = ThemePackParser.parse(
+            base.replace("}", """, "backgroundImage": "scenery/moyun.jpg"}""")
+                .toByteArray(),
+            "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $ok", ok is ThemePackResult.Ok)
+        assertEquals("scenery/moyun.jpg", (ok as ThemePackResult.Ok).pack.backgroundImage)
+    }
+
+    // E1：FMT-m4 —— 未知键记一条汇总 issue，不拒收；已知键不误报。
+    // 红（旧代码）：未知键静默忽略，Ok 不带任何未知键记录。
+    @Test fun unknownKeysAreReportedNotDropped() {
+        val json = packJsonWithOptional(emptyList())
+            .replace("}", """, "keyTextColour": -1, "bogusKey": 1}""")
+        val result = ThemePackParser.parse(
+            json.toByteArray(), "pack:x", "skin/bundled/themes/x.json",
+        )
+        assertTrue("expected Ok, got $result", result is ThemePackResult.Ok)
+        assertEquals(
+            listOf("bogusKey", "keyTextColour"),
+            (result as ThemePackResult.Ok).unknownKeys,
+        )
+        // 16 套内置包只含已知键：未知键表须全空（新解析字段须同步进
+        // KNOWN_KEYS，否则此处先红）。
+        for (pack in parseAll()) {
+            val r = ThemePackParser.parse(
+                resourceBytes(allFiles.first { it.second == pack.skinId }.first),
+                pack.skinId, "skin/bundled/themes/x.json",
+            )
+            assertEquals(emptyList<String>(), (r as ThemePackResult.Ok).unknownKeys)
+        }
     }
 }

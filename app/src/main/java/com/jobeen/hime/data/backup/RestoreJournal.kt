@@ -103,7 +103,17 @@ internal object RestoreJournal {
          * onSectionDone）。旧 journal 无此行时读作空集。
          */
         val inProgressSections: Set<String> = emptySet(),
-    )
+    ) {
+        /** 段开始写前记入 inProgress（调用方须立即落盘，落盘失败不得开始写该段）。 */
+        fun markSectionStarted(section: String): Entry =
+            copy(inProgressSections = inProgressSections + section)
+
+        /** 段写完：记入 completed 并移出 inProgress。 */
+        fun markSectionDone(section: String): Entry = copy(
+            completedSections = completedSections + section,
+            inProgressSections = inProgressSections - section,
+        )
+    }
 
     fun dir(filesDir: File): File = File(filesDir, JOURNAL_DIR_NAME)
 

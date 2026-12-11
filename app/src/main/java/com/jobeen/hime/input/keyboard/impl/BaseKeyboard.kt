@@ -2,6 +2,7 @@ package com.jobeen.hime.input.keyboard.impl
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.View
@@ -9,6 +10,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.jobeen.hime.R
 import com.jobeen.hime.data.PunctuationMode
+import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
@@ -16,6 +18,7 @@ import com.jobeen.hime.engine.KeyLatencyProbe
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.input.EnterDecision
+import com.jobeen.hime.input.EnterField
 import com.jobeen.hime.input.EnterFieldBoundary
 import com.jobeen.hime.input.EnterOutcome
 import com.jobeen.hime.input.keyboard.KeyPressOrder
@@ -24,6 +27,8 @@ import com.jobeen.hime.input.keyboard.key.CustomGestureView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
+import com.jobeen.hime.ui.SymbolBarSettingsActivity
+import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
@@ -38,6 +43,7 @@ import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.input.keyboard.key.SpaceCursorDrag
 import com.jobeen.hime.input.keyboard.key.SwipeThresholds
 import com.jobeen.hime.input.keyboard.key.TextKeyView
+import com.jobeen.hime.skin.icon.KeyIconResolver
 import com.jobeen.hime.skin.layout.ShuangpinHintOverlay
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
@@ -63,6 +69,57 @@ import timber.log.Timber
 
 // 长按弹窗选中条目的高亮蓝（新定值；全仓无现行选中蓝可复用）
 private const val LONG_PRESS_HIGHLIGHT_BLUE: Int = 0xFF0A84FF.toInt()
+
+/**
+ * 回车两档条件样式：按编辑框动作分档（纯函数，可单测）。
+ *
+ * 蓝档 = 提交类动作（前往/发送/完成/下一个）；搜索跟来源仓走灰档
+ * （m1：搜索不是提交，蓝回车会误导用户以为按了就提交）；其余一切
+ * （未指定/无动作/上一个/未知动作）一律普通档——缺省档恒为
+ * 普通档，两档互补，漏档不得透明。
+ */
+enum class EnterKeyTier { Neutral, Accent }
+
+/**
+ * 回车档位决策（纯函数，可单测；m2/m3/m4 同一渲染点）：
+ * - 禁用优先（m3）：空框时一律普通档（灰底视觉禁用；按键行为
+ *   不变——空框探针已退出 EnterDecision，行为不受 empty 影响）。
+ * - 组字中保持类型色（m4）：CommitCandidate 时取字段声明动作的
+ *   档位（SEND/GO 等蓝档仍显蓝），不强制普通档。
+ * - 其余按 displayOutcome：PerformAction 取动作档位，
+ *   InsertNewline/NoOp 取普通档。
+ */
+fun enterKeyTierForOutcome(
+    outcome: EnterOutcome,
+    field: EnterField,
+    empty: Boolean,
+): EnterKeyTier {
+    if (empty) return EnterKeyTier.Neutral
+    return when (outcome) {
+        is EnterOutcome.PerformAction ->
+            enterKeyTierFor(EnterFieldBoundary.toEditorAction(outcome.action))
+        is EnterOutcome.CommitCandidate ->
+            enterKeyTierFor(EnterFieldBoundary.toEditorAction(field.action))
+        else -> EnterKeyTier.Neutral
+    }
+}
+fun enterKeyTierFor(editorAction: Int): EnterKeyTier = when (editorAction) {
+    EditorInfo.IME_ACTION_GO,
+    EditorInfo.IME_ACTION_SEND,
+    EditorInfo.IME_ACTION_DONE,
+    EditorInfo.IME_ACTION_NEXT -> EnterKeyTier.Accent
+    else -> EnterKeyTier.Neutral
+}
+
+/**
+ * 档位 → 回车底色（纯函数，可单测）：取自当前配色方案的回车两档
+ * 槽位；包/方案未指定时解析值回落重音键底色，永不透明。
+ */
+fun enterKeyBackgroundFor(colors: KeyboardColors.ColorScheme, tier: EnterKeyTier): Int =
+    when (tier) {
+        EnterKeyTier.Accent -> colors.resolvedEnterKeyAccentBackground
+        EnterKeyTier.Neutral -> colors.resolvedEnterKeyNeutralBackground
+    }
 
 abstract class BaseKeyboard(
     context: Context,
@@ -102,12 +159,54 @@ abstract class BaseKeyboard(
 
     companion object {
         /**
+         * 侧栏标点双表（M1：T9/Compact/T15 三处逐字相同的唯一实现；
+         * T15 只合标点表，不合喂项决策——其侧栏不走用户符号栏）。
+         */
+        internal val FULL_WIDTH_PUNCTUATIONS: List<String> =
+            listOf("，", "。", "？", "！", "：", "~", "...")
+        internal val HALF_WIDTH_PUNCTUATIONS: List<String> =
+            listOf(",", ".", "!", "?", ":", "~", "...")
+
+        /**
+         * 侧栏喂项决策（M1：原 T9Keyboard 与 CompactKeyboard 两处同形
+         * resolveSidePanelItems 的唯一实现，纯函数）：
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项＋自定义入口；
+         * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
+         * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
+         * Generic 的 AUX_BAR/NUMERIC 分支口径不同（恒喂、不吃候选），
+         * 不走本决策，见 GenericLayoutKeyboard。
+         */
+        internal fun resolveSidePanelItems(
+            candidates: List<CandidatePinYin>,
+            auxBarItems: List<KeyDef>,
+            customEntry: KeyDef,
+            userSymbolItems: () -> List<KeyDef>,
+            pinyinItems: () -> List<KeyDef>,
+        ): List<KeyDef> = when {
+            candidates.isNotEmpty() -> pinyinItems()
+            auxBarItems.isNotEmpty() -> auxBarItems + customEntry
+            else -> userSymbolItems()
+        }
+
+        /**
          * 空格文案决议（空格标跟皮肤走）：皮肤空格文案非空时用皮肤文案；
          * 皮肤未定义空格文案（空串/缺失）时回落传入的方案名（现行行为）。
          * 纯函数，可单测；视图刷新本身依赖 Android View，走真机验收。
          */
         fun resolveSpaceText(skinText: String?, fallback: String): String =
             if (!skinText.isNullOrEmpty()) skinText else fallback
+
+        /**
+         * 空格标决议（m5）：组字中标「选定」（压过皮肤文案与方案名），
+         * 否则皮肤文案优先、无文案时回落方案名。纯函数，可单测。
+         */
+        fun resolveSpaceLabelText(
+            composing: Boolean,
+            confirmText: String,
+            skinText: String?,
+            fallback: String,
+        ): String =
+            if (composing) confirmText else resolveSpaceText(skinText, fallback)
 
         /**
          * 跨行键在某行的占位格列号（纯函数，可单测）：显式 spanCol
@@ -159,8 +258,10 @@ abstract class BaseKeyboard(
      * 布局键→视图注册表：组装期建成（行内键＋跨行键全量），不重建布局
      * 即可按 KeyDef 单键失效。键以布局的 KeyDef 本体标识（同一键盘
      * 实例内稳定；KeyDef 为 open class、按实例相等）。
+     * M-H4：protected——子类按模型 def 取视图（如自定义布局找大写键）；
+     * 视图只持 KeyDef.Appearance（无 behaviors），模型才是动作真相。
      */
-    private val keyViewsByDef: Map<KeyDef, KeyView>
+    protected val keyViewsByDef: Map<KeyDef, KeyView>
     /**
      * 本键盘有无专用换行键（回车精简决策输入，以键盘身份判定）：
      * 九宫格覆写为 true（第二行那颗专用换行键），其他键盘恒 false。
@@ -172,6 +273,19 @@ abstract class BaseKeyboard(
      * 精简决策后不再决定行为——onAction 不许再读它做变换。
      */
     private var returnKeyIcon: Int = 0
+    /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
+    private var lastEnterKeyView: ImageKeyView? = null
+    private var lastEnterBackground: Int? = null
+    // m3：上次空框态（禁用字色守卫用，与底色守卫分开）。
+    private var lastEnterDisabled: Boolean = false
+
+    /**
+     * B3 主题图标解析器：建键时按 Press 动作取槽位画主题图标；
+     * 回车／大小写的状态态由 updateEditorInfo／子类刷新。
+     * 懒加载：首次取图时才读活动图标主题（无主题／读失败时
+     * 全回落，见 KeyIconResolver.forActiveTheme）。
+     */
+    protected val keyIconResolver: KeyIconResolver by lazy { KeyIconResolver.forActiveTheme(context) }
     /** G1 动态文字运行时跟随：可原地刷新文本的动态键（setter + 来源 + 静态回退）。 */
     private data class DynamicView(
         val setText: (String) -> Unit,
@@ -186,11 +300,38 @@ abstract class BaseKeyboard(
 
     /** 文字回车键刷新器（自定义布局的文本回车键，建键时按行为记下）。 */
     private val enterTextSetters = mutableListOf<(String) -> Unit>()
+    // m2：文本回车键视图（与 enterTextSetters 同批登记；updateEditorInfo
+    // 里同步刷两档底色与禁用字色，图标回车键另走 returnKeyView）。
+    private val enterTextKeyViews = mutableListOf<KeyView>()
+
+    // m5：空格组字态（组字中标「选定」）与上次回落文案（切回非组字
+    // 态时恢复皮肤文案／方案名用）。
+    private var spaceComposing: Boolean = false
+    private var lastSpaceFallback: String = ""
 
     override fun updateSpaceKeyText(text: String) {
         // 参数 text 是回退值（方案名）：皮肤有空格文案时不用它，
-        // 只有皮肤未定义空格文案时才写它（现行行为）。
-        spaceKeyView?.updateText(resolveSpaceText(spaceKeySkinText, text))
+        // 只有皮肤未定义空格文案时才写它（现行行为）；组字中标
+        // 「选定」，压过皮肤文案与方案名（m5）。
+        lastSpaceFallback = text
+        applySpaceKeyText()
+    }
+
+    override fun updateSpaceKeyComposing(composing: Boolean) {
+        if (spaceComposing == composing) return
+        spaceComposing = composing
+        applySpaceKeyText()
+    }
+
+    private fun applySpaceKeyText() {
+        spaceKeyView?.updateText(
+            resolveSpaceLabelText(
+                composing = spaceComposing,
+                confirmText = context.getString(R.string.space_key_confirm),
+                skinText = spaceKeySkinText,
+                fallback = lastSpaceFallback,
+            ),
+        )
     }
 
     override fun updateDynamicTexts(values: Map<String, String>) {
@@ -206,6 +347,31 @@ abstract class BaseKeyboard(
             dynamic.setText(
                 KeyActionMapping.resolveForegroundLiveText(dynamic.template, values),
             )
+        }
+    }
+
+    /**
+     * B3：单键主题图标初态。取第一个 Press 行为的动作查槽位；
+     * 有图则画到键面中央（ImageKeyView.applyThemeIcon），无图、
+     * 无 Press 行为、加载失败时一律不动（回落现有逻辑）。
+     * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
+     */
+    private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
+        val action = def.behaviors.firstNotNullOfOrNull { behavior ->
+            (behavior as? KeyDef.Behavior.Press)?.action
+        } ?: return
+        val drawable = keyIconResolver.drawableFor(
+            action = action,
+            tintColor = view.themeIconTintColor,
+            baseWidthPx = view.themeIconBasePx,
+            baseHeightPx = view.themeIconBasePx,
+        ) ?: return
+        // M-H3：文字键（出厂空格键 keys.space）同样画主题图标；
+        // 其余视图类型无主题图标能力时不动。
+        when (view) {
+            is ImageKeyView -> view.applyThemeIcon(drawable)
+            is TextKeyView -> view.applyThemeIcon(drawable)
+            else -> return
         }
     }
 
@@ -479,7 +645,14 @@ abstract class BaseKeyboard(
                 spaceKeySkinText =
                     (def.appearance as? KeyDef.Appearance.Text)?.displayText
             }
-            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isEnabled(context)
+            // B3 主题图标（建键初态）：按 Press 动作取槽位画主题图标；
+            // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
+            // 大小写的状态态分别由 updateEditorInfo 与子类刷新。
+            // M-H3：文字键（出厂空格键）同样进主题图标路。
+            if (this is ImageKeyView || this is TextKeyView) {
+                applyKeyThemeIcon(this, def)
+            }
+            borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
             // 手势可调口径（2026-10-29 批量第 4 项）：建键时按偏好注入，
             // 与滑动阈值同口径（建键时取值，下次键盘重建生效）
             longPressDelayMs = KeyboardManager.Keyboard.Gesture.getLongPressTimeoutMs(context).toLong()
@@ -495,6 +668,11 @@ abstract class BaseKeyboard(
             // 播放路径与 1.1.14 一致
             skinSoundAssetId = def.skinSoundAssetId
             skinSoundMuted = def.skinSoundMuted
+            // M-Y1：主题档位音注入（按第一个 Press 动作定档位；
+            // 无 Press 行为时 null，DOWN 走标准音）。
+            themeKeySoundKind = def.behaviors.firstNotNullOfOrNull { behavior ->
+                (behavior as? KeyDef.Behavior.Press)?.action
+            }?.let { keySoundKindForPressAction(it) }
             // G1 前景多层叠加：视图建成后挂一次（文本/图标层压主文字之上）
             attachForegroundLayers()
             // 滑动方向指示：flag 为总闸，方向以合并后滑动行为为准
@@ -520,7 +698,11 @@ abstract class BaseKeyboard(
             if (def.behaviors.any { b ->
                     b is KeyDef.Behavior.Press && b.action is KeyboardAction.ReturnAction
                 }) {
-                textSetter(this)?.let { enterTextSetters += it }
+                textSetter(this)?.let {
+                    enterTextSetters += it
+                    // m2：文本回车键视图同步登记（底色／禁用字色用）。
+                    enterTextKeyViews += this
+                }
             }
             // G1 动态文字运行时跟随：记下可刷新文本的动态键
             // （来源 + 静态回退），供 updateDynamicTexts 原地刷新。
@@ -1057,6 +1239,15 @@ abstract class BaseKeyboard(
     }
 
     protected open fun onAction(action: KeyboardAction) {
+        // M1：“自定义”入口就地处理（原 T9/Compact/Generic 三处同款覆写
+        // 的唯一实现）：直接起符号设置页，不下发引擎、不进服务分发，
+        // 也不记按键埋点／统计（与原三处 early-return 同口径）。
+        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
+            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            return
+        }
         // 性能埋点（2026-10-29 item-1 B）：按键分发起点，终点在
         // MessageHandler 的 Commit 处理（配对窗口 2s，首个提交为准）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteKeyPress()
@@ -1199,10 +1390,11 @@ abstract class BaseKeyboard(
         // 空框不再把回车翻回换行。isComposing 在此仅作显示时点的
         // 预测输入（组字中显示为换行图标，与旧口径一致）；按键时
         // 的组字以引擎 job 执行时点的原始输入为准，两者时点不同
-        // 但决策函数同一，逻辑不再各定各的。残余：状态管理器的
-        // 去重三元组（动作／空／组字）不含多行与不要换行标志，
-        // 同动作的单行↔多行换框时显示可能滞后一次输入变化，
-        // 按键行为本身在按键时点现算，不受显示滞后影响。
+        // 但决策函数同一，逻辑不再各定各的。M-H5：本函数不去重，
+        // 去重在 KeyboardStateManager.updateReturnKeyIfNeeded 的
+        // 五元组（动作／空／组字／单行多行／不要换行标志）——同动作
+        // 的单行↔多行换框会触发刷新，不滞后；按键行为本身在按键时点
+        // 现算，不受显示滞后影响。
         // empty 参数只为接口兼容而保留，不再参与决策。
         val field = EnterFieldBoundary.fromEditorInfo(info)
         val displayOutcome = EnterDecision.decide(
@@ -1236,12 +1428,70 @@ abstract class BaseKeyboard(
             // 上屏候选、插换行在显示上都落回车图标／换行文案。
             else -> R.drawable.ic_keyboard_return to "换行"
         }
-        if (icon != returnKeyIcon) {
-            returnKeyIcon = icon
-            returnKeyView?.img?.imageResource = returnKeyIcon
+        // B3 回车主题图标：按当前回车态（7 态）取槽位，有图则画
+        // 主题图标（ImageKeyView 内去重），无图则回落既有
+        // imageResource 口径；主题图消失时强制重贴当前态图标
+        // （clearThemeIcon 贴回的是建键默认图，未必是当前态）。
+        val returnEditorAction = when (displayOutcome) {
+            is EnterOutcome.PerformAction ->
+                EnterFieldBoundary.toEditorAction(displayOutcome.action)
+            else -> EditorInfo.IME_ACTION_UNSPECIFIED
+        }
+        val returnThemeDrawable = returnKeyView?.let { view ->
+            keyIconResolver.drawableFor(
+                action = KeyboardAction.ReturnAction(),
+                editorAction = returnEditorAction,
+                tintColor = view.themeIconTintColor,
+                baseWidthPx = view.themeIconBasePx,
+                baseHeightPx = view.themeIconBasePx,
+            )
+        }
+        if (returnThemeDrawable != null) {
+            returnKeyView?.applyThemeIcon(returnThemeDrawable)
+        } else {
+            if (returnKeyView?.isThemeIconShown == true) {
+                returnKeyView?.clearThemeIcon()
+                returnKeyIcon = 0
+            }
+            if (icon != returnKeyIcon) {
+                returnKeyIcon = icon
+                returnKeyView?.img?.imageResource = returnKeyIcon
+            }
         }
         enterTextSetters.forEach { it(enterLabel) }
-        // 回车底色跟皮肤走：不设 backgroundOverride（分色已撤）。
+        // 回车两档底色：按编辑框动作分档（蓝档 = 提交类动作，其余
+        // 普通档，见 [enterKeyTierFor]）；底色取自当前配色方案的
+        // 回车两档槽位（包未写时普通档回落重音键底色、蓝档回落
+        // 缺省蓝，永不透明）。只在档位底色或回车视图变化时重建
+        // 背景，避免每次编辑框信息刷新都重绘回车键；无回车键的
+        // 布局（returnKeyView 为 null）不做任何事。
+        // m2/m3/m4：档位走 enterKeyTierForOutcome（禁用优先、组字中
+        // 保持类型色）；文本回车键同步刷同一底色（m2），空框时文
+        // 字同步置禁用字色（m3，见下方的 setLabelDisabled）。
+        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
+        val enterBackground = enterKeyBackgroundFor(colors, enterTier)
+        val backgroundChanged = enterBackground != lastEnterBackground
+        if (returnKeyView !== lastEnterKeyView || backgroundChanged) {
+            lastEnterKeyView = returnKeyView
+            lastEnterBackground = enterBackground
+            returnKeyView?.let {
+                it.backgroundOverride = enterBackground
+                it.refreshBackground()
+            }
+            // m2：文本回车键与图标回车键同一底色。
+            for (view in enterTextKeyViews) {
+                view.backgroundOverride = enterBackground
+                view.refreshBackground()
+            }
+        }
+        // m3：禁用字色与底色分开守卫——空框翻转时档位底色可能
+        // 不变（如本已是普通档），文字仍须置灰／恢复。
+        if (empty != lastEnterDisabled) {
+            lastEnterDisabled = empty
+            for (view in enterTextKeyViews) {
+                view.setLabelDisabled(empty)
+            }
+        }
     }
 
     override fun updatePunctuationMode(mode: PunctuationMode) {

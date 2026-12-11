@@ -125,6 +125,29 @@ private val T9_FIELD_INJECTIONS: Map<String, Map<String, String>> = mapOf(
         "kind" to "PinYin",
         "candidateKind" to "PinYin",
     ),
+    // 14/17 键 companion schema（随本批新增，见 T9_FIELD_INJECTIONS
+    // 顶注）：14 键布局即既有 T14Keyboard——其分组与万象 14 键逐项
+    // 一致（CompactLayoutGenerator.groupingFor(14) 合并 (5,4,3)，
+    // 与 wanxiang_14key JSON 模式同值）；17 键布局为新增 T17Keyboard
+    // （万象原分组，见 CompactLayoutGenerator.T17_GROUPS）。
+    // 两者皆为紧凑拼音：candidateKind 与 t9/t9i 同口径 "T9PinYin"
+    // （左列“可能拼音”门控与紧凑展开共用此值），kind PinYin，
+    // 标点 FullWidth。注入是方案→布局绑定的保证：上游方案文件大多
+    // 不写 layout（SchemeDisk.parseSchemaFile 兜底只认 t9/t9i 整段，
+    // 14key/17key 无字段时得空串、回落全键盘），设置页加载与目录
+    // 切换时 repairSchemeFiles 靠本表补字段。
+    "wanxiang_14key" to mapOf(
+        "layout" to "T14",
+        "punctuation" to "FullWidth",
+        "kind" to "PinYin",
+        "candidateKind" to "T9PinYin",
+    ),
+    "wanxiang_17key" to mapOf(
+        "layout" to "T17",
+        "punctuation" to "FullWidth",
+        "kind" to "PinYin",
+        "candidateKind" to "T9PinYin",
+    ),
 )
 
 /** 一次注入的汇总：注入后正确的文件数（已改写或原本已正确），与读/写失败而跳过的文件主干名。 */
@@ -207,30 +230,34 @@ private data class OptionItem(
  * options 段注入映射：开关到引擎的唯一桥。导入的上游包本来就没有
  * options: 段，不补则英文方案的 ascii_mode 等开关再次脱节（2026-10-19
  * 旧修在多目录下的复发）。t9i 取与 t9 相同的口径。
+ * 14/15/17 键取与 t9 相同的口径：三者 companion schema 的 options 段
+ * 彼此相同、与 t9 一致（s2t lock:false、ascii_mode lock:true）。
  * wanxiang_mixedcode 不在映射内：上游无 switches 段，options 无桥可接；
  * 内置适配源同样不写 options（见 tools/wanxiang-builtin/README.md）。
  */
+/**
+ * 六条共用的默认 options 列表（E-NEW-3）：t9/lite/t9i/14/15/17 逐字相同
+ *（s2t lock:false、emoji lock:false、ascii_mode lock:true，value 全 false）。
+ * wanxiang_english 口径不同，单独保留。
+ */
+private val DEFAULT_OPTIONS = listOf(
+    OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
+    OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
+    OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
+)
+
 private val OPTIONS_INJECTIONS: Map<String, List<OptionItem>> = mapOf(
-    "wanxiang_t9" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
-    "wanxiang_lite" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
+    "wanxiang_t9" to DEFAULT_OPTIONS,
+    "wanxiang_lite" to DEFAULT_OPTIONS,
     "wanxiang_english" to listOf(
         OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", true, false),
         OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
         OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", false, false),
     ),
-    "wanxiang_t9i" to listOf(
-        OptionItem("traditional_chinese_enabled", "s2t", "[s2s, s2t, s2hk, s2tw]", false, false),
-        OptionItem("emoji_enabled", "emoji", "[emoji]", false, false),
-        OptionItem("ascii_mode_enabled", "ascii_mode", "[ascii_mode]", true, false),
-    ),
+    "wanxiang_t9i" to DEFAULT_OPTIONS,
+    "wanxiang_14key" to DEFAULT_OPTIONS,
+    "wanxiang_15key" to DEFAULT_OPTIONS,
+    "wanxiang_17key" to DEFAULT_OPTIONS,
 )
 
 /**

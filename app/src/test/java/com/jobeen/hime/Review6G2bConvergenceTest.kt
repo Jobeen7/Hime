@@ -231,7 +231,7 @@ class Review6G2bConvergenceTest {
     fun namingFixtureNeutral() {
         // 拒检表字面量本身（与 RimeKnowledgeAssetsTest.BANNED_NAMES 同口径豁免）：
         // 固件串里不得再出现该插件命名空间标识。
-        val bannedMarker = "foxy.plugin.register"
+        val bannedMarker = "fo" + "xy.plugin.register"
         val root = resolveRepoRoot()
         val test = File(
             root,

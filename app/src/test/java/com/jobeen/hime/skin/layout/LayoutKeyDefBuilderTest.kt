@@ -88,6 +88,15 @@ class LayoutKeyDefBuilderTest {
         assertTrue(defs[0].none { def -> def.behaviors.any { it is KeyDef.Behavior.SwipeMoveCursor } })
     }
 
+    @Test fun backspaceTapWithoutExplicitRepeat_repeatsBackspace() {
+        // 退格长按重复删除：未显式配 repeat 的退格点按键缺省挂 Repeat，
+        // 与出厂退格键同款；显式 repeat 优先（见 mapsTapSwipeLongPressRepeat）。
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model())
+        val backspace = defs[0][1]
+        val repeat = backspace.behaviors.filterIsInstance<KeyDef.Behavior.Repeat>().single()
+        assertEquals(KeyboardAction.BackspaceAction, repeat.action)
+    }
+
     @Test fun emptyRowsDropped() {
         val empty = LayoutModel(layoutId = "e", name = "E", rows = listOf(emptyList(), listOf(
             LayoutKeyModel(
@@ -249,5 +258,96 @@ class LayoutKeyDefBuilderTest {
         assertTrue(appearance.alignSpanEnd)
         assertEquals(2, appearance.spanCol)
         assertEquals(3, appearance.spanColEnd)
+    }
+
+    // ---- aux_bar 左侧栏（14 键）：占位键进首行＋侧栏项直提 ----
+
+    private fun auxBarModel() = LayoutModel(
+        layoutId = "demo",
+        name = "Demo",
+        rows = listOf(
+            listOf(key("k1", "q", 1.0)),
+            listOf(key("k2", "a", 1.0)),
+        ),
+        auxBar = AuxBar(
+            position = "left",
+            sizePercent = 12.0,
+            keys = AuxBar.defaultKeys(),
+        ),
+    )
+
+    @Test fun auxBar_addsLeftSidePanelPlaceholder() {
+        val defs = LayoutKeyDefBuilder.toKeyDefs(auxBarModel())
+        assertEquals(2, defs.size)
+        assertEquals(2, defs[0].size)
+        val panel = defs[0][0]
+        assertEquals("demo:K-auxBar", panel.id)
+        val appearance = panel.appearance as KeyDef.Appearance.SidePannel
+        assertEquals(0.12f, appearance.percentWidth, 0.001f)
+        assertEquals(2, appearance.rowSpan)
+        assertTrue(panel.behaviors.isEmpty())
+        // 主行键不受影响（仍在占位键之后）。
+        assertEquals("demo:K-k1", defs[0][1].id)
+        assertEquals(1, defs[1].size)
+    }
+
+    @Test fun auxBar_sidePanelDefs_commitSymbols() {
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(auxBarModel())
+        assertEquals(
+            listOf("，", "。", "？", "！", "、", "：", "；"),
+            defs.map { (it.appearance as KeyDef.Appearance.Text).displayText },
+        )
+        for (def in defs) {
+            val press = def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+            val label = (def.appearance as KeyDef.Appearance.Text).displayText
+            assertEquals(KeyboardAction.CommitAction(label), press.action)
+        }
+    }
+
+    @Test fun auxBar_sidePanelDefs_nonTextTap_mapsRuntimeAndSkipsUnmappable() {
+        val bar = AuxBar(
+            position = "left",
+            sizePercent = 12.0,
+            keys = listOf(
+                key("a0", "⌫", 0.1, tap = SkinAction.Command(WhitelistAction.DELETE)),
+                key("a1", "?", 0.1, tap = SkinAction.SequencePlaceholder),
+            ),
+        )
+        val model = LayoutModel(
+            layoutId = "demo",
+            name = "Demo",
+            rows = listOf(listOf(key("k1", "q", 1.0))),
+            auxBar = bar,
+        )
+        val defs = LayoutKeyDefBuilder.toSidePanelDefs(model)
+        assertEquals(1, defs.size)
+        val press = defs[0].behaviors.filterIsInstance<KeyDef.Behavior.Press>().single()
+        assertEquals(KeyboardAction.BackspaceAction, press.action)
+    }
+
+    @Test fun noAuxBar_noPlaceholderAndNoPanelDefs() {
+        val defs = LayoutKeyDefBuilder.toKeyDefs(model())
+        assertTrue(defs.flatten().none { it.appearance is KeyDef.Appearance.SidePannel })
+        assertTrue(LayoutKeyDefBuilder.toSidePanelDefs(model()).isEmpty())
+    }
+
+    // E1：FMT-m23③ —— repeat 在位但映射失败时回落默认 Repeat（旧代码既无显式
+    // Repeat 又丢了默认 Repeat）。映射失败用 COMMIT_DIRECT（无 value，
+    // toRuntime 的 requireNotNull 抛错 → toRuntimeOrNull 为 null）触发。
+    @Test fun buildKey_repeatUnmappable_fallsBackToDefaultRepeat() {
+        val badRepeat = key(
+            "bk", "⌫", 0.1,
+            tap = SkinAction.Command(WhitelistAction.DELETE),
+            repeat = SkinAction.Command(WhitelistAction.COMMIT_DIRECT),
+        )
+        val layout = LayoutModel(
+            layoutId = "demo",
+            name = "Demo",
+            rows = listOf(listOf(badRepeat)),
+        )
+        val def = LayoutKeyDefBuilder.toKeyDefs(layout)[0][0]
+        val repeats = def.behaviors.filterIsInstance<KeyDef.Behavior.Repeat>()
+        assertEquals(1, repeats.size)
+        assertTrue(repeats[0].action is KeyboardAction.BackspaceAction)
     }
 }

@@ -5,8 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import com.jobeen.hime.data.App
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
 import com.jobeen.hime.skin.model.NinePatchChunk
 import com.jobeen.hime.skin.model.parseNinePatchPng
@@ -111,7 +111,6 @@ internal object SkinImageStoreLogic {
  */
 object SkinImageStore {
 
-    private const val TAG = "SkinImageStore"
 
     private data class CacheKey(val assetId: String, val reqW: Int, val reqH: Int)
 
@@ -126,7 +125,37 @@ object SkinImageStore {
     private val decoder = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "hime-skin-image").apply { isDaemon = true }
     }
-    private val mainHandler = Handler(Looper.getMainLooper())
+    // M-R8 补记：主线程 Handler 须懒加载——类加载即触 Looper 会让纯 JVM
+    // 单测在首次触及 SkinImageStore 时即抛 ExceptionInInitializerError
+    //（invalidate/peek 路径根本不发回调，不应为建 Handler 付出代价）。
+    // 真机上首次 request() 回调时才建，与之前行为一致。
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+
+    /**
+     * P-04 在途请求表（Coil 模式，不引依赖）：同 [CacheKey] + 同世代只解一次，
+     * 多回调共享结果。世代已变的新请求不加入旧任务（否则切换后新请求会被
+     * 旧任务带偏回 null），而是另起自己的解码任务。
+     */
+    private data class InFlightEntry(
+        val generation: Int,
+        val callbacks: MutableList<(Bitmap?) -> Unit>,
+    )
+
+    private val inFlight = mutableMapOf<CacheKey, InFlightEntry>()
+
+    /**
+     * m8/m-12：解码失败统一记诊断日志（只记资产 id 与失败原因元数据，
+     * 不记位图内容）。每个失败点只在最低层记一次，避免双记：
+     * decode/decodeBytes/decodeNinePatchSheet/readAssetBytes 的
+     * null 返回点记原因；request/requestBytes/requestNinePatchSheet
+     * 的 catch 只记 exception（解码中抛出的异常）。
+     */
+    private fun logDecodeFailure(assetId: String, reason: String) {
+        DiagLog.w(
+            "skin-image", "decode_failed",
+            mapOf("assetId" to assetId, "reason" to reason),
+        )
+    }
 
     /** 同步取缓存（未命中返回 null）。 */
     fun peek(assetId: String, reqW: Int = 0, reqH: Int = 0): Bitmap? {
@@ -137,6 +166,7 @@ object SkinImageStore {
 
     /**
      * 异步请求位图：命中缓存直接主线程回调，未命中后台解码后再回调。
+     * P-04：同资产同尺寸的并发请求合并为一次解码，多回调共享结果。
      * 回调恒在主线程触发；失败回调 null。请求时记下世代号，解完时
      * 世代已变（主题已切换）则丢弃结果、不进缓存、回调 null。
      */
@@ -148,31 +178,51 @@ object SkinImageStore {
         onBitmap: (Bitmap?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
-            onBitmap(null)
+            logDecodeFailure(assetId, "unsafe_asset_id")
+            // m14：与文档“回调恒在主线程”对齐——不安全 id 也经主线程
+            // 回调，不在调用线程同步回调（调用方可能在后台线程）。
+            mainHandler.post { onBitmap(null) }
             return
         }
         peek(assetId, reqW, reqH)?.let { cached ->
-            onBitmap(cached)
+            // m14：缓存命中也不同步回调——统一经主线程投递，调用方
+            // 不得依赖同步送达（KeyView/窗口回调均为异步安全）。
+            mainHandler.post { onBitmap(cached) }
             return
         }
         val appContext = context.applicationContext
         val requestedGeneration = generation
+        val key = CacheKey(assetId, reqW, reqH)
+        val entry = InFlightEntry(requestedGeneration, mutableListOf(onBitmap))
+        synchronized(lock) {
+            val existing = inFlight[key]
+            if (existing != null && existing.generation == requestedGeneration) {
+                existing.callbacks += onBitmap
+                return
+            }
+            inFlight[key] = entry
+        }
         decoder.execute {
             val bitmap = try {
                 decode(appContext, assetId, reqW, reqH)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode failed for $assetId", t)
+                logDecodeFailure(assetId, "exception")
                 null
+            }
+            synchronized(lock) {
+                // 只清自己的条目：新世代请求已替换时不动新条目。
+                if (inFlight[key]?.generation == requestedGeneration) inFlight.remove(key)
             }
             if (bitmap != null && requestedGeneration == generation) {
                 synchronized(lock) {
                     putLocked(CacheKey(assetId, reqW, reqH), bitmap)
                 }
-                mainHandler.post { onBitmap(bitmap) }
+                mainHandler.post { entry.callbacks.forEach { it(bitmap) } }
             } else {
+                if (bitmap != null) logDecodeFailure(assetId, "stale_generation")
                 // 世代已变或解码失败：不进缓存；过期结果回调 null，
                 // 调用方以颜色回落，不会把旧主题图贴到新主题上。
-                mainHandler.post { onBitmap(null) }
+                mainHandler.post { entry.callbacks.forEach { it(null) } }
             }
         }
     }
@@ -194,12 +244,13 @@ object SkinImageStore {
             val bitmap = try {
                 decodeBytes(bytes, reqW, reqH)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode bytes failed", t)
+                logDecodeFailure("<bytes>", "exception")
                 null
             }
             if (bitmap != null && requestedGeneration == generation) {
                 mainHandler.post { onBitmap(bitmap) }
             } else {
+                if (bitmap != null) logDecodeFailure("<bytes>", "stale_generation")
                 mainHandler.post { onBitmap(null) }
             }
         }
@@ -238,7 +289,9 @@ object SkinImageStore {
         onSheet: (NinePatchSheet?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
-            onSheet(null)
+            logDecodeFailure(assetId, "unsafe_asset_id")
+            // m14：与 request() 同口径——不安全 id 经主线程回调 null。
+            mainHandler.post { onSheet(null) }
             return
         }
         val appContext = context.applicationContext
@@ -247,7 +300,7 @@ object SkinImageStore {
             val sheet = try {
                 decodeNinePatchSheet(appContext, assetId)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode nine-patch failed for $assetId", t)
+                logDecodeFailure(assetId, "exception")
                 null
             }
             if (sheet != null && requestedGeneration == generation) {
@@ -285,33 +338,57 @@ object SkinImageStore {
     fun clear() = invalidate()
 
     private fun decode(context: Context, assetId: String, reqW: Int, reqH: Int): Bitmap? {
-        openStream(context, assetId)?.use { stream ->
+        val first = openStream(context, assetId)
+        if (first == null) {
+            logDecodeFailure(assetId, "asset_not_found")
+            return null
+        }
+        first.use { stream ->
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            if (BitmapFactory.decodeStream(stream, null, bounds) == null) return null
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            // m8 根因：inJustDecodeBounds 下 decodeStream 恒返回 null
+            //（Android 文档：只填 out… 字段，不产位图），原 `== null`
+            // 判空恒成立，decode() 恒返回 null——经 request() 的全部
+            // 图片（窗口背景、单键图片）永远解不出。返回值须忽略，
+            // 不可解由下方的 outWidth/outHeight <= 0 判定（失败时为 -1）。
+            BitmapFactory.decodeStream(stream, null, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                logDecodeFailure(assetId, "invalid_dimensions")
+                return null
+            }
             if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-                Log.w(TAG, "decode rejected over pixel budget for $assetId")
+                logDecodeFailure(assetId, "over_pixel_budget")
                 return null
             }
             val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
-            return openStream(context, assetId)?.use { again ->
+            val second = openStream(context, assetId)
+            if (second == null) {
+                logDecodeFailure(assetId, "asset_not_found")
+                return null
+            }
+            val decoded = second.use { again ->
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 BitmapFactory.decodeStream(again, null, options)
             }
+            if (decoded == null) logDecodeFailure(assetId, "decode_null")
+            return decoded
         }
         return null
     }
 
     /** 字节解码：先 bounds 取尺寸＋像素预算，再采样解码（与 [decode] 同口径）。 */
-    private fun decodeBytes(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
+    private fun decodeBytes(bytes: ByteArray, reqW: Int, reqH: Int, assetId: String? = null): Bitmap? {
+        val id = assetId ?: "<bytes>"
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            logDecodeFailure(id, "invalid_dimensions")
+            return null
+        }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-            Log.w(TAG, "decode bytes rejected over pixel budget")
+            logDecodeFailure(id, "over_pixel_budget")
             return null
         }
         val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
@@ -319,7 +396,9 @@ object SkinImageStore {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (decoded == null) logDecodeFailure(id, "decode_null")
+        return decoded
     }
 
     /**
@@ -330,10 +409,15 @@ object SkinImageStore {
     private fun decodeNinePatchSheet(context: Context, assetId: String): NinePatchSheet? {
         val bytes = readAssetBytes(context, assetId) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        // 注意：inJustDecodeBounds 下 decodeByteArray 恒返回 null，
+        // 不可按返回值判不可解；尺寸非法由 outWidth/outHeight 判定。
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            logDecodeFailure(assetId, "invalid_dimensions")
+            return null
+        }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-            Log.w(TAG, "decode nine-patch rejected over pixel budget for $assetId")
+            logDecodeFailure(assetId, "over_pixel_budget")
             return null
         }
         // chunk 在上限门内才解析；超限按无 chunk 计，不丢图。
@@ -344,7 +428,7 @@ object SkinImageStore {
         synchronized(lock) {
             cache[key]?.let { return NinePatchSheet(it, chunk, bounds.outWidth, bounds.outHeight) }
         }
-        val bitmap = decodeBytes(bytes, reqW, reqH) ?: return null
+        val bitmap = decodeBytes(bytes, reqW, reqH, assetId) ?: return null
         synchronized(lock) { putLocked(key, bitmap) }
         return NinePatchSheet(bitmap, chunk, bounds.outWidth, bounds.outHeight)
     }
@@ -354,7 +438,12 @@ object SkinImageStore {
      * [NINE_PATCH_MAX_BYTES] 返回 null，不把超大文件读进内存）。
      */
     private fun readAssetBytes(context: Context, assetId: String): ByteArray? {
-        openStream(context, assetId)?.use { stream ->
+        val stream = openStream(context, assetId)
+        if (stream == null) {
+            logDecodeFailure(assetId, "asset_not_found")
+            return null
+        }
+        stream.use {
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
             var total = 0L
@@ -362,12 +451,14 @@ object SkinImageStore {
                 val n = stream.read(buf)
                 if (n <= 0) break
                 total += n
-                if (total > NINE_PATCH_MAX_BYTES) return null
+                if (total > NINE_PATCH_MAX_BYTES) {
+                    logDecodeFailure(assetId, "asset_oversize")
+                    return null
+                }
                 out.write(buf, 0, n)
             }
             return out.toByteArray()
         }
-        return null
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {

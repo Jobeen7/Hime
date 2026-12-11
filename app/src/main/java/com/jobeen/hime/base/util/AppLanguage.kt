@@ -4,7 +4,6 @@ package com.jobeen.hime.base.util
 
 import android.app.LocaleManager
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
@@ -34,11 +33,7 @@ import java.util.Locale
  * 自动显示中文默认值。
  */
 object AppLanguage {
-    const val PREFERENCE_KEY = "app_language"
     const val FOLLOW_SYSTEM = ""
-
-    /** 语言变化广播（包内）：输入法服务等不随 Activity 重建的组件可监听刷新。 */
-    const val ACTION_LANGUAGE_CHANGED = "com.jobeen.hime.action.APP_LANGUAGE_CHANGED"
 
     private const val PREFS_NAME = "app_language"
     private const val KEY_TAG = "app_language_tag"
@@ -66,13 +61,6 @@ object AppLanguage {
         }
     }
 
-    /** 归一化 tag 对应的 Locale；跟随系统返回 null（调用方用系统 locale）。 */
-    fun localeForTag(tag: String): Locale? =
-        when (val normalized = normalizeTag(tag)) {
-            FOLLOW_SYSTEM -> null
-            else -> Locale.forLanguageTag(normalized)
-        }
-
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -93,12 +81,6 @@ object AppLanguage {
         return normalizeTag(prefs(context).getString(KEY_TAG, FOLLOW_SYSTEM))
     }
 
-    /** 当前生效 locale 的 tag：未选时为系统首选语言（仅供展示／诊断）。 */
-    fun currentLocaleTag(context: Context): String =
-        selectedTag(context).ifEmpty {
-            Resources.getSystem().configuration.locales[0]?.toLanguageTag().orEmpty()
-        }
-
     /** 启动时调用：33+ 把 33 以下存的旧偏好一次性迁入框架 locale。 */
     fun initialize(context: Context) {
         if (!isUserUnlocked(context)) return
@@ -117,8 +99,7 @@ object AppLanguage {
 
     /**
      * 选语言：存偏好；33+ 同步写框架 locale（系统自动重建 Activity），
-     * 33 以下由调用方重建；随后发包内广播。用户未解锁（直接启动模式）
-     * 时返回 false、不写。
+     * 33 以下由调用方重建。用户未解锁（直接启动模式）时返回 false、不写。
      */
     fun select(context: Context, languageTag: String): Boolean {
         if (!isUserUnlocked(context)) return false
@@ -130,9 +111,6 @@ object AppLanguage {
                 LocaleList.forLanguageTags(normalized),
             )
         }
-        context.sendBroadcast(
-            Intent(ACTION_LANGUAGE_CHANGED).setPackage(context.packageName),
-        )
         return true
     }
 

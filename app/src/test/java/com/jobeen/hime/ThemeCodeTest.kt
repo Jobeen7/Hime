@@ -110,4 +110,22 @@ class ThemeCodeTest {
             com.google.zxing.WriterException::class.java,
         ) { ThemeCode.toBitmap("aB1!".repeat(1000)) }
     }
+
+    // E1：FMT-m31 —— 解码失败带原因（旧代码两路皆败只剩 null，无诊断）。
+    @Test
+    fun decodeResult_reportsReason() {
+        assertEquals(
+            ThemeCode.DecodeResult.Failed("missing_prefix"),
+            ThemeCode.decodeResult("hello"),
+        )
+        val badJson = ThemeCode.decodeResult("IMEKBTHEME:{not json")
+        assertTrue(badJson is ThemeCode.DecodeResult.Failed)
+        assertEquals(
+            "unknown_legacy_id",
+            (badJson as ThemeCode.DecodeResult.Failed).reason,
+        )
+        val ok = ThemeCode.decodeResult(ThemeCode.encode(sampleTheme()))
+        assertTrue(ok is ThemeCode.DecodeResult.Ok)
+        assertEquals(sampleTheme().id, (ok as ThemeCode.DecodeResult.Ok).theme.id)
+    }
 }

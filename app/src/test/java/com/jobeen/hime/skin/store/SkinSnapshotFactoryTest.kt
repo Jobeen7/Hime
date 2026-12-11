@@ -86,6 +86,50 @@ class SkinSnapshotFactoryTest {
         }
     }
 
+    /**
+     * M-I13 守门（报告 F-13 草图）：内存缓存快照后，还原写盘同 id 新内容
+     * → peek 即新内容。注意口径变化：F-13 的旧 bug（未失效前 peek 仍是
+     * 旧快照）已由 P-05 的源文件 stat 检查关闭——peek 在源文件 mtime／
+     * 长度变化时自行重建；M-I13 的还原时显式 invalidateAll 仍保留
+     * （跨进程／stat 同值时的兜底）。本测试钉 P-05 的自愈行为：
+     * 改文件（改色值并推后 mtime 保证 stat 一定变化——同长替换在
+     * 同一毫秒内写盘时 mtime 可能不变）后不调失效即读到新内容；
+     * 再显式 invalidateAll 后仍是新内容。
+     */
+    @Test fun restoreSameIdNewContent_peekReturnsNewAfterInvalidate() {
+        val root = tempRoot()
+        try {
+            SkinSnapshotFactory.configure(root)
+            val appearance = SkinImporter.import(
+                root, resource("appearance-paper.json"), "appearance.json", "builtin-paper",
+            )
+            assertNull(appearance.snapshot)
+            val layout = SkinImporter.import(
+                root, resource("layout-qwerty26.json"), "layout.json", "builtin-paper",
+            )
+            val snap = layout.snapshot
+            assertNotNull(snap)
+            assertEquals("#FFFCF6", snap!!.style.colors["key"])
+            // 缓存 peek：同一实例。
+            assertEquals(snap, SkinSnapshotFactory.peek("builtin-paper"))
+            // 还原写盘：同 id 新内容（改 key 色）。
+            val appearanceFile = File(root, "skins/builtin-paper/appearance.json")
+            assertTrue(appearanceFile.isFile)
+            val original = appearanceFile.readText()
+            val rewritten = original.replace("#FFFCF6", "#112233")
+            assertTrue(rewritten != original)
+            appearanceFile.writeText(rewritten)
+            appearanceFile.setLastModified(System.currentTimeMillis() + 5000)
+            // P-05：源文件 stat 变了，peek 自行重建，不再返回旧快照。
+            assertEquals("#112233", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
+            // 还原后失效：再 peek 仍是新内容。
+            SkinSnapshotFactory.invalidateAll()
+            assertEquals("#112233", SkinSnapshotFactory.peek("builtin-paper")!!.style.colors["key"])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun unknownFormatRejected() {
         val root = tempRoot()
         try {
@@ -94,6 +138,44 @@ class SkinSnapshotFactoryTest {
             assertNull(result.skinId)
             assertTrue(result.issues.any { it.code == "unknown_format" })
             assertTrue(SkinCatalog.list(root).isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    // E1：F-16 —— 入口上限与 BDS 解析层对齐为 64 MiB（此前 256 MiB，
+    // 64–256 MiB 的包必在解析层被拒，却已先占满内存）。
+    @Test fun importLimitAlignedWithBdsArchive() {
+        assertEquals(64 * 1024 * 1024, SkinImporter.MAX_SKIN_IMPORT_BYTES)
+        val root = tempRoot()
+        try {
+            val big = ByteArray(SkinImporter.MAX_SKIN_IMPORT_BYTES + 1)
+            val result = SkinImporter.import(root, big, "big.bds")
+            assertNull(result.snapshot)
+            assertTrue(result.issues.any { it.code == "file_too_large" })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    // E1：F-17 —— 空 ZIP（PK\x05\x06）与分卷标记（PK\x07\x08）走 BDS
+    // 分支报 invalid_archive，不再报“未知格式”。
+    @Test fun sniffKind_emptyZipGoesToBdsBranch() {
+        assertEquals(
+            com.jobeen.hime.skin.model.SkinSource.BDS,
+            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x05, 0x06, 0, 0)),
+        )
+        assertEquals(
+            com.jobeen.hime.skin.model.SkinSource.BDS,
+            SkinImporter.sniffKind(byteArrayOf(0x50, 0x4B, 0x07, 0x08, 0, 0)),
+        )
+        val root = tempRoot()
+        try {
+            val result = SkinImporter.import(
+                root, byteArrayOf(0x50, 0x4B, 0x05, 0x06) + ByteArray(18), "empty.zip",
+            )
+            assertNull(result.snapshot)
+            assertTrue(result.issues.any { it.code == "invalid_archive" })
         } finally {
             root.deleteRecursively()
         }

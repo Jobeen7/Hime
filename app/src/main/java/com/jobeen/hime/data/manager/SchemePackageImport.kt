@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.data.manager
 
+import com.jobeen.hime.base.net.VersionChecker
 import com.jobeen.hime.data.merge.LayoutImport
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,9 +30,10 @@ import timber.log.Timber
  * - 一个包带来的是方案集合：登记结构（包→方案集合→落盘文件）留给后续
  *   期数卸载按集合清；schema_list 只合并、不整文件覆盖。
  *
- * 版本比较口径与 WanxiangUpdateManager.compareVersions 一致：去 v/V 前缀，
- * 按 . - _ 切段，每段取前导数字比大小；数字相等时，有后缀（预发布）者
- * 小于无后缀的正式版，后缀之间按字典序。纯数字版本号的比较结果与旧口径一致。
+ * 版本比较口径与 VersionChecker.compareVersions 一致（D 批 B-C2 正典）：
+ * 去 v/V 前缀，按 . - _ 切段，每段取前导数字比大小；数字相等时，有后缀
+ * （预发布）者小于无后缀的正式版，后缀之间按字典序。纯数字版本号的
+ * 比较结果与旧口径一致。
  */
 object SchemePackageImport {
 
@@ -311,36 +313,11 @@ object SchemePackageImport {
     }
 
     /**
-     * 版本比较：与 WanxiangUpdateManager.compareVersions 同口径。
-     * 每段取前导数字比大小；数字相等时，有后缀（预发布）者小于无后缀
-     * 的正式版（B-L4：此前非数字段一律当 0，"18.1.12-rc1" 与
-     * "18.1.12" 会判相等，正式版包盖不住预发布共享文件）；后缀之间
-     * 按字典序。纯数字版本号的比较结果与旧口径一致。
+     * 版本比较（D 批 B-C2：转调正典 [VersionChecker.compareVersions]，
+     * 实现只留一份；旧注“与 WanxiangUpdateManager 同口径”现由正典保证）。
      */
-    fun compareVersions(left: String, right: String): Int {
-        fun parts(v: String): List<Pair<Long, String>> =
-            v.trim().removePrefix("v").removePrefix("V")
-                .split('.', '-', '_')
-                .map { seg ->
-                    val digits = seg.takeWhile { it.isDigit() }
-                    (digits.toLongOrNull() ?: 0L) to seg.substring(digits.length)
-                }
-        val a = parts(left)
-        val b = parts(right)
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val (an, aSuffix) = a.getOrElse(i) { 0L to "" }
-            val (bn, bSuffix) = b.getOrElse(i) { 0L to "" }
-            val r = an.compareTo(bn)
-            if (r != 0) return r
-            if (aSuffix != bSuffix) {
-                if (aSuffix.isEmpty()) return 1
-                if (bSuffix.isEmpty()) return -1
-                val s = aSuffix.compareTo(bSuffix)
-                if (s != 0) return s
-            }
-        }
-        return 0
-    }
+    fun compareVersions(left: String, right: String): Int =
+        VersionChecker.compareVersions(left, right)
 
     /** 条目分类：决定落盘策略的唯一依据。 */
     enum class EntryKind {

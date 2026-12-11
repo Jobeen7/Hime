@@ -127,6 +127,79 @@ class ThemeModelBuilderTest {
         assertNull(ThemeModelBuilder.parseTheme("name: x\n", "t")?.layout)
     }
 
+    // E1：FMT-m5 —— 非法颜色值不再静默丢弃，记一条去重 issue。
+    // 红（旧代码）：非法值跳过且 issues 里无任何记录。
+    @Test fun invalidColorValuesAreReportedNotSilentlyDropped() {
+        val yaml = """
+            name: Mini
+            colors:
+              1: 0xff112233
+              2: zzz
+              3: "#gggggg"
+            preset_color_schemes:
+              default:
+                4: also-bad
+            preset_keyboards:
+              default:
+                width: 10
+                keys: [{click: q}]
+        """.trimIndent()
+        val parsed = ThemeModelBuilder.parseTheme(yaml, "mini")
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals("#112233", parsed.colors["1"])
+        assertNull(parsed.colors["2"])
+        assertNull(parsed.colors["3"])
+        assertNull(parsed.colors["4"])
+        val bad = parsed.issues.filter { it.code == "invalid_color_value" }
+        assertEquals(1, bad.size)
+        assertEquals(listOf(3), bad[0].args)
+    }
+
+    // E1：FMT-m6 —— parseTheme 返回 null 时已积累的 issues 不再丢弃。
+    // 红（旧代码）：issuesOut 不存在，调用方只能看到 null。
+    @Test fun parseThemeNullStillFlushesAccumulatedIssues() {
+        val yaml = """
+            name: Mini
+            colors:
+              1: 0xff112233
+            fallback_colors:
+              AAHa: missingRole
+        """.trimIndent()
+        val flushed = mutableListOf<com.jobeen.hime.skin.model.SkinIssue>()
+        val parsed = ThemeModelBuilder.parseTheme(yaml, "mini", flushed)
+        assertNull(parsed)
+        assertTrue(
+            "expected unresolved_color_alias in $flushed",
+            flushed.any { it.code == "unresolved_color_alias" },
+        )
+    }
+
+    // E1：FMT-m35 —— round_corner 是被消费项，不再列进 SKIPPED_TOP_KEYS；
+    // key_colors 仍只记汇总 issue 后丢弃（格式差距，不另造字段）。
+    @Test fun roundCornerIsConsumedNotSkipped_keyColorsStillReported() {
+        val yaml = """
+            name: Mini
+            round_corner: 5
+            key_colors:
+              q: 0xff000000
+            colors:
+              1: 0xff112233
+            preset_keyboards:
+              default:
+                width: 10
+                keys: [{click: q}]
+        """.trimIndent()
+        val parsed = ThemeModelBuilder.parseTheme(yaml, "mini")
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals(5.0, parsed.style.keycap.cornerRadius)
+        val skipped = parsed.issues.filter { it.code == "unsupported_sections_skipped" }
+        assertEquals(1, skipped.size)
+        assertTrue(skipped[0].args.any { (it as? String)?.contains("key_colors") == true })
+        assertTrue(skipped[0].args.none { (it as? String)?.contains("round_corner") == true })
+    }
+
     @Test fun compatMapperStableIdNoCollision() {
         val layout = CompatLayout(
             layoutId = "L",

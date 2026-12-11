@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.ai.AiThemeApplier
 import com.jobeen.hime.skin.ai.AiThemeAssist
 import com.jobeen.hime.skin.ai.AiThemeService
+import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.editor.EditorKeyboards
 import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.editor.ThemeEditorPreview
@@ -55,8 +57,9 @@ import kotlinx.coroutines.launch
  * 生成结果只进 AI 覆盖层（`skins/<themeId>/overrides/<themeId>.ai.json`），
  * 不改主题包文件、不改 v2.1 格式；清除 AI 修改不碰手动编辑。
  *
- * 入口接线暂缓（等 Lee 新设置页时另派）：本页只做逻辑层 + 页面本体，
- * 不改现有设置页/编辑器页。
+ * E3 已挂接：AiActivity 分段 "ai_theme_assistant"（目录行 +
+ * rowClicks + 深链键，见 MainSettingsCatalog）；宿主脚手架提供
+ * 顶栏返回，本页内自带“返回”按钮与之并存（待 Lee 新设置页落地后复核）。
  */
 @Composable
 fun AiThemeAssistantPage(onBack: () -> Unit) {
@@ -73,6 +76,8 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
         )
     }
     val baseScheme = remember { KeyboardColors.resolve(context) }
+    // M-U1：AI 预览与编辑器同款分叉——同样按真机顺序叠外观层。
+    val appearanceStyle = remember { AppearanceStore.resolveActiveStyle(context) }
     val snapshot = remember {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
@@ -226,7 +231,21 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
             title = { Text(currentResult.summary.ifBlank { "生成结果" }) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ThemeEditorPreview(state = previewState, baseScheme = baseScheme)
+                    // M-U3：对话框内预览须有实尺寸——Canvas 无内在尺寸，
+                    // 缺尺寸修饰即量为 0×0。包固定高 Box + fillMaxSize
+                    //（与编辑器页同款）。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp),
+                    ) {
+                        ThemeEditorPreview(
+                            state = previewState,
+                            baseScheme = baseScheme,
+                            appearanceStyle = appearanceStyle,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row {
                         OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.LIGHT) }) {

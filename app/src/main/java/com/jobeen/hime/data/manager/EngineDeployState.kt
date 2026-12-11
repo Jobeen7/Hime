@@ -25,8 +25,8 @@ object EngineDeployState {
 
     /**
      * 原子抢占部署位：仅当未运行时置位并返回 true，已在跑时返回 false
-     * （不改状态）。部署入口应走本函数而非先查 [isRunning] 再
-     * [setRunning]——两步之间另一路可同时抢进，双部署并跑。
+     * （不改状态）。部署入口只走本函数抢占，不先查 [isRunning] 再置位
+     * ——两步之间另一路可同时抢进，双部署并跑。
      */
     fun tryAcquireRunning(): Boolean = _running.compareAndSet(false, true)
 
@@ -43,15 +43,6 @@ object EngineDeployState {
      */
     fun releaseRunning() {
         _running.value = false
-    }
-
-    @Deprecated(
-        message = "部署位只由 deployAndAwait 持有：抢占走 tryAcquireRunning，释放走 releaseRunning；" +
-            "任意置位会误清标志、使 DeployKeyGate 在部署中途放行按键",
-        level = DeprecationLevel.WARNING,
-    )
-    fun setRunning(running: Boolean) {
-        _running.value = running
     }
 
     /**

@@ -43,6 +43,18 @@ class BuiltinThemeScreenStringsTest {
         assertTrue(source.contains("R.string.icon_theme_count_no_preview"))
     }
 
+    @Test fun addThemeRowUsesStringResources() {
+        val source = builtinThemeScreenSource()
+        assertTrue(source.contains("R.string.theme_add_new"))
+        assertTrue(source.contains("R.string.theme_add_new_subtitle"))
+        assertTrue(source.contains("R.string.theme_add_new_done"))
+        assertTrue(source.contains("R.string.theme_add_new_failed"))
+        assertFalse(
+            "“新增主题”行标题硬编码未抽资源",
+            source.contains("\"新增主题\""),
+        )
+    }
+
     private fun builtinThemeScreenSource(): String {
         val root = resolveModuleRoot()
         val file = File(root, "src/main/java/com/jobeen/hime/ui/screen/BuiltinThemeScreen.kt")

@@ -91,6 +91,17 @@ class MergeFeatureGateTest {
         }
     }
 
+    @Test
+    fun mergePrefsDefaultFor_gateKeys_matchPrefsDefaults() {
+        // defaultFor 须覆盖全部有默认值的门控键，与各 Prefs.DEFAULT_ENABLED 同口径。
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_IDS_LOOKUP))
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_POETRY))
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_KB_SCREENSHOT))
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_CONTACTS_SUGGEST))
+        assertEquals("true", MergePrefs.defaultFor(MergePrefs.KEY_CALCULATOR))
+        assertEquals("false", MergePrefs.defaultFor(MergePrefs.KEY_T9_SPLIT_NUMBERS_RIGHT))
+    }
+
     /** G4-P3-2：未开启时不执行块（Error 也不应被触发）。 */
     @Test
     fun runIfEnabled_disabled_neverRunsBlock() {

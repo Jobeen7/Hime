@@ -6,43 +6,102 @@ import org.junit.Test
 class SchemeIdMapTest {
 
     @Test
+    fun builtinIds_include14And15And17Keys() {
+        // 登记：内置方案集在 lite/t9/english/mixedcode 之后追加三项，
+        // 顺序与 tools/wanxiang-builtin/default.yaml 的 schema_list 一致。
+        // 15 键由 companion schema 批并入（#313）；14/17 键由 #312 登记。
+        assertEquals(
+            listOf(
+                "wanxiang_lite",
+                "wanxiang_t9",
+                "wanxiang_english",
+                "wanxiang_mixedcode",
+                "wanxiang_14key",
+                "wanxiang_15key",
+                "wanxiang_17key",
+            ),
+            SchemeIdMap.BUILTIN_IDS,
+        )
+    }
+
+    @Test
+    fun direct14And17Ids_passthrough() {
+        assertEquals("wanxiang_14key", SchemeIdMap.mappedId("wanxiang_14key"))
+        assertEquals("wanxiang_17key", SchemeIdMap.mappedId("wanxiang_17key"))
+        assertEquals("wanxiang_14key", SchemeIdMap.mappedId("wanxiang_14key"))
+        assertEquals("wanxiang_17key", SchemeIdMap.mappedId("wanxiang_17key"))
+        assertEquals(
+            "wanxiang_14key",
+            SchemeIdMap.startupTarget("wanxiang_14key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
+        assertEquals(
+            "wanxiang_17key",
+            SchemeIdMap.previewTarget("wanxiang_17key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
+        // 大小写/空白归一后仍直通。
+        assertEquals("wanxiang_14key", SchemeIdMap.mappedId(" WanXiang_14Key "))
+    }
+
+    @Test
+    fun direct15Id_passthrough() {
+        assertEquals("wanxiang_15key", SchemeIdMap.mappedId("wanxiang_15key"))
+        assertEquals("wanxiang_15key", SchemeIdMap.mappedId("wanxiang_15key"))
+        assertEquals(
+            "wanxiang_15key",
+            SchemeIdMap.startupTarget("wanxiang_15key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
+        assertEquals(
+            "wanxiang_15key",
+            SchemeIdMap.previewTarget("wanxiang_15key", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
+    }
+
+    @Test
     fun preset_wanxiang_mapsToBuiltinDefault() {
-        assertEquals("wanxiang_lite", SchemeIdMap.resolve("wanxiang"))
+        assertEquals("wanxiang_lite", SchemeIdMap.mappedId("wanxiang"))
     }
 
     @Test
     fun directBuiltinId_passthrough() {
-        assertEquals("wanxiang_t9", SchemeIdMap.resolve("wanxiang_t9"))
-        assertEquals("wanxiang_english", SchemeIdMap.resolve("wanxiang_english"))
+        assertEquals("wanxiang_t9", SchemeIdMap.mappedId("wanxiang_t9"))
+        assertEquals("wanxiang_english", SchemeIdMap.mappedId("wanxiang_english"))
     }
 
     @Test
     fun caseAndWhitespace_normalized() {
-        assertEquals("wanxiang_lite", SchemeIdMap.resolve("  WANXIANG  "))
-        assertEquals("wanxiang_t9", SchemeIdMap.resolve(" WanXiang_T9 "))
+        assertEquals("wanxiang_lite", SchemeIdMap.mappedId("  WANXIANG  "))
+        assertEquals("wanxiang_t9", SchemeIdMap.mappedId(" WanXiang_T9 "))
     }
 
     @Test
-    fun emptyOrNull_fallsBackToDefault() {
-        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve(null))
-        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve(""))
-        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve("   "))
+    fun emptyOrNull_strictNoHit_keepsFallback() {
+        assertEquals(null, SchemeIdMap.mappedId(null))
+        assertEquals(null, SchemeIdMap.mappedId(""))
+        assertEquals(null, SchemeIdMap.mappedId("   "))
+        assertEquals(
+            SchemeIdMap.DEFAULT_ID,
+            SchemeIdMap.startupTarget(null, SchemeIdMap.BUILTIN_IDS, SchemeIdMap.DEFAULT_ID),
+        )
     }
 
     @Test
-    fun unknown_fallsBackToDefault() {
-        assertEquals("wanxiang_lite", SchemeIdMap.resolve("wusong"))
-        assertEquals("wanxiang_lite", SchemeIdMap.resolve("nonexistent"))
+    fun unknown_strictNoHit_keepsFallback() {
+        assertEquals(null, SchemeIdMap.mappedId("wusong"))
+        assertEquals(null, SchemeIdMap.mappedId("nonexistent"))
+        assertEquals(
+            "wanxiang_lite",
+            SchemeIdMap.startupTarget("wusong", SchemeIdMap.BUILTIN_IDS, "wanxiang_lite"),
+        )
     }
 
     @Test
     fun installedNonBuiltin_passthrough() {
         // H4：已装的非内置 schema 按原 schema_id 直通，不回 wanxiang_lite
         val installed = listOf("wanxiang_lite", "rime-ice", "custom_x")
-        assertEquals("rime-ice", SchemeIdMap.resolve("rime-ice", installed))
+        assertEquals("rime-ice", SchemeIdMap.mappedId("rime-ice", installed))
         assertEquals("rime-ice", SchemeIdMap.mappedId(" RIME-ICE ", installed))
         assertEquals("rime-ice", SchemeIdMap.startupTarget("rime-ice", installed, "wanxiang_lite"))
-        assertEquals("custom_x", SchemeIdMap.resolve("custom_x", installed))
+        assertEquals("custom_x", SchemeIdMap.mappedId("custom_x", installed))
     }
 
     @Test
@@ -59,7 +118,7 @@ class SchemeIdMapTest {
         val withIce = listOf("wanxiang_lite", "rime-ice")
         assertEquals("rime-ice", SchemeIdMap.mappedId("wusong", withIce))
         assertEquals("rime-ice", SchemeIdMap.startupTarget("wusong", withIce, "wanxiang_lite"))
-        assertEquals("rime-ice", SchemeIdMap.resolve("wusong", withIce))
+        assertEquals("rime-ice", SchemeIdMap.mappedId("wusong", withIce))
         val without = listOf("wanxiang_lite", "wanxiang_t9")
         assertEquals(null, SchemeIdMap.mappedId("xiaohe", without))
         // bihu 期望 stroke
@@ -102,9 +161,9 @@ class SchemeIdMapTest {
 
     @Test
     fun startupTarget_emptyFallbackChain() {
-        // 落空回退链：resolve 仍给安全默认，startupTarget 严格不命中时回退 fallback
-        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve(null))
-        assertEquals(SchemeIdMap.DEFAULT_ID, SchemeIdMap.resolve("unknown"))
+        // 落空回退链：严格映射不命中时回 null，startupTarget 回退 fallback
+        assertEquals(null, SchemeIdMap.mappedId(null))
+        assertEquals(null, SchemeIdMap.mappedId("unknown"))
         assertEquals(null, SchemeIdMap.mappedId("unknown", listOf("wanxiang_t9")))
         assertEquals("wanxiang_t9", SchemeIdMap.startupTarget("unknown", listOf("wanxiang_t9"), "wanxiang_t9"))
         // 空已装列表 + 无 fallback -> null，不造假 ID
@@ -165,9 +224,16 @@ class SchemeIdMapTest {
     @Test
     fun availableSubset_respectsInstalled() {
         val installed = listOf("wanxiang_mixedcode", "wanxiang_t9")
-        assertEquals("wanxiang_t9", SchemeIdMap.resolve("wanxiang_t9", installed))
-        // wanxiang 映射到的默认不在已装集合时，落空回退用集合首项
-        assertEquals("wanxiang_mixedcode", SchemeIdMap.resolve("wanxiang", installed))
-        assertEquals("wanxiang_mixedcode", SchemeIdMap.resolve("unknown", installed))
+        assertEquals("wanxiang_t9", SchemeIdMap.mappedId("wanxiang_t9", installed))
+        // wanxiang 映射到的默认不在已装集合时，严格映射不命中，启动回退用调用方 fallback
+        assertEquals(null, SchemeIdMap.mappedId("wanxiang", installed))
+        assertEquals(
+            "wanxiang_mixedcode",
+            SchemeIdMap.startupTarget("wanxiang", installed, "wanxiang_mixedcode"),
+        )
+        assertEquals(
+            "wanxiang_mixedcode",
+            SchemeIdMap.startupTarget("unknown", installed, "wanxiang_mixedcode"),
+        )
     }
 }

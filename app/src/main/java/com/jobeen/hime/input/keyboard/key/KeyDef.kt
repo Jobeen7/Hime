@@ -37,6 +37,17 @@ open class KeyDef(
 
     /** 单键样式覆盖原始值（角色 json 名 → 取值字符串），与上同。 */
     var skinStyleOverrides: Map<String, String>? = null
+
+    /**
+     * KeyDef 级 var 槽位抄写（SK-M1：KeyFaceImageResolver 与 KeyPatchApplier
+     * 两处同体 copyDefVars 的唯一实现；加槽时只改此处，否则复制后丢槽）。
+     */
+    fun copyDefVarsFrom(source: KeyDef) {
+        skinSoundAssetId = source.skinSoundAssetId
+        skinSoundMuted = source.skinSoundMuted
+        skinStyleRef = source.skinStyleRef
+        skinStyleOverrides = source.skinStyleOverrides
+    }
     sealed class Appearance(
         val percentWidth: Float,
         val variant: Variant,
@@ -118,7 +129,7 @@ open class KeyDef(
         /**
          * G1 单键图片键面：已接纳图片资产逻辑 id（快照接纳口径，
          * 未接纳/解码失败时渲染回退颜色键面）；位图本体不存此处，
-         * 由 SkinKeyImageStore 在冷路径按 id 解析。
+         * 由 SkinImageStore 在冷路径按 id 解析。
          */
         var skinImageAssetId: String? = null
         /**
@@ -209,7 +220,7 @@ open class KeyDef(
         var skinPressedIconSymbol: String? = null
         /**
          * 按压态独立图片键面资产 id（重点候选 8-2）：快照接纳口径；
-         * 渲染层按压时叠加显示、抬起隐藏（位图本体由 SkinKeyImageStore
+         * 渲染层按压时叠加显示、抬起隐藏（位图本体由 SkinImageStore
          * 在冷路径按 id 解析，与 skinImageAssetId 同机制）。
          */
         var skinPressedImageAssetId: String? = null

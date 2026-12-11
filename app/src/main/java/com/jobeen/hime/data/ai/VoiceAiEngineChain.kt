@@ -8,6 +8,7 @@ import com.jobeen.hime.base.speech.VoiceAiMode
 import com.jobeen.hime.base.speech.VoiceAiModeSource
 import com.jobeen.hime.data.merge.AiRealClient
 import com.jobeen.hime.data.merge.MergeWiring
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
@@ -98,6 +99,8 @@ object VoiceAiEngineChain {
                 }
             } catch (e: TimeoutCancellationException) {
                 return Result.failure(IllegalStateException("AI 请求超时"))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 return Result.failure(e)
             }

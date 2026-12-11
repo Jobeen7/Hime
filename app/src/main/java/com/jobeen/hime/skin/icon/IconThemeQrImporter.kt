@@ -3,6 +3,7 @@
  */
 package com.jobeen.hime.skin.icon
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,18 +27,22 @@ class IconThemeQrImporter(
     private val saveTheme: (HimeIconTheme) -> Unit,
 ) {
     sealed interface ScanResult {
-        data object Invalid : ScanResult
+        /**
+         * M-I4：非法码携带原因（`IconThemeDiagException` 的 template/args；
+         * 无原因时 template 为 null，调用方显示笼统无效）。
+         */
+        data class Invalid(val template: Int? = null, val args: List<Any> = emptyList()) : ScanResult
         data class WrongType(val type: String) : ScanResult
         data class Imported(val theme: HimeIconTheme) : ScanResult
     }
 
     private val mutex = Mutex()
 
-    /** 相机扫到一段码文：非法 → Invalid；他类 Hime 码 → WrongType；成功 → Imported。 */
+    /** 相机扫到一段码文：非法 → Invalid（带校验原因）；他类 Hime 码 → WrongType；成功 → Imported。 */
     suspend fun addScan(raw: String?): ScanResult = mutex.withLock {
         withContext(dispatcher) {
             val text = raw?.trim().orEmpty()
-            if (text.isEmpty()) return@withContext ScanResult.Invalid
+            if (text.isEmpty()) return@withContext ScanResult.Invalid()
             if (text.startsWith("IMEKBTHEME:")) {
                 return@withContext ScanResult.WrongType("IMEKBTHEME")
             }
@@ -46,9 +51,17 @@ class IconThemeQrImporter(
             ) {
                 return@withContext ScanResult.WrongType(text.substringBefore(":"))
             }
-            val theme = runCatching { decodeAndSave(text) }.getOrNull()
-                ?: return@withContext ScanResult.Invalid
-            ScanResult.Imported(theme)
+            // M-I4：解码／校验失败的原因不丢弃——Diag 异常带 template/args
+            // 进 Invalid，调用方如实报错（是“码不对”“版本不对”还是“映射非法”）。
+            try {
+                ScanResult.Imported(decodeAndSave(text))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IconThemeDiagException) {
+                ScanResult.Invalid(e.template, e.args)
+            } catch (e: Exception) {
+                ScanResult.Invalid()
+            }
         }
     }
 

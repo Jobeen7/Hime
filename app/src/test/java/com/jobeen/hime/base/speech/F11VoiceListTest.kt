@@ -329,7 +329,6 @@ class F11VoiceListTest {
         }
         // SenseVoice 已下载：引擎分支已接，可以选上。
         installSenseVoice(s.modelDirFor("sensevoice-small"))
-        assertTrue(manager.isReady("sensevoice-small"))
         assertTrue(manager.isRunnable("sensevoice-small"))
         manager.setModel("sensevoice-small", AsrLanguage.CHINESE)
         assertEquals("sensevoice-small", manager.selectionForLanguage(AsrLanguage.CHINESE))

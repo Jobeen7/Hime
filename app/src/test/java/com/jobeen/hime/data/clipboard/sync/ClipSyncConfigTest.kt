@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.data.clipboard.sync
 
+import com.jobeen.hime.testsupport.FakeContext
 import com.jobeen.hime.testsupport.FakePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +102,37 @@ class ClipSyncConfigTest {
         )
         assertFalse(rules.hasActiveRule)
         assertTrue(rules.copy(excludedGroupIds = setOf(1L)).hasActiveRule)
+    }
+
+    @Test
+    fun filterRules_nullLimits_roundTripAsUnlimited() {
+        val context = FakeContext(FakePrefs())
+        ClipSyncPrefs.saveFilterRules(
+            context,
+            ClipSyncFilterRules(maxFileSizeBytes = null, maxTextChars = null),
+        )
+        val loaded = ClipSyncPrefs.loadFilterRules(context)
+        assertNull(loaded.maxFileSizeBytes)
+        assertNull(loaded.maxTextChars)
+    }
+
+    @Test
+    fun filterRules_explicitLimits_roundTrip() {
+        val context = FakeContext(FakePrefs())
+        ClipSyncPrefs.saveFilterRules(
+            context,
+            ClipSyncFilterRules(maxFileSizeBytes = 123L, maxTextChars = 456),
+        )
+        val loaded = ClipSyncPrefs.loadFilterRules(context)
+        assertEquals(123L, loaded.maxFileSizeBytes)
+        assertEquals(456, loaded.maxTextChars)
+    }
+
+    @Test
+    fun filterRules_neverSaved_defaults() {
+        val loaded = ClipSyncPrefs.loadFilterRules(FakeContext(FakePrefs()))
+        assertEquals(ClipSyncFilterRules.DEFAULT_MAX_FILE_SIZE_BYTES, loaded.maxFileSizeBytes)
+        assertEquals(ClipSyncFilterRules.DEFAULT_MAX_TEXT_CHARS, loaded.maxTextChars)
     }
 
     @Test

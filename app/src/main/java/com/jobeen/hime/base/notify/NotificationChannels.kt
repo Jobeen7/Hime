@@ -26,7 +26,7 @@ import timber.log.Timber
  *
  * 降级行为：Android 13+ 未授予 POST_NOTIFICATIONS 时，前台服务
  * 仍可跑（前台服务通知不受该权限门控，系统照常显示）；完成通知
- * 等普通通知静默不发（发前先查权限，见 [canPostNotifications]）。
+ * 等普通通知静默不发（发前先查权限，见 [isPostNotificationsGranted]）。
  * 拒绝权限不拦服务、不弹重复提示。
  */
 object NotificationChannels {
@@ -58,13 +58,6 @@ object NotificationChannels {
 
     /** POST_NOTIFICATIONS 运行时权限是否适用（Android 13+ 才有该权限）。 */
     fun isPermissionRequired(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= 33
-
-    /**
-     * 普通通知能否发出（纯判定，可单测）：13 以下恒可发；
-     * 13+ 须已授予 POST_NOTIFICATIONS。服务仍可跑与否与此无关。
-     */
-    fun canPostNotifications(sdkInt: Int, granted: Boolean): Boolean =
-        !isPermissionRequired(sdkInt) || granted
 
     /** 本进程是否已授予 POST_NOTIFICATIONS（13 以下恒 true）。 */
     fun isPostNotificationsGranted(context: Context): Boolean {

@@ -165,45 +165,6 @@ class SmartPredictionSettingsViewModel : ViewModel() {
         }
     }
 
-    /** 清除学习数据：内存表＋磁盘文件一起清，清除后从空表重新学。 */
-    fun clearLearningData(context: Context) {
-        if (_uiState.value.isBusy) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(isBusy = true, statusMessage = context.getString(R.string.smart_prediction_busy))
-            }
-            try {
-                val ok = withContext(Dispatchers.IO) {
-                    val eng = engine()
-                    if (eng != null) eng.clearPredictionLearning()
-                    else UserCollocationStore(collocationFile(context)).clear()
-                }
-                _uiState.update {
-                    it.copy(
-                        statusMessage = if (ok) {
-                            context.getString(R.string.smart_prediction_clear_done)
-                        } else {
-                            context.getString(R.string.smart_prediction_clear_failed)
-                        },
-                    )
-                }
-                refreshInternal(context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        statusMessage = context.getString(
-                            R.string.smart_prediction_failed, e.message ?: "",
-                        ),
-                    )
-                }
-            } finally {
-                _uiState.update { it.copy(isBusy = false) }
-            }
-        }
-    }
-
     /** 保存学习数据：引擎在时落盘内存学习；引擎未运行时磁盘即是最新，无可保存。 */
     fun saveLearningData(context: Context) {
         if (_uiState.value.isBusy) return
