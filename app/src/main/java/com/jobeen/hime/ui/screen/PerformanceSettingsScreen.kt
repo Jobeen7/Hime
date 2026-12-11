@@ -43,10 +43,10 @@ import com.jobeen.hime.data.merge.PerformanceProfile
 import com.jobeen.hime.data.merge.PerformanceSettings
 import com.jobeen.hime.data.merge.PerformanceTier
 import com.jobeen.hime.data.merge.PerformanceTiers
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -312,9 +312,11 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                 selected = isCustom,
                 enabled = false,
             ) {}
-            ActionRow(
+            PrismRow(
                 title = stringResource(R.string.performance_cpu_test),
                 subtitle = perfCpuLine(device.cpu, cpuSkipped, cpuRunning, cpuRetested),
+                modifier = Modifier.rowAnchor(stringResource(R.string.performance_cpu_test)),
+                showChevron = false,
                 trailing = {
                     Button(
                         onClick = { if (!cpuRunning) measureCpu(force = true) },
@@ -374,11 +376,20 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             val onItems = PerformanceCosts.enabledItems(settings)
             PerformanceCosts.Item.entries.forEach { item ->
                 val cost = PerformanceCosts.costs.getValue(item)
-                SwitchRow(
-                    title = stringResource(item.titleRes),
+                val itemTitle = stringResource(item.titleRes)
+                val onItemCheckedChange: (Boolean) -> Unit = { toggle(item, it) }
+                PrismRow(
+                    title = itemTitle,
                     subtitle = PerformanceCosts.describe(cost)?.text(),
-                    checked = item in onItems,
-                    onCheckedChange = { toggle(item, it) },
+                    modifier = Modifier.rowAnchor(itemTitle),
+                    onClick = { onItemCheckedChange(!(item in onItems)) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = item in onItems,
+                            onCheckedChange = onItemCheckedChange,
+                        )
+                    },
                 )
             }
         }
