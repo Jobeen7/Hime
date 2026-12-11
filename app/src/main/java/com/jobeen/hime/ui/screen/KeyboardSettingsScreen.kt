@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Gesture
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,15 +39,14 @@ import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AutoPunctPrefs
 import com.jobeen.hime.input.SymbolPairingPrefs
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlin.math.roundToInt
 
 /** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
@@ -287,11 +288,19 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         if (open == null) {
             GroupCard {
                 KeyboardCategory.entries.forEach { cat ->
-                    NavRow(
+                    PrismRow(
                         title = categoryTitle(cat),
                         subtitle = categorySubtitle(cat),
+                        modifier = Modifier.rowAnchor(categoryTitle(cat)),
                         onClick = { category = cat },
-                        icon = categoryIcon(cat),
+                        leading = {
+                            Icon(
+                                imageVector = categoryIcon(cat),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        },
                     )
                 }
             }
@@ -300,12 +309,20 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             SettingsGroup(title = categoryTitle(open)) {
                 when (open) {
                         KeyboardCategory.SOUND -> {
-                            SwitchRow(
+                            val onKeySoundEnabledChange: (Boolean) -> Unit = {
+                                keySoundEnabled = it
+                                KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_sound),
-                                checked = keySoundEnabled,
-                                onCheckedChange = {
-                                    keySoundEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setSoundEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_sound)),
+                                onClick = { onKeySoundEnabledChange(!keySoundEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = keySoundEnabled,
+                                        onCheckedChange = onKeySoundEnabledChange,
+                                    )
                                 },
                             )
                             SliderRow(
@@ -320,22 +337,33 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.Feedback.setSoundVolume(context, it.toInt())
                                 },
                             )
-                            SwitchRow(
+                            val onCustomSoundEnabledChange: (Boolean) -> Unit = {
+                                customSoundEnabled = it
+                                KeyboardManager.Keyboard.Feedback.setCustomSoundEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_custom_sound),
-                                checked = customSoundEnabled,
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_custom_sound)),
+                                onClick = { onCustomSoundEnabledChange(!customSoundEnabled) },
+                                showChevron = false,
                                 enabled = keySoundEnabled,
-                                onCheckedChange = {
-                                    customSoundEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setCustomSoundEnabled(context, it)
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = customSoundEnabled,
+                                        onCheckedChange = onCustomSoundEnabledChange,
+                                        enabled = keySoundEnabled,
+                                    )
                                 },
                             )
-                            ActionRow(
+                            PrismRow(
                                 title = stringResource(R.string.key_custom_sound_pick),
                                 subtitle = if (customSoundPath.isNotEmpty()) {
                                     java.io.File(customSoundPath).name
                                 } else {
                                     stringResource(R.string.key_custom_sound_none)
                                 },
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_custom_sound_pick)),
+                                showChevron = false,
                                 trailing = {
                                     Button(
                                         onClick = { soundPicker.launch(arrayOf("audio/*")) },
@@ -352,8 +380,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                             )
                             if (customSoundPath.isNotEmpty()) {
-                                ActionRow(
+                                PrismRow(
                                     title = stringResource(R.string.key_custom_sound_clear),
+                                    modifier = Modifier.rowAnchor(stringResource(R.string.key_custom_sound_clear)),
+                                    showChevron = false,
                                     trailing = {
                                         Button(
                                             onClick = {
@@ -373,8 +403,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     },
                                 )
                             }
-                            ActionRow(
+                            PrismRow(
                                 title = stringResource(R.string.key_sound_preview),
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_sound_preview)),
+                                showChevron = false,
                                 trailing = {
                                     Button(
                                         onClick = { InputFeedbacks.previewSoundEffect(context) },
@@ -399,21 +431,38 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             }
                         }
                         KeyboardCategory.HAPTICS -> {
-                            SwitchRow(
+                            val onKeyVibrationEnabledChange: (Boolean) -> Unit = {
+                                keyVibrationEnabled = it
+                                KeyboardManager.Keyboard.Feedback.setVibrationEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_vibration),
-                                checked = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    keyVibrationEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_vibration)),
+                                onClick = { onKeyVibrationEnabledChange(!keyVibrationEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = keyVibrationEnabled,
+                                        onCheckedChange = onKeyVibrationEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onVibrationFollowSystemChange: (Boolean) -> Unit = {
+                                vibrationFollowSystem = it
+                                KeyboardManager.Keyboard.Feedback.setVibrationFollowSystem(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_vibration_follow_system),
-                                checked = vibrationFollowSystem,
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_vibration_follow_system)),
+                                onClick = { onVibrationFollowSystemChange(!vibrationFollowSystem) },
+                                showChevron = false,
                                 enabled = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    vibrationFollowSystem = it
-                                    KeyboardManager.Keyboard.Feedback.setVibrationFollowSystem(context, it)
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = vibrationFollowSystem,
+                                        onCheckedChange = onVibrationFollowSystemChange,
+                                        enabled = keyVibrationEnabled,
+                                    )
                                 },
                             )
                             SliderRow(
@@ -440,13 +489,22 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.Feedback.setVibrationDurationMs(context, it.toInt())
                                 },
                             )
-                            SwitchRow(
+                            val onReleaseVibrationEnabledChange: (Boolean) -> Unit = {
+                                releaseVibrationEnabled = it
+                                KeyboardManager.Keyboard.Feedback.setReleaseVibrationEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_release_vibration),
-                                checked = releaseVibrationEnabled,
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_release_vibration)),
+                                onClick = { onReleaseVibrationEnabledChange(!releaseVibrationEnabled) },
+                                showChevron = false,
                                 enabled = keyVibrationEnabled,
-                                onCheckedChange = {
-                                    releaseVibrationEnabled = it
-                                    KeyboardManager.Keyboard.Feedback.setReleaseVibrationEnabled(context, it)
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = releaseVibrationEnabled,
+                                        onCheckedChange = onReleaseVibrationEnabledChange,
+                                        enabled = keyVibrationEnabled,
+                                    )
                                 },
                             )
                         }
@@ -521,71 +579,135 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.Gesture.setSlideStepChars(context, it.toInt())
                                 },
                             )
-                            SwitchRow(
+                            val onSpaceCursorDragEnabledChange: (Boolean) -> Unit = {
+                                spaceCursorDragEnabled = it
+                                MergeWiring.setSpaceCursorDragEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.space_cursor_drag),
                                 subtitle = stringResource(R.string.space_cursor_drag_desc),
-                                checked = spaceCursorDragEnabled,
-                                onCheckedChange = {
-                                    spaceCursorDragEnabled = it
-                                    MergeWiring.setSpaceCursorDragEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.space_cursor_drag)),
+                                onClick = { onSpaceCursorDragEnabledChange(!spaceCursorDragEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = spaceCursorDragEnabled,
+                                        onCheckedChange = onSpaceCursorDragEnabledChange,
+                                    )
                                 },
                             )
                         }
                         KeyboardCategory.DISPLAY -> {
-                            SwitchRow(
+                            val onMnemonicEnabledChange: (Boolean) -> Unit = {
+                                mnemonicEnabled = it
+                                KeyboardManager.Keyboard.Mnemonic.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.mnemonic_hints),
-                                checked = mnemonicEnabled,
-                                onCheckedChange = {
-                                    mnemonicEnabled = it
-                                    KeyboardManager.Keyboard.Mnemonic.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.mnemonic_hints)),
+                                onClick = { onMnemonicEnabledChange(!mnemonicEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = mnemonicEnabled,
+                                        onCheckedChange = onMnemonicEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onDecorationEnabledChange: (Boolean) -> Unit = {
+                                decorationEnabled = it
+                                KeyboardManager.Keyboard.Decoration.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.decoration_effects),
-                                checked = decorationEnabled,
-                                onCheckedChange = {
-                                    decorationEnabled = it
-                                    KeyboardManager.Keyboard.Decoration.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.decoration_effects)),
+                                onClick = { onDecorationEnabledChange(!decorationEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = decorationEnabled,
+                                        onCheckedChange = onDecorationEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onRippleEnabledChange: (Boolean) -> Unit = {
+                                rippleEnabled = it
+                                KeyboardManager.Keyboard.RippleEffect.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_ripple_effect),
-                                checked = rippleEnabled,
-                                onCheckedChange = {
-                                    rippleEnabled = it
-                                    KeyboardManager.Keyboard.RippleEffect.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_ripple_effect)),
+                                onClick = { onRippleEnabledChange(!rippleEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = rippleEnabled,
+                                        onCheckedChange = onRippleEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onKeyBorderEnabledChange: (Boolean) -> Unit = {
+                                keyBorderEnabled = it
+                                KeyboardManager.Keyboard.KeyBorderStroke.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.key_border_show),
-                                checked = keyBorderEnabled,
-                                onCheckedChange = {
-                                    keyBorderEnabled = it
-                                    KeyboardManager.Keyboard.KeyBorderStroke.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.key_border_show)),
+                                onClick = { onKeyBorderEnabledChange(!keyBorderEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = keyBorderEnabled,
+                                        onCheckedChange = onKeyBorderEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onExpandBorderChange: (Boolean) -> Unit = {
+                                expandBorder = it
+                                KeyboardManager.Keyboard.ExpandBorder.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.expand_border),
-                                checked = expandBorder,
-                                onCheckedChange = {
-                                    expandBorder = it
-                                    KeyboardManager.Keyboard.ExpandBorder.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.expand_border)),
+                                onClick = { onExpandBorderChange(!expandBorder) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = expandBorder,
+                                        onCheckedChange = onExpandBorderChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onHideSymbolChange: (Boolean) -> Unit = {
+                                hideSymbol = it
+                                KeyboardManager.Keyboard.Display.setHideSymbol(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.display_hide_symbol),
-                                checked = hideSymbol,
-                                onCheckedChange = {
-                                    hideSymbol = it
-                                    KeyboardManager.Keyboard.Display.setHideSymbol(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.display_hide_symbol)),
+                                onClick = { onHideSymbolChange(!hideSymbol) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = hideSymbol,
+                                        onCheckedChange = onHideSymbolChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onHideHintChange: (Boolean) -> Unit = {
+                                hideHint = it
+                                KeyboardManager.Keyboard.Display.setHideHint(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.display_hide_hint),
-                                checked = hideHint,
-                                onCheckedChange = {
-                                    hideHint = it
-                                    KeyboardManager.Keyboard.Display.setHideHint(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.display_hide_hint)),
+                                onClick = { onHideHintChange(!hideHint) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = hideHint,
+                                        onCheckedChange = onHideHintChange,
+                                    )
                                 },
                             )
                             Text(
@@ -631,9 +753,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.Gap.setVerticalDp(context, it.toInt())
                                 },
                             )
-                            NavRow(
+                            PrismRow(
                                 title = stringResource(R.string.shuangpin_hints_title),
                                 subtitle = shuangpinEntrySubtitle,
+                                modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_title)),
                                 onClick = { shuangpinOpen = true },
                             )
                         }
@@ -682,52 +805,94 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     KeyboardManager.Keyboard.Padding.setBottomDp(context, it.toInt())
                                 },
                             )
-                            SwitchRow(
+                            val onIgnoreInsetsChange: (Boolean) -> Unit = {
+                                ignoreInsets = it
+                                KeyboardManager.Keyboard.setIgnoreInsets(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.ignore_system_insets),
-                                checked = ignoreInsets,
-                                onCheckedChange = {
-                                    ignoreInsets = it
-                                    KeyboardManager.Keyboard.setIgnoreInsets(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.ignore_system_insets)),
+                                onClick = { onIgnoreInsetsChange(!ignoreInsets) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = ignoreInsets,
+                                        onCheckedChange = onIgnoreInsetsChange,
+                                    )
                                 },
                             )
                         }
                         KeyboardCategory.BEHAVIOR -> {
-                            SwitchRow(
+                            val onSymbolPairingEnabledChange: (Boolean) -> Unit = {
+                                symbolPairingEnabled = it
+                                SymbolPairingPrefs.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.symbol_pairing),
                                 subtitle = stringResource(R.string.symbol_pairing_desc),
-                                checked = symbolPairingEnabled,
-                                onCheckedChange = {
-                                    symbolPairingEnabled = it
-                                    SymbolPairingPrefs.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.symbol_pairing)),
+                                onClick = { onSymbolPairingEnabledChange(!symbolPairingEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = symbolPairingEnabled,
+                                        onCheckedChange = onSymbolPairingEnabledChange,
+                                    )
                                 },
                             )
-                            SwitchRow(
+                            val onSymbolPairingHalfWidthChange: (Boolean) -> Unit = {
+                                symbolPairingHalfWidth = it
+                                SymbolPairingPrefs.setHalfWidth(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.symbol_pairing_half_width),
                                 subtitle = stringResource(R.string.symbol_pairing_half_width_desc),
-                                checked = symbolPairingHalfWidth,
-                                onCheckedChange = {
-                                    symbolPairingHalfWidth = it
-                                    SymbolPairingPrefs.setHalfWidth(context, it)
-                                },
+                                modifier = Modifier.rowAnchor(stringResource(R.string.symbol_pairing_half_width)),
+                                onClick = { onSymbolPairingHalfWidthChange(!symbolPairingHalfWidth) },
+                                showChevron = false,
                                 enabled = symbolPairingEnabled,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = symbolPairingHalfWidth,
+                                        onCheckedChange = onSymbolPairingHalfWidthChange,
+                                        enabled = symbolPairingEnabled,
+                                    )
+                                },
                             )
-                            SwitchRow(
+                            val onSymbolPairingFullWidthChange: (Boolean) -> Unit = {
+                                symbolPairingFullWidth = it
+                                SymbolPairingPrefs.setFullWidth(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.symbol_pairing_full_width),
                                 subtitle = stringResource(R.string.symbol_pairing_full_width_desc),
-                                checked = symbolPairingFullWidth,
-                                onCheckedChange = {
-                                    symbolPairingFullWidth = it
-                                    SymbolPairingPrefs.setFullWidth(context, it)
-                                },
+                                modifier = Modifier.rowAnchor(stringResource(R.string.symbol_pairing_full_width)),
+                                onClick = { onSymbolPairingFullWidthChange(!symbolPairingFullWidth) },
+                                showChevron = false,
                                 enabled = symbolPairingEnabled,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = symbolPairingFullWidth,
+                                        onCheckedChange = onSymbolPairingFullWidthChange,
+                                        enabled = symbolPairingEnabled,
+                                    )
+                                },
                             )
-                            SwitchRow(
+                            val onAutoPunctEnabledChange: (Boolean) -> Unit = {
+                                autoPunctEnabled = it
+                                AutoPunctPrefs.setEnabled(context, it)
+                            }
+                            PrismRow(
                                 title = stringResource(R.string.auto_punct),
                                 subtitle = stringResource(R.string.auto_punct_desc),
-                                checked = autoPunctEnabled,
-                                onCheckedChange = {
-                                    autoPunctEnabled = it
-                                    AutoPunctPrefs.setEnabled(context, it)
+                                modifier = Modifier.rowAnchor(stringResource(R.string.auto_punct)),
+                                onClick = { onAutoPunctEnabledChange(!autoPunctEnabled) },
+                                showChevron = false,
+                                trailing = {
+                                    PrismSwitch(
+                                        checked = autoPunctEnabled,
+                                        onCheckedChange = onAutoPunctEnabledChange,
+                                    )
                                 },
                             )
                         }
@@ -738,13 +903,21 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
             // 单次最多回退滑杆＋说明行；滑杆拖动只改显示，确定才落盘。
             if (open == KeyboardCategory.GESTURE) {
                 SettingsGroup(title = stringResource(R.string.commit_rollback_group)) {
-                    SwitchRow(
+                    val onCommitRollbackEnabledChange: (Boolean) -> Unit = {
+                        commitRollbackEnabled = it
+                        MergeWiring.setCommitRollbackEnabled(context, it)
+                    }
+                    PrismRow(
                         title = stringResource(R.string.commit_rollback_enable),
                         subtitle = stringResource(R.string.commit_rollback_enable_desc),
-                        checked = commitRollbackEnabled,
-                        onCheckedChange = {
-                            commitRollbackEnabled = it
-                            MergeWiring.setCommitRollbackEnabled(context, it)
+                        modifier = Modifier.rowAnchor(stringResource(R.string.commit_rollback_enable)),
+                        onClick = { onCommitRollbackEnabledChange(!commitRollbackEnabled) },
+                        showChevron = false,
+                        trailing = {
+                            PrismSwitch(
+                                checked = commitRollbackEnabled,
+                                onCheckedChange = onCommitRollbackEnabledChange,
+                            )
                         },
                     )
                     SliderRow(
@@ -786,23 +959,33 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 SettingsGroup(title = stringResource(R.string.split_layout_group)) {
                     // 悬浮总开关（原合并页分流）。
                     MergedGateRow(MergeFeatureGate.Feature.FLOATING)
-                    NavRow(
+                    PrismRow(
                         title = stringResource(R.string.split_activation),
                         subtitle = splitOptions[splitValues.indexOf(splitActivation)],
+                        modifier = Modifier.rowAnchor(stringResource(R.string.split_activation)),
                         onClick = { showSplitDialog = true },
                     )
-                    NavRow(
+                    PrismRow(
                         title = stringResource(R.string.one_hand_mode),
                         subtitle = oneHandOptions[oneHandValues.indexOf(oneHandMode)],
+                        modifier = Modifier.rowAnchor(stringResource(R.string.one_hand_mode)),
                         onClick = { showOneHandDialog = true },
                     )
-                    SwitchRow(
+                    val onLandscapeCenteredChange: (Boolean) -> Unit = {
+                        landscapeCentered = it
+                        MergeWiring.setLandscapeCentered(context, it)
+                    }
+                    PrismRow(
                         title = stringResource(R.string.landscape_center),
                         subtitle = stringResource(R.string.landscape_center_desc),
-                        checked = landscapeCentered,
-                        onCheckedChange = {
-                            landscapeCentered = it
-                            MergeWiring.setLandscapeCentered(context, it)
+                        modifier = Modifier.rowAnchor(stringResource(R.string.landscape_center)),
+                        onClick = { onLandscapeCenteredChange(!landscapeCentered) },
+                        showChevron = false,
+                        trailing = {
+                            PrismSwitch(
+                                checked = landscapeCentered,
+                                onCheckedChange = onLandscapeCenteredChange,
+                            )
                         },
                     )
                 }

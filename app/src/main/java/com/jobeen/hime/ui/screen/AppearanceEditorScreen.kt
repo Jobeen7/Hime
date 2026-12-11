@@ -43,10 +43,9 @@ import com.jobeen.hime.skin.appearance.WallpaperPalette
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.compat.CrossDeviceJson
 import com.jobeen.hime.skin.model.SkinStyle
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,7 +54,7 @@ import kotlinx.coroutines.withContext
  * 外观编辑页（C26）：外观预设 + 壁纸取色。
  *
  * 导航：首页 -> 外观组页 -> 本页（≤3 层）。只用统一方案清单里的组件
- * （SettingsGroup / NavRow / ActionRow / WarningCard）；预览与预设色板
+ * （SettingsGroup / PrismRow / WarningCard）；预览与预设色板
  * 是内容区自绘的色块，不是新行样式。
  *
  * 行为口径：
@@ -214,34 +213,38 @@ fun AppearanceEditorScreen() {
 
         SettingsGroup(title = stringResource(R.string.appearance_preset_group)) {
             for (preset in AppearancePresets.ALL) {
-                NavRow(
+                PrismRow(
                     title = presetDisplayName(preset.id),
                     subtitle = if (activeId == preset.id) {
                         stringResource(R.string.appearance_preset_applied)
                     } else {
                         null
                     },
+                    modifier = Modifier.rowAnchor(presetDisplayName(preset.id)),
                     onClick = { applyPreset(preset.id) },
                 )
                 PresetSwatch(style = preset.style)
                 Spacer(Modifier.height(8.dp))
             }
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.appearance_reset_default),
                 subtitle = stringResource(R.string.appearance_reset_default_sub),
+                modifier = Modifier.rowAnchor(stringResource(R.string.appearance_reset_default)),
                 onClick = { resetDefault() },
             )
         }
 
         SettingsGroup(title = stringResource(R.string.appearance_wallpaper_group)) {
             val wallpaperActive = activeId == AppearancePresets.WALLPAPER_ID
-            ActionRow(
+            PrismRow(
                 title = stringResource(R.string.appearance_wallpaper_title),
                 subtitle = when {
                     busy -> stringResource(R.string.appearance_wallpaper_picking)
                     wallpaperActive -> stringResource(R.string.appearance_wallpaper_applied)
                     else -> stringResource(R.string.appearance_wallpaper_desc)
                 },
+                modifier = Modifier.rowAnchor(stringResource(R.string.appearance_wallpaper_title)),
+                showChevron = false,
                 trailing = {
                     Button(
                         onClick = { pickWallpaper() },
@@ -260,9 +263,11 @@ fun AppearanceEditorScreen() {
                 },
             )
             if (draft != null) {
-                ActionRow(
+                PrismRow(
                     title = stringResource(R.string.appearance_wallpaper_apply_title),
                     subtitle = stringResource(R.string.appearance_wallpaper_draft),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.appearance_wallpaper_apply_title)),
+                    showChevron = false,
                     trailing = {
                         Button(onClick = { applyWallpaperDraft() }) {
                             Text(text = stringResource(R.string.appearance_wallpaper_apply))
@@ -272,16 +277,18 @@ fun AppearanceEditorScreen() {
             }
         }
 
-        // G11：导出跨端 JSON（一行 ActionRow；与壁纸组同款“组标题＝行标题”）。
+        // G11：导出跨端 JSON（一行 PrismRow；与壁纸组同款“组标题＝行标题”）。
         SettingsGroup(title = stringResource(R.string.appearance_export_cross_device)) {
             val style = activeStyle
-            ActionRow(
+            PrismRow(
                 title = stringResource(R.string.appearance_export_cross_device),
                 subtitle = if (style == null) {
                     stringResource(R.string.appearance_export_cross_device_empty)
                 } else {
                     stringResource(R.string.appearance_export_cross_device_sub)
                 },
+                modifier = Modifier.rowAnchor(stringResource(R.string.appearance_export_cross_device)),
+                showChevron = false,
                 trailing = {
                     Button(
                         onClick = { exportLauncher.launch("${exportName ?: ""}.json") },
