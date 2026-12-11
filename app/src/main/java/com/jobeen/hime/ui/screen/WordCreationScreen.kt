@@ -23,8 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
+import com.jobeen.hime.ui.theme.prism.PrismRow
 
 /** 独立造词页状态（2026-10-29 批量第 5 项）：词语＋编码 → 导入当前词典 */
 class WordCreationUiState {
@@ -85,9 +85,10 @@ fun WordCreationScreen(
                             modifier = Modifier.padding(vertical = 10.dp),
                         )
                     } else if (dicts.size > 1) {
-                        NavRow(
+                        PrismRow(
                             title = state.selectedDict.orEmpty(),
                             subtitle = stringResource(R.string.user_dict_switch_dict),
+                            modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
                             onClick = { if (!state.busy) showDictDialog = true },
                         )
                     } else {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import com.jobeen.hime.data.merge.GlossaryFormatter
 import com.jobeen.hime.data.merge.GlossaryStore
 import com.jobeen.hime.data.merge.LanguageLearning
 import com.jobeen.hime.data.merge.LanguageLearningPrefs
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 
 /**
  * 外语学习设置页（E04，Hime 原生 Compose 屏）。
@@ -100,7 +100,7 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
@@ -126,7 +126,7 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = hitsOnly,
                     onCheckedChange = {
                         hitsOnly = it
