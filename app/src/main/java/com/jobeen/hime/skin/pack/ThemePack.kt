@@ -342,7 +342,7 @@ object ThemePackParser {
      * 接受；"1" 按旧版接受（ThemeBindingTest 的既有夹具即用 "1"，
      * 1.x 是已发行的旧格式；解析不按版本分叉，旧版照单是安全的）；
      * 非空值只接受 2.x（现行格式）；未来版（3.0 / 9.9 等）拒收
-     * （与 PortableBackup 的“未来版拒绝”同口径），不静默照单全收。
+     * （未来版一律拒绝），不静默照单全收。
      */
     fun isSupportedVersion(version: String): Boolean =
         version.isEmpty() || version == "1" || version.startsWith("2.")

@@ -3,19 +3,14 @@
 package com.jobeen.hime.data.merge
 
 import android.content.Context
-import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
-import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.data.App
-import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.data.manager.SchemaManager
 import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.CommitRollback
-import com.jobeen.hime.input.hardware.HardwareKeyboardCandidateFollow
 import com.jobeen.hime.input.hardware.HardwareKeyboardOptions
 import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
-import com.jobeen.hime.input.hardware.HardwareKeyboardStatus
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
@@ -32,7 +27,6 @@ import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
-import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.store.AtomicFiles
 import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.skin.store.SkinImporter
@@ -515,9 +509,6 @@ object MergeWiring {
         return ClipboardChunker.chunk(text)
     }
 
-    fun fuzzyNormalize(context: Context, pinyin: String): String =
-        if (isFuzzyEnabled(context)) FuzzySound.normalize(pinyin) else pinyin.lowercase()
-
     fun neighborCorrect(context: Context, key: Char): Char {
         if (!isNeighborCorrectEnabled(context)) return key.lowercaseChar()
         ensureNeighborLearnedLoaded(context)
@@ -619,9 +610,6 @@ object MergeWiring {
 
     fun schemePresets(): List<SchemePresets.Preset> = SchemePresets.all
 
-    /** 外置期望映射（万象外 7 预设 → 期望 schema_id）：仅查询，不落引擎。 */
-    fun presetExternalMapping(): Map<String, String> = SchemePresets.externalMapping()
-
     // ── F05/F06 键位生成与编辑回喂（纯函数，无门控） ──
 
     /**
@@ -705,15 +693,6 @@ object MergeWiring {
     ) {
         FloatingKeyboard.clamp(x, y, w, h, screenW, screenH)
     }
-
-    /** 悬浮尺寸（门控默认关）：sized 几何供设置页预览；关时返回 0 to 0。 */
-    fun floatingSize(context: Context, screenW: Int, baseHeight: Int): Pair<Int, Int> =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.FLOATING,
-            0 to 0,
-        ) {
-            FloatingKeyboard.sized(floatingScale(context), screenW, baseHeight)
-        }
 
     /** F08 常用句学习开关（偏好，默认关）。 */
     fun isSentenceLearningEnabled(context: Context): Boolean =
@@ -807,35 +786,6 @@ object MergeWiring {
             keyCode, metaState, action, repeatCount,
             options, isComposing, isAsciiMode, isPasswordField,
         )
-
-    /**
-     * C05 光标跟随候选条放置（纯函数，无门控）：只算位置，不碰视图；
-     * 真浮动候选视图待悬浮宿主合入后挂接，此处只供设置页自检与
-     * 悬浮宿主调用，不得宣称已上屏。
-     */
-    fun hardwareCandidatePlacement(
-        anchor: HardwareKeyboardCandidateFollow.CursorAnchor?,
-        cardW: Int,
-        cardH: Int,
-        viewportW: Int,
-        viewportH: Int,
-        editor: HardwareKeyboardCandidateFollow.CursorAnchor?,
-        options: HardwareKeyboardOptions,
-    ): HardwareKeyboardCandidateFollow.Placement =
-        HardwareKeyboardCandidateFollow.place(
-            anchor, cardW, cardH, viewportW, viewportH, editor, options,
-        )
-
-    /** C05 外接键盘状态条文本（纯函数，无门控）：只显状态，不显输入内容。 */
-    fun hardwareKeyboardStatusText(
-        connected: Boolean,
-        schemeLabel: String?,
-        asciiMode: Boolean,
-        punctFullWidth: Boolean,
-        voiceActive: Boolean?,
-    ): String = HardwareKeyboardStatus(
-        connected, schemeLabel, asciiMode, punctFullWidth, voiceActive,
-    ).statusText()
 
     fun clipboardSyncDiff(
         local: List<ClipboardSync.Entry>, remote: List<ClipboardSync.Entry>,
@@ -1083,143 +1033,6 @@ object MergeWiring {
             deleted
         }
 
-    fun backupBuild(entries: List<UnifiedBackup.Entry>): UnifiedBackup.Manifest? =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, null,
-        ) {
-            UnifiedBackup.build(entries)
-        }
-
-    fun backupVerify(manifest: UnifiedBackup.Manifest): Boolean =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, false,
-        ) {
-            UnifiedBackup.verify(manifest)
-        }
-
-    /** 备份打包：门控开启时经 [BackupCodec] 组装清单并写入 Store。 */
-    fun backupPack(entries: List<UnifiedBackup.Entry>, store: BackupIo.Store): Boolean =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, false,
-        ) {
-            BackupCodec.packEntries(entries, store)
-        }
-
-    /** 备份还原：门控开启时经 [BackupCodec] 读回已校验清单。 */
-    fun backupUnpack(store: BackupIo.Store): UnifiedBackup.Manifest? =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, null,
-        ) {
-            BackupCodec.unpackVerified(store)
-        }
-
-    /**
-     * F14：统一备份的加密清单打包——先经 [BackupCodec] 组装清单
-     * （含每条 SHA-256 校验和），再把清单明文整体用口令加密
-     * （[BackupManager.encryptBytes]，与 .jbk 备份同一套 JSON 头部
-     * 格式：PBKDF2 派生＋头部作 GCM AAD），以单个 `backup.enc` 落盘。
-     * 篡改、口令错误、迭代数越界时加密返回 null，本函数返回 false，
-     * 磁盘不留半包。iterations 只供单测加速，生产用默认值。codec 只供
-     * JVM 单测注入 JDK 实现，生产默认 Android 实现。
-     */
-    fun backupPackEncrypted(
-        entries: List<UnifiedBackup.Entry>,
-        store: BackupIo.Store,
-        password: CharArray,
-        iterations: Int = BackupManager.DEFAULT_ITERATIONS,
-        codec: Base64Codec = AndroidBase64Codec,
-    ): Boolean = MergeFeatureGate.runIfEnabled(
-        MergeFeatureGate.Feature.BACKUP, false,
-    ) {
-        val tmp = BackupIo.MemoryStore()
-        if (!BackupCodec.packEntries(entries, tmp)) return@runIfEnabled false
-        val manifestBytes = tmp.read("manifest.txt") ?: return@runIfEnabled false
-        val blob = BackupManager.encryptBytes(manifestBytes, password, iterations, codec)
-            ?: return@runIfEnabled false
-        store.write("backup.enc", blob)
-    }
-
-    /**
-     * F14：[backupPackEncrypted] 的逆向——口令解密（GCM tag 校验
-     * 失败即 null，篡改与口令错误诚实返回 null，不写脏数据），再
-     * 经 [BackupCodec] 二次校验清单摘要与结构。解密后先在内存
-     * Store 里补写 manifest.digest，复用同一条校验链，不另发明格式。
-     */
-    fun backupUnpackEncrypted(
-        store: BackupIo.Store,
-        password: CharArray,
-        codec: Base64Codec = AndroidBase64Codec,
-    ): UnifiedBackup.Manifest? =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, null,
-        ) {
-            val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupManager.decryptBytes(blob, password, codec) ?: return@runIfEnabled null
-            unpackDecryptedManifest(plain, BackupCodec::unpackVerified)
-        }
-
-    /** F14：加密清单的还原专用版——解密校验后去掉设备本地条目，调用方只写返回清单的条目。 */
-    fun backupUnpackEncryptedForRestore(
-        store: BackupIo.Store,
-        password: CharArray,
-        codec: Base64Codec = AndroidBase64Codec,
-    ): UnifiedBackup.Manifest? =
-        MergeFeatureGate.runIfEnabled(
-            MergeFeatureGate.Feature.BACKUP, null,
-        ) {
-            val blob = store.read("backup.enc") ?: return@runIfEnabled null
-            val plain = BackupManager.decryptBytes(blob, password, codec) ?: return@runIfEnabled null
-            unpackDecryptedManifest(plain, BackupCodec::unpackForRestore)
-        }
-
-    /**
-     * 解密后的清单进内存 Store 补写 manifest.digest 再解包：
-     * [backupUnpackEncrypted] 与 [backupUnpackEncryptedForRestore]
-     * 共用此步，只差最后的解包口（全量校验／去掉设备本地条目）。
-     */
-    private fun unpackDecryptedManifest(
-        plain: ByteArray,
-        unpack: (BackupIo.Store) -> UnifiedBackup.Manifest?,
-    ): UnifiedBackup.Manifest? {
-        val tmp = BackupIo.MemoryStore()
-        if (!tmp.write("manifest.txt", plain)) return null
-        if (!tmp.write("manifest.digest", BackupIo.sha256(plain).toByteArray(Charsets.UTF_8))) return null
-        return unpack(tmp)
-    }
-
-    /**
-     * F14：统一备份的生产全量出包——门控开启时经 [BackupManager]
-     * 采集设置／剪贴板／常用语／选词偏好／输入统计／布局主题／用户词库
-     * （逐库文本快照）并口令加密，返回完整备份文件字节（头部＋GCM 密文）。
-     * 此前 backup_unified 只有清单演示，无生产调用；此函数把真系统接进登记路径。失败返回 null。
-     */
-    suspend fun backupFullCreate(password: CharArray): ByteArray? {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
-        return try {
-            BackupManager.createBackup(password).bytes
-        } catch (e: Exception) {
-            // EXT-P2-1：空 catch 吞异常——失败要留日志（事件＋异常类名），不只返回 null。
-            DiagLog.w("merge", "backup_full_create_failed", mapOf("error" to e.javaClass.simpleName), e)
-            null
-        }
-    }
-
-    /**
-     * F14：统一备份的生产全量还原——门控开启时经 [BackupManager]
-     * 解密、逐项核对清单、合并写回。返回还原时跳过的孤儿 AI 消息
-     * 条数；口令错误／文件篡改／清单不符时返回 null（不写脏数据）。
-     */
-    suspend fun backupFullRestore(bytes: ByteArray, password: CharArray): Int? {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return null
-        return try {
-            BackupManager.restoreBackup(bytes, password).skippedAiMessages
-        } catch (e: Exception) {
-            // EXT-P2-1：空 catch 吞异常——失败要留日志（事件＋异常类名），不只返回 null。
-            DiagLog.w("merge", "backup_full_restore_failed", mapOf("error" to e.javaClass.simpleName), e)
-            null
-        }
-    }
-
     fun parseLayoutYaml(text: String): List<LayoutImport.KeyDef> =
         MergeFeatureGate.runIfEnabled(
             MergeFeatureGate.Feature.LAYOUT_CONVERT, emptyList(),
@@ -1437,14 +1250,6 @@ object MergeWiring {
         return true
     }
 
-    /** 当前激活皮肤的快照（只读缓存 peek；未激活返回 null）。 */
-    fun peekSnapshot(): SkinSnapshot? {
-        return runCatching {
-            SkinSnapshotFactory.configure(App.skinLibraryDir)
-            SkinSnapshotFactory.peekActive()
-        }.getOrNull()
-    }
-
     /**
      * 皮肤包真装配应用：直读导入（皮肤包 → 快照）→ 激活 → 设当前。
      * 无可用布局返回 false（纯图片键面无文本无法装配，诚实报无，不编造按键）。
@@ -1463,9 +1268,6 @@ object MergeWiring {
     // ── 状态（设置页展示） ──
 
     fun featureEntries(): List<FeatureRegistry.Entry> = FeatureRegistry.entries
-
-    fun statusLines(): List<String> =
-        FeatureRegistry.entries.map { "${it.id} · ${it.status}" }
 
     // ── 接线真反应（本批真合并） ──
 
@@ -1532,137 +1334,4 @@ object MergeWiring {
         }
     }
 
-    private fun mergeBackupStore(context: Context): BackupReal.FileBackupStore =
-        BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
-
-    /** 偏好值类型标签（备份编解码）：b=布尔、f=浮点、s=字符串。 */
-    private fun typedPrefValue(v: Any?): String = when (v) {
-        is Boolean -> "b:$v"
-        is Float -> "f:$v"
-        else -> "s:${v?.toString().orEmpty()}"
-    }
-
-    /** 全部合并偏好编码为“键→类型标签值”（换行压空格，内容文件与清单共用同一编码）。 */
-    private fun encodeTypedPrefs(all: Map<String, *>): Map<String, String> =
-        all.entries.associate { (k, v) -> k to typedPrefValue(v).replace("\n", " ") }
-
-    /** 编码后的偏好条目转清单条目（字节数与 SHA-256 与内容文件逐行一致）。 */
-    private fun typedPrefsToEntries(encoded: Map<String, String>): List<UnifiedBackup.Entry> =
-        encoded.entries.map { (k, text) ->
-            UnifiedBackup.Entry(k, text.length.toLong(), BackupIo.sha256(text.toByteArray(Charsets.UTF_8)))
-        }
-
-    /** 类型标签值解回（标签，值）：标签缺失或非法返回 null，调用方跳过该条。 */
-    private fun parseTypedPref(typed: String): Pair<String, String>? {
-        val sep = typed.indexOf(':')
-        if (sep <= 0) return null
-        return typed.substring(0, sep) to typed.substring(sep + 1)
-    }
-
-    /**
-     * 合并偏好快照（门控 BACKUP 的可见反应）：merge_prefs 除端点键外全部条目
-     * 写内容文件、清单经 [backupPack] 打包（含每条 SHA-256 校验和）落盘到
-     * 本地文件 Store。端点键（含已加密 token）永不进快照（G7-P1-1，与
-     * .jbk 剔键同口径），还原时旧快照里的端点键也丢弃。
-     * 只含合并偏好，不是整机备份；唯一全量备份入口是 [BackupManager] 的 .jbk 包。
-     * 须在 IO 线程调用；门控关或偏好为空绝不写盘。
-     */
-    fun snapshotMergePrefsNow(context: Context): String {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "快照未开启（未写盘）"
-        return try {
-            val p = prefs(context)
-            val all = p.all
-            if (all.isEmpty()) return "合并偏好为空，未写盘"
-            // G7-P1-1：端点键（含已加密 token）永不进快照文件，与 .jbk 剔键同口径。
-            val encoded = encodeTypedPrefs(all.filterKeys { it != MergePrefs.KEY_EXTERNAL_ENDPOINT })
-            val entries = typedPrefsToEntries(encoded)
-            val store = mergeBackupStore(context)
-            val content = encoded.entries.joinToString("\n") { (k, v) -> "$k=$v" }
-            if (!store.write("merge_prefs.txt", content.toByteArray(Charsets.UTF_8))) {
-                return "快照写盘失败（磁盘未改动）"
-            }
-            if (!backupPack(entries, store)) return "快照清单打包失败（磁盘未改动）"
-            "已保存快照 ${entries.size} 条合并偏好"
-        } catch (ex: Exception) {
-            // P1-6：备份失败落盘记一条；结果文案同时回给调用方在界面显示。
-            DiagLog.w("merge", "backup_failed", mapOf("error" to ex.javaClass.simpleName), ex)
-            "快照失败：${ex.javaClass.simpleName}（磁盘未改动）"
-        }
-    }
-
-    /**
-     * 从快照还原合并偏好（门控 BACKUP 配套）：先验清单完整，再按内容文件逐条
-     * 校验 SHA-256 与类型标签后写回 merge_prefs；校验不符的条目跳过，绝不写脏数据。
-     * 须在 IO 线程调用；门控关或无快照返回说明。
-     */
-    fun restoreMergePrefsSnapshot(context: Context): String {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) return "快照未开启（未还原）"
-        return try {
-            val store = mergeBackupStore(context)
-            val manifest = backupUnpack(store) ?: return "无可用快照（未还原）"
-            val content = store.read("merge_prefs.txt")?.toString(Charsets.UTF_8)
-                ?: return "无可用快照（未还原）"
-            val byPath = content.lineSequence().mapNotNull { line ->
-                val eq = line.indexOf('=')
-                if (eq <= 0) null else line.substring(0, eq) to line.substring(eq + 1)
-            }.toMap()
-            val editor = prefs(context).edit()
-            var restored = 0
-            for (entry in manifest.entries) {
-                // G7-P1-1：旧快照里的端点键还原时丢弃（须在新设备上重新填写）。
-                if (entry.path == MergePrefs.KEY_EXTERNAL_ENDPOINT) continue
-                val typed = byPath[entry.path] ?: continue
-                if (BackupIo.sha256(typed.toByteArray(Charsets.UTF_8)) != entry.checksum) continue
-                val (tag, value) = parseTypedPref(typed) ?: continue
-                when (tag) {
-                    "b" -> editor.putBoolean(entry.path, value.toBoolean())
-                    "f" -> editor.putFloat(entry.path, value.toFloatOrNull() ?: continue)
-                    else -> editor.putString(entry.path, value)
-                }
-                restored++
-            }
-            if (restored == 0) return "快照内容与清单不一致（未还原）"
-            editor.apply()
-            syncFromPrefs(context)
-            "已从快照还原 $restored 条合并偏好"
-        } catch (ex: Exception) {
-            // P1-6：还原失败落盘记一条；结果文案同时回给调用方在界面显示。
-            DiagLog.w("merge", "restore_failed", mapOf("error" to ex.javaClass.simpleName), ex)
-            "还原失败：${ex.javaClass.simpleName}（偏好未改动）"
-        }
-    }
-
-    private const val SYNC_SNAPSHOT_FILE = "clipboard-sync.snapshot"
-
-    /**
-     * 剪贴板本地同步快照（门控 CLIPBOARD_SYNC 的可见反应）：
-     * 读 Room 剪贴板真源条目文本，写本地快照文件并与上一份做差异计数。
-     * 须在 IO 线程调用（suspend 读库）；门控关返回说明，绝不写盘。
-     * 跨设备传输未接入（需配对与传输通道），状态保持 OFFLINE。
-     */
-    suspend fun clipboardSyncSnapshot(context: Context): String {
-        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC)) {
-            return "剪贴板同步未开启（快照未执行）"
-        }
-        return try {
-            val entries = com.jobeen.hime.data.manager.ClipboardManager.getEntriesOrNull(context)
-                ?: return "剪贴板库读取失败（快照未执行）"
-            val texts = entries.map { it.text }.filter { it.isNotBlank() }
-            val store = BackupReal.FileBackupStore(File(context.filesDir, "hime-backup"))
-            val previous = store.read(SYNC_SNAPSHOT_FILE)
-                ?.toString(Charsets.UTF_8)
-                ?.split("\n")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
-            val current = texts.toSet()
-            val added = (current - previous).size
-            val snapshot = texts.joinToString("\n")
-            if (!store.write(SYNC_SNAPSHOT_FILE, snapshot.toByteArray(Charsets.UTF_8))) {
-                return "同步快照写盘失败（磁盘未改动）"
-            }
-            "已快照 ${texts.size} 条，本轮新增 $added 条"
-        } catch (ex: Exception) {
-            // P1-6：快照失败落盘记一条；结果文案同时回给调用方在界面显示。
-            DiagLog.w("merge", "clipboard_snapshot_failed", mapOf("error" to ex.javaClass.simpleName), ex)
-            "同步快照失败：${ex.javaClass.simpleName}（未执行）"
-        }
-    }
 }
