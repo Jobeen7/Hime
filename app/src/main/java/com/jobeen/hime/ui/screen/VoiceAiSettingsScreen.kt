@@ -31,10 +31,10 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.speech.VoiceToAiPrefs
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 
 /**
  * 「语音发 AI」设置页（E10）：按住空格说话 → 识别完 → 如果已经
@@ -74,28 +74,39 @@ fun VoiceAiSettingsScreen(
     ) {
         Spacer(Modifier.height(8.dp))
         GroupCard {
-            NavRow(
+            PrismRow(
                 title = stringResource(R.string.voice_ai_restore_all),
                 subtitle = stringResource(R.string.voice_ai_restore_all_desc),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
                 onClick = { restoreDialog = true },
             )
         }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_send)) {
             GroupCard {
                 Spacer(Modifier.height(4.dp))
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.voice_ai_send_mode),
                     subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
                         stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_send_mode)),
                     onClick = { sendModeDialog = true },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_commit_source),
+                val commitSourceTitle = stringResource(R.string.voice_ai_commit_source)
+                val onCommitSourceChange: (Boolean) -> Unit = {
+                    VoiceToAiPrefs.setCommitSource(context, it)
+                    refresh()
+                }
+                PrismRow(
+                    title = commitSourceTitle,
                     subtitle = stringResource(R.string.voice_ai_commit_source_desc),
-                    checked = settings.commitSource,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setCommitSource(context, it)
-                        refresh()
+                    modifier = Modifier.rowAnchor(commitSourceTitle),
+                    onClick = { onCommitSourceChange(!settings.commitSource) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = settings.commitSource,
+                            onCheckedChange = onCommitSourceChange,
+                        )
                     },
                 )
                 Spacer(Modifier.height(4.dp))
@@ -104,21 +115,31 @@ fun VoiceAiSettingsScreen(
         SettingsGroup(title = stringResource(R.string.voice_ai_group_prompt)) {
             GroupCard {
                 Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_stack_fix),
+                val stackFixTitle = stringResource(R.string.voice_ai_stack_fix)
+                val onStackFixChange: (Boolean) -> Unit = {
+                    VoiceToAiPrefs.setStackFixPrompt(context, it)
+                    refresh()
+                }
+                PrismRow(
+                    title = stackFixTitle,
                     subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
-                    checked = settings.stackFixPrompt,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setStackFixPrompt(context, it)
-                        refresh()
+                    modifier = Modifier.rowAnchor(stackFixTitle),
+                    onClick = { onStackFixChange(!settings.stackFixPrompt) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = settings.stackFixPrompt,
+                            onCheckedChange = onStackFixChange,
+                        )
                     },
                 )
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.voice_ai_fix_prompt),
                     subtitle = stringResource(
                         R.string.voice_ai_fix_prompt_edit,
                         settings.fixPrompt.length,
                     ),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_fix_prompt)),
                     onClick = {
                         promptDraft = settings.fixPrompt
                         promptDialog = true
@@ -130,13 +151,22 @@ fun VoiceAiSettingsScreen(
         SettingsGroup(title = stringResource(R.string.voice_ai_group_limits)) {
             GroupCard {
                 Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_commit_on_fail),
+                val commitOnFailTitle = stringResource(R.string.voice_ai_commit_on_fail)
+                val onCommitOnFailChange: (Boolean) -> Unit = {
+                    VoiceToAiPrefs.setCommitOnFail(context, it)
+                    refresh()
+                }
+                PrismRow(
+                    title = commitOnFailTitle,
                     subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
-                    checked = settings.commitOnFail,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setCommitOnFail(context, it)
-                        refresh()
+                    modifier = Modifier.rowAnchor(commitOnFailTitle),
+                    onClick = { onCommitOnFailChange(!settings.commitOnFail) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = settings.commitOnFail,
+                            onCheckedChange = onCommitOnFailChange,
+                        )
                     },
                 )
                 SliderRow(
@@ -184,13 +214,22 @@ fun VoiceAiSettingsScreen(
         SettingsGroup(title = stringResource(R.string.voice_ai_group_notes)) {
             GroupCard {
                 Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = stringResource(R.string.voice_ai_show_status),
+                val showStatusTitle = stringResource(R.string.voice_ai_show_status)
+                val onShowStatusChange: (Boolean) -> Unit = {
+                    VoiceToAiPrefs.setShowStatus(context, it)
+                    refresh()
+                }
+                PrismRow(
+                    title = showStatusTitle,
                     subtitle = stringResource(R.string.voice_ai_show_status_desc),
-                    checked = settings.showStatus,
-                    onCheckedChange = {
-                        VoiceToAiPrefs.setShowStatus(context, it)
-                        refresh()
+                    modifier = Modifier.rowAnchor(showStatusTitle),
+                    onClick = { onShowStatusChange(!settings.showStatus) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = settings.showStatus,
+                            onCheckedChange = onShowStatusChange,
+                        )
                     },
                 )
                 NoteRow(
@@ -321,7 +360,7 @@ fun VoiceAiSettingsScreen(
     }
 }
 
-/** 纯文字说明行：标题＋副标题，不可点（与 NavRow 同款纵向留白）。 */
+/** 纯文字说明行：标题＋副标题，不可点（与设置行同款纵向留白）。 */
 @Composable
 private fun NoteRow(title: String, subtitle: String) {
     Column(

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,8 +37,8 @@ import com.jobeen.hime.engine.rime.data.userdict.UserDictPrefs
 import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
 import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -121,9 +120,10 @@ fun RimeScreen(
         onBack = onBack,
     ) {
             GroupCard {
-                NavRow(
+                PrismRow(
                     title = stringResource(R.string.rime_assistant_title),
                     subtitle = stringResource(R.string.rime_assistant_summary),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.rime_assistant_title)),
                     onClick = onAssistantClick,
                 )
             }
@@ -134,12 +134,18 @@ fun RimeScreen(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
                 ) {
-                    SwitchRow(
-                        title = stringResource(R.string.rime_notice),
-                        checked = noticeEnabled,
-                        onCheckedChange = {
-                            noticeEnabled = it
-                            RimeSyncPrefs.setNoticeEnabled(context, it)
+                    val noticeTitle = stringResource(R.string.rime_notice)
+                    val onNoticeChange: (Boolean) -> Unit = {
+                        noticeEnabled = it
+                        RimeSyncPrefs.setNoticeEnabled(context, it)
+                    }
+                    PrismRow(
+                        title = noticeTitle,
+                        modifier = Modifier.rowAnchor(noticeTitle),
+                        onClick = { onNoticeChange(!noticeEnabled) },
+                        showChevron = false,
+                        trailing = {
+                            PrismSwitch(checked = noticeEnabled, onCheckedChange = onNoticeChange)
                         },
                     )
                     Text(
@@ -152,23 +158,19 @@ fun RimeScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { uuidEdit = syncFolderUuid }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_folder),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = syncFolderUuid,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                PrismRow(
+                    title = stringResource(R.string.rime_sync_folder),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.rime_sync_folder)),
+                    onClick = { uuidEdit = syncFolderUuid },
+                    showChevron = false,
+                    trailing = {
+                        Text(
+                            text = syncFolderUuid,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
                 Column(
                     modifier = Modifier
                         .clickable(enabled = webdavConfigured) {

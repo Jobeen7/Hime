@@ -39,7 +39,8 @@ import com.jobeen.hime.data.merge.PoetryPrefs
 import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,12 +134,18 @@ fun PoetryScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         SettingsGroup(title = stringResource(R.string.poetry_title)) {
-            SwitchRow(
-                title = stringResource(R.string.poetry_enable),
-                checked = enabled,
-                onCheckedChange = {
-                    enabled = it
-                    PoetryPrefs.setEnabled(context, it)
+            val enabledTitle = stringResource(R.string.poetry_enable)
+            val onEnabledChange: (Boolean) -> Unit = {
+                enabled = it
+                PoetryPrefs.setEnabled(context, it)
+            }
+            PrismRow(
+                title = enabledTitle,
+                modifier = Modifier.rowAnchor(enabledTitle),
+                onClick = { onEnabledChange(!enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = enabled, onCheckedChange = onEnabledChange)
                 },
             )
             SliderRow(
