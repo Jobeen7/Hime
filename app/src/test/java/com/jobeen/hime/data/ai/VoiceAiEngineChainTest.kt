@@ -3,10 +3,12 @@
 package com.jobeen.hime.data.ai
 
 import com.jobeen.hime.base.speech.VoiceAiCaller
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,6 +132,22 @@ class VoiceAiEngineChainTest {
         val result = callerFor(throwing).chat("提示词", "你好", 20_000)
         assertTrue(result.isFailure)
         assertEquals("socket closed", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun caller_engineCancellation_propagatesInsteadOfFailure() = runBlocking {
+        val engine = object : AssistantEngine {
+            override val kind: EngineKind = EngineKind.BYOK_CLOUD
+            override suspend fun availability(): EngineAvailability =
+                EngineAvailability.Available
+            override suspend fun complete(
+                systemPrompt: String, userText: String,
+            ): EngineResult = throw CancellationException("cancelled")
+        }
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking { callerFor(engine).chat("提示", "你好", 20_000) }
+        }
+        Unit
     }
 
     @Test

@@ -11,11 +11,13 @@ import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AISystemPrompt
 import com.jobeen.hime.data.database.AIUserPrompt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -148,6 +150,18 @@ class AiEditHistoryTest {
             AiEditRerunResult.Failed("recognize_failed"),
             coordinator.reRecognize(record.id),
         )
+        assertEquals("旧识别", history.get(record.id)?.rawText)
+    }
+
+    @Test
+    fun reRecognizeCancellationPropagatesAndKeepsRecord() = runBlocking {
+        val history = InMemoryAiEditHistoryStore()
+        val recognizer = PcmRecognizer { throw CancellationException("cancelled") }
+        val coordinator = coordinator(history = history, recognizer = recognizer)
+        val record = coordinator.archive("旧识别", audio = ByteArray(1280) { 2 })
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking { coordinator.reRecognize(record.id) }
+        }
         assertEquals("旧识别", history.get(record.id)?.rawText)
     }
 

@@ -8,11 +8,14 @@ import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AISystemPrompt
 import com.jobeen.hime.data.database.AIUserPrompt
 import com.jobeen.hime.data.merge.AiHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -87,6 +90,20 @@ class AssistantEngineTest {
         )
         assertEquals(EngineResult.Ok("x"), engine.complete("sys", "hi"))
         assertEquals(1, source.defaultProviderCalls)
+    }
+
+    @Test
+    fun `byok cancellation propagates instead of network fail`() = runBlocking {
+        val cancelling = object : AiChatClient {
+            override fun stream(
+                provider: AIProvider, modelId: String, messages: List<AiChatMessage>,
+            ): Flow<AiStreamEvent> = flow { throw CancellationException("cancelled") }
+        }
+        val engine = ByokCloudEngine(FakeDataSource(provider(), listOf(model())), cancelling)
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking { engine.complete("", "你好") }
+        }
+        Unit
     }
 
     @Test

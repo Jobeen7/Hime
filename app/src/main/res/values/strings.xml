@@ -1171,6 +1171,14 @@
     <string name="ai_edit_skip_polish">跳过润色</string>
     <string name="ai_edit_failed">润色失败：%1$s</string>
     <string name="ai_edit_listening">正在听指令…</string>
+    <string name="ai_edit_panel_enabled_title">启用语音编辑面板</string>
+    <string name="ai_edit_panel_enabled_desc">语音识别后弹出 AI 编辑面板；关闭后识别文本照常上屏</string>
+    <string name="ai_edit_auto_select_title">自动选择润色提示词</string>
+    <string name="ai_edit_auto_select_desc">润色前先由 AI 判断适合的提示词；手动选过提示词时不自动判断</string>
+    <string name="ai_edit_default_last_asr_title">默认编辑上次语音</string>
+    <string name="ai_edit_default_last_asr_desc">无选区时，默认把上次语音识别文本作为编辑目标</string>
+    <string name="sentence_learning_title">常用句学习</string>
+    <string name="sentence_learning_desc">全本地记录常打的整句，7 天内满 3 次后可作为常用句建议</string>
 
     <!-- Menu Grid -->
     <string name="menu_emoji">表情</string>

@@ -126,6 +126,14 @@
     <string name="ai_edit_dismiss">Close</string>
     <string name="ai_edit_failed">Polishing failed: %1$s</string>
     <string name="ai_edit_listening">Listening for instructions…</string>
+    <string name="ai_edit_panel_enabled_title">Voice edit panel</string>
+    <string name="ai_edit_panel_enabled_desc">Show the AI edit panel after voice recognition; when off, recognized text is committed as usual</string>
+    <string name="ai_edit_auto_select_title">Auto-select polish prompt</string>
+    <string name="ai_edit_auto_select_desc">Let AI pick a suitable polish prompt first; skipped after you pick one manually</string>
+    <string name="ai_edit_default_last_asr_title">Edit last voice text by default</string>
+    <string name="ai_edit_default_last_asr_desc">With no selection, use the last recognized voice text as the edit target</string>
+    <string name="sentence_learning_title">Frequent sentence learning</string>
+    <string name="sentence_learning_desc">Records frequent sentences locally; after 3 uses within 7 days they can be suggested</string>
     <string name="ai_edit_original">Recognized text</string>
     <string name="ai_edit_instruction">Instruction: %1$s</string>
     <string name="ai_edit_panel_title">AI editing</string>
