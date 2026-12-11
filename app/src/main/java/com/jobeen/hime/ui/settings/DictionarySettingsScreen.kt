@@ -2,7 +2,6 @@
 package com.jobeen.hime.ui.settings
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.merge.DictRegistry
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -204,47 +204,37 @@ private fun DictListTab(
                 }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { it.source.name + "/" + it.id }) { entry ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable(enabled = entry.path != null) {
-                                    entry.path?.let { onViewFile(File(it)) }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.name +
-                                        if (entry.id in collidingIds) "（${sourceLabel(entry)}）" else "",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = sourceLabel(entry) + " · " +
-                                        (entry.entryCount?.let { stringResource(R.string.dict_manage_entries, it) }
-                                            ?: stringResource(R.string.dict_manage_unknown)) +
-                                        (entry.lastModifiedMs?.let {
-                                            " · " + FileStamp.formatDisplay(it)
-                                        } ?: ""),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (entry.source == DictRegistry.Source.IMPORTED) {
-                                IconButton(onClick = { onDelete(entry) }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = stringResource(R.string.dict_manage_delete),
-                                        tint = MaterialTheme.colorScheme.error,
+                        PrismRow(
+                            title = entry.name +
+                                if (entry.id in collidingIds) "（${sourceLabel(entry)}）" else "",
+                            subtitle = sourceLabel(entry) + " · " +
+                                (entry.entryCount?.let { stringResource(R.string.dict_manage_entries, it) }
+                                    ?: stringResource(R.string.dict_manage_unknown)) +
+                                (entry.lastModifiedMs?.let {
+                                    " · " + FileStamp.formatDisplay(it)
+                                } ?: ""),
+                            onClick = entry.path?.let { path -> { onViewFile(File(path)) } },
+                            showChevron = false,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (entry.source == DictRegistry.Source.IMPORTED) {
+                                        IconButton(onClick = { onDelete(entry) }) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = stringResource(R.string.dict_manage_delete),
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+                                    PrismSwitch(
+                                        checked = entry.enabled,
+                                        onCheckedChange = { onToggle(entry, it) },
                                     )
                                 }
-                            }
-                            Switch(
-                                checked = entry.enabled,
-                                onCheckedChange = { onToggle(entry, it) },
-                            )
-                        }
+                            },
+                        )
+                        PrismRowDivider()
                     }
                 }
             }
