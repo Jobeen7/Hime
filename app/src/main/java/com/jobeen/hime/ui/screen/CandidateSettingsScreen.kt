@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismCheckbox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -394,7 +394,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                         t9Stats.words,
                         t9Stats.trigrams,
                     ),
-                    trailing = {},
                 )
                 NavRow(
                     title = stringResource(R.string.t9_self_train_export),
@@ -544,6 +543,6 @@ private fun FuzzyGroupCheckRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Checkbox(checked = checked, onCheckedChange = null)
+        PrismCheckbox(checked = checked, onCheckedChange = null)
     }
 }

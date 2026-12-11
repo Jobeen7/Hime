@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +36,9 @@ import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +128,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(
+                    PrismRadio(
                         selected = config.backend == backend,
                         onClick = { selectBackend(backend) },
                     )
@@ -159,7 +159,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = config.serverAddress,
                 onValueChange = { saveConfig(config.copy(serverAddress = it)) },
                 label = { Text(stringResource(R.string.clipboard_sync_address)) },
@@ -209,7 +209,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                OutlinedTextField(
+                PrismTextField(
                     value = config.username,
                     onValueChange = { saveConfig(config.copy(username = it)) },
                     label = { Text(stringResource(R.string.clipboard_sync_username)) },
@@ -217,7 +217,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                PrismTextField(
                     value = config.password,
                     onValueChange = { saveConfig(config.copy(password = it)) },
                     label = { Text(stringResource(R.string.clipboard_sync_password)) },
@@ -240,30 +240,32 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 title = stringResource(R.string.clipboard_sync_test),
                 subtitle = testResultText,
                 trailing = {
-                    Button(
-                        enabled = config.isConfigured,
+                    PrismSmallButton(
+                        text = stringResource(R.string.clipboard_sync_test_button),
                         onClick = {
                             testPassed = null
                             scope.launch {
                                 testPassed = ClipSyncCoordinator.testConnection(context)
                             }
                         },
-                    ) { Text(stringResource(R.string.clipboard_sync_test_button)) }
+                        enabled = config.isConfigured,
+                    )
                 },
             )
             ActionRow(
                 title = stringResource(R.string.clipboard_sync_now),
                 subtitle = syncResultText,
                 trailing = {
-                    Button(
-                        enabled = config.isConfigured,
+                    PrismSmallButton(
+                        text = stringResource(R.string.clipboard_sync_now_button),
                         onClick = {
                             lastSync = null
                             scope.launch {
                                 lastSync = ClipSyncCoordinator.syncNow(context)
                             }
                         },
-                    ) { Text(stringResource(R.string.clipboard_sync_now_button)) }
+                        enabled = config.isConfigured,
+                    )
                 },
             )
             SwitchRow(
@@ -297,7 +299,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_filter)) {
             Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = rules.blockedExtensions.joinToString(", "),
                 onValueChange = { text ->
                     val exts = text.split(',', ' ', ';')
@@ -311,10 +313,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = (rules.maxFileSizeBytes?.let { it / (1024 * 1024) } ?: 0L).toString(),
                 onValueChange = { text ->
-                    val mb = text.toLongOrNull()?.coerceIn(0, 1024) ?: return@OutlinedTextField
+                    val mb = text.toLongOrNull()?.coerceIn(0, 1024) ?: return@PrismTextField
                     saveRules(
                         rules.copy(
                             maxFileSizeBytes = if (mb <= 0) null else mb * 1024 * 1024,
@@ -328,10 +330,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                PrismTextField(
                     value = (rules.minTextChars ?: 0).toString(),
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@OutlinedTextField
+                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
                         saveRules(rules.copy(minTextChars = if (v <= 0) null else v))
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_min_text)) },
@@ -340,10 +342,10 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                OutlinedTextField(
+                PrismTextField(
                     value = (rules.maxTextChars ?: 0).toString(),
                     onValueChange = { text ->
-                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@OutlinedTextField
+                        val v = text.toIntOrNull()?.coerceIn(0, 100_000) ?: return@PrismTextField
                         saveRules(rules.copy(maxTextChars = if (v <= 0) null else v))
                     },
                     label = { Text(stringResource(R.string.clipboard_sync_max_text)) },

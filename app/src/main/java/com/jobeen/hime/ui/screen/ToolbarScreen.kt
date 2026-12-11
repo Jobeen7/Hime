@@ -16,20 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +65,12 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import java.io.File
 import java.util.UUID
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * App 内工具栏编辑页（2026-10-29 工具栏编辑轮）。
@@ -636,12 +636,16 @@ private fun ToolbarMainPage(
             onClick = onNewToolbar,
         )
     }
-    Text(
-        text = stringResource(R.string.toolbar_main_note),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-    )
+    // 说明文字进卡（原来裸在极光背景上，与全应用卡片体系断裂）。
+    Spacer(Modifier.height(16.dp))
+    ScreenComponent.GroupCard {
+        Text(
+            text = stringResource(R.string.toolbar_main_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = prismColors.secondaryLabel,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
+    }
     Spacer(Modifier.height(20.dp))
 }
 
@@ -664,7 +668,7 @@ private fun ToolbarEditPage(
     ) {
         Text(
             text = title,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -750,7 +754,7 @@ private fun ToolbarEditPage(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Switch(
+                    PrismSwitch(
                         checked = entry.enabled,
                         onCheckedChange = { checked ->
                             val next = list.toMutableList()
@@ -758,7 +762,9 @@ private fun ToolbarEditPage(
                             onListChange(next)
                         },
                     )
-                    IconButton(
+                    PrismIconButton(
+                        icon = Icons.Filled.ArrowUpward,
+                        contentDescription = stringResource(R.string.toolbar_move_up),
                         onClick = {
                             if (index > 0) {
                                 val next = list.toMutableList()
@@ -767,13 +773,11 @@ private fun ToolbarEditPage(
                             }
                         },
                         enabled = index > 0,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowUpward,
-                            contentDescription = stringResource(R.string.toolbar_move_up),
-                        )
-                    }
-                    IconButton(
+                    
+                    )
+                    PrismIconButton(
+                        icon = Icons.Filled.ArrowDownward,
+                        contentDescription = stringResource(R.string.toolbar_move_down),
                         onClick = {
                             if (index < list.size - 1) {
                                 val next = list.toMutableList()
@@ -782,18 +786,13 @@ private fun ToolbarEditPage(
                             }
                         },
                         enabled = index < list.size - 1,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowDownward,
-                            contentDescription = stringResource(R.string.toolbar_move_down),
-                        )
-                    }
-                    IconButton(onClick = { deleteIndex = index }) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.toolbar_delete),
-                        )
-                    }
+                    
+                    )
+                    PrismIconButton(
+                        icon = Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.toolbar_delete),
+                        onClick = { deleteIndex = index },
+                    )
                 }
             }
         }
@@ -805,15 +804,12 @@ private fun ToolbarEditPage(
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Button(
+        PrismSmallButton(
+            text = stringResource(R.string.toolbar_add_button),
+            leadingIcon = Icons.Filled.Add,
             onClick = onAdd,
             enabled = !full,
-            shape = RoundedCornerShape(50),
-        ) {
-            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(text = stringResource(R.string.toolbar_add_button))
-        }
+        )
     }
     if (full) {
         Text(
@@ -947,12 +943,11 @@ private fun ToolbarIconPickerDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.toolbar_icon_upload_image),
                     onClick = { imagePicker.launch(arrayOf("image/*")) },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.toolbar_icon_upload_image))
-                }
+                )
                 if (imageError) {
                     Text(
                         text = stringResource(R.string.toolbar_image_error),
@@ -976,7 +971,7 @@ private fun ToolbarIconPickerDialog(
 private fun ToolbarIconSectionHeader(text: String) {
     Text(
         text = text,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
@@ -1281,12 +1276,12 @@ private fun ToolbarToolbarsPage(
     onOpenForm: (String) -> Unit,
     onNew: () -> Unit,
 ) {
-    OutlinedButton(
+    PrismWideButton(
+        text = stringResource(R.string.toolbar_select_toolbar),
         onClick = onSelect,
+        primary = false,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(text = stringResource(R.string.toolbar_select_toolbar))
-    }
+    )
     Spacer(Modifier.height(8.dp))
     SettingsGroup(title = stringResource(R.string.toolbar_custom_toolbars)) {
         if (data.customToolbars.isEmpty()) {
@@ -1342,14 +1337,12 @@ private fun ToolbarToolbarsPage(
             }
         }
     }
-    Button(
+    PrismWideButton(
+        text = stringResource(R.string.toolbar_new_toolbar),
         onClick = onNew,
+        leadingIcon = Icons.Filled.Add,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text(text = stringResource(R.string.toolbar_new_toolbar))
-    }
+    )
     Spacer(Modifier.height(20.dp))
 }
 
@@ -1557,7 +1550,7 @@ private fun ToolbarCustomSlotRow(
     if (binding != null &&
         binding.action.valueRule == WhitelistAction.ValueRule.REQUIRED
     ) {
-        OutlinedTextField(
+        PrismTextField(
             shape = MaterialTheme.shapes.medium,
             value = binding.value ?: "",
             onValueChange = onValueChange,
@@ -1651,21 +1644,16 @@ private fun ToolbarCustomFormDialog(
                         .padding(vertical = 4.dp),
                 ) {
                     CustomDisplayKind.entries.forEach { entry ->
-                        val selected = kind == entry
-                        if (selected) {
-                            Button(onClick = {}) {
-                                Text(text = customKindLabel(entry))
-                            }
-                        } else {
-                            OutlinedButton(onClick = { kind = entry }) {
-                                Text(text = customKindLabel(entry))
-                            }
-                        }
+                        PrismSmallButton(
+                            text = customKindLabel(entry),
+                            onClick = { kind = entry },
+                            selected = kind == entry,
+                        )
                         Spacer(Modifier.width(8.dp))
                     }
                 }
                 if (kind != CustomDisplayKind.IMAGE) {
-                    OutlinedTextField(
+                    PrismTextField(
                         shape = MaterialTheme.shapes.medium,
                         value = display,
                         onValueChange = { display = it },
@@ -1684,20 +1672,17 @@ private fun ToolbarCustomFormDialog(
                             .padding(vertical = 4.dp),
                     )
                 } else {
-                    Button(
+                    PrismWideButton(
+                        text = if (imageFile != null) {
+                            stringResource(R.string.toolbar_image_picked, imageFile!!)
+                        } else {
+                            stringResource(R.string.toolbar_pick_image)
+                        },
                         onClick = { imagePicker.launch(arrayOf("image/*")) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = if (imageFile != null) {
-                                stringResource(R.string.toolbar_image_picked, imageFile!!)
-                            } else {
-                                stringResource(R.string.toolbar_pick_image)
-                            },
-                        )
-                    }
+                    )
                     if (imageError) {
                         Text(
                             text = stringResource(R.string.toolbar_image_error),
@@ -1787,15 +1772,13 @@ private fun ToolbarCustomFormDialog(
                 }
                 if (existing != null) {
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
+                    PrismWideButton(
+                        text = stringResource(R.string.toolbar_delete),
                         onClick = { confirmDelete = true },
+                        primary = false,
+                        contentColor = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.toolbar_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    )
                 }
             }
         },
@@ -2075,7 +2058,7 @@ private fun ToolbarToolbarFormDialog(
         },
         body = {
             Column {
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = name,
                     onValueChange = { name = it },
@@ -2124,15 +2107,13 @@ private fun ToolbarToolbarFormDialog(
                 }
                 if (existing != null) {
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
+                    PrismWideButton(
+                        text = stringResource(R.string.toolbar_delete),
                         onClick = { confirmDelete = true },
+                        primary = false,
+                        contentColor = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.toolbar_delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    )
                 }
             }
         },

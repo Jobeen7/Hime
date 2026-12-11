@@ -27,21 +27,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,6 +72,20 @@ import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.editor.ThemeEditorPreview
 import com.jobeen.hime.skin.editor.ThemeEditorState
 import com.jobeen.hime.skin.model.KeyStyleRole
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.DpOffset
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
+
+// chips 下拉的两个锚点来源（PrismGlassMenu 每次只渲染一块板）。
+private const val CHIP_KEYBOARD = 0
+private const val CHIP_SCHEME = 1
 
 /**
  * 主题样式编辑子页（原 ThemeEditorActivity 的状态构造移入本文件）：
@@ -159,8 +165,13 @@ fun ThemeEditorScreen(
         if (state.isDirty) showDiscardDialog = true else onBack()
     }
     var pickerTarget by rememberSaveable(stateSaver = colorTargetSaver) { mutableStateOf<ColorTarget?>(null) }
-    var keyboardMenuOpen by remember { mutableStateOf(false) }
-    var schemeMenuOpen by remember { mutableStateOf(false) }
+    // chips 下拉（键盘切换 / 配色）：玻璃弹层锚在被点的 chip 上。
+    var chipMenuKind by remember { mutableStateOf(CHIP_KEYBOARD) }
+    var chipMenuOpen by remember { mutableStateOf(false) }
+    val dpDensity = LocalDensity.current
+    var chipMenuAt by remember { mutableStateOf(DpOffset.Zero) }
+    var chipMenuTop by remember { mutableStateOf(0.dp) }
+    val chipGeom = remember { mutableStateMapOf<Int, Triple<Float, Float, Float>>() }
     var exportContent by rememberSaveable { mutableStateOf<String?>(null) }
 
     val appearanceImportedText = stringResource(R.string.theme_editor_appearance_imported)
@@ -239,57 +250,67 @@ fun ThemeEditorScreen(
         title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
         onBack = { requestBack() },
         actions = {
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    // M-U4：放弃/回基线入口——调现成的 resetToBaseline()
-                    //（草稿回到打开时状态，补丁清空，不碰盘）；无草稿时置灰。
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_reset_baseline)) },
+            // 菜单本体挂页根 overlay（PrismGlassMenu 要铺满整页）。
+            PrismIconButton(
+                icon = Icons.Filled.MoreHoriz,
+                contentDescription = stringResource(R.string.more),
+                onClick = { showMoreMenu = true },
+            )
+        },
+        overlay = {
+            PrismGlassMenu(
+                expanded = showMoreMenu,
+                onDismiss = { showMoreMenu = false },
+                offset = topBarMenuOffset(),
+                items = listOf(
+                    // M-U4：放弃/回基线（.11 独有，LM 菜单漏此项，保留）；
+                    // 无草稿时置灰。
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.theme_editor_reset_baseline),
                         enabled = state.isDirty,
-                        onClick = {
-                            showMoreMenu = false
-                            mutate { state.resetToBaseline() }
-                        },
+                    ) { mutate { state.resetToBaseline() } },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_reset_factory)) {
+                        showResetFactoryDialog = true
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_export_patch)) {
+                        exportContent = state.exportPatch(
+                            runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
+                        )
+                        exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_import_patch)) {
+                        importLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.theme_editor_import_appearance)) {
+                        importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                ),
+            )
+            // chips 下拉：锚在被点的 chip 右下角，勾选用「✓ 」前缀（Jime 口径）。
+            PrismGlassMenu(
+                expanded = chipMenuOpen,
+                onDismiss = { chipMenuOpen = false },
+                anchor = chipMenuAt,
+                anchorTopY = chipMenuTop,
+                items = if (chipMenuKind == CHIP_KEYBOARD) {
+                    EditorKeyboards.ALL.map { layout ->
+                        PrismGlassMenuItem(
+                            label = (if (layout == state.previewLayout) "✓ " else "") + layout.label,
+                        ) { mutate { state.switchPreviewLayout(layout) } }
+                    }
+                } else {
+                    listOf(
+                        PrismGlassMenuItem(
+                            label = (if (state.draft.schemeId == ThemeDraft.LIGHT) "✓ " else "") +
+                                stringResource(R.string.color_mode_light),
+                        ) { mutate { state.switchScheme(ThemeDraft.LIGHT) } },
+                        PrismGlassMenuItem(
+                            label = (if (state.draft.schemeId == ThemeDraft.DARK) "✓ " else "") +
+                                stringResource(R.string.color_mode_dark),
+                        ) { mutate { state.switchScheme(ThemeDraft.DARK) } },
                     )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
-                        onClick = {
-                            showMoreMenu = false
-                            showResetFactoryDialog = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_export_patch)) },
-                        onClick = {
-                            showMoreMenu = false
-                            exportContent = state.exportPatch(
-                                runCatching { BuildConfig.VERSION_NAME }.getOrDefault("1.0.0"),
-                            )
-                            exportLauncher.launch("${state.draft.themeId}.hime-patch.json")
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_import_patch)) },
-                        onClick = {
-                            showMoreMenu = false
-                            importLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.theme_editor_import_appearance)) },
-                        onClick = {
-                            showMoreMenu = false
-                            importAppearanceLauncher.launch(arrayOf("application/json", "*/*"))
-                        },
-                    )
-                }
-            }
+                },
+            )
         },
     ) {
         Column(
@@ -344,76 +365,55 @@ fun ThemeEditorScreen(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box {
-                    ChipButton(
-                        text = stringResource(
-                            R.string.theme_editor_keyboard_chip,
-                            state.previewLayout.label,
-                        ),
-                        onClick = { keyboardMenuOpen = true },
-                    )
-                    DropdownMenu(
-                        expanded = keyboardMenuOpen,
-                        onDismissRequest = { keyboardMenuOpen = false },
-                    ) {
-                        for (layout in EditorKeyboards.ALL) {
-                            DropdownMenuItem(
-                                text = { Text(text = layout.label) },
-                                trailingIcon = {
-                                    if (layout == state.previewLayout) {
-                                        ScreenComponent.SelectedCheckBadge()
-                                    }
-                                },
-                                onClick = {
-                                    keyboardMenuOpen = false
-                                    mutate { state.switchPreviewLayout(layout) }
-                                },
-                            )
+                // 菜单本体挂页根 overlay（同窗口玻璃弹层），这里只留 chip。
+                ChipButton(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        chipGeom[CHIP_KEYBOARD] = Triple(
+                            with(dpDensity) { (pos.x + coords.size.width).toDp().value },
+                            with(dpDensity) { (pos.y + coords.size.height).toDp().value },
+                            with(dpDensity) { pos.y.toDp().value },
+                        )
+                    },
+                    text = stringResource(
+                        R.string.theme_editor_keyboard_chip,
+                        state.previewLayout.label,
+                    ),
+                    onClick = {
+                        chipGeom[CHIP_KEYBOARD]?.let { (right, bottom, top) ->
+                            chipMenuAt = DpOffset(right.dp, bottom.dp)
+                            chipMenuTop = top.dp
                         }
-                    }
-                }
-                Box {
-                    ChipButton(
-                        text = stringResource(
-                            R.string.theme_editor_scheme_chip,
-                            if (state.draft.schemeId == ThemeDraft.DARK) {
-                                stringResource(R.string.color_mode_dark)
-                            } else {
-                                stringResource(R.string.color_mode_light)
-                            },
-                        ),
-                        onClick = { schemeMenuOpen = true },
-                    )
-                    DropdownMenu(
-                        expanded = schemeMenuOpen,
-                        onDismissRequest = { schemeMenuOpen = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.color_mode_light)) },
-                            trailingIcon = {
-                                if (state.draft.schemeId == ThemeDraft.LIGHT) {
-                                    ScreenComponent.SelectedCheckBadge()
-                                }
-                            },
-                            onClick = {
-                                schemeMenuOpen = false
-                                mutate { state.switchScheme(ThemeDraft.LIGHT) }
-                            },
+                        chipMenuKind = CHIP_KEYBOARD
+                        chipMenuOpen = true
+                    },
+                )
+                ChipButton(
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        chipGeom[CHIP_SCHEME] = Triple(
+                            with(dpDensity) { (pos.x + coords.size.width).toDp().value },
+                            with(dpDensity) { (pos.y + coords.size.height).toDp().value },
+                            with(dpDensity) { pos.y.toDp().value },
                         )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.color_mode_dark)) },
-                            trailingIcon = {
-                                if (state.draft.schemeId == ThemeDraft.DARK) {
-                                    ScreenComponent.SelectedCheckBadge()
-                                }
-                            },
-                            onClick = {
-                                schemeMenuOpen = false
-                                mutate { state.switchScheme(ThemeDraft.DARK) }
-                            },
-                        )
-                    }
-                }
+                    },
+                    text = stringResource(
+                        R.string.theme_editor_scheme_chip,
+                        if (state.draft.schemeId == ThemeDraft.DARK) {
+                            stringResource(R.string.color_mode_dark)
+                        } else {
+                            stringResource(R.string.color_mode_light)
+                        },
+                    ),
+                    onClick = {
+                        chipGeom[CHIP_SCHEME]?.let { (right, bottom, top) ->
+                            chipMenuAt = DpOffset(right.dp, bottom.dp)
+                            chipMenuTop = top.dp
+                        }
+                        chipMenuKind = CHIP_SCHEME
+                        chipMenuOpen = true
+                    },
+                )
                 ChipButton(
                     text = if (state.previewMode == PreviewMode.FIT) {
                         stringResource(R.string.theme_editor_fit)
@@ -442,7 +442,11 @@ fun ThemeEditorScreen(
                 stringResource(R.string.theme_editor_tab_shadow),
                 stringResource(R.string.theme_editor_tab_key),
             )
-            TabRow(selectedTabIndex = state.tab) {
+            TabRow(
+                selectedTabIndex = state.tab,
+                // 透明：否则页签行是一条不透明 surface 横带，把极光切断。
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ) {
                 tabTitles.forEachIndexed { index, title ->
                     Tab(
                         selected = index == state.tab,
@@ -485,12 +489,15 @@ fun ThemeEditorScreen(
                     .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                PrismWideButton(
+                    text = stringResource(R.string.theme_editor_undo),
                     onClick = { mutate { state.undo() } },
                     enabled = state.canUndo,
+                    primary = false,
                     modifier = Modifier.weight(1f),
-                ) { Text(text = stringResource(R.string.theme_editor_undo)) }
-                Button(
+                )
+                PrismWideButton(
+                    text = stringResource(R.string.theme_editor_apply),
                     onClick = {
                         if (state.apply(context)) {
                             toast(appliedText)
@@ -501,7 +508,7 @@ fun ThemeEditorScreen(
                     },
                     enabled = state.isDirty,
                     modifier = Modifier.weight(1f),
-                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+                )
             }
         }
     }
@@ -530,7 +537,7 @@ fun ThemeEditorScreen(
     }
     // ---- 恢复出厂确认 ----
     if (showResetFactoryDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showResetFactoryDialog = false },
             title = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
             text = {
@@ -542,7 +549,8 @@ fun ThemeEditorScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_reset_confirm),
                     onClick = {
                         showResetFactoryDialog = false
                         if (state.resetFactory(context)) {
@@ -552,24 +560,26 @@ fun ThemeEditorScreen(
                             toast(factoryFailedText)
                         }
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_reset_confirm)) }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showResetFactoryDialog = false }) {
-                    Text(text = stringResource(R.string.cancel))
-                }
+                PrismTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showResetFactoryDialog = false },
+                )
             },
         )
     }
     // ---- M-U4：有草稿时返回确认（保存／放弃／取消） ----
     // 取消 = 关对话框留在编辑器（点框外／返回键同样取消）。
     if (showDiscardDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(text = stringResource(R.string.theme_editor_discard_title)) },
             text = { Text(text = stringResource(R.string.theme_editor_discard_message)) },
             confirmButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_apply),
                     onClick = {
                         showDiscardDialog = false
                         if (state.apply(context)) {
@@ -579,15 +589,16 @@ fun ThemeEditorScreen(
                             toast(applyFailedText)
                         }
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+                )
             },
             dismissButton = {
-                TextButton(
+                PrismTextButton(
+                    text = stringResource(R.string.theme_editor_discard),
                     onClick = {
                         showDiscardDialog = false
                         onBack()
                     },
-                ) { Text(text = stringResource(R.string.theme_editor_discard)) }
+                )
             },
         )
     }
@@ -681,9 +692,14 @@ private sealed interface ColorTarget {
 }
 
 @Composable
-private fun ChipButton(text: String, onClick: () -> Unit, selected: Boolean = false) {
+private fun ChipButton(
+    text: String,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) {
@@ -717,7 +733,7 @@ private fun ColorRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 16.sp)
+            Text(text = title, fontSize = 17.sp)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
@@ -747,7 +763,7 @@ private fun ColorRow(
                 ),
         )
         if (onReset != null) {
-            TextButton(onClick = onReset) { Text(text = "↺", fontSize = 15.sp) }
+            PrismTextButton(text = "↺", onClick = onReset)
         }
     }
 }
@@ -774,13 +790,15 @@ private fun SliderRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, fontSize = 16.sp)
+            Text(text = title, fontSize = 17.sp)
             Text(
                 text = format(value),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // PrismSlider 现行接口无 onValueChangeFinished，拖动结束回调
+        // （onDragEnd）无处接，保留 Material Slider，待 prism 补参数。
         Slider(
             value = value,
             onValueChange = {
@@ -814,7 +832,7 @@ private fun MultiChipsRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        Text(text = title, fontSize = 16.sp)
+        Text(text = title, fontSize = 17.sp)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 6.dp),
@@ -1255,11 +1273,12 @@ private fun KeyTab(
             onPick = { onPick(ColorTarget.KeyColor(path, field, "$label · ${KeyFacePainter.labelOf(def)}")) },
         )
     }
-    TextButton(
+    PrismTextButton(
+        text = stringResource(R.string.theme_editor_key_clear),
         onClick = {
             state.clearKey(path)
             onChanged()
         },
         modifier = Modifier.padding(start = 8.dp),
-    ) { Text(text = stringResource(R.string.theme_editor_key_clear)) }
+    )
 }

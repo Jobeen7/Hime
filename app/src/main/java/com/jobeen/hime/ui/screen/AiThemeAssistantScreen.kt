@@ -3,23 +3,19 @@ package com.jobeen.hime.ui.screen
 
 import android.widget.Toast
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -46,6 +43,10 @@ import com.jobeen.hime.skin.editor.ThemeEditorState
 import com.jobeen.hime.skin.library.BuiltinPreviewLayout
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.store.SkinSnapshotStore
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +60,9 @@ import kotlinx.coroutines.launch
  *
  * E3 已挂接：AiActivity 分段 "ai_theme_assistant"（目录行 +
  * rowClicks + 深链键，见 MainSettingsCatalog）；宿主脚手架提供
- * 顶栏返回，本页内自带“返回”按钮与之并存（待 Lee 新设置页落地后复核）。
+ * 顶栏标题与返回，本页只出正文（玻璃批：页内重复的“返回”按钮与
+ * 标题已删，onBack 参数保留供宿主签名不变）。LM 无此页参照，
+ * 按脚手架/GroupCard/prism 行口径机械转换。
  */
 @Composable
 fun AiThemeAssistantPage(onBack: () -> Unit) {
@@ -144,72 +147,97 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
-    ) {
+    // 正文直接挂宿主脚手架的滚动列（横向 16dp 页边距由脚手架提供）。
+    if (aiActive || undoAvailable) {
         Row(modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = onBack) { Text("返回") }
             Spacer(modifier = Modifier.weight(1f))
             if (aiActive) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        if (AiThemeApplier.clearForTheme(context, themeId)) {
-                            aiActive = false
-                            undoAvailable = false
-                            Toast.makeText(context, "已清除 AI 主题修改", Toast.LENGTH_SHORT).show()
+                PrismSmallButton(
+                    text = "清除 AI 修改",
+                    onClick = {
+                        scope.launch {
+                            if (AiThemeApplier.clearForTheme(context, themeId)) {
+                                aiActive = false
+                                undoAvailable = false
+                                Toast.makeText(context, "已清除 AI 主题修改", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                    }
-                }) { Text("清除 AI 修改") }
+                    },
+                )
             }
             if (undoAvailable) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        if (AiThemeApplier.undoForTheme(context, themeId, undoRaw)) {
-                            undoAvailable = false
-                            aiActive = AiThemeApplier.isActiveForTheme(context, themeId)
-                            Toast.makeText(context, "已撤销", Toast.LENGTH_SHORT).show()
+                PrismSmallButton(
+                    text = "撤销",
+                    onClick = {
+                        scope.launch {
+                            if (AiThemeApplier.undoForTheme(context, themeId, undoRaw)) {
+                                undoAvailable = false
+                                aiActive = AiThemeApplier.isActiveForTheme(context, themeId)
+                                Toast.makeText(context, "已撤销", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                    }
-                }) { Text("撤销") }
+                    },
+                )
             }
         }
-        Text("AI 主题助手")
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("只发送当前外观参数与你的需求，不上传输入内容、候选词与剪贴板。")
-        if (missingKey) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("还没有配置 AI 服务：请先在 AI 服务设置里填写服务商、模型与 Key，再回来生成主题。")
-        }
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
+    }
+    ScreenComponent.GroupCard {
+        Text(
+            text = "只发送当前外观参数与你的需求，不上传输入内容、候选词与剪贴板。",
+            modifier = Modifier.padding(top = 12.dp, bottom = if (missingKey) 8.dp else 12.dp),
+        )
+        if (missingKey) {
+            Text(
+                text = "还没有配置 AI 服务：请先在 AI 服务设置里填写服务商、模型与 Key，再回来生成主题。",
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    ScreenComponent.GroupCard {
+        PrismTextField(
             value = request,
             onValueChange = { if (it.length <= AiThemeService.MAX_REQUEST) request = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             label = { Text("想要的主题效果（一句话）") },
             placeholder = { Text("例如：改成深海蓝，圆角大一点") },
             minLines = 3,
         )
-        Text("${request.length}/${AiThemeService.MAX_REQUEST}")
+        Text(
+            text = "${request.length}/${AiThemeService.MAX_REQUEST}",
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    PrismWideButton(
+        text = "生成主题",
+        onClick = ::generate,
+        enabled = !busy && request.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (busy) {
         Spacer(modifier = Modifier.height(8.dp))
-        Button(
-            onClick = ::generate,
-            enabled = !busy && request.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (busy) CircularProgressIndicator() else Text("生成主题")
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
         }
-        error?.let {
-            Spacer(modifier = Modifier.height(8.dp))
+    }
+    error?.let {
+        Spacer(modifier = Modifier.height(12.dp))
+        ScreenComponent.ErrorCard {
             Text(it)
         }
     }
 
     val currentResult = result
     if (currentResult != null) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { result = null },
             confirmButton = {
-                Button(onClick = {
+                PrismTextButton(
+                    text = "应用",
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    onClick = {
                     scope.launch {
                         val outcome = AiThemeApplier.applyForTheme(context, themeId, currentResult.patch)
                         if (outcome.ok) {
@@ -223,10 +251,11 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
                             result = null
                         }
                     }
-                }) { Text("应用") }
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = { result = null }) { Text("重新生成") }
+                PrismTextButton(text = "重新生成", onClick = { result = null })
             },
             title = { Text(currentResult.summary.ifBlank { "生成结果" }) },
             text = {
@@ -248,12 +277,14 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row {
-                        OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.LIGHT) }) {
-                            Text("浅色")
-                        }
-                        OutlinedButton(onClick = { previewState.switchScheme(ThemeDraft.DARK) }) {
-                            Text("深色")
-                        }
+                        PrismSmallButton(
+                            text = "浅色",
+                            onClick = { previewState.switchScheme(ThemeDraft.LIGHT) },
+                        )
+                        PrismSmallButton(
+                            text = "深色",
+                            onClick = { previewState.switchScheme(ThemeDraft.DARK) },
+                        )
                     }
                     if (currentResult.changes.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))

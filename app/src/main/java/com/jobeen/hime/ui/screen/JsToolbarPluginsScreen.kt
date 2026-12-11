@@ -18,12 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +55,8 @@ import com.jobeen.hime.data.merge.MergeWiring
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
 
 /** 列表一行：已装记录 + 是否内置预设（内置预设不可删除）。 */
 private data class PluginListEntry(val record: JsPluginRecord, val isBundled: Boolean) {
@@ -263,9 +262,10 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.js_plugins_title),
         onBack = onBack,
         actions = {
-            TextButton(onClick = { importLauncher.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "*/*")) }) {
-                Text(stringResource(R.string.layout_editor_import))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.layout_editor_import),
+                onClick = { importLauncher.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "*/*")) },
+            )
         },
     ) {
         val noticeText = notice
@@ -670,7 +670,7 @@ private fun FieldTextRow(
     var text by remember(field.key) { mutableStateOf(initialValue) }
     var visible by remember(field.key) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        PrismTextField(
             value = text,
             onValueChange = { text = it },
             label = { Text(field.label) },
@@ -682,12 +682,11 @@ private fun FieldTextRow(
             },
             trailingIcon = if (isSecret) {
                 {
-                    IconButton(onClick = { visible = !visible }) {
-                        Icon(
-                            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = null,
-                        )
-                    }
+                    PrismIconButton(
+                        icon = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = null,
+                        onClick = { visible = !visible },
+                    )
                 }
             } else {
                 null

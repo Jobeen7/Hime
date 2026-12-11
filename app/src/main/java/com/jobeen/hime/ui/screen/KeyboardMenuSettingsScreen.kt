@@ -3,7 +3,8 @@
 package com.jobeen.hime.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.theme.prism.PrismHairline
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,12 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +32,12 @@ import com.jobeen.hime.R
 import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 键盘菜单管理页（WO52 12-⑨，复用工具栏／符号栏模式，不另写一套管理 UI）：
@@ -67,7 +71,9 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
         Spacer(Modifier.height(8.dp))
-        Column {
+        // 整页原来一行卡都没有：列表裸在极光背景上（只有 PrismHairline 分隔线）。
+        // 收进 GroupCard，行内标题不再自带 12dp 左缩（卡已给 24dp）。
+        GroupCard {
             ids.forEachIndexed { index, id ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -76,40 +82,54 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(KeyboardMenuEntries.labelRes(id)),
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
+                        modifier = Modifier.weight(1f),
                     )
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
-                        enabled = index > 0,
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .alpha(if (index > 0) 1f else 0.4f)
+                            .clickable(enabled = index > 0) { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowUp,
                             contentDescription = stringResource(R.string.toolbar_move_up),
+                            tint = prismColors.secondaryLabel,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
-                        enabled = index < ids.lastIndex,
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .alpha(if (index < ids.lastIndex) 1f else 0.4f)
+                            .clickable(enabled = index < ids.lastIndex) { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.toolbar_move_down),
+                            tint = prismColors.secondaryLabel,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.remove(ids, id)) },
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable { persist(KeyboardMenuConfigOps.remove(ids, id)) },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.Delete,
                             contentDescription = stringResource(R.string.symbol_bar_delete),
-                            tint = MaterialTheme.colorScheme.error,
+                            // Jime 口径：行内动作图标统一次级层色，不用 error 红
+                            // （红色留给破坏性确认框，列表里一片红反而喧宾夺主）。
+                            tint = prismColors.secondaryLabel,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
                 if (index < ids.lastIndex) {
-                    HorizontalDivider()
+                    PrismHairline()
                 }
             }
         }
@@ -128,11 +148,10 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                     .padding(start = 4.dp, top = 8.dp),
             ) {
                 addable.forEach { id ->
-                    TextButton(
+                    PrismTextButton(
+                        text = stringResource(KeyboardMenuEntries.labelRes(id)),
                         onClick = { persist(KeyboardMenuConfigOps.add(ids, id)) },
-                    ) {
-                        Text(stringResource(KeyboardMenuEntries.labelRes(id)))
-                    }
+                    )
                 }
             }
         }
@@ -143,12 +162,11 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 16.dp),
         )
         // C-L-40：恢复默认入口（删光后菜单为空，点此回 16 项默认菜单）。
-        TextButton(
+        PrismTextButton(
+            text = stringResource(R.string.reset_default),
             onClick = { persist(KeyboardMenuConfigOps.defaultIds()) },
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-        ) {
-            Text(stringResource(R.string.reset_default))
-        }
+        )
         Spacer(Modifier.height(20.dp))
     }
 }

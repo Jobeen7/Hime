@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,13 +39,14 @@ import com.jobeen.hime.skin.appearance.AppearancePresets
 import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.appearance.SkinOverlayStore
 import com.jobeen.hime.skin.appearance.WallpaperPalette
-import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.compat.CrossDeviceJson
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -243,20 +243,17 @@ fun AppearanceEditorScreen() {
                     else -> stringResource(R.string.appearance_wallpaper_desc)
                 },
                 trailing = {
-                    Button(
-                        onClick = { pickWallpaper() },
-                        enabled = !busy,
-                    ) {
-                        Text(
-                            text = stringResource(
+                    PrismSmallButton(
+                        text = stringResource(
                                 if (wallpaperActive) {
                                     R.string.appearance_wallpaper_retake
                                 } else {
                                     R.string.appearance_wallpaper_pick
                                 },
                             ),
-                        )
-                    }
+                        onClick = { pickWallpaper() },
+                        enabled = !busy,
+                    )
                 },
             )
             if (draft != null) {
@@ -264,9 +261,10 @@ fun AppearanceEditorScreen() {
                     title = stringResource(R.string.appearance_wallpaper_apply_title),
                     subtitle = stringResource(R.string.appearance_wallpaper_draft),
                     trailing = {
-                        Button(onClick = { applyWallpaperDraft() }) {
-                            Text(text = stringResource(R.string.appearance_wallpaper_apply))
-                        }
+                        PrismSmallButton(
+                            text = stringResource(R.string.appearance_wallpaper_apply),
+                            onClick = { applyWallpaperDraft() },
+                        )
                     },
                 )
             }
@@ -283,12 +281,11 @@ fun AppearanceEditorScreen() {
                     stringResource(R.string.appearance_export_cross_device_sub)
                 },
                 trailing = {
-                    Button(
+                    PrismSmallButton(
+                        text = stringResource(R.string.appearance_export_cross_device_action),
                         onClick = { exportLauncher.launch("${exportName ?: ""}.json") },
                         enabled = style != null && exportName != null,
-                    ) {
-                        Text(text = stringResource(R.string.appearance_export_cross_device_action))
-                    }
+                    )
                 },
             )
             val exported = exportNotice

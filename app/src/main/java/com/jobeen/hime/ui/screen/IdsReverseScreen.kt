@@ -2,16 +2,11 @@ package com.jobeen.hime.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,6 +25,11 @@ import com.jobeen.hime.data.merge.IdsIndex
 import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.IdsPrefs
 import com.jobeen.hime.data.merge.IdsSync
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,44 +84,41 @@ fun IdsReverseScreen(onBack: () -> Unit) {
         title = stringResource(R.string.ids_reverse_title),
         onBack = onBack,
     ) {
+        // 页边距由脚手架提供（横向 16dp），不再叠加外层 16dp。
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ids_lookup_enable),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.ids_lookup_enable_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
+            // Jime 行式：开关进 GroupCard，数据状态行同卡内小字。
+            // 原来是手写 Row + PrismSwitch，裸在极光背景上。
+            GroupCard {
+                SwitchRow(
+                    title = stringResource(R.string.ids_lookup_enable),
+                    subtitle = stringResource(R.string.ids_lookup_enable_desc),
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
                         IdsPrefs.setEnabled(context, it)
                     },
                 )
+                GroupDivider()
+                Text(
+                    text = stringResource(R.string.ids_data_status, statusText),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
             }
 
-            Text(
-                text = stringResource(R.string.ids_data_status, statusText),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !busy,
+            // 两个整宽按钮竖排：原来并排放在 Row 里各占一半，主按钮文字
+            // （「下载 / 更新数据」）比半个屏宽，直接溢出按钮边界。
+            // Jime 备份页的两个主按钮也是竖排整宽（创建加密备份／从备份文件还原）。
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrismWideButton(
+                    text = stringResource(R.string.ids_data_download),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         busy = true
                         message = ""
@@ -150,20 +146,20 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                             }
                         }
                     },
-                ) {
-                    Text(text = stringResource(R.string.ids_data_download))
-                }
-                OutlinedButton(
                     enabled = !busy,
+                )
+                PrismWideButton(
+                    text = stringResource(R.string.ids_data_rollback),
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val ok = IdsDataManager.rollback(dir)
                         if (ok) IdsIndex.invalidate()
                         message = if (ok) rollbackOkText else rollbackNoneText
                         refresh++
                     },
-                ) {
-                    Text(text = stringResource(R.string.ids_data_rollback))
-                }
+                    enabled = !busy,
+                    primary = false,
+                )
             }
 
             if (message.isNotEmpty()) {
@@ -175,31 +171,39 @@ fun IdsReverseScreen(onBack: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.ids_test_query),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = stringResource(R.string.ids_test_hint)) },
-                singleLine = true,
-            )
-            if (query.isNotEmpty()) {
-                val text = when {
-                    !IdsLookup.isIdsQuery(query) ->
-                        stringResource(R.string.ids_test_need_trigger)
-                    status is IdsDataManager.DataStatus.NotDownloaded ->
-                        stringResource(R.string.ids_data_not_downloaded)
-                    results.isEmpty() ->
-                        stringResource(R.string.ids_test_no_result)
-                    else -> results.joinToString(" ")
-                }
+            // 试查框收进卡片：与页内其它分组一致，不再裸在极光背景上。
+            GroupCard {
                 Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = stringResource(R.string.ids_test_query),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                 )
+                PrismTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(text = stringResource(R.string.ids_test_hint)) },
+                    singleLine = true,
+                )
+                if (query.isNotEmpty()) {
+                    val text = when {
+                        !IdsLookup.isIdsQuery(query) ->
+                            stringResource(R.string.ids_test_need_trigger)
+                        status is IdsDataManager.DataStatus.NotDownloaded ->
+                            stringResource(R.string.ids_data_not_downloaded)
+                        results.isEmpty() ->
+                            stringResource(R.string.ids_test_no_result)
+                        else -> results.joinToString(" ")
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
             }
         }
     }

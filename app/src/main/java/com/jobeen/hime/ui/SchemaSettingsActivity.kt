@@ -22,6 +22,7 @@ import com.jobeen.hime.ui.screen.RimeScreen
 import com.jobeen.hime.ui.screen.SchemaSettingsScreen
 import com.jobeen.hime.ui.screen.SchemeToolScreen
 import com.jobeen.hime.ui.screen.SchemeUpdateScreen
+import com.jobeen.hime.ui.screen.GlassPageRoot
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
 /**
@@ -51,6 +52,8 @@ class SchemaSettingsActivity : ImeActivity() {
             previousSection = section
         }
         BackHandler(enabled = section != null) { section = null }
+        // 液态玻璃：本页所有分支共用玻璃根（极光背景 + 背板录制）。
+        GlassPageRoot {
         when (section) {
             "schema" -> SchemaSettingsScreen(onBack = { section = null })
             "scheme_update" -> SchemeUpdateScreen(onBack = { section = null })
@@ -119,6 +122,7 @@ class SchemaSettingsActivity : ImeActivity() {
                     ),
                 ),
             )
+        }
         }
     }
 

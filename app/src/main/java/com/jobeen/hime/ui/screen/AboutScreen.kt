@@ -1,5 +1,6 @@
 package com.jobeen.hime.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,13 +56,15 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
+fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection: String? = null) {
     val context = LocalContext.current
     val versionName = remember {
         try {
@@ -91,7 +92,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
     var checkingUpdate by remember { mutableStateOf(false) }
-    var showLicenses by remember { mutableStateOf(false) }
+    // 2026-12-10：Jime 的「关于」页签把外观与主题、许可证直接列在页签上，
+    // 不再套一层「关于我们」。主页关于页签因此带分段键直达这两个子页。
+    var showLicenses by remember { mutableStateOf(initialSection == "licenses") }
+    var showTheme by remember { mutableStateOf(initialSection == "theme") }
     val scope = rememberCoroutineScope()
     // 自更新内联状态（查到新版后在「版本更新」组内展开，不弹对话框）
     var updateInfo by remember { mutableStateOf<UpdateCheckResult.Available?>(null) }
@@ -143,8 +147,26 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }
     }
 
+    // 内嵌子页（主题／许可证）：系统返回键先退回关于页，而不是直接关掉本页。
+    BackHandler(enabled = showTheme || showLicenses) {
+        if (initialSection != null) {
+            onBack()
+        } else if (showTheme) {
+            showTheme = false
+        } else {
+            showLicenses = false
+        }
+    }
+
     if (showLicenses) {
-        LicenseScreen(onBack = { showLicenses = false })
+        LicenseScreen(onBack = { if (initialSection != null) onBack() else showLicenses = false })
+        return
+    }
+
+    // 主题设置页（对齐 Jime 的「关于 → 主题」）：整页接管，返回即回关于页。
+    // 配色按 HimePalettes 接（HimeThemeScreen 内），本页不另接 ThemeAccent。
+    if (showTheme) {
+        HimeThemeScreen(onBack = { if (initialSection != null) onBack() else showTheme = false })
         return
     }
 
@@ -238,6 +260,15 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
         }.onFailure { e ->
             Timber.tag("DiagExport").e(e, "DiagExport failed at $step: ${e::class.java.simpleName}")
             toast(msgDiagFailed)
+        }
+    }
+
+    // 主页关于页签直达动作：导出直接跑，重置只推进到第一步（确认框照旧）。
+    // 位置必须在 exportDiag 定义之后：Kotlin 局部函数先声明后使用。
+    androidx.compose.runtime.LaunchedEffect(initialSection) {
+        when (initialSection) {
+            "diag_export" -> exportDiag()
+            "reset" -> if (!resetting) resetStep = 1
         }
     }
 
@@ -378,7 +409,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 versionName,
                                 versionCode,
                             ),
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -387,7 +418,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.about_description_text),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
@@ -402,6 +433,17 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                         )
                     }
                 }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // 主题入口（对齐 Jime 的「关于 → 主题」）。
+            GroupCard {
+                NavRow(
+                    title = stringResource(R.string.theme_title),
+                    subtitle = stringResource(R.string.theme_subtitle),
+                    onClick = { showTheme = true },
+                )
             }
 
             // 查到新版后在行内内联展开（随版本号点按触发，逻辑不变）：
@@ -422,32 +464,16 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                     fontSize = rowSubFontSize,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                downloadedFile != null -> Button(
+                                downloadedFile != null -> PrismSmallButton(
+                                    text = stringResource(R.string.update_install_now),
                                     onClick = { tryInstall() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
-                                    ),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_install_now),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
-                                else -> Button(
+                                    selected = true,
+                                )
+                                else -> PrismSmallButton(
+                                    text = stringResource(R.string.update_download_install),
                                     onClick = { startDownload() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                        horizontal = 10.dp,
-                                        vertical = 2.dp,
-                                    ),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_download_install),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
+                                    selected = true,
+                                )
                             }
                         },
                     )
@@ -461,14 +487,10 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
                             ) {
-                                androidx.compose.material3.TextButton(
+                                PrismTextButton(
+                                    text = stringResource(R.string.update_cancel_download),
                                     onClick = { cancelDownload() },
-                                ) {
-                                    Text(
-                                        stringResource(R.string.update_cancel_download),
-                                        fontSize = rowSubFontSize,
-                                    )
-                                }
+                                )
                             }
                         }
                     }

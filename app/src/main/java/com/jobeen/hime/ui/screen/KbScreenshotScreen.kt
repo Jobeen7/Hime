@@ -3,22 +3,23 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Intent
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,6 +46,7 @@ import com.jobeen.hime.input.accessibility.ScreenshotHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 
 /**
  * 键盘内截图设置页（E02，Hime 原生 Compose 屏）。
@@ -183,59 +184,29 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
         title = stringResource(R.string.kb_screenshot_title),
         onBack = onBack,
     ) {
+        // Jime 行式：开关进 GroupCard（SwitchRow），授权状态一行、动作按钮竖排
+        // 整宽。原来是「Column + 手写 Row/PrismSwitch + 两个整宽按钮并排」：
+        // 整页裸在极光上，两个整宽按钮挤在一行还会把文字压窄。
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.kb_screenshot_enable),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.kb_screenshot_enable_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
+            GroupCard {
+                SwitchRow(
+                    title = stringResource(R.string.kb_screenshot_enable),
+                    subtitle = stringResource(R.string.kb_screenshot_enable_desc),
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
                         KbScreenshotPrefs.setEnabled(context, it)
                     },
                 )
-            }
-
-            Text(
-                text = stringResource(R.string.kb_screenshot_auth_status, authText),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            },
-                        )
-                    },
-                ) {
-                    Text(text = stringResource(R.string.kb_screenshot_open_accessibility))
-                }
-                Button(
-                    enabled = enabled && !busy && auth == KbScreenshot.AuthStatus.AUTHORIZED,
-                    onClick = { requestCapture() },
-                ) {
-                    Text(text = stringResource(R.string.kb_screenshot_capture_now))
-                }
+                GroupDivider()
+                Text(
+                    text = stringResource(R.string.kb_screenshot_auth_status, authText),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
             }
 
             if (message.isNotEmpty()) {
@@ -243,8 +214,28 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
+
+            PrismWideButton(
+                text = stringResource(R.string.kb_screenshot_open_accessibility),
+                onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                    )
+                },
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            PrismWideButton(
+                text = stringResource(R.string.kb_screenshot_capture_now),
+                onClick = { requestCapture() },
+                enabled = enabled && !busy && auth == KbScreenshot.AuthStatus.AUTHORIZED,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             val current = bitmap
             if (current == null) {
@@ -322,14 +313,18 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { saveCropped() }) {
-                        Text(text = stringResource(R.string.kb_screenshot_save))
-                    }
-                    OutlinedButton(onClick = { copyCropped() }) {
-                        Text(text = stringResource(R.string.kb_screenshot_copy))
-                    }
-                }
+                PrismWideButton(
+                    text = stringResource(R.string.kb_screenshot_save),
+                    onClick = { saveCropped() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                PrismWideButton(
+                    text = stringResource(R.string.kb_screenshot_copy),
+                    onClick = { copyCropped() },
+                    primary = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             Text(

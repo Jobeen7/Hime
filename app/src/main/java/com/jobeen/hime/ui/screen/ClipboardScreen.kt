@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +40,9 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -342,7 +342,7 @@ fun ClipboardScreen(
                     )
                 } else {
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    PrismTextField(
                         value = previewInput,
                         onValueChange = { previewInput = it },
                         label = {
@@ -389,18 +389,21 @@ fun ClipboardScreen(
                     title = stringResource(R.string.clipboard_clear_urls_update),
                     subtitle = stringResource(R.string.clipboard_clear_urls_update_subtitle),
                     trailing = {
-                        TextButton(onClick = {
+                        PrismTextButton(
+                            text = stringResource(R.string.clipboard_clear_urls_choose_file),
+                            onClick = {
                             rulesPicker.launch(arrayOf("application/json"))
-                        }) {
-                            Text(stringResource(R.string.clipboard_clear_urls_choose_file))
-                        }
+                            },
+                        )
                     },
                 )
                 ActionRow(
                     title = stringResource(R.string.clipboard_clear_urls_reset),
                     subtitle = stringResource(R.string.clipboard_clear_urls_reset_subtitle),
                     trailing = {
-                        TextButton(onClick = {
+                        PrismTextButton(
+                            text = stringResource(R.string.clipboard_clear_urls_reset),
+                            onClick = {
                             if (ClearUrlsFilter.resetRules(context)) {
                                 rulesMessage = clearUrlsResetDoneText
                                 scope.launch(Dispatchers.IO) {
@@ -410,9 +413,8 @@ fun ClipboardScreen(
                                     }
                                 }
                             }
-                        }) {
-                            Text(stringResource(R.string.clipboard_clear_urls_reset))
-                        }
+                            },
+                        )
                     },
                 )
                 if (rulesMessage != null) {
@@ -432,7 +434,8 @@ fun ClipboardScreen(
                     title = stringResource(R.string.clipboard_quick_sync_now),
                     subtitle = stringResource(R.string.clipboard_quick_sync_hint),
                     trailing = {
-                        Button(
+                        PrismSmallButton(
+                            text = stringResource(R.string.clipboard_sync_action),
                             onClick = {
                                 scope.launch {
                                     val result = runCatching {
@@ -449,9 +452,7 @@ fun ClipboardScreen(
                                     ).show()
                                 }
                             },
-                        ) {
-                            Text(text = stringResource(R.string.clipboard_sync_action))
-                        }
+                        )
                     },
                 )
             }

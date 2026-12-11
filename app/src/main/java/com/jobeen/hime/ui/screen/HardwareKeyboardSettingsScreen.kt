@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +35,8 @@ import com.jobeen.hime.input.hardware.HardwareToolbarEdge
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismCheckbox
+import com.jobeen.hime.ui.theme.prism.PrismRadio
 
 /**
  * 硬件键盘设置页（C05）：
@@ -267,7 +267,7 @@ private fun CheckRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Checkbox(checked = checked, onCheckedChange = null)
+        PrismCheckbox(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -312,7 +312,7 @@ private fun FixedEdgeRow(
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = selected == edge, onClick = null)
+                PrismRadio(selected = selected == edge, onClick = {})
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(labelRes),

@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +37,11 @@ import com.jobeen.hime.data.clipboard.sync.ClipExtractRulesJson
 import com.jobeen.hime.data.clipboard.sync.PatternProbe
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +73,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
     // 编辑态：null = 对话框关闭；index -1 = 新建，否则编辑 rules[index]。
     var editing by remember { mutableStateOf<Pair<Int, ClipExtractRule>?>(null) }
     var deleteIndex by remember { mutableIntStateOf(-1) }
+    var showTopMenu by remember { mutableStateOf(false) }
 
     // 回调里只用组合期取好的文案/格式串，不调 context.getString
     // （与 ClipboardScreen 的 rulesMessage 同模式）。
@@ -153,24 +156,37 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
         title = stringResource(R.string.clip_extract_rules_title),
         onBack = onBack,
         actions = {
-            TextButton(
-                enabled = rules.size < ClipExtractEngine.MAX_RULES,
-                onClick = { editing = -1 to ClipExtractRule("") },
-            ) {
-                Text(stringResource(R.string.clip_extract_rules_add))
-            }
-            TextButton(onClick = { importLauncher.launch(arrayOf("application/json")) }) {
-                Text(stringResource(R.string.clip_extract_rules_import))
-            }
-            TextButton(
-                enabled = rules.isNotEmpty(),
-                onClick = {
-                    val stamp = FileStamp.exportStamp(System.currentTimeMillis())
-                    exportLauncher.launch("hime-clip-extract-rules-$stamp.json")
-                },
-            ) {
-                Text(stringResource(R.string.clip_extract_rules_export))
-            }
+            // 三个动作（新增／导入／导出）原来并排成三枚顶栏文字按钮：
+            // 文字按钮没有横向内边距，贴屏边被裁，且挤掉标题。
+            // 按 Jime 口径收进顶栏 ⋮ 玻璃菜单（菜单本体挂页根 overlay）。
+            PrismIconButton(
+                icon = Icons.Filled.MoreHoriz,
+                contentDescription = stringResource(R.string.more),
+                onClick = { showTopMenu = true },
+            )
+        },
+        overlay = {
+            PrismGlassMenu(
+                expanded = showTopMenu,
+                onDismiss = { showTopMenu = false },
+                offset = topBarMenuOffset(),
+                items = listOf(
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.clip_extract_rules_add),
+                        enabled = rules.size < ClipExtractEngine.MAX_RULES,
+                    ) { editing = -1 to ClipExtractRule("") },
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.clip_extract_rules_import),
+                    ) { importLauncher.launch(arrayOf("application/json")) },
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.clip_extract_rules_export),
+                        enabled = rules.isNotEmpty(),
+                    ) {
+                        val stamp = FileStamp.exportStamp(System.currentTimeMillis())
+                        exportLauncher.launch("hime-clip-extract-rules-$stamp.json")
+                    },
+                ),
+            )
         },
     ) {
         SettingsGroup(title = stringResource(R.string.clipboard_rules)) {
@@ -187,15 +203,13 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                     subtitleFontFamily = FontFamily.Monospace,
                     onClick = { editing = index to rule },
                     trailing = {
-                        IconButton(onClick = { deleteIndex = index }) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = stringResource(
+                        PrismIconButton(
+                            icon = Icons.Filled.Delete,
+                            contentDescription = stringResource(
                                     R.string.clip_extract_rules_delete,
                                 ),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                            onClick = { deleteIndex = index },
+                        )
                     },
                 )
             }
@@ -351,7 +365,7 @@ private fun RuleEditDialog(
         ),
         body = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                PrismTextField(
                     value = pattern,
                     onValueChange = { pattern = it; patternError = null },
                     label = { Text(stringResource(R.string.clip_extract_rules_pattern)) },

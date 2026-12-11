@@ -8,15 +8,11 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,6 +33,10 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.ContactSuggestions
 import com.jobeen.hime.data.merge.ContactsPermissionGate
 import com.jobeen.hime.data.merge.ContactsPrefs
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
+import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -150,126 +149,92 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.contacts_title),
         onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.contacts_enable),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.contacts_enable_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = { want ->
-                        if (!want) {
-                            enabled = false
-                            decision = null
-                            ContactsPrefs.setEnabled(context, false)
-                            ContactSuggestions.clear()
-                        } else {
-                            when (ContactsPermissionGate.decide(
-                                granted,
-                                ContactsPrefs.permissionAsked(context),
-                                permanentlyDenied,
-                            )) {
-                                ContactsPermissionGate.Decision.ALLOW -> {
-                                    enabled = true
-                                    decision = null
-                                    ContactsPrefs.setEnabled(context, true)
-                                    ContactSuggestions.sync(context)
-                                    scope.launch {
-                                        delay(500)
-                                        refresh++
-                                    }
-                                }
-                                ContactsPermissionGate.Decision.REQUEST_PERMISSION -> {
-                                    requestPermission()
-                                }
-                                ContactsPermissionGate.Decision.SHOW_RATIONALE,
-                                ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS -> {
-                                    // 拒绝过：先讲清楚用途，再由用户点“重新申请”
-                                    // 或“去系统设置开启”，不再直接弹系统框。
-                                    decision = ContactsPermissionGate.decide(
-                                        granted,
-                                        ContactsPrefs.permissionAsked(context),
-                                        permanentlyDenied,
-                                    )
+        // Jime 行式：开关进 GroupCard（SwitchRow），说明与状态放卡内小字，
+        // 按钮竖排整宽。原来是「Column + 手写 Row/PrismSwitch」，整页裸在
+        // 极光背景上，一个玻璃卡都没有。
+        GroupCard {
+            SwitchRow(
+                title = stringResource(R.string.contacts_enable),
+                subtitle = stringResource(R.string.contacts_enable_desc),
+                checked = enabled,
+                onCheckedChange = { want ->
+                    if (!want) {
+                        enabled = false
+                        decision = null
+                        ContactsPrefs.setEnabled(context, false)
+                        ContactSuggestions.clear()
+                    } else {
+                        when (ContactsPermissionGate.decide(
+                            granted,
+                            ContactsPrefs.permissionAsked(context),
+                            permanentlyDenied,
+                        )) {
+                            ContactsPermissionGate.Decision.ALLOW -> {
+                                enabled = true
+                                decision = null
+                                ContactsPrefs.setEnabled(context, true)
+                                ContactSuggestions.sync(context)
+                                scope.launch {
+                                    delay(500)
+                                    refresh++
                                 }
                             }
+                            ContactsPermissionGate.Decision.REQUEST_PERMISSION -> {
+                                requestPermission()
+                            }
+                            ContactsPermissionGate.Decision.SHOW_RATIONALE,
+                            ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS -> {
+                                // 拒绝过：先讲清楚用途，再由用户点“重新申请”
+                                // 或“去系统设置开启”，不再直接弹系统框。
+                                decision = ContactsPermissionGate.decide(
+                                    granted,
+                                    ContactsPrefs.permissionAsked(context),
+                                    permanentlyDenied,
+                                )
+                            }
                         }
-                    },
-                )
-            }
-
+                    }
+                },
+            )
+            GroupDivider()
+            SwitchRow(
+                title = stringResource(R.string.contacts_show_names),
+                checked = showNames,
+                onCheckedChange = {
+                    showNames = it
+                    ContactsPrefs.setShowNames(context, it)
+                    ContactSuggestions.sync(context)
+                },
+            )
+            GroupDivider()
+            SwitchRow(
+                title = stringResource(R.string.contacts_show_phones),
+                checked = showPhones,
+                onCheckedChange = {
+                    showPhones = it
+                    ContactsPrefs.setShowPhones(context, it)
+                    ContactSuggestions.sync(context)
+                },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        GroupCard {
             Text(
                 text = stringResource(R.string.contacts_permission_explain),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.contacts_show_names),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                Switch(
-                    checked = showNames,
-                    onCheckedChange = {
-                        showNames = it
-                        ContactsPrefs.setShowNames(context, it)
-                        ContactSuggestions.sync(context)
-                    },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.contacts_show_phones),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                Switch(
-                    checked = showPhones,
-                    onCheckedChange = {
-                        showPhones = it
-                        ContactsPrefs.setShowPhones(context, it)
-                        ContactSuggestions.sync(context)
-                    },
-                )
-            }
-
             Text(
                 text = stateFormat.format(stateText),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 6.dp),
             )
-
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 10.dp),
             )
-
             if (decision == ContactsPermissionGate.Decision.SHOW_RATIONALE ||
                 decision == ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS
             ) {
@@ -277,23 +242,31 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
                     text = deniedText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 10.dp),
                 )
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!granted &&
-                    decision != ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS
-                ) {
-                    Button(onClick = { requestPermission() }) {
-                        Text(text = stringResource(R.string.contacts_request_permission))
-                    }
-                }
-                if (decision == ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS) {
-                    OutlinedButton(onClick = { openSystemSettings() }) {
-                        Text(text = stringResource(R.string.contacts_open_settings))
-                    }
-                }
-            }
         }
+        // 按钮竖排整宽：原来两个 PrismWideButton 并排在同一 Row（且没传
+        // fillMaxWidth），主按钮文字会被压窄。
+        if (!granted &&
+            decision != ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS
+        ) {
+            Spacer(Modifier.height(16.dp))
+            PrismWideButton(
+                text = stringResource(R.string.contacts_request_permission),
+                onClick = { requestPermission() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (decision == ContactsPermissionGate.Decision.SHOW_DENIED_SETTINGS) {
+            Spacer(Modifier.height(16.dp))
+            PrismWideButton(
+                text = stringResource(R.string.contacts_open_settings),
+                onClick = { openSystemSettings() },
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }

@@ -3,6 +3,8 @@
 package com.jobeen.hime.ui.theme.prism
 
 import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1144,6 +1146,10 @@ fun PrismSmallButton(
     }
 }
 
+/** 三级标签色（本地模型 HimeControls.kt:98）。 */
+internal val tertiaryLabelColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
+
 /** 发丝线色（本地模型 HimeControls.kt:93）：正文色 12%。 */
 internal val separatorColor: Color
     @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
@@ -1184,6 +1190,73 @@ fun PrismChip(
             androidx.compose.material3.ProvideTextStyle(
                 MaterialTheme.typography.labelLarge,
             ) { label() }
+        }
+    }
+}
+/** 统一复选框：替换 Material `Checkbox`（选中＝强调色圆角实心 + 白勾）。
+ *
+ * `onCheckedChange = null` 与 Material 同义：整行处理点按，方块自身不响应。
+ */
+@Composable
+fun PrismCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val box = RoundedCornerShape(6.dp)
+    Box(
+        modifier = modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .alpha(if (enabled) 1f else 0.38f)
+            .then(
+                if (onCheckedChange != null && enabled) {
+                    Modifier.toggleable(
+                        value = checked,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Checkbox,
+                        onValueChange = onCheckedChange,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .clip(box)
+                .background(if (checked) accent else Color.Transparent)
+                .then(
+                    if (checked) Modifier
+                    else Modifier.border(1.5.dp, tertiaryLabelColor, box),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Canvas(Modifier.size(12.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(w * 0.12f, h * 0.55f),
+                        end = Offset(w * 0.42f, h * 0.84f),
+                        strokeWidth = w * 0.16f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(w * 0.42f, h * 0.84f),
+                        end = Offset(w * 0.90f, h * 0.18f),
+                        strokeWidth = w * 0.16f,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
+            }
         }
     }
 }

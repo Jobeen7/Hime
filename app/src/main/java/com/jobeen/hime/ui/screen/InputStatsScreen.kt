@@ -22,20 +22,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import com.jobeen.hime.R
-import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.theme.LocalMonetCardColor
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,10 +42,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.jobeen.hime.R
 import com.jobeen.hime.input.stats.InputStats
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -222,40 +222,36 @@ fun InputStatsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.input_stats_title),
         onBack = onBack,
         actions = {
-            IconButton(onClick = { showShareDialog = true }) {
-                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share))
-            }
-            IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-            }
-            DropdownMenu(
+            PrismIconButton(
+                icon = Icons.Filled.Share,
+                contentDescription = stringResource(R.string.share),
+                onClick = { showShareDialog = true },
+            )
+            PrismIconButton(
+                icon = Icons.Filled.MoreHoriz,
+                contentDescription = stringResource(R.string.more),
+                onClick = { showMenu = true },
+            )
+        },
+        // 顶栏 ⋯ 菜单：Material DropdownMenu 在独立 Popup 窗口里绘制，采样不到
+        // 主窗口的背板图层，只能是一块不透明卡片。换成同窗口玻璃弹层。
+        overlay = {
+            PrismGlassMenu(
                 expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                // 菜单卡面＝莫奈色（2026-10-30 莫奈色轮）。
-                containerColor = LocalMonetCardColor.current,
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.stats_clear_data)) },
-                    onClick = {
-                        showMenu = false
+                onDismiss = { showMenu = false },
+                offset = topBarMenuOffset(),
+                items = listOf(
+                    PrismGlassMenuItem(stringResource(R.string.stats_clear_data)) {
                         showClearConfirm = true
                     },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.stats_clear_fastest)) },
-                    onClick = {
-                        showMenu = false
+                    PrismGlassMenuItem(stringResource(R.string.stats_clear_fastest)) {
                         showClearFastestConfirm = true
                     },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.stats_backup_restore)) },
-                    onClick = {
-                        showMenu = false
+                    PrismGlassMenuItem(stringResource(R.string.stats_backup_restore)) {
                         showBackupDialog = true
                     },
-                )
-            }
+                ),
+            )
         },
     ) {
         LazyColumn(
@@ -296,14 +292,14 @@ fun InputStatsScreen(onBack: () -> Unit) {
                             ) {
                                 Text(
                                     rank.name,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
                             }
                             Text(
                                 "Lv.${rank.level + 1}",
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = onHero,
                             )
@@ -328,14 +324,20 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     stringResource(R.string.stats_xp_words, rank.xp),
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(stringResource(R.string.stats_total_input), fontSize = 12.sp, color = onHero)
                             }
                             Column(modifier = Modifier.weight(1f)) {
+                                // 段位名较长（「炼气期·迅速」），必须单行截断，
+                                // 否则会溢出到右边那一列上。
                                 Text(
                                     stringResource(R.string.stats_speed_rating, speedRating(fastest, labels)),
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     formatSpeed(fastest, labels),
@@ -348,6 +350,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     stringResource(R.string.stats_accuracy_rating, accuracyRating(yearStats.accuracy, labels)),
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     formatAccuracy(yearStats.accuracy),
@@ -387,22 +391,22 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 ""
                             },
                         ),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             item {
+                // 周期分段：Jime 用玻璃小胶囊（选中＝强调色实心），
+                // 宽度随文字自适应；用 PrismWideButton 会四等分挤压（曾把
+                // 「今日」压成两字宽的细条）。
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (p in InputStats.Period.entries) {
-                        val label = segmentLabel(p, labels)
-                        if (p == period) {
-                            Button(onClick = {}) { Text(label) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { period = p; scheme = null },
-                            ) { Text(label) }
-                        }
+                        PrismSmallButton(
+                            text = segmentLabel(p, labels),
+                            onClick = { period = p; scheme = null },
+                            selected = p == period,
+                        )
                     }
                 }
             }
@@ -412,7 +416,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 val t = stats.total
                 GroupCard {
                     Column(
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(segmentLabel(period, labels), fontWeight = FontWeight.Bold)
@@ -814,7 +818,7 @@ private fun StatMetric(label: String, value: String, modifier: Modifier = Modifi
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(
             label,
             fontSize = 12.sp,

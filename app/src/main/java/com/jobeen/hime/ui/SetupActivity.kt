@@ -26,18 +26,21 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.jobeen.hime.ui.screen.GlassPageRoot
+import com.jobeen.hime.ui.theme.prism.GlassStyle
+import com.jobeen.hime.ui.theme.prism.GlassSurface
+import com.jobeen.hime.ui.theme.prism.PrismCorner
+import com.jobeen.hime.ui.theme.prism.PrismHairline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
@@ -61,6 +64,8 @@ class SetupActivity : ImeActivity() {
 
     @Composable
     override fun Content() {
+        // 液态玻璃：向导页与设置页同一套玻璃根（极光背景 + 背板录制）。
+        GlassPageRoot {
         SetupScreen(
             isImeEnabled = isImeEnabled,
             isImeDefault = isImeDefault,
@@ -79,6 +84,7 @@ class SetupActivity : ImeActivity() {
                 }
             },
         )
+        }
     }
 
     override fun onResumeExtra() {
@@ -128,7 +134,8 @@ private fun SetupScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        // 透明：极光从下面透上来，玻璃卡才有东西可折射。
+        color = Color.Transparent,
     ) {
         Column(
             modifier = Modifier
@@ -221,6 +228,9 @@ private fun SetupScreen(
     }
 }
 
+/** 相对亮度：判断当前是深色还是浅色，用于选玻璃档位。 */
+private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
 @Composable
 private fun SetupStatusCard(
     title: String,
@@ -243,19 +253,19 @@ private fun SetupStatusCard(
         label = "iconColor",
     )
 
-    Card(
+    // 液态玻璃：完成态用强调色玻璃（绿），未完成用常规玻璃，
+    // 与设置页卡片同一档，向导页和设置页观感统一。
+    val cardDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+    GlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveShapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isComplete) {
-                successContainer
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isComplete) 2.dp else 1.dp,
-        ),
+        cornerRadius = PrismCorner.listGroup,
+        style = if (isComplete) {
+            GlassStyle.tinted(successContainer, cardDark).copy(
+                tint = successContainer.copy(alpha = if (cardDark) 0.55f else 0.72f),
+            )
+        } else {
+            GlassStyle.regular(cardDark)
+        },
     ) {
         Column(
             modifier = Modifier
@@ -290,10 +300,9 @@ private fun SetupStatusCard(
 
             Spacer(Modifier.height(10.dp))
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                thickness = 0.5.dp,
-            )
+            // PrismHairline 自带 separator 色（现行 prism 无 color 参数，
+            // LM 的 color 重载在 HimeControls、未入树，不照抄该参数）。
+            PrismHairline()
 
             Spacer(Modifier.height(10.dp))
 

@@ -17,13 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +50,9 @@ import com.jobeen.hime.ui.theme.AppAppearanceMode
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import java.io.ByteArrayOutputStream
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观／外观编辑，
@@ -70,6 +69,11 @@ fun AppearanceScreen(
     /** C10：当前应用语言 tag（AppLanguage.supportedTags 之一）；null = 不提供入口。 */
     language: String = AppLanguage.FOLLOW_SYSTEM,
     onLanguageChange: ((String) -> Unit)? = null,
+    /**
+     * 主页直达的分类（Jime 主页第一层就是「键盘字体」，不经过「外观」中间页）。
+     * 取值 "fonts" / "app" / "editor"；null＝兜底「应用外观」（分类列表层已删）。
+     */
+    initialCategoryKey: String? = null,
 ) {
     val context = LocalContext.current
     var showModeDialog by remember { mutableStateOf(false) }
@@ -161,40 +165,28 @@ fun AppearanceScreen(
         }
     }
 
-    // 分类列表页（与键盘设置同构）：主页为分类行列表，点行进各详情页；
-    // 顶栏标题仍为外观，子页标题在组内，主页之下不再有标题为外观的长单页。
-    var category by remember { mutableStateOf<AppearanceCategory?>(null) }
-    BackHandler(enabled = category != null) { category = null }
+    // 2026-12-10 拍平：主页「外观」组的三行（键盘字体／应用外观／外观编辑）
+    // 各带分类键直达本页对应分段，中间那层「外观」列表不再挡在主页与设置项
+    // 之间 —— Jime 的主页第一层就是「键盘字体」。
+    var category by remember {
+        mutableStateOf(
+            when (initialCategoryKey) {
+                "fonts" -> AppearanceCategory.FONTS
+                "app" -> AppearanceCategory.APP
+                "editor" -> AppearanceCategory.EDITOR
+                else -> null
+            },
+        )
+    }
+    // 分类列表层已删：返回即离开本页（不再有「先弹回三行列表」这一层）。
+    BackHandler { onBack() }
 
     SettingsPageScaffold(
         title = stringResource(R.string.appearance_title),
-        onBack = { if (category != null) category = null else onBack() },
+        onBack = onBack,
     ) {
-        val open = category
-        if (open == null) {
-            // P2-8：分类列表补分组标题（与详情页组标题同口径：标题即本节名；
-            // SettingsGroup 自带卡片与底部间距，不再另包 GroupCard／Spacer）。
-            SettingsGroup(title = stringResource(R.string.appearance_title)) {
-                NavRow(
-                    title = stringResource(R.string.fonts_title),
-                    onClick = { category = AppearanceCategory.FONTS },
-                    icon = Icons.Filled.TextFields,
-                )
-                NavRow(
-                    title = stringResource(R.string.app_appearance),
-                    onClick = { category = AppearanceCategory.APP },
-                    icon = Icons.Filled.BrightnessMedium,
-                )
-                NavRow(
-                    title = stringResource(R.string.appearance_editor_title),
-                    subtitle = stringResource(R.string.appearance_editor_subtitle),
-                    onClick = { category = AppearanceCategory.EDITOR },
-                    // P2-8：外观编辑行不再与字体行共用 TextFields 图标。
-                    icon = Icons.Filled.Palette,
-                )
-            }
-        } else {
-            when (open) {
+        // 缺失分类键（异常路径）兜底到「应用外观」，不再退回列表。
+        when (category ?: AppearanceCategory.APP) {
                 AppearanceCategory.FONTS -> {
                     SettingsGroup(title = stringResource(R.string.fonts_title)) {
                         val importError = fontImportError
@@ -277,7 +269,6 @@ fun AppearanceScreen(
                     }
                     Spacer(Modifier.height(20.dp))
                 }
-            }
         }
     }
 
@@ -370,10 +361,17 @@ fun AppearanceScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                IconButton(onClick = { fontDeleteTarget = font }) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clickable { fontDeleteTarget = font },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Icon(
                                         Icons.Filled.Delete,
                                         contentDescription = stringResource(R.string.font_delete),
+                                        tint = prismColors.secondaryLabel,
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }

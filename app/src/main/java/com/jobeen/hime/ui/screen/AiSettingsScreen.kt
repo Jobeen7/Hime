@@ -5,23 +5,23 @@ package com.jobeen.hime.ui.screen
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,17 +42,20 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.ai.AiInstructionContext
 import com.jobeen.hime.data.ai.AiInstructionRunner
 import com.jobeen.hime.data.ai.AiPrefs
-import com.jobeen.hime.data.ai.edit.AiEditPrefs
 import com.jobeen.hime.data.ai.AiRepository
 import com.jobeen.hime.data.ai.AiStreamEvent
+import com.jobeen.hime.data.ai.edit.AiEditPrefs
 import com.jobeen.hime.data.ai.isAllowedBaseUrl
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AiSeeds
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /**
  * 命令面板管理页（WO52 9.1，设置一级入口 `ai`，标题“命令面板”）：
@@ -174,33 +177,56 @@ fun AiSettingsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { editingId = provider.id }) {
-                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable { editingId = provider.id },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = stringResource(R.string.edit),
+                            tint = prismColors.secondaryLabel,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     if (provider.builtInCanBeDelete) {
-                        IconButton(onClick = { confirmDeleteId = provider.id }) {
-                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clickable { confirmDeleteId = provider.id },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.delete),
+                                tint = prismColors.secondaryLabel,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
             }
             val newProviderName = stringResource(R.string.ai_new_provider)
-            TextButton(onClick = {
-                val fresh = AIProvider(
-                    id = UUID.randomUUID().toString(),
-                    name = newProviderName,
-                    baseURL = "https://api.openai.com",
-                    apiPath = "v1",
-                )
-                scope.launch {
-                    repository.insertProvider(fresh)
-                    refreshTick++
-                    editingId = fresh.id
-                }
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(text = stringResource(R.string.ai_provider_add))
-            }
+            // 与卡内其它行同一条左边缘（GroupCard 已提供横向 24dp，不再叠加）。
+            PrismTextButton(
+                text = stringResource(R.string.ai_provider_add),
+                leadingIcon = Icons.Filled.Add,
+                contentColor = MaterialTheme.colorScheme.primary,
+                onClick = {
+                    val fresh = AIProvider(
+                        id = UUID.randomUUID().toString(),
+                        name = newProviderName,
+                        baseURL = "https://api.openai.com",
+                        apiPath = "v1",
+                    )
+                    scope.launch {
+                        repository.insertProvider(fresh)
+                        refreshTick++
+                        editingId = fresh.id
+                    }
+                },
+            )
         }
         // F12b 离线翻译语言包：入口行（不支持的设备上包页内如实说明）。
         ScreenComponent.GroupCard {
@@ -234,13 +260,13 @@ fun AiSettingsScreen(
                 var enabled by rememberSaveable(provider.id) { mutableStateOf(provider.isEnabled) }
                 var modelId by rememberSaveable(provider.id) { mutableStateOf(models[provider.id]?.modelID.orEmpty()) }
                 var baseUrlError by rememberSaveable(provider.id) { mutableStateOf(false) }
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = name, onValueChange = { name = it },
                     label = { Text(stringResource(R.string.ai_provider_name)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = baseUrl, onValueChange = { baseUrl = it; baseUrlError = false },
                     label = { Text(stringResource(R.string.ai_provider_base_url)) },
@@ -254,13 +280,13 @@ fun AiSettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = apiPath, onValueChange = { apiPath = it },
                     label = { Text(stringResource(R.string.ai_provider_api_path)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = token, onValueChange = { token = it },
                     label = { Text(stringResource(R.string.ai_provider_token)) },
@@ -273,20 +299,20 @@ fun AiSettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = modelId, onValueChange = { modelId = it },
                     label = { Text(stringResource(R.string.ai_provider_model)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = timeout, onValueChange = { timeout = it },
                     label = { Text(stringResource(R.string.ai_provider_timeout)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = temperature, onValueChange = { temperature = it },
                     label = { Text(stringResource(R.string.ai_provider_temperature)) },
@@ -300,15 +326,18 @@ fun AiSettingsScreen(
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = { editingId = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = { editingId = null },
+                    )
+                    PrismTextButton(
+                        text = stringResource(R.string.save),
+                        onClick = {
                         // C-L-15：保存时校验 scheme——https 放行，http
                         // 只放行局域网；不合规则拒存并在地址框下标红提示。
                         if (!isAllowedBaseUrl(baseUrl.trim())) {
                             baseUrlError = true
-                            return@TextButton
+                            return@PrismTextButton
                         }
                         scope.launch {
                             val saved = provider.copy(
@@ -340,9 +369,8 @@ fun AiSettingsScreen(
                             editingId = null
                             refreshTick++
                         }
-                    }) {
-                        Text(stringResource(R.string.save))
-                    }
+                    },
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -373,9 +401,10 @@ fun AiSettingsScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(
+                    PrismTextButton(
+                        text = stringResource(R.string.ai_run),
                         onClick = {
-                            if (running) return@TextButton
+                            if (running) return@PrismTextButton
                             // C-L-17：运行先弹确认框（目标服务商名＋将发送
                             // 内容前 200 字），确认后才发；剪贴板文本在
                             // 点击时快照，确认期间变了也不改已确认的内容。
@@ -383,9 +412,7 @@ fun AiSettingsScreen(
                             confirmRunId = instruction.id
                         },
                         enabled = !running,
-                    ) {
-                        Text(stringResource(R.string.ai_run))
-                    }
+                    )
                 }
             }
             if (runName.isNotEmpty()) {
@@ -410,12 +437,13 @@ fun AiSettingsScreen(
                         text = runResult,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    TextButton(onClick = {
+                    PrismTextButton(
+                        text = stringResource(R.string.ai_copy_result),
+                        onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         cm?.setPrimaryClip(ClipData.newPlainText("ai", runResult))
-                    }) {
-                        Text(stringResource(R.string.ai_copy_result))
-                    }
+                    },
+                    )
                 } else if (running) {
                     Text(
                         text = stringResource(R.string.ai_running),
@@ -424,9 +452,10 @@ fun AiSettingsScreen(
                     )
                 }
             }
-            TextButton(onClick = { confirmReset = true }) {
-                Text(stringResource(R.string.ai_reset_instructions))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.ai_reset_instructions),
+                onClick = { confirmReset = true },
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         ScreenComponent.GroupCard {
@@ -472,7 +501,7 @@ fun AiSettingsScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            OutlinedTextField(
+            PrismTextField(
                 shape = MaterialTheme.shapes.medium,
                 value = aiPrefix,
                 onValueChange = {
@@ -482,7 +511,7 @@ fun AiSettingsScreen(
                 label = { Text(stringResource(R.string.ai_prefix)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            PrismTextField(
                 shape = MaterialTheme.shapes.medium,
                 value = aiHistoryPrefix,
                 onValueChange = {
@@ -492,7 +521,7 @@ fun AiSettingsScreen(
                 label = { Text(stringResource(R.string.ai_history_prefix)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            PrismTextField(
                 shape = MaterialTheme.shapes.medium,
                 value = historyLimit,
                 onValueChange = {

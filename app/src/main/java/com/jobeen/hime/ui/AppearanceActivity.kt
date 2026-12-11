@@ -24,10 +24,12 @@ import com.jobeen.hime.ui.theme.ImeTheme
  */
 class AppearanceActivity : ComponentActivity() {
     companion object {
-        /** 外观页直达分类（app/fonts/editor）。 */
+        /**
+         * 主页直达的分类："fonts"（键盘字体）／"app"（应用外观）／"editor"（外观编辑）。
+         * 不带该 extra＝停在三行分类列表（旧行为）。
+         */
         const val EXTRA_CATEGORY = "appearance_category"
     }
-
     override fun attachBaseContext(base: Context) {
         // C10：应用语言包裹（本页未走 ImeActivity 基类，单独包）。
         super.attachBaseContext(AppLanguage.wrap(base))
@@ -79,6 +81,7 @@ class AppearanceActivity : ComponentActivity() {
                             }
                         }
                     },
+                    initialCategoryKey = intent?.getStringExtra(EXTRA_CATEGORY),
                 )
             }
         }

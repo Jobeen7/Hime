@@ -32,19 +32,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,16 +54,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -125,6 +129,14 @@ import com.jobeen.hime.skin.pack.scoreThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
@@ -183,6 +195,11 @@ fun BuiltinThemeScreen(
     var colorMode by remember { mutableStateOf(SkinLibraryPrefs.getColorMode(context)) }
     // 顶栏 ⋮ 菜单展开态（原库页 :296）。
     var showTopMenu by remember { mutableStateOf(false) }
+    // 风景主题卡内 ⋮ 菜单：锚点由卡片上报，菜单本体挂页根 overlay。
+    var sceneryMenuOpen by remember { mutableStateOf(false) }
+    var sceneryMenuAt by remember { mutableStateOf(DpOffset.Zero) }
+    var sceneryMenuTop by remember { mutableStateOf(0.dp) }
+    var sceneryExportAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     // 扫码来源选择框展开态（简意 showScanSourceDialog）。
     var showScanSourceDialog by rememberSaveable { mutableStateOf(false) }
     var themeId by remember {
@@ -958,106 +975,67 @@ fun BuiltinThemeScreen(
         title = stringResource(R.string.keyboard_theme),
         onBack = onBack,
         actions = {
-            // 顶栏 ⋮ 菜单（原库页 :636-641 写法：Box 包 IconButton＋
-            // DropdownMenu，挂在 actions 的 RowScope 内对齐右上角）。
+            // 顶栏 ⋮ 钮。菜单本体挂在页根 overlay 上（PrismGlassMenu 要铺满
+            // 整页；Material DropdownMenu 在独立 Popup 窗口里画，采样不到背板）。
             // 6 项固定顺序（2026-11-18 Jobeen 定）：扫码导入／导入归档
-            // ZIP（L1）／分享／导出／导出归档 ZIP（L1）／重置内置；
-            // 颜色模式三项已移出菜单，改页面顶部三段式选择器。导入皮肤／
-            // 创建空白皮肤／复制内置主题／批量删除／开发模式开关是已删的
-            // 自定义皮肤功能，一律不加。
-            Box {
-                IconButton(onClick = { showTopMenu = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
-                }
-                DropdownMenu(
-                    expanded = showTopMenu,
-                    onDismissRequest = { showTopMenu = false },
-                ) {
-                    // 1. 扫码导入（原库页 :699-704 原样；字串用
-                    // skin_lib_scan_import“扫码导入”，不用 theme_scan）。
-                    // 点按先弹来源选择（相机／相册，简意 :525-549），
-                    // 不直接进相机——菜单里仍只有 7 项，不加入口。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.skin_lib_scan_import)) },
-                        onClick = {
-                            showTopMenu = false
-                            showScanSourceDialog = true
-                        },
-                    )
-                    // 2. 导入归档 ZIP（L1）：文件选择器取 zip，走
-                    // ThemeArchive.importWithAssets 校验＋应用（与扫码
-                    // 导入同一 ThemeImport 判定／应用流程）。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.skin_lib_import_archive_zip)) },
-                        onClick = {
-                            showTopMenu = false
-                            archiveImportLauncher.launch("application/zip")
-                        },
-                    )
-                    // 3. 分享（原库页顶栏版 :709-724 的作用对象是生效中
-                    // 的自定义皮肤；内置主题走 ThemeCode 二维码链路，
-                    // 即简意 shareTheme() :203-223：当前主题编成二维码
-                    // PNG 调系统分享；无生效皮肤分支在本页无触发条件，
-                    // 当前主题恒可解析，见 currentTheme 注释）。
-                    // 菜单文案用短词“分享”（R.string.share）；字串
-                    // skin_lib_share_skin 仍是“分享皮肤”，留给下方
-                    // 系统分享面板标题（shareChooserTitleText）用。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share)) },
-                        onClick = {
-                            showTopMenu = false
-                            val code = ThemeCode.encode(currentTheme())
-                            qrCodeText = code
-                            qrTheme = currentTheme()
-                            shareTheme(code, currentTheme())
-                        },
-                    )
-                    // 4. 导出（简意导出选择器 :440-479 的作用是挑主题
-                    // 生成二维码；本页当前主题已确定，直接出二维码
-                    // 对话框，框内分享／复制码／关闭见下方 showQrDialog）。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.skin_lib_export_skin)) },
-                        onClick = {
-                            showTopMenu = false
-                            val code = ThemeCode.encode(currentTheme())
-                            // m-01：先同步验算二维码可生成——失败时 toast，不开
-                            // 对话框（旧口径只置 showQrDialog，qrBitmap 为
-                            // null 时对话框守卫静默拦住，用户以为没反应）。
-                            if (ThemeCode.toBitmapOrNull(code) == null) {
-                                toast(qrFailedText)
-                                return@DropdownMenuItem
-                            }
-                            qrCodeText = code
-                            qrTheme = currentTheme()
-                            showQrDialog = true
-                        },
-                    )
-                    // 4. 导出归档 ZIP（L1）：当前主题写 ZIP（含非内置背景
-                    // 图字节）后走系统分享；与二维码导出并存，QR 体仍是
-                    // 颜色体，ZIP 是唯一的全量分享出口。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.skin_lib_export_archive_zip)) },
-                        onClick = {
-                            showTopMenu = false
-                            shareArchive(currentTheme())
-                        },
-                    )
-                    // 6. 重置内置（原库页 :805-813：红字项，点按只弹确认框，
-                    // 确认逻辑见下方 showResetConfirm 对话框）。
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.skin_lib_reset_builtin),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = {
-                            showTopMenu = false
-                            showResetConfirm = true
-                        },
-                    )
-                }
-            }
+            // ZIP（L1）／分享／导出／导出归档 ZIP（L1）／重置内置。
+            // LM 只剩 4 项（归档两项被删），.11 独有保留，不随 LM 删。
+            PrismIconButton(
+                icon = Icons.Filled.MoreHoriz,
+                contentDescription = stringResource(R.string.more),
+                onClick = { showTopMenu = true },
+            )
+        },
+        overlay = {
+            PrismGlassMenu(
+                expanded = showTopMenu,
+                onDismiss = { showTopMenu = false },
+                offset = topBarMenuOffset(),
+                items = listOf(
+                    PrismGlassMenuItem(stringResource(R.string.skin_lib_scan_import)) {
+                        showScanSourceDialog = true
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_lib_import_archive_zip)) {
+                        archiveImportLauncher.launch("application/zip")
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.share)) {
+                        val code = ThemeCode.encode(currentTheme())
+                        qrCodeText = code
+                        qrTheme = currentTheme()
+                        shareTheme(code, currentTheme())
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_lib_export_skin)) {
+                        val code = ThemeCode.encode(currentTheme())
+                        // m-01：先同步验算二维码可生成——失败时 toast，不开对话框。
+                        if (ThemeCode.toBitmapOrNull(code) == null) {
+                            toast(qrFailedText)
+                            return@PrismGlassMenuItem
+                        }
+                        qrCodeText = code
+                        qrTheme = currentTheme()
+                        showQrDialog = true
+                    },
+                    PrismGlassMenuItem(stringResource(R.string.skin_lib_export_archive_zip)) {
+                        shareArchive(currentTheme())
+                    },
+                    PrismGlassMenuItem(
+                        label = stringResource(R.string.skin_lib_reset_builtin),
+                        danger = true,
+                    ) { showResetConfirm = true },
+                ),
+            )
+            // 风景主题卡内 ⋮：只有一项「导出主题」，同样走同窗口玻璃弹层。
+            PrismGlassMenu(
+                expanded = sceneryMenuOpen,
+                onDismiss = { sceneryMenuOpen = false },
+                anchor = sceneryMenuAt,
+                anchorTopY = sceneryMenuTop,
+                items = listOf(
+                    PrismGlassMenuItem(stringResource(R.string.scenery_theme_export)) {
+                        sceneryExportAction?.invoke()
+                    },
+                ),
+            )
         },
     ) {
         // 颜色模式（三段式选择器，移出 ⋮ 菜单；浅色／深色／跟随系统，
@@ -1067,20 +1045,25 @@ fun BuiltinThemeScreen(
             SkinColorMode.DARK to stringResource(R.string.color_mode_dark),
             SkinColorMode.SYSTEM to stringResource(R.string.keyboard_theme_follow_system),
         )
+        // 三段选择器做成 iOS 分段控件：一条 prismColors.fill 轨道，
+        // 选中段是强调色 18% 的圆角块（LM 数值：轨道圆角 12、内距 3、
+        // 段圆角 9、段纵距 9、subheadline）。
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(prismColors.fill)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             for ((mode, label) in colorModeOptions) {
                 val selected = mode == colorMode
+                val accent = MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                        )
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
                         .selectable(
                             selected = selected,
                             role = Role.RadioButton,
@@ -1093,15 +1076,14 @@ fun BuiltinThemeScreen(
                                 )
                             },
                         )
-                        .padding(vertical = 14.dp),
+                        .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label,
-                        fontSize = 14.sp,
+                        style = prismType.subheadline,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) accent else prismColors.secondaryLabel,
                     )
                 }
             }
@@ -1350,6 +1332,16 @@ fun BuiltinThemeScreen(
                                     qrTheme = theme
                                     showQrDialog = true
                                 },
+                                onMenuAnchor = { at, top ->
+                                    sceneryMenuAt = at
+                                    sceneryMenuTop = top
+                                    sceneryExportAction = {
+                                        qrCodeText = ThemeCode.encode(theme)
+                                        qrTheme = theme
+                                        showQrDialog = true
+                                    }
+                                    sceneryMenuOpen = true
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -1436,7 +1428,7 @@ fun BuiltinThemeScreen(
                             ) {
                                 Text(
                                     text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
-                                    fontSize = 16.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -1485,30 +1477,22 @@ fun BuiltinThemeScreen(
             title = stringResource(R.string.keyboard_theme_scan_source),
             body = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                    PrismTextButton(
+                        text = stringResource(R.string.keyboard_theme_scan_camera),
                         onClick = {
                             showScanSourceDialog = false
                             launchQrScan()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.keyboard_theme_scan_camera),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    TextButton(
+                    )
+                    PrismTextButton(
+                        text = stringResource(R.string.keyboard_theme_scan_gallery),
                         onClick = {
                             showScanSourceDialog = false
                             galleryLauncher.launch("image/*")
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.keyboard_theme_scan_gallery),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    )
                 }
             },
             actions = listOf(
@@ -1656,11 +1640,12 @@ fun BuiltinThemeScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.skin_lib_choose_theme_to_overwrite))
                         for ((index, theme) in existing.withIndex()) {
-                            TextButton(
+                            PrismTextButton(
+                                text = theme.displayName(),
                                 onClick = {
                                     // B3：选槽覆盖后应用也是内置侧激活，先停用导入皮肤并清生效包家族，
                                     // 停用失败时不覆盖、不应用（对话框保持打开，可重试）。
-                                    if (!deactivateImportedSkin()) return@TextButton
+                                    if (!deactivateImportedSkin()) return@PrismTextButton
                                     clearPackFamily()
                                     showLegacyOverwriteDialog = false
                                     pendingLegacyImport = null
@@ -1683,12 +1668,7 @@ fun BuiltinThemeScreen(
                                     dialogText = legacyImportedTitle to body
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = theme.displayName(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -1742,9 +1722,10 @@ private fun RandomThemeSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { regenerate() }) {
-                Text(stringResource(R.string.random_theme_generate))
-            }
+            PrismWideButton(
+                text = stringResource(R.string.random_theme_generate),
+                onClick = { regenerate() },
+            )
             return@SettingsGroup
         }
         val theme = pack.toKeyboardTheme()
@@ -1778,21 +1759,27 @@ private fun RandomThemeSection(
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { regenerate() }) {
-                Text(stringResource(R.string.random_theme_regenerate))
-            }
-            Button(onClick = { onApplyRandomTheme(pack) }) {
-                Text(stringResource(R.string.random_theme_apply))
-            }
+            PrismWideButton(
+                text = stringResource(R.string.random_theme_regenerate),
+                onClick = { regenerate() },
+                primary = false,
+                modifier = Modifier.weight(1f),
+            )
+            PrismWideButton(
+                text = stringResource(R.string.random_theme_apply),
+                onClick = { onApplyRandomTheme(pack) },
+                modifier = Modifier.weight(1f),
+            )
         }
         Spacer(Modifier.height(8.dp))
         // M-I9：恢复上一次随机前的配色；无备份时置灰。
-        OutlinedButton(
+        PrismWideButton(
+            text = stringResource(R.string.random_theme_restore),
             onClick = { onRestoreRandomBackup() },
             enabled = hasRandomBackup,
-        ) {
-            Text(stringResource(R.string.random_theme_restore))
-        }
+            primary = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1831,9 +1818,11 @@ private fun CustomThemeDeleteRow(
                 )
             }
         }
-        TextButton(onClick = onDeleteClick) {
-            Text(stringResource(R.string.icon_theme_delete))
-        }
+        PrismTextButton(
+            text = stringResource(R.string.icon_theme_delete),
+            onClick = onDeleteClick,
+            contentColor = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -1871,8 +1860,8 @@ private fun IconThemeRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -1917,9 +1906,15 @@ private fun BuiltinThemeCard(
     backgroundAsset: String? = null,
     /** 卡片 ⋮ 菜单动作（非空时渲染 ⋮ 按钮；风景卡为“导出主题”）。 */
     onExportClick: (() -> Unit)? = null,
+    /**
+     * ⋮ 被点按时上报锚点（右缘 x、下沿 y、上沿 y，单位 dp），由页面根的
+     * `PrismGlassMenu` 渲染菜单。
+     */
+    onMenuAnchor: ((DpOffset, Dp) -> Unit)? = null,
 ) {
     val borderColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    var showMenu by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val menuAnchorCoords = remember { mutableStateOf<Pair<DpOffset, Dp>?>(null) }
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
@@ -1958,10 +1953,36 @@ private fun BuiltinThemeCard(
                     )
                 }
                 if (onExportClick != null) {
-                    // ⋮ 用 IconButton（自带 48dp 触摸目标），视觉仍是 28dp 圆底。
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.align(Alignment.TopEnd),
+                    val menuLabel = stringResource(R.string.more)
+                    // ⋮ 2026-12-11：Material `IconButton` → 自绘 48dp 命中区。
+                    // 视觉仍是 28dp 圆底。
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(48.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = {
+                                    onMenuAnchor?.let { report ->
+                                        menuAnchorCoords.value?.let { (at, top) ->
+                                            report(at, top)
+                                        }
+                                    }
+                                },
+                            )
+                            .semantics { contentDescription = menuLabel }
+                            .onGloballyPositioned { c ->
+                                val pos = c.positionInRoot()
+                                menuAnchorCoords.value = with(density) {
+                                    DpOffset(
+                                        (pos.x + c.size.width).toDp(),
+                                        (pos.y + c.size.height).toDp(),
+                                    ) to pos.y.toDp()
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
@@ -1973,31 +1994,19 @@ private fun BuiltinThemeCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.more),
+                                Icons.Filled.MoreHoriz,
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.scenery_theme_export)) },
-                            onClick = {
-                                showMenu = false
-                                onExportClick()
-                            },
-                        )
                     }
                 }
             }
             Text(
                 label ?: theme.displayName(),
                 fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
