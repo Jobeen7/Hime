@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,8 +44,9 @@ import com.jobeen.hime.data.UserFiles
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,32 +112,50 @@ fun SmartLearningScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             GroupCard {
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_enabled),
+                val enabledTitle = stringResource(R.string.smart_learning_enabled)
+                val onEnabledChange: (Boolean) -> Unit = {
+                    learningEnabled = it
+                    settings.learningEnabled = it
+                    if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
+                }
+                PrismRow(
+                    title = enabledTitle,
                     subtitle = stringResource(R.string.smart_learning_enabled_desc),
-                    checked = learningEnabled,
-                    onCheckedChange = {
-                        learningEnabled = it
-                        settings.learningEnabled = it
-                        if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
+                    modifier = Modifier.rowAnchor(enabledTitle),
+                    onClick = { onEnabledChange(!learningEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = learningEnabled, onCheckedChange = onEnabledChange)
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_new_word),
+                val newWordTitle = stringResource(R.string.smart_learning_new_word)
+                val onNewWordChange: (Boolean) -> Unit = {
+                    newWordEnabled = it
+                    settings.newWordEnabled = it
+                }
+                PrismRow(
+                    title = newWordTitle,
                     subtitle = stringResource(R.string.smart_learning_new_word_desc),
-                    checked = newWordEnabled,
-                    onCheckedChange = {
-                        newWordEnabled = it
-                        settings.newWordEnabled = it
+                    modifier = Modifier.rowAnchor(newWordTitle),
+                    onClick = { onNewWordChange(!newWordEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = newWordEnabled, onCheckedChange = onNewWordChange)
                     },
                 )
-                SwitchRow(
-                    title = stringResource(R.string.smart_learning_corpus),
+                val corpusTitle = stringResource(R.string.smart_learning_corpus)
+                val onCorpusChange: (Boolean) -> Unit = {
+                    corpusEnabled = it
+                    settings.corpusEnabled = it
+                }
+                PrismRow(
+                    title = corpusTitle,
                     subtitle = stringResource(R.string.smart_learning_corpus_desc),
-                    checked = corpusEnabled,
-                    onCheckedChange = {
-                        corpusEnabled = it
-                        settings.corpusEnabled = it
+                    modifier = Modifier.rowAnchor(corpusTitle),
+                    onClick = { onCorpusChange(!corpusEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = corpusEnabled, onCheckedChange = onCorpusChange)
                     },
                 )
             }
@@ -207,8 +225,10 @@ fun SmartLearningScreen(
                 }
             }
             GroupCard {
-                NavRow(
-                    title = stringResource(R.string.smart_learning_learned_words),
+                val learnedWordsTitle = stringResource(R.string.smart_learning_learned_words)
+                PrismRow(
+                    title = learnedWordsTitle,
+                    modifier = Modifier.rowAnchor(learnedWordsTitle),
                     onClick = onManageLearnedWords,
                 )
             }
@@ -282,25 +302,20 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
                 }
             }
             items(words, key = { it.word }) { learned ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = learned.word, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "${learned.code} · ${learned.count}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { pendingDelete = learned.word }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.smart_learning_delete_word),
-                        )
-                    }
-                }
+                PrismRow(
+                    title = learned.word,
+                    subtitle = "${learned.code} · ${learned.count}",
+                    showChevron = false,
+                    trailing = {
+                        IconButton(onClick = { pendingDelete = learned.word }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.smart_learning_delete_word),
+                            )
+                        }
+                    },
+                )
+                PrismRowDivider()
             }
         }
     }

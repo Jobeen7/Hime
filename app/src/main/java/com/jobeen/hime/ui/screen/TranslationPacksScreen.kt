@@ -40,6 +40,7 @@ import com.jobeen.hime.data.ai.OfflineTranslator
 import com.jobeen.hime.data.ai.PackDownloadResult
 import com.jobeen.hime.data.ai.TranslationLanguages
 import com.jobeen.hime.data.ai.TranslationPackManager
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -191,14 +192,18 @@ fun TranslationPacksScreen(
         }
         Spacer(Modifier.height(12.dp))
         ScreenComponent.GroupCard {
-            ScreenComponent.NavRow(
-                title = stringResource(R.string.translation_packs_source),
+            val sourceTitle = stringResource(R.string.translation_packs_source)
+            PrismRow(
+                title = sourceTitle,
                 subtitle = languageName(source),
+                modifier = Modifier.rowAnchor(sourceTitle),
                 onClick = { picking = "source" },
             )
-            ScreenComponent.NavRow(
-                title = stringResource(R.string.translation_packs_target),
+            val targetTitle = stringResource(R.string.translation_packs_target)
+            PrismRow(
+                title = targetTitle,
                 subtitle = languageName(target),
+                modifier = Modifier.rowAnchor(targetTitle),
                 onClick = { picking = "target" },
             )
             if (requiredRoute.isEmpty()) {

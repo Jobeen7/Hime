@@ -3,7 +3,6 @@ package com.jobeen.hime.ui.settings
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,10 +23,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +46,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -208,25 +207,30 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 val listState = rememberLazyListState()
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { currentDir.absolutePath + "/" + it.name }) { entry ->
-                        ListItem(
-                            headlineContent = {
-                                Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = (if (!entry.isDirectory && entry.size > 0) formatFileSize(entry.size) + " · " else "") +
-                                        FileStamp.formatDisplay(entry.lastModified),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            leadingContent = {
+                        PrismRow(
+                            title = entry.name,
+                            subtitle = (if (!entry.isDirectory && entry.size > 0) formatFileSize(entry.size) + " · " else "") +
+                                FileStamp.formatDisplay(entry.lastModified),
+                            leading = {
                                 Icon(
                                     imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                                     contentDescription = null,
                                 )
                             },
-                            trailingContent = {
+                            onClick = {
+                                if (entry.isDirectory) {
+                                    currentDir = entry.file
+                                } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
+                                    entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
+                                ) {
+                                    Toast.makeText(context, R.string.dict_manage_binary_not_openable, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewingFile = entry.file
+                                }
+                            },
+                            showChevron = false,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            trailing = {
                                 if (!entry.isDirectory) {
                                     Row {
                                         IconButton(onClick = { shareFile(entry.file) }) {
@@ -238,19 +242,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (entry.isDirectory) {
-                                    currentDir = entry.file
-                                } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
-                                    entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
-                                ) {
-                                    Toast.makeText(context, R.string.dict_manage_binary_not_openable, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewingFile = entry.file
-                                }
-                            },
                         )
-                        HorizontalDivider(modifier = Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        PrismRowDivider()
                     }
                 }
             }
