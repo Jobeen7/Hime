@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.AiSettingsScreen
+import com.jobeen.hime.ui.screen.AiThemeAssistantPage
 import com.jobeen.hime.ui.screen.MergedAssistantSection
 import com.jobeen.hime.ui.screen.NeuralRerankSettingsScreen
 import com.jobeen.hime.ui.screen.ParentSectionList
@@ -35,6 +36,16 @@ class AiActivity : ImeActivity() {
             ) {
                 MergedAssistantSection()
             }
+            // E3：AI 主题助手页（§3.2-2）挂接。本页无脚手架，宿主以
+            // SettingsPageScaffold 包裹（提供顶栏标题与返回、消费
+            // 搜索定位标题）；页内自带“返回”按钮与之并存，待 Lee
+            // 新设置页落地后复核。
+            "ai_theme_assistant" -> SettingsPageScaffold(
+                title = stringResource(R.string.ai_theme_assistant_title),
+                onBack = { section = null },
+            ) {
+                AiThemeAssistantPage(onBack = { section = null })
+            }
             else -> ParentSectionList(
                 title = stringResource(R.string.ai_title),
                 onBack = { finish() },
@@ -53,6 +64,11 @@ class AiActivity : ImeActivity() {
                         title = stringResource(R.string.merged_assistant_title),
                         subtitle = null,
                         onClick = { section = "assistant" },
+                    ),
+                    ParentSectionRow(
+                        title = stringResource(R.string.ai_theme_assistant_title),
+                        subtitle = null,
+                        onClick = { section = "ai_theme_assistant" },
                     ),
                 ),
             )

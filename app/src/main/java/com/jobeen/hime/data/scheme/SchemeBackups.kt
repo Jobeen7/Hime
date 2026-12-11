@@ -12,9 +12,9 @@ import java.io.File
  * 的 swapped-backup 互不干扰（各管各的前缀与目录）。
  */
 /**
- * 共用目录复制（E-NEW-2：[SchemeBackups] 与 [SchemeDirImport] 两路共用同一实现，
- * 各传跳过谓词；谓词差异是口径——备份跳过 `.backup-*`/`.staging`/`build`，
- * 导入只跳过 `.backup-*`）。
+ * 共用目录复制（E-NEW-2：备份路与（已删）目录导入路曾共用同一实现，
+ * 各传跳过谓词；导入路删除后只剩备份路——备份跳过 `.backup-*` /
+ * `.staging` / `build`）。
  */
 internal fun copySchemeTree(src: File, dest: File, skip: (String) -> Boolean) {
     for (child in src.listFiles() ?: return) {

@@ -20,6 +20,7 @@ import com.jobeen.hime.ui.screen.RimeAssistantScreen
 import com.jobeen.hime.ui.screen.RimeAssistantViewModel
 import com.jobeen.hime.ui.screen.RimeScreen
 import com.jobeen.hime.ui.screen.SchemaSettingsScreen
+import com.jobeen.hime.ui.screen.SchemeToolScreen
 import com.jobeen.hime.ui.screen.SchemeUpdateScreen
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
@@ -62,6 +63,15 @@ class SchemaSettingsActivity : ImeActivity() {
             "rime_assistant" -> RimeAssistantScreen(onBack = { section = "rime" })
             "ids_lookup" -> IdsReverseScreen(onBack = { section = null })
             "language_learning" -> LanguageLearningScreen(onBack = { section = null })
+            // E3：方案工具页（§3.2-4）挂接。本页无脚手架，宿主以
+            // SettingsPageScaffold 包裹（提供顶栏标题与返回、消费
+            // 搜索定位标题）。
+            "scheme_tool" -> SettingsPageScaffold(
+                title = stringResource(R.string.scheme_tool_title),
+                onBack = { section = null },
+            ) {
+                SchemeToolScreen()
+            }
             "multilang" -> SettingsPageScaffold(
                 title = stringResource(R.string.merged_multilang_title),
                 onBack = { section = null },
@@ -96,6 +106,11 @@ class SchemaSettingsActivity : ImeActivity() {
                         title = stringResource(R.string.language_learning_title),
                         subtitle = stringResource(R.string.row_sub_language_learning),
                         onClick = { section = "language_learning" },
+                    ),
+                    ParentSectionRow(
+                        title = stringResource(R.string.scheme_tool_title),
+                        subtitle = null,
+                        onClick = { section = "scheme_tool" },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.merged_multilang_title),

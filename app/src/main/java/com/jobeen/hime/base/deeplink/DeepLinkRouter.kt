@@ -71,14 +71,14 @@ object DeepLinkRouter {
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
-        "schema", "scheme_update", "rime", "candidates", "skin",
+        "schema", "scheme_update", "scheme_tool", "rime", "candidates", "skin",
         "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
-        "about", "multilang", "assistant",
+        "about", "multilang", "assistant", "ai_theme_assistant",
         "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
         // 父页分段键（P2-1）：内跳可达，外链此前死链。
-        "ids_lookup", "language_learning", "smart_prediction", "contacts",
+        "ids_lookup", "language_learning", "smart_prediction", "smart_learning", "contacts",
         "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
         "neural_rerank", "external_dir",
     )

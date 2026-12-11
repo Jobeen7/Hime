@@ -235,9 +235,21 @@ class InputFeedbacks private constructor() {
             }
         }
 
+        /**
+         * B-X2：标准音放行判定（纯函数，可 JVM 单测）——App 开关开且
+         * 铃声模式为响铃。[soundEffect] 与 [skinSoundEffect] 共用同一
+         * 口径，与 [RingerGate] KDoc“作用于全部按键音”一致（此前
+         * soundEffect 不查门，静音/振动模式下标准音仍可能播放）。
+         */
+        internal fun shouldPlayStandardSound(soundEnabled: Boolean, ringerMode: Int): Boolean =
+            soundEnabled && RingerGate.shouldPlay(ringerMode)
+
         fun soundEffect(context: Context, effect: SoundEffect) {
             ensureFeedbackCache(context)
             if (cachedSoundEnabled != true) return
+            // B-X2：标准音补铃声模式门（与 skinSoundEffect 同款一行）；
+            // previewSoundEffect 经此路，试听与按键同闸（其 KDoc 原已如此承诺）。
+            if (!RingerGate.shouldPlay(context)) return
             // 服务销毁已释放池时惰性重建：AppStartup 的初始化步
             // 骤是进程内一次性的，服务在同进程重建不会再跑，靠这
             // 里按需拉起（load 异步，本次按键可能无声、与冷启动
@@ -253,8 +265,8 @@ class InputFeedbacks private constructor() {
         /**
          * 自定义音效次之、出厂 pop 最后（B-C4：[soundEffect] 标准分支
          * 与 [skinSoundEffect] 未就绪分支的同款回退，只留一份）。
-         * 不含任何闸口：开关与铃声模式门由调用方在调前判定（B-X2：
-         * RingerGate 只闸皮肤音、不闸标准音是另案缺陷，不在此改）。
+         * 不含任何闸口：开关与铃声模式门由调用方 [soundEffect] 在调前
+         * 判定（B-X2 已修：标准音经 soundEffect 补门，与皮肤音同闸）。
          */
         private fun playCustomOrPop(vol: Float) {
             ensureCustomSoundLoaded()

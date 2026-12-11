@@ -684,6 +684,7 @@
     <string name="schema_update_stale_recheck">方案目标已切换，请重新检查</string>
 
     <!-- 方案工具（§3.2-4）：独立页，不挂设置页 -->
+    <string name="scheme_tool_title">方案工具</string>
     <string name="scheme_tool_status_title">当前方案包</string>
     <string name="scheme_tool_not_synced">未同步过</string>
     <string name="scheme_tool_scheme_title">方案拉取</string>
@@ -935,6 +936,9 @@
     <!-- 命令面板（WO52 9.1；副标题取对端 SETTINGS-UI.md 原文） -->
     <string name="ai_title">命令面板</string>
     <string name="row_sub_ai">管理命令面板、AI 与子模式设置</string>
+
+    <!-- AI 主题助手页（§3.2-2；E3 批挂接用标题串） -->
+    <string name="ai_theme_assistant_title">AI 主题助手</string>
 
     <!-- F12b 离线翻译语言包 -->
     <string name="translation_packs_title">离线翻译语言包</string>
