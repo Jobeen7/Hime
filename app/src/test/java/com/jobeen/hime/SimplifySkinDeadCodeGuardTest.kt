@@ -87,7 +87,9 @@ class SimplifySkinDeadCodeGuardTest {
         // （load() 内解析与 popup_missing_or_bad 缺失诊断保留，不 gate）
         assertZero("popupPreset", code, self)
         assertZero("loadedPopupPreset", code, self)
-        assertZero("popupKeys", code, self)
+        // 裸名 popupKeys 不 gate：SymbolKeyboard 私有字段同名且是活路
+        // （符号板弹窗提交），只守 LoadReport 的死字段不复活。
+        assertZero("LoadReport.popupKeys", code, self)
         // SK-D10 / SK-D11：ThemePackStore 两个一行透传/零调用访问器
         assertZero("activeFamilyId", code, self)
         assertZero("familyForSkinId", code, self)

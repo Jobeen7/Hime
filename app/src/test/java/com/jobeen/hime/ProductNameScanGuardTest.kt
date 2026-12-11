@@ -21,7 +21,8 @@ import org.junit.Test
  * trimEnd / startRime 这类英文词内含子串会成片误报；中文名子串
  * 命中；base64 data URI 先剥离（随机子串非产品名）。豁免只有：
  * 拒检表表项本身（表所在文件的表体行）、资产词典数据
- * （assets 下 dicts / candidate-card / opencc、*.dict.yaml，词条是
+ * （assets 下 dicts / candidate-card / opencc、*.dict.yaml、
+ * emoji-search.json 表情关键词，词条是
  * 通用词；豁免锚定资产路径，同名源码包照扫）、licenses 全文
  * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
  * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。
@@ -87,7 +88,9 @@ class ProductNameScanGuardTest {
         val p = relative.replace('\\', '/')
         return p.startsWith("licenses/") || "/assets/licenses/" in p ||
             "/assets/candidate-card/" in p || "/assets/dicts/" in p ||
-            "/assets/opencc/" in p || p.endsWith(".dict.yaml")
+            "/assets/opencc/" in p || p.endsWith(".dict.yaml") ||
+            // 表情搜索关键词数据（通用英文词条，与 dicts 同类，锚定单文件）。
+            p == "app/src/main/assets/emoji-search.json"
     }
 
     @Test
@@ -168,6 +171,9 @@ class ProductNameScanGuardTest {
         assertTrue(isExemptPath("app/src/main/assets/licenses/Foxlet-LICENSE"))
         assertTrue(isExemptPath("licenses/Apache-2.0.txt"))
         assertTrue(isExemptPath("app/src/main/assets/rime/sample.dict.yaml"))
+        assertTrue(isExemptPath("app/src/main/assets/emoji-search.json"))
+        assertFalse(isExemptPath(
+            "app/src/main/java/com/jobeen/hime/input/emoji-search.json"))
         // 生成目录整棵跳，源码包名不跳。
         assertTrue(shouldSkipDir("app/.cxx", ".cxx"))
         assertTrue(shouldSkipDir("app/.externalNativeBuild", ".externalNativeBuild"))
