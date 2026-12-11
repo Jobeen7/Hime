@@ -52,11 +52,11 @@ import com.jobeen.hime.engine.rime.core.Rime
 import com.jobeen.hime.engine.rime.core.RimeConfig
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ProgressButton
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -616,8 +616,11 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
     val directLabel = stringResource(R.string.update_mirror_direct)
 
     SettingsGroup(title = stringResource(R.string.update_mirror_hosts_title)) {
-        ActionRow(
-            title = stringResource(R.string.update_mirror_title),
+        val mirrorTitle = stringResource(R.string.update_mirror_title)
+        PrismRow(
+            title = mirrorTitle,
+            modifier = Modifier.rowAnchor(mirrorTitle),
+            showChevron = false,
             subtitle = selectedRule?.name ?: directLabel,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -641,8 +644,11 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
                 }
             },
         )
-        ActionRow(
-            title = stringResource(R.string.update_mirror_add),
+        val addTitle = stringResource(R.string.update_mirror_add)
+        PrismRow(
+            title = addTitle,
+            modifier = Modifier.rowAnchor(addTitle),
+            showChevron = false,
             trailing = {
                 Button(
                     onClick = { showAddMirror = true },
@@ -653,13 +659,22 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
             },
         )
 
-        SwitchRow(
-            title = stringResource(R.string.update_hosts_enable),
+        val hostsTitle = stringResource(R.string.update_hosts_enable)
+        val onHostsCheckedChange: (Boolean) -> Unit = {
+            UpdateHosts.saveHostsSettings(updatePrefs, it, hostsSource)
+            hostsEnabled = it
+        }
+        PrismRow(
+            title = hostsTitle,
             subtitle = stringResource(R.string.update_hosts_enable_desc),
-            checked = hostsEnabled,
-            onCheckedChange = {
-                UpdateHosts.saveHostsSettings(updatePrefs, it, hostsSource)
-                hostsEnabled = it
+            onClick = { onHostsCheckedChange(!hostsEnabled) },
+            showChevron = false,
+            modifier = Modifier.rowAnchor(hostsTitle),
+            trailing = {
+                PrismSwitch(
+                    checked = hostsEnabled,
+                    onCheckedChange = onHostsCheckedChange,
+                )
             },
         )
         OutlinedTextField(

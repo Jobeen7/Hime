@@ -126,7 +126,8 @@ import com.jobeen.hime.engine.rime.core.SchemaItem
 import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlin.math.roundToInt
@@ -1606,22 +1607,31 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             // P1-2 carryover：禁用方案脚本开关——开则含 lua/ 的包整单
             // 拒绝导入（不静默跳过脚本文件）；默认关，与现状一致。
             GroupCard {
-                SwitchRow(
-                        title = stringResource(R.string.schema_import_lua_disable_title),
-                        subtitle = stringResource(
-                            R.string.schema_import_lua_disable_subtitle,
-                        ),
-                        checked = luaScriptsDisabled,
-                        onCheckedChange = {
-                            luaScriptsDisabled = it
-                            importPrefs.edit {
-                                putBoolean(
-                                    SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
-                                    it,
-                                )
-                            }
-                        },
-                    )
+                val luaTitle = stringResource(R.string.schema_import_lua_disable_title)
+                val onLuaCheckedChange: (Boolean) -> Unit = {
+                    luaScriptsDisabled = it
+                    importPrefs.edit {
+                        putBoolean(
+                            SchemePackageImport.KEY_DISABLE_LUA_SCRIPTS,
+                            it,
+                        )
+                    }
+                }
+                PrismRow(
+                    title = luaTitle,
+                    subtitle = stringResource(
+                        R.string.schema_import_lua_disable_subtitle,
+                    ),
+                    onClick = { onLuaCheckedChange(!luaScriptsDisabled) },
+                    showChevron = false,
+                    modifier = Modifier.rowAnchor(luaTitle),
+                    trailing = {
+                        PrismSwitch(
+                            checked = luaScriptsDisabled,
+                            onCheckedChange = onLuaCheckedChange,
+                        )
+                    },
+                )
             }
             if (editMode) {
                 // 管理页：已选卡（勾选 + 拖拽合一）+ 全部方案区；草稿只在

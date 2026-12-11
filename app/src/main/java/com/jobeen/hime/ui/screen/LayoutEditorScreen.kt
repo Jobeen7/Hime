@@ -49,6 +49,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -300,8 +301,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 Text(stringResource(R.string.layout_editor_empty))
             } else {
                 myEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -325,8 +327,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 // .folded9／14／18），未生成的档位不可能已安装，故不调 optionsFor。
                 val addedCount = AutoLayoutGenerator.generatedIdsForPreset(preset.id)
                     .count { it in myIds }
-                ScreenComponent.NavRow(
+                PrismRow(
                     title = preset.name,
+                    modifier = Modifier.rowAnchor(preset.name),
                     subtitle = stringResource(
                         R.string.layout_generate_added_count,
                         addedCount,
@@ -339,8 +342,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         if (presetEntries.isNotEmpty()) {
             ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preset_layouts)) {
                 presetEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -357,8 +361,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 Text(stringResource(R.string.layout_editor_loading))
             } else {
                 extraEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
