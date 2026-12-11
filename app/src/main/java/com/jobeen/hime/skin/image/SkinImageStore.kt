@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import com.jobeen.hime.data.App
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
@@ -112,7 +111,6 @@ internal object SkinImageStoreLogic {
  */
 object SkinImageStore {
 
-    private const val TAG = "SkinImageStore"
 
     private data class CacheKey(val assetId: String, val reqW: Int, val reqH: Int)
 
@@ -180,6 +178,7 @@ object SkinImageStore {
         onBitmap: (Bitmap?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
+            logDecodeFailure(assetId, "unsafe_asset_id")
             // m14：与文档“回调恒在主线程”对齐——不安全 id 也经主线程
             // 回调，不在调用线程同步回调（调用方可能在后台线程）。
             mainHandler.post { onBitmap(null) }
@@ -207,7 +206,6 @@ object SkinImageStore {
             val bitmap = try {
                 decode(appContext, assetId, reqW, reqH)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode failed for $assetId", t)
                 logDecodeFailure(assetId, "exception")
                 null
             }
@@ -221,6 +219,7 @@ object SkinImageStore {
                 }
                 mainHandler.post { entry.callbacks.forEach { it(bitmap) } }
             } else {
+                if (bitmap != null) logDecodeFailure(assetId, "stale_generation")
                 // 世代已变或解码失败：不进缓存；过期结果回调 null，
                 // 调用方以颜色回落，不会把旧主题图贴到新主题上。
                 mainHandler.post { entry.callbacks.forEach { it(null) } }
@@ -245,13 +244,13 @@ object SkinImageStore {
             val bitmap = try {
                 decodeBytes(bytes, reqW, reqH)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode bytes failed", t)
                 logDecodeFailure("<bytes>", "exception")
                 null
             }
             if (bitmap != null && requestedGeneration == generation) {
                 mainHandler.post { onBitmap(bitmap) }
             } else {
+                if (bitmap != null) logDecodeFailure("<bytes>", "stale_generation")
                 mainHandler.post { onBitmap(null) }
             }
         }
@@ -290,6 +289,7 @@ object SkinImageStore {
         onSheet: (NinePatchSheet?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
+            logDecodeFailure(assetId, "unsafe_asset_id")
             // m14：与 request() 同口径——不安全 id 经主线程回调 null。
             mainHandler.post { onSheet(null) }
             return
@@ -300,7 +300,6 @@ object SkinImageStore {
             val sheet = try {
                 decodeNinePatchSheet(appContext, assetId)
             } catch (t: Throwable) {
-                Log.w(TAG, "decode nine-patch failed for $assetId", t)
                 logDecodeFailure(assetId, "exception")
                 null
             }
@@ -357,18 +356,24 @@ object SkinImageStore {
                 return null
             }
             if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-                Log.w(TAG, "decode rejected over pixel budget for $assetId")
                 logDecodeFailure(assetId, "over_pixel_budget")
                 return null
             }
             val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
-            return openStream(context, assetId)?.use { again ->
+            val second = openStream(context, assetId)
+            if (second == null) {
+                logDecodeFailure(assetId, "asset_not_found")
+                return null
+            }
+            val decoded = second.use { again ->
                 val options = BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
                 BitmapFactory.decodeStream(again, null, options)
             }
+            if (decoded == null) logDecodeFailure(assetId, "decode_null")
+            return decoded
         }
         return null
     }
@@ -383,7 +388,6 @@ object SkinImageStore {
             return null
         }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-            Log.w(TAG, "decode bytes rejected over pixel budget")
             logDecodeFailure(id, "over_pixel_budget")
             return null
         }
@@ -392,7 +396,9 @@ object SkinImageStore {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (decoded == null) logDecodeFailure(id, "decode_null")
+        return decoded
     }
 
     /**
@@ -411,7 +417,6 @@ object SkinImageStore {
             return null
         }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
-            Log.w(TAG, "decode nine-patch rejected over pixel budget for $assetId")
             logDecodeFailure(assetId, "over_pixel_budget")
             return null
         }
