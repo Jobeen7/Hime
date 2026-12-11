@@ -4,6 +4,7 @@ package com.jobeen.hime
 import com.jobeen.hime.data.ai.assistant.rime.RimeKnowledgeAssetsTest
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -19,10 +20,12 @@ import org.junit.Test
  * 匹配口径：ASCII 名须词界命中（前后非 ASCII 字母数字），否则
  * trimEnd / startRime 这类英文词内含子串会成片误报；中文名子串
  * 命中；base64 data URI 先剥离（随机子串非产品名）。豁免只有：
- * 拒检表表项本身（表所在文件的表体行）、词典数据（dicts /
- * candidate-card / opencc / *.dict.yaml，词条是通用词）、licenses
- * 全文、gitignored 厂商源码目录 app/src/main/cpp/deps（不在仓库
- * 跟踪范围，与既有扫查口径一致）。方案名与已豁免的厂商名不在
+ * 拒检表表项本身（表所在文件的表体行）、资产词典数据
+ * （assets 下 dicts / candidate-card / opencc、*.dict.yaml，词条是
+ * 通用词；豁免锚定资产路径，同名源码包照扫）、licenses 全文
+ * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
+ * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。
+ * 方案名与已豁免的厂商名不在
  * 拒检表内，自然不命中。
  * 失败信息只报文件:行，不回显命中的名字。
  */
@@ -70,17 +73,27 @@ class ProductNameScanGuardTest {
     private fun Char.isAsciiAlphaNumeric(): Boolean =
         this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
-    private fun isExemptPath(relative: String): Boolean {
+    /** walk 跳过的目录名：版本库/构建生成物，非仓库跟踪内容。 */
+    internal val skipDirs = setOf(
+        ".git", "build", ".gradle", ".idea", "node_modules",
+        ".cxx", ".externalNativeBuild", ".kotlin", "captures",
+    )
+
+    /** 目录是否整棵跳过：生成目录按名跳，厂商 deps 按精确路径跳。 */
+    internal fun shouldSkipDir(relative: String, name: String): Boolean =
+        name in skipDirs || relative.replace('\\', '/') == "app/src/main/cpp/deps"
+
+    internal fun isExemptPath(relative: String): Boolean {
         val p = relative.replace('\\', '/')
-        return "/dicts/" in p || "/candidate-card/" in p || "/opencc/" in p ||
-            "/licenses/" in p || p.endsWith(".dict.yaml")
+        return p.startsWith("licenses/") || "/assets/licenses/" in p ||
+            "/assets/candidate-card/" in p || "/assets/dicts/" in p ||
+            "/assets/opencc/" in p || p.endsWith(".dict.yaml")
     }
 
     @Test
     fun repoTree_hasNoThirdPartyInputMethodName() {
-        assertEquals("拒检表应为 28+2 名", 30, RimeKnowledgeAssetsTest.BANNED_NAMES.size)
+        assertEquals("拒检表应为 30 名", 30, RimeKnowledgeAssetsTest.BANNED_NAMES.size)
         val root = repoRoot()
-        val skipDirs = setOf(".git", "build", ".gradle", ".idea", "node_modules")
         val binaryExt = setOf(
             "png", "jpg", "jpeg", "gif", "webp", "ico", "ttf", "otf", "woff", "woff2",
             "zip", "jar", "aar", "so", "bin", "marisa", "bge", "bwx", "mp3", "wav",
@@ -98,8 +111,8 @@ class ProductNameScanGuardTest {
         var scanned = 0
         root.walkTopDown()
             .onEnter {
-                it == root || (it.name !in skipDirs &&
-                    it.relativeTo(root).invariantSeparatorsPath != "app/src/main/cpp/deps")
+                it == root ||
+                    !shouldSkipDir(it.relativeTo(root).invariantSeparatorsPath, it.name)
             }
             .filter { it.isFile }
             .forEach { file ->
@@ -132,6 +145,37 @@ class ProductNameScanGuardTest {
             "产品名扫查命中 ${hits.size} 处（只报位置）：${hits.take(10)}",
             hits.isEmpty(),
         )
+    }
+
+    /**
+     * 豁免/跳过行为样本（复核关口新缝）：豁免只锚定资产数据路径，
+     * 同名源码包不得整文件免扫；根 licenses 全文豁免与类注一致；
+     * 本地生成目录整棵跳过，避免 assemble 后假红。
+     */
+    @Test
+    fun exemptAndSkip_anchorToAssetPathsOnly() {
+        // 真源码不豁免（旧子串口径把这 4 个文件整文件免扫）。
+        assertFalse(isExemptPath(
+            "app/src/main/java/com/jobeen/hime/engine/rime/data/opencc/OpenCCDictManager.kt"))
+        assertFalse(isExemptPath(
+            "app/src/main/java/com/jobeen/hime/engine/rime/data/opencc/dict/Dictionary.kt"))
+        assertFalse(isExemptPath("app/src/main/java/com/jobeen/hime/data/dicts/Foo.kt"))
+        assertFalse(isExemptPath("app/src/main/java/com/jobeen/hime/ui/candidate-card/Foo.kt"))
+        // 资产数据豁免。
+        assertTrue(isExemptPath("app/src/main/assets/opencc/sample.txt"))
+        assertTrue(isExemptPath("app/src/main/assets/dicts/words.txt"))
+        assertTrue(isExemptPath("app/src/main/assets/candidate-card/README.txt"))
+        assertTrue(isExemptPath("app/src/main/assets/licenses/Foxlet-LICENSE"))
+        assertTrue(isExemptPath("licenses/Apache-2.0.txt"))
+        assertTrue(isExemptPath("app/src/main/assets/rime/sample.dict.yaml"))
+        // 生成目录整棵跳，源码包名不跳。
+        assertTrue(shouldSkipDir("app/.cxx", ".cxx"))
+        assertTrue(shouldSkipDir("app/.externalNativeBuild", ".externalNativeBuild"))
+        assertTrue(shouldSkipDir(".kotlin", ".kotlin"))
+        assertTrue(shouldSkipDir("captures", "captures"))
+        assertTrue(shouldSkipDir("app/src/main/cpp/deps", "deps"))
+        assertFalse(shouldSkipDir(
+            "app/src/main/java/com/jobeen/hime/engine/rime/data/opencc", "opencc"))
     }
 
     /** 守门自身先红后绿的样本证明：植入命中必被抓，误报样本必放行。 */

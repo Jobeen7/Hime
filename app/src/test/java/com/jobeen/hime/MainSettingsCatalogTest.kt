@@ -163,12 +163,12 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 159：补行须同步改此断言（#329 教训）；24 个活页
-        // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
-        // 的真实行数（基底 155，#326 计算器门禁行 +1、#329 删行 −1、
-        // #331 诊断模式行 +1、#340 三页挂接行 +3）；旧口径 grep `CatalogRow(R.string` 得 152
+        // 总行数钉死 162：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
+        // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
+        // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(163, catalogRows().size)
+        assertEquals(162, catalogRows().size)
     }
 
     @Test
@@ -288,13 +288,19 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogRows_aiEditAndSentenceLearningSwitches_uniqueEntries() {
-        // AiEdit 三开关（命令面板页 ai 分段）与常用句学习开关（候选页）
+        // AiEdit 两开关（命令面板页 ai 分段）与常用句学习开关（候选页）
         // 各恰一行索引，落点分段与宿主 Activity 的 section 键一致。
         val expected = mapOf(
             R.string.ai_edit_panel_enabled_title to ("ai" to "ai"),
             R.string.ai_edit_auto_select_title to ("ai" to "ai"),
-            R.string.ai_edit_default_last_asr_title to ("ai" to "ai"),
             R.string.sentence_learning_title to ("candidates" to "candidates"),
+        )
+        // default_to_last_asr 无消费端（语音指令入口未接线），开关行已删，
+        // 目录不得再索引它（复核关口 G7-02）。
+        assertTrue(
+            catalogRows().none {
+                it.titleRes == R.string.ai_edit_default_last_asr_title
+            },
         )
         for ((titleRes, target) in expected) {
             val rows = catalogRows().filter { it.titleRes == titleRes }
