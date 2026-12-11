@@ -4,7 +4,6 @@ find_package(Opencc REQUIRED)
 
 set(RIME_JNI_SOURCES
   rime_engine.cc
-  rime_key.cc
   rime_levers.cc
   rime_config.cc
   rime_opencc.cc
