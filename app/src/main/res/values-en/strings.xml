@@ -1404,13 +1404,6 @@
     <string name="merged_apply_fuzzy">Write and deploy the fuzzy-sound patch</string>
     <string name="merged_apply_ini">Apply INI to keyboard</string>
     <string name="merged_apply_yaml">Apply YAML to keyboard</string>
-    <string name="merged_assistant_clean">Reply cleanup</string>
-    <string name="merged_assistant_command">Command word</string>
-    <string name="merged_assistant_command_hint">Enter /summarize etc.</string>
-    <string name="merged_assistant_context">Context</string>
-    <string name="merged_assistant_context_hint">Enter text to process; test the prompt</string>
-    <string name="merged_assistant_parse">Intent parsing</string>
-    <string name="merged_assistant_prompt">Generate prompt</string>
     <string name="merged_assistant_sub">Heavy feature; prompt generation is available once enabled</string>
     <string name="merged_assistant_title">Smart assistant</string>
     <string name="merged_backup_sub">Heavy feature; backup packaging is available once enabled</string>
@@ -1425,16 +1418,11 @@
     <string name="merged_empty_result">Parse result is empty (layout conversion not enabled, or invalid text)</string>
     <string name="merged_endpoint_invalid">Invalid format; not saved</string>
     <string name="merged_endpoint_keystore_unavailable">System keystore unavailable; endpoint not saved</string>
-    <string name="merged_endpoint_note">Writes the preference only; no network requests, no auto-connect. AI must pass AiHttp address admission; external must pass EngineLink endpoint resolution. The external endpoint transmits over plain TCP; see above.</string>
+    <string name="merged_endpoint_note">Saving does not connect by itself; the endpoint is used when the feature is invoked. AI must pass AiHttp address admission; external must pass EngineLink endpoint resolution. The external endpoint transmits over plain TCP; see above.</string>
     <string name="merged_endpoint_save">Save endpoint</string>
     <string name="merged_endpoint_saved">Saved</string>
-    <string name="merged_external_decoded">Decoded echo</string>
-    <string name="merged_external_encoded">Encoded byte count</string>
     <string name="merged_external_endpoint">External engine endpoint</string>
     <string name="merged_external_endpoint_hint">host:port or host:port|token; blank = not configured. Saving writes the preference only; no network access, no auto-connect. The token is stored encrypted with the system keystore.</string>
-    <string name="merged_external_input">Input text</string>
-    <string name="merged_external_input_hint">Input starting with /external … goes to the configured endpoint (plain TCP); without an endpoint it only does a codec echo</string>
-    <string name="merged_external_note">Note: with an endpoint configured, this uses real Socket IPC: a HELLO handshake frame (with your auth token) first, then the plain text. Without an endpoint it only does a codec echo and never connects.</string>
     <string name="merged_external_plaintext_confirm_msg">Plain-text transfer is unencrypted: others on the same network may intercept your auth token and input text. Use only on a trusted LAN engine.</string>
     <string name="merged_external_plaintext_confirm_ok">I understand the risk; save</string>
     <string name="merged_external_plaintext_confirm_title">Connect to the external engine in plain text?</string>
@@ -1448,14 +1436,8 @@
     <string name="merged_floating_title">Floating keyboard</string>
     <string name="merged_fuzzy_fail">Fuzzy-sound patch not deployed (engine not running or deploy failed; the file is written and takes effect on the next deploy)</string>
     <string name="merged_fuzzy_ok">Fuzzy-sound patch written and deployed; candidate pipeline active</string>
-    <string name="merged_group_assistant">Smart assistant demo</string>
-    <string name="merged_group_endpoints">Server endpoints (saved only, no network)</string>
-    <string name="merged_group_external">External engine codec</string>
+    <string name="merged_group_endpoints">Service endpoint</string>
     <string name="merged_group_multilang">Multilingual routing</string>
-    <string name="merged_intent_rewrite">Rewrite</string>
-    <string name="merged_intent_summarize">Summarize</string>
-    <string name="merged_intent_translate">Translate</string>
-    <string name="merged_intent_unknown">General processing</string>
     <string name="merged_layout">Layout import demo</string>
     <string name="merged_layout_hint">Paste simplified YAML (label: value) or INI (label=value) text, then parse</string>
     <string name="merged_layout_id_hint">Layout name (letters / digits / _ / -, 1–64 chars)</string>
@@ -1477,13 +1459,10 @@
     <string name="merged_multilang_gloss_not_found">This word is not in the seed word list</string>
     <string name="merged_multilang_gloss_seed">The meaning seed word list is built in (%1$d entries); the full list comes with a later download package.</string>
     <string name="merged_multilang_gloss_title">Meaning lookup</string>
-    <string name="merged_multilang_input">Input text</string>
-    <string name="merged_multilang_input_hint">Enter text to test the routing</string>
     <string name="merged_multilang_installed">Installed</string>
     <string name="merged_multilang_invalid_url">Invalid address; HTTPS only</string>
     <string name="merged_multilang_not_connected">Not connected</string>
     <string name="merged_multilang_not_installed">Not installed</string>
-    <string name="merged_multilang_result">Routing result</string>
     <string name="merged_multilang_sub">Heavy feature; multilingual routing is available once enabled</string>
     <string name="merged_multilang_switch">Switch</string>
     <string name="merged_multilang_switched">Switched; takes effect the next time the keyboard pops up</string>
