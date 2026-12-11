@@ -30,6 +30,7 @@ import com.jobeen.hime.data.database.PhraseRecord
 import com.jobeen.hime.data.manager.CandidatePreferCache
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.manager.PhraseManager
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.icon.IconThemeStore
@@ -174,8 +175,19 @@ object BackupManager {
         val report: BackupListF14.BackupSectionReport,
     )
 
+    /**
+     * 备份门控（设置页开关）：关时打包在采集前即拒绝、不落盘；
+     * 还原/回滚不受门控管（已有备份不能被开关困住）。
+     */
+    private fun requireBackupGateEnabled() {
+        if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.BACKUP)) {
+            throw BackupException("备份未开启，请先在备份页打开备份开关")
+        }
+    }
+
     /** 采集当前数据并加密，返回完整备份文件字节（头部行 + 密文） */
     suspend fun createBackup(password: CharArray): CreatedBackup {
+        requireBackupGateEnabled()
         val collected = collectPayload("备份")
         return CreatedBackup(
             bytes = encryptPayload(collected.json, password),
@@ -188,7 +200,10 @@ object BackupManager {
      * 路径（prefs＋Room 五表＋AI 七表＋统计＋主题＋用户词库），不另造
      * 一套。投影／落盘见 [PortableBackup]；本函数不动加密 zip 口径。
      */
-    internal suspend fun collectPayloadForPortable(): JSONObject = collectPayload("便携备份").json
+    internal suspend fun collectPayloadForPortable(): JSONObject {
+        requireBackupGateEnabled()
+        return collectPayload("便携备份").json
+    }
 
     /** 把已收集的载荷 JSON 加密为备份文件字节。头部组装（JSONObject）
      * 与 [encryptBytes] 的字符串拼装同格式、不同形状（org.json 在 JVM
