@@ -57,14 +57,6 @@ class Review7G1SecTest {
     }
 
     @Test
-    fun mergeWiring_snapshot_excludesExternalEndpointKey() {
-        // G7-P1-1：合并偏好快照（本地文件）同样不写、不还原端点键。
-        val text = read("app/src/main/java/com/jobeen/hime/data/merge/MergeWiring.kt")
-        assertTrue(text.contains("KEY_EXTERNAL_ENDPOINT"))
-        assertTrue(text.contains("filterKeys { it != MergePrefs.KEY_EXTERNAL_ENDPOINT }"))
-    }
-
-    @Test
     fun privacy_disclosesExternalEngine_asFifthCategory() {
         // G7-P1-2：PRIVACY.md“四类”→“五类”，联网对象含外部引擎明文行。
         val text = read("PRIVACY.md")
@@ -82,8 +74,6 @@ class Review7G1SecTest {
         // 执行器的真实状态（另一功能），不在本项范围内。
         val externalKeys = listOf(
             "merged_external_sub",
-            "merged_external_note",
-            "merged_external_input_hint",
             "merged_external_endpoint_hint",
             "merged_endpoint_note",
         )
@@ -116,11 +106,4 @@ class Review7G1SecTest {
         }
     }
 
-    @Test
-    fun engineSocket_loopbackOnly_guardInPlace() {
-        // G7-P3-2：TcpConnector 与 Client 入口先验仅回环。
-        val text = read("app/src/main/java/com/jobeen/hime/data/merge/EngineSocket.kt")
-        assertTrue(text.contains("fun isLoopbackHost"))
-        assertTrue(text.contains("engine_connect_non_loopback"))
-    }
 }

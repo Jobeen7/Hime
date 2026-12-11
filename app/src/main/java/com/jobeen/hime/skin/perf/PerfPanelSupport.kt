@@ -9,9 +9,9 @@ import kotlin.math.roundToInt
 /**
  * 性能面板纯函数支撑（JVM 可单测，不碰 Android 框架）：
  *
- * - 玻璃 tint 与无背板回落：公式从 Jime 原文逐字搬入，不另发明数值；
+ * - 玻璃 tint 与无背板回落：公式从对照实现原文逐字搬入，不另发明数值；
  *   Hime 仓库内无 ThemeColor.glassTint／Compose GlassSurface 可逐项对齐
- *   （Jime 侧的对齐锚点在 Hime 不存在，见报告），数值以本文件为准。
+ *   （对照侧的对齐锚点在 Hime 不存在，见报告），数值以本文件为准。
  * - 报告相对路径、/proc/self/maps 的 RIME 映射统计、视图数排除面板。
  *
  * 真采样说明（诚实项）：Backdrop 是 Compose 专属
@@ -35,10 +35,10 @@ data class RimeMappedStats(
 )
 
 /**
- * DIALOG/MENU 面 tint（Jime `ThemeColor.glassTint(MENU, card, dark)` 同式，
+ * DIALOG/MENU 面 tint（对照实现 `ThemeColor.glassTint(MENU, card, dark)` 同式，
  * 只是不经 Compose Color，走 ARGB int；Hime 无 ThemeColor，公式原文照搬）：
  * 深色＝卡色 Hct tone+7 @ alpha 0.63；浅色＝卡色本身 @ alpha 0.55。
- * Hct 调用压制理由同 Jime ThemeColor（material 1.14.0 已钉死）。
+ * Hct 调用压制理由同对照实现 ThemeColor（material 1.14.0 已钉死）。
  */
 @SuppressLint("RestrictedApi")
 fun menuTintArgb(cardArgb: Int, dark: Boolean): Int {
@@ -51,7 +51,7 @@ fun menuTintArgb(cardArgb: Int, dark: Boolean): Int {
 }
 
 /**
- * 无背板时的玻璃回落（Jime Compose `GlassSurface` 无背板分支同式，Hime 无此分支，公式原文照搬）：
+ * 无背板时的玻璃回落（对照实现 Compose `GlassSurface` 无背板分支同式，Hime 无此分支，公式原文照搬）：
  * solid＝lerp(page, tint, tint.alpha)，再把 solid 盖到页色上，
  * 预合成不透明色（面板底是不透明的，不靠身后透）。
  */

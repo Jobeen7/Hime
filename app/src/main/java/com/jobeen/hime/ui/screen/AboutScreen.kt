@@ -118,7 +118,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
-    // 诊断模式开关（Jime 同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
+    // 诊断模式开关（与既有实现同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
     // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
     var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
     // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
@@ -486,8 +486,8 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}) {
                     title = stringResource(R.string.app_logs),
                     onClick = onOpenLogs,
                 )
-                // 诊断模式开关（Jime AboutScreen L470–480 同位置）：
-                // 在导出诊断日志行之上，副文即 Jime 文案。
+                // 诊断模式开关（与既有实现同位置）：
+                // 在导出诊断日志行之上，副文沿用既有文案。
                 SwitchRow(
                     title = stringResource(R.string.about_diag_mode),
                     subtitle = stringResource(R.string.about_diag_mode_desc),

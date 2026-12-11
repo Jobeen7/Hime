@@ -190,7 +190,6 @@ DEX_STRINGS="$(strings "$TMPDIR_V"/classes*.dex)"
 PRESENT_REQUIRED="
 Lcom/jobeen/hime/engine/rime/core/Rime;
 Lcom/jobeen/hime/engine/rime/core/RimeConfig;
-Lcom/jobeen/hime/engine/rime/core/RimeKeyEvent;
 Lcom/jobeen/hime/engine/rime/core/CandidateProto;
 Lcom/jobeen/hime/engine/rime/core/CommitProto;
 Lcom/jobeen/hime/engine/rime/core/ContextProto;

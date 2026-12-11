@@ -65,7 +65,7 @@ object DiagExport {
 
     /**
      * 空包判定：日志、崩溃、性能文件三者全空才算空；只剩其一也不算空
-     *（Jime 同口径：开关开了只产生 perf 文件时，导出也不出空包 Toast）。
+     *（与既有实现同口径：开关开了只产生 perf 文件时，导出也不出空包 Toast）。
      */
     fun isEmptyExport(logEmpty: Boolean, hasCrash: Boolean, perfFiles: List<File>): Boolean =
         logEmpty && !hasCrash && perfFiles.isEmpty()

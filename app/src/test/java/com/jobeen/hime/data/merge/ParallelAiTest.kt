@@ -14,8 +14,4 @@ class ParallelAiTest {
         assertFalse(ScriptExtension.allows(cs, "nope"))
         assertNull(ScriptExtension.validate("s", "1", cs))
     }
-    @Test fun backup_roundtrip() {
-        val m = UnifiedBackup.build(listOf(UnifiedBackup.Entry("data/a", 1, "abcd1234")))
-        assertNotNull(m); assertTrue(UnifiedBackup.verify(m!!))
-    }
 }

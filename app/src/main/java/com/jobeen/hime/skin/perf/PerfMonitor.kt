@@ -84,7 +84,7 @@ object PerfMonitor {
 
     /**
      * 内存采样最低间隔（SK-N5）：诊断开启时最多 1 次/5s。
-     * Jime 看门狗烧电教训的直接应用——绝不高频轮询、无延时紧循环。
+     * 看门狗烧电教训的直接应用——绝不高频轮询、无延时紧循环。
      */
     const val MEMORY_SAMPLE_MIN_INTERVAL_MS = 5_000L
 

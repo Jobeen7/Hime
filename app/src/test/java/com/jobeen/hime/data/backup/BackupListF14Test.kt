@@ -84,17 +84,6 @@ class BackupListF14Test {
         assertTrue(f.inputStatsPresent)
     }
 
-    // ---------------- 口令键剔除 ----------------
-
-    @Test
-    fun stripSecretKeysOnlyForClipSync() {
-        val keys = setOf("server_address", "username", "password")
-        val stripped = BackupListF14.stripSecretKeys("clipboard_sync", keys, setOf("password"))
-        assertEquals(setOf("server_address", "username"), stripped)
-        val kept = BackupListF14.stripSecretKeys("other_prefs", keys, setOf("password"))
-        assertEquals(keys, kept)
-    }
-
     // ---------------- 皮肤段编解码 ----------------
 
     private fun sampleFiles() = listOf(
@@ -262,7 +251,7 @@ class BackupListF14Test {
         assertEquals(4, parts.size)
         assertEquals(64, parts[2].length)
         assertEquals(
-            com.jobeen.hime.data.merge.BackupIo.sha256(bytes),
+            com.jobeen.hime.base.util.DigestUtil.sha256Hex(bytes),
             parts[2],
         )
     }
@@ -272,7 +261,7 @@ class BackupListF14Test {
         // G5-P3-3：旧版 FNV-1a 校验和的行不再验过，整段判损坏（fail-closed）。
         val bytes = "hello".toByteArray(Charsets.UTF_8)
         val encoded = "themes/a.json|5|" +
-            com.jobeen.hime.data.merge.BackupIo.fnv1a(bytes) +
+            com.jobeen.hime.data.clipboard.sync.ClipSyncWire.fnv1aHex(bytes) +
             "|" + BackupListF14.b64Encode(bytes, JdkBase64Codec)
         assertNull(BackupListF14.decodeThemeFiles(encoded, JdkBase64Codec))
     }

@@ -116,7 +116,7 @@ class DiagExportTest {
         }
     }
 
-    // ---- Jime 诊断模式移植：extraFiles（perf JSONL 以 performance/ 条目进 zip） ----
+    // ---- 诊断模式：extraFiles（perf JSONL 以 performance/ 条目进 zip） ----
 
     @Test
     fun writeDiagZip_extraFiles_attachedUnderGivenNames() {

@@ -4,13 +4,13 @@ package com.jobeen.hime.skin.appearance
 
 import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.skin.editor.SkinOverrides
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 
 /**
  * 覆盖层机制（E11 契约，见 f10-plan.md §2.3 第 3 条；C26 先行实现，
@@ -107,24 +107,9 @@ object AppearanceJsonMerge {
     fun decodeStyle(element: JsonElement): SkinStyle =
         json.decodeFromJsonElement(SkinStyle.serializer(), element)
 
-    /**
-     * 深合并：对象递归合并、标量（含数组）整体替换、patch 侧 [JsonNull]
-     * 表示删除该键。base 侧未被 patch 提及的键原样保留。
-     */
-    fun deepMerge(base: JsonObject, patch: JsonObject): JsonObject = buildJsonObject {
-        for ((key, value) in base) {
-            if (key !in patch) put(key, value)
-        }
-        for ((key, patchValue) in patch) {
-            if (patchValue is JsonNull) continue
-            val baseValue = base[key]
-            if (patchValue is JsonObject && baseValue is JsonObject) {
-                put(key, deepMerge(baseValue, patchValue))
-            } else {
-                put(key, patchValue)
-            }
-        }
-    }
+    /** 深合并唯一实现见 [SkinOverrides.merge]，此处只转发不另写一份。 */
+    fun deepMerge(base: JsonObject, patch: JsonObject): JsonObject =
+        SkinOverrides.merge(base, patch)
 
     /** 基线样式 + 覆盖层 JSON（null = 无覆盖层）-> 生效样式。 */
     fun resolveStyle(base: SkinStyle, overlay: JsonObject?): SkinStyle {

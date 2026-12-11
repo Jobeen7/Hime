@@ -230,14 +230,6 @@ Java_com_jobeen_hime_engine_rime_data_userdict_UserDictManager_getUserDictList(
     return vectorToJavaStringArray(env, dicts);
 }
 
-JNIEXPORT jboolean JNICALL
-Java_com_jobeen_hime_engine_rime_data_userdict_UserDictManager_restoreUserDict(
-        JNIEnv *env, jclass, jstring snapshot_file) {
-    jni::StringChars path(env, snapshot_file);
-    auto *api = leversApi();
-    return api ? api->restore_user_dict(path.get()) : JNI_FALSE;
-}
-
 JNIEXPORT jint JNICALL
 Java_com_jobeen_hime_engine_rime_data_userdict_UserDictManager_exportUserDict(
         JNIEnv *env, jclass, jstring dict_name, jstring text_file) {

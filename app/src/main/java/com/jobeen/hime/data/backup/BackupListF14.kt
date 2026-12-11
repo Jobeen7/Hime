@@ -4,7 +4,7 @@ package com.jobeen.hime.data.backup
 
 import com.jobeen.hime.base.speech.cloud.AndroidBase64Codec
 import com.jobeen.hime.base.speech.cloud.Base64Codec
-import com.jobeen.hime.data.merge.BackupIo
+import com.jobeen.hime.base.util.DigestUtil
 
 /**
  * F14 备份清单对齐（纯函数，无 Android 依赖，JVM 单测可跑）：
@@ -85,14 +85,6 @@ object BackupListF14 {
         inputStatsPresent = hasInputStats,
     )
 
-    /**
-     * 剔除备份禁入的偏好键（纯集合运算）：只有剪贴板同步配置表
-     * 剔除口令键，其余表原样。调用方把 [secretKeys] 传为
-     * ClipSyncPrefs.backupExcludedKeys，不在本模块硬编码键名。
-     */
-    fun stripSecretKeys(prefsName: String, keys: Set<String>, secretKeys: Set<String>): Set<String> =
-        if (prefsName == CLIP_SYNC_PREFS_NAME) keys - secretKeys else keys
-
     // ---------------- 皮肤段 ----------------
 
     /** 皮肤段内一个文件：相对路径（themes/... 或 skin_library/...）+ 原始字节。 */
@@ -128,7 +120,7 @@ object BackupListF14 {
             if (total > MAX_THEMES_BYTES) return null
         }
         return files.joinToString("\n") { f ->
-            "${f.relPath}|${f.bytes.size}|${BackupIo.sha256(f.bytes)}|${b64Encode(f.bytes, codec)}"
+            "${f.relPath}|${f.bytes.size}|${DigestUtil.sha256Hex(f.bytes)}|${b64Encode(f.bytes, codec)}"
         }
     }
 
@@ -152,7 +144,7 @@ object BackupListF14 {
             val bytes = b64Decode(b64, codec) ?: return null
             val size = sizeText.toIntOrNull() ?: return null
             if (size < 0 || size != bytes.size) return null
-            if (BackupIo.sha256(bytes) != checksum) return null
+            if (DigestUtil.sha256Hex(bytes) != checksum) return null
             total += bytes.size
             if (total > MAX_THEMES_BYTES) return null
             out += ThemeFile(relPath, bytes)
@@ -217,7 +209,7 @@ object BackupListF14 {
         }
         return snapshots.joinToString("\n") { s ->
             val bytes = s.text.toByteArray(Charsets.UTF_8)
-            "${s.dictName}|${bytes.size}|${BackupIo.sha256(bytes)}|${b64Encode(bytes, codec)}"
+            "${s.dictName}|${bytes.size}|${DigestUtil.sha256Hex(bytes)}|${b64Encode(bytes, codec)}"
         }
     }
 
@@ -242,7 +234,7 @@ object BackupListF14 {
             val bytes = b64Decode(b64, codec) ?: return null
             val size = sizeText.toIntOrNull() ?: return null
             if (size < 0 || size != bytes.size) return null
-            if (BackupIo.sha256(bytes) != checksum) return null
+            if (DigestUtil.sha256Hex(bytes) != checksum) return null
             if (bytes.size > MAX_USERDB_DICT_BYTES) return null
             total += bytes.size
             if (total > MAX_USERDB_TOTAL_BYTES) return null

@@ -195,16 +195,6 @@ object BackupManager {
         )
     }
 
-    /**
-     * 便携 JSON 备份的源数据（§3.2-15）：复用 [collectPayload] 同一采集
-     * 路径（prefs＋Room 五表＋AI 七表＋统计＋主题＋用户词库），不另造
-     * 一套。投影／落盘见 [PortableBackup]；本函数不动加密 zip 口径。
-     */
-    internal suspend fun collectPayloadForPortable(): JSONObject {
-        requireBackupGateEnabled()
-        return collectPayload("便携备份").json
-    }
-
     /** 把已收集的载荷 JSON 加密为备份文件字节。头部组装（JSONObject）
      * 与 [encryptBytes] 的字符串拼装同格式、不同形状（org.json 在 JVM
      * 单测里是桩，见 [encryptBytes] 的 KDoc）；盐／IV 生成、KDF、

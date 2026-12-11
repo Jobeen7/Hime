@@ -488,7 +488,7 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_aboutRows_includeDiagMode() {
-        // Jime 诊断模式移植：关于页开关行进索引，设置目录搜索「诊断模式」可达。
+        // 诊断模式：关于页开关行进索引，设置目录搜索「诊断模式」可达。
         val rows = catalogRows().filter { it.pageKey == "about" }
         assertTrue(rows.any { it.titleRes == R.string.about_diag_mode })
     }

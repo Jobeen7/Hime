@@ -9,7 +9,7 @@ import com.jobeen.hime.data.manager.KeyboardManager
 /**
  * 符号补全三开关（E09，Hime 原生实现）。
  *
- * 旧的单开关 `keyboard.symbol_pairing_enabled`（默认开，Jime 侧遗留
+ * 旧的单开关 `keyboard.symbol_pairing_enabled`（默认开，旧侧遗留
  * 口径）已废弃，不再读写、不做迁移：本项以三开关为准重做。
  *
  * - enabled：总开关（默认关）。
