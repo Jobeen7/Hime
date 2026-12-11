@@ -274,9 +274,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_multilang_title, "multilang"),
     CatalogRow(R.string.merged_external_title, "rime"),
     // S3：Rime AI 助手在 RIME 页内，搜索直达输入方案页的助手分段。
-    // 行页键用分段别名键（同 merged_external_title 用 "rime" 的做法），
-    // 不用父页键 "schema"：schema 页不用脚手架、不消费定位请求。
-    CatalogRow(R.string.rime_assistant_title, "rime_assistant", sectionKey = "rime_assistant"),
+    // sectionKey 行的 pageKey 必须是父页键（onOpenSection 只认父页键，
+    // 别名键点击落空）；sectionKey 保持分段键直达助手分段。
+    CatalogRow(R.string.rime_assistant_title, "schema", sectionKey = "rime_assistant"),
     // G08：JS 工具栏插件页也有同名开关行（脚本扩展总开关），搜得到、定得到位。
     CatalogRow(R.string.merged_script_title, "js_toolbar_plugins"),
     CatalogRow(R.string.merged_backup_title, "backup"),
@@ -321,6 +321,14 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.licenses_index, "about"),
     // 命令面板：离线翻译语言包（F12b）。
     CatalogRow(R.string.translation_packs_title, "ai"),
+    // AI 编辑三开关（命令面板页 ai 分段）＋常用句学习开关（候选页）。
+    CatalogRow(R.string.ai_edit_panel_enabled_title, "ai", sectionKey = "ai"),
+    CatalogRow(R.string.ai_edit_auto_select_title, "ai", sectionKey = "ai"),
+    CatalogRow(R.string.ai_edit_default_last_asr_title, "ai", sectionKey = "ai"),
+    CatalogRow(
+        R.string.sentence_learning_title, "candidates",
+        R.string.candidate_content, sectionKey = "candidates",
+    ),
     // E3：AI 主题助手页（§3.2-2）挂接——页标题行一列。
     CatalogRow(R.string.ai_theme_assistant_title, "ai_theme_assistant"),
     // 外观：应用外观、应用语言（C10）。

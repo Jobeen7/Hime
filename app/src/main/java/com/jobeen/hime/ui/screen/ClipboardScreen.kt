@@ -15,11 +15,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,21 +27,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.clipboard.ClearUrlsFilter
 import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
-import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
 import com.jobeen.hime.data.clipboard.sync.QuickSyncResult
 import com.jobeen.hime.data.clipboard.sync.QuickSyncTileLogic
 import com.jobeen.hime.data.clipboard.sync.quickSyncNow
 import com.jobeen.hime.data.manager.ClipboardEntryLocator
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
@@ -56,8 +49,6 @@ import kotlinx.coroutines.withContext
 fun ClipboardScreen(
     onBack: () -> Unit,
     initialClipboardId: Long = -1L,
-    /** 点「自定义提取规则」进规则管理页。 */
-    onOpenClipExtractRules: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -97,21 +88,6 @@ fun ClipboardScreen(
     }
     var returnAfterPaste by remember {
         mutableStateOf(ClipboardManager.isReturnAfterPasteEnabled(context))
-    }
-    // G02：自定义提取规则数（副标题用）；从规则管理页回来时刷新
-    // （与 ContactsSettingsScreen 的 ON_RESUME 刷新同模式）。
-    var extractRulesCount by remember {
-        mutableIntStateOf(ClipExtractPrefs.loadRules(context).size)
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                extractRulesCount = ClipExtractPrefs.loadRules(context).size
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val scope = rememberCoroutineScope()
 
@@ -300,15 +276,8 @@ fun ClipboardScreen(
                     // 任一前置未开时开关不可用，并显示缺哪一项。
                     enabled = listeningEnabled && promptEnabled,
                 )
-                // G02：自定义提取规则管理页入口（副标题写当前规则数）。
-                NavRow(
-                    title = stringResource(R.string.clip_extract_rules_title),
-                    subtitle = stringResource(
-                        R.string.clip_extract_rules_count,
-                        extractRulesCount,
-                    ),
-                    onClick = onOpenClipExtractRules,
-                )
+                // 自定义提取规则入口只留剪贴板父页列表一行（页内行已删，
+                // 与跨设备同步行去重同口径，守门见 DedupSettingsRowsTest）。
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),

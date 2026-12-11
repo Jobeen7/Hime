@@ -36,7 +36,6 @@ class ClipboardActivity : ImeActivity() {
             "clipboard" -> ClipboardScreen(
                 onBack = { section = null },
                 initialClipboardId = clipboardId,
-                onOpenClipExtractRules = { section = "clip_rules" },
             )
             else -> ParentSectionList(
                 title = stringResource(R.string.clipboard_manager),
