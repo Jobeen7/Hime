@@ -115,6 +115,10 @@ object UserThemePack {
             version = "2.1",
             colors = colors,
             backgroundImage = scheme.backgroundImageAsset,
+            // M-H2：新建主题继承源主题的模糊／亮度（不只配色）——
+            // 源主题带背景图 blur/亮度时，新建包原值携带。
+            backgroundBlurRadius = scheme.backgroundBlurRadiusDp,
+            backgroundBrightness = scheme.backgroundBrightness,
         )
     }
 
@@ -126,6 +130,10 @@ object UserThemePack {
             put("version", pack.version)
             if (pack.backgroundImage != null) put("backgroundImage", pack.backgroundImage)
             else put("backgroundImage", JsonNull)
+            // M-H2：模糊／亮度随包落盘（与 ThemePackParser 的读字段同名），
+            // 否则新建包继承的值在下次加载时丢回默认值。
+            put("backgroundBlurRadius", pack.backgroundBlurRadius.toDouble())
+            put("backgroundBrightness", pack.backgroundBrightness.toDouble())
             for ((role, value) in pack.colors) {
                 put(role, value)
             }
@@ -152,47 +160,94 @@ object UserThemePack {
     /**
      * 新建空白主题并落盘：包文件原子写 + 登记表 upsert；任一步失败返回 null，
      * 不留半成品登记（先写文件再登记，登记失败时删包文件）。
-     * 调用方在 IO 线程调。
+     * 落盘漏斗见 [savePack]；调用方在 IO 线程调。
      */
     fun create(root: File, scheme: KeyboardColors.ColorScheme, isDark: Boolean): ThemePack? {
         val (name, skinId) = nextNameAndId(root)
         val pack = blankPackFromScheme(scheme, name, skinId, isDark)
+        return if (savePack(root, pack)) pack else null
+    }
+
+    /**
+     * M-A7 收敛：落盘一主题包的唯一漏斗（新建 C5 与随机 C4 共用）——
+     * 包文件原子写 + 登记表 upsert（来源 [SOURCE]）；任一步失败返回
+     * false，不留半成品登记（登记失败时删包文件）。调用方在 IO 线程调。
+     */
+    fun savePack(root: File, pack: ThemePack): Boolean {
         val bytes = encode(pack)
         val written = runCatching {
-            AtomicFiles.write(packFile(root, skinId), bytes)
+            AtomicFiles.write(packFile(root, pack.skinId), bytes)
             true
         }.getOrDefault(false)
-        if (!written) return null
+        if (!written) return false
         val entry = SkinCatalog.Entry(
-            id = skinId,
-            name = name,
+            id = pack.skinId,
+            name = pack.name,
             source = SOURCE,
             hash = DigestUtil.sha256Hex(bytes),
             styleSource = PACK_FILE_NAME,
         )
         if (!SkinCatalog.upsert(root, entry)) {
-            runCatching { packFile(root, skinId).delete() }
-            return null
+            runCatching { packFile(root, pack.skinId).delete() }
+            return false
         }
-        return pack
+        return true
+    }
+
+    /**
+     * M-A7/M-I14 删除漏斗：只删来源为 [SOURCE] 的用户新建主题包
+     * （内置包不可经此路删）；删包文件 + 登记条目。文件已缺失时
+     * 仍清登记。内存侧由调用方调 [ThemePackStore.removeUserPack]。
+     */
+    fun delete(root: File, skinId: String): Boolean {
+        val entry = SkinCatalog.get(root, skinId) ?: return false
+        if (entry.source != SOURCE) return false
+        runCatching { packFile(root, skinId).delete() }
+        return SkinCatalog.remove(root, skinId)
     }
 
     /**
      * 回读全部用户新建主题包（登记表来源 [SOURCE] 的条目逐个解析包文件；
      * 文件缺失／损坏只跳过该套，不抛异常、不阻塞其余套）。
      */
-    fun loadAll(root: File): List<ThemePack> {
+    fun loadAll(root: File): List<ThemePack> = loadAllWithFailures(root).first
+
+    /**
+     * M-I3：与 [loadAll] 同口径，但把失败也带出来——损坏的用户包不得
+     * 静默消失：失败项含 skinId、原因与登记名，供
+     * [ThemePackStore.load] 并进 `LoadReport.failures`（与内置包同一
+     * 展示行：计数 + 名称）与 `DiagLog`。
+     */
+    fun loadAllWithFailures(root: File): Pair<List<ThemePack>, List<ThemePackStore.PackFailure>> {
         val packs = ArrayList<ThemePack>()
+        val failures = ArrayList<ThemePackStore.PackFailure>()
         for (entry in SkinCatalog.load(root).entries) {
             if (entry.source != SOURCE) continue
             val file = packFile(root, entry.id)
             val bytes = runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
-                ?: continue
+                ?: run {
+                    failures.add(
+                        ThemePackStore.PackFailure(
+                            skinId = entry.id,
+                            assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                            reason = "file_missing",
+                            displayName = entry.name,
+                        ),
+                    )
+                    continue
+                }
             when (val parsed = ThemePackParser.parse(bytes, entry.id, "skins/${entry.id}/$PACK_FILE_NAME")) {
                 is ThemePackResult.Ok -> packs.add(parsed.pack)
-                is ThemePackResult.Failed -> continue
+                is ThemePackResult.Failed -> failures.add(
+                    ThemePackStore.PackFailure(
+                        skinId = entry.id,
+                        assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                        reason = parsed.reason,
+                        displayName = entry.name,
+                    ),
+                )
             }
         }
-        return packs
+        return packs to failures
     }
 }

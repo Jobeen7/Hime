@@ -52,7 +52,7 @@ class RandomThemeTest {
                 for ((role, value) in pack.colors) {
                     assertEquals("seed=$seed role=$role must be opaque", 0xFF, (value ushr 24) and 0xFF)
                 }
-                assertEquals(RandomTheme.RANDOM_THEME_ID, pack.skinId)
+                assertTrue(pack.skinId, pack.skinId.startsWith(RandomTheme.RANDOM_THEME_ID_PREFIX))
                 assertEquals(isDark, pack.isDark)
             }
         }
@@ -130,7 +130,7 @@ class RandomThemeTest {
 
     @Test fun generatedPackConvertsToKeyboardTheme() {
         val theme = generateRandomThemePack(Random(7), true).toKeyboardTheme()
-        assertEquals(RandomTheme.RANDOM_THEME_ID, theme.id)
+        assertTrue(theme.id, theme.id.startsWith(RandomTheme.RANDOM_THEME_ID_PREFIX))
         assertEquals("随机主题", theme.name)
     }
 

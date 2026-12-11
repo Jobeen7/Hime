@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.jobeen.hime.skin.pack
 
+import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.skin.appearance.WallpaperPalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -27,8 +28,12 @@ import kotlin.random.Random
  */
 object RandomTheme {
 
-    /** 随机主题固定 id：每次重随原位替换同一自定义主题槽，不占新槽。 */
-    const val RANDOM_THEME_ID = "pack:random-theme"
+    /**
+     * 随机主题 id 前缀（M-A7）：`pack:` 是内置清单保留前缀，不复用；
+     * 随机包走用户包追加路径，每次生成内容不同即 id 不同
+     * （内容 hash 后 8 位），不再是固定 id 原位替换。
+     */
+    const val RANDOM_THEME_ID_PREFIX = "user:random-"
 
     /** 随机主题显示名（KeyboardTheme.displayName 对未知 id 原样取 name）。 */
     const val RANDOM_THEME_NAME = "随机主题"
@@ -134,8 +139,16 @@ fun generateRandomThemePack(random: Random = Random.Default, isDark: Boolean? = 
     check(ThemePackParser.REQUIRED_COLOR_ROLES.all { it in colors }) {
         "generated pack missing required roles"
     }
+    // M-A7：id 由包内容派生（同内容同 id，可复现；不同内容不同 id，
+    // 每次生成追加一新包，不再固定 id 原位替换）。
+    val skinId = RandomTheme.RANDOM_THEME_ID_PREFIX +
+        DigestUtil.sha256Hex(
+            colors.entries.sortedBy { it.key }
+                .joinToString(",") { "${it.key}=${it.value}" }
+                .toByteArray(Charsets.UTF_8),
+        ).take(8)
     return ThemePack(
-        skinId = RandomTheme.RANDOM_THEME_ID,
+        skinId = skinId,
         assetPath = "",
         name = RandomTheme.RANDOM_THEME_NAME,
         isDark = dark,

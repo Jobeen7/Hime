@@ -324,6 +324,7 @@
     <string name="backup_report_included">%1$s: included</string>
     <string name="backup_report_not_present">%1$s: not included (nothing on this device)</string>
     <string name="backup_report_skipped_limit">%1$s: not included (%2$s, over the %3$s limit)</string>
+    <string name="backup_report_skipped_limit_root">%1$s (%2$s): not included (%3$s, over the %4$s limit)</string>
     <string name="backup_report_skipped_failed">%1$s: not included (export failed)</string>
     <string name="backup_report_userdb_included">%1$s: %2$d dictionaries included</string>
     <string name="backup_report_userdb_partial">%1$s: %2$d included, %3$d skipped (%4$s)</string>
@@ -876,6 +877,7 @@
     <string name="icon_theme_name_hint">Enter a theme name</string>
     <string name="icon_theme_new">New icon theme</string>
     <string name="icon_theme_no_themes">No icon themes yet; tap New at the bottom right</string>
+    <string name="icon_theme_corrupt_row">Corrupted, can be deleted</string>
     <string name="icon_theme_qr_import">Import</string>
     <string name="icon_theme_qr_imported">Imported icon theme \"%1$s\"</string>
     <string name="icon_theme_qr_invalid">Invalid QR code: not an icon theme code, or the content is corrupted</string>
@@ -1063,6 +1065,7 @@
     <string name="keyboard_theme_scan_source">Choose import method</string>
     <string name="keyboard_theme_share_failed">Sharing failed. Please try again.</string>
     <string name="keyboard_theme_share_subtitle">Scan with another device to import this theme</string>
+    <string name="theme_qr_colors_only">The QR code shares colors only: key sounds, bindings, and background image assets are not included</string>
     <string name="keyboard_theme_share_text">Keyboard theme: %1$s\nTheme code: %2$s</string>
     <string name="keyboard_theme_share_title">Keyboard theme QR code</string>
     <string name="kind_emoji">Emoji</string>
@@ -1205,7 +1208,7 @@
     <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s is outside 50–200; ignored</string>
     <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s is outside 50–200; ignored</string>
     <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s is outside 50–200; ignored</string>
-    <string name="layout_issue_missing_stable_id">Row %1$d has a key without stableId; one was generated</string>
+    <string name="layout_issue_missing_stable_id">Row %1$d has a key without stableId; one was derived from its row and column</string>
     <string name="layout_issue_key_width_invalid">Row %1$d key “%2$s” has an invalid width; evenly split within the row</string>
     <string name="layout_issue_action_unparsable">Row %1$d key “%2$s”: %3$s could not be parsed; fell back to the label text</string>
     <string name="layout_issue_action_not_array">Row %1$d key “%2$s”: %3$s is not an array; ignored</string>
@@ -1292,6 +1295,8 @@
     <string name="skin_issue_file_too_large">File too large (over 256 MiB)</string>
     <string name="skin_issue_unknown_format">Unrecognized skin file format: %1$s</string>
     <string name="skin_issue_staging_failed">Failed to write the staging file</string>
+    <string name="skin_issue_install_failed">Failed to write the skin source file</string>
+    <string name="skin_issue_rename_failed">Failed to rename the skin directory</string>
     <string name="skin_issue_yaml_parse_failed">Failed to parse the YAML theme</string>
     <string name="skin_issue_json_decode_failed">Failed to decode the appearance/layout JSON</string>
     <string name="skin_issue_layout_json_decode_failed">Failed to decode the layout JSON</string>
@@ -2205,6 +2210,10 @@
     <string name="theme_editor_factory_failed">Failed to restore</string>
     <string name="theme_color_alpha">Opacity</string>
     <string name="theme_editor_reset_factory">Restore factory style</string>
+    <string name="theme_editor_reset_baseline">Reset to state when opened</string>
+    <string name="theme_editor_discard_title">Discard unsaved changes?</string>
+    <string name="theme_editor_discard_message">This theme has unsaved changes. Going back will discard them.</string>
+    <string name="theme_editor_discard">Discard</string>
     <string name="theme_editor_reset_factory_message">This deletes all customizations of %1$s and restores the theme\'s built-in look.</string>
     <string name="theme_editor_reset_confirm">Restore</string>
     <string name="theme_editor_export_patch">Export my changes (patch)</string>
@@ -2261,6 +2270,8 @@
     <string name="theme_editor_color_toast_back">Toast background</string>
     <string name="theme_editor_color_toast_text">Toast text</string>
     <string name="theme_editor_slider_corner">Corner radius</string>
+    <string name="theme_editor_slider_blur">Background blur</string>
+    <string name="theme_editor_slider_brightness">Background brightness</string>
     <string name="theme_editor_slider_border_width">Border width</string>
     <string name="theme_editor_slider_inset_x">Horizontal spacing</string>
     <string name="theme_editor_slider_inset_y">Vertical spacing</string>

@@ -182,4 +182,76 @@ class SkinSnapshotStoreTest {
         // 的深浅槽选择由 PreviewLiveParityTest 的角色表往返覆盖。
         assertEquals(33.0, snapshot.style.typography.keySize!!, 0.0)
     }
+
+    // M-A5：莫奈深色板丢失——builtinSlots 对槽位对之外的主题两槽
+    // 取同一主题；莫奈预设 colors = LightFallback（静态浅色），深槽
+    // 于是等于浅色回落。修法：莫奈深槽取 DarkFallback 角色表。
+    // 纯决策函数 builtinSlotThemes（JVM 可测；MonetPalette 的
+    // DarkFallback 以参数注入，避免主机单测触发 Color.rgb）。
+    @Test
+    fun builtinSlotThemes_monetDarkSlotUsesDarkFallback() {
+        val light = rawScheme(keyBackground = 0xFFFDFBFF.toInt())
+        val dark = rawScheme(keyBackground = 0xFF1E1F25.toInt())
+        val monet = com.jobeen.hime.data.keyboard.theme.KeyboardTheme(
+            id = "monet", name = "monet", colors = light,
+        )
+        val (_, lightSlot, darkSlot) = SkinSnapshotStore.builtinSlotThemes(
+            theme = monet, lightTheme = monet, darkTheme = monet,
+            monetDarkFallback = dark,
+        )
+        assertEquals(0xFFFDFBFF.toInt(), lightSlot.colors.keyBackground)
+        assertEquals(0xFF1E1F25.toInt(), darkSlot.colors.keyBackground)
+    }
+
+    @Test
+    fun builtinSlotThemes_nonMonetPassesThrough() {
+        val light = rawScheme(keyBackground = 0xFF111111.toInt())
+        val dark = rawScheme(keyBackground = 0xFF222222.toInt())
+        val theme = com.jobeen.hime.data.keyboard.theme.KeyboardTheme(
+            id = "light", name = "light", colors = light,
+        )
+        val darkTheme = com.jobeen.hime.data.keyboard.theme.KeyboardTheme(
+            id = "amoled", name = "amoled", colors = dark,
+        )
+        val (_, lightSlot, darkSlot) = SkinSnapshotStore.builtinSlotThemes(
+            theme = theme, lightTheme = theme, darkTheme = darkTheme,
+            monetDarkFallback = rawScheme(keyBackground = 0xFF333333.toInt()),
+        )
+        assertEquals(0xFF111111.toInt(), lightSlot.colors.keyBackground)
+        assertEquals(0xFF222222.toInt(), darkSlot.colors.keyBackground)
+    }
+
+    private fun rawScheme(keyBackground: Int): com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme =
+        com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme(
+            keyBackground = keyBackground,
+            keyPressed = 0xFF222222.toInt(),
+            keyBorderStroke = 0xFF333333.toInt(),
+            specialKeyBackground = 0xFF444444.toInt(),
+            specialKeyPressed = 0xFF555555.toInt(),
+            specialKeyBorderStroke = 0xFF666666.toInt(),
+            accentKeyBackground = 0xFF777777.toInt(),
+            accentKeyPressed = 0xFF888888.toInt(),
+            accentKeyBorderStroke = 0xFF999999.toInt(),
+            keyText = 0xFFAAAAAA.toInt(),
+            specialKeyText = 0xFFBBBBBB.toInt(),
+            accentKeyText = 0xFFCCCCCC.toInt(),
+            altText = 0xFFDDDDDD.toInt(),
+            background = 0xFFEEEEEE.toInt(),
+            panel = com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PanelColors(
+                background = 0xFFEEEEEE.toInt(),
+                toolbarText = 0xFFAAAAAA.toInt(),
+                toolbarActived = 0xFF777777.toInt(),
+                toolbarIcon = 0xFFDDDDDD.toInt(),
+                candidateBackground = 0xFFEEEEEE.toInt(),
+                candidateText = 0xFFAAAAAA.toInt(),
+                candidateIndex = 0xFFDDDDDD.toInt(),
+                candidateDivider = 0xFF222222.toInt(),
+                toolbarPressed = 0xFF222222.toInt(),
+            ),
+            pinner = com.jobeen.hime.data.keyboard.theme.KeyboardColors.ColorScheme.PinnerColors(
+                background = 0xFF111111.toInt(),
+                textColor = 0xFFAAAAAA.toInt(),
+                secondaryTextColor = 0xFFDDDDDD.toInt(),
+            ),
+        )
 }

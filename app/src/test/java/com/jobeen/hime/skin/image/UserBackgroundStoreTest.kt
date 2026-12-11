@@ -19,11 +19,12 @@ import org.junit.Test
  */
 class UserBackgroundStoreTest {
 
+    /** 真实 1x1 PNG（PIL 生成）＋零填充；M-I8 后校验含界限解码，魔数＋填充不再合法。 */
     private fun pngBytes(size: Int = 100): ByteArray {
-        val header = byteArrayOf(
-            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        val real = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
         )
-        return header + ByteArray(maxOf(0, size - header.size))
+        return real + ByteArray(maxOf(0, size - real.size))
     }
 
     @Test
@@ -34,6 +35,44 @@ class UserBackgroundStoreTest {
         assertTrue(File(dir, "assets/$id").isFile)
         assertEquals(id, prefs.getString(UserBackgroundStore.KEY_OVERRIDE_ASSET, null))
         assertEquals(id, UserBackgroundStore.overrideAssetId(prefs, dir))
+    }
+
+    /**
+     * M-I11 守门：同字节重选时，磁盘上的截断文件（旧直接写中途被杀的残留）
+     * 不可直接信任——须重写为完整文件；写盘走原子写（临时文件＋重命名），
+     * 目标文件在任一时刻要么完整要么不存在。
+     */
+    @Test
+    fun `save same bytes rewrites truncated file instead of trusting it`() = runWithTempDir { dir ->
+        val prefs = FakePrefs()
+        val bytes = pngBytes(100)
+        val id = UserBackgroundStore.saveTo(dir, prefs, bytes)!!
+        val file = File(dir, "assets/$id")
+        assertTrue(file.isFile)
+        // 模拟旧直接写中途被杀留下的截断文件。
+        file.writeBytes(bytes.copyOf(10))
+        assertEquals(bytes.size / 10, file.length().toInt())
+        val again = UserBackgroundStore.saveTo(dir, prefs, bytes)
+        assertEquals(id, again)
+        assertEquals(bytes.size.toLong(), file.length())
+        assertTrue(bytes.contentEquals(file.readBytes()))
+    }
+
+    @Test
+    fun `save uses atomic write not direct outputStream`() {
+        val source = mainSourceText()
+        assertTrue(source.contains("AtomicFiles.write("))
+        assertFalse(source.contains("file.outputStream()"))
+    }
+
+    private fun mainSourceText(): String {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "src/main/java/com/jobeen/hime/skin/image/UserBackgroundStore.kt")
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile
+        }
+        throw IllegalStateException("module main root not found")
     }
 
     @Test

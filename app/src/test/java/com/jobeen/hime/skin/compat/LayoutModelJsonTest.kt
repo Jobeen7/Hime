@@ -272,4 +272,22 @@ class LayoutModelJsonTest {
         assertNull(decoded!!.model.auxBar)
         assertEquals(1, decoded.model.rows.size)
     }
+
+    @Test fun missingStableId_derivedFromRowCol_deterministically() {
+        // M-F7 守门（报告 FMT-M8）：缺 stableId 的键按行列确定性派生，
+        // 与 CrossDeviceJson.toLayoutModel 同口径（r{行}c{列}，0 起）；
+        // 两次解码同一文件得到同一组 id。现状是随机 UUID，每次不同。
+        val text = """{"name":"x","rows":[
+            {"keys":[{"label":"q","width":0.5},{"label":"w","width":0.5}]},
+            {"keys":[{"label":"a","width":1.0}]}
+        ]}"""
+        val first = LayoutModelJson.decode(text, "x")
+        val second = LayoutModelJson.decode(text, "x")
+        assertNotNull(first)
+        assertNotNull(second)
+        val firstIds = first!!.model.rows.flatten().map { it.stableId }
+        assertEquals(listOf("r0c0", "r0c1", "r1c0"), firstIds)
+        assertEquals(firstIds, second!!.model.rows.flatten().map { it.stableId })
+        assertTrue(first.issues.isNotEmpty())
+    }
 }

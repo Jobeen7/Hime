@@ -7,11 +7,15 @@ import com.jobeen.hime.skin.compat.BdsSkinParser
 import com.jobeen.hime.skin.compat.CompatLayoutMapper
 import com.jobeen.hime.skin.compat.CustomLayoutReader
 import com.jobeen.hime.skin.compat.ThemeModelBuilder
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.SpriteFrame
+import com.jobeen.hime.skin.model.mergeSpriteMaps
+import com.jobeen.hime.skin.model.parseSpriteMaps
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -21,6 +25,9 @@ import java.io.File
  * 失败返回 null（调用方回退，绝不抛）。
  *
  * - 缓存只在内存：热路径 `peek()` 是同步内存读，不解析、不扫目录；
+ *   P-05：命中时对源文件做一次 stat（mtime + length，与
+ *   `SkinCatalog.load` 同口径），stat 变则失效重建——盘上文件被外路
+ *   改写（备份恢复等）后不再读旧快照；不做全文件 hash；
  * - 来源文件永远是真相：缓存未命中即按登记表重读源文件重建；
  * - 深浅切换由 [noteDarkMode] 通知：深浅翻转时激活快照代次 +1 并清缓存，
  *   使颜色随之切换且诊断行可观测；
@@ -33,7 +40,15 @@ object SkinSnapshotFactory {
     private var configuredRoot: File? = null
 
     private val lock = Any()
-    private val cache = mutableMapOf<String, SkinSnapshot>()
+
+    /** 内存快照 + 建快照时源文件的 stat（P-05：命中时比对，变则重建）。 */
+    private data class CachedSnapshot(
+        val snapshot: SkinSnapshot,
+        val layoutStat: Pair<Long, Long>?,
+        val styleStat: Pair<Long, Long>?,
+    )
+
+    private val cache = mutableMapOf<String, CachedSnapshot>()
 
     @Volatile
     private var lastDark: Boolean? = null
@@ -44,13 +59,45 @@ object SkinSnapshotFactory {
 
     fun configuredRoot(): File? = configuredRoot
 
+    /**
+     * P-05：命中时对布局／样式源文件做一次 stat（mtime + length），
+     * 任一 stat 变化即失效重建；源文件被删则返回 null（与重建口径一致）。
+     */
     fun peek(skinId: String): SkinSnapshot? {
         val root = configuredRoot ?: return null
-        synchronized(lock) { cache[skinId]?.let { return it } }
+        val cached = synchronized(lock) { cache[skinId] }
+        if (cached != null) {
+            val entry = SkinCatalog.get(root, skinId) ?: run {
+                synchronized(lock) { cache.remove(skinId) }
+                return null
+            }
+            if (statsMatch(root, entry, cached)) return cached.snapshot
+            synchronized(lock) { cache.remove(skinId) }
+        }
         val built = rebuild(root, skinId) ?: return null
-        synchronized(lock) { cache[skinId] = built }
+        val entry = SkinCatalog.get(root, skinId)
+        synchronized(lock) {
+            cache[skinId] = CachedSnapshot(built, layoutStat(root, entry), styleStat(root, entry))
+        }
         return built
     }
+
+    /** 源文件 stat（与 `SkinCatalog.load` 同口径：mtime + length）。 */
+    private fun statOf(file: File): Pair<Long, Long>? =
+        runCatching { if (file.isFile) file.lastModified() to file.length() else null }.getOrNull()
+
+    private fun layoutStat(root: File, entry: SkinCatalog.Entry?): Pair<Long, Long>? {
+        val name = entry?.layoutSource ?: return null
+        return statOf(File(SkinCatalog.skinDir(root, entry.id), name))
+    }
+
+    private fun styleStat(root: File, entry: SkinCatalog.Entry?): Pair<Long, Long>? {
+        val name = entry?.styleSource ?: return null
+        return statOf(File(SkinCatalog.skinDir(root, entry.id), name))
+    }
+
+    private fun statsMatch(root: File, entry: SkinCatalog.Entry, cached: CachedSnapshot): Boolean =
+        layoutStat(root, entry) == cached.layoutStat && styleStat(root, entry) == cached.styleStat
 
     fun peekActive(): SkinSnapshot? {
         val root = configuredRoot ?: return null
@@ -58,8 +105,18 @@ object SkinSnapshotFactory {
         return peek(activeId)
     }
 
+    /**
+     * 快照失效：清该皮肤内存快照，并使图片缓存世代 +1（M-R8）——
+     * 在途解码结果作废，不会把旧皮肤的图片贴到新皮肤上。
+     */
     fun invalidate(skinId: String) {
         synchronized(lock) { cache.remove(skinId) }
+        SkinImageStore.invalidate()
+    }
+
+    fun invalidateAll() {
+        synchronized(lock) { cache.clear() }
+        SkinImageStore.invalidate()
     }
 
     /**
@@ -85,9 +142,15 @@ object SkinSnapshotFactory {
         val assetDir = SkinCatalog.assetDir(root, skinId)
         val layoutFile = File(SkinCatalog.skinDir(root, skinId), entry.layoutSource)
         if (!layoutFile.isFile) return null
-        val (layout, name, styleFromLayout, layoutIssues) =
+        val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
         val style = parseStyleSource(root, skinId, entry) ?: styleFromLayout ?: SkinStyle()
+        // M-R2：精灵图表取样式文件（与 keyStyles 同源）与布局文件两处
+        // 之并（样式文件逐帧优先）；两处皆无即空表（裁剪按整图计）。
+        val spriteMaps = mergeSpriteMaps(
+            layoutSpriteMaps,
+            parseStyleSpriteMaps(root, skinId, entry),
+        )
         val snapshot = SkinSnapshot(
             skinId = skinId,
             name = name,
@@ -97,6 +160,7 @@ object SkinSnapshotFactory {
             layout = layout,
             style = style,
             assetDir = assetDir,
+            spriteMaps = spriteMaps,
         )
         return snapshot
     }
@@ -106,6 +170,8 @@ object SkinSnapshotFactory {
         val name: String,
         val style: SkinStyle?,
         val issues: List<SkinIssue>,
+        /** 布局文件顶层 `sprites` 节点解析结果（M-R2）。 */
+        val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     )
 
     private fun parseLayoutSource(
@@ -120,6 +186,9 @@ object SkinSnapshotFactory {
                     val assetDir = File(file.parentFile, SkinCatalog.ASSETS_DIR)
                     val result = BdsSkinParser.parse(file, skinId, assetDir, hash)
                     val snap = result.snapshot ?: return null
+                    // M-R2：BDS 的 .til 矩形未进表——BDS 键面只写
+                    // keyStyles values，未转 SkinImageRef，表无消费方；
+                    // 待 values→refs 打通后再登记（见最终报告）。
                     ParsedLayout(snap.layout, snap.name, snap.style, result.issues)
                 }
                 SkinSource.YAML_THEME.name -> {
@@ -135,14 +204,14 @@ object SkinSnapshotFactory {
                         file.readText(Charsets.UTF_8), skinId,
                     ) ?: return null
                     val layout = decoded.layout ?: return null
-                    ParsedLayout(layout, decoded.name, decoded.style, decoded.issues)
+                    ParsedLayout(layout, decoded.name, decoded.style, decoded.issues, decoded.spriteMaps)
                 }
                 SkinSource.LAYOUT_JSON.name -> {
                     val tree = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject
                         ?: return null
                     val compat = CustomLayoutReader.parse(tree, skinId) ?: return null
                     val model = CompatLayoutMapper.toLayoutModel(compat)
-                    ParsedLayout(model, compat.name, null, emptyList())
+                    ParsedLayout(model, compat.name, null, emptyList(), parseSpriteMaps(tree["sprites"]))
                 }
                 else -> null
             }
@@ -162,5 +231,22 @@ object SkinSnapshotFactory {
         return runCatching {
             AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.style
         }.getOrNull()
+    }
+
+    /** 样式文件顶层 `sprites` 节点（M-R2；无样式文件／非外观 JSON 即空表）。 */
+    private fun parseStyleSpriteMaps(
+        root: File,
+        skinId: String,
+        entry: SkinCatalog.Entry,
+    ): Map<String, Map<String, SpriteFrame>> {
+        val styleFileName = entry.styleSource ?: return emptyMap()
+        val styleKind = entry.styleKind ?: return emptyMap()
+        if (styleKind != SkinSource.APPEARANCE_JSON.name) return emptyMap()
+        val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
+        if (!file.isFile) return emptyMap()
+        return runCatching {
+            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.spriteMaps
+                ?: emptyMap()
+        }.getOrNull() ?: emptyMap()
     }
 }

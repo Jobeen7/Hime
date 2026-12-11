@@ -3,7 +3,9 @@ package com.jobeen.hime.skin.model
 /**
  * 面板区域样式规格（自 AreaStyles.kt 迁出的活声明；
  * JSON 解析函数随皮肤 v3 死壳删除，规格本身仍被候选区／
- * 工具栏／预编辑等活渲染代码用作类型与默认值）。
+ * 预编辑等活渲染代码用作类型与默认值。M-R3：工具栏样式与布局
+ * 规格（ToolbarStyleSpec / ToolbarLayoutSpec / contentRect）已删——
+ * 皮肤工具栏全仓零赋值点，工具栏定制只走图标主题覆盖。
  */
 
 /** 四边内边距（dp）：节点缺失的边为 0（对端 insets 只列非零边）。 */
@@ -16,71 +18,10 @@ data class AreaInsets(
     val isZero: Boolean get() = left == 0f && top == 0f && right == 0f && bottom == 0f
 }
 
-/**
- * 工具栏样式（审计 B 项）：顶层 `toolbarStyle` 节点。
- * - insets：条内边距（dp），左右叠加到 App 横向内边距上、
- *   上下决定内容垂直中心，缺失边为 0；
- * - background：条背景色，null = 不画（现行渐变底）；
- * - borderWidthDp / borderColor：条边框，颜色缺失时不画边框；
- * - cornerRadiusDp：背景与边框共用圆角，缺失为直角。
- * 背景图（对端 backgroundStyle 的图片形态）不在此：Hime 条背景
- * 已由面板渐变底 + 用户自定义栏背景覆盖，图片形态属 D 项机制。
- */
-data class ToolbarStyleSpec(
-    val insets: AreaInsets = AreaInsets(),
-    val background: Int? = null,
-    val borderWidthDp: Float? = null,
-    val borderColor: Int? = null,
-    val cornerRadiusDp: Float? = null,
-)
-
-
-/**
- * 工具栏内容矩形（纯几何，供渲染器与单测共用同一数学）。
- * 背景与边框画满整条（对端 backgroundStyle 覆盖整条），
- * insets 只约束内容槽位：左右叠加在 App 横向内边距上，
- * 上下决定内容垂直中心 [cy]。
- */
-data class ToolbarContentRect(
-    val left: Float,
-    val top: Float,
-    val right: Float,
-    val bottom: Float,
-    val cy: Float,
-    val radiusPx: Float,
-    val borderWidthPx: Float,
-)
-
-
-/** 由样式与条尺寸算内容矩形。 */
-fun ToolbarStyleSpec.contentRect(
-    width: Int,
-    height: Int,
-    density: Float,
-    appHPadPx: Float,
-): ToolbarContentRect {
-    val left = appHPadPx + insets.left * density
-    val right = (width - appHPadPx - insets.right * density).coerceAtLeast(left)
-    val top = insets.top * density
-    val bottom = (height - insets.bottom * density).coerceAtLeast(top)
-    return ToolbarContentRect(
-        left = left,
-        top = top,
-        right = right,
-        bottom = bottom,
-        cy = (top + bottom) / 2f,
-        radiusPx = (cornerRadiusDp ?: 0f) * density,
-        borderWidthPx = (borderWidthDp ?: 0f) * density,
-    )
-}
-
-
-/**
- * 工具栏槽位（审计 B 项）：单行条的三个区。
- * 对端 toolbarLayout 是 HStack 的 Cell 序列（菜单钮、滑动钮组、
- * 收起钮），Hime 条恰为左槽＋中央区＋右槽三段式，故布局数据
- * 收敛为三槽的排列（中央区对应滑动钮组位置）；多行（VStack）
- * 不在 Hime 单行条的形态内，不接受（见报告）。
+/** 工具栏槽位（审计 B 项）：单行条的三个区。
+ * Hime 条恰为左槽＋中央区＋右槽三段式（中央区对应滑动钮组位置）；
+ * 多行（VStack）不在 Hime 单行条的形态内，不接受（见报告）。
+ * M-R3：皮肤布局定制已删，排列恒为出厂排列（左菜单、中央区、右收起）。
  */
 enum class ToolbarSlot { MENU, CENTER, CLOSE }
 
@@ -90,14 +31,6 @@ enum class ToolbarSlot { MENU, CENTER, CLOSE }
  * 自定义皮肤写 `"panel"` 即把 MENU 绑到 8 钮快捷面板（皮肤可配）。
  */
 enum class MenuAction { MENU, PANEL }
-
-/** 工具栏布局规格：去重后的槽位排列；空排列不出现（解析失败返回 null）。 */
-data class ToolbarLayoutSpec(val slots: List<ToolbarSlot>) {
-    companion object {
-        /** 出厂排列：左菜单、中央区、右收起（与旧固定行一致）。 */
-        val DEFAULT = ToolbarLayoutSpec(listOf(ToolbarSlot.MENU, ToolbarSlot.CENTER, ToolbarSlot.CLOSE))
-    }
-}
 
 
 /**

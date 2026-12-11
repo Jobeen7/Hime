@@ -258,7 +258,7 @@
     <string name="layout_issue_height_percent_landscape">heightPercentLandscape %1$s 超出 50–200，已忽略</string>
     <string name="layout_issue_height_percent_tablet">heightPercentTablet %1$s 超出 50–200，已忽略</string>
     <string name="layout_issue_height_percent_tablet_landscape">heightPercentTabletLandscape %1$s 超出 50–200，已忽略</string>
-    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已现场生成</string>
+    <string name="layout_issue_missing_stable_id">第 %1$d 行有键缺 stableId，已按行列派生</string>
     <string name="layout_issue_key_width_invalid">第 %1$d 行键“%2$s”宽度非法，已按行内均分处理</string>
     <string name="layout_issue_action_unparsable">第 %1$d 行键“%2$s”的 %3$s 无法解析，已回落为输入标签文字</string>
     <string name="layout_issue_action_not_array">第 %1$d 行键“%2$s”的 %3$s 不是数组，已忽略</string>
@@ -345,6 +345,8 @@
     <string name="skin_issue_file_too_large">文件过大（超过 256 MiB）</string>
     <string name="skin_issue_unknown_format">无法识别的皮肤文件格式：%1$s</string>
     <string name="skin_issue_staging_failed">暂存文件写入失败</string>
+    <string name="skin_issue_install_failed">皮肤源文件写入失败</string>
+    <string name="skin_issue_rename_failed">皮肤目录改名失败</string>
     <string name="skin_issue_yaml_parse_failed">YAML 主题解析失败</string>
     <string name="skin_issue_json_decode_failed">外观/布局 JSON 解码失败</string>
     <string name="skin_issue_layout_json_decode_failed">自有布局 JSON 解码失败</string>
@@ -1693,6 +1695,10 @@
     <string name="theme_editor_factory_failed">恢复失败</string>
     <string name="theme_color_alpha">透明度</string>
     <string name="theme_editor_reset_factory">恢复主题出厂样式</string>
+    <string name="theme_editor_reset_baseline">恢复到打开时状态</string>
+    <string name="theme_editor_discard_title">放弃未保存的修改？</string>
+    <string name="theme_editor_discard_message">当前主题有未保存的修改，返回将丢弃这些修改。</string>
+    <string name="theme_editor_discard">放弃</string>
     <string name="theme_editor_reset_factory_message">会删掉这个主题的所有自定义（%1$s），恢复成主题自带的样子。</string>
     <string name="theme_editor_reset_confirm">恢复</string>
     <string name="theme_editor_export_patch">导出我的改动（补丁）</string>
@@ -1749,6 +1755,8 @@
     <string name="theme_editor_color_toast_back">提示背景</string>
     <string name="theme_editor_color_toast_text">提示文字</string>
     <string name="theme_editor_slider_corner">圆角</string>
+    <string name="theme_editor_slider_blur">背景模糊</string>
+    <string name="theme_editor_slider_brightness">背景亮度</string>
     <string name="theme_editor_slider_border_width">描边宽</string>
     <string name="theme_editor_slider_inset_x">横向间距</string>
     <string name="theme_editor_slider_inset_y">纵向间距</string>
@@ -1794,6 +1802,7 @@
     <string name="skin_lib_reset_done">已恢复内置默认主题</string>
     <string name="keyboard_theme_share_title">键盘主题二维码</string>
     <string name="keyboard_theme_share_subtitle">用另一台设备扫码即可导入该主题</string>
+    <string name="theme_qr_colors_only">二维码仅分享配色：按键音、绑定与背景图资产不包含在内</string>
     <string name="keyboard_theme_share_text">键盘主题：%1$s\n主题码：%2$s</string>
     <string name="keyboard_theme_share_failed">分享失败，请重试</string>
     <string name="keyboard_theme_copy_code">复制主题码</string>
@@ -2407,6 +2416,7 @@
     <string name="backup_report_included">%1$s：已包含</string>
     <string name="backup_report_not_present">%1$s：未包含（本机无此内容）</string>
     <string name="backup_report_skipped_limit">%1$s：未包含（%2$s，超 %3$s 上限）</string>
+    <string name="backup_report_skipped_limit_root">%1$s（%2$s）：未包含（%3$s，超 %4$s 上限）</string>
     <string name="backup_report_skipped_failed">%1$s：未包含（导出失败）</string>
     <string name="backup_report_userdb_included">%1$s：已包含 %2$d 个词库</string>
     <string name="backup_report_userdb_partial">%1$s：已包含 %2$d 个，跳过 %3$d 个（%4$s）</string>
@@ -2458,6 +2468,7 @@
     <string name="icon_theme_system_default">系统默认</string>
     <string name="icon_theme_default_icon">默认图标</string>
     <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
+    <string name="icon_theme_corrupt_row">已损坏，可删除</string>
     <string name="icon_theme_qr_share">分享二维码</string>
     <string name="icon_theme_qr_scan">扫码导入</string>
     <string name="icon_theme_qr_paste">粘贴码字导入</string>

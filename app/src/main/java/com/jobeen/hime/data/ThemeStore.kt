@@ -4,6 +4,7 @@ import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.data.keyboard.theme.KeyboardThemePresets
 import com.jobeen.hime.data.theme.ReadableTheme
+import com.jobeen.hime.skin.store.AtomicFiles
 import java.io.File
 import com.jobeen.hime.base.util.appScope
 import kotlinx.coroutines.CancellationException
@@ -11,11 +12,47 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import timber.log.Timber
 
 object ThemeStore {
     private const val THEMES_FILE = "themes.json"
     const val MAX_CUSTOM_THEMES = 20
+
+    /**
+     * M-I9 随机主题撤销：单槽备份（落盘 `random-backup.json`，下次随机覆盖，
+     * 不进历史栈）。`theme` 是应用随机前的完整配色快照；`skinId`／
+     * `packFamilyId` 记当时的生效形态（导入皮肤／包家族／内置主题三选一），
+     * 恢复时按皮肤 → 包家族 → 主题 id 顺序重激活，形态已删时回落到
+     * `theme` 配色本身。
+     */
+    @Serializable
+    data class RandomBackup(
+        val theme: ReadableTheme,
+        val skinId: String? = null,
+        val packFamilyId: String? = null,
+    )
+
+    private const val RANDOM_BACKUP_FILE = "random-backup.json"
+
+    /** 写单槽备份（原子写；失败返回 false，调用方提示重试）。 */
+    fun saveRandomBackup(dir: File, backup: RandomBackup): Boolean =
+        runCatching {
+            AtomicFiles.write(
+                File(dir, RANDOM_BACKUP_FILE),
+                readableJson.encodeToString(backup).toByteArray(Charsets.UTF_8),
+            )
+            true
+        }.getOrDefault(false)
+
+    /** 读单槽备份；缺失／损坏返回 null（恢复行置灰）。 */
+    fun loadRandomBackup(dir: File): RandomBackup? {
+        val file = File(dir, RANDOM_BACKUP_FILE)
+        if (!file.isFile) return null
+        return runCatching {
+            readableJson.decodeFromString<RandomBackup>(file.readText(Charsets.UTF_8))
+        }.getOrNull()
+    }
 
     // themes.json 使用可读的关键字（长 key）与 #AARRGGBB 十六进制颜色，美化排版。
     // 只认这一种现行格式：两代旧格式（长 key+Int 颜色、紧凑短 key）的

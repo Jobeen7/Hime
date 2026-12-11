@@ -33,11 +33,14 @@ object ThemeImport {
      * M-A3：单槽写法推广——当前模式把主题 id 同步写进对应槽位
      * （KeyboardManager.Keyboard.resolveSingleThemeActivation，与
      * activateSceneryTheme / activateMonetTheme 同口径）；跟随系统模式下
-     * 单槽本身即生效，不多写。返回三槽写回值，调用方同步本地 state。 */
+     * 单槽本身即生效，不多写。返回三槽写回值，调用方同步本地 state。
+     * M-A7：apply 各口统一清包家族（QR 导入与选槽覆盖同走本函数），不留
+     * 包 + 内置双生效。 */
     fun apply(
         context: Context,
         theme: KeyboardTheme,
     ): KeyboardManager.Keyboard.SingleThemeActivation {
+        SkinLibraryPrefs.setActivePackFamily(context, null)
         val lightThemeId = KeyboardManager.Keyboard.getLightThemeId(context)
         val darkThemeId = KeyboardManager.Keyboard.getDarkThemeId(context)
         val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(

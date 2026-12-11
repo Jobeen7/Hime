@@ -18,6 +18,8 @@
     <string name="theme_add_new_subtitle">Create a blank theme using the current theme colors</string>
     <string name="theme_add_new_done">Theme created</string>
     <string name="theme_add_new_failed">Failed to create the theme. Please try again.</string>
+    <!-- M-A4: pack themes cannot be edited by the built-in editor yet. -->
+    <string name="theme_editor_pack_not_editable">Pack themes can\'t be edited yet. Switch back to a built-in theme first.</string>
     <!-- C3 user-picked background image. -->
     <string name="user_background_section">Background image</string>
     <string name="user_background_pick">Choose image</string>
@@ -33,4 +35,14 @@
     <string name="random_theme_regenerate">Another one</string>
     <string name="random_theme_apply">Apply theme</string>
     <string name="random_theme_scores">Contrast %1$d · Hue %2$d · Saturation %3$d · Brightness %4$d · Total %5$d</string>
+    <string name="random_theme_scores_note">Total out of 100: contrast ×4, hue ×2, saturation ×2, brightness ×2 weighted average; scores are for reference only and never block applying</string>
+    <!-- M-A7: random theme save failure. -->
+    <string name="random_theme_apply_failed">Failed to save the random theme. Please try again.</string>
+    <string name="random_theme_restore">Restore previous</string>
+    <string name="random_theme_restored">Restored the theme before the last random apply</string>
+    <!-- M-I14: custom themes group (user packs + old-slot custom themes). -->
+    <string name="custom_theme_section">Custom themes</string>
+    <string name="custom_theme_delete_confirm">Delete the custom theme “%1$s”? This cannot be undone.</string>
+    <string name="custom_theme_deleted">Custom theme deleted</string>
+    <string name="custom_theme_corrupt">Corrupted</string>
 </resources>

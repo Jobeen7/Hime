@@ -20,9 +20,9 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
+import com.jobeen.hime.base.util.asSafeArray
+import com.jobeen.hime.base.util.asSafePrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Hime 自有布局 JSON ↔ [LayoutModel]（纯函数，JVM 可单测）。
@@ -92,10 +92,10 @@ object LayoutModelJson {
 
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
         val issues = mutableListOf<LayoutDecodeIssue>()
-        val name = tree["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
+        val name = tree["name"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
         /** 总高分档字段（D 项）：域 50–200，越界记 issue 后忽略（null）。 */
         fun heightTier(field: String, template: Int): Double? =
-            tree[field]?.jsonPrimitive?.doubleOrNull?.let { h ->
+            tree[field]?.asSafePrimitive()?.doubleOrNull?.let { h ->
                 if (h in 50.0..200.0) h else {
                     issues += LayoutDecodeIssue(template, listOf(h))
                     null
@@ -114,7 +114,7 @@ object LayoutModelJson {
             "heightPercentTabletLandscape",
             R.string.layout_issue_height_percent_tablet_landscape,
         )
-        val patchOf = tree["patchOf"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val patchOf = tree["patchOf"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() }
         // aux_bar 左侧栏（14 键）：顶层 __meta__.aux_bar；无则 null。
         // 栏键不参与行宽归一：缺 stableId／宽度时就地补 `aux<下标>`／0.1，
         // 不走 decodeKey 的现场生成口径（不记无谓的 issue、不产随机 id）。
@@ -132,15 +132,15 @@ object LayoutModelJson {
             val raw = decodeKey(JsonObject(patched), issues, 0)
             raw.model.copy(widthWeight = if (raw.widthWeight > 0) raw.widthWeight else 0.1)
         }
-        val rowsNode = tree["rows"]?.jsonArray ?: return null
+        val rowsNode = tree["rows"]?.asSafeArray() ?: return null
         val rawRows = mutableListOf<List<RawKey>>()
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
             val rowObj = rowNode as? JsonObject ?: continue
-            val keysNode = rowObj["keys"]?.jsonArray ?: continue
+            val keysNode = rowObj["keys"]?.asSafeArray() ?: continue
             val rawKeys = mutableListOf<RawKey>()
-            for (keyNode in keysNode) {
+            for ((colIdx, keyNode) in keysNode.withIndex()) {
                 val keyObj = keyNode as? JsonObject ?: continue
-                rawKeys += decodeKey(keyObj, issues, rowIdx)
+                rawKeys += decodeKey(keyObj, issues, rowIdx, colIdx)
             }
             if (rawKeys.isNotEmpty()) rawRows += rawKeys
         }
@@ -180,19 +180,27 @@ object LayoutModelJson {
 
     private data class RawKey(val model: LayoutKeyModel, val widthWeight: Double)
 
-    private fun decodeKey(keyObj: JsonObject, issues: MutableList<LayoutDecodeIssue>, rowIdx: Int): RawKey {
-        val label = keyObj["label"]?.jsonPrimitive?.contentOrNull
-            ?: keyObj["text"]?.jsonPrimitive?.contentOrNull
+    private fun decodeKey(
+        keyObj: JsonObject,
+        issues: MutableList<LayoutDecodeIssue>,
+        rowIdx: Int,
+        colIdx: Int = 0,
+    ): RawKey {
+        val label = keyObj["label"]?.asSafePrimitive()?.contentOrNull
+            ?: keyObj["text"]?.asSafePrimitive()?.contentOrNull
             ?: ""
-        val text = keyObj["text"]?.jsonPrimitive?.contentOrNull ?: label
-        val stableId = keyObj["stableId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: LayoutEditorDraft.newStableId().also {
+        val text = keyObj["text"]?.asSafePrimitive()?.contentOrNull ?: label
+        // M-F7：缺 stableId 时按行列确定性派生（r{行}c{列}，与
+        // CrossDeviceJson.toLayoutModel 同口径），不再现场生成随机 id；
+        // 两次解码同一文件得到同一组 id，覆写／补丁／诊断去重不错配。
+        val stableId = keyObj["stableId"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: "r${rowIdx}c$colIdx".also {
                 issues += LayoutDecodeIssue(
                     R.string.layout_issue_missing_stable_id,
                     listOf(rowIdx + 1),
                 )
             }
-        val widthRaw = keyObj["width"]?.jsonPrimitive?.doubleOrNull
+        val widthRaw = keyObj["width"]?.asSafePrimitive()?.doubleOrNull
         val width = if (widthRaw == null || widthRaw <= 0.0) {
             issues += LayoutDecodeIssue(
                 R.string.layout_issue_key_width_invalid,
@@ -242,17 +250,17 @@ object LayoutModelJson {
                 )
                 null
             } else {
-                role to (value.jsonPrimitive.contentOrNull ?: return@mapNotNull null)
+                role to (value.asSafePrimitive()?.contentOrNull ?: return@mapNotNull null)
             }
         }?.toMap()?.ifEmpty { null }
         val model = LayoutKeyModel(
             stableId = stableId,
             label = label,
             widthWeight = 0.0, // 占位：归一后由调用方填回
-            rowSpan = keyObj["rowSpan"]?.jsonPrimitive?.intOrNull?.takeIf { it >= 1 } ?: 1,
-            alignSpanEnd = keyObj["alignSpanEnd"]?.jsonPrimitive?.booleanOrNull ?: false,
-            spanCol = keyObj["spanCol"]?.jsonPrimitive?.intOrNull,
-            spanColEnd = keyObj["spanColEnd"]?.jsonPrimitive?.intOrNull,
+            rowSpan = keyObj["rowSpan"]?.asSafePrimitive()?.intOrNull?.takeIf { it >= 1 } ?: 1,
+            alignSpanEnd = keyObj["alignSpanEnd"]?.asSafePrimitive()?.booleanOrNull ?: false,
+            spanCol = keyObj["spanCol"]?.asSafePrimitive()?.intOrNull,
+            spanColEnd = keyObj["spanColEnd"]?.asSafePrimitive()?.intOrNull,
             tap = tap,
             swipeUp = action("swipeUp"),
             swipeDown = action("swipeDown"),
@@ -266,8 +274,8 @@ object LayoutModelJson {
             preeditSwipeRight = action("preeditSwipeRight"),
             uppercasedTap = action("uppercasedTap"),
             repeat = action("repeat"),
-            landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.jsonPrimitive?.doubleOrNull,
-            styleRef = keyObj["styleRef"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            landscapeWidthWeight = keyObj["landscapeWidthWeight"]?.asSafePrimitive()?.doubleOrNull,
+            styleRef = keyObj["styleRef"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() },
             styleOverrides = styleOverrides,
         )
         return RawKey(model, width)
@@ -302,10 +310,10 @@ object LayoutModelJson {
         }
         // 单键级未知节点：按 stableId 从原树找回，原样带回。
         val baseKeys = mutableMapOf<String, JsonObject>()
-        baseTree?.get("rows")?.jsonArray?.forEach { rowNode ->
-            (rowNode as? JsonObject)?.get("keys")?.jsonArray?.forEach { keyNode ->
+        baseTree?.get("rows")?.asSafeArray()?.forEach { rowNode ->
+            (rowNode as? JsonObject)?.get("keys")?.asSafeArray()?.forEach { keyNode ->
                 val keyObj = keyNode as? JsonObject ?: return@forEach
-                keyObj["stableId"]?.jsonPrimitive?.contentOrNull?.let { baseKeys[it] = keyObj }
+                keyObj["stableId"]?.asSafePrimitive()?.contentOrNull?.let { baseKeys[it] = keyObj }
             }
         }
         root["rows"] = JsonArray(

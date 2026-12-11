@@ -130,6 +130,26 @@ abstract class KeyView(
         setupBackgroundWithPress()
     }
 
+    /**
+     * M-H3：主题图标着色（G1 icon 角色优先于文字色，无则按变体取色）
+     * 与基准边（px）：原只在 ImageKeyView 上，文字键（出厂空格键）
+     * 画主题图标时同需，故上提基类；ImageKeyView 的 iconSizeDp
+     * 口径由其 override 保留。加载器缩放时再乘 key_icon_scale。
+     */
+    open val themeIconTintColor: Int
+        get() = def.skinIconTintColor ?: def.skinTextColor ?: when (def.variant) {
+            Variant.Normal, Variant.AltForeground -> colors.keyText
+            Variant.Alternative -> colors.specialKeyText
+            Variant.Accent -> colors.accentKeyText
+            Variant.None -> colors.keyText
+        }
+
+    /** 主题图标基准边（px）：无 iconSizeDp 的键取 24dp。 */
+    open val themeIconBasePx: Int
+        get() = ((24f) *
+            (resources.displayMetrics.density.takeIf { it > 0f } ?: 1f))
+            .roundToInt().coerceAtLeast(1)
+
     var borderStroke: Boolean = true
         set(value) {
             field = value
@@ -445,7 +465,12 @@ abstract class KeyView(
         ref: com.jobeen.hime.skin.model.SkinImageRef,
         mode: com.jobeen.hime.skin.model.ImageContentMode?,
     ): Drawable? {
-        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> = emptyMap()
+        // M-R2：裁剪用的表取回调时刻的当前快照（与 logKeyFaceOnce
+        // 同一取法）；代次已变时请求层已丢弃回调，不会用新快照的表
+        // 裁旧 sheet；无快照／无表时按整图计（旧口径不变）。
+        val spriteMaps: Map<String, Map<String, com.jobeen.hime.skin.model.SpriteFrame>> =
+            runCatching { com.jobeen.hime.skin.store.SkinSnapshotFactory.peekActive()?.spriteMaps }
+                .getOrNull() ?: emptyMap()
         val descriptor = com.jobeen.hime.skin.model.SkinImageDescriptor.File(
             normal = ref,
             highlight = null,
@@ -1438,6 +1463,60 @@ class TextKeyView(
             mainText, context, if (pressed) pressedSymbol else normal,
         )
     }
+
+    /**
+     * M-H3：主题图标（出厂空格键 `keys.space`）：TextKeyView 原无此能力，
+     * 主题图标永不绘制（槽位侧早已就绪）。画图标时藏方案名文本
+     * （mainText GONE）、把 img 挂进键面中央；清除时摘 img、恢复文本。
+     * 无主题图标时不动（回落既有文字逻辑）。同一 Drawable 实例重复
+     * 传入时不重设（刷新去重，与 ImageKeyView.applyThemeIcon 同口径）。
+     * 主题图标自带颜色（PNG 全彩／SVG 显式 fill），img 的 imageTintList
+     * 会把全彩图染成单色，故暂清；隐藏按键符号设置下图标不可见。
+     */
+    private var themeIconShown = false
+    private var themeIconAddedImg = false
+
+    /** 隐藏按键符号设置（建键时取值，下次键盘重建生效；与 ImageKeyView 同口径）。 */
+    private val hideSymbol: Boolean = KeyboardManager.Keyboard.Display.isHideSymbol(ctx)
+
+    /** 是否正在显示主题图标（与 ImageKeyView.isThemeIconShown 同口径）。 */
+    val isThemeIconShown: Boolean get() = themeIconShown
+
+    private val img = imageView {
+        isClickable = false
+        isFocusable = false
+    }
+
+    fun applyThemeIcon(drawable: Drawable) {
+        if (themeIconShown && img.drawable === drawable) return
+        mainText.visibility = android.view.View.GONE
+        if (img.parent == null) {
+            // M-H3：lParams 须在 appearanceView.apply {} 内取
+            // ConstraintLayout 参数（与 ImageKeyView 同款写法），
+            // 裸调 appearanceView.add(img, lParams {...}) 会取错参数类型。
+            appearanceView.apply {
+                add(img, lParams(wrapContent, wrapContent) {
+                    centerInParent()
+                })
+            }
+            themeIconAddedImg = true
+        }
+        img.imageTintList = null
+        img.setImageDrawable(drawable)
+        img.visibility = if (hideSymbol) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        themeIconShown = true
+    }
+
+    /** 清除主题图标，恢复方案名文本（未显示主题图标时无操作）。 */
+    fun clearThemeIcon() {
+        if (!themeIconShown) return
+        themeIconShown = false
+        if (themeIconAddedImg) {
+            appearanceView.removeView(img)
+            themeIconAddedImg = false
+        }
+        mainText.visibility = android.view.View.VISIBLE
+    }
 }
 
 @SuppressLint("ViewConstructor")
@@ -1794,7 +1873,7 @@ class ImageKeyView(
     }
 
     /** 主题图标着色（B3 调用方传入加载器作 tintColor）。 */
-    val themeIconTintColor: Int get() = iconTintColor
+    override val themeIconTintColor: Int get() = iconTintColor
 
     /**
      * 本键的 Image 外观：构造参数 def（Image 型）只在属性初始化器与
@@ -1807,7 +1886,7 @@ class ImageKeyView(
      * 主题图标基准边（px）：iconSizeDp 有值时按它，否则 24dp；
      * 供加载器缩放算目标尺寸（加载器再乘 key_icon_scale）。
      */
-    val themeIconBasePx: Int
+    override val themeIconBasePx: Int
         get() = ((imageAppearance.iconSizeDp ?: 24f) *
             (resources.displayMetrics.density.takeIf { it > 0f } ?: 1f))
             .roundToInt().coerceAtLeast(1)

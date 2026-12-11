@@ -10,8 +10,7 @@ import com.jobeen.hime.input.panel.PanelAction
  * 设置里的工具栏自定义页（ToolbarScreen）可编辑；无皮肤
  * 工具栏且无用户工具栏时用出厂默认五项。
  *
- * 本对象仅剩皮肤工具栏系统共用的静态映射，供三处复用：
- * 皮肤工具栏解析（ToolbarSkinResolution）、皮肤校验
+ * 本对象仅剩皮肤工具栏系统共用的静态映射，供两处复用：皮肤校验
  * （SkinValidator 的已知按钮判定）与渲染器（ToolbarRenderer
  * 的动作↔按钮 id 映射及默认中央区）。上限与皮肤侧
  * SkinToolbarParser.MAX_BUTTONS 同值。

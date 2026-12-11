@@ -2,6 +2,10 @@
 package com.jobeen.hime.base.util
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 共享的宽容 JSON 解码器：未知键一律忽略，服务端/包格式演进不炸旧版。
@@ -41,3 +45,12 @@ object JsonUtil {
     /** 仅美化写出的共享实例（只编码，不解码）。共享方：AssistantUnifiedDiff。 */
     val pretty: Json = Json { prettyPrint = true }
 }
+
+/**
+ * M-F1 安全取型：kotlinx 的 `.jsonPrimitive`／`.jsonArray`／`.jsonObject`
+ * 在节点类型不符时抛 `IllegalArgumentException`；解码入口一律用这三个
+ * 取型，错型字段返回 null（调用方记 issue／回落），不抛异常。
+ */
+fun JsonElement?.asSafePrimitive(): JsonPrimitive? = this as? JsonPrimitive
+fun JsonElement?.asSafeArray(): JsonArray? = this as? JsonArray
+fun JsonElement?.asSafeObject(): JsonObject? = this as? JsonObject

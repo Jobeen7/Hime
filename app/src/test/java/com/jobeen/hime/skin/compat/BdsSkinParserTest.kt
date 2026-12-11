@@ -30,11 +30,14 @@ class BdsSkinParserTest {
 
     /**
      * 合成皮肤包。keys: (label, center, up?) 三元组；两行（y=0 / y=270），每行 5 键，
-     * 面板 1080x540，键宽 108 → widthWeight 10.0。
+     * 面板 1080x540，键宽 108 → widthWeight 0.1（M-F2 分数制）。
      */
     private fun makeBds(
         stored: Boolean = false,
         includeDark: Boolean = false,
+        includeLight: Boolean = true,
+        includeLightCss: Boolean = true,
+        includeLightGen: Boolean = true,
         keys: List<Triple<String, String, String?>> = listOf(
             Triple("q", "q", "w"),
             Triple("w", "w", null),
@@ -50,6 +53,8 @@ class BdsSkinParserTest {
         withBackspace: Boolean = true,
         infoName: String = "TestSkin",
         bgPng: ByteArray = onePxPng,
+        /** M-F8：按 KEY 序号覆盖 VIEW_RECT（"x,y,w,h"），未覆盖的键走默认排布。 */
+        rects: Map<Int, String>? = null,
     ): File {
         val file = File.createTempFile("bds-test", ".bds")
         val pageIni = buildString {
@@ -63,7 +68,7 @@ class BdsSkinParserTest {
                     if (idx >= keys.size) break
                     val (label, center, up) = keys[idx]
                     append("[KEY$i]\n")
-                    append("VIEW_RECT=${col * 108},$y,108,270\n")
+                    append("VIEW_RECT=${rects?.get(i) ?: "${col * 108},$y,108,270"}\n")
                     append("CENTER=$center\n")
                     if (up != null) append("UP=$up\n")
                     append("BACK_STYLE=1\n")
@@ -72,7 +77,7 @@ class BdsSkinParserTest {
             }
             if (withBackspace) {
                 append("[KEY$i]\n")
-                append("VIEW_RECT=540,270,108,270\n")
+                append("VIEW_RECT=${rects?.get(i) ?: "540,270,108,270"}\n")
                 append("CENTER=F36\n")
             }
         }
@@ -92,11 +97,13 @@ class BdsSkinParserTest {
                 zip.closeEntry()
             }
             entry("Info.txt", "Name=$infoName\nAuthor=Tester\n".toByteArray())
-            entry("light/port/gen.ini", genIni.toByteArray())
-            entry("light/port/py_26.ini", pageIni.toByteArray())
-            entry("light/res/default.css", css.toByteArray())
-            entry("light/res/bg.til", til.toByteArray())
-            entry("light/res/bg.png", bgPng)
+            if (includeLight) {
+                if (includeLightGen) entry("light/port/gen.ini", genIni.toByteArray())
+                entry("light/port/py_26.ini", pageIni.toByteArray())
+                if (includeLightCss) entry("light/res/default.css", css.toByteArray())
+                entry("light/res/bg.til", til.toByteArray())
+                entry("light/res/bg.png", bgPng)
+            }
             if (includeDark) {
                 entry("dark/port/gen.ini", genIni.toByteArray())
                 entry("dark/port/py_26.ini", pageIni.toByteArray())
@@ -122,7 +129,8 @@ class BdsSkinParserTest {
                 assertEquals(11, snap.layout.keyCount)
                 assertEquals(listOf(5, 6), snap.layout.rows.map { it.size })
                 assertEquals("q", snap.layout.rows[0][0].label)
-                assertEquals(10.0, snap.layout.rows[0][0].widthWeight, 0.001)
+                // M-F2：旧断言 10.0 钉的是百分制 bug；分数制下 108/1080 = 0.1。
+                assertEquals(0.1, snap.layout.rows[0][0].widthWeight, 0.001)
                 assertEquals("退格", snap.layout.rows[1][5].label)
                 assertTrue(snap.layout.rows[1][5].tap is com.jobeen.hime.skin.model.SkinAction.Command)
                 assertNotNull(snap.style.backgroundImage)
@@ -134,6 +142,106 @@ class BdsSkinParserTest {
                 file.delete()
                 dir.deleteRecursively()
             }
+        }
+    }
+
+    /**
+     * M-F2 守门（报告 FMT-M2 失败测试草图）：BDS 宽度须为分数制，与
+     * LayoutEditorValidator 同口径（单键 ≤ 1.0、行和 ≤ 1.0）。
+     * 现状是百分制（键宽 108 / 面板 1080 → 10.0），走编辑器校验即全红，
+     * 且 JSON 往返会把行和归一、悄悄改单位。
+     */
+    @Test fun bdsWidthsAreFractions() {
+        val dir = tempDir()
+        val file = makeBds()
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            val weights = snap.layout.rows.flatten().map { it.widthWeight }
+            assertTrue(weights.all { it in 0.0..1.0 })
+            assertEquals(0.1, snap.layout.rows[0][0].widthWeight, 0.001)
+            assertTrue(snap.layout.rows.all { row -> row.sumOf { it.widthWeight } <= 1.0 + 1e-9 })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * M-F3 守门（报告 FMT-M3 失败测试草图）：浅色变体缺 css/gen.ini 时
+     * 不抛、不整包拒收，应回落深色变体。现状：`readVariant` 的两处
+     * `zip.text` 未包 runCatching，缺条目即抛，`parse()` 外层转
+     * `invalid_archive`，深色根本没机会试。
+     */
+    @Test fun bdsMissingLightCss_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLightCss = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            assertEquals(2, snap.layout.rows.size)
+            assertEquals("q", snap.layout.rows[0][0].label)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun bdsMissingLightGen_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLightGen = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            assertNotNull("issues=${result.issues}", result.snapshot)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun bdsNoLightAtAll_fallsBackToDark() {
+        val dir = tempDir()
+        val file = makeBds(includeDark = true, includeLight = false)
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            assertEquals(2, snap!!.layout.rows.size)
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * M-F8 守门（报告 FMT-M9 失败测试草图，推导级）：行分组按容差聚类，
+     * y=100.9 与 y=101.1（差 0.2px）须同行。现状按 boxY.toInt() 截断，
+     * 100 与 101 分属两行。
+     */
+    @Test fun bdsRowGrouping_toleratesSubPixelJitter() {
+        val dir = tempDir()
+        val file = makeBds(
+            rects = mapOf(
+                0 to "0,100.9,108,270",
+                1 to "108,101.1,108,270",
+            ),
+        )
+        try {
+            val result = BdsSkinParser.parse(file, "testskin", File(dir, "assets"), "hash1")
+            val snap = result.snapshot
+            assertNotNull("issues=${result.issues}", snap)
+            snap!!
+            // 行：y=0（e/r/t）、y≈101（q/w）、y=270（a/s/d/f/g/退格）。
+            assertEquals(3, snap.layout.rows.size)
+            val jitterRow = snap.layout.rows.first { row -> row.any { it.label == "q" } }
+            assertTrue(jitterRow.any { it.label == "w" })
+        } finally {
+            file.delete()
+            dir.deleteRecursively()
         }
     }
 

@@ -2,6 +2,7 @@
 
 package com.jobeen.hime.skin.icon
 
+import com.jobeen.hime.base.util.JsonUtil
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.LauncherIcon
 import kotlinx.serialization.encodeToString
@@ -50,9 +51,11 @@ class HimeIconThemeTest {
     }
 
     @Test fun unknownSlot_rejected() {
-        val bad = valid().copy(icons = mapOf("keys.nope" to "mic"))
+        // M-F4：槽位改前缀校验后 "keys.nope" 已是已知前缀（值 "mic"
+        // 也是注册表名，通过）；未知槽位须用未知前缀测。
+        val bad = valid().copy(icons = mapOf("key.nope" to "mic"))
         assertEquals(
-            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("keys.nope")),
+            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("key.nope")),
             bad.validate(slugs, known),
         )
     }
@@ -250,5 +253,47 @@ class HimeIconThemeTest {
 
     @Test fun safeFileName_blankName_fallsBackToHash() {
         assertTrue(IconThemeStore.safeFileName("   ").startsWith("theme-"))
+    }
+
+    // ---- M-F4：内置图标主题文件须通过 validate() ----
+
+    @Test fun svgValueInKeySlot_accepted() {
+        val svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\"></svg>"
+        assertNull(valid().copy(icons = mapOf("keys.backspace" to svg)).validate(slugs, known))
+    }
+
+    @Test fun unknownPrefixSlot_rejected() {
+        val bad = valid().copy(icons = mapOf("foo.bar" to "mic"))
+        assertEquals(
+            IconThemeIssue(R.string.icon_theme_unknown_slot, listOf("foo.bar")),
+            bad.validate(slugs, known),
+        )
+    }
+
+    @Test fun builtinIconThemes_passValidation() {
+        // M-F4 守门（报告 FMT-M4 失败测试草图，全量 15 套）：
+        // pulan 71 图标／最长 4047；全量最长 18370（zhijianshenghua）、
+        // 最多 126 图标（shuicai）。现状首个错误即 too_many_icons。
+        // BL-5：guge.json 已删（品牌名 twin，sise 已升 v196 70 图标），
+        // 盘上 14 套。
+        val dir = bundledIconThemesDir()
+        val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()
+        assertTrue("bundled icon themes: ${files.size}", files.size >= 14)
+        for (file in files) {
+            // 严格 Json 会因未知键 thumbnail_svg（预览缩略图，非模型字段）
+            // 拒收全部 14 套：解码用宽容实例，与生产侧 IconThemeStore 同口径。
+            val theme = JsonUtil.lenient.decodeFromString<HimeIconTheme>(file.readText())
+            assertNull("${file.name}: ${theme.validate(slugs, known)}", theme.validate(slugs, known))
+        }
+    }
+
+    private fun bundledIconThemesDir(): java.io.File {
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (dir != null) {
+            val candidate = java.io.File(dir, "src/main/assets/skin/bundled/icon_themes")
+            if (candidate.isDirectory) return candidate
+            dir = dir.parentFile
+        }
+        throw IllegalStateException("bundled icon_themes dir not found")
     }
 }

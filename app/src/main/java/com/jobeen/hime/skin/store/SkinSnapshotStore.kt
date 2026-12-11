@@ -5,6 +5,7 @@ import android.content.Context
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.data.keyboard.theme.MonetPalette
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.skin.editor.KeyLayoutGeometry
@@ -12,6 +13,8 @@ import com.jobeen.hime.skin.editor.KeyPatchApplier
 import com.jobeen.hime.skin.editor.SkinColorResolver
 import com.jobeen.hime.skin.editor.SkinColorRoles
 import com.jobeen.hime.skin.editor.SkinOverrides
+import com.jobeen.hime.skin.perf.PerfMonitor
+import java.io.File
 import com.jobeen.hime.skin.editor.ThemeDraft
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.SkinSnapshot
@@ -20,7 +23,6 @@ import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.runtime.SkinColorMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 
 /**
  * 快照存储（E11 侧的快照接缝，F10 计划 §2.1 的消费契约）：
@@ -184,12 +186,23 @@ object SkinSnapshotStore {
     /** 编辑器「应用」：草稿写覆盖层 → 失效 → 下次取快照即新外观。 */
     fun applyDraft(context: Context, draft: ThemeDraft): Boolean {
         val libraryRoot = runCatching { App.skinLibraryDir }.getOrNull() ?: return false
-        val ok = SkinOverrides.write(
-            libraryRoot, draft.themeId, draft.themeId, draft.toPatchJson(),
-        )
-        if (ok) invalidate(draft.themeId)
-        return ok
+        return applyDraft(libraryRoot, draft)
     }
+
+    /**
+     * M-U2/P-02：编辑器应用即一次皮肤应用事务，以
+     * `measureStage(SKIN_APPLY)` 计时（门控关时零开销；失败／抛错
+     * 同样记一次，见 `PerfMonitor.measureStage`）。
+     * 可注入根的版本（主机单测用；Context 版只取根后委托）。
+     */
+    fun applyDraft(libraryRoot: File, draft: ThemeDraft): Boolean =
+        PerfMonitor.measureStage(PerfMonitor.Event.SKIN_APPLY) {
+            val ok = SkinOverrides.write(
+                libraryRoot, draft.themeId, draft.themeId, draft.toPatchJson(),
+            )
+            if (ok) invalidate(draft.themeId)
+            ok
+        }
 
     /** 恢复出厂：删覆盖层 → 失效。 */
     fun resetFactory(context: Context, themeId: String): Boolean {
@@ -226,6 +239,12 @@ object SkinSnapshotStore {
             },
             keyShadowDp = snapshot.style.keycap.shadowDp?.toFloat() ?: 0f,
             keyShadowDyDp = snapshot.style.keycap.shadowDyDp?.toFloat() ?: 0f,
+            // M-U7：模糊／亮度——快照样式指定值优先，未指定回落基线
+            //（与 applySnapshotColors 同口径；编辑器应用走本分支）。
+            backgroundBlurRadiusDp = snapshot.style.backgroundBlurRadius?.toFloat()?.coerceIn(0f, 25f)
+                ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = snapshot.style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
+                ?: base.backgroundBrightness,
         )
     }
 
@@ -259,6 +278,11 @@ object SkinSnapshotStore {
                 ?.takeIf { it.isString }?.content,
             backgroundImage = (overrides["backgroundImage"] as? JsonPrimitive)
                 ?.takeIf { it.isString }?.content,
+            // M-U7：模糊 0–25、亮度 0–2；缺键 = 未指定（投影时回落基线）。
+            backgroundBlurRadius = (overrides["backgroundBlurRadius"] as? JsonPrimitive)
+                ?.content?.toFloatOrNull()?.coerceIn(0f, 25f)?.toDouble(),
+            backgroundBrightness = (overrides["backgroundBrightness"] as? JsonPrimitive)
+                ?.content?.toFloatOrNull()?.coerceIn(0f, 2f)?.toDouble(),
             typography = SkinStyle.Typography(
                 keySize = (overrides["keySizeSp"] as? JsonPrimitive)
                     ?.content?.toFloatOrNull()?.toDouble() ?: 22.0,
@@ -307,8 +331,12 @@ object SkinSnapshotStore {
     /**
      * 内置主题两槽配色（浅槽/深槽角色表 + 主题本体）：
      * 当前主题在浅/深槽位对内时，浅槽取浅色主题、深槽取深色主题；
-     * 槽位对之外时（莫奈色、单色板导入主题）两槽都取当前主题
-     * （无深浅变体，保持原样）。[rebuild] 与 [builtinSnapshot] 共用。
+     * 槽位对之外时（单色板导入主题）两槽都取当前主题（无深浅变体，
+     * 保持原样）。[rebuild] 与 [builtinSnapshot] 共用。
+     * M-A5 例外：莫奈预设 colors = LightFallback（静态浅色），两槽
+     * 取同一主题会让深槽等于浅色回落——莫奈深槽改取 DarkFallback
+     * 角色表（动态壁纸取色仍由 MonetPalette.build 在 resolve 路供值，
+     * 快照层只修静态回落板）。
      */
     private fun builtinSlots(
         context: Context,
@@ -322,11 +350,36 @@ object SkinSnapshotStore {
         val inPair = themeId == lightId || themeId == darkId
         val lightTheme = if (inPair) KeyboardTheme.byId(lightId) else theme
         val darkTheme = if (inPair) KeyboardTheme.byId(darkId) else theme
+        val (_, lightSlot, darkSlot) = builtinSlotThemes(
+            theme, lightTheme, darkTheme, MonetPalette.DarkFallback,
+        )
         return Triple(
             theme,
-            SkinColorRoles.schemeToRoleMap(lightTheme.colors),
-            SkinColorRoles.schemeToRoleMap(darkTheme.colors),
+            SkinColorRoles.schemeToRoleMap(lightSlot.colors),
+            SkinColorRoles.schemeToRoleMap(darkSlot.colors),
         )
+    }
+
+    /**
+     * M-A5 两槽主题决策（纯函数，JVM 可测）：莫奈深槽取
+     * [monetDarkFallback]（DarkFallback），其余主题原样透传。
+     * DarkFallback 以参数注入：主机单测直接读 MonetPalette 会触发
+     * android.graphics.Color 初始化，跑不了。
+     */
+    internal fun builtinSlotThemes(
+        theme: KeyboardTheme,
+        lightTheme: KeyboardTheme,
+        darkTheme: KeyboardTheme,
+        monetDarkFallback: KeyboardColors.ColorScheme,
+    ): Triple<KeyboardTheme, KeyboardTheme, KeyboardTheme> {
+        if (theme.id == MonetPalette.ID) {
+            return Triple(
+                theme,
+                theme,
+                KeyboardTheme(theme.id, theme.name, monetDarkFallback),
+            )
+        }
+        return Triple(theme, lightTheme, darkTheme)
     }
 
     /** 覆盖层里的 keyPatches → 草稿补丁表（非法定位/字段跳过）。 */

@@ -3,6 +3,7 @@ package com.jobeen.hime.skin.library
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.pack.ThemeBindingApplier
 import com.jobeen.hime.skin.pack.ThemePackStore
 
@@ -88,6 +89,11 @@ object SkinLibraryPrefs {
             bindingOf = { id -> ThemePackStore.bindingForFamily(id) },
             iconPackOf = { id -> ThemePackStore.iconPackFor(id) },
         )
+        // M-Y1：绑定切换后装／卸主题按键音（无音家族切走时卸载旧音）。
+        ThemeBindingApplier.installThemeKeySounds(context, normalized)
+        // M-R8：包家族真切换时图片缓存世代失效（上方的未变早返守门
+        // 保证同值调用不触发；主题 id 切换由 setThemeId 侧失效）。
+        SkinImageStore.invalidate()
     }
 
     /** 生效的图标主题（null = 未选）。 */

@@ -2,11 +2,13 @@
 package com.jobeen.hime.skin.pack
 
 import android.content.Context
+import com.jobeen.hime.base.feedback.KeySoundKind
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.data.App
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.SkinCatalog
+import java.io.File
 import java.io.IOException
 
 /**
@@ -76,6 +78,8 @@ object ThemePackStore {
         val skinId: String,
         val assetPath: String,
         val reason: String,
+        /** 展示名（用户包取登记名；内置包为空，展示时回落资产文件名）。 */
+        val displayName: String? = null,
     )
 
     data class LoadReport(
@@ -109,6 +113,17 @@ object ThemePackStore {
     fun iconFailures(): List<PackFailure> = loadedIcons?.failures.orEmpty()
 
     fun isLoaded(): Boolean = loadedReport != null
+
+    /**
+     * M-I13：清包清单缓存（主题包＋图标主题）。磁盘文件被外部改写后
+     * （如备份还原写盘）须调本函数，下次 `load`／`loadIconThemes`
+     * 重新从磁盘读；不调时 `packs()`／`iconThemes()` 继续返回旧报告。
+     */
+    @Synchronized
+    fun invalidate() {
+        loadedReport = null
+        loadedIcons = null
+    }
 
     /**
      * 加载 20 套主题包（进程内一次；重复调用返回缓存报告）。
@@ -148,7 +163,18 @@ object ThemePackStore {
         // JSON）与内置包进同一 families() 列表：主题页清单的唯一数据源
         // 是 families()，用户包不走这里就永远进不了清单；损坏的用户包
         // 由 UserThemePack.loadAll 跳过，不影响内置包加载与登记。
-        packs.addAll(UserThemePack.loadAll(App.skinLibraryDir))
+        // M-I3：损坏的用户包不静默消失——失败并进 LoadReport.failures
+        //（与内置包同一展示行：计数 + 名称）并记 DiagLog。
+        val (userPacks, userFailures) = UserThemePack.loadAllWithFailures(App.skinLibraryDir)
+        packs.addAll(userPacks)
+        for (failure in userFailures) {
+            failures.add(failure)
+            DiagLog.e(
+                "theme-pack",
+                if (failure.reason == "file_missing") "pack_asset_missing" else "pack_parse_failed",
+                mapOf("skinId" to failure.skinId, "reason" to failure.reason),
+            )
+        }
         val catalog = runCatching {
             SkinCatalog.seedBundled(App.skinLibraryDir, seeds)
         }.getOrElse {
@@ -178,6 +204,29 @@ object ThemePackStore {
         val report = loadedReport ?: return
         val packs = report.packs + pack
         loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
+     * M-A7/M-I14：内存里去掉一用户包（磁盘侧由
+     * [UserThemePack.delete] 负责；未加载或无此包时空操作）。
+     */
+    fun removeUserPack(skinId: String) {
+        val report = loadedReport ?: return
+        val packs = report.packs.filter { it.skinId != skinId }
+        if (packs.size == report.packs.size) return
+        loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
+    }
+
+    /**
+     * M-I3：从缓存报告里去掉一条包失败（损坏用户包被删后调用；
+     * 未加载或无此失败时空操作）。
+     */
+    @Synchronized
+    fun removePackFailure(skinId: String) {
+        val report = loadedReport ?: return
+        val failures = report.failures.filter { it.skinId != skinId }
+        if (failures.size == report.failures.size) return
+        loadedReport = report.copy(failures = failures)
     }
 
     /**
@@ -249,6 +298,29 @@ object ThemePackStore {
         val report = if (isLoaded()) loadedReport!! else load(context)
         val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
         return family.packFor(isDark).toKeyboardTheme()
+    }
+
+    /**
+     * M-Y1：家族主题按键音安装表（供切主题／启动时安装）：按深浅取家族内
+     * 对应变体 → keySounds.installFiles。包目录只认用户包
+     * （assetPath = `skins/<skinId>/theme-pack.json`，目录即皮肤库下
+     * 同名目录）；内置包声音在 assets 内、无磁盘文件，安装表为空。
+     * 返回 null = 无音可装（调用方卸载旧音，不留 stale 注册表）。
+     */
+    fun keySoundInstallForFamily(
+        context: Context,
+        familyId: String,
+        isDark: Boolean,
+    ): Pair<Map<KeySoundKind, String>, Map<String, File>>? {
+        val report = if (isLoaded()) loadedReport!! else load(context)
+        val family = report.families.firstOrNull { it.familyId == familyId } ?: return null
+        val pack = family.packFor(isDark)
+        if (pack.keySounds.isEmpty) return null
+        if (!pack.assetPath.startsWith("skins/")) return null
+        val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
+        val files = pack.keySounds.installFiles(pack.skinId, packDir)
+        if (files.isEmpty()) return null
+        return pack.keySounds.assetIds(pack.skinId) to files
     }
 
     /**

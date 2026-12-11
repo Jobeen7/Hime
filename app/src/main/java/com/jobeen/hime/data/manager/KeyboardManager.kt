@@ -3,6 +3,7 @@ package com.jobeen.hime.data.manager
 import android.content.Context
 import androidx.core.content.edit
 import com.jobeen.hime.data.keyboard.theme.KeyboardTheme
+import com.jobeen.hime.skin.image.SkinImageStore
 import com.jobeen.hime.skin.library.SkinColorMode
 
 object KeyboardManager {
@@ -79,24 +80,34 @@ object KeyboardManager {
         fun getHeightPercent(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("$PREFIX.height", DEFAULT_KEYBOARD_HEIGHT)
+                .let { clampHeightPercent(it, false) }
         }
 
         fun setHeightPercent(context: Context, percent: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                putInt("$PREFIX.height", percent)
+                putInt("$PREFIX.height", clampHeightPercent(percent, false))
             }
         }
 
         fun getHeightPercentLandscape(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("$PREFIX.height_landscape", DEFAULT_KEYBOARD_HEIGHT_LANDSCAPE)
+                .let { clampHeightPercent(it, true) }
         }
 
         fun setHeightPercentLandscape(context: Context, percent: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
-                putInt("$PREFIX.height_landscape", percent)
+                putInt("$PREFIX.height_landscape", clampHeightPercent(percent, true))
             }
         }
+
+        /**
+         * App 设置高度百分率钳制（M-R5，纯函数，供单测）：读写同域，
+         * 与设置页滑杆域一致——竖屏 20–50、横屏 30–70。备份恢复／
+         * 异常 prefs 值（0、负数、300）在此拦下，不得进入高度决议。
+         */
+        internal fun clampHeightPercent(percent: Int, isLandscape: Boolean): Int =
+            if (isLandscape) percent.coerceIn(30, 70) else percent.coerceIn(20, 50)
 
         fun getIgnoreInsets(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -126,6 +137,8 @@ object KeyboardManager {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
                 putString("$PREFIX.theme", themeId)
             }
+            // M-R8：主题 id 写入即主题切换，图片缓存世代失效。
+            SkinImageStore.invalidate()
         }
 
         fun getLightThemeId(context: Context): String {

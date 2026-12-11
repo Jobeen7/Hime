@@ -332,6 +332,8 @@ object LayoutYamlCodec {
         val rawKeys = mutableListOf<RawKey>()
         var maxRow = 0
         var anyRowMeta = false
+        // M-F7：行内列号（行内出现顺序，0 起）——缺 stableId 时按行列派生。
+        val colByRow = mutableMapOf<Int, Int>()
         for (item in items) {
             val keyObj = item as? JsonObject
             if (keyObj == null) {
@@ -344,7 +346,10 @@ object LayoutYamlCodec {
                 anyRowMeta = true
                 maxRow = maxOf(maxRow, row)
             }
-            rawKeys += RawKey(row ?: 1, decodeKey(id, keyObj, meta, presetKeys, issues), widthOf(keyObj, issues, id))
+            val rowNo = row ?: 1
+            val col = colByRow.getOrDefault(rowNo, 0)
+            colByRow[rowNo] = col + 1
+            rawKeys += RawKey(rowNo, decodeKey(id, keyObj, meta, presetKeys, issues, rowNo, col), widthOf(keyObj, issues, id))
         }
         if (rawKeys.isEmpty()) {
             issues += YamlIssue(null, "", R.string.layout_issue_yaml_no_keys, listOf(id))
@@ -396,10 +401,20 @@ object LayoutYamlCodec {
         meta: JsonObject?,
         presetKeys: Map<String, SkinAction?>,
         issues: MutableList<YamlIssue>,
+        rowNo: Int,
+        colIdx: Int,
     ): LayoutKeyModel {
         val label = keyObj["label"]?.jsonPrimitive?.contentOrNull ?: ""
+        // M-F7：与 JSON 侧同口径——缺 stableId 按行列确定性派生
+        //（r{行}c{列}，行列均 0 起；文件行号 1 起故行号减 1），并记 issue
+        //（此前现场生成随机 id 且不记 issue）。
         val stableId = meta?.get("stable_id")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: LayoutEditorDraft.newStableId()
+            ?: "r${rowNo - 1}c$colIdx".also {
+                issues += YamlIssue(
+                    null, "",
+                    R.string.layout_issue_missing_stable_id, listOf(rowNo),
+                )
+            }
         fun metaAction(field: String): SkinAction? {
             val node = meta?.get(field) ?: return null
             return LayoutActionJson.decode(node) ?: run {

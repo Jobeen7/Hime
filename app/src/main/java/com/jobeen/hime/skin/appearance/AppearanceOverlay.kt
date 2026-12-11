@@ -39,6 +39,10 @@ import kotlinx.serialization.json.buildJsonObject
  * 语义（本路读-改-写深合并，对方整文件覆盖写），不要合一。边界条件：
  * 若将来新增内置主题 id 叫 `wallpaper` 或 `preset-*`，或外观侧开始
  * 写预设覆盖层，两路会撞同一文件——改 id 前先核对另一路的 id 集合。
+ * M-A6：导入侧已由 [com.jobeen.hime.skin.store.SkinImporter.isReservedSkinId] 强制保留
+ * （`wallpaper` / `preset-*` / 内置主题 id 不可作导入皮肤 id），
+ * 导入皮肤删盘不再能误删外观数据；本路与编辑器路自身的 id 集合
+ * 仍以头注为准，不互相写对方的 id。
  */
 object SkinOverlayStore {
 

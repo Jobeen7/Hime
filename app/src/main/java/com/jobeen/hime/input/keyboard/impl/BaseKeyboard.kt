@@ -25,6 +25,7 @@ import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.ui.SymbolBarSettingsActivity
+import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyPreviewPopup
@@ -220,8 +221,10 @@ abstract class BaseKeyboard(
      * 布局键→视图注册表：组装期建成（行内键＋跨行键全量），不重建布局
      * 即可按 KeyDef 单键失效。键以布局的 KeyDef 本体标识（同一键盘
      * 实例内稳定；KeyDef 为 open class、按实例相等）。
+     * M-H4：protected——子类按模型 def 取视图（如自定义布局找大写键）；
+     * 视图只持 KeyDef.Appearance（无 behaviors），模型才是动作真相。
      */
-    private val keyViewsByDef: Map<KeyDef, KeyView>
+    protected val keyViewsByDef: Map<KeyDef, KeyView>
     /**
      * 本键盘有无专用换行键（回车精简决策输入，以键盘身份判定）：
      * 九宫格覆写为 true（第二行那颗专用换行键），其他键盘恒 false。
@@ -287,7 +290,7 @@ abstract class BaseKeyboard(
      * 无 Press 行为、加载失败时一律不动（回落现有逻辑）。
      * tint 取键的图标染色，基准边取键的图标尺寸（无则 24dp）。
      */
-    private fun applyKeyThemeIcon(view: ImageKeyView, def: KeyDef) {
+    private fun applyKeyThemeIcon(view: KeyView, def: KeyDef) {
         val action = def.behaviors.firstNotNullOfOrNull { behavior ->
             (behavior as? KeyDef.Behavior.Press)?.action
         } ?: return
@@ -297,7 +300,13 @@ abstract class BaseKeyboard(
             baseWidthPx = view.themeIconBasePx,
             baseHeightPx = view.themeIconBasePx,
         ) ?: return
-        view.applyThemeIcon(drawable)
+        // M-H3：文字键（出厂空格键 keys.space）同样画主题图标；
+        // 其余视图类型无主题图标能力时不动。
+        when (view) {
+            is ImageKeyView -> view.applyThemeIcon(drawable)
+            is TextKeyView -> view.applyThemeIcon(drawable)
+            else -> return
+        }
     }
 
     private fun textSetter(view: KeyView): ((String) -> Unit)? = when (view) {
@@ -573,7 +582,8 @@ abstract class BaseKeyboard(
             // B3 主题图标（建键初态）：按 Press 动作取槽位画主题图标；
             // 无图标（null）时不动，回落现有文字／icon 逻辑。回车与
             // 大小写的状态态分别由 updateEditorInfo 与子类刷新。
-            if (this is ImageKeyView) {
+            // M-H3：文字键（出厂空格键）同样进主题图标路。
+            if (this is ImageKeyView || this is TextKeyView) {
                 applyKeyThemeIcon(this, def)
             }
             borderStroke = KeyboardManager.Keyboard.KeyBorderStroke.isStrokeDrawn(context)
@@ -592,6 +602,11 @@ abstract class BaseKeyboard(
             // 播放路径与 1.1.14 一致
             skinSoundAssetId = def.skinSoundAssetId
             skinSoundMuted = def.skinSoundMuted
+            // M-Y1：主题档位音注入（按第一个 Press 动作定档位；
+            // 无 Press 行为时 null，DOWN 走标准音）。
+            themeKeySoundKind = def.behaviors.firstNotNullOfOrNull { behavior ->
+                (behavior as? KeyDef.Behavior.Press)?.action
+            }?.let { keySoundKindForPressAction(it) }
             // G1 前景多层叠加：视图建成后挂一次（文本/图标层压主文字之上）
             attachForegroundLayers()
             // 滑动方向指示：flag 为总闸，方向以合并后滑动行为为准
@@ -1236,10 +1251,11 @@ abstract class BaseKeyboard(
         // 空框不再把回车翻回换行。isComposing 在此仅作显示时点的
         // 预测输入（组字中显示为换行图标，与旧口径一致）；按键时
         // 的组字以引擎 job 执行时点的原始输入为准，两者时点不同
-        // 但决策函数同一，逻辑不再各定各的。残余：状态管理器的
-        // 去重三元组（动作／空／组字）不含多行与不要换行标志，
-        // 同动作的单行↔多行换框时显示可能滞后一次输入变化，
-        // 按键行为本身在按键时点现算，不受显示滞后影响。
+        // 但决策函数同一，逻辑不再各定各的。M-H5：本函数不去重，
+        // 去重在 KeyboardStateManager.updateReturnKeyIfNeeded 的
+        // 五元组（动作／空／组字／单行多行／不要换行标志）——同动作
+        // 的单行↔多行换框会触发刷新，不滞后；按键行为本身在按键时点
+        // 现算，不受显示滞后影响。
         // empty 参数只为接口兼容而保留，不再参与决策。
         val field = EnterFieldBoundary.fromEditorInfo(info)
         val displayOutcome = EnterDecision.decide(

@@ -1,6 +1,10 @@
 package com.jobeen.hime.skin.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /**
  * 图像描述机制（审计 D 项）：对端 fileImage / assetImage 的 Hime 模型。
@@ -124,6 +128,68 @@ fun lookupSpriteFrame(
 ): SpriteFrame? {
     val ref = if (highlight) descriptor.highlight ?: descriptor.normal else descriptor.normal
     return spriteMaps[ref.file]?.get(ref.image)
+}
+
+/**
+ * 解析皮肤 JSON 顶层 `sprites` 节点（M-R2，纯函数，供单测与
+ * AppearanceJsonReader 共用）：sheet 资产逻辑 id → 子图名 →
+ * `{rect: {x, y, width, height}, insets?: {left, top, right, bottom}}`。
+ * 错型条目只跳过该帧／该表（M-F1 口径：安全取型，不拒整包）：
+ * 非对象、缺 rect、边长非正、坐标为负一律跳过；insets 缺边为 0，
+ * 非法边归 0。null／非对象返回空表。
+ */
+fun parseSpriteMaps(element: JsonElement?): Map<String, Map<String, SpriteFrame>> {
+    val root = element as? JsonObject ?: return emptyMap()
+    val out = mutableMapOf<String, Map<String, SpriteFrame>>()
+    for ((sheetId, sheetElement) in root) {
+        val sheet = sheetElement as? JsonObject ?: continue
+        val frames = mutableMapOf<String, SpriteFrame>()
+        for ((name, frameElement) in sheet) {
+            parseSpriteFrame(frameElement)?.let { frames[name] = it }
+        }
+        if (frames.isNotEmpty()) out[sheetId] = frames
+    }
+    return out
+}
+
+private fun parseSpriteFrame(element: JsonElement): SpriteFrame? {
+    val obj = element as? JsonObject ?: return null
+    val rect = obj["rect"] as? JsonObject ?: return null
+    fun num(key: String): Int? = (rect[key] as? JsonPrimitive)?.intOrNull
+    val x = num("x") ?: return null
+    val y = num("y") ?: return null
+    val width = num("width") ?: return null
+    val height = num("height") ?: return null
+    if (x < 0 || y < 0 || width <= 0 || height <= 0) return null
+    val insetsObj = obj["insets"] as? JsonObject
+    fun inset(key: String): Int =
+        (insetsObj?.get(key) as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0
+    return SpriteFrame(
+        SpriteRect(x, y, width, height),
+        SpriteInsets(
+            left = inset("left"),
+            top = inset("top"),
+            right = inset("right"),
+            bottom = inset("bottom"),
+        ),
+    )
+}
+
+/**
+ * 合并两份精灵图表（M-R2，纯函数）：[over] 逐帧覆盖 [base]；
+ * 同 sheet 不同子图名并存，同名帧取 [over]。样式文件优先于布局文件。
+ */
+fun mergeSpriteMaps(
+    base: Map<String, Map<String, SpriteFrame>>,
+    over: Map<String, Map<String, SpriteFrame>>,
+): Map<String, Map<String, SpriteFrame>> {
+    if (base.isEmpty()) return over
+    if (over.isEmpty()) return base
+    val out = base.toMutableMap()
+    for ((sheetId, frames) in over) {
+        out[sheetId] = (out[sheetId] ?: emptyMap()) + frames
+    }
+    return out
 }
 
 /** 生效 9-patch 边框：样式层优先，次为帧，皆无为 0（按帧边长钳制）。 */

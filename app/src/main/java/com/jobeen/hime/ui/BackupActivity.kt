@@ -205,6 +205,36 @@ internal fun formatBackupReport(
         return notPresent(resId)
     }
 
+    /** M-I12：皮肤段单根跳过行（带根名；无根名时回落到整段口径）。 */
+    fun themesSkipLine(skip: BackupListF14.SectionSkip): String {
+        val reason = skip.reason
+        if (reason == BackupListF14.SectionSkipReason.OVER_LIMIT &&
+            skip.actualBytes != null && skip.limitBytes != null
+        ) {
+            val root = skip.section
+            return if (root != null) {
+                context.getString(
+                    R.string.backup_report_skipped_limit_root,
+                    name(R.string.backup_section_themes), root,
+                    mb(skip.actualBytes), mb(skip.limitBytes),
+                )
+            } else {
+                context.getString(
+                    R.string.backup_report_skipped_limit,
+                    name(R.string.backup_section_themes),
+                    mb(skip.actualBytes), mb(skip.limitBytes),
+                )
+            }
+        }
+        if (reason == BackupListF14.SectionSkipReason.EXPORT_FAILED) {
+            return context.getString(
+                R.string.backup_report_skipped_failed,
+                name(R.string.backup_section_themes),
+            )
+        }
+        return notPresent(R.string.backup_section_themes)
+    }
+
     val lines = ArrayList<String>()
     lines += if (report.clipSyncConfigIncluded) {
         included(R.string.backup_section_clip_sync)
@@ -221,11 +251,16 @@ internal fun formatBackupReport(
         report.inputStatsIncluded,
         report.inputStatsSkip,
     )
-    lines += sectionLine(
-        R.string.backup_section_themes,
-        report.themesIncluded,
-        report.themesSkip,
-    )
+    // M-I12：皮肤段逐根跳过明细另起行（分段；段含任一根即“已包含”，
+    // 被跳过的根逐行明示根名与数值）。
+    if (report.themesIncluded) {
+        lines += included(R.string.backup_section_themes)
+        for (skip in report.themesSkips) lines += themesSkipLine(skip)
+    } else if (report.themesSkips.isEmpty()) {
+        lines += notPresent(R.string.backup_section_themes)
+    } else {
+        for (skip in report.themesSkips) lines += themesSkipLine(skip)
+    }
     if (report.userDbEngineUnavailable) {
         lines += context.getString(
             R.string.backup_report_userdb_engine,

@@ -119,6 +119,7 @@ import com.jobeen.hime.skin.pack.ThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.UserThemePack
+import com.jobeen.hime.skin.pack.familyIdFor
 import com.jobeen.hime.skin.pack.generateRandomThemePack
 import com.jobeen.hime.skin.pack.scoreThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
@@ -222,6 +223,16 @@ fun BuiltinThemeScreen(
     // 重复调用不重复解析），失败套数如实展示，不静默跳过。
     var packFamilies by remember { mutableStateOf(ThemePackStore.families()) }
     var packFailures by remember { mutableStateOf(ThemePackStore.failures()) }
+    // M-I14：旧槽自定义主题列表态（删后刷新）；用户包列表由 packFamilies 派生。
+    var customThemes by remember { mutableStateOf(KeyboardThemePresets.customThemes) }
+    var pendingDeleteUserPack by remember { mutableStateOf<ThemePack?>(null) }
+    // M-I9：随机前单槽备份（落盘；无备份时恢复行置灰）。
+    var randomBackup by remember { mutableStateOf(ThemeStore.loadRandomBackup(App.themesDir)) }
+    var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
+    var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
+    // M-A7/M-I9：协程作用域须在本地函数（activateRandomTheme／删除入口）
+    // 声明之前，局部函数体只认声明点之前的 val。
+    val scope = rememberCoroutineScope()
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
     // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
     var activeSkin by remember { mutableStateOf(MergeWiring.activeSkin()) }
@@ -305,14 +316,20 @@ fun BuiltinThemeScreen(
     val deactivateImportedText = stringResource(R.string.skin_lib_deactivate_imported)
     val importedDeactivatedText = stringResource(R.string.skin_lib_imported_deactivated)
     val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
-    // C4：自定义主题槽满时随机主题无法落槽的提示（复用既有文案，不新增串）。
-    val customThemeFullText = stringResource(R.string.skin_lib_custom_theme_full)
+    // M-A7：随机主题落盘失败提示（追加路径写盘失败时用）。
+    val randomApplyFailedText = stringResource(R.string.random_theme_apply_failed)
+    // M-I9：随机主题恢复成功提示。
+    val randomRestoredText = stringResource(R.string.random_theme_restored)
+    // M-I14：自定义主题删除成功提示。
+    val customThemeDeletedText = stringResource(R.string.custom_theme_deleted)
     // G3-N-P2-2：图标主题应用失败提示进 strings.xml（组合期取全）。
     val iconThemeApplyFailedText = stringResource(R.string.icon_theme_apply_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
     // C5 新增主题：创建成功／失败提示进 strings.xml（组合期取全）。
     val addThemeDoneText = stringResource(R.string.theme_add_new_done)
     val addThemeFailedText = stringResource(R.string.theme_add_new_failed)
+    // M-A4：包家族激活时编辑器只能改内置槽位主题，拦截提示进 strings.xml。
+    val packNotEditableText = stringResource(R.string.theme_editor_pack_not_editable)
     // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
     val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
@@ -402,29 +419,87 @@ fun BuiltinThemeScreen(
         themeDarkId = activation.darkThemeId
         toast(String.format(skinSwitchedFormat, theme.displayName()))
     }
-    // C4 随机主题激活（风景激活口径 + 既有自定义主题槽）：
-    // 生成包先经 ThemeImport.import 进自定义主题槽（固定 id 原位替换，
-    // 不占新槽；落盘复用既有 themes.json，不新建存储文件），再按
-    // activateSceneryTheme 口径设主题 id；键盘经偏好监听刷新配色
-    // （KeyboardWindowView.onConfigChanged 的 KEY_THEME 分支）。
+    // C4 随机主题激活（M-A7 收敛后）：生成包经 UserThemePack.savePack
+    // 落盘（追加路径，不再进 ThemeStore 固定槽；每次生成追加一新包，
+    // id 由内容派生）+ addUserPack 进清单，再按包家族激活。
     // B3：同样先停用导入皮肤并清生效包家族，不留双生效。
-    // 槽满且为新 id 时 import 返回 NeedsOverwriteSlot：不覆盖他人主题，
-    // M-A3：随机主题激活经 ThemeImport.apply 按槽位写（与风景/莫奈
-    // 同口径），浅色/深色模式下亦生效，不再只在跟随系统模式下生效。
-    fun activateRandomTheme(theme: KeyboardTheme) {
+    // M-I9：应用前备份当前配色到单槽（落盘 random-backup.json；
+    // 下次随机覆盖，不进历史栈）。
+    fun activateRandomTheme(pack: ThemePack) {
+        val backup = ThemeStore.RandomBackup(
+            theme = com.jobeen.hime.data.theme.ReadableTheme.from(currentTheme()),
+            skinId = MergeWiring.activeSkin()?.id,
+            packFamilyId = activePackFamily,
+        )
         if (!deactivateImportedSkin()) return
         clearPackFamily()
-        when (ThemeImport.import(theme)) {
-            is ThemeImport.Outcome.Applied -> {
-                val activation = ThemeImport.apply(context, theme)
-                themeId = activation.themeId
-                themeLightId = activation.lightThemeId
-                themeDarkId = activation.darkThemeId
-                toast(String.format(skinSwitchedFormat, theme.displayName()))
+        scope.launch {
+            val backedUp = withContext(Dispatchers.IO) {
+                ThemeStore.saveRandomBackup(App.themesDir, backup)
             }
-            is ThemeImport.Outcome.NeedsOverwriteSlot -> {
-                toast(customThemeFullText)
+            if (backedUp) {
+                randomBackup = backup
+            } else {
+                // 备份落盘失败不拦应用；本次随机无撤销，诊断日志留痕。
+                DiagLog.w("theme-pack", "random_backup_failed", mapOf("pack" to pack.skinId))
             }
+            val saved = withContext(Dispatchers.IO) {
+                UserThemePack.savePack(App.skinLibraryDir, pack)
+            }
+            if (!saved) {
+                toast(randomApplyFailedText)
+                return@launch
+            }
+            ThemePackStore.addUserPack(pack)
+            packFamilies = ThemePackStore.families()
+            val family = packFamilies.firstOrNull {
+                it.familyId == familyIdFor(pack.name)
+            }
+            if (family != null) {
+                activatePackFamily(family)
+            } else {
+                toast(randomApplyFailedText)
+            }
+        }
+    }
+    // M-I9：恢复上一次随机前的配色（单槽备份，不进历史栈；备份保留，
+    // 可重复恢复；下次随机覆盖本槽）。恢复顺序：皮肤 → 包家族 →
+    // 主题 id；形态已删时回落到备份配色本身（先导入旧槽再设 id）。
+    fun restoreRandomBackup() {
+        val backup = randomBackup ?: return
+        scope.launch {
+            val skinId = backup.skinId
+            if (skinId != null) {
+                val ok = withContext(Dispatchers.IO) {
+                    MergeWiring.activateSkin(context, skinId)
+                }
+                if (ok) {
+                    activeSkin = MergeWiring.activeSkin()
+                    activePackFamily = null
+                    packFamilies = ThemePackStore.families()
+                    toast(randomRestoredText)
+                    return@launch
+                }
+            }
+            val familyId = backup.packFamilyId
+            if (familyId != null) {
+                val family = ThemePackStore.families().firstOrNull { it.familyId == familyId }
+                if (family != null) {
+                    activatePackFamily(family)
+                    toast(randomRestoredText)
+                    return@launch
+                }
+            }
+            val theme = backup.theme.toKeyboardTheme()
+            withContext(Dispatchers.IO) {
+                if (KeyboardTheme.byId(theme.id).colors != theme.colors) {
+                    ThemeStore.import(theme)
+                }
+            }
+            ThemeImport.apply(context, theme)
+            themeId = theme.id
+            activePackFamily = null
+            toast(randomRestoredText)
         }
     }
     // 切默认双槽：先停用导入皮肤（B3），再清生效包家族（不留双生效），
@@ -495,6 +570,46 @@ fun BuiltinThemeScreen(
         )
         toast(resetDoneText)
     }
+    // M-I14：删除一用户包（C5 新建 / C4 随机追加）：生效中的先清包家族
+    // 切回内置，再删文件 + 登记 + 内存缓存。
+    fun deleteUserPack(pack: ThemePack) {
+        if (activePackFamily == familyIdFor(pack.name)) clearPackFamily()
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                UserThemePack.delete(App.skinLibraryDir, pack.skinId)
+            }
+            ThemePackStore.removeUserPack(pack.skinId)
+            packFamilies = ThemePackStore.families()
+            toast(customThemeDeletedText)
+        }
+    }
+    // M-I3：删除一损坏的用户包：文件 + 登记 + 缓存失败项。损坏的包
+    // 不在清单里，不会是生效包——但若它损坏前正生效（家族 id 仍指向
+    // 它），先清包家族切回内置。
+    fun deleteCorruptUserPack(failure: ThemePackStore.PackFailure) {
+        if (failure.displayName != null && activePackFamily == familyIdFor(failure.displayName)) {
+            clearPackFamily()
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                UserThemePack.delete(App.skinLibraryDir, failure.skinId)
+            }
+            ThemePackStore.removePackFailure(failure.skinId)
+            packFailures = ThemePackStore.failures()
+            toast(customThemeDeletedText)
+        }
+    }
+    // M-I14：删除一旧槽自定义主题：生效中的先切回内置默认（同步清槽位，
+    // ThemeStore.delete 头注口径），再删槽位并刷新列表。
+    fun deleteCustomTheme(theme: KeyboardTheme) {
+        val wasActive = theme.id == themeId ||
+            theme.id == themeLightId ||
+            theme.id == themeDarkId
+        if (wasActive) activateDefaultTheme()
+        ThemeStore.delete(theme.id)
+        customThemes = KeyboardThemePresets.customThemes
+        if (!wasActive) toast(customThemeDeletedText)
+    }
     // 主题码二维码位图（简意 :~285 的派生逻辑；remember 无条件调用、
     // 以 qrCodeText 为键，空码时为 null——简意把 remember 写在
     // takeIf?.let 里，条件变化会动 slot 表，改成键控写法）。
@@ -539,6 +654,8 @@ fun BuiltinThemeScreen(
                 themeId = activation.themeId
                 themeLightId = activation.lightThemeId
                 themeDarkId = activation.darkThemeId
+                // M-I14：旧槽自定义主题列表态随导入刷新。
+                customThemes = KeyboardThemePresets.customThemes
                 dialogText = legacyImportedTitleText to
                     String.format(legacyImportedFormat, importedTheme.displayName())
             }
@@ -555,7 +672,6 @@ fun BuiltinThemeScreen(
     // 二维码→与相机扫码同一导入处理；uri 空＝取消不提示，图中无码＝
     // 无效码对话框）。解码在后台线程做采样解码（P2-12：全分辨率 12MP
     // 照片约 48MB 位图 + 48MB 像素数组，绝不在主线程整图解码）。
-    val scope = rememberCoroutineScope()
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
@@ -1018,10 +1134,19 @@ fun BuiltinThemeScreen(
             }
             // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
             // 主题样式编辑子页（不再各立 Activity）。
+            // M-A4：包家族激活时编辑器只能改内置槽位主题（ThemeEditorPage
+            // 只读 effectiveBuiltinThemeId），直接进编辑器会把补丁写进
+            // 内置主题覆盖层、键盘却毫无变化——入口处拦截并提示。
             NavRow(
                 title = stringResource(R.string.skin_edit_current_theme),
                 subtitle = currentTheme().displayName(),
-                onClick = { showThemeEditor = true },
+                onClick = {
+                    if (isThemeEditorBlockedByPack(activePackFamily)) {
+                        toast(packNotEditableText)
+                    } else {
+                        showThemeEditor = true
+                    }
+                },
             )
             // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
             // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
@@ -1066,7 +1191,9 @@ fun BuiltinThemeScreen(
                     Text(
                         text = String.format(
                             stringResource(R.string.theme_pack_failed_names),
-                            packFailures.joinToString(", ") { it.assetPath.substringAfterLast('/') },
+                            packFailures.joinToString(", ") {
+                                it.displayName ?: it.assetPath.substringAfterLast('/')
+                            },
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
@@ -1097,6 +1224,46 @@ fun BuiltinThemeScreen(
                                 Box(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+            }
+        }
+        // M-I14：自定义主题组（用户包 + 旧槽自定义主题）：各行带删除按钮，
+        // 点按弹确认；两表都空时不展示本组。UI 类发现，须待 Lee 新设置页
+        // 落地后复核（分组位置与行样式以新设置页为准）。
+        val userPacks = remember(packFamilies) {
+            packFamilies.flatMap { listOfNotNull(it.light, it.dark) }
+                .filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
+                .distinctBy { it.skinId }
+        }
+        // M-I3：损坏的用户包（失败项带登记名；内置包失败无 displayName）。
+        val corruptUserPacks = remember(packFailures) {
+            packFailures.filter { it.displayName != null }
+        }
+        if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
+            SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (pack in userPacks) {
+                        CustomThemeDeleteRow(
+                            title = pack.name,
+                            onDeleteClick = { pendingDeleteUserPack = pack },
+                        )
+                    }
+                    for (theme in customThemes) {
+                        CustomThemeDeleteRow(
+                            title = theme.displayName(),
+                            onDeleteClick = { pendingDeleteCustomTheme = theme },
+                        )
+                    }
+                    // M-I3：损坏的用户包灰显一行（名取登记名，副标题“已损坏”），
+                    // 可删；不进主题包清单、不谎报为可用主题。
+                    for (failure in corruptUserPacks) {
+                        CustomThemeDeleteRow(
+                            title = failure.displayName ?: failure.skinId,
+                            subtitle = stringResource(R.string.custom_theme_corrupt),
+                            greyed = true,
+                            onDeleteClick = { pendingDeleteCorruptPack = failure },
+                        )
                     }
                 }
             }
@@ -1229,9 +1396,12 @@ fun BuiltinThemeScreen(
             }
         }
         // C4 随机主题区（自包含 @Composable + 一行调用）。
+        // M-A7：随机主题已是包家族（追加路径），激活态按家族 id 判。
         RandomThemeSection(
-            isRandomActive = effectiveThemeId == RandomTheme.RANDOM_THEME_ID,
-            onApplyRandomTheme = { theme -> activateRandomTheme(theme) },
+            isRandomActive = activePackFamily == familyIdFor(RandomTheme.RANDOM_THEME_NAME),
+            hasRandomBackup = randomBackup != null,
+            onApplyRandomTheme = { pack -> activateRandomTheme(pack) },
+            onRestoreRandomBackup = { restoreRandomBackup() },
         )
     }
 
@@ -1305,6 +1475,13 @@ fun BuiltinThemeScreen(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // M-I6：QR 码只含颜色体（CompactTheme），按键音／绑定／
+                    // 背景图资产不随码分享——分享前明确标注，不谎报全量。
+                    Text(
+                        text = stringResource(R.string.theme_qr_colors_only),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     Text(
                         text = (qrTheme ?: currentTheme()).displayName(),
                         style = MaterialTheme.typography.titleMedium,
@@ -1351,6 +1528,56 @@ fun BuiltinThemeScreen(
             dismissText = stringResource(R.string.cancel),
         )
     }
+    // M-I14：自定义主题删除确认（用户包 / 旧槽主题各一）。
+    pendingDeleteUserPack?.let { pack ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteUserPack = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                pack.name,
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteUserPack = null
+                deleteUserPack(pack)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    pendingDeleteCustomTheme?.let { theme ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteCustomTheme = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                theme.displayName(),
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteCustomTheme = null
+                deleteCustomTheme(theme)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
+    // M-I3：损坏的用户包删除确认。
+    pendingDeleteCorruptPack?.let { failure ->
+        SettingsConfirmDialog(
+            onDismissRequest = { pendingDeleteCorruptPack = null },
+            title = stringResource(R.string.icon_theme_delete),
+            text = String.format(
+                stringResource(R.string.custom_theme_delete_confirm),
+                failure.displayName ?: failure.skinId,
+            ),
+            confirmText = stringResource(R.string.icon_theme_delete),
+            onConfirm = {
+                pendingDeleteCorruptPack = null
+                deleteCorruptUserPack(failure)
+            },
+            dismissText = stringResource(R.string.cancel),
+        )
+    }
     // 库页扫码旧主题满槽时的选槽对话框（原库页 1470-1530）：选一现有
     // 自定义主题槽位覆盖；自定义主题最多 2 个，满槽时此列表非空。
     if (showLegacyOverwriteDialog && pendingLegacyImport != null) {
@@ -1384,6 +1611,8 @@ fun BuiltinThemeScreen(
                                     themeId = activation.themeId
                                     themeLightId = activation.lightThemeId
                                     themeDarkId = activation.darkThemeId
+                                    // M-I14：旧槽自定义主题列表态随选槽覆盖刷新。
+                                    customThemes = KeyboardThemePresets.customThemes
                                     dialogText = legacyImportedTitle to
                                         String.format(legacyOverwrittenFormat, theme.displayName(), pending.displayName())
                                 },
@@ -1420,7 +1649,9 @@ fun BuiltinThemeScreen(
 @Composable
 private fun RandomThemeSection(
     isRandomActive: Boolean,
-    onApplyRandomTheme: (KeyboardTheme) -> Unit,
+    hasRandomBackup: Boolean,
+    onApplyRandomTheme: (ThemePack) -> Unit,
+    onRestoreRandomBackup: () -> Unit,
 ) {
     var generated by remember { mutableStateOf<ThemePack?>(null) }
     var score by remember { mutableStateOf<RandomTheme.ThemeScore?>(null) }
@@ -1450,7 +1681,7 @@ private fun RandomThemeSection(
             label = pack.name,
             isActive = isRandomActive,
             enabled = true,
-            onClick = { onApplyRandomTheme(theme) },
+            onClick = { onApplyRandomTheme(pack) },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
@@ -1466,14 +1697,70 @@ private fun RandomThemeSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // M-I10：分数不设门槛（应用按钮不因分数拦截），此处只标注含义：
+        // 总分满分 100，四项加权（对比度×4、色相×2、饱和度×2、明度×2）。
+        Text(
+            text = stringResource(R.string.random_theme_scores_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { regenerate() }) {
                 Text(stringResource(R.string.random_theme_regenerate))
             }
-            Button(onClick = { onApplyRandomTheme(theme) }) {
+            Button(onClick = { onApplyRandomTheme(pack) }) {
                 Text(stringResource(R.string.random_theme_apply))
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        // M-I9：恢复上一次随机前的配色；无备份时置灰。
+        OutlinedButton(
+            onClick = { onRestoreRandomBackup() },
+            enabled = hasRandomBackup,
+        ) {
+            Text(stringResource(R.string.random_theme_restore))
+        }
+    }
+}
+
+/**
+ * M-I14 自定义主题删除行：标题 + 末尾“删除”按钮（点按只置待删态，
+ * 确认对话框在父级弹）。
+ */
+@Composable
+private fun CustomThemeDeleteRow(
+    title: String,
+    subtitle: String? = null,
+    greyed: Boolean = false,
+    onDeleteClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (greyed) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        TextButton(onClick = onDeleteClick) {
+            Text(stringResource(R.string.icon_theme_delete))
         }
     }
 }
@@ -1703,6 +1990,15 @@ private fun SceneryThumbnail(assetPath: String, modifier: Modifier = Modifier) {
  * 相册图采样倍率（纯函数）：取最小的 2 的幂，使长边 ≤ maxDimension。
  * 12MP 照片（4032×3024）→ 2 倍采样（2016×1512），位图约 12MB。
  */
+/**
+ * M-A4 编辑器入口守卫：包家族激活时编辑器不可用——编辑器页
+ * （ThemeEditorPage）只读内置槽位主题 id，包主题无编辑对象。
+ * 包主题编辑能力待后续立项（须先解决包主题快照基线），本次只拦截，
+ * 不静默改错主题。
+ */
+fun isThemeEditorBlockedByPack(activePackFamily: String?): Boolean =
+    activePackFamily != null
+
 internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 2048): Int {
     var sampleSize = 1
     while (maxOf(width, height) / sampleSize > maxDimension) sampleSize *= 2

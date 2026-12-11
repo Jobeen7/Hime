@@ -13,8 +13,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
+import com.jobeen.hime.base.util.asSafeArray
+import com.jobeen.hime.base.util.asSafeObject
+import com.jobeen.hime.base.util.asSafePrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -38,7 +39,16 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object LayoutActionJson {
 
-    fun encode(action: SkinAction): JsonElement? = when (action) {
+    /**
+     * M-F9：combine 递归深度上限（与 LayoutYamlCodec.MAX_DEPTH 同口径
+     * 32）。无界时 1 MB 文件可容纳约 3 万层嵌套 combine，撑爆线程栈；
+     * 超限返回 null（调用方记 issue／丢弃），不用 Error 作控制流。
+     */
+    const val MAX_COMBINE_DEPTH = 32
+
+    fun encode(action: SkinAction): JsonElement? = encode(action, depth = 0)
+
+    private fun encode(action: SkinAction, depth: Int): JsonElement? = when (action) {
         is SkinAction.Text -> obj(
             "kind" to "text",
             "value" to action.value,
@@ -57,7 +67,8 @@ object LayoutActionJson {
         is SkinAction.KeyboardType -> obj("kind" to "keyboard_type", "type" to action.type)
         is SkinAction.Delay -> obj("kind" to "delay", "ms" to action.ms)
         is SkinAction.Combine -> {
-            val parts = action.actions.map { encode(it) ?: return null }
+            if (depth >= MAX_COMBINE_DEPTH) return null
+            val parts = action.actions.map { encode(it, depth + 1) ?: return null }
             JsonObject(mapOf("kind" to JsonPrimitive("combine"), "actions" to JsonArray(parts)))
         }
         is SkinAction.SendKeys -> {
@@ -84,50 +95,53 @@ object LayoutActionJson {
         SkinAction.SequencePlaceholder -> null
     }
 
-    fun decode(node: JsonElement?): SkinAction? {
+    fun decode(node: JsonElement?): SkinAction? = decode(node, depth = 0)
+
+    private fun decode(node: JsonElement?, depth: Int): SkinAction? {
         val obj = node as? JsonObject ?: return null
-        return when (obj["kind"]?.jsonPrimitive?.contentOrNull) {
+        return when (obj["kind"]?.asSafePrimitive()?.contentOrNull) {
             "text" -> {
-                val value = obj["value"]?.jsonPrimitive?.contentOrNull ?: return null
+                val value = obj["value"]?.asSafePrimitive()?.contentOrNull ?: return null
                 SkinAction.Text(value)
             }
             "command" -> {
-                val name = obj["action"]?.jsonPrimitive?.contentOrNull ?: return null
+                val name = obj["action"]?.asSafePrimitive()?.contentOrNull ?: return null
                 val action = WhitelistAction.fromFormatName(name) ?: return null
-                val value = obj["value"]?.jsonPrimitive?.contentOrNull
+                val value = obj["value"]?.asSafePrimitive()?.contentOrNull
                 if (action.valueRule == WhitelistAction.ValueRule.REQUIRED && value.isNullOrEmpty()) return null
                 if (action.valueRule == WhitelistAction.ValueRule.FORBIDDEN && value != null) return null
                 SkinAction.Command(action, value)
             }
             "rime_option" -> {
-                val name = obj["name"]?.jsonPrimitive?.contentOrNull
+                val name = obj["name"]?.asSafePrimitive()?.contentOrNull
                 if (name.isNullOrEmpty()) null else SkinAction.RimeOption(name)
             }
             "snippet" -> {
-                val template = obj["template"]?.jsonPrimitive?.contentOrNull ?: return null
+                val template = obj["template"]?.asSafePrimitive()?.contentOrNull ?: return null
                 SkinAction.Snippet(template)
             }
             "keyboard_type" -> {
-                val type = obj["type"]?.jsonPrimitive?.contentOrNull
+                val type = obj["type"]?.asSafePrimitive()?.contentOrNull
                 if (type.isNullOrEmpty()) null else SkinAction.KeyboardType(type)
             }
             "delay" -> {
-                val ms = obj["ms"]?.jsonPrimitive?.intOrNull ?: return null
+                val ms = obj["ms"]?.asSafePrimitive()?.intOrNull ?: return null
                 if (ms < 0 || ms > SkinActionDelayMax) null else SkinAction.Delay(ms)
             }
             "combine" -> {
-                val items = obj["actions"]?.jsonArray ?: return null
+                if (depth >= MAX_COMBINE_DEPTH) return null
+                val items = obj["actions"]?.asSafeArray() ?: return null
                 if (items.isEmpty()) return null
-                val actions = items.map { decode(it) ?: return null }
+                val actions = items.map { decode(it, depth + 1) ?: return null }
                 SkinAction.Combine(actions)
             }
             "send_keys" -> {
-                val items = obj["keys"]?.jsonArray ?: return null
+                val items = obj["keys"]?.asSafeArray() ?: return null
                 if (items.isEmpty()) return null
                 val keys = items.map { item ->
-                    val keyObj = item.jsonObject
-                    val code = keyObj["code"]?.jsonPrimitive?.intOrNull ?: return null
-                    val mods = keyObj["mods"]?.jsonArray
+                    val keyObj = item.asSafeObject() ?: return null
+                    val code = keyObj["code"]?.asSafePrimitive()?.intOrNull ?: return null
+                    val mods = keyObj["mods"]?.asSafeArray()
                         ?.mapNotNull { runCatching { KeyModifier.valueOf(it.jsonPrimitive.content) }.getOrNull() }
                         .orEmpty()
                     KeyboardAction.SendKeyCombo(code, KeyModifiers(*mods.toTypedArray()))
@@ -135,13 +149,13 @@ object LayoutActionJson {
                 SkinAction.SendKeys(keys)
             }
             "send_key_event" -> {
-                val code = obj["code"]?.jsonPrimitive?.intOrNull ?: return null
+                val code = obj["code"]?.asSafePrimitive()?.intOrNull ?: return null
                 SkinAction.SendKeyEvent(
                     keyCode = code,
-                    ctrl = obj["ctrl"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    shift = obj["shift"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    alt = obj["alt"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    meta = obj["meta"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    ctrl = obj["ctrl"]?.asSafePrimitive()?.booleanOrNull ?: false,
+                    shift = obj["shift"]?.asSafePrimitive()?.booleanOrNull ?: false,
+                    alt = obj["alt"]?.asSafePrimitive()?.booleanOrNull ?: false,
+                    meta = obj["meta"]?.asSafePrimitive()?.booleanOrNull ?: false,
                 )
             }
             else -> null

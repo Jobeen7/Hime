@@ -10,6 +10,7 @@ import com.jobeen.hime.skin.library.SkinColorMode as LibraryColorMode
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinStyle
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.parseSkinHexColor
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
@@ -107,6 +108,13 @@ object KeyboardColors {
          */
         val enterKeyNeutralBackground: Int? = null,
         val enterKeyAccentBackground: Int? = null,
+        /**
+         * 主题级键盘高度四档（M-R5/M-Y3，可选）：主题包 `keyboardHeight`
+         * 的投影；null = 本主题不覆盖高度（回落布局四档 → App 设置）。
+         * 只由包分支写入（见 ThemePack.toColorScheme）；旧包与旧快照
+         * 无此项时恒为 null，旧行为逐字节一致。
+         */
+        val keyboardHeight: KeyboardHeightTiers? = null,
     ) {
         /**
          * 回落解析值（来源仓同提交补丁同款回落链，字段名按 Hime
@@ -154,6 +162,13 @@ object KeyboardColors {
              * 注释／序号色；null = 未指定（首选着色关闭）。
              * 不设对端默认值：三参考皮肤的首选绿各不相同
              * （#23C891 / #27dfa1 / #1fb382），无统一值可取。
+             * 与 selectedCandidateText 不是同一概念：首选档由
+             * 外观层（role "selected"）与编辑器
+             * （HILITED_CANDIDATE_* 角色）供值，主题包不写它；
+             * selectedCandidateText 是高亮候选文字色，由主题包
+             * preferredCandidateTextColor 供值。网格首位未设
+             * 首选色时回落 selectedCandidateText（M-R1，见
+             * gridFirstRowTextColor）；横条首选档不回落。
              */
             val preferredBackground: Int? = null,
             val preferredText: Int? = null,
@@ -318,6 +333,12 @@ object KeyboardColors {
         } else {
             style.backgroundImage
         }
+        // M-R7：裸文件名补成皮肤内资产 id（与旧快照背景旁路的
+        // scoped 重试同口径），主背景管线才能直接解码；已含 `/`
+        // 的 id 原样不动。
+        val backgroundImageAsset = backgroundImage?.let { raw ->
+            if ('/' in raw) raw else "${snapshot.skinId}/assets/$raw"
+        }
         val panel = base.panel.copy(
             background = color("panel") ?: base.panel.background,
             toolbarText = color("text") ?: base.panel.toolbarText,
@@ -365,8 +386,14 @@ object KeyboardColors {
             background = color("panel")
                 ?: style.backgroundColor?.let { parseSkinHexColor(it) }
                 ?: base.background,
+            // M-U7：模糊／亮度——样式指定值优先，未指定回落基线
+            //（包主题的基线值由 ThemePack.toColorScheme 投影）。
+            backgroundBlurRadiusDp = style.backgroundBlurRadius?.toFloat()?.coerceIn(0f, 25f)
+                ?: base.backgroundBlurRadiusDp,
+            backgroundBrightness = style.backgroundBrightness?.toFloat()?.coerceIn(0f, 2f)
+                ?: base.backgroundBrightness,
             panel = panel,
-            backgroundImageAsset = backgroundImage ?: base.backgroundImageAsset,
+            backgroundImageAsset = backgroundImageAsset ?: base.backgroundImageAsset,
         )
         return result.copy(pinner = ColorScheme.PinnerColors.from(result))
     }

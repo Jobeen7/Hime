@@ -38,7 +38,10 @@ import java.util.Locale
  * 互相覆盖。两路分属两个编辑器、两套 id 命名空间、两种写语义（本路
  * 整文件覆盖写，对方读-改-写深合并），不要合一。边界条件：若将来
  * 新增内置主题 id 叫 `wallpaper` 或 `preset-*`，两路会撞同一文件
- * ——改 id 前先核对另一路的 id 集合。
+ * ——改 id 前先核对另一路的 id 集合。M-A6：导入侧已由
+ * [com.jobeen.hime.skin.store.SkinImporter.isReservedSkinId] 强制保留，导入皮肤 id 不可取
+ * `wallpaper` / `preset-*` / 内置主题 id，删导入皮肤不再能误删
+ * 外观数据。
  */
 object SkinOverrides {
     const val PATCH_FORMAT = "hime-theme-patch"

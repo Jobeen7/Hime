@@ -155,7 +155,10 @@ object BdsSkinParser {
             return LayoutKeyModel(
                 stableId = stableId,
                 label = label,
-                widthWeight = (boxW * 100.0 / baseWidth).coerceAtLeast(0.1),
+                // M-F2：分数制（行和 ≤ 1.0，与全仓同口径）；旧百分制
+                // 除以 100 入模型，下限 0.001 即旧 0.1% 的等价值。
+                // boxW 是 Float、baseWidth 是 Int、widthWeight 是 Double。
+                widthWeight = (boxW.toDouble() / baseWidth).coerceAtLeast(0.001),
                 rowSpan = 1,
                 alignSpanEnd = false,
                 tap = mapAction(center, issue),
@@ -190,8 +193,10 @@ object BdsSkinParser {
         if (path !in zip.entries) return null
         val reader = ResourceReader(zip, assetDir, skinId, issue)
         val prefix = "$tone/res"
-        val css = BdsIni(zip.text("$prefix/default.css"))
-        val gen = BdsIni(zip.text("$tone/$direction/gen.ini"))
+        // M-F3：与 readVariantBackground 同口径——css/gen.ini 缺失只丢
+        // 本变体（返回 null 走深色回落），不抛、不整包拒收。
+        val css = runCatching { BdsIni(zip.text("$prefix/default.css")) }.getOrNull() ?: return null
+        val gen = runCatching { BdsIni(zip.text("$tone/$direction/gen.ini")) }.getOrNull() ?: return null
         val panel = gen["PANEL"]
         val size = floats(panel["SIZE"])
         if (size.size != 2 || !size.all { it in MIN_PANEL_SIZE..MAX_PANEL_SIZE }) {
@@ -384,8 +389,25 @@ object BdsSkinParser {
         issue: (String, String, Int?, List<Any>) -> Unit,
     ): Pair<List<List<LayoutKeyModel>>, Map<String, SkinStyle.KeyFaceStyle>> {
         val keyStyles = mutableMapOf<String, SkinStyle.KeyFaceStyle>()
-        val grouped = keys.groupBy { it.boxY.toInt() }.toSortedMap()
-        val rows = grouped.values.mapIndexed { rowIdx, rowKeys ->
+        // M-F8：容差聚类——旧 `groupBy { boxY.toInt() }` 会把 y=100.9 与
+        // y=101.1（差 0.2px）劈成两行。先按 y 排序，依次归入当前行：
+        // 与行首键 y 差值 < 行首键高四分之一即同行，否则开新行。
+        // 偏离决定书（原“高一半”）：夹具实测——键高 270、行距 270 时，
+        // 半高容差 135 会把位移 101px 的键吞进行首行（3 行变 2 行）；
+        // 四分之一容差 67.5 仍远大于亚像素抖动（<1px），又小于任何
+        // 真实行位移（≥ 半个行距），行距 ≥ 键高时恒不吞相邻行。
+        val sorted = keys.sortedWith(compareBy({ it.boxY }, { it.boxX }))
+        val grouped = mutableListOf<MutableList<PlacedKey>>()
+        for (key in sorted) {
+            val current = grouped.lastOrNull()
+            val first = current?.firstOrNull()
+            if (first != null && key.boxY - first.boxY < first.boxH / 4f) {
+                current += key
+            } else {
+                grouped += mutableListOf(key)
+            }
+        }
+        val rows = grouped.mapIndexed { rowIdx, rowKeys ->
             rowKeys.sortedBy { it.boxX }.mapIndexed { colIdx, key ->
                 val stableId = "r${rowIdx}c${colIdx}"
                 key.spriteRef?.let { ref ->

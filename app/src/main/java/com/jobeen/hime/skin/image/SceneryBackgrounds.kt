@@ -17,13 +17,15 @@ import java.io.File
  *
  * 接线（不另建渲染引擎）：资产逻辑 id 为 `scenery/<file>.png`，
  * [SkinImageStore] 以 `skin/` 前缀解析为包内路径
- * `skin/scenery/<file>.png`；内置主题侧 7 个同名预设（见
- * `KeyboardThemePresets` 的风景背景主题，与 `native_scenic` 同款
- * 半透明键面，只换背景图）直接取资产 id 作背景图，走 F10 已有链路
- * `KeyboardColors.applySnapshotColors` → `backgroundImageAsset` →
+ * `skin/scenery/<file>.png`；风景主题激活走预设 id 一条路
+ * （`KeyboardThemePresets` 的风景背景主题，见 #330）：预设的
+ * `backgroundImageAsset` 经 `KeyboardColors.applySnapshotColors` →
  * `KeyboardWindowView.applyWindowBackground` → [SkinImageStore] 异步
- * 解码铺底。
+ * 解码铺底。内置主题侧另有 7 个同名预设（见 `KeyboardThemePresets`
+ * 的风景背景主题，与 `native_scenic` 同款半透明键面，只换背景图）。
+ * M-R10：样式直写法已删（生产零调用的第二条激活路，不留误导）。
  *
+ * 诚实报错：未知 id 一律返回 null，不静默回落、不冒充已应用；
  * [missingInSourceTree] 供单测核对 7 张图齐全。
  */
 object SceneryBackgrounds {

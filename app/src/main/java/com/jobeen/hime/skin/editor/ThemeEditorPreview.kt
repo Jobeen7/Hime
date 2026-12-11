@@ -24,6 +24,7 @@ import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyDef
+import com.jobeen.hime.skin.model.SkinStyle
 
 /**
  * 主题编辑器预览（施工方案 §2.3 第 2 条）：
@@ -31,6 +32,11 @@ import com.jobeen.hime.input.keyboard.key.KeyDef
  * （与 BaseKeyboard 同一套行链数学），键面走
  * [KeyFacePainter]（与 KeyView 同一个 Drawable 构造），
  * 配色走 [SkinRenderContext]（草稿上下文，不碰全局单例）。
+ *
+ * 预览局限（M-R11）：只画颜色键面，不画逐键贴图
+ * （normalImage／pressedImage／左连／右连贴图），不画背景图——
+ * 贴图／背景图渲染须异步解码进 Compose Canvas，属功能级工作，
+ * 本批只明确标注，不补渲染。编辑贴图／背景图后请以真机键盘为准。
  *
  * 失败必须可见：绘制全程包 runCatching，异常直接画在预览
  * 左上角红字；行宽和超限（键被挤压）同样红字警示，不许静默
@@ -43,12 +49,18 @@ fun ThemeEditorPreview(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
     modifier: Modifier = Modifier,
+    // M-U1：已激活的外观样式（调用方从 AppearanceStore 取；null = 无外观激活），
+    // 预览按真机顺序算（草稿 → 再叠外观层）。
+    appearanceStyle: SkinStyle? = null,
     onKeyTapped: (KeyLayoutGeometry.KeyPath) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val scheme = remember(state.draft.style, state.draft.schemeId, state.draft.revision, baseScheme) {
-        state.previewScheme(baseScheme)
+    val scheme = remember(
+        state.draft.style, state.draft.schemeId, state.draft.revision,
+        baseScheme, appearanceStyle,
+    ) {
+        state.previewScheme(baseScheme, appearanceStyle)
     }
     val keyDefs = remember(state.previewLayout, state.draft.patches, state.draft.revision, scheme) {
         state.previewKeyDefs(scheme)

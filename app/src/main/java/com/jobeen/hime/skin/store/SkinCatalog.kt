@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.store
 
 import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.pack.ThemePack
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -9,7 +10,9 @@ import java.io.File
 /**
  * 皮肤登记表（`skins.json`，皮肤库根下）：id/name/来源/hash/激活态/布局与样式源文件/代次。
  * 一个皮肤 id 一条记录；布局与外观按 id 配对（布局源与样式源可分两次导入）。
- * 损坏或缺失的登记表读作空表，绝不抛异常；写盘走原子写。
+ * 缺失的登记表读作空表，绝不抛异常；损坏的登记表记 DiagLog 并保留上次
+ * 内存缓存（M-I5，与 ThemeStore.refresh“解析失败保留上一个可用状态”
+ * 同口径），无缓存时才返回空表；写盘走原子写。
  *
  * S12：登记表 = 列表本身，无 OFFLINE/READY 这类状态字段——表里有
  * 即已导入，[Entry.hasLayout] 为真即有布局可激活；激活 = 单一 id
@@ -79,7 +82,7 @@ object SkinCatalog {
 
     fun stagingDir(root: File): File = File(root, STAGING_DIR)
 
-    /** 读登记表：stat 未变时返回内存缓存，不重读不解析；损坏/缺失读作空表。 */
+    /** 读登记表：stat 未变时返回内存缓存，不重读不解析；缺失读作空表。 */
     fun load(root: File): Catalog {
         val f = file(root)
         val stat = runCatching { if (f.isFile) f.lastModified() to f.length() else null }.getOrNull()
@@ -90,23 +93,37 @@ object SkinCatalog {
                 }
             }
         }
-        val parsed = runCatching {
-            if (!f.isFile) return Catalog()
-            json.decodeFromString<Catalog>(f.readText(Charsets.UTF_8))
-        }.getOrDefault(Catalog())
-        if (stat != null) {
-            synchronized(cacheLock) {
-                cachedRootPath = root.path
-                cachedStat = stat
-                cachedCatalog = parsed
-            }
-        } else {
+        if (stat == null) {
+            // 文件缺失：读作空表，并清本 root 的缓存（原口径）。
             synchronized(cacheLock) {
                 if (cachedRootPath == root.path) {
                     cachedCatalog = null
                     cachedStat = null
                 }
             }
+            return Catalog()
+        }
+        val parsed = runCatching {
+            json.decodeFromString<Catalog>(f.readText(Charsets.UTF_8))
+        }.getOrNull()
+        if (parsed == null) {
+            // M-I5：登记表损坏不读作空表——记 DiagLog，保留上次内存缓存
+            //（与 ThemeStore.refresh“解析失败保留上一个可用状态”同口径）；
+            // 无缓存时才返回空表。损坏 stat 记入缓存，重复 load 不重解析、
+            // 不重复记日志；文件修好后 stat 变了，自然重读。
+            DiagLog.e("skin-library", "catalog_parse_failed", mapOf("bytes" to stat.second))
+            synchronized(cacheLock) {
+                val retained = if (cachedRootPath == root.path) cachedCatalog else null
+                cachedRootPath = root.path
+                cachedStat = stat
+                cachedCatalog = retained ?: Catalog()
+                return retained ?: Catalog()
+            }
+        }
+        synchronized(cacheLock) {
+            cachedRootPath = root.path
+            cachedStat = stat
+            cachedCatalog = parsed
         }
         return parsed
     }
@@ -138,6 +155,17 @@ object SkinCatalog {
         val catalog = load(root)
         val next = catalog.entries.filter { it.id != entry.id } + entry
         return save(root, Catalog(next))
+    }
+
+    /**
+     * 删登记条目（M-A7/M-I14：用户主题删除漏斗用；只删登记表，不删文件——
+     * 文件由调用方（UserThemePack.delete）负责）。
+     * 不存在返回 false。
+     */
+    fun remove(root: File, skinId: String): Boolean {
+        val catalog = load(root)
+        if (catalog.entries.none { it.id == skinId }) return false
+        return save(root, Catalog(catalog.entries.filter { it.id != skinId }))
     }
 
     /** 激活指定皮肤（唯一激活；其余全部清激活）。不存在返回 false；已是激活态时不重写盘。 */

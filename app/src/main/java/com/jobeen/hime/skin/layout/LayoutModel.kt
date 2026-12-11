@@ -1,6 +1,7 @@
 package com.jobeen.hime.skin.layout
 
 import com.jobeen.hime.skin.model.KeyStyleRole
+import com.jobeen.hime.skin.model.KeyboardHeightTiers
 import com.jobeen.hime.skin.model.SkinAction
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +17,11 @@ import kotlinx.serialization.json.doubleOrNull
  * 键身份 = 逻辑 ID `{layout_id}:K-<stableId>`：stableId 在键创建
  * 时生成并随文件落盘，身份与行列坐标分离——重排/增删其他键，
  * 存量键 ID 不变（定稿六.2）。
+ *
+ * 宽度单位裁定（M-F2）：`widthWeight` 是分数（行和 ≤ 1.0，与
+ * `LayoutEditorValidator.MAX_ROW_SUM` 同口径）；BDS 解析期把百分制
+ * 除以 100 入模型（与 YAML 侧同口径），模型本身无单位标记，调用方
+ * 不再换算。
  */
 data class LayoutKeyModel(
     val stableId: String,
@@ -37,9 +43,14 @@ data class LayoutKeyModel(
     val spanCol: Int? = null,
     val spanColEnd: Int? = null,
     /**
-     * 点按动作；null = 文件未写 tap（仅内置布局文件允许，见
-     * LayoutValidator.allowMissingTap）：沿用出厂键行为，不由
-     * 布局文件定义。自创布局的 tap 必填，校验器保证非空。
+     * 点按动作；null = 文件未写 tap：构建器按 label 文字上屏
+     * （[LayoutKeyDefBuilder.buildKey]：`tap?.let { toRuntimeOrNull(it) }
+     * ?: KeySequenceAction(label)`；tap 不可映射时同此回落）。
+     * M-F6：旧注所称的回落语义无实现——全仓核对：8 个解码／读入点
+     * 全部默认或丢弃，预设要求非 null tap，唯一 null tap 产生点是
+     * 编辑器空新建键（校验器 missing_tap 拦保存），文档曾引用的
+     * 校验开关在代码中不存在。
+     * 自创布局的 tap 必填，校验器保证非空。
      */
     val tap: SkinAction?,
     val swipeUp: SkinAction?,
@@ -189,15 +200,12 @@ data class LayoutModel(
      * 平板判定由调用方按 smallestScreenWidthDp ≥ 600dp 给出。
      */
     fun heightPercentFor(isTablet: Boolean, isLandscape: Boolean): Double? =
-        if (isTablet) {
-            if (isLandscape) {
-                heightPercentTabletLandscape ?: heightPercentLandscape ?: heightPercentTablet ?: heightPercent
-            } else {
-                heightPercentTablet ?: heightPercent
-            }
-        } else {
-            if (isLandscape) heightPercentLandscape ?: heightPercent else heightPercent
-        }
+        KeyboardHeightTiers(
+            portrait = heightPercent,
+            landscape = heightPercentLandscape,
+            tabletPortrait = heightPercentTablet,
+            tabletLandscape = heightPercentTabletLandscape,
+        ).percentFor(isTablet, isLandscape)
 
     fun logicalId(key: LayoutKeyModel): String = logicalId(layoutId, key.stableId)
 

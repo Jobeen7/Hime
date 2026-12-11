@@ -65,7 +65,9 @@ import com.jobeen.hime.BuildConfig
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.data.manager.KeyboardManager
+import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
+import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.skin.store.SkinSnapshotStore
 import com.jobeen.hime.skin.editor.EditorKeyboards
 import com.jobeen.hime.skin.editor.EditorTabs
@@ -98,6 +100,9 @@ fun ThemeEditorPage(onBack: () -> Unit) {
         )
     }
     val baseScheme = remember { KeyboardColors.resolve(context) }
+    // M-U1：已激活的外观样式，与 baseScheme 同一次解析（外观预设变了
+    // baseScheme 也变）；预览／取色按真机顺序算（草稿 → 再叠外观层）。
+    val appearanceStyle = remember { AppearanceStore.resolveActiveStyle(context) }
     val snapshot = remember {
         SkinSnapshotStore.ensureLoaded(context, themeId)
             ?: SkinSnapshotStore.builtinSnapshot(context, themeId)
@@ -106,6 +111,7 @@ fun ThemeEditorPage(onBack: () -> Unit) {
     ThemeEditorScreen(
         state = editorState,
         baseScheme = baseScheme,
+        appearanceStyle = appearanceStyle,
         onBack = onBack,
     )
 }
@@ -128,6 +134,9 @@ fun ThemeEditorPage(onBack: () -> Unit) {
 fun ThemeEditorScreen(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    // M-U1：已激活的外观样式（ThemeEditorPage 与 baseScheme 同一次解析；
+    // 预览／取色按真机顺序算：草稿 → 再叠外观层）。默认 null = 无外观层。
+    appearanceStyle: SkinStyle? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -144,6 +153,11 @@ fun ThemeEditorScreen(
 
     var showMoreMenu by remember { mutableStateOf(false) }
     var showResetFactoryDialog by remember { mutableStateOf(false) }
+    // M-U4：有草稿时返回须弹确认（保存／放弃／取消），不能静默丢草稿。
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    fun requestBack() {
+        if (state.isDirty) showDiscardDialog = true else onBack()
+    }
     var pickerTarget by rememberSaveable(stateSaver = colorTargetSaver) { mutableStateOf<ColorTarget?>(null) }
     var keyboardMenuOpen by remember { mutableStateOf(false) }
     var schemeMenuOpen by remember { mutableStateOf(false) }
@@ -216,11 +230,14 @@ fun ThemeEditorScreen(
         tick++
     }
 
+    // M-U4：系统返回键同样走确认（对话框打开时让位给对话框自身的返回关闭）。
+    androidx.activity.compose.BackHandler(enabled = !showDiscardDialog) { requestBack() }
+
     // 22sp 标题脚手架（SettingsPageLazyScaffold：内容自身滚动）；
     // 撤销／应用移出顶栏，改底部固定操作栏（见内容区末尾）。
     SettingsPageLazyScaffold(
         title = stringResource(R.string.theme_editor_title) + " · ${state.draft.themeName}",
-        onBack = onBack,
+        onBack = { requestBack() },
         actions = {
             Box {
                 IconButton(onClick = { showMoreMenu = true }) {
@@ -230,6 +247,16 @@ fun ThemeEditorScreen(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
                 ) {
+                    // M-U4：放弃/回基线入口——调现成的 resetToBaseline()
+                    //（草稿回到打开时状态，补丁清空，不碰盘）；无草稿时置灰。
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.theme_editor_reset_baseline)) },
+                        enabled = state.isDirty,
+                        onClick = {
+                            showMoreMenu = false
+                            mutate { state.resetToBaseline() }
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.theme_editor_reset_factory)) },
                         onClick = {
@@ -279,6 +306,7 @@ fun ThemeEditorScreen(
                 ThemeEditorPreview(
                     state = state,
                     baseScheme = baseScheme,
+                    appearanceStyle = appearanceStyle,
                     modifier = Modifier.fillMaxSize(),
                     // 预览内部已调 state.selectKey；这里只涨 tick 触发
                     // 重组，让按键页显示新选中的键。
@@ -434,7 +462,7 @@ fun ThemeEditorScreen(
                     EditorTabs.COLORS -> ColorsTab(state, baseScheme, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } })
-                    EditorTabs.KEYBOARD -> KeyboardTab(state, { mutate { state.beginChange() } }, { target ->
+                    EditorTabs.KEYBOARD -> KeyboardTab(state, baseScheme, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }) { tick++ }
                     EditorTabs.FONT_SIZE -> FontSizeTab(state, { mutate { state.beginChange() } }) { tick++ }
@@ -444,7 +472,7 @@ fun ThemeEditorScreen(
                     EditorTabs.SHADOW -> ShadowTab(state, { mutate { state.beginChange() } }, { target ->
                         pickerTarget = target
                     }, { mutate { state.resetColor(it) } }) { tick++ }
-                    EditorTabs.KEY -> KeyTab(state, baseScheme, { target ->
+                    EditorTabs.KEY -> KeyTab(state, baseScheme, appearanceStyle, { target ->
                         pickerTarget = target
                     }) { tick++ }
                 }
@@ -480,7 +508,7 @@ fun ThemeEditorScreen(
 
     // ---- 取色对话框 ----
     pickerTarget?.let { target ->
-        val initial = target.currentArgb(state, baseScheme)
+        val initial = target.currentArgb(state, baseScheme, appearanceStyle)
         ThemeColorPickerDialog(
             title = target.label,
             initialArgb = initial,
@@ -533,6 +561,36 @@ fun ThemeEditorScreen(
             },
         )
     }
+    // ---- M-U4：有草稿时返回确认（保存／放弃／取消） ----
+    // 取消 = 关对话框留在编辑器（点框外／返回键同样取消）。
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(text = stringResource(R.string.theme_editor_discard_title)) },
+            text = { Text(text = stringResource(R.string.theme_editor_discard_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        if (state.apply(context)) {
+                            toast(appliedText)
+                            onBack()
+                        } else {
+                            toast(applyFailedText)
+                        }
+                    },
+                ) { Text(text = stringResource(R.string.theme_editor_apply)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    },
+                ) { Text(text = stringResource(R.string.theme_editor_discard)) }
+            },
+        )
+    }
 }
 
 /** 取色目标的扁平化 Saver（第七遍 G3-P3-1）：RoleColor／KeyColor 展成字符串表进 Bundle，旋转后取色器仍指同一目标。 */
@@ -575,10 +633,18 @@ private val colorTargetSaver: Saver<ColorTarget?, List<String>> = Saver(
 /** 取色目标：整套配色角色键，或单键的某个字段。 */
 private sealed interface ColorTarget {
     val label: String
-    fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int
+    fun currentArgb(
+        state: ThemeEditorState,
+        base: KeyboardColors.ColorScheme,
+        appearanceStyle: SkinStyle? = null,
+    ): Int
 
     data class RoleColor(val roleKey: String, override val label: String) : ColorTarget {
-        override fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int {
+        override fun currentArgb(
+            state: ThemeEditorState,
+            base: KeyboardColors.ColorScheme,
+            appearanceStyle: SkinStyle?,
+        ): Int {
             val ctx = state.draftContext()
             return ctx.colorOr(roleKey, 0xFF000000.toInt())
         }
@@ -589,16 +655,20 @@ private sealed interface ColorTarget {
         val field: String,
         override val label: String,
     ) : ColorTarget {
-        override fun currentArgb(state: ThemeEditorState, base: KeyboardColors.ColorScheme): Int {
+        override fun currentArgb(
+            state: ThemeEditorState,
+            base: KeyboardColors.ColorScheme,
+            appearanceStyle: SkinStyle?,
+        ): Int {
             val raw = state.draft.keyField(path, field)
             if (raw != null) {
                 SkinColorRoles.parseHex(raw)?.let { return it }
                 state.draftContext().color(raw)?.let { return it }
             }
             // 未覆盖：取该键当前面色（无键时回落主题按键底色，不硬编码）
-            val defs = state.previewKeyDefs(state.previewScheme(base))
+            val defs = state.previewKeyDefs(state.previewScheme(base, appearanceStyle))
             val def = defs.getOrNull(path.row)?.getOrNull(path.column) ?: return base.keyBackground
-            val face = KeyFacePainter.resolveFace(state.previewScheme(base), def)
+            val face = KeyFacePainter.resolveFace(state.previewScheme(base, appearanceStyle), def)
             return when (field) {
                 KeyStyleRole.FACE.jsonName -> face.fillColor
                 KeyStyleRole.PRESSED.jsonName -> face.pressedColor
@@ -876,6 +946,7 @@ private fun ColorsTab(
 @Composable
 private fun KeyboardTab(
     state: ThemeEditorState,
+    baseScheme: KeyboardColors.ColorScheme,
     onDragStart: () -> Unit,
     onPick: (ColorTarget) -> Unit,
     onChanged: () -> Unit,
@@ -943,6 +1014,35 @@ private fun KeyboardTab(
         argb = ctx.color(SkinColorRoles.BACK),
         onReset = null,
         onPick = { onPick(ColorTarget.RoleColor(SkinColorRoles.BACK, keyboardBackLabel)) },
+    )
+    // M-U7：背景模糊／亮度滑杆（决定书 §6）：写进同一覆盖层，复用
+    // 共享版 ScreenComponent.SliderRow（N1 口径，不开第三处实现）。
+    // 显示的是生效值（覆盖层未指定时回落基线，即包主题默认值）；
+    // 拖动即写覆盖层值，预览与真机走同一投影（applySnapshotColors /
+    // deriveScheme）。滑杆刻度与方案文档同口径：模糊 0–25dp、亮度 0–2。
+    val blur = style.backgroundBlurRadius?.toFloat() ?: baseScheme.backgroundBlurRadiusDp
+    ScreenComponent.SliderRow(
+        title = stringResource(R.string.theme_editor_slider_blur),
+        value = blur,
+        valueLabel = "${blur.toInt()}dp",
+        range = 0f..25f,
+        onValueChange = { v ->
+            state.updateStyleDirect { it.copy(backgroundBlurRadius = v.toDouble()) }
+            onChanged()
+        },
+        steps = 24,
+    )
+    val brightness = style.backgroundBrightness?.toFloat() ?: baseScheme.backgroundBrightness
+    ScreenComponent.SliderRow(
+        title = stringResource(R.string.theme_editor_slider_brightness),
+        value = brightness,
+        valueLabel = "%.1f".format(brightness),
+        range = 0f..2f,
+        onValueChange = { v ->
+            state.updateStyleDirect { it.copy(backgroundBrightness = v.toDouble()) }
+            onChanged()
+        },
+        steps = 19,
     )
 }
 
@@ -1071,6 +1171,7 @@ private fun ShadowTab(
 private fun KeyTab(
     state: ThemeEditorState,
     baseScheme: KeyboardColors.ColorScheme,
+    appearanceStyle: SkinStyle? = null,
     onPick: (ColorTarget) -> Unit,
     onChanged: () -> Unit,
 ) {
@@ -1084,7 +1185,7 @@ private fun KeyTab(
         )
         return
     }
-    val scheme = state.previewScheme(baseScheme)
+    val scheme = state.previewScheme(baseScheme, appearanceStyle)
     val defs = state.previewKeyDefs(scheme)
     val def = defs.getOrNull(path.row)?.getOrNull(path.column)
     SectionTitle(

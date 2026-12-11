@@ -77,6 +77,16 @@ internal fun bottomRowButtons(spec: VerticalBottomRowSpec?): List<BottomRowButto
     }
 }
 
+/**
+ * 网格首位文字色（M-R1，纯函数，供单测）：外观层／编辑器显式设的
+ * 首选色（`preferredText`）优先；未设时回落主题选中色
+ * `selectedCandidateText`（横条高亮同值）——主题包不写
+ * `preferredText`，不回落则网格首位永远不变。背景无对应回落：
+ * 主题包无选中底色字段，首选底仍只取 `preferredBackground`。
+ */
+internal fun gridFirstRowTextColor(preferredText: Int?, selectedCandidateText: Int): Int =
+    preferredText ?: selectedCandidateText
+
 @SuppressLint("ViewConstructor")
 class CandidateGridView(
     context: Context,
@@ -467,9 +477,12 @@ class CandidateGridView(
             // pressPaint 只用于拖动目标，现兼按压格底。
             pressPaint.color = pc.candidatePressed ?: pc.candidateBackground
             // 首选色（审计 I 项）：null = 关闭（网格无引擎选中态，
-            // 首位文字色直接取首选色，无优先级冲突）。
+            // 首位文字色直接取首选色，无优先级冲突）。M-R1：主题包
+            // 不写 preferredText，未设时回落主题选中色
+            // selectedCandidateText（横条高亮同值），否则网格首位
+            // 永远不变；外观层／编辑器显式设的首选色优先。
             preferredBg = pc.preferredBackground
-            preferredText = pc.preferredText
+            preferredText = gridFirstRowTextColor(pc.preferredText, pc.selectedCandidateText)
         }
 
         /** 内容总行数：行布局已算好时 = 最大行号 + 1，未算好时 0 */

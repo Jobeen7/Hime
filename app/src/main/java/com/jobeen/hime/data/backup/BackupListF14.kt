@@ -51,9 +51,11 @@ object BackupListF14 {
     /** 皮肤段在备份载荷里的键。 */
     const val THEMES_SECTION = "themes"
 
-    /** 皮肤段两目录的相对路径前缀。 */
+    /** 皮肤段三目录的相对路径前缀。 */
     const val THEME_ROOT_THEMES = "themes"
     const val THEME_ROOT_SKIN_LIBRARY = "skin_library"
+    /** M-I12：图标主题目录（`filesDir/icon_themes`）同进备份段。 */
+    const val THEME_ROOT_ICON_THEMES = "icon_themes"
 
     /** 皮肤段总字节上限（与 BackupManager 类 KDoc 的 8MB 口径一致）。 */
     const val MAX_THEMES_BYTES = 8 * 1024 * 1024
@@ -96,14 +98,16 @@ object BackupListF14 {
     /** 皮肤段内一个文件：相对路径（themes/... 或 skin_library/...）+ 原始字节。 */
     data class ThemeFile(val relPath: String, val bytes: ByteArray)
 
-    /** 皮肤段相对路径是否合法：两前缀之一、无 `..`、无绝对路径、无反斜杠、无空段、无分隔符 `|`。 */
+    /** 皮肤段相对路径是否合法：三前缀之一、无 `..`、无绝对路径、无反斜杠、无空段、无分隔符 `|`。 */
     fun isSafeThemePath(path: String): Boolean {
         if (path.isEmpty() || path.startsWith("/") || path.contains("\\") ||
             path.contains("..") || path.contains("|") || path.contains("\n") ||
             path.contains("\r")
         ) return false
         val root = path.substringBefore('/')
-        if (root != THEME_ROOT_THEMES && root != THEME_ROOT_SKIN_LIBRARY) return false
+        if (root != THEME_ROOT_THEMES && root != THEME_ROOT_SKIN_LIBRARY &&
+            root != THEME_ROOT_ICON_THEMES
+        ) return false
         val rest = path.substringAfter('/', "")
         if (rest.isEmpty()) return false
         return rest.split('/').none { it.isEmpty() || it == "." || it == ".." }
@@ -252,11 +256,12 @@ object BackupListF14 {
     /** 输入统计文件上限（与 BackupManager 采集口径一致）：超限整段跳过。 */
     const val MAX_INPUT_STATS_BYTES = 1_048_576
 
-    /** 单段超限跳过明细：原因＋实际字节＋上限（非超限原因无数值）。 */
+    /** 单段超限跳过明细：原因＋实际字节＋上限（非超限原因无数值）；`section` 记被跳过的段／根（皮肤段分段跳过时为根名）。 */
     data class SectionSkip(
         val reason: SectionSkipReason,
         val actualBytes: Long? = null,
         val limitBytes: Long? = null,
+        val section: String? = null,
     )
 
     /**
@@ -270,7 +275,8 @@ object BackupListF14 {
         val inputStatsIncluded: Boolean,
         val inputStatsSkip: SectionSkip?,
         val themesIncluded: Boolean,
-        val themesSkip: SectionSkip?,
+        /** M-I12：皮肤段逐根跳过明细（分段；空 = 无跳过）。 */
+        val themesSkips: List<SectionSkip>,
         val userDbIncludedCount: Int,
         val userDbSkips: List<UserDbSkip>,
         val userDbEngineUnavailable: Boolean,
@@ -280,7 +286,7 @@ object BackupListF14 {
     fun buildSectionReport(
         flags: BackupListFlags,
         inputStatsSkip: SectionSkip?,
-        themesSkip: SectionSkip?,
+        themesSkips: List<SectionSkip>,
         userDbIncludedCount: Int,
         userDbSkips: List<UserDbSkip>,
         userDbEngineUnavailable: Boolean,
@@ -290,7 +296,7 @@ object BackupListF14 {
         inputStatsIncluded = flags.inputStatsPresent,
         inputStatsSkip = inputStatsSkip,
         themesIncluded = flags.themesDirsPresent,
-        themesSkip = themesSkip,
+        themesSkips = themesSkips,
         userDbIncludedCount = userDbIncludedCount,
         userDbSkips = userDbSkips,
         userDbEngineUnavailable = userDbEngineUnavailable,

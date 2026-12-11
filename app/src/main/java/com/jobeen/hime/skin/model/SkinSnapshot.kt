@@ -28,6 +28,10 @@ data class SkinSnapshot(
     val generation: Int,
     val layout: LayoutModel,
     val style: SkinStyle,
+    /** 精灵图表（M-R2）：sheet 资产逻辑 id → 子图名 → 帧；由皮肤 JSON
+     * 顶层 `sprites` 节点解析（见 parseSpriteMaps），空 = 本皮肤无
+     * 精灵图子图（KeyView 裁剪时按整图计，旧口径不变）。 */
+    val spriteMaps: Map<String, Map<String, SpriteFrame>> = emptyMap(),
     /** 解包/提取后的资产目录（`skins/<id>/assets`）。 */
     val assetDir: File,
 )
@@ -87,6 +91,13 @@ data class SkinStyle(
     val darkBackgroundImage: String? = null,
     /** 背景纯色 `#RRGGBB`；null = 无指定（走主题默认背景）。 */
     val backgroundColor: String? = null,
+    /**
+     * M-U7：背景模糊半径（dp，0–25；null = 未指定、走回退链）与
+     * 背景亮度乘子（0–2；null = 未指定、走回退链）。包 JSON 定的是
+     * 默认值，编辑器覆盖层写的是改动值，两者不冲突。
+     */
+    val backgroundBlurRadius: Double? = null,
+    val backgroundBrightness: Double? = null,
     val typography: Typography = Typography(),
     val keycap: Keycap = Keycap(),
     val spacing: Spacing = Spacing(),
@@ -139,8 +150,12 @@ data class SkinStyle(
     /**
      * 单键样式的一组角色取值（角色名 -> 颜色/数值字符串，按原值保留）。
      *
-     * 逐键点九贴图（§3.2-6）：四态精灵图引用（sheet 资产逻辑 id + 子图名，
-     * 九宫格绘制复用既有 drawableFor）；null = 该态未配（选型时回落）。
+     * 逐键点九贴图（§3.2-6）：四槽实为“常态／按压 + 左连／右连选型”，
+     * 不是四个独立态；选型优先级 按压 > 左连 > 右连 > 常态（见
+     * [KeyFaceStyle.imageFor]，首个非空胜出；左右皆连时左连胜出）。
+     * 禁用态只有整体透明度 0.3 一种表现（KeyView.setEnabled），无贴图／
+     * 颜色分支；选中态是候选的概念，键面没有“选中”态，无贴图／颜色
+     * 分支。补禁用／选中贴图槽位是格式扩展，不在本修复批。
      * 颜色面（[values]）与贴图面互不取代：有贴图时贴图盖在颜色键面之上，
      * 无贴图/解码失败时颜色键面即回退（KeyView 面层口径）。
      */
@@ -184,8 +199,12 @@ data class SkinStyle(
         }
     }
 
-    /** 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。 */
-    fun colorsFor(dark: Boolean): Map<String, String> = if (dark) darkColors else colors
+    /**
+     * 取对应深浅的颜色表（缺失角色调用方用基线值回落，不在此抛错）。
+     * M-F5：深色槽为空 = 无深色变体，回落浅色槽（与字段文档一致）。
+     */
+    fun colorsFor(dark: Boolean): Map<String, String> =
+        if (dark && darkColors.isNotEmpty()) darkColors else colors
 
     /**
      * 角色级合并：[patch] 非空的角色/字段覆盖 [base]，空 = 不覆盖。

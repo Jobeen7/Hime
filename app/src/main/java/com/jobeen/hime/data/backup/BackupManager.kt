@@ -8,6 +8,7 @@ import com.jobeen.hime.base.speech.cloud.Base64Codec
 import com.jobeen.hime.base.util.DigestUtil
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.data.App
+import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.ai.AiBackupCodec
 import com.jobeen.hime.data.ai.AiBackupData
 import com.jobeen.hime.data.clipboard.sync.ClipSyncPrefs
@@ -31,7 +32,10 @@ import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.merge.MergePrefs
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.store.AtomicFiles
+import com.jobeen.hime.skin.store.SkinSnapshotFactory
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
@@ -514,7 +518,7 @@ object BackupManager {
         }
 
         // —— 布局主题目录（F14，上游归档格式的外部段对齐）：旧主题
-        // 目录 themes/ 与皮肤库 skin_library/ 两目录文件逐项进包
+        // 目录 themes/、皮肤库 skin_library/ 与图标主题 icon_themes/ 三目录文件逐项进包
         // （相对路径＋校验和＋base64，见 BackupListF14）；段整体超
         // 8MB 时整段跳过只记日志、不阻塞整包（类 KDoc 口径）。
         // 每文件经 BackupChangeGuard 读（采集中途被改即整包失败）；
@@ -599,7 +603,7 @@ object BackupManager {
         val report = BackupListF14.buildSectionReport(
             flags = listFlags,
             inputStatsSkip = inputStatsSkip,
-            themesSkip = themesResult.skip,
+            themesSkips = themesResult.skips,
             userDbIncludedCount = userDbResult.snapshots.size,
             userDbSkips = userDbResult.skips,
             userDbEngineUnavailable = userDbResult.engineUnavailable,
@@ -609,13 +613,15 @@ object BackupManager {
     }
 
 
-    /** F14：两主题目录的根（相对路径前缀 → 磁盘目录）。 */
+    /** F14：三主题目录的根（相对路径前缀 → 磁盘目录）。 */
     private fun themeRoots(): List<Pair<String, File>> = listOf(
         BackupListF14.THEME_ROOT_THEMES to App.themesDir,
         BackupListF14.THEME_ROOT_SKIN_LIBRARY to App.skinLibraryDir,
+        // M-I12：图标主题目录同进备份（还原／回滚／孤儿清理共用本表）。
+        BackupListF14.THEME_ROOT_ICON_THEMES to IconThemeStore.dir(appContext),
     )
 
-    /** F14：两主题目录下全部文件（相对路径 → 文件），供采集与回滚对账共用；符号链接逃逸出目录的跳过。 */
+    /** F14：三主题目录下全部文件（相对路径 → 文件），供采集与回滚对账共用；符号链接逃逸出目录的跳过。 */
     private fun listThemeFiles(): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for ((rootName, dir) in themeRoots()) {
@@ -634,15 +640,18 @@ object BackupManager {
     }
 
     /**
-     * F14：采集两主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
+     * F14：采集三主题目录为皮肤段字符串；段整体超 8MB 时整段跳过
      * 返回 null 编码＋超限明细（只记日志，不阻塞整包；明细进完成
      * 报告）。每文件经守卫读，采集中途被改或消失即整包失败；
      * 读不到的单个文件同样按变了处理。
+     * M-I12 分段：超限按根取舍（整根跳过、其余根照常采集），
+     * 跳过明细逐根带根名；段总上限仍为 8MB（整包明文上限同为
+     * 8MB，分段不放大总预算）。
      */
     internal data class ThemeSectionResult(
         val encoded: String?,
         val totalBytes: Long,
-        val skip: BackupListF14.SectionSkip?,
+        val skips: List<BackupListF14.SectionSkip>,
     )
 
     private fun collectThemeSection(guard: BackupChangeGuard, operation: String): ThemeSectionResult =
@@ -660,51 +669,99 @@ object BackupManager {
         files: List<Pair<String, File>>,
         codec: Base64Codec = AndroidBase64Codec,
     ): ThemeSectionResult {
+        // M-I12 分段：按根分段采集，段总上限仍为 8MB。每根整根取舍：
+        // 本根超限（单文件超限、或本根加入后总量超限、或读中途总量
+        // 超限）即整根跳过并记明细（带根名），其余根照常采集——旧口径
+        // “任一超限即整段丢弃”会让一个超限根拖垮全部皮肤备份。
+        val byRoot = files.groupBy { it.first.substringBefore('/') }
+        // M-I12：根顺序用常量表，不调 themeRoots()——后者读 App.themesDir／
+        // IconThemeStore.dir(appContext)，纯 JVM 单测无 Application 会在
+        // App 静态初始化里抛 IllegalStateException（BackupThemeSectionTest
+        // 的 ExceptionInInitializerError 即此）；顺序与 themeRoots() 一致。
+        val rootOrder = listOf(
+            BackupListF14.THEME_ROOT_THEMES,
+            BackupListF14.THEME_ROOT_SKIN_LIBRARY,
+            BackupListF14.THEME_ROOT_ICON_THEMES,
+        )
+        val orderedRoots = byRoot.keys.sortedWith(
+            compareBy(
+                { rootOrder.indexOf(it).takeIf { i -> i >= 0 } ?: Int.MAX_VALUE },
+                { it },
+            ),
+        )
         val themeFiles = ArrayList<BackupListF14.ThemeFile>()
+        val skips = ArrayList<BackupListF14.SectionSkip>()
         var total = 0L
-        for ((rel, file) in files) {
-            if (file.length() > BackupListF14.MAX_THEMES_BYTES) {
-                // 单文件已超皮肤段上限：整段注定超限，不读文件直接跳过
-                // （先查长再读：皮肤文件最大 256 MiB，整读进内存再判是纯浪费）。
-                Timber.w("theme file over 8MB, section skipped without reading: %s", rel)
-                val over = total + file.length()
-                return ThemeSectionResult(
-                    encoded = null,
-                    totalBytes = over,
-                    skip = BackupListF14.SectionSkip(
-                        BackupListF14.SectionSkipReason.OVER_LIMIT,
-                        actualBytes = over,
-                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
-                    ),
+        for (rootName in orderedRoots) {
+            val rootFiles = byRoot.getValue(rootName)
+            // 先查长再读：单文件已超上限即本根注定超限，不读文件直接跳过
+            // （皮肤文件最大 256 MiB，整读进内存再判是纯浪费）。
+            val overFile = rootFiles.firstOrNull {
+                it.second.length() > BackupListF14.MAX_THEMES_BYTES
+            }
+            if (overFile != null) {
+                Timber.w("theme file over 8MB, root skipped without reading: %s", overFile.first)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + overFile.second.length(),
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
+                )
+                continue
+            }
+            val rootTotal = rootFiles.sumOf { it.second.length() }
+            if (total + rootTotal > BackupListF14.MAX_THEMES_BYTES) {
+                Timber.w("theme root over 8MB, skipped in backup: %s", rootName)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + rootTotal,
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
+                )
+                continue
+            }
+            val rootStartIndex = themeFiles.size
+            val rootStartTotal = total
+            var rootOverflow = false
+            for ((rel, file) in rootFiles) {
+                val bytes = guard.guard(file, operation) {
+                    runCatching { file.readBytes() }.getOrNull()
+                        ?: throw BackupDataChangedException(operation)
+                }
+                total += bytes.size
+                if (total > BackupListF14.MAX_THEMES_BYTES) {
+                    // 读中途总量超限（文件在查长后长大）：整根回退。
+                    rootOverflow = true
+                    break
+                }
+                themeFiles += BackupListF14.ThemeFile(rel, bytes)
+            }
+            if (rootOverflow) {
+                themeFiles.subList(rootStartIndex, themeFiles.size).clear()
+                total = rootStartTotal
+                Timber.w("theme root over 8MB during read, skipped in backup: %s", rootName)
+                skips += BackupListF14.SectionSkip(
+                    BackupListF14.SectionSkipReason.OVER_LIMIT,
+                    actualBytes = total + rootTotal,
+                    limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
+                    section = rootName,
                 )
             }
-            val bytes = guard.guard(file, operation) {
-                runCatching { file.readBytes() }.getOrNull()
-                    ?: throw BackupDataChangedException(operation)
-            }
-            total += bytes.size
-            if (total > BackupListF14.MAX_THEMES_BYTES) {
-                Timber.w("theme section over 8MB, skipped in backup")
-                return ThemeSectionResult(
-                    encoded = null,
-                    totalBytes = total,
-                    skip = BackupListF14.SectionSkip(
-                        BackupListF14.SectionSkipReason.OVER_LIMIT,
-                        actualBytes = total,
-                        limitBytes = BackupListF14.MAX_THEMES_BYTES.toLong(),
-                    ),
-                )
-            }
-            themeFiles += BackupListF14.ThemeFile(rel, bytes)
         }
-        val encoded = BackupListF14.encodeThemeFiles(themeFiles, codec)
+        // 全根跳过时段不存在（还原口径：无段 = 不碰现皮肤）；有根采到
+        // （哪怕空根）时段在场，编码为空字符串。
+        val encoded = if (themeFiles.isEmpty() && skips.isNotEmpty()) {
+            null
+        } else {
+            BackupListF14.encodeThemeFiles(themeFiles, codec)
+        }
         return ThemeSectionResult(
             encoded = encoded,
             totalBytes = total,
-            skip = if (encoded == null) {
-                BackupListF14.SectionSkip(BackupListF14.SectionSkipReason.EXPORT_FAILED)
+            skips = if (encoded == null && themeFiles.isNotEmpty()) {
+                skips + BackupListF14.SectionSkip(BackupListF14.SectionSkipReason.EXPORT_FAILED)
             } else {
-                null
+                skips
             },
         )
     }
@@ -2240,6 +2297,14 @@ object BackupManager {
         parsed.themes?.let { files ->
             if (files.isNotEmpty()) {
                 writeThemeFiles(files)
+                // M-I13：写盘后立即失效皮肤内存态。进程重启（600ms 后）
+                // 是兜底，但重启前键盘可能已按偏好监听刷新（偏好段先于
+                // 皮肤段写盘），缓存的旧快照／旧包清单会让同 id 新内容
+                // 继续显示旧外观；先失效再让重启兜底。快照失效含
+                // SkinImageStore 世代失效（见 SkinSnapshotFactory）。
+                SkinSnapshotFactory.invalidateAll()
+                ThemeStore.refresh()
+                ThemePackStore.invalidate()
                 onSectionDone?.invoke(RestoreJournal.SECTION_THEMES)
             }
             if (forRollback) {
@@ -2331,7 +2396,7 @@ object BackupManager {
         }
     }
 
-    /** F14：相对路径 → 磁盘目标文件；规范路径逃逸出两目录的返回 null。 */
+    /** F14：相对路径 → 磁盘目标文件；规范路径逃逸出三目录的返回 null。 */
     private fun themeTargetFile(relPath: String): File? {
         val rootName = relPath.substringBefore('/')
         val base = themeRoots().firstOrNull { it.first == rootName }?.second ?: return null

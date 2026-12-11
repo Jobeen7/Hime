@@ -12,7 +12,9 @@ import com.jobeen.hime.base.update.WanxiangUpdateManager
 import com.jobeen.hime.data.ThemeStore
 import com.jobeen.hime.data.backup.BackupManager
 import com.jobeen.hime.skin.pack.LayoutPackStore
+import com.jobeen.hime.skin.pack.ThemeBindingApplier
 import com.jobeen.hime.skin.pack.ThemePackStore
+import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
 import com.jobeen.hime.data.manager.SchemePackageImport
 import com.jobeen.hime.engine.rime.data.DataManager
@@ -64,6 +66,13 @@ object AppStartup {
             val resourcesReady =
                 runStep("releaseResourcesIfNeeded") { releaseResourcesIfNeeded(context) }
             runStep("setupInputFeedbacks") { setupInputFeedbacks(context) }
+            // M-Y1：冷启动恢复已生效包家族的按键音（新进程注册表为空，
+            // 不恢复则有音主题在下一次切换前一直静音／走出厂音）。
+            runStep("installThemeKeySounds") {
+                ThemeBindingApplier.installThemeKeySounds(
+                    context, SkinLibraryPrefs.getActivePackFamily(context),
+                )
+            }
             // Resolve a process death during paired dictionary/model update
             // before the engine can open either resource. 该步自身保证不
             // 抛错（损坏日志会被隔离），不在引擎的硬依赖内：一次恢复
