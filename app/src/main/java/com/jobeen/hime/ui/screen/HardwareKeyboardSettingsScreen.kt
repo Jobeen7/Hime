@@ -36,7 +36,8 @@ import com.jobeen.hime.input.hardware.HardwareKeyboardStatus
 import com.jobeen.hime.input.hardware.HardwareToolbarEdge
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 
 /**
  * 硬件键盘设置页（C05）：
@@ -94,25 +95,46 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
         )
         SettingsGroup(title = stringResource(R.string.hardware_keyboard_group_language)) {
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_ctrl_space)),
                 title = stringResource(R.string.hardware_keyboard_ctrl_space),
                 subtitle = stringResource(R.string.hardware_keyboard_ctrl_space_sub),
-                checked = options.ctrlSpace,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_CTRL_SPACE, it) },
+                onClick = { save(HardwareKeyboardPrefs.KEY_CTRL_SPACE, !options.ctrlSpace) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.ctrlSpace,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_CTRL_SPACE, it) },
+                    )
+                },
             )
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_shift_tap)),
                 title = stringResource(R.string.hardware_keyboard_shift_tap),
                 subtitle = stringResource(R.string.hardware_keyboard_shift_tap_sub),
-                checked = options.shiftTap,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_SHIFT_TAP, it) },
+                onClick = { save(HardwareKeyboardPrefs.KEY_SHIFT_TAP, !options.shiftTap) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.shiftTap,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_SHIFT_TAP, it) },
+                    )
+                },
             )
         }
         SettingsGroup(title = stringResource(R.string.hardware_keyboard_group_tools)) {
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_tool_shortcuts)),
                 title = stringResource(R.string.hardware_keyboard_tool_shortcuts),
                 subtitle = stringResource(R.string.hardware_keyboard_tool_shortcuts_sub),
-                checked = options.toolShortcuts,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_TOOL_SHORTCUTS, it) },
+                onClick = { save(HardwareKeyboardPrefs.KEY_TOOL_SHORTCUTS, !options.toolShortcuts) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.toolShortcuts,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_TOOL_SHORTCUTS, it) },
+                    )
+                },
             )
             Text(
                 text = stringResource(R.string.hardware_keyboard_tools_note),
@@ -160,50 +182,94 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
             }
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_follow_cursor)),
                 title = stringResource(R.string.hardware_keyboard_follow_cursor),
                 subtitle = stringResource(R.string.hardware_keyboard_follow_cursor_sub),
-                checked = options.followCursor,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_FOLLOW_CURSOR, it) },
-            )
-            SwitchRow(
-                title = stringResource(R.string.hardware_keyboard_association_in_window),
-                subtitle = stringResource(R.string.hardware_keyboard_association_in_window_sub),
-                checked = options.associationInWindow,
-                onCheckedChange = {
-                    save(HardwareKeyboardPrefs.KEY_ASSOCIATION_IN_WINDOW, it)
+                onClick = { save(HardwareKeyboardPrefs.KEY_FOLLOW_CURSOR, !options.followCursor) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.followCursor,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_FOLLOW_CURSOR, it) },
+                    )
                 },
             )
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_association_in_window)),
+                title = stringResource(R.string.hardware_keyboard_association_in_window),
+                subtitle = stringResource(R.string.hardware_keyboard_association_in_window_sub),
+                onClick = { save(HardwareKeyboardPrefs.KEY_ASSOCIATION_IN_WINDOW, !options.associationInWindow) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.associationInWindow,
+                        onCheckedChange = {
+                            save(HardwareKeyboardPrefs.KEY_ASSOCIATION_IN_WINDOW, it)
+                        },
+                    )
+                },
+            )
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_avoid_editor)),
                 title = stringResource(R.string.hardware_keyboard_avoid_editor),
                 subtitle = stringResource(R.string.hardware_keyboard_avoid_editor_sub),
-                checked = options.avoidEditor,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_AVOID_EDITOR, it) },
+                onClick = { save(HardwareKeyboardPrefs.KEY_AVOID_EDITOR, !options.avoidEditor) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.avoidEditor,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_AVOID_EDITOR, it) },
+                    )
+                },
             )
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_dock_edge)),
                 title = stringResource(R.string.hardware_keyboard_dock_edge),
                 subtitle = stringResource(R.string.hardware_keyboard_dock_edge_sub),
-                checked = options.dockAtEdge,
+                onClick = { save(HardwareKeyboardPrefs.KEY_DOCK_EDGE, !options.dockAtEdge) },
+                showChevron = false,
                 enabled = fixedNote == null,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_DOCK_EDGE, it) },
+                trailing = {
+                    PrismSwitch(
+                        checked = options.dockAtEdge,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_DOCK_EDGE, it) },
+                        enabled = fixedNote == null,
+                    )
+                },
             )
             // 只在开着靠边停靠时、或固定到底边时显示；存的值不变。
             if (options.fixedEdge == null && options.dockAtEdge ||
                 options.fixedEdge == HardwareToolbarEdge.BOTTOM
             ) {
-                SwitchRow(
+                PrismRow(
+                    modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_bottom_bar)),
                     title = stringResource(R.string.hardware_keyboard_bottom_bar),
                     subtitle = stringResource(R.string.hardware_keyboard_bottom_bar_sub),
-                    checked = options.bottomBar,
-                    onCheckedChange = { save(HardwareKeyboardPrefs.KEY_BOTTOM_BAR, it) },
+                    onClick = { save(HardwareKeyboardPrefs.KEY_BOTTOM_BAR, !options.bottomBar) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = options.bottomBar,
+                            onCheckedChange = { save(HardwareKeyboardPrefs.KEY_BOTTOM_BAR, it) },
+                        )
+                    },
                 )
             }
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_lock_position)),
                 title = stringResource(R.string.hardware_keyboard_lock_position),
                 subtitle = stringResource(R.string.hardware_keyboard_lock_position_sub),
-                checked = options.lockPosition,
+                onClick = { save(HardwareKeyboardPrefs.KEY_LOCK_POSITION, !options.lockPosition) },
+                showChevron = false,
                 enabled = fixedNote == null,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_LOCK_POSITION, it) },
+                trailing = {
+                    PrismSwitch(
+                        checked = options.lockPosition,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_LOCK_POSITION, it) },
+                        enabled = fixedNote == null,
+                    )
+                },
             )
             Text(
                 text = stringResource(
@@ -218,11 +284,18 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             )
         }
         SettingsGroup(title = stringResource(R.string.hardware_keyboard_group_game)) {
-            SwitchRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.hardware_keyboard_game_passthrough)),
                 title = stringResource(R.string.hardware_keyboard_game_passthrough),
                 subtitle = stringResource(R.string.hardware_keyboard_game_passthrough_sub),
-                checked = options.gamePassthrough,
-                onCheckedChange = { save(HardwareKeyboardPrefs.KEY_GAME_PASSTHROUGH, it) },
+                onClick = { save(HardwareKeyboardPrefs.KEY_GAME_PASSTHROUGH, !options.gamePassthrough) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = options.gamePassthrough,
+                        onCheckedChange = { save(HardwareKeyboardPrefs.KEY_GAME_PASSTHROUGH, it) },
+                    )
+                },
             )
             Text(
                 text = stringResource(R.string.hardware_keyboard_passthrough_apps),
@@ -344,13 +417,23 @@ private fun PassthroughAppsSection(
                 pm.getApplicationLabel(pm.getApplicationInfo(app, 0)).toString()
             }.getOrDefault(app)
         }
-        SwitchRow(
+        PrismRow(
+            modifier = Modifier.rowAnchor(label),
             title = label,
             subtitle = app,
-            checked = app in options.passthroughApps,
-            onCheckedChange = {
-                HardwareKeyboardPrefs.setPassthroughApp(context, app, it)
+            onClick = {
+                HardwareKeyboardPrefs.setPassthroughApp(context, app, !(app in options.passthroughApps))
                 onChanged()
+            },
+            showChevron = false,
+            trailing = {
+                PrismSwitch(
+                    checked = app in options.passthroughApps,
+                    onCheckedChange = {
+                        HardwareKeyboardPrefs.setPassthroughApp(context, app, it)
+                        onChanged()
+                    },
+                )
             },
         )
     }

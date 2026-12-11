@@ -54,10 +54,10 @@ import com.jobeen.hime.base.speech.cloud.SettingType
 import com.jobeen.hime.base.speech.cloud.SharedPrefsStore
 import com.jobeen.hime.base.speech.cloud.TlsHostProber
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -350,7 +350,8 @@ fun CloudVoicePluginsScreen(
                         when (decl.type) {
                             SettingType.SECRET -> {
                                 val filled = secrets.has(detail.id, decl.key)
-                                NavRow(
+                                PrismRow(
+                                    modifier = Modifier.rowAnchor(decl.label),
                                     title = decl.label,
                                     subtitle = stringResource(
                                         if (filled) {
@@ -363,17 +364,25 @@ fun CloudVoicePluginsScreen(
                                 )
                             }
                             SettingType.SWITCH -> {
-                                SwitchRow(
+                                PrismRow(
+                                    modifier = Modifier.rowAnchor(decl.label),
                                     title = decl.label,
-                                    checked = detailSettings[decl.key] == "true",
-                                    onCheckedChange = {
-                                        writeDetail(decl.key, it.toString())
+                                    onClick = { writeDetail(decl.key, (!(detailSettings[decl.key] == "true")).toString()) },
+                                    showChevron = false,
+                                    trailing = {
+                                        PrismSwitch(
+                                            checked = detailSettings[decl.key] == "true",
+                                            onCheckedChange = {
+                                                writeDetail(decl.key, it.toString())
+                                            },
+                                        )
                                     },
                                 )
                             }
                             SettingType.SELECT -> {
                                 val value = detailSettings[decl.key] ?: decl.defaultValue
-                                NavRow(
+                                PrismRow(
+                                    modifier = Modifier.rowAnchor(decl.label),
                                     title = decl.label,
                                     subtitle = value.ifBlank {
                                         stringResource(R.string.cloud_voice_not_set)
@@ -383,7 +392,8 @@ fun CloudVoicePluginsScreen(
                             }
                             else -> {
                                 val value = detailSettings[decl.key] ?: decl.defaultValue
-                                NavRow(
+                                PrismRow(
+                                    modifier = Modifier.rowAnchor(decl.label),
                                     title = decl.label,
                                     subtitle = value.ifBlank {
                                         stringResource(R.string.cloud_voice_not_set)
@@ -393,7 +403,8 @@ fun CloudVoicePluginsScreen(
                             }
                         }
                     }
-                    NavRow(
+                    PrismRow(
+                        modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_test_interface)),
                         title = stringResource(R.string.cloud_voice_test_interface),
                         subtitle = if (testRunning) {
                             stringResource(R.string.cloud_voice_test_testing)
@@ -401,8 +412,8 @@ fun CloudVoicePluginsScreen(
                             null
                         },
                         onClick = {
-                            if (testRunning) return@NavRow
-                            val detail = detailPlugin ?: return@NavRow
+                            if (testRunning) return@PrismRow
+                            val detail = detailPlugin ?: return@PrismRow
                             val testedId = detail.id
                             testRunning = true
                             testResult = null
@@ -478,7 +489,8 @@ fun CloudVoicePluginsScreen(
                         )
                     }
                     if (!isPreferred) {
-                        NavRow(
+                        PrismRow(
+                            modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_set_preferred)),
                             title = stringResource(R.string.cloud_voice_set_preferred),
                             onClick = {
                                 if (missingKeys) {
@@ -494,7 +506,8 @@ fun CloudVoicePluginsScreen(
                             },
                         )
                     } else {
-                        NavRow(
+                        PrismRow(
+                            modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_clear_preferred)),
                             title = stringResource(R.string.cloud_voice_clear_preferred),
                             subtitle = detail.id,
                             onClick = {
@@ -507,7 +520,8 @@ fun CloudVoicePluginsScreen(
                         )
                     }
                     if (budgetDisabled) {
-                        NavRow(
+                        PrismRow(
+                            modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_reenable)),
                             title = stringResource(R.string.cloud_voice_reenable),
                             onClick = {
                                 store.setBudgetDisabled(detail.id, false)
@@ -516,7 +530,8 @@ fun CloudVoicePluginsScreen(
                         )
                     }
                     if (!BuiltinPlugins.isBuiltin(detail.id)) {
-                        NavRow(
+                        PrismRow(
+                            modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_delete)),
                             title = stringResource(R.string.cloud_voice_delete),
                             onClick = { deleteTarget = detail },
                         )
@@ -534,12 +549,23 @@ fun CloudVoicePluginsScreen(
             SettingsGroup(
                 title = stringResource(R.string.cloud_voice_plugins),
             ) {
-                SwitchRow(
+                PrismRow(
+                    modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_opt_in)),
                     title = stringResource(R.string.cloud_voice_opt_in),
-                    checked = optIn,
-                    onCheckedChange = {
-                        optIn = it
-                        store.setOptIn(it)
+                    onClick = {
+                        val newValue = !optIn
+                        optIn = newValue
+                        store.setOptIn(newValue)
+                    },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(
+                            checked = optIn,
+                            onCheckedChange = {
+                                optIn = it
+                                store.setOptIn(it)
+                            },
+                        )
                     },
                 )
                 Text(
@@ -548,7 +574,8 @@ fun CloudVoicePluginsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
-                NavRow(
+                PrismRow(
+                    modifier = Modifier.rowAnchor(stringResource(R.string.cloud_voice_import)),
                     title = stringResource(R.string.cloud_voice_import),
                     onClick = { importLauncher.launch("*/*") },
                 )

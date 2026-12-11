@@ -23,6 +23,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.engine.rime.data.ExternalRimeDirStore
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -177,9 +178,11 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
         ScreenComponent.SettingsGroup(
             title = stringResource(R.string.external_rime_dir_title),
         ) {
-            ScreenComponent.ActionRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.external_rime_dir_pick)),
                 title = stringResource(R.string.external_rime_dir_pick),
                 subtitle = stringResource(R.string.external_rime_dir_pick_sub),
+                showChevron = false,
                 trailing = {
                     TextButton(
                         onClick = { treeLauncher.launch(null) },
@@ -189,9 +192,11 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                     }
                 },
             )
-            ScreenComponent.ActionRow(
+            PrismRow(
+                modifier = Modifier.rowAnchor(stringResource(R.string.external_rime_dir_restore)),
                 title = stringResource(R.string.external_rime_dir_restore),
                 subtitle = stringResource(R.string.external_rime_dir_restore_sub),
+                showChevron = false,
                 trailing = {
                     TextButton(
                         onClick = { confirmRestore = true },
