@@ -192,12 +192,12 @@ object ClipSyncPrefs {
     fun saveFilterRules(context: Context, rules: ClipSyncFilterRules) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
             putString(KEY_BLOCKED_EXT, rules.blockedExtensions.joinToString(","))
-            if (rules.maxFileSizeBytes != null) putLong(KEY_MAX_FILE_SIZE, rules.maxFileSizeBytes)
-            else remove(KEY_MAX_FILE_SIZE)
+            // null＝不限：显式哨兵 -1 落盘，与“从未设置”（无键→默认上限）
+            // 区分；读侧 <=0 即 null。删键会让重载恢复默认上限。
+            putLong(KEY_MAX_FILE_SIZE, rules.maxFileSizeBytes ?: -1L)
             if (rules.minTextChars != null) putInt(KEY_MIN_TEXT, rules.minTextChars)
             else remove(KEY_MIN_TEXT)
-            if (rules.maxTextChars != null) putInt(KEY_MAX_TEXT, rules.maxTextChars)
-            else remove(KEY_MAX_TEXT)
+            putInt(KEY_MAX_TEXT, rules.maxTextChars ?: -1)
             if (rules.excludedGroupIds.isNotEmpty()) {
                 putString(KEY_EXCLUDED_GROUPS, rules.excludedGroupIds.joinToString(","))
             } else {

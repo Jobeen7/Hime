@@ -44,6 +44,10 @@ object ClipboardSync {
         val r = prepare(remote, rejected)
         val lMap = l.associateBy { it.id }
         val rMap = r.associateBy { it.id }
+        // 本地 id（c<rowId>）与远端 id（服务端 hash）口径不同：同文本
+        // 异 id 是同一条内容，不得每轮判新增重插（顺序/时间 churn、
+        // pulled 虚高）。文本是剪贴板逻辑唯一键（库内 text 唯一索引）。
+        val localTexts = l.mapTo(HashSet()) { it.text }
         val add = mutableListOf<Entry>()
         val remove = mutableListOf<String>()
         val keep = mutableListOf<Entry>()
@@ -51,6 +55,8 @@ object ClipboardSync {
         for ((id, e) in rMap) {
             val old = lMap[id]
             when {
+                old == null && e.text in localTexts ->
+                    keep.add(l.first { it.text == e.text })
                 old == null -> add.add(e)
                 e.version > old.version -> add.add(e)
                 // 同版本但文本不同视为冲突，本地胜并标记，不用远端覆盖本地。

@@ -96,6 +96,14 @@ class SyncClipboardClientTransportTest {
     }
 
     @Test
+    fun fetchCurrent_404_confirmedEmpty() = runBlocking {
+        val client = clientFor({ request -> responseFor(request, 404) })
+        val result = client.fetchCurrent(null)
+        assertNull(result.item)
+        assertNull(result.revision)
+    }
+
+    @Test
     fun putCurrent_sendsJsonWithAuth() = runBlocking {
         val seen = mutableListOf<Request>()
         val client = clientFor({ request -> responseFor(request, 200) }, seen)

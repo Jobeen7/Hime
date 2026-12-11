@@ -126,7 +126,8 @@ internal class RoomSnapshotReader(
     private fun readClipboard(db: SQLiteDatabase, schema: String): List<ClipboardRecord> {
         val out = ArrayList<ClipboardRecord>()
         db.rawQuery(
-            "SELECT id, text, timestamp, cloud, deleted, deletedAt, pinned, groupId, sortOrder, isFavorite " +
+            "SELECT id, text, timestamp, cloud, deleted, deletedAt, pinned, groupId, sortOrder, isFavorite, " +
+                "kind, localUri, remoteSource, sourceDevice " +
                 "FROM $schema.clipboard_records WHERE deleted = 0",
             null,
         ).use { cursor ->
@@ -140,6 +141,11 @@ internal class RoomSnapshotReader(
             val groupId = cursor.getColumnIndexOrThrow("groupId")
             val sortOrder = cursor.getColumnIndexOrThrow("sortOrder")
             val isFavorite = cursor.getColumnIndexOrThrow("isFavorite")
+            // F13 四字段（采集前已开 Room 跑迁移，列恒在）。
+            val kind = cursor.getColumnIndexOrThrow("kind")
+            val localUri = cursor.getColumnIndexOrThrow("localUri")
+            val remoteSource = cursor.getColumnIndexOrThrow("remoteSource")
+            val sourceDevice = cursor.getColumnIndexOrThrow("sourceDevice")
             while (cursor.moveToNext()) {
                 out += ClipboardRecord(
                     id = cursor.getLong(id),
@@ -152,6 +158,10 @@ internal class RoomSnapshotReader(
                     groupId = cursor.getLong(groupId),
                     sortOrder = cursor.getLong(sortOrder),
                     isFavorite = cursor.getInt(isFavorite) != 0,
+                    kind = cursor.getString(kind)?.takeIf { it.isNotBlank() } ?: "TEXT",
+                    localUri = cursor.getString(localUri) ?: "",
+                    remoteSource = cursor.getInt(remoteSource) != 0,
+                    sourceDevice = cursor.getString(sourceDevice) ?: "",
                 )
             }
         }

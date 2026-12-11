@@ -5,7 +5,11 @@ package com.jobeen.hime.data.clipboard.sync
 import com.jobeen.hime.data.database.ClipboardRecord
 import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -59,5 +63,93 @@ class ClipSyncCoordinatorTest {
             ClipboardRecord(text = "hello", timestamp = 0L, kind = "TEXT").toSyncItem()
         }
         assertEquals(0L, item.sizeBytes)
+    }
+
+    // ── 拉取失败不盲推 / 不推进游标（行为接缝） ──
+
+    @Test
+    fun pushSyncClipboard_fetchFails_putNotCalled() = runBlocking {
+        var putCalled = false
+        val failed = runCatching {
+            ClipSyncCoordinator.pushSyncClipboardText(
+                latestText = "hello",
+                fetchCurrent = { throw IOException("network") },
+                putCurrent = { putCalled = true },
+            )
+        }.isFailure
+        assertTrue(failed)
+        assertTrue(!putCalled)
+    }
+
+    @Test
+    fun pushSyncClipboard_remoteConfirmedEmpty_putsWithoutRevision() = runBlocking {
+        var revision: String? = "sentinel"
+        val pushed = ClipSyncCoordinator.pushSyncClipboardText(
+            latestText = "hello",
+            fetchCurrent = {
+                ClipSyncTransport.SyncClipboardClient.FetchResult(null, null)
+            },
+            putCurrent = { revision = it },
+        )
+        assertEquals(1, pushed)
+        assertNull(revision)
+    }
+
+    @Test
+    fun pushSyncClipboard_remoteSameText_noPut() = runBlocking {
+        var putCalled = false
+        val pushed = ClipSyncCoordinator.pushSyncClipboardText(
+            latestText = "hello",
+            fetchCurrent = {
+                ClipSyncTransport.SyncClipboardClient.FetchResult(
+                    ClipSyncWire.SyncClipboardItem(text = "hello"),
+                    "etag:abc",
+                )
+            },
+            putCurrent = { putCalled = true },
+        )
+        assertEquals(0, pushed)
+        assertTrue(!putCalled)
+    }
+
+    @Test
+    fun pushOneClip_fetchFails_uploadNotCalled() = runBlocking {
+        var uploadCalled = false
+        val failed = runCatching {
+            ClipSyncCoordinator.pushOneClipText(
+                latestText = "hello",
+                fetchCurrent = { throw IOException("auth") },
+                uploadText = { uploadCalled = true },
+            )
+        }.isFailure
+        assertTrue(failed)
+        assertTrue(!uploadCalled)
+    }
+
+    @Test
+    fun fetchHistoryPages_secondPageFails_throws() = runBlocking {
+        val record = ClipSyncWire.SyncClipboardHistoryRecord(text = "a")
+        val failed = runCatching {
+            ClipSyncCoordinator.fetchHistoryPages(maxPages = 20) { page ->
+                if (page == 1) listOf(record) else throw IOException("network")
+            }
+        }.isFailure
+        // 整轮中止：已拉第一页不作为完整结果返回，游标无从推进。
+        assertTrue(failed)
+    }
+
+    @Test
+    fun fetchHistoryPages_firstPageUnsupported_returnsNull() = runBlocking {
+        val pages = ClipSyncCoordinator.fetchHistoryPages(maxPages = 20) { null }
+        assertNull(pages)
+    }
+
+    @Test
+    fun fetchHistoryPages_emptyPageStops() = runBlocking {
+        val record = ClipSyncWire.SyncClipboardHistoryRecord(text = "a")
+        val pages = ClipSyncCoordinator.fetchHistoryPages(maxPages = 20) { page ->
+            if (page == 1) listOf(record) else emptyList()
+        }
+        assertEquals(1, pages?.size)
     }
 }
