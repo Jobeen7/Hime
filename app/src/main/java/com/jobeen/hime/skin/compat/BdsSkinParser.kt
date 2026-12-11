@@ -76,7 +76,8 @@ object BdsSkinParser {
             }
         } catch (e: Exception) {
             // 解析期任何抛错（CRC/加密/损坏）都转为整包拒收，绝不抛给调用方。
-            runCatching { assetDir.deleteRecursively() }
+            // 不删 assetDir：它可能是已装皮肤的真实资产目录（重建路径），
+            // 清理责任归调用方且只清本次新建的探查目录。
             Result(null, issues + skinReadIssue("invalid_archive", e.message ?: "skin parse failed", skinId))
         }
     }
