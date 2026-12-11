@@ -5,6 +5,7 @@ package com.jobeen.hime.data.ai
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.AiRealClient
 import com.jobeen.hime.data.merge.Assistant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import java.io.File
 
@@ -103,6 +104,8 @@ class ByokCloudEngine(
                     is AiStreamEvent.Usage -> Unit
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return EngineResult.Fail("network", e.message.orEmpty())
         }
