@@ -41,9 +41,9 @@ class RestoredLayoutsTest {
 
     /** layoutId 为登记后的最终 id（与 BUNDLED_LAYOUTS 一致）。 */
     private val expected = listOf(
-        RestoredExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1),
-        RestoredExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1),
-        RestoredExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1),
+        RestoredExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 33, 0),
+        RestoredExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 33, 0),
+        RestoredExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 33, 0),
         RestoredExpect("default.json", "pack-default", "default", 5, 44, 44, 0),
     )
 
@@ -96,28 +96,27 @@ class RestoredLayoutsTest {
             assertEquals(0, pack.skippedKeys)
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
         }
-        // 合计：143 键，140 已映射，3 空操作，0 跳过。
+        // 合计：143 键，143 已映射，0 空操作，0 跳过。
         assertEquals(143, packs.sumOf { it.model.keyCount })
-        assertEquals(140, packs.sumOf { it.mappedKeys })
-        assertEquals(3, packs.sumOf { it.inertKeys })
+        assertEquals(143, packs.sumOf { it.mappedKeys })
+        assertEquals(0, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
     @Test
-    fun `pack-default 的 123 键接通后不再是空操作，其余三套仍各剩一个 123 空操作键`() {
+    fun `no restored layout has an inert key after both 123 fixes`() {
+        // 七列／芝士／虎整句的 123 键是 LayoutSwitchKey，本批已接通数字板；
+        // pack-default 的 123 键是 MacroKey（layer to → Number → numeric），
+        // 已由基底接通。四套均无空操作键。
         for (pack in parseAll()) {
             val inert = pack.model.rows.flatten().filter { key ->
                 key.tap is SkinAction.Command &&
                     (key.tap as SkinAction.Command).action == com.jobeen.hime.skin.model.WhitelistAction.NONE
             }
             if (pack.layoutId == "pack-default") {
-                // 123 键的点按宏是单步 layer（to → Number → numeric），
-                // 修后不再是空操作；其余三套的 123 键是 LayoutSwitchKey，
-                // 不在本批修法内（#319／#320 的分支），仍各剩一个。
-                assertEquals(0, inert.size)
+                assertEquals("pack ${pack.layoutId} must have no inert keys", 0, inert.size)
             } else {
-                assertEquals(1, inert.size)
-                assertEquals("123", inert.single().label)
+                assertEquals("pack ${pack.layoutId} must have no inert keys", 0, inert.size)
             }
         }
     }
@@ -206,13 +205,13 @@ class RestoredLayoutsTest {
                 parseMinimalTap("""[{"key":"$code"}]""").model.rows[0][0].tap,
             )
         }
-        // 真实文件中文板：25 键，24 已映射，仅 123 键（分板切换未接）为空操作；
-        // 8 个双字母键的点按即双字母组字。
+        // 真实文件中文板：25 键，25 已映射——123 键（LayoutSwitchKey）本批已接通数字板，
+        // 无空操作；8 个双字母键的点按即双字母组字。
         val board = parseBoard("restored-huzhengju-18", "中文")
         assertEquals("中文", board.mainKeyboard)
         assertEquals(25, board.model.keyCount)
-        assertEquals(24, board.mappedKeys)
-        assertEquals(1, board.inertKeys)
+        assertEquals(25, board.mappedKeys)
+        assertEquals(0, board.inertKeys)
         assertEquals(0, board.skippedKeys)
         val byLabel = board.model.rows.flatten().associateBy { it.label }
         for ((label, letters) in mapOf(
@@ -231,8 +230,7 @@ class RestoredLayoutsTest {
             key.tap is SkinAction.Command &&
                 (key.tap as SkinAction.Command).action == com.jobeen.hime.skin.model.WhitelistAction.NONE
         }
-        assertEquals(1, inert.size)
-        assertEquals("123", inert.single().label)
+        assertEquals("chinese board must have no inert keys after 123 maps to numeric", 0, inert.size)
         // 未知分板名：Fail，不静默回落主键盘。
         val unknown = LayoutPackReader.parse(
             file.readBytes(), "restored-huzhengju-18", "虎整句18键",

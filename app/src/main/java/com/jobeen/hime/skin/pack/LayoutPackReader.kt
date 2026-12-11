@@ -30,10 +30,13 @@ import kotlinx.serialization.json.intOrNull
  * 大小写／方向／编辑动作（全选／复制／剪切／粘贴／撤销／重做）按白
  * 名单映射；层切换接通“返回上一键盘”、符号／表情／数字／全键盘
  * 目标与回主键盘（中文目标按同名键盘内容翻成出厂类型；一次层
- * `osl` 按 `to` 处理，即粘性切换），无等价板的目标（常用语／
- * 编缉／test／[公共] symbol 键盘 2）本批未接（键保留显示，点按
- * 为空操作，记入 [LayoutPack.inertKeys]，不冒充可用）；应用直达
- * 与组合快捷键同样未接。组合态覆盖（`composeOverride`）的点按动作进
+ * `osl` 按 `to` 处理，即粘性切换）；`LayoutSwitchKey` 按
+ * label/subLabel 分情况接通：符号板（Symbol）、数字板
+ * （?123／123）、回主键盘（ABC）、返回（ResumeAction）。无等价板
+ * 的目标（常用语／编缉／test／[公共] symbol 键盘 2）与未列出的
+ * 切换键本批未接（键保留显示，点按为空操作，记入
+ * [LayoutPack.inertKeys]，不冒充可用）；应用直达与组合快捷键同
+ * 样未接。组合态覆盖（`composeOverride`）的点按动作进
  * `preeditTap`。无法映射的点按动作一律落到显式空操作
  * （`Command(NONE)`），绝不回落成提交键面文字。
  */
@@ -351,13 +354,19 @@ object LayoutPackReader {
             "LayoutSwitchKey" -> {
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
                 val sub = (keyObj["subLabel"] as? JsonPrimitive)?.contentOrNull
-                // 仅 subLabel == "Symbol" 的键切符号板（与 layer 宏 to → Symbol 同口径）；
-                // 其余切换键（?123／ABC／123／返回）目标未接，仍为空操作。
-                if (sub == "Symbol") {
-                    base.copy(label = label, secondaryLabel = sub, tap = SkinAction.KeyboardType("symbolic"))
-                } else {
-                    base.copy(label = label, secondaryLabel = sub)
+                // 仅 subLabel == "Symbol" 的键切符号板（与 layer 宏 to → Symbol 同口径）。
+                // 本批：?123/123（各 subLabel，label 须 trim，26 键的 label 带首尾空格）→ 数字板；
+                // ABC → 回主键盘（label 即目的地，不走 RETURN_LAST，见研究报告 §4）；
+                // 返回 → ResumeAction（与出厂数字板返回键同动作）。
+                val tap = when {
+                    sub == "Symbol" -> SkinAction.KeyboardType("symbolic")
+                    label.trim() in setOf("?123", "123") -> SkinAction.KeyboardType("numeric")
+                    label == "ABC" -> SkinAction.Command(WhitelistAction.RETURN_PRIMARY_KEYBOARD)
+                    label == "返回" -> SkinAction.Command(WhitelistAction.RESUME)
+                    else -> null
                 }
+                if (tap != null) base.copy(label = label, secondaryLabel = sub, tap = tap)
+                else base.copy(label = label, secondaryLabel = sub)
             }
             "SymbolKey" -> {
                 val label = (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
