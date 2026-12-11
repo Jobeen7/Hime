@@ -32,16 +32,107 @@ class TabEntryReachabilityTest {
         val reachable = tabKeys + tabDirectPages.keys
         // appearance 页的入口是关于页签的 theme/fonts 直达行
         // （AppearanceActivity 带分类 extra 直达），不单独占行。
+        // about 页本身就是关于页签（AboutTabContent 整页渲染，
+        // 诊断导出／重置是页内行），不单独占行、不进页签键表；
+        // 此前键表里写了 diag_export/reset/about 三个从未渲染的
+        // 键，守卫被假入口骗过（复查组 C）。
         val orphans = catalogPages().map { it.key }
-            .filter { it !in reachable && it != "appearance" }
+            .filter { it !in reachable && it != "appearance" && it != "about" }
         assertEquals("无入口的目录页：$orphans", emptyList<String>(), orphans)
         assertTrue("appearance 直达行丢失", "theme" in reachable && "fonts" in reachable)
+        val aboutTab = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/screen/AboutTabContent.kt",
+        )
+        assertTrue("关于页签须页内渲染诊断导出行", aboutTab.contains("R.string.about_diag_export"))
+        assertTrue("关于页签须页内渲染重置行", aboutTab.contains("R.string.about_reset"))
+    }
+
+    @Test
+    fun aboutTabKeys_onlyRenderedEntries() {
+        // 关于页签不走 visiblePages 列表渲染（AboutTabContent 硬编码
+        // hero＋设置卡），键表只许列真正经 rowClicks 打开的三行；
+        // 多写的键点了不存在、还会让可达性守卫误报已覆盖。
+        assertEquals(
+            listOf("theme", "logs", "licenses"),
+            pageKeysForTab(HimeTab.ABOUT),
+        )
+    }
+
+    @Test
+    fun catalogEntries_uniqueKeysAndTitles() {
+        // 22 页＋162 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
+        // 任一重复都是同功能多入口或搜索结果两条同名。
+        val pages = catalogPages()
+        assertEquals(pages.size, pages.map { it.key }.toSet().size)
+        assertEquals(pages.size, pages.map { it.titleRes }.toSet().size)
+        val rows = catalogRows()
+        assertEquals(162, rows.size)
+        assertEquals(rows.size, rows.map { it.titleRes }.toSet().size)
+        assertEquals(rows.size, rows.map { it.titleRes to it.pageKey }.toSet().size)
+        // 页签直达行与目录页不许同键（同键两处定义、标题各写一份）。
+        assertTrue(
+            "页签直达键与目录页键重叠",
+            tabDirectPages.keys.intersect(pages.map { it.key }.toSet()).isEmpty(),
+        )
+    }
+
+    @Test
+    fun entryTitles_matchTargetPageTitles() {
+        // 入口标题＝目标页顶栏标题（同一字符串资源），不许入口叫
+        // 「备份与恢复」、进页叫「备份与还原」这类对不上。
+        val base = "app/src/main/java/com/jobeen/hime/ui/screen/"
+        val backup = sourceText(base + "BackupScreen.kt")
+        assertTrue(
+            "备份页顶栏须与入口同名 backup_restore",
+            backup.contains("title = stringResource(R.string.backup_restore)"),
+        )
+        val theme = sourceText(base + "HimeThemeScreen.kt")
+        assertTrue(
+            "外观与主题页顶栏须与入口同名 about_theme_entry",
+            theme.contains("title = stringResource(R.string.about_theme_entry)"),
+        )
+        val about = sourceText(base + "AboutScreen.kt")
+        assertTrue(
+            "关于页内主题行须与目标页同名 about_theme_entry",
+            about.contains("title = stringResource(R.string.about_theme_entry)"),
+        )
+        // 外观三分类直达（键盘字体／应用外观／外观编辑）顶栏随分类走，
+        // 不许三入口进页全叫「外观」。
+        val appearance = sourceText(base + "AppearanceScreen.kt")
+        assertTrue(
+            "键盘字体直达顶栏须为 keyboard_fonts",
+            appearance.contains("AppearanceCategory.FONTS -> R.string.keyboard_fonts"),
+        )
+        assertTrue(
+            "应用外观直达顶栏须为 app_appearance",
+            appearance.contains("AppearanceCategory.APP -> R.string.app_appearance"),
+        )
+        assertTrue(
+            "外观编辑直达顶栏须为 appearance_editor_title",
+            appearance.contains("AppearanceCategory.EDITOR -> R.string.appearance_editor_title"),
+        )
+    }
+
+    @Test
+    fun deadRowClick_appearanceEditorRemoved() {
+        // appearance_editor 的 rowClick 无任何调用方：不在页签键表、
+        // 不在深链键表、目录行也不指它（外观编辑真入口在
+        // HimeThemeScreen 行内直达 AppearanceActivity editor 分类）。
+        val main = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/screen/MainScreen.kt",
+        )
+        assertTrue("死入口 appearance_editor rowClick 未删", !main.contains("\"appearance_editor\" to"))
+        assertTrue("死回调 onOpenAppearanceEditor 未删", !main.contains("onOpenAppearanceEditor"))
+        val theme = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/screen/HimeThemeScreen.kt",
+        )
+        assertTrue("外观编辑真入口被误删", theme.contains("EXTRA_CATEGORY, \"editor\""))
     }
 
     @Test
     fun everyCatalogRow_pageReachable() {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
-        val reachable = tabKeys + tabDirectPages.keys + "appearance"
+        val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about"
         val rows = catalogRows()
         assertEquals(162, rows.size)
         val orphans = rows.map { parentPageKey(it.pageKey) }

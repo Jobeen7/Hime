@@ -140,7 +140,8 @@ class DeepLinkRouterTest {
             "keyboardSettings" to "keyboard",
             "inputBehavior" to "keyboard",
             "feedback" to "about",
-            "fonts" to "appearance",
+            // fonts 落键盘字体直达键，不落 appearance 的 app 分类。
+            "fonts" to "fonts",
             "keyboardSkins" to "skin",
             "toolbar" to "toolbar",
             "symbolBar" to "symbol_bar",

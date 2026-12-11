@@ -63,7 +63,10 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
         "rime", "candidates", "stats", "ai", "voice", "voice_ai",
         "performance", "kb_screenshot",
     )
-    HimeTab.ABOUT -> listOf("theme", "logs", "diag_export", "licenses", "reset", "about")
+    // 关于页签不走列表渲染（AboutTabContent 整页）：键表只列经
+    // rowClicks 打开的三行；诊断导出／重置是页内行、about 即页签本身，
+    // 写进键表是从未渲染的假入口（复查组 C）。
+    HimeTab.ABOUT -> listOf("theme", "logs", "licenses")
 }
 
 /**

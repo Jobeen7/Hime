@@ -156,7 +156,6 @@ fun MainScreen(    /**
     // 2026-12-10 拍平：外观组的「键盘字体」「外观编辑」在主页即可直达，
     // 不再先经「外观」三行列表（Jime 主页第一层就是「键盘字体」）。
     onOpenAppearanceFonts: () -> Unit = {},
-    onOpenAppearanceEditor: () -> Unit = {},
     onOpenInputStats: () -> Unit = {},
     onOpenKbScreenshot: () -> Unit = {},
     onOpenClipboard: () -> Unit,
@@ -380,7 +379,6 @@ fun MainScreen(    /**
             )
         },
         "fonts" to onOpenAppearanceFonts,
-        "appearance_editor" to onOpenAppearanceEditor,
         "clipboard" to onOpenClipboard,
         "clipboard_sync" to { onOpenSection("clipboard", "clipboard_sync") },
         "phrase" to onOpenPhrase,

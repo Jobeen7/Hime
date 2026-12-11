@@ -49,7 +49,9 @@ object DeepLinkRouter {
         "keyboardSettings" to "keyboard",
         "inputBehavior" to "keyboard",
         "feedback" to "about", // 反馈落点：关于页有运行日志＋导出诊断日志（反馈凭据），键盘页无反馈入口。
-        "fonts" to "appearance",
+        // fonts 直达键盘字体分类（rowClicks fonts）；旧映射落 appearance
+        // 页的 app 分类，进的是应用外观不是字体（复查组 C）。
+        "fonts" to "fonts",
         "keyboardSkins" to "skin",
         "toolbar" to "toolbar",
         "symbolBar" to "symbol_bar",

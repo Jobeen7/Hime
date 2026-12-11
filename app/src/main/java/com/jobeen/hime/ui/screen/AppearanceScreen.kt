@@ -181,8 +181,16 @@ fun AppearanceScreen(
     // 分类列表层已删：返回即离开本页（不再有「先弹回三行列表」这一层）。
     BackHandler { onBack() }
 
+    // 顶栏随直达分类走，与入口同名：键盘字体／应用外观／外观编辑
+    // 三入口进页不许全叫「外观」（复查组 C 入口标题核对）。
     SettingsPageScaffold(
-        title = stringResource(R.string.appearance_title),
+        title = stringResource(
+            when (category ?: AppearanceCategory.APP) {
+                AppearanceCategory.FONTS -> R.string.keyboard_fonts
+                AppearanceCategory.APP -> R.string.app_appearance
+                AppearanceCategory.EDITOR -> R.string.appearance_editor_title
+            },
+        ),
         onBack = onBack,
     ) {
         // 缺失分类键（异常路径）兜底到「应用外观」，不再退回列表。

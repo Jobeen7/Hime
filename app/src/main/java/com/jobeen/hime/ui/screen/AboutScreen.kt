@@ -440,7 +440,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             // 主题入口（对齐 Jime 的「关于 → 主题」）。
             GroupCard {
                 NavRow(
-                    title = stringResource(R.string.theme_title),
+                    title = stringResource(R.string.about_theme_entry),
                     subtitle = stringResource(R.string.theme_subtitle),
                     onClick = { showTheme = true },
                 )

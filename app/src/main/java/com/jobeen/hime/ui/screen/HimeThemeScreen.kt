@@ -91,7 +91,7 @@ fun HimeThemeScreen(onBack: () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
     val accent = MaterialTheme.colorScheme.primary
 
-    SettingsPageScaffold(title = stringResource(R.string.theme_title), onBack = onBack) {
+    SettingsPageScaffold(title = stringResource(R.string.about_theme_entry), onBack = onBack) {
         // ---- 主题模式 ----
         ScreenComponent.SettingsGroup(stringResource(R.string.theme_group_mode)) {
             ChoiceRow(

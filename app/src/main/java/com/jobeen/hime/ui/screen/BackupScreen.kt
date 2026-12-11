@@ -61,7 +61,7 @@ fun BackupScreen(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     SettingsPageScaffold(
-        title = stringResource(R.string.backup_title),
+        title = stringResource(R.string.backup_restore),
         onBack = onBack,
     ) {
             // 中断还原提示（D-S2）：上次还原被进程杀死中断，journal 仍在。

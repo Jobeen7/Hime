@@ -311,12 +311,6 @@ class MainActivity : ImeActivity() {
                         .putExtra(AppearanceActivity.EXTRA_CATEGORY, "fonts")
                 )
             },
-            onOpenAppearanceEditor = {
-                startActivity(
-                    Intent(this@MainActivity, AppearanceActivity::class.java)
-                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "editor")
-                )
-            },
             onOpenClipboard = {
                 startActivity(
                     Intent(this@MainActivity, ClipboardActivity::class.java)
