@@ -42,6 +42,12 @@ object PrismCorner {
 
     /** 对话框圆角，比分组卡片更圆。 */
     val alert = 34.dp
+
+    /** 菜单圆角（本地模型 HimeGlass.kt:21，Jime 无对应项）。 */
+    val menu = 18.dp
+
+    /** sheet 圆角（本地模型 HimeGlass.kt:22，Jime 无对应项）。 */
+    val sheet = 28.dp
 }
 
 object PrismMetrics {

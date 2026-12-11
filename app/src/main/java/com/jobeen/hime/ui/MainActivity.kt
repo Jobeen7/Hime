@@ -24,7 +24,10 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.ui.screen.BuiltinThemeScreen
+import com.jobeen.hime.ui.screen.GlassPageRoot
+import com.jobeen.hime.ui.screen.HimeTab
 import com.jobeen.hime.ui.screen.MainScreen
+import com.jobeen.hime.ui.theme.prism.PrismDockMemory
 
 class MainActivity : ImeActivity() {
     private val initLauncher = registerForActivityResult(
@@ -64,6 +67,58 @@ class MainActivity : ImeActivity() {
     private var pendingDeepLinkPageKey = mutableStateOf<String?>(null)
 
     /**
+     * 当前页签 —— **主页页签的唯一真源**。
+     *
+     * 2026-12-11 修「错页」：页签原先住在 MainScreen 的 `rememberSaveable` 里，
+     * 初始值恒为 HOME，靠 `jumpToTab` 这个「上一次要求跳转的旧值」在
+     * `LaunchedEffect` 里纠正。组合一旦被重建（从二级页返回、recreate、
+     * 进程恢复），页签先掉回 HOME，再被那个旧值拽到用户早就离开的页签上 ——
+     * 表现就是「左滑返回落到别的页」。上提到 Activity 后只有一份状态，
+     * 底栏高亮（[dockIndex]）与内容页签永远同源，且随 instance state 保存。
+     */
+    private var selectedTabState = mutableStateOf(HimeTab.HOME)
+
+    private fun jumpTo(tab: HimeTab) {
+        // 原地切页签也要给底栏动效留下「从哪一格滑过来」的起点与方向：
+        // 之前只有二级页那条路径（ImeActivity.onDockSelect）会写这几个值，
+        // 主页内点底栏不写，胶囊就按上一次的方向乱滑。
+        val from = selectedTabState.value.ordinal
+        val to = tab.ordinal
+        if (from != to) {
+            // 与 Jime ImeActivity.onDockSelect 同一套记忆写入（逐项对齐）：
+            // 只写 lastIndex/lastDirection 不够——LiquidPrismDock 的透镜
+            // 滑动只认一次性标记 slideFrom/slideFor（见其 LaunchedEffect），
+            // 缺了它主页内点底栏胶囊直接瞬移、无滑动/果冻；enterFor/
+            // enterProgress 是内容进场（ImeActivity 驱动）的起点，必须在
+            // 切页签之前置 0，目标页第一帧即 0、不闪一帧全亮。
+            val mem = PrismDockMemory
+            mem.lastIndex = from
+            mem.lastDirection = if (to < from) -1 else 1
+            mem.slideFrom = from
+            mem.slideFor = to
+            mem.enterFor = to
+            mem.enterProgress = 0f
+        }
+        selectedTabState.value = tab
+    }
+
+    private fun readTabExtra(intent: Intent?) {
+        val raw = intent?.getStringExtra(EXTRA_TAB) ?: return
+        HimeTab.entries.firstOrNull { it.name == raw }?.let(::jumpTo)
+    }
+
+    /**
+     * 底栏选中项＝当前页签。读的是 Compose 状态，组合里读它会订阅变化。
+     */
+    override val dockIndex: Int
+        get() = selectedTabState.value.ordinal
+
+    /** 主页内点底栏＝原地切页签，不重启 Activity（Jime 是四个独立页，Hime 是一个）。 */
+    override fun onDockSelect(index: Int) {
+        HimeTab.entries.getOrNull(index)?.let(::jumpTo)
+    }
+
+    /**
      * hime:// 路由（WO52 4.2）：onCreate 与 onNewIntent 均走此处。
      * phrase 带 id 时直接起 PhraseActivity（EXTRA_PHRASE_ID）；
      * clipboard 带 id 时直接起 ClipboardActivity（EXTRA_CLIPBOARD_ID，
@@ -90,9 +145,16 @@ class MainActivity : ImeActivity() {
         pendingDeepLinkPageKey.value = target.pageKey
     }
 
+    /** 记下当前页签：重建／进程恢复后回到同一页（见 [selectedTabState] 注释）。 */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TAB, selectedTabState.value.name)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        readTabExtra(intent)
         handleDeepLink(intent)
     }
 
@@ -132,6 +194,16 @@ class MainActivity : ImeActivity() {
         // savedInstanceState 非空）时 intent 里仍是旧 deep link，
         // 再跑一次会二次跳转；新 intent 照常走 onNewIntent。
         if (savedInstanceState == null) handleDeepLink(intent)
+        // 页签恢复的优先级：instance state ＞ intent 里的 EXTRA_TAB。
+        // 重建时 intent 还是「上一次外部跳转」的旧快照，而 instance state 记的是
+        // 用户此刻真正停着的页签——用旧快照覆盖它，就是「重建后错页」的另一个来源。
+        val savedTab = savedInstanceState?.getString(STATE_TAB)
+            ?.let { raw -> HimeTab.entries.firstOrNull { it.name == raw } }
+        if (savedTab != null) {
+            selectedTabState.value = savedTab
+        } else {
+            readTabExtra(intent)
+        }
         // 跟随系统主题的迁移已落到共享入口
         // KeyboardManager.Theme（getMode 读即迁移）：此处在
         // setContent 之前再显式迁一次，组合副作用不再留在
@@ -162,14 +234,21 @@ class MainActivity : ImeActivity() {
         // 库页内编辑器子页另有自己的 BackHandler（后注册优先），不冲突。
         BackHandler(enabled = skinOpen) { skinOpen = false }
         if (skinOpen) {
-            BuiltinThemeScreen(
-                onBack = { skinOpen = false },
-            )
+            // .11 已删 BuiltinThemeScreen 的 onOpenLayout 入口，不复活；
+            // 只套玻璃根（本地模型版的 GlassPageRoot 包法）。
+            GlassPageRoot {
+                BuiltinThemeScreen(
+                    onBack = { skinOpen = false },
+                )
+            }
             return
         }
         // 应用主题已删除：恒跟随系统（迁移见
         // KeyboardManager.Theme.migrateToSystem / getMode）。
+        // 液态玻璃：主页包在玻璃根里（极光背景 + 背板录制 + 提供 LocalGlassBackdrop）。
+        GlassPageRoot {
         MainScreen(
+            selectedTab = selectedTabState.value,
             onOpenImeSetup = {
                 setupImeLauncher.launch(
                     Intent(this@MainActivity, SetupActivity::class.java)
@@ -223,6 +302,19 @@ class MainActivity : ImeActivity() {
             onOpenAppearance = {
                 startActivity(
                     Intent(this@MainActivity, AppearanceActivity::class.java)
+                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "app")
+                )
+            },
+            onOpenAppearanceFonts = {
+                startActivity(
+                    Intent(this@MainActivity, AppearanceActivity::class.java)
+                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "fonts")
+                )
+            },
+            onOpenAppearanceEditor = {
+                startActivity(
+                    Intent(this@MainActivity, AppearanceActivity::class.java)
+                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "editor")
                 )
             },
             onOpenClipboard = {
@@ -323,6 +415,7 @@ class MainActivity : ImeActivity() {
             deepLinkPageKey = pendingDeepLinkPageKey.value,
             onDeepLinkConsumed = { pendingDeepLinkPageKey.value = null },
         )
+        }
     }
 
     private fun isImeConfigured(): Boolean {
@@ -339,5 +432,11 @@ class MainActivity : ImeActivity() {
 
     companion object {
         private const val FAB_SESSION_NAME = "home-fab"
+
+        /** 二级页底栏点页签时带过来的目标页签名（[HimeTab.name]）。 */
+        const val EXTRA_TAB = "com.jobeen.hime.extra.TAB"
+
+        /** instance state 里记的当前页签名：重建／进程恢复后回到同一页签。 */
+        private const val STATE_TAB = "com.jobeen.hime.state.TAB"
     }
 }

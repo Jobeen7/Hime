@@ -1143,3 +1143,47 @@ fun PrismSmallButton(
         }
     }
 }
+
+/** 发丝线色（本地模型 HimeControls.kt:93）：正文色 12%。 */
+internal val separatorColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+
+/**
+ * 统一筛选胶囊（本地模型 HimeControls.kt:306）：选中＝强调色 16% 底 +
+ * 强调色字 + 强调色边，未选＝透明 + 发丝边。
+ */
+@Composable
+fun PrismChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val pill = CircleShape
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(pill)
+            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
+            .border(if (selected) 1.dp else 0.5.dp, if (selected) accent else separatorColor, pill)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalContentColor provides if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            androidx.compose.material3.ProvideTextStyle(
+                MaterialTheme.typography.labelLarge,
+            ) { label() }
+        }
+    }
+}

@@ -246,11 +246,13 @@ fun PrismBackdrop(
 fun GlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = PrismCorner.listGroup,
+    // 自定义形状（底栏 sheet 上圆下直）；null 时按 cornerRadius 圆角。
+    shape: Shape? = null,
     style: GlassStyle = GlassStyle.regular(prismColors.isDark),
     ambient: PrismAmbient? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val shape: Shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val shape: Shape = shape ?: remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val backdrop = LocalGlassBackdrop.current
     // 液态玻璃档位（上游 _LiquidGlassItem 的 无/标准/极致）：
     // 无   → 不采样背景，退回一层等效的实色面板（省电、低端机）；

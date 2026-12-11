@@ -26,47 +26,43 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.jobeen.hime.ui.AboutActivity
+import com.jobeen.hime.ui.LogActivity
 import com.jobeen.hime.ui.theme.FabCream
 import com.jobeen.hime.ui.theme.FabTeal
-import com.jobeen.hime.ui.theme.LocalMonetCardColor
+import com.jobeen.hime.ui.theme.prism.GlassStyle
+import com.jobeen.hime.ui.theme.prism.GlassSurface
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismCorner
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,7 +75,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -110,12 +105,15 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
-import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
+import com.jobeen.hime.ui.theme.prism.PrismChip
+import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
 // 方案 A（2026-11-12 他定）：主钮 4 层实心圆全删，只留磨砂玻璃底，
 // 故颜色常量一并删除。
@@ -130,9 +128,19 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
  * FAB 只放在主页：辅助触控式玻璃圆钮，可拖动、松手贴边；
  * 展开时部署、同步两动作自钮位扇出（圆形玻璃钮＋onSurface 图标）。
  */
+/** 相对亮度：判断当前是深色还是浅色，用于选玻璃档位。 */
+private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(
+fun MainScreen(    /**
+     * 当前页签。**由 MainActivity 持有**（单一真源）：
+     * 之前这里是 `rememberSaveable`，初始值恒为 HOME，靠 `jumpToTab`（上一次
+     * 「要求跳转」的旧值）在 `LaunchedEffect` 里纠正。一旦组合被重建
+     * （返回二级页、recreate 等），页签先掉回 HOME，再被那个旧值拽走 ——
+     * 用户看到的就是「左滑返回落到别的页签」。状态上提后不存在第二份副本。
+     */
+    selectedTab: HimeTab = HimeTab.HOME,
     onOpenImeSetup: () -> Unit,
     onOpenSchemaSettings: () -> Unit,
     isImeConfigured: Boolean = true,
@@ -145,6 +153,10 @@ fun MainScreen(
     onOpenSymbolBar: () -> Unit = {},
     onOpenHardwareKeyboard: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
+    // 2026-12-10 拍平：外观组的「键盘字体」「外观编辑」在主页即可直达，
+    // 不再先经「外观」三行列表（Jime 主页第一层就是「键盘字体」）。
+    onOpenAppearanceFonts: () -> Unit = {},
+    onOpenAppearanceEditor: () -> Unit = {},
     onOpenInputStats: () -> Unit = {},
     onOpenKbScreenshot: () -> Unit = {},
     onOpenClipboard: () -> Unit,
@@ -171,27 +183,24 @@ fun MainScreen(
     deepLinkPageKey: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
-    // U-M1：页内态用 rememberSaveable——旋转／recreate 不丢展开态、
-    // 搜索词与打开的分组。枚举 MainSettingGroup 可进 Bundle
-    //（Serializable），无需自定义 Saver。
+    // U-M1：页内态用 rememberSaveable——旋转／recreate 不丢展开态与
+    // 打开的分组。枚举 MainSettingGroup 可进 Bundle（Serializable），
+    // 无需自定义 Saver。
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
     // 空白点按收起 FAB 的指示源（W14-1）：无指示、无涟漪。
     // 必须无条件 remember——不可放在条件分支里。
     val fabDismissInteraction = remember { MutableInteractionSource() }
     // 第七遍 G3-P3-5：全屏关闭层的无障碍描述，组合期预取。
     val fabDismissText = stringResource(R.string.main_fab_dismiss)
-    // 分组重组：主页只列 7 组卡片，点组进子页；搜索按行标题＋副标题
-    // 过滤，无匹配的组自动隐藏；子页只列本组过滤后的行。
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    // 组页（Hime 独有的二级入口）：openGroup 非空时列本组行；
+    // 为 null 时渲染页签根页（一张卡＋本页签的设置页入口）。
     var openGroup by rememberSaveable { mutableStateOf<MainSettingGroup?>(null) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
     // 星芒旋转角度（U-L4）：必须在 FAB 覆盖层条件之外持有——覆盖层只在
     // 主页组合，进组页／搜索页即离开组合，角度放钮内会归零；旋转进度
     // 随页内态保存，点按后未转完就离页再回来继续转完。
     var spinDegrees by rememberSaveable { mutableFloatStateOf(0f) }
     val homeScroll = rememberScrollState()
     val subScroll = rememberScrollState()
-    val searchScroll = rememberScrollState()
     val fabAnyRunning = deployRunning || syncRunning
 
     // 测试输入面板：只属于主页；图标点按打开覆盖式底部面板，
@@ -199,18 +208,6 @@ fun MainScreen(
     val testInputState = remember { TestInputPanelState() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // 独立搜索页：打开即聚焦输入框并调键盘；搜索页内不做主页过滤，
-    // 主页恒列全部 7 组（过滤只发生在搜索页结果里）。
-    val searchFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(searchOpen) {
-        if (searchOpen) {
-            // U-S8：进搜索页即收起 FAB 扇出——覆盖层在搜索期间不渲染，
-            // 展开态原样保留会让退出搜索后扇出无故重现。
-            fabExpanded = false
-            searchFocusRequester.requestFocus()
-            keyboardController?.show()
-        }
-    }
 
     // 辅助触控式悬浮钮（仅设置页内）：可拖动、松手左右贴边、
     // 闲置 3 秒变淡、扇出方向跟随钮的位置（上半屏向下展开）。
@@ -222,6 +219,9 @@ fun MainScreen(
     val fabDp = 60.dp * (fabScale / FloatingKeyboard.SCALE_MEDIUM)
     val fabSizePx = with(density) { (if (fabDp < 24.dp) 24.dp else fabDp).toPx() }
     val fabMarginPx = with(density) { 16.dp.toPx() }
+    // 底距：Jime `PrismFabStack` 的 FabBottomInset = 100.dp（钮离屏幕底 100dp，
+    // 正好浮在底栏之上）。Hime 之前是 16dp，底栏上移到 Activity 层后就压在钮上了。
+    val fabBottomInsetPx = with(density) { 100.dp.toPx() }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var fabFrac by remember {
         mutableStateOf(
@@ -269,7 +269,9 @@ fun MainScreen(
     fun fracToPx(f: Offset, size: IntSize): Offset {
         if (size == IntSize.Zero) return Offset.Zero
         val w = (size.width - fabSizePx - 2 * fabMarginPx).coerceAtLeast(0f)
-        val h = (size.height - fabSizePx - 2 * fabMarginPx).coerceAtLeast(0f)
+        // 纵向可用行程与 boundedY 同一套边界（底距 = fabBottomInsetPx），
+        // 否则 y_frac=1 存回来的位置会被下面的 coerce 夹住、与存档不一致。
+        val h = (size.height - fabSizePx - fabMarginPx - fabBottomInsetPx).coerceAtLeast(0f)
         return Offset(f.x * w + fabMarginPx, f.y * h + fabMarginPx)
     }
     // 跟手时直接显示，松手后 X 向贴边值做弹簧动画。
@@ -280,7 +282,7 @@ fun MainScreen(
     )
     val boundedY = rawPos.y.coerceIn(
         fabMarginPx,
-        (containerSize.height - fabSizePx - fabMarginPx).coerceAtLeast(fabMarginPx),
+        (containerSize.height - fabSizePx - fabBottomInsetPx).coerceAtLeast(fabMarginPx),
     )
     val snapX by animateFloatAsState(
         targetValue = boundedX,
@@ -303,11 +305,12 @@ fun MainScreen(
             ),
             curRaw.y.coerceIn(
                 fabMarginPx,
-                (containerSize.height - fabSizePx - fabMarginPx).coerceAtLeast(fabMarginPx),
+                (containerSize.height - fabSizePx - fabBottomInsetPx).coerceAtLeast(fabMarginPx),
             ),
         )
         dragOffset = Offset.Zero
-        val h = (containerSize.height - fabSizePx - 2 * fabMarginPx).coerceAtLeast(1f)
+        val h = (containerSize.height - fabSizePx - fabMarginPx - fabBottomInsetPx)
+            .coerceAtLeast(1f)
         val snapped = Offset(
             x = if (cur.x < containerSize.width / 2f) 0f else 1f,
             y = ((cur.y - fabMarginPx) / h).coerceIn(0f, 1f),
@@ -349,6 +352,35 @@ fun MainScreen(
         "t9_quick_symbols" to { onOpenSection("symbol_bar", "t9_quick_symbols") },
         "hardware_keyboard" to onOpenHardwareKeyboard,
         "appearance" to onOpenAppearance,
+        // 关于页签的三个直达入口（2026-12-10）：外观与主题、运行日志、许可证
+        // 从「关于我们」里提出来，与 Jime 的关于页签逐行对应。
+        "theme" to {
+            context.startActivity(
+                Intent(context, AboutActivity::class.java)
+                    .putExtra(AboutActivity.EXTRA_SECTION, "theme"),
+            )
+        },
+        "logs" to { context.startActivity(Intent(context, LogActivity::class.java)) },
+        "diag_export" to {
+            context.startActivity(
+                Intent(context, AboutActivity::class.java)
+                    .putExtra(AboutActivity.EXTRA_SECTION, "diag_export"),
+            )
+        },
+        "reset" to {
+            context.startActivity(
+                Intent(context, AboutActivity::class.java)
+                    .putExtra(AboutActivity.EXTRA_SECTION, "reset"),
+            )
+        },
+        "licenses" to {
+            context.startActivity(
+                Intent(context, AboutActivity::class.java)
+                    .putExtra(AboutActivity.EXTRA_SECTION, "licenses"),
+            )
+        },
+        "fonts" to onOpenAppearanceFonts,
+        "appearance_editor" to onOpenAppearanceEditor,
         "clipboard" to onOpenClipboard,
         "clipboard_sync" to { onOpenSection("clipboard", "clipboard_sync") },
         "phrase" to onOpenPhrase,
@@ -380,115 +412,137 @@ fun MainScreen(
             page.group,
         )
     }
-    val visibleGroups = groupMainSettings(allEntries)
+    // 底栏页签：照 Jime 的四个（主页／文件／工具／关于）。页签页＝一张卡，
+    // 直接列出 [pageKeysForTab] 给的设置页入口，没有分组标题，也没有组页。
+    // 状态在 MainActivity（见形参注释）：这里只读，不再自持一份。
+    val allGroups = groupMainSettings(allEntries)
+    val tabPageKeys = remember(selectedTab) { pageKeysForTab(selectedTab) }
+    // 按 pageKeysForTab 的顺序取页，不用 catalogPages 的原序：Jime 每一页的
+    // 行序是「最常用在前」，键列表就是显示顺序的单一来源。
+    val visiblePages = remember(tabPageKeys) {
+        val byKey = catalogPages().associateBy { it.key }
+        // 页签直达键（fonts/scheme_update/rime/theme/logs/diag_export/
+        // licenses/reset）不在目录页集内（目录保持 .11 的 22 父页口径），
+        // 在此按本地模型目录表合成行数据，标题/副标题/图标同源。
+        tabPageKeys.mapNotNull { byKey[it] ?: tabDirectPages[it] }
+    }
     val openRows = openGroup?.let { g -> allEntries.filter { it.group == g } }.orEmpty()
 
-    // 搜索页解析：目录页＋行一次解析成字符串，纯搜索函数在其上跑；
-    // 行定位标题：缺省行标题，键盘行定位到所在分类行。
-    val resolvedPages = catalogPages().map { page ->
-        ResolvedPage(
-            page.key,
-            stringResource(page.titleRes),
-            page.subtitleRes?.let { stringResource(it) },
-            groupTitle(page.group),
-        )
-    }
-    val resolvedRows = catalogRows().mapNotNull { row ->
-        // 分段别名键不在目录页内：页名／组名按父页解析（见 parentPageKey）。
-        val page = resolvedPages.firstOrNull { it.key == row.pageKey }
-            ?: resolvedPages.firstOrNull { it.key == parentPageKey(row.pageKey) }
-            ?: return@mapNotNull null
-        ResolvedRow(
-            title = stringResource(row.titleRes),
-            pageKey = row.pageKey,
-            pageTitle = page.title,
-            groupTitle = page.groupTitle,
-            sectionTitle = row.sectionRes?.let { stringResource(it) },
-            focusTitle = row.focusTitleRes?.let { stringResource(it) },
-            sectionKey = row.sectionKey,
-        )
-    }
-    val searchResults = searchCatalog(
-        searchQuery,
-        resolvedPages,
-        resolvedRows,
-        TraditionalConverter::toSimplified,
-    )
+    // 页签切换进场不在这里做：照 Jime 现行版由 ImeActivity 内容层用
+    // PrismDockMemory.enterProgress 驱动（alpha/offset，见 ImeActivity）。
+    // 本地模型版在此用本地 Animatable + graphicsLayer，与 Jime 不一致
+    // （先全亮一帧、背板采旧贴图），已删，不作参照。
 
     Scaffold(
+        // 透明底：极光背景由外层 GlassPageRoot 提供，玻璃卡才有东西可折射。
+        containerColor = Color.Transparent,
         topBar = {
             val open = openGroup
-            if (searchOpen) {
-                TopAppBar(
+            if (open == null) {
+                // Jime 页签页顶栏：标题居中、17sp 半粗、次级层色（不是左对齐大标题）。
+                CenterAlignedTopAppBar(
+                    // 透明顶栏：极光要透上来；scrolled 态也要透明，
+                    // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
                     title = {
+                        // 标题＝当前页签名（主页／文件／工具／关于），页签切换时跟着换。
                         Text(
-                            text = stringResource(R.string.main_search_hint),
-                            fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Medium,
+                            text = pageTitles()[selectedTab] ?: stringResource(R.string.hero_app_name),
+                            style = prismType.title2.copy(fontSize = ScreenComponent.barFontSize),
+                            fontWeight = FontWeight.SemiBold,
+                            color = prismColors.label,
+                            textAlign = TextAlign.Center,
                         )
                     },
-                    navigationIcon = {
-                        IconButton(onClick = { searchOpen = false }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                            )
-                        }
-                    },
-                )
-            } else if (open == null) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.hero_app_name),
-                            fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onOpenImeSetup) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.ime_setup_title),
-                            )
-                        }
-                    },
+                    // Jime 的页签根页没有返回箭头（四个页签就是顶层）；
+                    // Hime 原先挂了一个回「使用前设置」的箭头，与页签导航重复。
                     actions = {
-                        // 键盘图标：打开测试输入面板（设置页内试打）。
-                        // 原系统输入法选择器动作不再挂在这里，改由红条
-                        // 与面板内切换入口承担。
-                        IconButton(onClick = { testInputState.open() }) {
-                            Icon(
-                                Icons.Filled.Keyboard,
-                                contentDescription = stringResource(R.string.test_input_title),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
+                        // 右侧只有主页放东西：键盘试打入口是 Hime 自有功能，
+                        // 只保留在主页；文件／工具／关于三个页签按 Jime 留空
+                        // （Jime 这三页顶栏右侧什么都没有）。
+                        // 槽位套 34dp 圆环（1dp、label@18%），与 Jime 主页那个
+                        // 圆形按钮同一视觉，裸图标会显得轻飘飘。
+                        val testInputTitle = stringResource(R.string.test_input_title)
+                        if (selectedTab == HimeTab.HOME) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        1.dp,
+                                        prismColors.label.copy(alpha = 0.18f),
+                                        CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                // 2026-12-11：Material `IconButton` → 自绘 34dp 可点区。
+                                // 视觉（34dp 圆环 + 20dp 字形）不变，只去掉 Material 的
+                                // 48dp 最小触摸框——那个框会撑破外面这层 34dp 圆环。
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clickable(
+                                            interactionSource = remember {
+                                                MutableInteractionSource()
+                                            },
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = { testInputState.open() },
+                                        )
+                                        .semantics {
+                                            contentDescription = testInputTitle
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Keyboard,
+                                        contentDescription = null,
+                                        tint = prismColors.label,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                         }
                         // 2026-11-12 Jobeen 明说去掉：右上角 ⋮ 菜单整个删除——
                         // 菜单里只有同步／部署两项，与 FAB 的同步／部署完全重叠；
-                        // 键盘图标保留，同步／部署只走 FAB。
+                        // 同步／部署只走 FAB。
                     },
                 )
             } else {
                 TopAppBar(
+                    // 透明顶栏：极光要透上来；scrolled 态也要透明，
+                    // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
                     title = {
                         Text(
                             text = groupTitle(open),
                             fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { openGroup = null }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                        Box(Modifier.padding(start = 8.dp)) {
+                            PrismBackButton(
                                 contentDescription = stringResource(R.string.back),
+                                onClick = { openGroup = null },
                             )
                         }
                     },
                 )
             }
         },
+        // 底栏不在这里：Jime 把底栏挂在 Activity 层（ImeActivity），任何页面都在。
+        // Hime 照搬同一位置——见 ImeActivity.onCreate 的 LiquidPrismDock。
+        // 这样底栏采样的是「极光＋整页内容」那份背板，滚动时行文字会真的
+        // 从玻璃内部穿过；挂在 Scaffold 的 bottomBar 上则只留一条空带，
+        // 玻璃背后什么都没有，看起来就是一块纯色板。
     ) { padding ->
         Box(
             modifier = Modifier
@@ -505,13 +559,21 @@ fun MainScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(
-                        if (searchOpen) searchScroll
-                        else if (openGroup == null) homeScroll
-                        else subScroll,
+                        if (openGroup == null) homeScroll else subScroll,
                     )
                     .padding(horizontal = 16.dp)
+                    // 底部留出 FAB 与底栏的高度：底栏浮在内容之上（Jime 的
+                    // 列表从玻璃下面滚过去），这里只留尾部安全区，保证滚到底
+                    // 时最后一行能露在底栏之上。
+                    .padding(
+                        bottom = if (openGroup == null) {
+                            88.dp + SettingsDockReserve
+                        } else {
+                            16.dp + SettingsDockReserve
+                        },
+                    )
                     .then(
-                        if (fabExpanded && openGroup == null && !searchOpen) {
+                        if (fabExpanded && openGroup == null) {
                             Modifier.clickable(
                                 interactionSource = fabDismissInteraction,
                                 indication = null,
@@ -533,14 +595,22 @@ fun MainScreen(
             // 切换输入法红条：仅当 Hime 不是当前输入法时出现；已是当前时
             // 整条不存在（不是隐藏占位）。点按调出系统输入法选择器。
             // 搜索页不带红条（专注搜索）。
-            if (!isImeConfigured && !searchOpen) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
+            if (!isImeConfigured) {
+                // 液态玻璃：提示条用强调色玻璃（与 WarningCard 同档），
+                // 点按仍走整条 clickable。
+                val bannerDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+                GlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenImePicker),
+                    cornerRadius = 16.dp,
+                    style = GlassStyle.tinted(
+                        MaterialTheme.colorScheme.errorContainer,
+                        bannerDark,
+                    ).copy(
+                        tint = MaterialTheme.colorScheme.errorContainer
+                            .copy(alpha = if (bannerDark) 0.62f else 0.78f),
                     ),
-                    onClick = onOpenImePicker,
                 ) {
                     Text(
                         text = stringResource(R.string.ime_not_current_switch),
@@ -552,124 +622,12 @@ fun MainScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // 搜索页：输入框＋跨目录结果（标题＋面包屑路径），点结果
-            // 打开目标页并定位到项（键盘行定位到所在分类行）。
-            // 主页：搜索卡＋“设置”区一张卡含 7 组；子页：本组行。
-            // FAB 只在主页出现。
-            if (searchOpen) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(searchFocusRequester),
-                    placeholder = { Text(stringResource(R.string.main_search_hint)) },
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    Icons.Filled.Clear,
-                                    contentDescription = stringResource(R.string.clear_search),
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                if (searchQuery.isNotBlank()) {
-                    if (searchResults.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.main_search_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.main_search_empty_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        GroupCard {
-                            searchResults.forEach { result ->
-                                NavRow(
-                                    title = result.title,
-                                    subtitle = result.path,
-                                    onClick = {
-                                        searchOpen = false
-                                        // U-M4：只给真正消费定位请求的页写标题——
-                                        // 不消费的页（皮肤编辑器等无脚手架页）会让
-                                        // 标题残留到下一个设置页；不消费时清掉残留标题。
-                                        // 分段标题与定位标题一起写、一起消费：目标行
-                                        // 隐藏时脚手架退而定位到分段。
-                                        if (result.focusTitle != null &&
-                                            result.pageKey in FOCUS_CONSUMING_PAGE_KEYS
-                                        ) {
-                                            PendingFocus.title = result.focusTitle
-                                            PendingFocus.sectionTitle = result.sectionTitle
-                                        } else {
-                                            PendingFocus.title = null
-                                            PendingFocus.sectionTitle = null
-                                        }
-                                        // 分段行直达父页内分段（sectionKey），其余走行点击映射。
-                                        val section = result.sectionKey
-                                        if (section != null) {
-                                            onOpenSection(result.pageKey, section)
-                                        } else {
-                                            rowClicks.getValue(result.pageKey)()
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            } else if (openGroup == null) {
-                // 搜索胶囊：圆角胶囊＋放大镜＋提示文，点按进独立搜索页
-                // （进页时收起测试面板，与进子页一致）；搜索逻辑本身
-                // 不变（独立搜索页＋目录过滤），胶囊只是入口形态。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .clickable {
-                            testInputState.onNavigateAway()
-                            searchOpen = true
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.main_search_hint),
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+            // 页签页：一张卡，直接列出本页签的设置页入口；关于页签换成
+            // hero 卡＋设置卡（见 AboutTabContent）。FAB 只在页签根页出现。
+            if (openGroup == null) {
+                // Jime 主页没有搜索框（主页就是一张卡几行设置项），搜索入口与
+                // 整套搜索页已删（2026-12-10）：留着只会让首屏多出一条与设置
+                // 无关的控件，也把内容整体往下推。
                 // 测试输入面板：覆盖式底部面板（不占主页布局），打开即聚焦并调键盘。
                 if (testInputState.isOpen) {
                     TestInputPanelSheet(
@@ -683,51 +641,41 @@ fun MainScreen(
                         },
                     )
                 }
-                // “设置”区：一张卡含全部 7 组（分类行带图标、无箭头、
-                // 无分隔线）；组行点按走单页组直达通用规则（见组行 onClick）。
-                Text(
-                    text = stringResource(R.string.main_settings_header),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
-                )
-                // 主页“设置”组卡圆角 20dp 为已定例外（见 GroupCard 注释）：
-                // CategoryRow 自带 16dp 横向留白，套 GroupCard 会再叠 16dp。
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = LocalMonetCardColor.current,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        visibleGroups.forEachIndexed { index, (group, _) ->
-                            CategoryRow(
-                                title = groupTitle(group),
-                                subtitle = groupSubtitle(group),
-                                icon = groupIcon(group),
+                // Jime 式主页：一张卡，直接列出本页签的设置页入口。
+                // 不再有「设置」组标题、不再有 7 个分类行、不再有组页这一层 ——
+                // Jime 主页就是 5 行（输入方案／键盘设置／键盘字体／工具栏／皮肤），
+                // 点哪行直接进哪页。
+                // 用 GroupCard 而不是裸 GlassSurface：行内的横向 24dp 留白由它提供，
+                // 裸玻璃面会让行文字直接贴到卡片左沿（16dp 页边距上）。
+                if (selectedTab == HimeTab.ABOUT) {
+                    // 关于页签不是「一列入口」，是 hero 卡 + 设置卡（见 AboutTabContent）。
+                    AboutTabContent(
+                        onOpenTheme = { rowClicks.getValue("theme")() },
+                        onOpenLogs = { rowClicks.getValue("logs")() },
+                        onOpenLicenses = { rowClicks.getValue("licenses")() },
+                    )
+                } else {
+                    GroupCard {
+                        visiblePages.forEachIndexed { index, page ->
+                            NavRow(
+                                title = stringResource(page.titleRes),
+                                subtitle = page.subtitleRes?.let { stringResource(it) },
+                                icon = page.icon,
+                                // 页签列表（Jime PrismHubScreen → PrismRow）：
+                                // 字形取次级文字色、24dp，不是强调色——强调色留给
+                                // 子页里真正可操作的入口。
+                                iconTint = prismColors.secondaryLabel,
+                                iconSize = 24.dp,
                                 onClick = {
                                     fabExpanded = false
                                     testInputState.onNavigateAway()
-                                    // 单页组直达（通用规则，替代原先仅关于组的特判）：
-                                    // 组内仅 1 页时直接进页，不经过只剩自己一行的
-                                    // 组页（外观组即此 bug：组页只剩外观自己一行）；
-                                    // 多页组仍置 openGroup 进组页。详情页返回时
-                                    // openGroup 从未被单页组置位，故落回主页组列，
-                                    // 不再落回单行组页。测试输入面板只属于主页，
-                                    // 离页联动收起不变。
-                                    val direct = directPageForGroup(allEntries, group)
-                                    if (direct != null) {
-                                        rowClicks.getValue(direct.key)()
-                                    } else {
-                                        openGroup = group
-                                    }
+                                    rowClicks.getValue(page.key)()
                                 },
                             )
-                            if (index < visibleGroups.lastIndex) {
-                                Spacer(Modifier.height(4.dp))
+                            if (index < visiblePages.lastIndex) {
+                                // Jime PrismHubScreen：线从图标右缘起（24 卡内 + 24 图标槽），
+                                // 不切过字形列。
+                                GroupDivider(startInset = 48.dp)
                             }
                         }
                     }
@@ -759,7 +707,12 @@ fun MainScreen(
 
             // 悬浮钮覆盖层（内容之上）：扇出在钮的上方或下方，
             // 钮本身可拖动；收起层在内容之下，不影响钮的点按。
-            if (openGroup == null && !searchOpen && containerSize != IntSize.Zero) {
+            // 只在「主页」页签出现：Jime 的 FAB 栈挂在主页（部署／同步是
+            // 主页的事），文件／工具／关于三页没有 FAB；三页也各自留了
+            // 底部安全区，飘一个钮在右下角只会挡住末行。
+            if (openGroup == null && selectedTab == HimeTab.HOME &&
+                containerSize != IntSize.Zero
+            ) {
                 val fanoutX = displayX + (fabSizePx - with(density) { 52.dp.toPx() }) / 2
                 val fanoutY = if (expandDown) {
                     displayY + fabSizePx + with(density) { 12.dp.toPx() }
@@ -927,9 +880,9 @@ fun MainScreen(
     }
 
     // 面板为底部面板时由面板自身处理返回（下滑／返回收起），主页返回链不再收面板。
-    BackHandler(enabled = searchOpen || openGroup != null || fabExpanded) {
-        if (searchOpen) searchOpen = false
-        else if (openGroup != null) openGroup = null else fabExpanded = false
+    BackHandler(enabled = openGroup != null || fabExpanded) {
+        if (openGroup != null) openGroup = null
+        else fabExpanded = false
     }
 }
 
@@ -962,9 +915,22 @@ private fun TestInputPanelSheet(
             onClose()
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // 底部面板卡面＝莫奈色（2026-10-30 莫奈色轮）。
-        containerColor = LocalMonetCardColor.current,
+        // 容器交给玻璃面：M3 默认容器是不透明 surface，弹出来是一块实色板。
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        // 遮罩压薄，极光才透得上来。
+        scrimColor = Color.Black.copy(alpha = 0.18f),
     ) {
+        val sheetDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            // 上圆角、下直角：贴屏幕底边的那一侧不该有圆角。
+            shape = RoundedCornerShape(
+                topStart = PrismCorner.sheet,
+                topEnd = PrismCorner.sheet,
+            ),
+            style = GlassStyle.menu(sheetDark),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -979,21 +945,29 @@ private fun TestInputPanelSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = {
-                    keyboardController?.hide()
-                    onClose()
-                }) {
+                // Jime 口径：页内动作不用 Material IconButton（48dp 触摸区
+                // 会把图标顶到边缘），手写 48dp 盒 + 20dp 字形 + 次级层色。
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable {
+                            keyboardController?.hide()
+                            onClose()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(R.string.test_input_close),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (entry in TestInputMode.entries) {
-                    FilterChip(
+                    PrismChip(
                         selected = mode == entry,
                         onClick = { onModeChange(entry) },
                         label = {
@@ -1011,7 +985,7 @@ private fun TestInputPanelSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            PrismTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier
@@ -1040,11 +1014,13 @@ private fun TestInputPanelSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onSwitchIme) {
-                    Text(stringResource(R.string.test_input_switch_ime))
-                }
+                PrismTextButton(
+                    text = stringResource(R.string.test_input_switch_ime),
+                    onClick = onSwitchIme,
+                )
             }
             Spacer(Modifier.height(16.dp))
+        }
         }
     }
 }
@@ -1148,51 +1124,14 @@ private fun FabAction(
     }
 }
 
-/** 主页分类行：图标＋粗体标题＋灰色副标题，无分隔线、无右箭头。 */
-@Composable
-private fun CategoryRow(
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 最小行高 68dp＝两行行高（标题行高 20sp＋2dp＋副标题行高 18sp＋上下留白 28dp）：
-            // 无副标题行（关于）内容只剩 24dp 图标，自然行高只 52dp，以此下限与五带副标题行等高。
-            .heightIn(min = 68.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
+/** 底栏页签文案：与 Jime 的四个页签逐字一致。 */
+private fun dockLabels(): Map<HimeTab, String> = himeDockLabels()
+
+/**
+ * 页签页顶栏标题。Jime 的底栏写「关于」、页标题写「关于我们」——
+ * 两者不是同一串文案，所以单独给一份，不能复用 [dockLabels]。
+ */
+private fun pageTitles(): Map<HimeTab, String> = dockLabels() + (HimeTab.ABOUT to "关于我们")
 
 /** 主页组卡片标题（与子页顶栏标题同一文案）。 */
 @Composable
@@ -1205,27 +1144,3 @@ private fun groupTitle(group: MainSettingGroup): String = when (group) {
     MainSettingGroup.DATA_BACKUP -> stringResource(R.string.main_group_data_backup)
     MainSettingGroup.ADVANCED_ABOUT -> stringResource(R.string.main_group_advanced_about)
 }
-
-/** 主页组卡片副标题：一目了然写清该组管什么；关于组无副标题（null）。 */
-@Composable
-private fun groupSubtitle(group: MainSettingGroup): String? = when (group) {
-    MainSettingGroup.INPUT_CANDIDATE -> stringResource(R.string.main_group_input_candidate_desc)
-    MainSettingGroup.KEYBOARD -> stringResource(R.string.main_group_keyboard_desc)
-    MainSettingGroup.APPEARANCE -> stringResource(R.string.main_group_appearance_desc)
-    MainSettingGroup.VOICE_SMART -> stringResource(R.string.main_group_voice_smart_desc)
-    MainSettingGroup.CONVENIENCE -> stringResource(R.string.main_group_convenience_desc)
-    MainSettingGroup.DATA_BACKUP -> stringResource(R.string.main_group_data_backup_desc)
-    MainSettingGroup.ADVANCED_ABOUT -> null
-}
-
-/** 主页组卡片图标：Hime 自身图标体系，不引新图标。 */
-private fun groupIcon(group: MainSettingGroup): ImageVector = when (group) {
-    MainSettingGroup.INPUT_CANDIDATE -> Icons.Filled.Tune
-    MainSettingGroup.KEYBOARD -> Icons.Filled.Keyboard
-    MainSettingGroup.APPEARANCE -> Icons.Filled.Style
-    MainSettingGroup.VOICE_SMART -> Icons.Filled.Mic
-    MainSettingGroup.CONVENIENCE -> Icons.Filled.AutoAwesome
-    MainSettingGroup.DATA_BACKUP -> Icons.Filled.Backup
-    MainSettingGroup.ADVANCED_ABOUT -> Icons.Filled.Info
-}
-

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -15,12 +16,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.jobeen.hime.data.manager.KeyboardManager.Theme.MODE_DARK
 import com.jobeen.hime.data.manager.KeyboardManager.Theme.MODE_LIGHT
+import com.jobeen.hime.ui.theme.prism.LocalPrismAmbient
+import com.jobeen.hime.ui.theme.prism.PrismAmbient
+import com.jobeen.hime.ui.theme.prism.PrismTheme
+import com.jobeen.hime.ui.theme.prism.PrismThemeCrossFade
+import com.jobeen.hime.ui.theme.prism.PrismType
+import com.jobeen.hime.ui.theme.prism.defaultAmbient
+import com.jobeen.hime.ui.theme.prism.prismColorsOf
 
 object ExpressiveShapes {
     val extraSmall = RoundedCornerShape(4.dp)
@@ -140,30 +153,100 @@ fun ImeTheme(
         else -> isSystemInDarkTheme()
     }
 
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
+    // 主题设置（主题色／纯黑／字号）在这里统一进渲染，组件层不用感知。
+    val context = LocalContext.current
+    HimeThemeSettings.ensureLoaded(context)
+    val palette = HimeThemeSettings.palette
+    // 莫奈：壁纸取色，不管调用方传没传 dynamicColor 都走动态色。
+    val useDynamic = (dynamicColor || palette.dynamic) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    val baseScheme = when {
+        useDynamic -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }
-
-    // 卡片面：分组卡＝colorScheme.surface（莫奈模式下经动态配色随壁纸变），
-    // 弹出卡＝surfaceContainerHigh；页面用 background，靠色阶分层。
-    CompositionLocalProvider(LocalMonetCardColor provides colorScheme.surface) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = Typography,
-            shapes = ExpressiveShapesScheme,
-            content = content,
+    // 莫奈时强调色本身就是壁纸主色，再覆盖等于把动态色改回固定色。
+    // 默认品牌配色的 accent／accentLight 即 Color.kt 的 PrimaryDark／
+    // PrimaryLight，primary 不变；onPrimary 按亮度公式取黑白（深色品牌
+    // accent 亮度 0.53 → 白，.11 原值 OnPrimaryDark #00332E 不再用）。
+    val colorScheme = if (useDynamic) {
+        baseScheme
+    } else {
+        baseScheme.copy(
+            primary = if (darkTheme) palette.accent else palette.accentLight,
+            onPrimary = if (palette.accent.luminance() > 0.55f) Color.Black else Color.White,
         )
     }
 
-    val activity = LocalContext.current as? Activity
+    // 纯黑：深色页面底色压到 #000，极光场同时关掉（下方 ambient 全黑）。
+    val pureBlack = HimeThemeSettings.pureBlack && darkTheme
+    val pageScheme = if (pureBlack) {
+        colorScheme.copy(background = Color.Black, surface = Color.Black)
+    } else {
+        colorScheme
+    }
+
+    // 四级表面＋文字色：由当前配色推导，主题色/莫奈切换后自动跟随。
+    val prismColors = prismColorsOf(pageScheme)
+    val prismAmbient = remember(prismColors, pageScheme.primary, pureBlack) {
+        if (pureBlack) {
+            PrismAmbient(
+                base = Color.Black,
+                topWash = Color.Black,
+                blobs = emptyList(),
+            )
+        } else {
+            defaultAmbient(prismColors, pageScheme.primary)
+        }
+    }
+
+    // 字号：只改 fontScale，不动 density —— 布局尺寸不变，只有文字缩放。
+    val baseDensity = LocalDensity.current
+
+    // 卡片面：分组卡＝colorScheme.surface（莫奈模式下经动态配色随壁纸变），
+    // 弹出卡＝surfaceContainerHigh；页面用 background，靠色阶分层。
+    CompositionLocalProvider(
+        LocalMonetCardColor provides pageScheme.surface,
+        PrismTheme.LocalColors provides prismColors,
+        PrismTheme.LocalType provides PrismType.Default,
+        LocalPrismAmbient provides prismAmbient,
+    ) {
+        MaterialTheme(
+            colorScheme = pageScheme,
+            typography = Typography,
+            shapes = ExpressiveShapesScheme,
+        ) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    baseDensity.density,
+                    baseDensity.fontScale * HimeThemeSettings.textScale,
+                ),
+                // 默认文字色统一到 onSurface。PrismCard / GlassSurface 是
+                // 自绘的 Box，不是 Material3 的 Surface，不会设置
+                // LocalContentColor，于是任何没写 color 的 Text 都退化成
+                // 框架默认的近黑色——深色底上黑字。在主题根节点给一次，
+                // 所有没显式指定颜色的文字就都对齐了；Surface / Button
+                // 这类组件仍会用自己的 contentColorFor 覆盖，不受影响。
+                LocalContentColor provides pageScheme.onSurface,
+                content = {
+                    // 主题／配色切换：旧底色 200ms 淡出，不是硬切一帧。
+                    PrismThemeCrossFade(
+                        fadeKey = Triple(darkTheme, palette.key, pureBlack),
+                        scrimColor = pageScheme.background,
+                        content = content,
+                    )
+                },
+            )
+        }
+    }
+
+    val activity = context as? Activity
     SideEffect {
         activity?.window?.let { window ->
-            val bgColor = colorScheme.background.toArgb()
+            val bgColor = pageScheme.background.toArgb()
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 @Suppress("DEPRECATION")
                 window.statusBarColor = bgColor
