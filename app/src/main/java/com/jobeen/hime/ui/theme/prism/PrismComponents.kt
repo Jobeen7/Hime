@@ -100,7 +100,7 @@ fun PrismSectionHeader(
             .fillMaxWidth()
             // 左侧多缩 8dp：与卡片内文字（24dp）对齐，组标题不贴卡片外沿。
             .padding(
-                start = 8.dp,
+                start = PrismMetrics.sectionHeaderStartInset,
                 top = PrismMetrics.listSectionGap,
                 bottom = PrismMetrics.listHeaderGap,
             ),
@@ -146,7 +146,7 @@ fun PrismCard(
         style = style ?: GlassStyle.regular(dark),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = PrismMetrics.cardVerticalPadding),
             content = content,
         )
     }
@@ -663,7 +663,7 @@ fun GlassListCard(
         // 与 PrismCard 一致的卡内纵向 6dp：调用方内层自带 12dp 时合计 18dp，
         // 仅对话框分组卡上下各多 6dp，无重叠风险。
         androidx.compose.foundation.layout.Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = PrismMetrics.cardVerticalPadding),
             content = content,
         )
     }

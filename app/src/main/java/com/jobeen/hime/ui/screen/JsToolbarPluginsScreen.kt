@@ -273,7 +273,6 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             ScreenComponent.WarningCard {
                 Text(noticeText)
             }
-            Spacer(Modifier.height(12.dp))
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_title)) {
             // 脚本扩展开关：有意与合并设置页复用同一偏好键

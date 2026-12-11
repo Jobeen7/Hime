@@ -83,180 +83,164 @@ fun VoiceAiSettingsScreen(
             )
         }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_send)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = stringResource(R.string.voice_ai_send_mode),
-                    subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
-                        stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
-                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_send_mode)),
-                    onClick = { sendModeDialog = true },
-                )
-                val commitSourceTitle = stringResource(R.string.voice_ai_commit_source)
-                val onCommitSourceChange: (Boolean) -> Unit = {
-                    VoiceToAiPrefs.setCommitSource(context, it)
-                    refresh()
-                }
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = commitSourceTitle,
-                    subtitle = stringResource(R.string.voice_ai_commit_source_desc),
-                    modifier = Modifier.rowAnchor(commitSourceTitle),
-                    onClick = { onCommitSourceChange(!settings.commitSource) },
-                    showChevron = false,
-                    trailing = {
-                        PrismSwitch(
-                            checked = settings.commitSource,
-                            onCheckedChange = onCommitSourceChange,
-                        )
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.voice_ai_send_mode),
+                subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
+                    stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_send_mode)),
+                onClick = { sendModeDialog = true },
+            )
+            val commitSourceTitle = stringResource(R.string.voice_ai_commit_source)
+            val onCommitSourceChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setCommitSource(context, it)
+                refresh()
             }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = commitSourceTitle,
+                subtitle = stringResource(R.string.voice_ai_commit_source_desc),
+                modifier = Modifier.rowAnchor(commitSourceTitle),
+                onClick = { onCommitSourceChange(!settings.commitSource) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.commitSource,
+                        onCheckedChange = onCommitSourceChange,
+                    )
+                },
+            )
         }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_prompt)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                val stackFixTitle = stringResource(R.string.voice_ai_stack_fix)
-                val onStackFixChange: (Boolean) -> Unit = {
-                    VoiceToAiPrefs.setStackFixPrompt(context, it)
-                    refresh()
-                }
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = stackFixTitle,
-                    subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
-                    modifier = Modifier.rowAnchor(stackFixTitle),
-                    onClick = { onStackFixChange(!settings.stackFixPrompt) },
-                    showChevron = false,
-                    trailing = {
-                        PrismSwitch(
-                            checked = settings.stackFixPrompt,
-                            onCheckedChange = onStackFixChange,
-                        )
-                    },
-                )
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = stringResource(R.string.voice_ai_fix_prompt),
-                    subtitle = stringResource(
-                        R.string.voice_ai_fix_prompt_edit,
-                        settings.fixPrompt.length,
-                    ),
-                    modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_fix_prompt)),
-                    onClick = {
-                        promptDraft = settings.fixPrompt
-                        promptDialog = true
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
+            val stackFixTitle = stringResource(R.string.voice_ai_stack_fix)
+            val onStackFixChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setStackFixPrompt(context, it)
+                refresh()
             }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stackFixTitle,
+                subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
+                modifier = Modifier.rowAnchor(stackFixTitle),
+                onClick = { onStackFixChange(!settings.stackFixPrompt) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.stackFixPrompt,
+                        onCheckedChange = onStackFixChange,
+                    )
+                },
+            )
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = stringResource(R.string.voice_ai_fix_prompt),
+                subtitle = stringResource(
+                    R.string.voice_ai_fix_prompt_edit,
+                    settings.fixPrompt.length,
+                ),
+                modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_fix_prompt)),
+                onClick = {
+                    promptDraft = settings.fixPrompt
+                    promptDialog = true
+                },
+            )
         }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_limits)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                val commitOnFailTitle = stringResource(R.string.voice_ai_commit_on_fail)
-                val onCommitOnFailChange: (Boolean) -> Unit = {
-                    VoiceToAiPrefs.setCommitOnFail(context, it)
-                    refresh()
-                }
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = commitOnFailTitle,
-                    subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
-                    modifier = Modifier.rowAnchor(commitOnFailTitle),
-                    onClick = { onCommitOnFailChange(!settings.commitOnFail) },
-                    showChevron = false,
-                    trailing = {
-                        PrismSwitch(
-                            checked = settings.commitOnFail,
-                            onCheckedChange = onCommitOnFailChange,
-                        )
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_timeout),
-                    value = settings.timeoutSec.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_timeout_value, settings.timeoutSec),
-                    range = 5f..60f,
-                    steps = 54,
-                    defaultValue = 20f,
-                    onValueChange = { settings = settings.copy(timeoutSec = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setTimeoutSec(context, settings.timeoutSec)
-                        refresh()
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_min_chars),
-                    value = settings.minChars.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_min_chars_value, settings.minChars),
-                    range = 0f..20f,
-                    steps = 19,
-                    defaultValue = 2f,
-                    onValueChange = { settings = settings.copy(minChars = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setMinChars(context, settings.minChars)
-                        refresh()
-                    },
-                )
-                SliderRow(
-                    title = stringResource(R.string.voice_ai_max_chars),
-                    value = settings.maxChars.toFloat(),
-                    valueLabel = stringResource(R.string.voice_ai_max_chars_value, settings.maxChars),
-                    range = 50f..2000f,
-                    steps = 38,
-                    defaultValue = 500f,
-                    onValueChange = { settings = settings.copy(maxChars = it.toInt()) },
-                    onValueChangeFinished = {
-                        VoiceToAiPrefs.setMaxChars(context, settings.maxChars)
-                        refresh()
-                    },
-                )
-                Spacer(Modifier.height(4.dp))
+            val commitOnFailTitle = stringResource(R.string.voice_ai_commit_on_fail)
+            val onCommitOnFailChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setCommitOnFail(context, it)
+                refresh()
             }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = commitOnFailTitle,
+                subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
+                modifier = Modifier.rowAnchor(commitOnFailTitle),
+                onClick = { onCommitOnFailChange(!settings.commitOnFail) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.commitOnFail,
+                        onCheckedChange = onCommitOnFailChange,
+                    )
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_timeout),
+                value = settings.timeoutSec.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_timeout_value, settings.timeoutSec),
+                range = 5f..60f,
+                steps = 54,
+                defaultValue = 20f,
+                onValueChange = { settings = settings.copy(timeoutSec = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setTimeoutSec(context, settings.timeoutSec)
+                    refresh()
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_min_chars),
+                value = settings.minChars.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_min_chars_value, settings.minChars),
+                range = 0f..20f,
+                steps = 19,
+                defaultValue = 2f,
+                onValueChange = { settings = settings.copy(minChars = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setMinChars(context, settings.minChars)
+                    refresh()
+                },
+            )
+            SliderRow(
+                title = stringResource(R.string.voice_ai_max_chars),
+                value = settings.maxChars.toFloat(),
+                valueLabel = stringResource(R.string.voice_ai_max_chars_value, settings.maxChars),
+                range = 50f..2000f,
+                steps = 38,
+                defaultValue = 500f,
+                onValueChange = { settings = settings.copy(maxChars = it.toInt()) },
+                onValueChangeFinished = {
+                    VoiceToAiPrefs.setMaxChars(context, settings.maxChars)
+                    refresh()
+                },
+            )
         }
         SettingsGroup(title = stringResource(R.string.voice_ai_group_notes)) {
-            GroupCard {
-                Spacer(Modifier.height(4.dp))
-                val showStatusTitle = stringResource(R.string.voice_ai_show_status)
-                val onShowStatusChange: (Boolean) -> Unit = {
-                    VoiceToAiPrefs.setShowStatus(context, it)
-                    refresh()
-                }
-                PrismRow(
-                    horizontalPadding = 0.dp,
-                    title = showStatusTitle,
-                    subtitle = stringResource(R.string.voice_ai_show_status_desc),
-                    modifier = Modifier.rowAnchor(showStatusTitle),
-                    onClick = { onShowStatusChange(!settings.showStatus) },
-                    showChevron = false,
-                    trailing = {
-                        PrismSwitch(
-                            checked = settings.showStatus,
-                            onCheckedChange = onShowStatusChange,
-                        )
-                    },
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_hold),
-                    subtitle = stringResource(R.string.voice_ai_note_hold_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_no_mode),
-                    subtitle = stringResource(R.string.voice_ai_note_no_mode_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_cloud),
-                    subtitle = stringResource(R.string.voice_ai_note_cloud_desc),
-                )
-                NoteRow(
-                    title = stringResource(R.string.voice_ai_note_no_endpoint),
-                    subtitle = stringResource(R.string.voice_ai_note_no_endpoint_desc),
-                )
-                Spacer(Modifier.height(4.dp))
+            val showStatusTitle = stringResource(R.string.voice_ai_show_status)
+            val onShowStatusChange: (Boolean) -> Unit = {
+                VoiceToAiPrefs.setShowStatus(context, it)
+                refresh()
             }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = showStatusTitle,
+                subtitle = stringResource(R.string.voice_ai_show_status_desc),
+                modifier = Modifier.rowAnchor(showStatusTitle),
+                onClick = { onShowStatusChange(!settings.showStatus) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = settings.showStatus,
+                        onCheckedChange = onShowStatusChange,
+                    )
+                },
+            )
+            NoteRow(
+                title = stringResource(R.string.voice_ai_note_hold),
+                subtitle = stringResource(R.string.voice_ai_note_hold_desc),
+            )
+            NoteRow(
+                title = stringResource(R.string.voice_ai_note_no_mode),
+                subtitle = stringResource(R.string.voice_ai_note_no_mode_desc),
+            )
+            NoteRow(
+                title = stringResource(R.string.voice_ai_note_cloud),
+                subtitle = stringResource(R.string.voice_ai_note_cloud_desc),
+            )
+            NoteRow(
+                title = stringResource(R.string.voice_ai_note_no_endpoint),
+                subtitle = stringResource(R.string.voice_ai_note_no_endpoint_desc),
+            )
         }
         Spacer(Modifier.height(16.dp))
     }

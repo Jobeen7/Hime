@@ -152,7 +152,6 @@ fun ClipboardScreen(
         focusTitle = if (targetIndex >= 0) "clipboard_entry_$initialClipboardId" else null,
     ) {
         SettingsGroup(title = stringResource(R.string.clipboard_listening)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_listening),
                     checked = listeningEnabled,
@@ -219,7 +218,6 @@ fun ClipboardScreen(
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                Spacer(Modifier.height(4.dp))
                 SliderRow(
                     title = stringResource(R.string.clipboard_max_entries),
                     value = maxEntries,
@@ -248,7 +246,6 @@ fun ClipboardScreen(
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_rules)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_dedup),
                     checked = dedupEnabled,
@@ -298,7 +295,6 @@ fun ClipboardScreen(
             // S26 加法模型：清洗结果另存一行，原文留在历史里（旧实现
             // 入库后原文不保留）；清洗前后对照看这里的预览。
             SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_clear_urls),
                     subtitle = stringResource(R.string.clipboard_clear_urls_desc),
@@ -429,7 +425,6 @@ fun ClipboardScreen(
             // F13c 快捷同步：与 QSTile 磁贴同一触发口径（一次同步 + Toast
             // 提示结果），经 ClipSyncCoordinator 跑真实同步；未配置不联网。
             SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
-                Spacer(Modifier.height(4.dp))
                 ActionRow(
                     title = stringResource(R.string.clipboard_quick_sync_now),
                     subtitle = stringResource(R.string.clipboard_quick_sync_hint),
@@ -465,7 +460,6 @@ fun ClipboardScreen(
                 val entries = deepLinkEntries
                 if (entries != null) {
                     SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                        Spacer(Modifier.height(4.dp))
                         if (targetIndex < 0) {
                             Text(
                                 text = stringResource(R.string.clipboard_entry_not_found),

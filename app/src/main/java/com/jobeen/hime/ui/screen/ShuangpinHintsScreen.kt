@@ -437,7 +437,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            Spacer(Modifier.height(12.dp))
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_title)) {
             val shuangpinHintsSwitchChange: (Boolean) -> Unit = { saveSnapshot(snapshot.copy(enabled = it)) }

@@ -64,6 +64,7 @@ import com.jobeen.hime.ui.theme.prism.LocalGlassBackdrop
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
 import com.jobeen.hime.ui.theme.prism.PrismBackdrop
 import com.jobeen.hime.ui.theme.prism.PrismCorner
+import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import com.jobeen.hime.ui.theme.prism.PrismMotion
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.prismColors
@@ -264,7 +265,7 @@ fun SettingsPageScaffold(
                             .fillMaxSize()
                             .padding(padding)
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = PrismMetrics.listMarginCompact)
                             // 底栏浮在内容之上（列表从玻璃下面滚过去，玻璃才有
                             // 东西可折射）；只留尾部安全区，滚到底最后一行
                             // 能露在底栏之上。
@@ -313,7 +314,7 @@ fun SettingsPageLazyScaffold(
      * 正文左右页边距。默认 16dp（与设置页一致）；正文自己已经带 16dp
      * 页边距的页面（日志页全文铺满）传 0dp，免得叠成 32dp。
      */
-    horizontalPadding: Dp = 16.dp,
+    horizontalPadding: Dp = PrismMetrics.listMarginCompact,
     content: @Composable () -> Unit,
 ) {
     GlassPageRoot {

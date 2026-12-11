@@ -227,7 +227,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 if (themes.isEmpty() && corruptThemes.isEmpty()) {
                     Text(
                         text = stringResource(R.string.icon_theme_no_themes),
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
                 themes.forEach { theme ->
@@ -242,7 +242,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                 // 点删除弹确认；不进可用列表、不谎报为可用主题。
                 corruptThemes.forEach { name ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -264,7 +264,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             GroupCard {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(vertical = 8.dp)) {
                     PrismTextField(
                         value = pasteCode,
                         onValueChange = { pasteCode = it },
@@ -296,7 +296,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         var showLauncherDialog by remember { mutableStateOf(false) }
 
         GroupCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 PrismTextField(
                     value = draft.name,
                     onValueChange = { editing = draft.copy(name = it) },
@@ -315,7 +315,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         GroupCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 Text(text = stringResource(R.string.icon_theme_toolbar_icons))
                 Spacer(Modifier.height(8.dp))
                 HimeIconTheme.HIME_TOOLBAR_ICON_IDS.forEach { id ->

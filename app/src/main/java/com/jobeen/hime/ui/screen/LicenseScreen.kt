@@ -81,7 +81,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                                     onClick = { selected = name },
                                 )
                                 if (index != files.lastIndex) {
-                                    PrismRowDivider()
+                                    PrismRowDivider(startInset = 0.dp)
                                 }
                             }
                         }

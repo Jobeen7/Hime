@@ -1199,13 +1199,13 @@ fun BuiltinThemeScreen(
                     Text(
                         text = stringResource(R.string.layout_editor_loading),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else if (packFamilies.isEmpty() && packFailures.isEmpty()) {
                     Text(
                         text = stringResource(R.string.theme_pack_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
                 if (packFailures.isNotEmpty()) {
@@ -1368,7 +1368,7 @@ fun BuiltinThemeScreen(
                     Text(
                         text = stringResource(R.string.layout_editor_loading),
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
                 if (iconFailures.isNotEmpty()) {

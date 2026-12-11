@@ -81,6 +81,12 @@ object PrismMetrics {
 
     /** 页面内容在顶栏之下的起始间距。 */
     val appBarContentGap = 12.dp
+
+    /** 分组卡内纵向留白（PrismCard 现行值，行纵向留白之外只算一次）。 */
+    val cardVerticalPadding = 6.dp
+
+    /** 组标题相对卡片左沿的缩进（页边距 16＋此 16＋8＝行文字 40 同线）。 */
+    val sectionHeaderStartInset = 8.dp
 }
 
 /** prism_ui 的 AppTextStyle 阶梯（sp 直取 pt，行高按 leading 折算）。 */

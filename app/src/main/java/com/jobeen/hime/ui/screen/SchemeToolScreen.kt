@@ -391,7 +391,7 @@ fun SchemeToolScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(bottom = 16.dp),
         ) {
             SettingsGroup(title = stringResource(R.string.scheme_tool_status_title)) {
                 PrismRow(

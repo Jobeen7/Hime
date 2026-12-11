@@ -1282,7 +1282,6 @@ private fun ToolbarToolbarsPage(
         primary = false,
         modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(Modifier.height(8.dp))
     SettingsGroup(title = stringResource(R.string.toolbar_custom_toolbars)) {
         if (data.customToolbars.isEmpty()) {
             Text(

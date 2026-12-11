@@ -356,7 +356,7 @@ object ScreenComponent {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = PrismMetrics.listRowHorizontalPadding, vertical = 12.dp),
             ) {
                 content()
             }
@@ -381,7 +381,7 @@ object ScreenComponent {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = PrismMetrics.listRowHorizontalPadding, vertical = 12.dp),
             ) {
                 content()
             }

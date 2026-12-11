@@ -53,6 +53,7 @@ import com.jobeen.hime.ui.theme.prism.GlassStyle
 import com.jobeen.hime.ui.theme.prism.GlassSurface
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismCorner
+import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
@@ -601,7 +602,7 @@ fun MainScreen(    /**
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenImePicker),
-                    cornerRadius = 16.dp,
+                    cornerRadius = PrismCorner.listGroup,
                     style = GlassStyle.tinted(
                         MaterialTheme.colorScheme.errorContainer,
                         bannerDark,
@@ -614,7 +615,7 @@ fun MainScreen(    /**
                         text = stringResource(R.string.ime_not_current_switch),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = PrismMetrics.listRowHorizontalPadding, vertical = 14.dp),
                     )
                 }
                 Spacer(Modifier.height(12.dp))

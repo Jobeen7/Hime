@@ -177,7 +177,6 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
         ScreenComponent.SettingsGroup(
             // 组标题不再复用页标题（顶栏已写「外部目录」）。

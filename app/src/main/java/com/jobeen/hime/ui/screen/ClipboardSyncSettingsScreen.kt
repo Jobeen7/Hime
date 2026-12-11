@@ -298,7 +298,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         }
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_filter)) {
-            Spacer(Modifier.height(4.dp))
             PrismTextField(
                 value = rules.blockedExtensions.joinToString(", "),
                 onValueChange = { text ->
@@ -357,7 +356,6 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         }
 
         SettingsGroup(title = stringResource(R.string.clipboard_sync_excluded_groups)) {
-            Spacer(Modifier.height(4.dp))
             if (groups.isEmpty()) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_excluded_groups_none),
