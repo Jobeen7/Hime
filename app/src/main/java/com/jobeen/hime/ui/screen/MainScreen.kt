@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +60,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -77,7 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -113,6 +110,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.prism.PrismChip
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 
@@ -462,48 +460,19 @@ fun MainScreen(    /**
                         // 右侧只有主页放东西：键盘试打入口是 Hime 自有功能，
                         // 只保留在主页；文件／工具／关于三个页签按 Jime 留空
                         // （Jime 这三页顶栏右侧什么都没有）。
-                        // 槽位套 34dp 圆环（1dp、label@18%），与 Jime 主页那个
-                        // 圆形按钮同一视觉，裸图标会显得轻飘飘。
+                        // 主页右上钮与子页顶栏同芯（组 D 续）：38dp 玻璃
+                        // 真圆／48dp 命中（PrismIconButton），不再是
+                        // 34dp 描边圆环＋34dp 可点区（两页大小不一、
+                        // 命中低于 48dp 下限）。右缩 12dp 与脚手架
+                        // 动作槽同口径。
                         val testInputTitle = stringResource(R.string.test_input_title)
                         if (selectedTab == HimeTab.HOME) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 12.dp)
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        1.dp,
-                                        prismColors.label.copy(alpha = 0.18f),
-                                        CircleShape,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                // 2026-12-11：Material `IconButton` → 自绘 34dp 可点区。
-                                // 视觉（34dp 圆环 + 20dp 字形）不变，只去掉 Material 的
-                                // 48dp 最小触摸框——那个框会撑破外面这层 34dp 圆环。
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clickable(
-                                            interactionSource = remember {
-                                                MutableInteractionSource()
-                                            },
-                                            indication = null,
-                                            role = Role.Button,
-                                            onClick = { testInputState.open() },
-                                        )
-                                        .semantics {
-                                            contentDescription = testInputTitle
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Keyboard,
-                                        contentDescription = null,
-                                        tint = prismColors.label,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
+                            Box(Modifier.padding(end = 12.dp)) {
+                                PrismIconButton(
+                                    icon = Icons.Filled.Keyboard,
+                                    contentDescription = testInputTitle,
+                                    onClick = { testInputState.open() },
+                                )
                             }
                         }
                         // 2026-11-12 Jobeen 明说去掉：右上角 ⋮ 菜单整个删除——
@@ -512,7 +481,10 @@ fun MainScreen(    /**
                     },
                 )
             } else {
-                TopAppBar(
+                // 分组子页顶栏与脚手架同口径（组 D 续）：标题居中
+                // （CenterAlignedTopAppBar）、返回钮左缩 12dp
+                // （＋顶栏自带 4dp＝16dp，与卡片左沿对齐）。
+                CenterAlignedTopAppBar(
                     // 透明顶栏：极光要透上来；scrolled 态也要透明，
                     // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -524,10 +496,12 @@ fun MainScreen(    /**
                             text = groupTitle(open),
                             fontSize = ScreenComponent.barFontSize,
                             fontWeight = FontWeight.SemiBold,
+                            color = prismColors.label,
+                            textAlign = TextAlign.Center,
                         )
                     },
                     navigationIcon = {
-                        Box(Modifier.padding(start = 8.dp)) {
+                        Box(Modifier.padding(start = 12.dp)) {
                             PrismBackButton(
                                 contentDescription = stringResource(R.string.back),
                                 onClick = { openGroup = null },

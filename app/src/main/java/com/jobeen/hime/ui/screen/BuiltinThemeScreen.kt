@@ -35,10 +35,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -131,7 +128,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
-import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreDots
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.prismColors
@@ -980,8 +978,7 @@ fun BuiltinThemeScreen(
             // 6 项固定顺序（2026-11-18 Jobeen 定）：扫码导入／导入归档
             // ZIP（L1）／分享／导出／导出归档 ZIP（L1）／重置内置。
             // LM 只剩 4 项（归档两项被删），.11 独有保留，不随 LM 删。
-            PrismIconButton(
-                icon = Icons.Filled.MoreHoriz,
+            PrismMoreButton(
                 contentDescription = stringResource(R.string.more),
                 onClick = { showTopMenu = true },
             )
@@ -1993,11 +1990,8 @@ private fun BuiltinThemeCard(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                Icons.Filled.MoreHoriz,
-                                contentDescription = null,
+                            PrismMoreDots(
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

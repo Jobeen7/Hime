@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
@@ -66,6 +64,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import java.io.File
 import java.util.UUID
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.ArrowDirection
+import com.jobeen.hime.ui.theme.prism.PrismArrowButton
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.PrismTextField
@@ -762,8 +762,8 @@ private fun ToolbarEditPage(
                             onListChange(next)
                         },
                     )
-                    PrismIconButton(
-                        icon = Icons.Filled.ArrowUpward,
+                    PrismArrowButton(
+                        direction = ArrowDirection.Up,
                         contentDescription = stringResource(R.string.toolbar_move_up),
                         onClick = {
                             if (index > 0) {
@@ -775,8 +775,8 @@ private fun ToolbarEditPage(
                         enabled = index > 0,
                     
                     )
-                    PrismIconButton(
-                        icon = Icons.Filled.ArrowDownward,
+                    PrismArrowButton(
+                        direction = ArrowDirection.Down,
                         contentDescription = stringResource(R.string.toolbar_move_down),
                         onClick = {
                             if (index < list.size - 1) {

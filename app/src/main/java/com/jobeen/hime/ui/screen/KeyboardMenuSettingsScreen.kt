@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +31,8 @@ import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.ArrowDirection
+import com.jobeen.hime.ui.theme.prism.PrismStrokeArrow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -91,11 +91,11 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                             .clickable(enabled = index > 0) { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowUp,
+                        PrismStrokeArrow(
+                            direction = ArrowDirection.Up,
                             contentDescription = stringResource(R.string.toolbar_move_up),
                             tint = prismColors.secondaryLabel,
-                            modifier = Modifier.size(22.dp),
+                            size = 22.dp,
                         )
                     }
                     Box(
@@ -105,11 +105,11 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                             .clickable(enabled = index < ids.lastIndex) { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
+                        PrismStrokeArrow(
+                            direction = ArrowDirection.Down,
                             contentDescription = stringResource(R.string.toolbar_move_down),
                             tint = prismColors.secondaryLabel,
-                            modifier = Modifier.size(22.dp),
+                            size = 22.dp,
                         )
                     }
                     Box(

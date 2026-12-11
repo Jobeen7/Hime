@@ -493,6 +493,18 @@ internal fun strokeArrowSegments(direction: ArrowDirection): List<List<Offset>> 
     )
 }
 
+/** 带杆箭头包围盒（相对圆心，dp，含圆头帽）：中心恒为 (0, 0)。 */
+internal fun strokeArrowBounds(direction: ArrowDirection): Rect {
+    val pts = strokeArrowSegments(direction).flatten()
+    val half = 1f // 线宽 2dp 的一半（圆头帽）
+    return Rect(
+        pts.minOf { it.x } - half,
+        pts.minOf { it.y } - half,
+        pts.maxOf { it.x } + half,
+        pts.maxOf { it.y } + half,
+    )
+}
+
 /**
  * 在画布中心画折线段（dp 坐标 → px，圆端＋圆角；scale 按画布相对
  * 20dp 等比缩放点位，线宽由调用方先行缩放）。
@@ -634,6 +646,87 @@ fun PrismBackButton(
                 color = label,
             )
         }
+    }
+}
+
+/**
+ * 右上菜单三点自绘几何（dp，相对圆心）：三实心圆点横排，点心
+ * x=-7/0/+7、点径 Ø4.5，20dp 画布。包围盒 x ±9.25、y ±2.25，
+ * 中心恒为圆心（见 [moreDotsBounds] 单测），不依赖 Material 字形
+ * （MoreHoriz 点径／点距随字形走、与返回折线粗细不一）。
+ * 暂行值登记（2026-12-12 组 D 续）：-7/0/+7 与 Ø4.5 为本批定值，
+ * 待真机与返回钮并排验收后确认，改值只改这两处常量。
+ */
+internal val MoreDotCentersX = listOf(-7f, 0f, 7f)
+internal const val MoreDotDiameter = 4.5f
+
+/** 三点包围盒（相对圆心，dp）：中心恒为 (0, 0)，即三点恒居中。 */
+internal fun moreDotsBounds(): Rect {
+    val r = MoreDotDiameter / 2f
+    return Rect(MoreDotCentersX.first() - r, -r, MoreDotCentersX.last() + r, r)
+}
+
+/** 自绘横三点（20dp 画布）：顶栏菜单钮与卡片右上菜单徽共用同一几何。 */
+@Composable
+fun PrismMoreDots(
+    modifier: Modifier = Modifier,
+    tint: Color = prismColors.label,
+    size: Dp = 20.dp,
+) {
+    Canvas(modifier.size(size)) {
+        val scale = size.value / 20f
+        val unit = scale.dp.toPx()
+        for (x in MoreDotCentersX) {
+            drawCircle(
+                color = tint,
+                radius = MoreDotDiameter / 2f * unit,
+                center = Offset(this.size.width / 2f + x * unit, this.size.height / 2f),
+            )
+        }
+    }
+}
+
+/**
+ * 顶栏右上菜单钮：与 [PrismBackButton] 同芯（38dp 玻璃真圆／48dp
+ * 命中／按压缩放 0.96），图标是自绘居中横三点。全 app 右上菜单钮
+ * 统一用此钮，不再用 Material MoreHoriz／MoreVert。
+ */
+@Composable
+fun PrismMoreButton(
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    PrismCircleButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        contentDescription = contentDescription,
+    ) {
+        PrismMoreDots()
+    }
+}
+
+/**
+ * 圆形玻璃上下移钮：同芯 38dp 玻璃圆＋自绘圆润带杆箭头
+ * （[PrismStrokeArrow]），替代尖角的 ArrowUpward／ArrowDownward。
+ */
+@Composable
+fun PrismArrowButton(
+    direction: ArrowDirection,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    PrismCircleButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        contentDescription = contentDescription,
+    ) {
+        PrismStrokeArrow(direction = direction, tint = prismColors.label)
     }
 }
 

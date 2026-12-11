@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,15 +22,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.lerp
 
 /**
@@ -93,6 +91,19 @@ internal fun morphCornerRadius(progress: Float, currentWidth: Dp, finalRadius: D
 /** 遮罩透明度：跟形变进度，终值 0.28（与原来一致）。 */
 internal fun morphScrimAlpha(progress: Float): Float = 0.28f * progress.coerceIn(0f, 1f)
 
+/**
+ * 菜单板终高（预计算）：每项 46dp（13dp 上下内边距＋20dp 行高）
+ * ＋上下留白 12dp，与 [MenuColumn] 的实际排布同口径。
+ */
+internal fun menuPanelHeight(itemCount: Int): Dp = (itemCount * 46).dp + 12.dp
+
+/**
+ * 菜单板终宽（预计算）：最长项文字宽＋左右内边距 36dp（18×2），
+ * 夹在 112..280dp（与原量尺寸帧的 widthIn 同口径）。
+ */
+internal fun menuPanelWidth(longestLabelWidth: Dp): Dp =
+    (longestLabelWidth + 36.dp).coerceIn(112.dp, 280.dp)
+
 @Composable
 fun PrismGlassMenu(
     expanded: Boolean,
@@ -118,13 +129,15 @@ fun PrismGlassMenu(
     // 模糊是玻璃采样＋压缩，透明度始终 1）；.17 的逐项淡入是错加的，已删。
     var visible by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
-    // 板的终尺寸：每次打开先以全尺寸不可见渲染一帧量出（onSizeChanged），
-    // 再播尺寸插值动画；各页菜单项不同，故每次打开都重测，不缓存。
-    var measuredSize by remember { mutableStateOf<IntSize?>(null) }
+    // 板的终尺寸预计算（2026-12-12 组 D 续）：板高走公式、板宽用
+    // TextMeasurer 量最长项，不再先全尺寸不可见渲染一帧量尺寸——
+    // 那帧 alpha(0f) 正是「文字淡入」观感的来源之一，删掉后文字
+    // 从形变第一帧起全程不透明（遮罩 alpha 保留，只管遮罩）。
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = prismType.body
     LaunchedEffect(expanded) {
         if (expanded) {
             visible = true
-            measuredSize = null
             progress.snapTo(0f)
             progress.animateTo(1f, tween(MenuMorphEnterMs, easing = PrismMotion.EaseOutCubic))
         } else if (visible) {
@@ -147,9 +160,8 @@ fun PrismGlassMenu(
         // 底栏占位：21dp 外边距 + 62dp 栏高 + 8dp 投影 + 6dp 呼吸 ≈ 97dp。
         // 不夹住的话，最后一行（「回复」）的菜单会压到卡片底边外、被底栏玻璃盖住。
         val safeBottom = maxHeight - 97.dp
-        // 面板高度估算：每项 46dp（13dp 上下内边距 + 20dp 行高）+ 12dp 上下留白。
-        // 用它来判翻向，比等测量回调早一帧，不会闪。
-        val estHeight = (items.size * 46).dp + 12.dp
+        // 面板终高（公式预计算）：判翻向与形变终尺寸共用同一值。
+        val estHeight = menuPanelHeight(items.size)
         val anchorShiftX = if (anchor != null) -(maxWidth - anchor.x - 4.dp) else 0.dp
         val yPos: androidx.compose.ui.unit.Dp = if (anchor != null) {
             val below = anchor.y
@@ -189,60 +201,49 @@ fun PrismGlassMenu(
                 .padding(end = offset.x)
                 .offset(y = yPos)
         }
-        val measured = measuredSize
-        if (measured == null) {
-            // 量尺寸帧：全尺寸、不可见，只量不画（播动画前必须先知道终尺寸）。
-            GlassSurface(
-                modifier = placement
-                    .widthIn(min = 112.dp, max = 280.dp)
-                    .width(IntrinsicSize.Max)
-                    .alpha(0f)
-                    .onSizeChanged { measuredSize = it },
-                cornerRadius = 18.dp,
-                // 弹层比卡片更透：让下面的页面内容真的透进来（上游 的 popup 观感）。
-                style = GlassStyle.regular(prismColors.isDark).copy(
-                    tint = if (prismColors.isDark) {
-                        androidx.compose.ui.graphics.Color(0x731E2226)
+        // 板终尺寸预计算：宽＝最长项文字宽（TextMeasurer 按正文样式量）
+        // ＋36dp 内边距夹 112..280；高＝项数×46+12。无量尺寸帧，
+        // 文字第一帧起全程不透明，板长到哪、文字露到哪。
+        // 量宽只随菜单项变：形变逐帧重组不重复量字。
+        val targetW = remember(items.map { it.label }, labelStyle, density) {
+            menuPanelWidth(
+                with(density) {
+                    items.maxOfOrNull {
+                        textMeasurer.measure(it.label, labelStyle).size.width
+                    }?.toDp() ?: 0.dp
+                },
+            )
+        }
+        val targetH = estHeight
+        GlassSurface(
+            modifier = placement
+                .offset(x = morphOff.x, y = morphOff.y)
+                .then(
+                    // progress 到 1 后回到自然尺寸：万一打开期间菜单项变了，
+                    // 形变终尺寸（预计算）不会把新内容夹住。
+                    if (p >= 1f) {
+                        Modifier
+                            .widthIn(min = 112.dp, max = 280.dp)
+                            .width(IntrinsicSize.Max)
                     } else {
-                        androidx.compose.ui.graphics.Color(0x8CFFFFFF)
+                        Modifier.size(
+                            morphPanelSize(p, 38.dp, targetW),
+                            morphPanelSize(p, 38.dp, targetH),
+                        )
                     },
                 ),
-            ) {
-                MenuColumn(items, onDismiss, expanded)
-            }
-        } else {
-            val targetW = with(density) { measured.width.toDp() }
-            val targetH = with(density) { measured.height.toDp() }
-            GlassSurface(
-                modifier = placement
-                    .offset(x = morphOff.x, y = morphOff.y)
-                    .then(
-                        // progress 到 1 后回到自然尺寸：万一打开期间菜单项变了，
-                        // 动画终尺寸（旧实测）不会把新内容夹住。
-                        if (p >= 1f) {
-                            Modifier
-                                .widthIn(min = 112.dp, max = 280.dp)
-                                .width(IntrinsicSize.Max)
-                        } else {
-                            Modifier.size(
-                                morphPanelSize(p, 38.dp, targetW),
-                                morphPanelSize(p, 38.dp, targetH),
-                            )
-                        },
-                    ),
-                // 圆角：blob 态半宽圆角（穹顶），长满收成 18dp 板圆角。
-                cornerRadius = morphCornerRadius(p, morphPanelSize(p, 38.dp, targetW)),
-                // 弹层比卡片更透：让下面的页面内容真的透进来（上游 的 popup 观感）。
-                style = GlassStyle.regular(prismColors.isDark).copy(
-                    tint = if (prismColors.isDark) {
-                        androidx.compose.ui.graphics.Color(0x731E2226)
-                    } else {
-                        androidx.compose.ui.graphics.Color(0x8CFFFFFF)
-                    },
-                ),
-            ) {
-                MenuColumn(items, onDismiss, expanded)
-            }
+            // 圆角：blob 态半宽圆角（穹顶），长满收成 18dp 板圆角。
+            cornerRadius = morphCornerRadius(p, morphPanelSize(p, 38.dp, targetW)),
+            // 弹层比卡片更透：让下面的页面内容真的透进来（上游 的 popup 观感）。
+            style = GlassStyle.regular(prismColors.isDark).copy(
+                tint = if (prismColors.isDark) {
+                    androidx.compose.ui.graphics.Color(0x731E2226)
+                } else {
+                    androidx.compose.ui.graphics.Color(0x8CFFFFFF)
+                },
+            ),
+        ) {
+            MenuColumn(items, onDismiss, expanded)
         }
     }
 }

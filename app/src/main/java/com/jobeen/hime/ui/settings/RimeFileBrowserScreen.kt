@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
@@ -46,6 +45,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import kotlinx.coroutines.Dispatchers
@@ -171,15 +172,23 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             if (currentDir != rootDir) currentDir = currentDir.parentFile ?: rootDir else onBack()
         },
         actions = {
-            IconButton(onClick = { currentDir = rootDir }) {
-                Icon(Icons.Default.Home, contentDescription = stringResource(R.string.dict_manage_root_dir))
-            }
-            IconButton(onClick = { refresh() }) {
-                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.dict_manage_refresh))
-            }
-            IconButton(onClick = { showExportDialog = true }) {
-                Icon(Icons.Default.IosShare, contentDescription = stringResource(R.string.dict_manage_export))
-            }
+            // 顶栏动作换同芯玻璃圆钮（38dp／命中 48dp，组 D 续），
+            // 不再裸 IconButton。
+            PrismIconButton(
+                icon = Icons.Default.Home,
+                contentDescription = stringResource(R.string.dict_manage_root_dir),
+                onClick = { currentDir = rootDir },
+            )
+            PrismIconButton(
+                icon = Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.dict_manage_refresh),
+                onClick = { refresh() },
+            )
+            PrismIconButton(
+                icon = Icons.Default.IosShare,
+                contentDescription = stringResource(R.string.dict_manage_export),
+                onClick = { showExportDialog = true },
+            )
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -187,9 +196,11 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 currentDir.absolutePath.removePrefix(rootDir.absolutePath)
             if (rel.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { currentDir = currentDir.parentFile ?: rootDir }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.dict_manage_parent_dir))
-                    }
+                    // 上级目录：自绘圆润折线返回钮，不用裸 ArrowBack。
+                    PrismBackButton(
+                        contentDescription = stringResource(R.string.dict_manage_parent_dir),
+                        onClick = { currentDir = currentDir.parentFile ?: rootDir },
+                    )
                     Text(
                         text = rel,
                         style = MaterialTheme.typography.bodySmall,

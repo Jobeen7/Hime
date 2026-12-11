@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +44,9 @@ import com.jobeen.hime.skin.layout.ShuangpinHintPresets
 import com.jobeen.hime.skin.layout.ShuangpinHintProblem
 import com.jobeen.hime.skin.layout.ShuangpinHintSnapshot
 import com.jobeen.hime.skin.layout.ShuangpinHints
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import java.io.ByteArrayOutputStream
@@ -152,6 +157,12 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var noticeIsError by remember { mutableStateOf(false) }
     var menuPreset by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
+    // 行内 ⋯ 玻璃菜单锚点（被点行右缘／下沿＋上沿），菜单跟行打开；
+    // lastMenuPreset 让退场 200ms 内菜单项不消失（expanded 已关）。
+    var lastMenuPreset by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
+    var menuAnchorAt by remember { mutableStateOf<DpOffset?>(null) }
+    var menuAnchorTop by remember { mutableStateOf<Dp?>(null) }
+    val menuDensity = LocalDensity.current
     var deleteTarget by remember { mutableStateOf<ShuangpinHintPreset?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var showImportLink by remember { mutableStateOf(false) }
@@ -416,6 +427,37 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
     SettingsPageScaffold(
         title = stringResource(R.string.shuangpin_hints_title),
         onBack = onBack,
+        // 行内 ⋯ 菜单挂页根浮层：横三点＋PrismGlassMenu（文字不
+        // 淡入），旧竖三点＋Material DropdownMenu 删除（组 D 续）。
+        overlay = {
+            val preset = lastMenuPreset
+            PrismGlassMenu(
+                expanded = menuPreset != null,
+                onDismiss = { menuPreset = null },
+                anchor = menuAnchorAt,
+                anchorTopY = menuAnchorTop,
+                items = if (preset == null) {
+                    emptyList()
+                } else {
+                    listOf(
+                        PrismGlassMenuItem(copyText) { duplicatePreset(preset) },
+                        PrismGlassMenuItem(
+                            editText,
+                            enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                        ) { openEditor(preset) },
+                        PrismGlassMenuItem(exportText) {
+                            exportPreset = preset
+                            exportAllPending = false
+                            exportLauncher.launch(preset.name + ".json")
+                        },
+                        PrismGlassMenuItem(
+                            deleteText,
+                            enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
+                        ) { deleteTarget = preset },
+                    )
+                },
+            )
+        },
     ) {
         corrupt?.let { error ->
             ScreenComponent.WarningCard {
@@ -465,48 +507,31 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                     onClick = { selectPreset(preset) },
                     showChevron = false,
                     trailing = {
-                        Box {
-                            IconButton(onClick = { menuPreset = preset }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = moreText)
-                            }
-                            DropdownMenu(
-                                expanded = menuPreset == preset,
-                                onDismissRequest = { menuPreset = null },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(copyText) },
-                                    onClick = {
-                                        menuPreset = null
-                                        duplicatePreset(preset)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(editText) },
-                                    enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                    onClick = {
-                                        menuPreset = null
-                                        openEditor(preset)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(exportText) },
-                                    onClick = {
-                                        menuPreset = null
-                                        exportPreset = preset
-                                        exportAllPending = false
-                                        exportLauncher.launch(preset.name + ".json")
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(deleteText) },
-                                    enabled = preset.id != ShuangpinHintPresets.BUILTIN_ID,
-                                    onClick = {
-                                        menuPreset = null
-                                        deleteTarget = preset
-                                    },
-                                )
-                            }
+                        // 锚点行内自存：每行布局都写同一状态会被末行
+                        // 覆写，点击时才把本行坐标交给菜单。
+                        var rowAnchor by remember(preset.id) {
+                            mutableStateOf<Pair<DpOffset, Dp>?>(null)
                         }
+                        PrismMoreButton(
+                            contentDescription = moreText,
+                            modifier = Modifier.onGloballyPositioned { c ->
+                                val pos = c.positionInRoot()
+                                with(menuDensity) {
+                                    rowAnchor = DpOffset(
+                                        (pos.x + c.size.width).toDp(),
+                                        (pos.y + c.size.height).toDp(),
+                                    ) to pos.y.toDp()
+                                }
+                            },
+                            onClick = {
+                                rowAnchor?.let { (at, top) ->
+                                    menuAnchorAt = at
+                                    menuAnchorTop = top
+                                }
+                                lastMenuPreset = preset
+                                menuPreset = preset
+                            },
+                        )
                     },
                 )
             }

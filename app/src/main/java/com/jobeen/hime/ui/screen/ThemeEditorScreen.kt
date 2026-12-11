@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -80,7 +78,7 @@ import androidx.compose.ui.unit.DpOffset
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
-import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
@@ -253,8 +251,7 @@ fun ThemeEditorScreen(
         onBack = { requestBack() },
         actions = {
             // 菜单本体挂页根 overlay（PrismGlassMenu 要铺满整页）。
-            PrismIconButton(
-                icon = Icons.Filled.MoreHoriz,
+            PrismMoreButton(
                 contentDescription = stringResource(R.string.more),
                 onClick = { showMoreMenu = true },
             )

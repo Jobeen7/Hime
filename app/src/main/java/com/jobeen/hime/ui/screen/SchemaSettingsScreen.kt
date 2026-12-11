@@ -32,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -41,24 +39,20 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -126,7 +121,15 @@ import com.jobeen.hime.engine.rime.core.SchemaItem
 import com.jobeen.hime.ui.screen.ScreenComponent.barFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
+import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.PrismChevron
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
+import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
@@ -1054,7 +1057,15 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         if (uri != null) runImportPick(uri)
     }
 
+    // 顶栏换脚手架口径（组 D 续）：GlassPageRoot＋透明 Scaffold＋
+    // CenterAlignedTopAppBar 居中标题、PrismBackButton 返回、
+    // PrismMoreButton 横三点、PrismGlassMenu 玻璃菜单（文字不淡入）；
+    // 旧竖三点＋Material DropdownMenu（独立 Popup、文字淡入）删除。
+    // 菜单本体挂页根 Box 浮层（要铺满整页采样背板）。
+    GlassPageRoot {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             // 导入进行中顶栏跟随流程态：标题为导入方案（下载交接的导入
             // 进行中标题为下载方案）；返回在导入进行中禁用（导入跑完
@@ -1062,7 +1073,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             val inImportFlow = importBusy
             val inDownloadFlow = downloadPage || downloadFormOpen ||
                 downloadRunning || downloadError != null
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         stringResource(
@@ -1076,123 +1087,73 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                             },
                         ),
                         fontSize = barFontSize,
-                        // 顶栏标题字重与通用脚手架统一取 Medium（P2-9）。
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = prismColors.label,
                     )
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            when {
-                                downloadFormOpen -> {
-                                    downloadFormOpen = false
-                                    downloadFormError = null
-                                }
-                                // 下载进行中返回即取消（尚未安装，取消安全）。
-                                downloadRunning -> cancelDownload()
-                                downloadError != null -> downloadError = null
-                                downloadPage -> downloadPage = false
-                                // 目录浏览：详情先回列表，列表再关浏览页。
-                                dirDetail != null -> dirDetail = null
-                                dirBrowser -> dirBrowser = false
-                                // 管理页返回即放弃草稿（保存 pill 才是提交口）。
-                                editMode -> editMode = false
-                                else -> {
-                                    saveOrder(prefs, currentDir, enabledSchemas)
-                                    onBack()
-                                }
-                            }
-                        },
-                        enabled = !importBusy && !dirSwitching,
-                    ) {
-                        // 返回键与脚手架一致：无缩放、无 tint、标签为 R.string.back。
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                    Box(Modifier.padding(start = 12.dp)) {
+                        PrismBackButton(
                             contentDescription = stringResource(R.string.back),
+                            onClick = {
+                                when {
+                                    downloadFormOpen -> {
+                                        downloadFormOpen = false
+                                        downloadFormError = null
+                                    }
+                                    // 下载进行中返回即取消（尚未安装，取消安全）。
+                                    downloadRunning -> cancelDownload()
+                                    downloadError != null -> downloadError = null
+                                    downloadPage -> downloadPage = false
+                                    // 目录浏览：详情先回列表，列表再关浏览页。
+                                    dirDetail != null -> dirDetail = null
+                                    dirBrowser -> dirBrowser = false
+                                    // 管理页返回即放弃草稿（保存 pill 才是提交口）。
+                                    editMode -> editMode = false
+                                    else -> {
+                                        saveOrder(prefs, currentDir, enabledSchemas)
+                                        onBack()
+                                    }
+                                }
+                            },
+                            enabled = !importBusy && !dirSwitching,
                         )
                     }
                 },
-                // 顶栏底色与脚手架统一取 background（P2-9）；默认 surface
-                // 会把顶栏和内容切成两块。
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                 ),
                 actions = {
-                    // 下载列表页右上角 ＋：新增下载条目（表单页 / 进行中 /
-                    // 错误页不给，防流程中途切走）。
-                    if (downloadPage && !importBusy &&
-                        !downloadFormOpen &&
-                        !downloadRunning && downloadError == null
+                    // 动作槽右缩 12dp 与脚手架同口径（圆钮右缘与卡片
+                    // 右边框、玻璃菜单右缘同线）。
+                    Row(
+                        modifier = Modifier.padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { openDownloadForm(null) }) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.schema_download_add),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    } else if (inImportFlow || inDownloadFlow || dirBrowser) {
-                        // 导入 / 下载流程页与目录浏览页不给菜单与编辑入口，
-                        // 防流程中途切走状态。
-                    } else if (!editMode) {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(
-                                Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.schema_menu_more),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            // 菜单卡面＝莫奈色（2026-10-30 莫奈色轮）。
-                            containerColor = LocalMonetCardColor.current,
+                        // 下载列表页右上角 ＋：新增下载条目（表单页 /
+                        // 进行中 / 错误页不给，防流程中途切走）。
+                        // 裸 Add 换同芯玻璃圆钮（38dp／命中 48dp）。
+                        if (downloadPage && !importBusy &&
+                            !downloadFormOpen &&
+                            !downloadRunning && downloadError == null
                         ) {
-                            // 第三期新增「下载方案」：打开已保存下载条目列表。
-                            // 切换 / 部署 / 导入校验 / 下载进行中禁用。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_download)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    loadDownloadEntries()
-                                    downloadPage = true
-                                },
+                            PrismIconButton(
+                                icon = Icons.Filled.Add,
+                                contentDescription = stringResource(
+                                    R.string.schema_download_add,
+                                ),
+                                onClick = { openDownloadForm(null) },
                             )
-                            // 第二期新增「导入方案」：SAF 选 zip，走暂存校验流程。
-                            // 切换 / 部署进行中禁用（维护期守卫与一期同口径）。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_import)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    // MIME 放宽到 */*：部分文件管理器给 zip
-                                    // 标别的类型会拦选；非 zip 由复制后的
-                                    // magic 校验拦（NOT_ZIP），.cskin 本身
-                                    // 是 zip、过 magic 后走正常校验流程。
-                                    importLauncher.launch(arrayOf("*/*"))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_list_edit)) },
-                                onClick = {
-                                    menuExpanded = false
-                                    editMode = true
-                                },
-                            )
-                            // 多目录新增「方案目录切换」：浏览根下各方案目录，
-                            // 点“使用此文件夹”整套切换并重新部署。
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.schema_dir_switch)) },
-                                enabled = !dirSwitching && !deployRunning && !importBusy &&
-                                    !downloadRunning,
-                                onClick = {
-                                    menuExpanded = false
-                                    dirDetail = null
-                                    dirBrowser = true
-                                },
+                        } else if (inImportFlow || inDownloadFlow || dirBrowser) {
+                            // 导入 / 下载流程页与目录浏览页不给菜单与编辑
+                            // 入口，防流程中途切走状态。
+                        } else if (!editMode) {
+                            PrismMoreButton(
+                                contentDescription = stringResource(
+                                    R.string.schema_menu_more,
+                                ),
+                                onClick = { menuExpanded = true },
                             )
                         }
                     }
@@ -1788,6 +1749,52 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
 
         }
     }
+    // 顶栏 ⋯ 玻璃菜单（页根浮层）：四项顺序／禁用口径与旧菜单一致。
+    PrismGlassMenu(
+        expanded = menuExpanded,
+        onDismiss = { menuExpanded = false },
+        offset = topBarMenuOffset(),
+        items = listOf(
+            // 第三期新增「下载方案」：打开已保存下载条目列表。
+            // 切换 / 部署 / 导入校验 / 下载进行中禁用。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_download),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                loadDownloadEntries()
+                downloadPage = true
+            },
+            // 第二期新增「导入方案」：SAF 选 zip，走暂存校验流程。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_import),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                // MIME 放宽到 */*：部分文件管理器给 zip 标别的类型会
+                // 拦选；非 zip 由复制后的 magic 校验拦（NOT_ZIP），
+                // .cskin 本身是 zip、过 magic 后走正常校验流程。
+                importLauncher.launch(arrayOf("*/*"))
+            },
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_list_edit),
+            ) {
+                editMode = true
+            },
+            // 多目录新增「方案目录切换」：浏览根下各方案目录，
+            // 点“使用此文件夹”整套切换并重新部署。
+            PrismGlassMenuItem(
+                label = stringResource(R.string.schema_dir_switch),
+                enabled = !dirSwitching && !deployRunning && !importBusy &&
+                    !downloadRunning,
+            ) {
+                dirDetail = null
+                dirBrowser = true
+            },
+        ),
+    )
+    }
+    }
 
     // 管理页保存的部署进度框：部署中不可关闭；失败时明示并可关闭
     // （顺序已自动恢复，见 onSave 回滚）。
@@ -2287,12 +2294,12 @@ private fun SchemeDirBrowserContent(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                     }
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
+                                    // 行尾自绘圆润折线（组 D 续），
+                                    // 不用尖角 KeyboardArrowRight。
+                                    PrismChevron(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             .copy(alpha = 0.3f),
+                                        size = 20.dp,
                                     )
                                 }
                                 if (index < dirs.lastIndex) {

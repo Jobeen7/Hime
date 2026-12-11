@@ -22,8 +22,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +51,8 @@ import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarConfig
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.ArrowDirection
+import com.jobeen.hime.ui.theme.prism.PrismStrokeArrow
 import kotlin.math.roundToInt
 
 /**
@@ -211,8 +211,8 @@ private fun SymbolList(
                         onClick = { onMove(index, index - 1) },
                         enabled = index > 0,
                     ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowUp,
+                        PrismStrokeArrow(
+                            direction = ArrowDirection.Up,
                             contentDescription = stringResource(R.string.toolbar_move_up),
                         )
                     }
@@ -220,8 +220,8 @@ private fun SymbolList(
                         onClick = { onMove(index, index + 1) },
                         enabled = index < symbols.lastIndex,
                     ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
+                        PrismStrokeArrow(
+                            direction = ArrowDirection.Down,
                             contentDescription = stringResource(R.string.toolbar_move_down),
                         )
                     }

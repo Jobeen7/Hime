@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import kotlinx.coroutines.Dispatchers
@@ -159,8 +159,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
             // 三个动作（新增／导入／导出）原来并排成三枚顶栏文字按钮：
             // 文字按钮没有横向内边距，贴屏边被裁，且挤掉标题。
             // 按 Jime 口径收进顶栏 ⋮ 玻璃菜单（菜单本体挂页根 overlay）。
-            PrismIconButton(
-                icon = Icons.Filled.MoreHoriz,
+            PrismMoreButton(
                 contentDescription = stringResource(R.string.more),
                 onClick = { showTopMenu = true },
             )

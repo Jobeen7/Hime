@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,6 +51,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import java.io.File
@@ -227,8 +227,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 contentDescription = stringResource(R.string.share),
                 onClick = { showShareDialog = true },
             )
-            PrismIconButton(
-                icon = Icons.Filled.MoreHoriz,
+            PrismMoreButton(
                 contentDescription = stringResource(R.string.more),
                 onClick = { showMenu = true },
             )
