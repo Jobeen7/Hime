@@ -321,10 +321,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.licenses_index, "about"),
     // 命令面板：离线翻译语言包（F12b）。
     CatalogRow(R.string.translation_packs_title, "ai"),
-    // AI 编辑三开关（命令面板页 ai 分段）＋常用句学习开关（候选页）。
+    // AI 编辑两开关（命令面板页 ai 分段）＋常用句学习开关（候选页）。
     CatalogRow(R.string.ai_edit_panel_enabled_title, "ai", sectionKey = "ai"),
     CatalogRow(R.string.ai_edit_auto_select_title, "ai", sectionKey = "ai"),
-    CatalogRow(R.string.ai_edit_default_last_asr_title, "ai", sectionKey = "ai"),
     CatalogRow(
         R.string.sentence_learning_title, "candidates",
         R.string.candidate_content, sectionKey = "candidates",

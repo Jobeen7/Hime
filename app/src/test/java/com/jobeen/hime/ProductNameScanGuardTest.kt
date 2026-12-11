@@ -20,10 +20,12 @@ import org.junit.Test
  * 匹配口径：ASCII 名须词界命中（前后非 ASCII 字母数字），否则
  * trimEnd / startRime 这类英文词内含子串会成片误报；中文名子串
  * 命中；base64 data URI 先剥离（随机子串非产品名）。豁免只有：
- * 拒检表表项本身（表所在文件的表体行）、词典数据（dicts /
- * candidate-card / opencc / *.dict.yaml，词条是通用词）、licenses
- * 全文、gitignored 厂商源码目录 app/src/main/cpp/deps（不在仓库
- * 跟踪范围，与既有扫查口径一致）。方案名与已豁免的厂商名不在
+ * 拒检表表项本身（表所在文件的表体行）、资产词典数据
+ * （assets 下 dicts / candidate-card / opencc、*.dict.yaml，词条是
+ * 通用词；豁免锚定资产路径，同名源码包照扫）、licenses 全文
+ * （根 licenses/ 与 assets/licenses/）、gitignored 厂商源码目录
+ * app/src/main/cpp/deps（不在仓库跟踪范围，与既有扫查口径一致）。
+ * 方案名与已豁免的厂商名不在
  * 拒检表内，自然不命中。
  * 失败信息只报文件:行，不回显命中的名字。
  */
@@ -72,21 +74,25 @@ class ProductNameScanGuardTest {
         this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
     /** walk 跳过的目录名：版本库/构建生成物，非仓库跟踪内容。 */
-    internal val skipDirs = setOf(".git", "build", ".gradle", ".idea", "node_modules")
+    internal val skipDirs = setOf(
+        ".git", "build", ".gradle", ".idea", "node_modules",
+        ".cxx", ".externalNativeBuild", ".kotlin", "captures",
+    )
 
     /** 目录是否整棵跳过：生成目录按名跳，厂商 deps 按精确路径跳。 */
     internal fun shouldSkipDir(relative: String, name: String): Boolean =
         name in skipDirs || relative.replace('\\', '/') == "app/src/main/cpp/deps"
 
-    private fun isExemptPath(relative: String): Boolean {
+    internal fun isExemptPath(relative: String): Boolean {
         val p = relative.replace('\\', '/')
-        return "/dicts/" in p || "/candidate-card/" in p || "/opencc/" in p ||
-            "/licenses/" in p || p.endsWith(".dict.yaml")
+        return p.startsWith("licenses/") || "/assets/licenses/" in p ||
+            "/assets/candidate-card/" in p || "/assets/dicts/" in p ||
+            "/assets/opencc/" in p || p.endsWith(".dict.yaml")
     }
 
     @Test
     fun repoTree_hasNoThirdPartyInputMethodName() {
-        assertEquals("拒检表应为 28+2 名", 30, RimeKnowledgeAssetsTest.BANNED_NAMES.size)
+        assertEquals("拒检表应为 30 名", 30, RimeKnowledgeAssetsTest.BANNED_NAMES.size)
         val root = repoRoot()
         val binaryExt = setOf(
             "png", "jpg", "jpeg", "gif", "webp", "ico", "ttf", "otf", "woff", "woff2",
