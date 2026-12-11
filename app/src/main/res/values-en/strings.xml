@@ -1913,6 +1913,7 @@
     <string name="scheme_tool_start">Start fetch</string>
     <string name="scheme_tool_status_title">Current scheme package</string>
     <string name="scheme_tool_target_dir">Target directory</string>
+    <string name="scheme_tool_title">Scheme tools</string>
     <string name="scheme_tool_tools_title">Tools</string>
     <string name="scheme_tool_up_to_date">Already up to date, no sync needed</string>
     <string name="select">Select</string>

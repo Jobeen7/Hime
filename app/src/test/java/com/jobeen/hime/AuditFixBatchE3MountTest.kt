@@ -63,12 +63,12 @@ class AuditFixBatchE3MountTest {
     }
 
     @Test
-    fun catalogRows_totalCountIs158() {
-        // 155（staging 真实行数；D 批 #338 已钉死）+ 3 行挂接页标题行。
+    fun catalogRows_totalCountIs159() {
+        // 156（staging 真实行数；D 批 #338 已钉死）+ 3 行挂接页标题行。
         // NEW-4(a)：不给 24 个开关（含 email_suffix_enable）与自学习页
-        // 4 个开关单独立行，行数只 +3。合入时 D 批的 155 断言以此为准
-        // 改 158（见 PR 正文合入注意）。
-        assertEquals(158, catalogRows().size)
+        // 4 个开关单独立行，行数只 +3。合入时 D 批的 156 断言以此为准
+        // 改 159（见 PR 正文合入注意）。
+        assertEquals(159, catalogRows().size)
     }
 
     @Test

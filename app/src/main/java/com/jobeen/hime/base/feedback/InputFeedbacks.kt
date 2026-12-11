@@ -265,8 +265,8 @@ class InputFeedbacks private constructor() {
         /**
          * 自定义音效次之、出厂 pop 最后（B-C4：[soundEffect] 标准分支
          * 与 [skinSoundEffect] 未就绪分支的同款回退，只留一份）。
-         * 不含任何闸口：开关与铃声模式门由调用方在调前判定（B-X2：
-         * RingerGate 只闸皮肤音、不闸标准音是另案缺陷，不在此改）。
+         * 不含任何闸口：开关与铃声模式门由调用方 [soundEffect] 在调前
+         * 判定（B-X2 已修：标准音经 soundEffect 补门，与皮肤音同闸）。
          */
         private fun playCustomOrPop(vol: Float) {
             ensureCustomSoundLoaded()
