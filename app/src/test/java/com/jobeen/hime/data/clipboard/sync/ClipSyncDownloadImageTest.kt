@@ -3,6 +3,8 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.OneClipClient
+import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.SyncClipboardClient
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -77,5 +79,32 @@ class ClipSyncDownloadImageTest {
     fun downloadImage_plainName_unchanged() = runBlocking {
         client().downloadImage("photo.png")
         assertEquals("/api/image/photo.png", lastPath)
+    }
+
+    @Test
+    fun downloadFile_queryAndFragmentChars_areEncodedNotInjected() = runBlocking {
+        val dest = File.createTempFile("recv-", ".tmp")
+        try {
+            val client = SyncClipboardClient(
+                config,
+                OkHttpClient.Builder().addInterceptor { chain ->
+                    val request = chain.request()
+                    lastPath = request.url.encodedPath
+                    lastQuery = request.url.query
+                    lastFragment = request.url.fragment
+                    Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("img".toResponseBody("image/png".toMediaType()))
+                        .build()
+                }.build(),
+            )
+            client.downloadFile("a b?x=1#frag", dest, 3)
+            assertEquals("/file/a%20b%3Fx=1%23frag", lastPath)
+            assertNull(lastQuery)
+            assertNull(lastFragment)
+        } finally {
+            dest.delete()
+        }
     }
 }

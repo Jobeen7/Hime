@@ -130,6 +130,11 @@ object ClipSyncTransport {
                 .get()
             if (!previousEtag.isNullOrEmpty()) builder.header("If-None-Match", previousEtag)
             transport.execute(builder.build()).use { response ->
+                // 404＝服务端确无 current（已确认为空），与网络/鉴权/解析
+                // 失败（抛错）区分：调用方据此决定可否无 If-Match 推送。
+                if (response.code == 404) {
+                    return@withContext FetchResult(null, null)
+                }
                 if (response.code == 304) {
                     return@withContext FetchResult(null, response.header("ETag")?.let { REVISION_ETAG_PREFIX + it } ?: lastRevision)
                 }
@@ -179,7 +184,7 @@ object ClipSyncTransport {
             withContext(Dispatchers.IO) {
                 val dirUrl = "${baseUrl}file/"
                 transport.mkcolQuiet(dirUrl)
-                val request = transport.request("${dirUrl}${fileName}")
+                val request = transport.request(fileUrl(baseUrl, fileName))
                     .put(file.asRequestBody(contentType.toMediaType()))
                     .build()
                 transport.execute(request).use { response ->
@@ -199,8 +204,7 @@ object ClipSyncTransport {
                 if (declaredSize > ClipSyncWire.MAX_TRANSFER_BYTES) {
                     throw IOException("SyncClipboard file too large: $declaredSize")
                 }
-                val safeName = dataName.substringAfterLast('/').substringAfterLast('\\')
-                val request = transport.request("${baseUrl}file/$safeName").get().build()
+                val request = transport.request(fileUrl(baseUrl, dataName)).get().build()
                 transport.execute(request).use { response ->
                     if (!response.isSuccessful) {
                         throw IOException("SyncClipboard file download failed: ${response.code}")
@@ -248,6 +252,20 @@ object ClipSyncTransport {
                 if (!response.isSuccessful) throw IOException("SyncClipboard history query failed: ${response.code}")
                 ClipSyncWire.json.decodeFromString(response.bodyStringAtMost())
             }
+        }
+
+        /**
+         * 附件文件 URL：文件名只取 basename 并按路径段编码，
+         * 服务端 dataName 含 `?#空格` 不得改写 URL 结构（与 OneClip
+         * downloadImage 同口径）；空名/`.`/`..` 直接拒绝。
+         */
+        internal fun fileUrl(base: String, fileName: String): String {
+            val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
+            if (safeName.isEmpty() || safeName == "." || safeName == "..") {
+                throw IOException("SyncClipboard file name invalid")
+            }
+            return (base + "file/").toHttpUrl().newBuilder()
+                .addPathSegment(safeName).build().toString()
         }
 
         suspend fun testConnection(): Boolean = withContext(Dispatchers.IO) {

@@ -103,4 +103,10 @@ class ClipExtractEngineTest {
         assertEquals(listOf("123"), ClipExtractEngine.previewMatches("""\d+""", "abc 123"))
         assertEquals(emptyList<String>(), ClipExtractEngine.previewMatches("""\d+""", "abc"))
     }
+
+    @Test
+    fun extractBuiltin_beyondScanLimit_notExtracted() {
+        val text = "x".repeat(ClipExtractEngine.MAX_SCAN_LENGTH) + " https://example.com/late"
+        assertTrue(ClipExtractEngine.extractBuiltin(text).none { it.kind == ClipExtractEngine.KIND_LINK })
+    }
 }

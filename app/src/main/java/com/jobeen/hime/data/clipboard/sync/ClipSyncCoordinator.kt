@@ -13,6 +13,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.SyncClipboardClient
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardRecord
 import com.jobeen.hime.data.manager.ClipboardManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,7 +94,11 @@ object ClipSyncCoordinator {
         val config = ClipSyncPrefs.loadConfig(app)
         if (!config.isConfigured) return SyncResult.NotConfigured
         val result = syncMutex.withLock {
-            runCatching { syncLocked(app, config) }.getOrElse { e ->
+            try {
+                syncLocked(app, config)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 Timber.w(e, "clipboard sync failed")
                 SyncResult.Failed(e.message ?: e.javaClass.simpleName)
             }
@@ -126,6 +131,8 @@ object ClipSyncCoordinator {
                         client.watchEvents {
                             appScope.launch(Dispatchers.IO) { syncNow(app) }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Timber.w(e, "oneclip live sync interrupted")
                     } finally {
@@ -191,13 +198,15 @@ object ClipSyncCoordinator {
                 val seenIds = LinkedHashSet<String>()
                 val historyItems = ArrayList<ClipSyncItem>()
                 var newCursor: String? = null
-                var historySupported: Boolean? = null
-                for (page in 1..MAX_HISTORY_PAGES) {
-                    val pageRecords = runCatching {
-                        client.queryHistoryPage(page, cursor)
-                    }.getOrNull() ?: break
-                    if (pageRecords.isEmpty()) break
-                    historySupported = true
+                // 任一页拉取失败（网络/鉴权/解析）整轮中止：已拉部分
+                // 不得当完整结果、游标不得推进（未拉旧页会因
+                // modifiedAfter 永远漏拉）。仅 404/405（接口不存在，
+                // queryHistoryPage 返回 null）回落 current。
+                val historyPages = fetchHistoryPages(MAX_HISTORY_PAGES) { page ->
+                    client.queryHistoryPage(page, cursor)
+                }
+                val historySupported = historyPages != null
+                for (pageRecords in historyPages.orEmpty()) {
                     val merged = ClipSyncWire.mergeHistoryRecords(pageRecords)
                     if (merged.maxLastModified != null &&
                         (newCursor == null || ClipSyncWire.compareModified(merged.maxLastModified, newCursor) > 0)
@@ -224,10 +233,11 @@ object ClipSyncCoordinator {
                         if (seenIds.add(item.id)) historyItems.add(item)
                     }
                 }
-                if (historySupported == true) {
-                    val current = runCatching { client.fetchCurrent(lastRevision) }.getOrNull()
-                    val revision = current?.revision ?: lastRevision
-                    val (currentItem, unverified) = current?.item?.let { item ->
+                if (historySupported) {
+                    // current 拉取失败整轮中止，不拿历史部分冒充完整结果推进游标。
+                    val current = client.fetchCurrent(lastRevision)
+                    val revision = current.revision ?: lastRevision
+                    val (currentItem, unverified) = current.item?.let { item ->
                         resolveCurrentAttachment(app, client, item)
                     } ?: (null to false)
                     val currentItems = currentItem?.let { listOf(it) }.orEmpty()
@@ -286,9 +296,6 @@ object ClipSyncCoordinator {
         return when (config.backend) {
             ClipSyncBackend.SYNC_CLIPBOARD -> {
                 val client = SyncClipboardClient(config)
-                val current = runCatching { client.fetchCurrent(remoteRevision) }.getOrNull()
-                val remoteText = current?.item?.text
-                if (remoteText == latest.text) return 0
                 val item = ClipSyncWire.SyncClipboardItem(
                     id = latest.id,
                     type = "Text",
@@ -299,28 +306,27 @@ object ClipSyncCoordinator {
                     size = latest.text.toByteArray(Charsets.UTF_8).size.toLong(),
                 )
                 try {
-                    // P2-4：带拉取到的 ETag 做 If-Match；412 即远端在拉取后
-                    // 又被另一设备改过：重拉一次再定——远端已是本机内容则
-                    // 无事可做，否则让远端新写者胜出（本机条目下次同步先
-                    // 拉取合并后再推），绝不盲目覆盖丢更新。
-                    client.putCurrent(item, current?.revision)
-                } catch (e: SyncClipboardClient.PreconditionFailedException) {
-                    val fresh = runCatching { client.fetchCurrent(null) }.getOrNull()
-                    Timber.w(
-                        "clipboard push skipped after 412: " +
-                            "remote changed since fetch, fresh matches local=" +
-                            (fresh?.item?.text == latest.text),
+                    // 拉取失败整轮中止、绝不盲推；确认为空（404）才无
+                    // If-Match 推送。412 即远端在拉取后又被另一设备改过：
+                    // 让远端新写者胜出（本机条目下次同步先拉取合并后再推）。
+                    pushSyncClipboardText(
+                        latestText = latest.text,
+                        fetchCurrent = { client.fetchCurrent(remoteRevision) },
+                        putCurrent = { revision -> client.putCurrent(item, revision) },
                     )
-                    return 0
+                } catch (e: SyncClipboardClient.PreconditionFailedException) {
+                    Timber.w("clipboard push skipped after 412: remote changed since fetch")
+                    0
                 }
-                1
             }
             ClipSyncBackend.ONE_CLIP -> {
                 val client = OneClipClient(config)
-                val current = runCatching { client.fetchCurrent() }.getOrNull()
-                if (current?.text == latest.text) return 0
-                client.uploadText(latest.text)
-                1
+                // 拉取失败整轮中止、绝不盲推；404 确认为空才推送。
+                pushOneClipText(
+                    latestText = latest.text,
+                    fetchCurrent = { client.fetchCurrent() },
+                    uploadText = { client.uploadText(it) },
+                )
             }
             ClipSyncBackend.CLIP_CASCADE -> {
                 val client = ClipCascadeClient(config)
@@ -379,14 +385,15 @@ object ClipSyncCoordinator {
             when (config.backend) {
                 ClipSyncBackend.SYNC_CLIPBOARD -> {
                     val client = SyncClipboardClient(config)
+                    // 先拉 current 再上传：拉取失败中止本次附件推送，
+                    // 不盲目覆盖；确认为空（404）才无 If-Match 推送。
+                    val current = client.fetchCurrent(null)
                     client.uploadFile(
                         staged.fileName, staged.file,
                         staged.mimeType ?: "application/octet-stream",
                     )
-                    // P2-4：附件推 current 同样带拉取到的 ETag 做 If-Match；
-                    // 412 即并发改写，附件本体已上传、只丢弃本次 current
-                    // 覆盖（本机附件下次同步再推），不盲目覆盖远端新内容。
-                    val current = runCatching { client.fetchCurrent(null) }.getOrNull()
+                    // P2-4：附件推 current 带拉取到的 ETag 做 If-Match；
+                    // 412 即并发改写，只丢弃本次 current 覆盖。
                     try {
                         client.putCurrent(
                             ClipSyncWire.SyncClipboardItem(
@@ -398,7 +405,7 @@ object ClipSyncCoordinator {
                                 dataName = staged.fileName,
                                 size = staged.sizeBytes,
                             ),
-                            current?.revision,
+                            current.revision,
                         )
                     } catch (e: SyncClipboardClient.PreconditionFailedException) {
                         Timber.w("clipboard attachment push skipped after 412")
@@ -432,6 +439,7 @@ object ClipSyncCoordinator {
             }
             true
         }.getOrElse { e ->
+            if (e is CancellationException) throw e
             Timber.w(e, "clipboard attachment upload failed")
             false
         }
@@ -475,6 +483,9 @@ object ClipSyncCoordinator {
                 return null to false
             }
             base.copy(localUri = final.absolutePath) to !hasHash
+        } catch (e: CancellationException) {
+            tmp.delete()
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "clipboard attachment download failed")
             tmp.delete()
@@ -519,6 +530,9 @@ object ClipSyncCoordinator {
                 text = base.text.ifBlank { item.dataName },
                 localUri = final.absolutePath,
             ) to true
+        } catch (e: CancellationException) {
+            tmp.delete()
+            throw e
         } catch (e: Exception) {
             Timber.w(e, "OneClip image download failed")
             tmp.delete()
@@ -528,11 +542,68 @@ object ClipSyncCoordinator {
 
     private suspend fun loadLocalItems(app: Context): List<ClipSyncItem> =
         withContext(Dispatchers.IO) {
-            val db = runCatching { ClipboardDatabase.getInstance(app) }.getOrNull()
-                ?: return@withContext emptyList()
-            runCatching { db.clipboardDao().getAllActive() }.getOrNull().orEmpty()
-                .map { it.toSyncItem() }
+            // 本地读失败整轮中止：当空表会把远端全判新增并照常推进游标。
+            try {
+                ClipboardDatabase.getInstance(app).clipboardDao().getAllActive()
+                    .map { it.toSyncItem() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "clipboard local read failed, sync aborted")
+                throw IOException("local clipboard read failed", e)
+            }
         }
+
+    /**
+     * 历史分页拉取接缝：首轮 null＝服务端无历史接口（404/405），
+     * 返回 null 由调用方回落 current；空页即拉完；后续页 null 或
+     * 任一页抛错（网络/鉴权/解析）原样上抛整轮中止——已拉部分
+     * 不得当完整结果、游标不得推进。
+     */
+    internal suspend fun fetchHistoryPages(
+        maxPages: Int,
+        fetchPage: suspend (Int) -> List<ClipSyncWire.SyncClipboardHistoryRecord>?,
+    ): List<List<ClipSyncWire.SyncClipboardHistoryRecord>>? {
+        val pages = ArrayList<List<ClipSyncWire.SyncClipboardHistoryRecord>>()
+        for (page in 1..maxPages) {
+            val records = fetchPage(page)
+            if (records == null) {
+                if (page == 1) return null
+                throw IOException("clipboard history page $page unavailable")
+            }
+            if (records.isEmpty()) break
+            pages += records
+        }
+        return pages
+    }
+
+    /**
+     * SyncClipboard 推送接缝：先拉 current 再推。拉取抛错原样上抛
+     * （不调用 putCurrent、不盲推）；远端已是本机文本不推；
+     * 确认为空（item=null）或远端不同才带 revision 推送。
+     */
+    internal suspend fun pushSyncClipboardText(
+        latestText: String,
+        fetchCurrent: suspend () -> SyncClipboardClient.FetchResult,
+        putCurrent: suspend (String?) -> Unit,
+    ): Int {
+        val current = fetchCurrent()
+        if (current.item?.text == latestText) return 0
+        putCurrent(current.revision)
+        return 1
+    }
+
+    /** OneClip 推送接缝：同 [pushSyncClipboardText]，拉取失败不盲推。 */
+    internal suspend fun pushOneClipText(
+        latestText: String,
+        fetchCurrent: suspend () -> ClipSyncWire.SyncClipboardItem?,
+        uploadText: suspend (String) -> Unit,
+    ): Int {
+        val current = fetchCurrent()
+        if (current?.text == latestText) return 0
+        uploadText(latestText)
+        return 1
+    }
 
     // ── 映射 ──
 
@@ -594,6 +665,7 @@ object ClipSyncCoordinator {
                 }
             }
         }.getOrElse { e ->
+            if (e is CancellationException) throw e
             Timber.w(e, "clipboard sync test failed")
             false
         }

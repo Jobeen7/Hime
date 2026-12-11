@@ -80,8 +80,9 @@ object ClipboardManager {
         // （非撕裂数据），下次新增即收敛，不影响恢复正确性。
         // 注意不用 androidx edit{} 扩展：它在 lambda 后自动 apply()，
         // 同步落盘须用显式 editor.commit()。
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val committed = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putInt(KEY_MAX_ENTRIES, value).commit()
+        if (!committed) Timber.w("clipboard max entries commit failed")
         // 上限调低后立即清理存量：旧实现只在下一次新增条目时才顺带 trimExcess，
         // 不再复制新内容的话超限条目会一直留着，设置看起来不生效
         val app = context.applicationContext
@@ -315,24 +316,22 @@ object ClipboardManager {
             // 后、落库前再挤进一条，置顶数悄悄超过上限。
             db.withTransaction {
                 val dao = db.clipboardDao()
-                if (pinned && dao.pinnedByText(text) != true &&
-                    dao.countPinned() >= MAX_PINNED
-                ) {
-                    // 已置顶条目重复置顶是幂等操作、不占新名额（上面按
-                    // pinnedByText 放行）；未置顶条目在置顶数已达上限时
-                    // 拒绝，不落库。取消置顶永远放行
-                    false
-                } else {
-                    dao.setPinnedByText(text, pinned)
-                    true
+                val current = dao.pinnedByText(text)
+                when {
+                    // 不存在目标：Error，不冒充达上限或成功。
+                    current == null -> PinResult.Error
+                    pinned && !current && dao.countPinned() >= MAX_PINNED -> {
+                        // 已置顶条目重复置顶是幂等操作、不占新名额；
+                        // 未置顶条目在置顶数已达上限时拒绝，不落库。
+                        // 取消置顶永远放行。
+                        PinResult.Limit
+                    }
+                    dao.setPinnedByText(text, pinned) > 0 -> PinResult.Ok
+                    else -> PinResult.Error
                 }
             }
         }
-        return when (result) {
-            null -> PinResult.Error
-            true -> PinResult.Ok
-            false -> PinResult.Limit
-        }
+        return result ?: PinResult.Error
     }
 
     // ── 自定义分组（H2-4） ──
@@ -360,9 +359,13 @@ object ClipboardManager {
         else -> entries.filter { it.groupId == groupId }
     }
 
-    /** 全部自定义分组（按新建顺序）。 */
+    /** 全部自定义分组（按新建顺序）；数据库失败返回 null，与真空分开。 */
+    suspend fun getGroupsOrNull(context: Context): List<ClipboardGroup>? =
+        db(context) { db -> db.clipboardDao().getAllGroups() }
+
+    /** 全部自定义分组（按新建顺序）；失败回落空表（旧口径，调用方能区分时用 [getGroupsOrNull]）。 */
     suspend fun getGroups(context: Context): List<ClipboardGroup> =
-        db(context) { db -> db.clipboardDao().getAllGroups() } ?: emptyList()
+        getGroupsOrNull(context) ?: emptyList()
 
     /** [createGroup] 的结果：成功带新分组 id；其余四态调用方分别提示。 */
     sealed class CreateGroupResult {
@@ -444,9 +447,10 @@ object ClipboardManager {
             db.withTransaction {
                 val dao = db.clipboardDao()
                 dao.clearGroupById(id)
-                dao.deleteGroupById(id)
+                // 不存在目标命中 0 行：不得报成功。
+                dao.deleteGroupById(id) > 0
             }
-        } != null
+        } ?: false
 
     /**
      * 把一条记录移进/移出分组（groupId = 0 为未分组）。
@@ -462,8 +466,7 @@ object ClipboardManager {
                 if (groupId != 0L && dao.getGroupById(groupId) == null) {
                     false
                 } else {
-                    dao.setGroupByText(text, groupId)
-                    true
+                    dao.setGroupByText(text, groupId) > 0
                 }
             }
         } ?: false
@@ -559,6 +562,13 @@ object ClipboardManager {
             db.withTransaction {
                 val dao = db.clipboardDao()
                 val existing = dao.getByText(displayText)
+                // 同文本同类型已在本地（且附件本体相同或远端无本体）：
+                // 不删旧重插刷新时间/顺序，避免每轮同步 churn 与计数虚高。
+                if (existing != null && existing.kind == item.kind.name &&
+                    (item.localUri.isEmpty() || existing.localUri == item.localUri)
+                ) {
+                    return@withTransaction false
+                }
                 dao.deleteByText(displayText)
                 dao.insert(
                     ClipboardRecord(
