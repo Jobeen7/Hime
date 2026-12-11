@@ -442,6 +442,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_title)) {
             val shuangpinHintsSwitchChange: (Boolean) -> Unit = { saveSnapshot(snapshot.copy(enabled = it)) }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_enable),
                 subtitle = stringResource(R.string.shuangpin_hints_enable_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_enable)),
@@ -453,6 +454,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             )
             snapshot.presets.forEach { preset ->
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = preset.name,
                     subtitle = presetSubtitle(preset),
                     leading = {
@@ -510,6 +512,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                 )
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = newPresetText,
                 modifier = Modifier.rowAnchor(newPresetText),
                 onClick = { openEditor(null) },
@@ -517,18 +520,21 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
         }
         ScreenComponent.SettingsGroup(title = stringResource(R.string.shuangpin_hints_group_manage)) {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_file),
                 subtitle = stringResource(R.string.shuangpin_hints_import_file_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_file)),
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_link),
                 subtitle = stringResource(R.string.shuangpin_hints_import_link_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_link)),
                 onClick = { showImportLink = true },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_export_all),
                 subtitle = stringResource(R.string.shuangpin_hints_export_all_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_export_all)),
@@ -539,6 +545,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                 },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_reset),
                 subtitle = stringResource(R.string.shuangpin_hints_reset_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_reset)),

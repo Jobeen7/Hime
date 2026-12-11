@@ -125,6 +125,7 @@ fun PhraseSettingsScreen(
                 PhraseManager.setShortcutEnabled(context, it)
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = shortcutTitle,
                 modifier = Modifier.rowAnchor(shortcutTitle),
                 onClick = { onShortcutChange(!shortcutEnabled) },
@@ -140,6 +141,7 @@ fun PhraseSettingsScreen(
                 refreshTick++
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = autoSortTitle,
                 modifier = Modifier.rowAnchor(autoSortTitle),
                 onClick = { onAutoSortChange(!autoSortEnabled) },

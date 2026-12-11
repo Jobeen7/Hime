@@ -194,15 +194,6 @@ object DockLens {
     /** _pressSpring：withDampingRatio(mass 1, stiffness 311, ratio 0.593)（:76-80）。 */
     val PRESS_SPRING = Spring(stiffness = 311f, dampingRatio = 0.593f)
 
-    /** 玻璃透镜的 Backdrop 链（见文件头空项 D）：blur 0、saturation 1、lens 12/24、色散开。 */
-    val LENS_GLASS_CHAIN = GlassChain(
-        blurDp = 0f,
-        saturation = 1f,
-        lensHeightDp = 12f,
-        lensAmountDp = 24f,
-        chromaticAberration = true,
-    )
-
     // ---- 布局（_DockLayout，navigation_dock.dart:126-281；_dockLayout :318-356） ----
 
     private data class Spread(

@@ -1618,6 +1618,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = luaTitle,
                     subtitle = stringResource(
                         R.string.schema_import_lua_disable_subtitle,

@@ -218,6 +218,7 @@ fun AboutTabContent(
     val diagShareTitle = stringResource(R.string.about_diag_share)
     val msgContactOpenFailed = stringResource(R.string.about_contact_open_failed)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
+    val msgResetFailed = stringResource(R.string.about_reset_failed)
 
     // 导出诊断日志与联系入口：.11 AboutScreen 现行逻辑整段保留
     // （本地模型版是 .9 旧导出：只打包缓冲+最近崩溃、空包门、cacheDir
@@ -503,7 +504,7 @@ fun AboutTabContent(
                     }.onFailure {
                         android.widget.Toast.makeText(
                             context,
-                            context.getString(R.string.about_reset_failed),
+                            msgResetFailed,
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }

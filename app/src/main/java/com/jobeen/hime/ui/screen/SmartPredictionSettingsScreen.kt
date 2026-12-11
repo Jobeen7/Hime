@@ -23,6 +23,7 @@ import com.jobeen.hime.ui.SmartPredictionSettingsViewModel
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import androidx.compose.ui.unit.dp
 
 /**
  * 智能预测设置页（C02）：
@@ -86,6 +87,7 @@ fun SmartPredictionSettingsScreen(
     ) {
         SettingsGroup(title = stringResource(R.string.smart_prediction_group_switch)) {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_enable),
                 subtitle = stringResource(R.string.smart_prediction_enable_desc),
                 modifier = Modifier.rowAnchor(
@@ -141,6 +143,7 @@ fun SmartPredictionSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_retrain),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_retrain),
@@ -169,6 +172,7 @@ fun SmartPredictionSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_export),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_export),
@@ -179,6 +183,7 @@ fun SmartPredictionSettingsScreen(
                 },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_import),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_import),
@@ -189,6 +194,7 @@ fun SmartPredictionSettingsScreen(
                 onClick = { importFile.launch(arrayOf("*/*")) },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_save),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_save),
@@ -197,6 +203,7 @@ fun SmartPredictionSettingsScreen(
                 onClick = { viewModel.saveLearningData(context) },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_refresh),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_refresh),

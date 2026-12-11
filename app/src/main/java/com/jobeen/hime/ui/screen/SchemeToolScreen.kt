@@ -395,6 +395,7 @@ fun SchemeToolScreen() {
         ) {
             SettingsGroup(title = stringResource(R.string.scheme_tool_status_title)) {
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = SchemeDirs.currentDirName(context),
                     subtitle = "$lastSyncText\n$statusSummary",
                     modifier = Modifier.rowAnchor(SchemeDirs.currentDirName(context)),
@@ -405,12 +406,14 @@ fun SchemeToolScreen() {
             SettingsGroup(title = stringResource(R.string.scheme_tool_scheme_title)) {
                 val entry = selectedEntry
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = entry?.name ?: "—",
                     subtitle = entry?.let { "${it.repo}@${it.branch}" },
                     modifier = Modifier.rowAnchor(entry?.name ?: "—"),
                     onClick = { showCatalogPicker = true },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_mode_incremental),
                     subtitle = stringResource(R.string.scheme_tool_mode_incremental_desc),
                     leading = {
@@ -421,6 +424,7 @@ fun SchemeToolScreen() {
                     },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_mode_fresh),
                     subtitle = stringResource(R.string.scheme_tool_mode_fresh_desc),
                     leading = {
@@ -432,6 +436,7 @@ fun SchemeToolScreen() {
                 )
                 val target = selectedEntry?.let { targetDir(it) }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_target_dir),
                     subtitle = target?.path,
                     modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_target_dir)),
@@ -465,11 +470,13 @@ fun SchemeToolScreen() {
             }
             SettingsGroup(title = stringResource(R.string.scheme_tool_tools_title)) {
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_check_update),
                     modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_check_update)),
                     onClick = { startSync(SyncMode.INCREMENTAL) },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_local_status),
                     modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_local_status)),
                     onClick = {
@@ -482,6 +489,7 @@ fun SchemeToolScreen() {
                     },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_history),
                     modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_history)),
                     onClick = {
@@ -493,6 +501,7 @@ fun SchemeToolScreen() {
                     },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.scheme_tool_backups),
                     modifier = Modifier.rowAnchor(stringResource(R.string.scheme_tool_backups)),
                     onClick = {

@@ -192,12 +192,13 @@ class SimplifyDeadCodeGuardTest {
                 if ("com.google.android.material" in line) hits.add("${f.path}:${idx + 1}")
             }
         }
-        // 液态玻璃入树后 DockLens/ThemeColor 同用 Hct/TonalPalette 算透镜与
-        // 主题色（与 PerfPanelSupport 同一用途、同一依赖，不新增依赖）。
-        val allowed = listOf("PerfPanelSupport", "DockLens", "ThemeColor")
+        // 液态玻璃入树后 DockLens 同用 Hct 算透镜（与 PerfPanelSupport
+        // 同一用途、同一依赖，不新增依赖）；ThemeColor 死代码已删
+        // （深审修复批），引用只剩这两处。
+        val allowed = listOf("PerfPanelSupport", "DockLens")
         assertTrue(
             "material 只能由 Hct 用途文件引用：$hits",
-            hits.all { h -> allowed.any { it in h } } && hits.size == 5,
+            hits.all { h -> allowed.any { it in h } } && hits.size == 2,
         )
     }
 

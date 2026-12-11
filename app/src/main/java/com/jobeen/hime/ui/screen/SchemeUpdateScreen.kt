@@ -618,6 +618,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
     SettingsGroup(title = stringResource(R.string.update_mirror_hosts_title)) {
         val mirrorTitle = stringResource(R.string.update_mirror_title)
         PrismRow(
+            horizontalPadding = 0.dp,
             title = mirrorTitle,
             modifier = Modifier.rowAnchor(mirrorTitle),
             showChevron = false,
@@ -646,6 +647,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
         )
         val addTitle = stringResource(R.string.update_mirror_add)
         PrismRow(
+            horizontalPadding = 0.dp,
             title = addTitle,
             modifier = Modifier.rowAnchor(addTitle),
             showChevron = false,
@@ -665,6 +667,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
             hostsEnabled = it
         }
         PrismRow(
+            horizontalPadding = 0.dp,
             title = hostsTitle,
             subtitle = stringResource(R.string.update_hosts_enable_desc),
             onClick = { onHostsCheckedChange(!hostsEnabled) },

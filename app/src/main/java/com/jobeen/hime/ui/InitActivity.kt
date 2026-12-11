@@ -47,6 +47,9 @@ import com.jobeen.hime.ImeApplication
 import com.jobeen.hime.R
 
 class InitActivity : ImeActivity() {
+    // for-result 页不挂底栏：点底栏退出会让主页收到 CANCELED 自关。
+    override val showDock = false
+
     @Composable
     override fun Content() {
         val app = ImeApplication.getInstance()

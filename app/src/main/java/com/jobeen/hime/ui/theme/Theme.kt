@@ -140,6 +140,16 @@ private val ExpressiveShapesScheme = Shapes(
  */
 val LocalMonetCardColor = compositionLocalOf { SurfaceContainerLight }
 
+/**
+ * primary 上的文字色：黑白取对比度高者。WCAG 相对亮度下黑白交叉点
+ * L = √0.0525 − 0.05 ≈ 0.1791（(L+0.05)/0.05 = 1.05/(L+0.05)），
+ * 阈值取交叉点保证任一 primary 对比度 ≥4.58。旧阈值 0.55 过高，
+ * 深色品牌色 #5FD3C4（L≈0.53）误取白字、对比度只有 1.81
+ * （深审 A 组 P1-2）；逐套配色由 PaletteContrastTest 守卫。
+ */
+internal fun onPrimaryFor(primary: Color): Color =
+    if (primary.luminance() > 0.1791f) Color.Black else Color.White
+
 @SuppressLint("ContextCastToActivity")
 @Composable
 fun ImeTheme(
@@ -170,14 +180,15 @@ fun ImeTheme(
     }
     // 莫奈时强调色本身就是壁纸主色，再覆盖等于把动态色改回固定色。
     // 默认品牌配色的 accent／accentLight 即 Color.kt 的 PrimaryDark／
-    // PrimaryLight，primary 不变；onPrimary 按亮度公式取黑白（深色品牌
-    // accent 亮度 0.53 → 白，.11 原值 OnPrimaryDark #00332E 不再用）。
+    // PrimaryLight，primary 不变；onPrimary 按实际 primary（分深浅）
+    // 的 WCAG 相对亮度取黑白，见 onPrimaryFor。
+    val primary = if (darkTheme) palette.accent else palette.accentLight
     val colorScheme = if (useDynamic) {
         baseScheme
     } else {
         baseScheme.copy(
-            primary = if (darkTheme) palette.accent else palette.accentLight,
-            onPrimary = if (palette.accent.luminance() > 0.55f) Color.Black else Color.White,
+            primary = primary,
+            onPrimary = onPrimaryFor(primary),
         )
     }
 

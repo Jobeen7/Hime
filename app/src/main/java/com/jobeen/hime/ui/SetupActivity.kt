@@ -55,6 +55,9 @@ import com.jobeen.hime.ui.theme.ExpressiveShapes
 class SetupActivity : ImeActivity() {
     override val useEdgeToEdge = false
 
+    // for-result 页不挂底栏：点底栏退出会让主页收到 CANCELED 自关。
+    override val showDock = false
+
     private var isImeEnabled by mutableStateOf(false)
     private var isImeDefault by mutableStateOf(false)
 

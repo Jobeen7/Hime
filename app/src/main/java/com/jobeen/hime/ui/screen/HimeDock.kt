@@ -45,16 +45,24 @@ enum class HimeTab(val icon: ImageVector) {
  * - 工具：RIME／候选与预测／输入统计／AI 辅助／语音输入（Jime 五项）＋键盘内截图
  * - 关于：外观与主题／外观编辑／关于（Jime 的关于页把主题放在第一行）
  *
- * Hime 比 Jime 多出来的页（键盘菜单、符号栏、硬件键盘、性能、布局编辑、
- * 语音 AI）不再单独占主页行，改挂到「键盘设置」与「语音」页内当分类，
- * 免得主页被撑到十几行 —— Jime 主页只有 5 行。
+ * Hime 比 Jime 多出来的页（键盘菜单、布局编辑、符号栏、硬件键盘、
+ * 性能、语音 AI）按 .11 目录分组挂回对应页签：键盘类四页进主页、
+ * 性能与语音 AI 进工具。深审 A 组 P0-1 实证：此前只写注释说改挂
+ * 页内分类、实际没挂，六页无入口；入口可达性由
+ * TabEntryReachabilityTest 守卫（目录每页必有入口）。
  */
 fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
-    HimeTab.HOME -> listOf("schema", "keyboard", "fonts", "toolbar", "skin")
+    HimeTab.HOME -> listOf(
+        "schema", "keyboard", "fonts", "toolbar", "skin",
+        "keyboardMenu", "layout_editor", "symbol_bar", "hardware_keyboard",
+    )
     HimeTab.FILES -> listOf(
         "scheme_update", "files", "backup", "userdict", "phrase", "clipboard",
     )
-    HimeTab.TOOLS -> listOf("rime", "candidates", "stats", "ai", "voice", "kb_screenshot")
+    HimeTab.TOOLS -> listOf(
+        "rime", "candidates", "stats", "ai", "voice", "voice_ai",
+        "performance", "kb_screenshot",
+    )
     HimeTab.ABOUT -> listOf("theme", "logs", "diag_export", "licenses", "reset", "about")
 }
 

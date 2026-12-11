@@ -167,9 +167,6 @@ fun PrismRowDivider(startInset: Dp = PrismMetrics.listRowHorizontalPadding) {
  * 列表行：字形＋标题＋可选副标题＋尾随内容（默认 ›）。
  * 单行纵向 15.5dp、双行 10dp，最小高 54dp；整行可点。
  */
-/** GroupCard 内部为 true 时，行自己画一张 26dp 玻璃卡（对齐参考图的逐行卡片）。 */
-val LocalPrismRowCard = androidx.compose.runtime.compositionLocalOf { false }
-
 @Composable
 fun PrismRow(
     title: String,
@@ -183,9 +180,10 @@ fun PrismRow(
     trailing: (@Composable () -> Unit)? = null,
     // 行内左右留白：默认取 16dp（与卡片内边距一致），修正图标/文字贴边。
     horizontalPadding: Dp = PrismMetrics.listRowHorizontalPadding,
-    // 副标题行数上限：默认 1（iOS 列表常态），长说明（如符号栏的两个开关）
-    // 传 2–3 行，避免被省略号截断成半句话。
-    subtitleMaxLines: Int = 1,
+    // 副标题行数上限：默认不限行，对齐 .11 SwitchRow/ActionRow 口径
+    // （深审 B 组 P1-2：默认 1 行把长说明截成省略号）；要截断的调用方
+    // 显式传行数。
+    subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
     val colors = prismColors
     val interaction = remember { MutableInteractionSource() }
@@ -206,18 +204,8 @@ fun PrismRow(
     } else {
         PrismMetrics.listTwoLineRowVerticalPadding
     }
-    val asCard = LocalPrismRowCard.current
-    val rowModifier = if (asCard) {
-        Modifier
-            .fillMaxWidth()
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
-    } else {
-        Modifier
-    }
-    val row: @Composable () -> Unit = {
     Row(
         modifier = modifier
-            .then(rowModifier)
             .heightIn(min = PrismMetrics.listRowMinHeight)
             .scale(pressScale)
             .then(
@@ -271,13 +259,6 @@ fun PrismRow(
             PrismChevron()
         }
     }
-    }
-    if (asCard) {
-        GlassSurface(modifier = Modifier.fillMaxWidth(), cornerRadius = 26.dp) { androidx.compose.foundation.layout.Column { row() } }
-    } else {
-        row()
-    }
-
 }
 
 /** 行尾折线几何：18dp 画布，dx 4、dy 6、线宽 1.8（顶栏 20dp 几何等比缩）。 */
@@ -1197,6 +1178,11 @@ fun PrismChip(
     }
 }
 /** 统一复选框：替换 Material `Checkbox`（选中＝强调色圆角实心 + 白勾）。
+ *
+ * 数值自定暂行（深审 D 组 §4 #6：此前无出处标注）：触区 24dp、方块
+ * 20dp、圆角 6dp、未选边 1.5dp、禁用 alpha 0.38、勾 12dp／线宽
+ * 0.16／坐标 (0.12,0.55)-(0.42,0.84)-(0.90,0.18)，均为 Material
+ * 常规尺寸档，待真机看后定版。
  *
  * `onCheckedChange = null` 与 Material 同义：整行处理点按，方块自身不响应。
  */

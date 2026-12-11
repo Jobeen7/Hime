@@ -259,32 +259,36 @@ fun GlassSurface(
     // 标准 → regular 档参数；
     // 极致 → 折射更深、饱和更高、模糊更厚。
     val mode = PrismThemeSettings.liquidGlass
-    if (backdrop == null || mode == LiquidGlassMode.NONE) {
-        val solid = androidx.compose.ui.graphics.lerp(prismColors.page, style.tint, style.tint.alpha)
-        Box(modifier.clip(shape).background(solid)) {
-            content()
-        }
+    // 结构恒定（深审 E 组 P1，仿 GlassPageRoot）：单 Box＋条件 modifier，
+    // 背板 lifecycle 翻转（onStop→null／onStart→重建）或档位切到 NONE
+    // 时 content 子树位置不变，框内 remember 状态不丢；旧双分支各一份
+    // content()，翻转即销毁重建子树。
+    val effective = if (mode == LiquidGlassMode.ULTRA) {
+        style.copy(
+            lens = style.lens * 1.6f,
+            saturation = style.saturation * 1.12f,
+            blur = style.blur * 1.5f,
+        )
     } else {
-        val effective = if (mode == LiquidGlassMode.ULTRA) {
-            style.copy(
-                lens = style.lens * 1.6f,
-                saturation = style.saturation * 1.12f,
-                blur = style.blur * 1.5f,
-            )
-        } else {
-            style
-        }
-        Box(
-            modifier = modifier.flGlassChain(
-                backdrop = backdrop,
-                shape = shape,
-                tint = effective.tint,
-                blurDp = effective.blur,
-                lensDp = effective.lens,
-                saturation = effective.saturation,
-            ),
-        ) {
-            content()
-        }
+        style
+    }
+    val solid = androidx.compose.ui.graphics.lerp(prismColors.page, style.tint, style.tint.alpha)
+    Box(
+        modifier = modifier.then(
+            if (backdrop == null || mode == LiquidGlassMode.NONE) {
+                Modifier.clip(shape).background(solid)
+            } else {
+                Modifier.flGlassChain(
+                    backdrop = backdrop,
+                    shape = shape,
+                    tint = effective.tint,
+                    blurDp = effective.blur,
+                    lensDp = effective.lens,
+                    saturation = effective.saturation,
+                )
+            },
+        ),
+    ) {
+        content()
     }
 }

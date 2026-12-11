@@ -140,6 +140,7 @@ fun PoetryScreen(onBack: () -> Unit) {
                 PoetryPrefs.setEnabled(context, it)
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = enabledTitle,
                 modifier = Modifier.rowAnchor(enabledTitle),
                 onClick = { onEnabledChange(!enabled) },

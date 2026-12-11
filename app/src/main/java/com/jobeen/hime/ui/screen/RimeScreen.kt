@@ -121,6 +121,7 @@ fun RimeScreen(
     ) {
             GroupCard {
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.rime_assistant_title),
                     subtitle = stringResource(R.string.rime_assistant_summary),
                     modifier = Modifier.rowAnchor(stringResource(R.string.rime_assistant_title)),
@@ -140,6 +141,7 @@ fun RimeScreen(
                         RimeSyncPrefs.setNoticeEnabled(context, it)
                     }
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = noticeTitle,
                         modifier = Modifier.rowAnchor(noticeTitle),
                         onClick = { onNoticeChange(!noticeEnabled) },
@@ -159,6 +161,7 @@ fun RimeScreen(
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.rime_sync_folder),
                     modifier = Modifier.rowAnchor(stringResource(R.string.rime_sync_folder)),
                     onClick = { uuidEdit = syncFolderUuid },

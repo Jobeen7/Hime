@@ -3,6 +3,7 @@
 package com.jobeen.hime.ui.theme.prism
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,10 +85,63 @@ class GlassWhiteRingGuardTest {
     }
 
     @Test
-    fun dockRim_keepsOriginalValues() {
-        // 底栏 shader rim 本层不动（归零/降档待定），保留原值。
+    fun dockRim_zeroed_hairlineKept() {
+        // 底栏白边去掉定版（2026-12-12）：条 rim 0.35→0、胶囊 rim
+        // 0.3 深/0.6 浅→0；hairline（胶囊 0.42）与 rimWidth 保留，
+        // 折射/模糊/染色不动。
         val text = sourceText("app/src/main/java/com/jobeen/hime/ui/theme/prism/LiquidPrismDock.kt")
-        assertTrue(text.contains("rim = 0.35f"))
+        assertFalse(text.contains("rim = 0.35f"))
+        assertFalse(text.contains("rim = if (colors.isDark) 0.3f else 0.6f"))
+        assertEquals(2, Regex("rim = 0f").findAll(text).count())
+        // 条三值：rim 0 / rimWidth 1.3 / hairline 0（原值）。
         assertTrue(text.contains("rimWidthDp = 1.3f"))
+        assertTrue(text.contains("hairline = 0f"))
+        // 胶囊三值：rim 0 / rimWidth 1.1 / hairline 0.42（保留）。
+        assertTrue(text.contains("rimWidthDp = 1.1f"))
+        assertTrue(text.contains("hairline = 0.42f"))
+    }
+
+    @Test
+    fun glassSurface_constantStructure() {
+        // 背板翻转不重建 content 子树（深审 E 组 P1）：单 Box＋条件
+        // modifier，content() 只出现一次，不许双分支各一份。
+        val text = sourceText("app/src/main/java/com/jobeen/hime/ui/theme/prism/LiquidGlass.kt")
+        val start = text.indexOf("fun GlassSurface(")
+        assertTrue(start >= 0)
+        val body = text.substring(start).lines()
+            .filterNot { it.trimStart().startsWith("//") }
+            .joinToString("\n")
+        assertEquals(1, Regex("content\\(\\)").findAll(body).count())
+    }
+
+    @Test
+    fun flGlassChain_saturationWired() {
+        // saturation 参数须真正进效果链（深审 E 组 P2-1：抄值未抄行为）。
+        val body = flGlassChainBody()
+        assertTrue(body.contains("colorControls(") && body.contains("saturation"))
+    }
+
+    @Test
+    fun prismRow_subtitleUnlimited() {
+        // 副标题不限行对齐 .11（深审 B 组 P1-2）。
+        val text = sourceText("app/src/main/java/com/jobeen/hime/ui/theme/prism/PrismComponents.kt")
+        assertTrue(text.contains("subtitleMaxLines: Int = Int.MAX_VALUE"))
+    }
+
+    @Test
+    fun deadCode_removed() {
+        // LocalPrismRowCard / glassChainFor / ThemeAccent 无引用死代码删除。
+        val components = sourceText("app/src/main/java/com/jobeen/hime/ui/theme/prism/PrismComponents.kt")
+        assertFalse(components.contains("LocalPrismRowCard"))
+        var dir: File? = File(System.getProperty("user.dir") ?: ".")
+        var root: File? = null
+        repeat(6) {
+            val current = dir ?: return@repeat
+            if (File(current, "app/src/main/java").isDirectory) root = current
+            dir = current.parentFile
+        }
+        val base = File(root, "app/src/main/java/com/jobeen/hime/ui/theme")
+        assertFalse("GlassStyle.kt 死文件未删", File(base, "GlassStyle.kt").exists())
+        assertFalse("ThemeColor.kt 死文件未删", File(base, "ThemeColor.kt").exists())
     }
 }

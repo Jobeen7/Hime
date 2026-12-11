@@ -119,6 +119,7 @@ fun SmartLearningScreen(
                     if (it) LearningScheduler.schedule(context) else LearningScheduler.cancel(context)
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = enabledTitle,
                     subtitle = stringResource(R.string.smart_learning_enabled_desc),
                     modifier = Modifier.rowAnchor(enabledTitle),
@@ -134,6 +135,7 @@ fun SmartLearningScreen(
                     settings.newWordEnabled = it
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = newWordTitle,
                     subtitle = stringResource(R.string.smart_learning_new_word_desc),
                     modifier = Modifier.rowAnchor(newWordTitle),
@@ -149,6 +151,7 @@ fun SmartLearningScreen(
                     settings.corpusEnabled = it
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = corpusTitle,
                     subtitle = stringResource(R.string.smart_learning_corpus_desc),
                     modifier = Modifier.rowAnchor(corpusTitle),
@@ -227,6 +230,7 @@ fun SmartLearningScreen(
             GroupCard {
                 val learnedWordsTitle = stringResource(R.string.smart_learning_learned_words)
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = learnedWordsTitle,
                     modifier = Modifier.rowAnchor(learnedWordsTitle),
                     onClick = onManageLearnedWords,

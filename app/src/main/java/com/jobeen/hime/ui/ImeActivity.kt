@@ -106,6 +106,13 @@ abstract class ImeActivity : ComponentActivity() {
     open val dockIndex: Int get() = -1
 
     /**
+     * 是否显示底栏。初始化/设置向导页覆写为 false：这两页是
+     * for-result 启动，点底栏 finish 本页会让主页收到
+     * RESULT_CANCELED 并自关退出应用（深审 A 组 P0-2）。
+     */
+    open val showDock: Boolean get() = true
+
+    /**
      * 点底栏：默认＝回主页并落到该页签（二级页都走这条）。
      *
      * REORDER_TO_FRONT 复用栈里已有的 MainActivity（不重建、不叠栈），
@@ -282,9 +289,9 @@ abstract class ImeActivity : ComponentActivity() {
                         }
                     }
 
-                    // 全页底栏：悬浮玻璃胶囊，四个页签，任何页面都在。
+                    // 全页底栏：悬浮玻璃胶囊，四个页签；初始化/向导页不挂。
                     val floating = HimeThemeSettings.floatingBar
-                    LiquidPrismDock(
+                    if (showDock) LiquidPrismDock(
                         items = dockItems(),
                         selectedIndex = dockIndex,
                         onSelect = { idx -> onDockSelect(idx) },

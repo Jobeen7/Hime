@@ -396,6 +396,7 @@ fun VoiceSettingsScreen(
             voiceEnabled = voiceSwitchStore.enabled
         }
         PrismRow(
+            horizontalPadding = 0.dp,
             title = stringResource(R.string.voice_input_enable),
             modifier = Modifier.rowAnchor(stringResource(R.string.voice_input_enable)),
             onClick = { voiceInputSwitchChange(!voiceEnabled) },
@@ -417,6 +418,7 @@ fun VoiceSettingsScreen(
             externalVoiceEnabled = externalVoiceSwitchStore.enabled
         }
         PrismRow(
+            horizontalPadding = 0.dp,
             title = stringResource(R.string.external_voice_enable),
             subtitle = stringResource(R.string.external_voice_enable_desc),
             modifier = Modifier.rowAnchor(stringResource(R.string.external_voice_enable)),
@@ -435,6 +437,7 @@ fun VoiceSettingsScreen(
                 VoiceStaticRow(title = stringResource(R.string.voice_mic_on))
             } else {
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.voice_mic_grant),
                     modifier = Modifier.rowAnchor(stringResource(R.string.voice_mic_grant)),
                     onClick = {
@@ -447,6 +450,7 @@ fun VoiceSettingsScreen(
                 )
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_preferred_input),
                 subtitle = providerDisplay,
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_preferred_input)),
@@ -455,6 +459,7 @@ fun VoiceSettingsScreen(
             // S7/D3：备用识别服务商（主引擎失败／超时后先切它，再本地）：
             // 未指定＝自动选择；点按进选择对话框（自动＋除首选外可用插件）。
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_backup_provider),
                 subtitle = backupDisplay,
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_backup_provider)),
@@ -520,6 +525,7 @@ fun VoiceSettingsScreen(
             )
         } else {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_local_model),
                 subtitle = modelSubtitle,
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_local_model)),
@@ -582,6 +588,7 @@ fun VoiceSettingsScreen(
             )
         } else {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_punct_model),
                 subtitle = punctSubtitle,
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_punct_model)),
@@ -617,12 +624,14 @@ fun VoiceSettingsScreen(
         // →清清单标识），删完刷新就绪态与更新检查态。
         if (punctModelReady && !punctDownloading) {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_punct_delete),
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_punct_delete)),
                 onClick = { punctDeleteConfirm = true },
             )
         }
         PrismRow(
+            horizontalPadding = 0.dp,
             title = stringResource(R.string.voice_js_plugins),
             subtitle = stringResource(R.string.cloud_voice_plugins_desc),
             modifier = Modifier.rowAnchor(stringResource(R.string.voice_js_plugins)),
@@ -716,6 +725,7 @@ fun VoiceSettingsScreen(
                     VoiceStaticRow(title = entry.displayName, subtitle = subtitle)
                 } else {
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.displayName,
                         subtitle = subtitle,
                         modifier = Modifier.rowAnchor(entry.displayName),
@@ -726,6 +736,7 @@ fun VoiceSettingsScreen(
             OfflineAsrModelCatalog.MODELS.forEach { entry ->
                 if (entry.id in catalogReadyIds && catalogSelectedId != entry.id) {
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = stringResource(R.string.voice_model_uninstall, entry.displayName),
                         modifier = Modifier.rowAnchor(stringResource(R.string.voice_model_uninstall, entry.displayName)),
                         onClick = {
@@ -760,6 +771,7 @@ fun VoiceSettingsScreen(
                 correctionSettings = VoiceCorrectionPrefs.load(context)
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_correction),
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_correction)),
                 onClick = { voiceCorrectionSwitchChange(!correctionSettings.enabled) },

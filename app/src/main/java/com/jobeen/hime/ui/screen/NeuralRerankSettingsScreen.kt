@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.dp
 
 /**
  * 长句重排设置页（E07）。
@@ -143,6 +144,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 settings = settings.copy(enabled = it)
             }
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = enableTitle,
                 subtitle = stringResource(R.string.neural_rerank_enable_desc),
                 modifier = Modifier.rowAnchor(enableTitle),
@@ -153,6 +155,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_model_title),
                 subtitle = formatInstalled(),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_model_title)),
@@ -160,6 +163,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 trailing = {},
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_status_title),
                 subtitle = when {
                     installed.isEmpty() ->
@@ -175,6 +179,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 trailing = {},
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_last_run_title),
                 subtitle = lastRun ?: stringResource(R.string.neural_rerank_last_run_none),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_last_run_title)),
@@ -182,12 +187,14 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 trailing = {},
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_import_title),
                 subtitle = stringResource(R.string.neural_rerank_import_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_import_title)),
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_delete_title),
                 subtitle = if (installed.isEmpty()) {
                     stringResource(R.string.neural_rerank_delete_none)
@@ -204,6 +211,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_model_kind_title),
                 subtitle = kindLabel(settings.modelKind),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_model_kind_title)),
@@ -260,6 +268,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 },
             )
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_context_title),
                 subtitle = contextLabel(settings.contextChars),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_context_title)),

@@ -194,6 +194,7 @@ fun TranslationPacksScreen(
         ScreenComponent.GroupCard {
             val sourceTitle = stringResource(R.string.translation_packs_source)
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = sourceTitle,
                 subtitle = languageName(source),
                 modifier = Modifier.rowAnchor(sourceTitle),
@@ -201,6 +202,7 @@ fun TranslationPacksScreen(
             )
             val targetTitle = stringResource(R.string.translation_packs_target)
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = targetTitle,
                 subtitle = languageName(target),
                 modifier = Modifier.rowAnchor(targetTitle),

@@ -164,7 +164,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
     }
 
     // 主题设置页（对齐 Jime 的「关于 → 主题」）：整页接管，返回即回关于页。
-    // 配色按 HimePalettes 接（HimeThemeScreen 内），本页不另接 ThemeAccent。
+    // 配色按 HimePalettes 接（HimeThemeScreen 内）。
     if (showTheme) {
         HimeThemeScreen(onBack = { if (initialSection != null) onBack() else showTheme = false })
         return

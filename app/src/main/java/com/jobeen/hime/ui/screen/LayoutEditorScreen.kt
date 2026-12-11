@@ -302,6 +302,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             } else {
                 myEntries.forEach { entry ->
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
                         modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
@@ -328,6 +329,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 val addedCount = AutoLayoutGenerator.generatedIdsForPreset(preset.id)
                     .count { it in myIds }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = preset.name,
                     modifier = Modifier.rowAnchor(preset.name),
                     subtitle = stringResource(
@@ -343,6 +345,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preset_layouts)) {
                 presetEntries.forEach { entry ->
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
                         modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
@@ -362,6 +365,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
             } else {
                 extraEntries.forEach { entry ->
                     PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
                         modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(

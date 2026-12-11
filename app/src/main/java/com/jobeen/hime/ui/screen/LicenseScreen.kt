@@ -71,6 +71,7 @@ fun LicenseScreen(onBack: () -> Unit) {
                         ScreenComponent.GroupCard {
                             files.forEachIndexed { index, name ->
                                 PrismRow(
+                                    horizontalPadding = 0.dp,
                                     title = if (name == INDEX_FILE) {
                                         stringResource(R.string.licenses_index)
                                     } else {

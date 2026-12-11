@@ -19,7 +19,7 @@ import com.jobeen.hime.ui.theme.prism.PrismThemeSettings
  * - 液态玻璃  无／标准／极致            → [liquidGlass]
  * - 导航栏    悬浮／停靠               → [floatingBar]
  * - 字号      85%–130%                → [textScale]
- * - 主题色    九套配色                 → [palette]
+ * - 主题色    十套配色                 → [palette]
  *
  * 单一数据源（批 2 A 组合并决定）：prism 层已入树的
  * [PrismThemeSettings] 与本对象五项（纯黑／悬浮栏／切页动画／液态玻璃／
@@ -35,8 +35,7 @@ import com.jobeen.hime.ui.theme.prism.PrismThemeSettings
  * 默认（下标 0 动态取色），套到 .11 会让默认外观直接变壁纸色；
  * 这里第一格是 Hime 品牌色（深 #5FD3C4＝Color.kt PrimaryDark、
  * 浅 #00897B＝PrimaryLight），默认等于不加任何覆盖，.11 外观不变。
- * PrismPalettes／PrismPaletteStore 因此无调用方，待合入时删除，
- * 不保留双份配色表。
+ * 不保留双份配色表；对端松石绿一格恢复为末尾可选项（见 HimePalettes）。
  *
  * 全部落盘到 `appearance_settings`，与 `app.mode` 同一个偏好文件；
  * 用 Compose 的 mutableStateOf 持有，点选即重组，不重建 Activity。
@@ -59,16 +58,23 @@ data class HimePalette(
     val key: String,
     val label: String,
     val accent: Color,
+    // 自定暂行（深审 D 组 §4 #7）：0.30 无对端出处，浅色压深保对比度的
+    // 拍定系数；逐格浅色效果待真机看后定版。
     val accentLight: Color = lerp(accent, Color.Black, 0.30f),
     /** 莫奈：取系统壁纸主色，忽略 [accent]。 */
     val dynamic: Boolean = false,
 )
 
-/** 九套配色。第一格是 Hime 品牌色，等于不加任何覆盖。 */
+/**
+ * 十套配色。第一格是 Hime 品牌色（默认，等于不加任何覆盖，.11 外观
+ * 不变）；松石绿 #5FC7B8 是对端配色表原格（PrismPalettes.kt:34），
+ * 此前被品牌格顶掉、深审 D 组 §1.3 定为丢失，现恢复为可选项追加在
+ * 末尾（不挪动既有下标，已存的 paletteIndex 不串格）。
+ */
 val HimePalettes: List<HimePalette> = listOf(
     HimePalette(
         key = "brand",
-        label = "松石绿",
+        label = "品牌色",
         accent = Color(0xFF5FD3C4),
         accentLight = Color(0xFF00897B),
     ),
@@ -80,6 +86,7 @@ val HimePalettes: List<HimePalette> = listOf(
     HimePalette("rose", "玫瑰粉", Color(0xFFF0A7BE)),
     HimePalette("amber", "琥珀金", Color(0xFFE8C476)),
     HimePalette("midnight", "午夜靛", Color(0xFF6E7BD6)),
+    HimePalette("turquoise", "松石绿", Color(0xFF5FC7B8)),
 )
 
 object HimeThemeSettings {

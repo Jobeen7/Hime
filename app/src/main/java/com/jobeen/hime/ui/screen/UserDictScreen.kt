@@ -169,6 +169,7 @@ fun UserDictScreen(
                     if (dicts.size > 1) {
                         GroupCard {
                             PrismRow(
+                                horizontalPadding = 0.dp,
                                 title = state.selectedDict.orEmpty(),
                                 subtitle = stringResource(R.string.user_dict_switch_dict),
                                 modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
@@ -179,6 +180,7 @@ fun UserDictScreen(
 
                     SettingsGroup(title = stringResource(R.string.word_creation_title)) {
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.word_creation_title),
                             subtitle = stringResource(R.string.word_creation_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.word_creation_title)),
@@ -188,12 +190,14 @@ fun UserDictScreen(
 
                     SettingsGroup(title = stringResource(R.string.user_dict_manual_backup)) {
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_export),
                             subtitle = stringResource(R.string.user_dict_export_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_export)),
                             onClick = { if (enabled) onExport() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_import),
                             subtitle = stringResource(R.string.user_dict_import_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_import)),
@@ -278,6 +282,7 @@ fun UserDictScreen(
                     SettingsGroup(title = stringResource(R.string.user_dict_periodic_sync)) {
                         val periodicSyncSwitchChange: (Boolean) -> Unit = onPeriodicSyncEnabledChange
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_periodic_sync),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_periodic_sync)),
                             onClick = { periodicSyncSwitchChange(!state.periodicSyncEnabled) },
@@ -287,6 +292,7 @@ fun UserDictScreen(
                             },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_periodic_interval),
                             subtitle = stringResource(
                                 R.string.user_dict_periodic_every_hours,
@@ -326,6 +332,7 @@ fun UserDictScreen(
                                     if (wantOn) showHttpRiskConfirm = true else onAllowHttpChange(false)
                                 }
                             PrismRow(
+                                horizontalPadding = 0.dp,
                                 title = stringResource(R.string.user_dict_allow_http),
                                 modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_allow_http)),
                                 onClick = { allowHttpSwitchChange(!state.webdavAllowHttp) },
@@ -351,12 +358,14 @@ fun UserDictScreen(
                             }
                         }
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_upload),
                             subtitle = stringResource(R.string.user_dict_last_upload, formatTime(state.lastUpload, stringResource(R.string.user_dict_never))),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_upload)),
                             onClick = { if (enabled) onUpload() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download),
                             subtitle = stringResource(
                                 R.string.user_dict_download_hint,
@@ -366,24 +375,28 @@ fun UserDictScreen(
                             onClick = { if (enabled) onDownload() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_upload_schemes),
                             subtitle = stringResource(R.string.user_dict_upload_schemes_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_upload_schemes)),
                             onClick = { if (!state.busy) onUploadSchemes() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download_schemes),
                             subtitle = stringResource(R.string.user_dict_download_schemes_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_download_schemes)),
                             onClick = { if (!state.busy) onDownloadSchemes() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_deleted_words),
                             subtitle = stringResource(R.string.user_dict_deleted_words_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_deleted_words)),
                             onClick = { if (!state.busy) onShowDeletedWords() },
                         )
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_backup_title),
                             subtitle = state.backupInfo
                                 ?: stringResource(R.string.user_dict_backup_none),

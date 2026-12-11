@@ -86,6 +86,7 @@ fun WordCreationScreen(
                         )
                     } else if (dicts.size > 1) {
                         PrismRow(
+                            horizontalPadding = 0.dp,
                             title = state.selectedDict.orEmpty(),
                             subtitle = stringResource(R.string.user_dict_switch_dict),
                             modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),

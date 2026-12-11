@@ -313,6 +313,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                 enabled = false,
             ) {}
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.performance_cpu_test),
                 subtitle = perfCpuLine(device.cpu, cpuSkipped, cpuRunning, cpuRetested),
                 modifier = Modifier.rowAnchor(stringResource(R.string.performance_cpu_test)),
@@ -379,6 +380,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                 val itemTitle = stringResource(item.titleRes)
                 val onItemCheckedChange: (Boolean) -> Unit = { toggle(item, it) }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = itemTitle,
                     subtitle = PerformanceCosts.describe(cost)?.text(),
                     modifier = Modifier.rowAnchor(itemTitle),

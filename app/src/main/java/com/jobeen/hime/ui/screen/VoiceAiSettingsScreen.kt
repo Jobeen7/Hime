@@ -75,6 +75,7 @@ fun VoiceAiSettingsScreen(
         Spacer(Modifier.height(8.dp))
         GroupCard {
             PrismRow(
+                horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_ai_restore_all),
                 subtitle = stringResource(R.string.voice_ai_restore_all_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
@@ -85,6 +86,7 @@ fun VoiceAiSettingsScreen(
             GroupCard {
                 Spacer(Modifier.height(4.dp))
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.voice_ai_send_mode),
                     subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
                         stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
@@ -97,6 +99,7 @@ fun VoiceAiSettingsScreen(
                     refresh()
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = commitSourceTitle,
                     subtitle = stringResource(R.string.voice_ai_commit_source_desc),
                     modifier = Modifier.rowAnchor(commitSourceTitle),
@@ -121,6 +124,7 @@ fun VoiceAiSettingsScreen(
                     refresh()
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stackFixTitle,
                     subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
                     modifier = Modifier.rowAnchor(stackFixTitle),
@@ -134,6 +138,7 @@ fun VoiceAiSettingsScreen(
                     },
                 )
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.voice_ai_fix_prompt),
                     subtitle = stringResource(
                         R.string.voice_ai_fix_prompt_edit,
@@ -157,6 +162,7 @@ fun VoiceAiSettingsScreen(
                     refresh()
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = commitOnFailTitle,
                     subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
                     modifier = Modifier.rowAnchor(commitOnFailTitle),
@@ -220,6 +226,7 @@ fun VoiceAiSettingsScreen(
                     refresh()
                 }
                 PrismRow(
+                    horizontalPadding = 0.dp,
                     title = showStatusTitle,
                     subtitle = stringResource(R.string.voice_ai_show_status_desc),
                     modifier = Modifier.rowAnchor(showStatusTitle),
