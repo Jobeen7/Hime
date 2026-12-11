@@ -1368,9 +1368,11 @@ object MergeWiring {
             val root = App.skinLibraryDir
             SkinSnapshotFactory.configure(root)
             val snapshot = SkinSnapshotFactory.peek(skinId)
-            if (snapshot == null || !SkinCatalog.setActivated(root, skinId)) {
-                false
-            } else {
+            activateSkinTransaction(
+                hasUsableLayout = snapshot != null &&
+                    snapshot.layout.rows.isNotEmpty(),
+                setActivated = { SkinCatalog.setActivated(root, skinId) },
+            ) {
                 SkinLibraryPrefs.setActivePackFamily(context, null)
                 // S17：同步清编辑器覆盖层内存快照（见上方 doc）。
                 SkinSnapshotStore.peek()?.let { SkinSnapshotStore.invalidate(it.skinId) }
@@ -1380,9 +1382,25 @@ object MergeWiring {
                 // M-R8：皮肤激活即换主题图集，图片缓存世代失效，在途的旧图
                 // 解码结果作废（包家族清口本身未变时不触发失效，见下）。
                 SkinImageStore.invalidate()
-                snapshot.layout.rows.isNotEmpty()
             }
         }
+
+    /**
+     * 激活事务顺序（纯逻辑接缝，可单测）：先判布局可用（快照存在
+     * 且行数非空），不满足直接 false 且零副作用；再登记激活，
+     * 失败同样零副作用；两关都过才执行其余副作用并返回 true。
+     * 旧口径把行数判定放副作用之后，0 行布局返回 false 却已激活。
+     */
+    internal fun activateSkinTransaction(
+        hasUsableLayout: Boolean,
+        setActivated: () -> Boolean,
+        applySideEffects: () -> Unit,
+    ): Boolean {
+        if (!hasUsableLayout) return false
+        if (!setActivated()) return false
+        applySideEffects()
+        return true
+    }
 
     /** 当前激活的导入皮肤登记条目（无激活返回 null；B3 停用入口的展示源）。 */
     fun activeSkin(): SkinCatalog.Entry? =
