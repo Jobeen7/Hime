@@ -72,7 +72,7 @@ class PerfPanelLabelsTest {
     fun rowsFor_usesInjectedLabels() {
         // 注入路径（运行时走资源解析的同一条路）：自定义标签即显示。
         val rows = PerformancePanelView.rowsFor(
-            mapOf(PerfMonitor.Event.COLD_START to PerfMonitor.Aggregate(1L, 1.0, 1L)),
+            mapOf(PerfMonitor.Event.COLD_START to PerfMonitor.Aggregate(1L, 1.0, 1L, 1L, 1L)),
             mapOf(PerfMonitor.Event.COLD_START to "X"),
         )
         assertEquals(listOf("X"), rows.map { it.first })
@@ -81,7 +81,7 @@ class PerfPanelLabelsTest {
     @Test
     fun rowsFor_missingLabelFallsBackToEventName() {
         val rows = PerformancePanelView.rowsFor(
-            mapOf(PerfMonitor.Event.MEMORY to PerfMonitor.Aggregate(1L, 1.0, 1L)),
+            mapOf(PerfMonitor.Event.MEMORY to PerfMonitor.Aggregate(1L, 1.0, 1L, 1L, 1L)),
             emptyMap(),
         )
         assertEquals(listOf(PerfMonitor.Event.MEMORY.name), rows.map { it.first })
@@ -91,20 +91,20 @@ class PerfPanelLabelsTest {
     fun formatAggregate_unitsAndTemplateWiring() {
         val mem = PerformancePanelView.formatAggregate(
             PerfMonitor.Event.MEMORY,
-            PerfMonitor.Aggregate(3L, 100.0, 7L),
+            PerfMonitor.Aggregate(3L, 100.0, 7L, 1L, 7L),
         )
         assertEquals(
-            String.format(PerfPanelLabels.DEFAULT_AGGREGATE_TEMPLATE, 3L, 100.0, "KB", 7L),
+            String.format(PerfPanelLabels.DEFAULT_AGGREGATE_TEMPLATE, 3L, 100.0, "KB", 7L, 1L, 7L),
             mem,
         )
         assertTrue(mem.contains("KB"))
         assertTrue(mem.contains("100.0"))
         val ms = PerformancePanelView.formatAggregate(
             PerfMonitor.Event.COLD_START,
-            PerfMonitor.Aggregate(1L, 300.0, 300L),
+            PerfMonitor.Aggregate(1L, 300.0, 300L, 300L, 300L),
         )
         assertEquals(
-            String.format(PerfPanelLabels.DEFAULT_AGGREGATE_TEMPLATE, 1L, 300.0, "ms", 300L),
+            String.format(PerfPanelLabels.DEFAULT_AGGREGATE_TEMPLATE, 1L, 300.0, "ms", 300L, 300L, 300L),
             ms,
         )
         assertTrue(ms.contains("ms"))

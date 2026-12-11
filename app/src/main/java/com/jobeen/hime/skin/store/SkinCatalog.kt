@@ -27,7 +27,7 @@ import java.io.File
  * 时重读解析，热路径只读内存；一切写盘都走 [save]，写完即刷新
  * 缓存；[setActivated] 已是激活态时不重写盘。
  *
- * 内置主题包登记（[seedBundled]）把 F09b 的 14 套包以来源 `bundled-theme-pack`
+ * 内置主题包登记（[seedBundled]）把 F09b 的包以来源 `bundled-theme-pack`
  * 记入同一表；包条目只记身份与来源，不记包激活态——包激活唯一来源是
  * SkinLibraryPrefs 的生效包家族，登记表不存第二份；快照激活（[Entry.activated]）
  * 只属于 F10 导入皮肤，seed 时原值保留。

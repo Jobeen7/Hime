@@ -17,6 +17,7 @@ import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.layout.SplitConfiguration
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.input.EnterDecision
+import com.jobeen.hime.input.EnterField
 import com.jobeen.hime.input.EnterFieldBoundary
 import com.jobeen.hime.input.EnterOutcome
 import com.jobeen.hime.input.keyboard.key.AltTextKeyView
@@ -70,16 +71,38 @@ private const val LONG_PRESS_HIGHLIGHT_BLUE: Int = 0xFF0A84FF.toInt()
 /**
  * 回车两档条件样式：按编辑框动作分档（纯函数，可单测）。
  *
- * 蓝档 = 提交类动作（前往/搜索/发送/完成/下一个）；其余一切
+ * 蓝档 = 提交类动作（前往/发送/完成/下一个）；搜索跟来源仓走灰档
+ * （m1：搜索不是提交，蓝回车会误导用户以为按了就提交）；其余一切
  * （未指定/无动作/上一个/未知动作）一律普通档——缺省档恒为
  * 普通档，两档互补，漏档不得透明。
  */
 enum class EnterKeyTier { Neutral, Accent }
 
-/** 编辑框动作 → 回车档位（纯函数，可单测；见 [EnterKeyTier]）。 */
+/**
+ * 回车档位决策（纯函数，可单测；m2/m3/m4 同一渲染点）：
+ * - 禁用优先（m3）：空框时一律普通档（灰底视觉禁用；按键行为
+ *   不变——空框探针已退出 EnterDecision，行为不受 empty 影响）。
+ * - 组字中保持类型色（m4）：CommitCandidate 时取字段声明动作的
+ *   档位（SEND/GO 等蓝档仍显蓝），不强制普通档。
+ * - 其余按 displayOutcome：PerformAction 取动作档位，
+ *   InsertNewline/NoOp 取普通档。
+ */
+fun enterKeyTierForOutcome(
+    outcome: EnterOutcome,
+    field: EnterField,
+    empty: Boolean,
+): EnterKeyTier {
+    if (empty) return EnterKeyTier.Neutral
+    return when (outcome) {
+        is EnterOutcome.PerformAction ->
+            enterKeyTierFor(EnterFieldBoundary.toEditorAction(outcome.action))
+        is EnterOutcome.CommitCandidate ->
+            enterKeyTierFor(EnterFieldBoundary.toEditorAction(field.action))
+        else -> EnterKeyTier.Neutral
+    }
+}
 fun enterKeyTierFor(editorAction: Int): EnterKeyTier = when (editorAction) {
     EditorInfo.IME_ACTION_GO,
-    EditorInfo.IME_ACTION_SEARCH,
     EditorInfo.IME_ACTION_SEND,
     EditorInfo.IME_ACTION_DONE,
     EditorInfo.IME_ACTION_NEXT -> EnterKeyTier.Accent
@@ -172,6 +195,18 @@ abstract class BaseKeyboard(
             if (!skinText.isNullOrEmpty()) skinText else fallback
 
         /**
+         * 空格标决议（m5）：组字中标「选定」（压过皮肤文案与方案名），
+         * 否则皮肤文案优先、无文案时回落方案名。纯函数，可单测。
+         */
+        fun resolveSpaceLabelText(
+            composing: Boolean,
+            confirmText: String,
+            skinText: String?,
+            fallback: String,
+        ): String =
+            if (composing) confirmText else resolveSpaceText(skinText, fallback)
+
+        /**
          * 跨行键在某行的占位格列号（纯函数，可单测）：显式 spanCol
          * 按该行行内键数钳制；无显式值时靠右键（alignSpanEnd）在
          * 每行都放最后（= 该行行内键数），靠左键放行首（0）。
@@ -239,6 +274,8 @@ abstract class BaseKeyboard(
     /** 回车两档底色上次应用的视图与底色（变化才重建背景，见 updateEditorInfo）。 */
     private var lastEnterKeyView: ImageKeyView? = null
     private var lastEnterBackground: Int? = null
+    // m3：上次空框态（禁用字色守卫用，与底色守卫分开）。
+    private var lastEnterDisabled: Boolean = false
 
     /**
      * B3 主题图标解析器：建键时按 Press 动作取槽位画主题图标；
@@ -261,11 +298,38 @@ abstract class BaseKeyboard(
 
     /** 文字回车键刷新器（自定义布局的文本回车键，建键时按行为记下）。 */
     private val enterTextSetters = mutableListOf<(String) -> Unit>()
+    // m2：文本回车键视图（与 enterTextSetters 同批登记；updateEditorInfo
+    // 里同步刷两档底色与禁用字色，图标回车键另走 returnKeyView）。
+    private val enterTextKeyViews = mutableListOf<KeyView>()
+
+    // m5：空格组字态（组字中标「选定」）与上次回落文案（切回非组字
+    // 态时恢复皮肤文案／方案名用）。
+    private var spaceComposing: Boolean = false
+    private var lastSpaceFallback: String = ""
 
     override fun updateSpaceKeyText(text: String) {
         // 参数 text 是回退值（方案名）：皮肤有空格文案时不用它，
-        // 只有皮肤未定义空格文案时才写它（现行行为）。
-        spaceKeyView?.updateText(resolveSpaceText(spaceKeySkinText, text))
+        // 只有皮肤未定义空格文案时才写它（现行行为）；组字中标
+        // 「选定」，压过皮肤文案与方案名（m5）。
+        lastSpaceFallback = text
+        applySpaceKeyText()
+    }
+
+    override fun updateSpaceKeyComposing(composing: Boolean) {
+        if (spaceComposing == composing) return
+        spaceComposing = composing
+        applySpaceKeyText()
+    }
+
+    private fun applySpaceKeyText() {
+        spaceKeyView?.updateText(
+            resolveSpaceLabelText(
+                composing = spaceComposing,
+                confirmText = context.getString(R.string.space_key_confirm),
+                skinText = spaceKeySkinText,
+                fallback = lastSpaceFallback,
+            ),
+        )
     }
 
     override fun updateDynamicTexts(values: Map<String, String>) {
@@ -632,7 +696,11 @@ abstract class BaseKeyboard(
             if (def.behaviors.any { b ->
                     b is KeyDef.Behavior.Press && b.action is KeyboardAction.ReturnAction
                 }) {
-                textSetter(this)?.let { enterTextSetters += it }
+                textSetter(this)?.let {
+                    enterTextSetters += it
+                    // m2：文本回车键视图同步登记（底色／禁用字色用）。
+                    enterTextKeyViews += this
+                }
             }
             // G1 动态文字运行时跟随：记下可刷新文本的动态键
             // （来源 + 静态回退），供 updateDynamicTexts 原地刷新。
@@ -1326,18 +1394,31 @@ abstract class BaseKeyboard(
         // 缺省蓝，永不透明）。只在档位底色或回车视图变化时重建
         // 背景，避免每次编辑框信息刷新都重绘回车键；无回车键的
         // 布局（returnKeyView 为 null）不做任何事。
-        val enterTier = when (val outcome = displayOutcome) {
-            is EnterOutcome.PerformAction ->
-                enterKeyTierFor(EnterFieldBoundary.toEditorAction(outcome.action))
-            else -> EnterKeyTier.Neutral
-        }
+        // m2/m3/m4：档位走 enterKeyTierForOutcome（禁用优先、组字中
+        // 保持类型色）；文本回车键同步刷同一底色（m2），空框时文
+        // 字同步置禁用字色（m3，见下方的 setLabelDisabled）。
+        val enterTier = enterKeyTierForOutcome(displayOutcome, field, empty)
         val enterBackground = enterKeyBackgroundFor(colors, enterTier)
-        if (returnKeyView !== lastEnterKeyView || enterBackground != lastEnterBackground) {
+        val backgroundChanged = enterBackground != lastEnterBackground
+        if (returnKeyView !== lastEnterKeyView || backgroundChanged) {
             lastEnterKeyView = returnKeyView
             lastEnterBackground = enterBackground
             returnKeyView?.let {
                 it.backgroundOverride = enterBackground
                 it.refreshBackground()
+            }
+            // m2：文本回车键与图标回车键同一底色。
+            for (view in enterTextKeyViews) {
+                view.backgroundOverride = enterBackground
+                view.refreshBackground()
+            }
+        }
+        // m3：禁用字色与底色分开守卫——空框翻转时档位底色可能
+        // 不变（如本已是普通档），文字仍须置灰／恢复。
+        if (empty != lastEnterDisabled) {
+            lastEnterDisabled = empty
+            for (view in enterTextKeyViews) {
+                view.setLabelDisabled(empty)
             }
         }
     }

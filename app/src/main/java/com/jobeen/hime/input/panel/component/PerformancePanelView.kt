@@ -476,7 +476,8 @@ class PerformancePanelView(
             template: String = PerfPanelLabels.DEFAULT_AGGREGATE_TEMPLATE,
         ): String {
             val unit = if (event == PerfMonitor.Event.MEMORY) "KB" else "ms"
-            return String.format(template, agg.count, agg.avg, unit, agg.max)
+            // m-20：模板新增 %5$min %6$p95。
+            return String.format(template, agg.count, agg.avg, unit, agg.max, agg.min, agg.p95)
         }
 
         /**

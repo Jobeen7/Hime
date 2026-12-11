@@ -776,6 +776,11 @@
     <string name="font_follow">Follow</string>
     <string name="font_import">Import file…</string>
     <string name="font_import_failed">Import failed: invalid file, unsupported format, or over 32 MB.</string>
+    <string name="font_import_failed_size">Import failed: file exceeds 32 MB.</string>
+    <string name="font_import_failed_format">Import failed: unsupported format. Only TTF/OTF font files are supported.</string>
+    <string name="font_import_failed_invalid">Import failed: invalid file, not recognized as a font.</string>
+    <string name="font_import_failed_io">Import failed: the selected file could not be read.</string>
+    <string name="font_bundled">Theme font: %1$s</string>
     <string name="font_imported">Font file imported</string>
     <string name="font_manage_empty">No imported fonts yet.</string>
     <string name="font_manage_imported">Manage imported fonts</string>
@@ -1065,6 +1070,7 @@
     <string name="keyboard_theme_scan_gallery">Choose from gallery</string>
     <string name="keyboard_theme_scan_source">Choose import method</string>
     <string name="keyboard_theme_share_failed">Sharing failed. Please try again.</string>
+    <string name="keyboard_theme_qr_failed">Failed to generate the QR code. Please try again.</string>
     <string name="keyboard_theme_share_subtitle">Scan with another device to import this theme</string>
     <string name="theme_qr_colors_only">The QR code shares colors only: key sounds, bindings, and background image assets are not included</string>
     <string name="keyboard_theme_share_text">Keyboard theme: %1$s\nTheme code: %2$s</string>
@@ -1093,6 +1099,7 @@
     <string name="layout_editor_action_value">Content</string>
     <string name="layout_editor_command_delete">Backspace</string>
     <string name="layout_editor_command_space">Space</string>
+    <string name="space_key_confirm">Select</string>
     <string name="layout_editor_command_enter">Enter</string>
     <string name="layout_editor_command_caps">Caps Lock</string>
     <string name="layout_editor_command_toggle_ascii_mode">Switch Chinese/English</string>
@@ -1542,7 +1549,7 @@
     <string name="open_url_confirm_open">Open</string>
     <string name="open_url_confirm_title">Open link</string>
     <string name="paste">Paste</string>
-    <string name="perf_aggregate_format">%1$d times, avg %2$.1f %3$s, max %4$d %3$s</string>
+    <string name="perf_aggregate_format">%1$d times, avg %2$.1f %3$s, max %4$d %3$s, min %5$d %3$s, p95 %6$d %3$s</string>
     <string name="perf_copy">Copy</string>
     <string name="perf_event_candidate_panel">Candidate refresh</string>
     <string name="perf_event_candidate_restore">Candidate restore</string>
@@ -2226,6 +2233,7 @@
     <string name="theme_editor_factory_restored">Restored factory style</string>
     <string name="theme_editor_factory_failed">Failed to restore</string>
     <string name="theme_color_alpha">Opacity</string>
+    <string name="theme_color_alpha_zero">Opacity is 0: the color is fully transparent and will not be visible on the key.</string>
     <string name="theme_editor_reset_factory">Restore factory style</string>
     <string name="theme_editor_reset_baseline">Reset to state when opened</string>
     <string name="theme_editor_discard_title">Discard unsaved changes?</string>

@@ -151,6 +151,15 @@ fun ThemeColorPicker(
             )
             Text(text = alpha.toString(), fontSize = 12.sp)
         }
+        // m-18：alpha 为 0 时提示完全透明（不钳制——背景等角色用透明
+        // 是合法的，只是不提示用户容易以为颜色没生效）。
+        if (alpha == 0) {
+            Text(
+                text = stringResource(R.string.theme_color_alpha_zero),
+                fontSize = 12.sp,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+            )
+        }
         // 十六进制 + 预览块
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

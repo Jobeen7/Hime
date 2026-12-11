@@ -45,6 +45,9 @@ class LayoutPackTest {
         PackExpect("TextKeyboardLayout.七列键盘.json", "pack-qilie", "七列键盘", 5, 33, 32, 1, "default"),
         PackExpect("TextKeyboardLayout.芝士.json", "pack-zhishi", "芝士", 4, 33, 32, 1, "default"),
         PackExpect("TextKeyboardLayout.虎整句18键.json", "pack-huzhengju-18", "虎整句18键", 4, 33, 32, 1, "default"),
+        // m-9：企鹅布局补登记（旧节点词表，顶层 default 单键盘，34 键
+        // 中仅 ?123 层切换键为空操作；行／键／映射数按真实文件实测值钉死）。
+        PackExpect("TextKeyboardLayout.企鹅.json", "pack-qie", "企鹅", 4, 34, 33, 1, "default"),
         PackExpect("default.json", "pack-default", "default", 5, 44, 44, 0, "default"),
     )
 
@@ -68,8 +71,8 @@ class LayoutPackTest {
     }
 
     @Test
-    fun `registry lists exactly twelve packs with unique ids files and names`() {
-        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.size)
+    fun `registry lists exactly thirteen packs with unique ids files and names`() {
+        assertEquals(13, LayoutPackStore.BUNDLED_LAYOUTS.size)
         assertEquals(expected.map { it.assetFile }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile })
         assertEquals(expected.map { it.layoutId }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId })
         assertEquals(expected.map { it.displayName }, LayoutPackStore.BUNDLED_LAYOUTS.map { it.displayName })
@@ -79,12 +82,12 @@ class LayoutPackTest {
             assertTrue("asset file must contain no control characters: ${entry.assetFile}", entry.assetFile.none { it.code < 0x20 })
             assertTrue("layout id must use pack- prefix: ${entry.layoutId}", entry.layoutId.startsWith("pack-"))
         }
-        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId }.toSet().size)
-        assertEquals(12, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile }.toSet().size)
+        assertEquals(13, LayoutPackStore.BUNDLED_LAYOUTS.map { it.layoutId }.toSet().size)
+        assertEquals(13, LayoutPackStore.BUNDLED_LAYOUTS.map { it.assetFile }.toSet().size)
     }
 
     @Test
-    fun `all twelve assets exist in the source tree and none is missing`() {
+    fun `all thirteen assets exist in the source tree and none is missing`() {
         assertTrue(LayoutPackStore.missingInSourceTree(assetsRoot()).isEmpty())
         for (entry in LayoutPackStore.BUNDLED_LAYOUTS) {
             val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${entry.assetFile}")
@@ -94,19 +97,19 @@ class LayoutPackTest {
         val popup = File(assetsRoot(), LayoutPackStore.POPUP_PRESET_ASSET)
         assertTrue("popup_preset.json must exist", popup.isFile)
         assertTrue("popup_preset.json must be non-empty", popup.length() > 0)
-        // 空目录下 12 套 + 弹出定义全报缺失，不静默当作齐全。
+        // 空目录下 13 套 + 弹出定义全报缺失，不静默当作齐全。
         val empty = File(System.getProperty("java.io.tmpdir"), "hime-f05b-empty-${System.nanoTime()}").apply { mkdirs() }
         try {
-            assertEquals(13, LayoutPackStore.missingInSourceTree(empty).size)
+            assertEquals(14, LayoutPackStore.missingInSourceTree(empty).size)
         } finally {
             empty.delete()
         }
     }
 
     @Test
-    fun `all twelve packs parse to models with expected rows keys and mapping`() {
+    fun `all thirteen packs parse to models with expected rows keys and mapping`() {
         val packs = parseAll()
-        assertEquals(12, packs.size)
+        assertEquals(13, packs.size)
         for ((pack, e) in packs.zip(expected)) {
             assertEquals(e.layoutId, pack.layoutId)
             assertEquals(e.displayName, pack.name)
@@ -119,10 +122,12 @@ class LayoutPackTest {
             assertEquals(e.keys, pack.mappedKeys + pack.inertKeys + pack.skippedKeys)
             assertTrue("pack ${e.layoutId} must list its keyboards", pack.keyboards.contains(e.mainKeyboard))
         }
-        // 合计：445 键，423 已映射，22 空操作（层切换／应用动作未接），0 跳过。
-        assertEquals(445, packs.sumOf { it.model.keyCount })
-        assertEquals(423, packs.sumOf { it.mappedKeys })
-        assertEquals(22, packs.sumOf { it.inertKeys })
+        // 合计：479 键，456 已映射，23 空操作（层切换／应用动作未接），0 跳过。
+        // （staging 水彩 Symbol 键映射 +1 已映射／-1 空操作，E2 企鹅补登记
+        // +34 键／+33 已映射／+1 空操作，两边并集重算。）
+        assertEquals(479, packs.sumOf { it.model.keyCount })
+        assertEquals(456, packs.sumOf { it.mappedKeys })
+        assertEquals(23, packs.sumOf { it.inertKeys })
         assertEquals(0, packs.sumOf { it.skippedKeys })
     }
 
@@ -234,8 +239,14 @@ class LayoutPackTest {
 
     @Test
     fun `bundled layouts use the new key`() {
-        // S6 改名一次改全：12 套内置布局不得残留旧键名。
+        // S6 改名一次改全：内置布局不得残留旧键名。企鹅是旧节点词表
+        //（全 AlphabetKey/main/alt，文件里零 "key" 字段，读器直接
+        // 支持）——它从未用过新旧任一键名，不适用本断言；其解析
+        // 覆盖由 parseAll 钉死。其余 12 套（含另 3 套旧词表恢复布局，
+        // 它们经 MacroKey 步骤含 "key"）照常断言。
+        val oldVocabularyWithoutKey = setOf("TextKeyboardLayout.企鹅.json")
         for (e in expected) {
+            if (e.assetFile in oldVocabularyWithoutKey) continue
             val file = File(assetsRoot(), "${LayoutPackStore.LAYOUT_ASSET_DIR}/${e.assetFile}")
             val text = file.readText(Charsets.UTF_8)
             assertTrue("${e.assetFile} must use the new key", text.contains("\"key\""))

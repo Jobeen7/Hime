@@ -18,8 +18,10 @@ data class ToolbarRendererResources(
     val paste: Drawable?,
     val search: Drawable?,
     // 工具栏中央区自定义的候选池图标（ToolbarConfig.POOL 中其余动作）；
-    // 默认 null 仅为兼容未传参的构造点，正式构造点应全部传齐，
-    // 缺图标的按钮绘制为空白但动作仍可触发。
+    // 默认 null 仅为兼容未传参的构造点，正式构造点应全部传齐。
+    // m5：缺图标的按钮不再绘制空白占槽位（见 ToolbarRenderer
+    // buildCenterButtons 的 mapNotNull 与 userCenterSlots 的过滤），
+    // 缺默认图在 iconFor 记 toolbar_icon_missing。
     val symbol: Drawable? = null,
     val phrases: Drawable? = null,
     val voice: Drawable? = null,

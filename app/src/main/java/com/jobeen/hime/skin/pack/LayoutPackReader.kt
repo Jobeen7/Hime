@@ -213,11 +213,17 @@ object LayoutPackReader {
     ): Triple<String, JsonArray, JsonObject?>? {
         val rime = tree["rime"] as? JsonObject
         if (keyboardName != null) {
-            val modeObj = rime?.get(keyboardName) as? JsonObject
+            val bare = keyboardName.removePrefix("rime.")
+            val modeObj = rime?.get(bare) as? JsonObject
             val modeRows = modeObj?.get("default") as? JsonArray
             if (modeRows != null) {
-                return Triple("rime.$keyboardName", modeRows, modeObj?.get("__meta__") as? JsonObject)
+                return Triple("rime.$bare", modeRows, modeObj?.get("__meta__") as? JsonObject)
             }
+            // rime 下直接数组（如 layout_26key.json 的 default／
+            // tiger_sentence／虎码）：keyboardNames 把它们登记为
+            // rime.X，但旧分支只认“对象套数组”，直接数组到这里就
+            // no_keyboard——登记了却选不出来；与对象套数组同口径返回。
+            (rime?.get(bare) as? JsonArray)?.let { return Triple("rime.$bare", it, null) }
             (tree[keyboardName] as? JsonArray)?.let { return Triple(keyboardName, it, null) }
             return null
         }
@@ -285,7 +291,11 @@ object LayoutPackReader {
             "MacroKey" -> {
                 val label = (keyObj["displayText"] as? JsonPrimitive)?.contentOrNull
                     ?: (keyObj["label"] as? JsonPrimitive)?.contentOrNull ?: return null
-                val alt = (keyObj["altLabel"] as? JsonPrimitive)?.contentOrNull
+                // m7：上划提示字读 `swipeUpLabel`（转换后布局的字段），
+                // 无则回落旧 `altLabel`（layout_26key.json 等仍用它）；
+                // 旧口径只读 altLabel，转换后布局的上划提示字全丢了。
+                val alt = (keyObj["swipeUpLabel"] as? JsonPrimitive)?.contentOrNull
+                    ?: (keyObj["altLabel"] as? JsonPrimitive)?.contentOrNull
                 base.copy(
                     label = label,
                     secondaryLabel = alt,
@@ -391,9 +401,13 @@ object LayoutPackReader {
     /**
      * 宏映射：`{"macro": [步骤…]}` → 单个动作（单步直出，多步组合，
      * 空步／全不可映射 → null）。步骤类型只认 text／tap／edit／
-     * layer 四种，其余（应用直达、组合快捷键）返回 null。
+     * layer／command 五种，其余（应用直达、组合快捷键）返回 null。
      * tap 步骤的键对象形如 `{"key": "Q"}`（键名为按键符号名，
      * 如 "Q"／"KP_1"／"Shift_L"）；旧文件单字段键名由下方兜底读取（S6 旧文件兼容口径）。
+     * command 步骤形如 `{"type":"command","action":"toggle_ascii_mode"}`
+     *（m6：与 LayoutActionJson.decode 的 command 口径一致——
+     * fromFormatName 白名单 + ValueRule 校验；运行时不新增分支，
+     * SkinAction.Command 已由 KeyActionMapping 执行）。
      */
     private fun mapMacro(node: JsonObject?): SkinAction? {
         val steps = node?.get("macro") as? JsonArray ?: return null
@@ -432,6 +446,15 @@ object LayoutPackReader {
                 "back" -> SkinAction.Command(WhitelistAction.RETURN_LAST_KEYBOARD)
                 "to", "osl" -> layerTargetAction((step["target"] as? JsonPrimitive)?.contentOrNull)
                 else -> null
+            }
+            // m6：command 步骤（与 LayoutActionJson.decode 同口径）。
+            "command" -> {
+                val name = (step["action"] as? JsonPrimitive)?.contentOrNull ?: return null
+                val action = WhitelistAction.fromFormatName(name) ?: return null
+                val value = (step["value"] as? JsonPrimitive)?.contentOrNull
+                if (action.valueRule == WhitelistAction.ValueRule.REQUIRED && value.isNullOrEmpty()) return null
+                if (action.valueRule == WhitelistAction.ValueRule.FORBIDDEN && value != null) return null
+                SkinAction.Command(action, value)
             }
             else -> null
         }

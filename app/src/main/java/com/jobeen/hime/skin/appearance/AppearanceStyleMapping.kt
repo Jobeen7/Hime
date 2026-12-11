@@ -19,6 +19,10 @@ import com.jobeen.hime.skin.model.SkinStyle
  * - accentText -> 强调键文字
  * - pressed -> 键按压 / 工具栏按压
  * - selected -> 首选候选底（高亮候选的底色，最接近“选中”语义的字段）
+ *   E1 m6：specialKeyPressed 改取 pressed（selected 是淡彩 tint，
+ *   作按压色极淡）；accentKeyPressed 故意不映射（强调键按压无外观
+ *   角色，保留基线值，不借用 pressed / selected 拼一个近似值；
+ *   改动此处前须先确认强调键按压色的产品口径）。
  * - border -> 三档键描边；仅当 keycap.borderWidth > 0 时上色，否则透明
  *   （与内置主题 2026-11-05 去描边口径一致）
  * - keycap.cornerRadius -> 圆角（分层优先级：外观指定值 > 用户全局设置，

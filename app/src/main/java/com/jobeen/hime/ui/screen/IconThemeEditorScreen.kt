@@ -340,13 +340,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = {
                 val name = draft.name.trim()
-                if (name.isEmpty()) {
-                    errorText = msgNameHint
-                    return@Button
-                }
-                if (themes.any { it.name == name && it.name != originalName }) {
-                    errorText = msgNameExists
-                    return@Button
+                // m-04：保存与应用共用 validateIconThemeName（空名／重名
+                // 同口径拒绝；重名排除自身原名）。
+                when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
+                    IconThemeNameError.EMPTY -> {
+                        errorText = msgNameHint
+                        return@Button
+                    }
+                    IconThemeNameError.DUPLICATE -> {
+                        errorText = msgNameExists
+                        return@Button
+                    }
+                    null -> {}
                 }
                 val toSave = draft.copy(name = name)
                 scope.launch {
@@ -372,9 +377,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Button(onClick = {
                 val name = draft.name.trim()
-                if (name.isEmpty()) {
-                    errorText = msgNameHint
-                    return@Button
+                // m-04：与保存同一口径——应用前也校验空名与重名（旧口径
+                // 只查空名，重名会直接应用并删旧文件）。
+                when (validateIconThemeName(name, themes.map { it.name }, originalName)) {
+                    IconThemeNameError.EMPTY -> {
+                        errorText = msgNameHint
+                        return@Button
+                    }
+                    IconThemeNameError.DUPLICATE -> {
+                        errorText = msgNameExists
+                        return@Button
+                    }
+                    null -> {}
                 }
                 scope.launch {
                     runCatching {
@@ -528,4 +542,22 @@ internal class IconThemeEditorViewModel : ViewModel() {
     fun discardEditing() {
         editingState.value = null
     }
+}
+
+/** m-04：图标主题名校验失败原因（保存与应用共用同一口径）。 */
+internal enum class IconThemeNameError { EMPTY, DUPLICATE }
+
+/**
+ * m-04：图标主题名校验（纯函数，JVM 可单测）——保存与应用共用：
+ * 空名拒绝；与他人重名拒绝；改回自身原名不算重名。
+ * 调用方先 trim 再传 name。
+ */
+internal fun validateIconThemeName(
+    name: String,
+    existingNames: List<String>,
+    originalName: String?,
+): IconThemeNameError? {
+    if (name.isEmpty()) return IconThemeNameError.EMPTY
+    if (existingNames.any { it == name && it != originalName }) return IconThemeNameError.DUPLICATE
+    return null
 }

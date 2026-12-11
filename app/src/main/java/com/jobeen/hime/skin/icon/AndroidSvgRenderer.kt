@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
  *   （加载器按 key_icon_scale／space_icon_scale 算过）传入；
  *   未给时默认 24dp（图标主题 SVG 的 width 字段口径不一，
  *   有的只有 viewBox、有的宽 0.6～800 不等，不可直接沿用）。
- * - Android Vector XML（13 套主题里仅 1 条）：AndroidSVG 不认，
+ * - Android Vector XML（内置图标主题里仅 1 条）：AndroidSVG 不认，
  *   走 VectorDrawableCompat.createFromXml 解析。
  * - 着色：tintColor 参数按缝口传入，但加载器只对 PNG 的 tint=1
  *   传色值（SVG 值自带 fill／stroke，不再二次染色），此处忽略。

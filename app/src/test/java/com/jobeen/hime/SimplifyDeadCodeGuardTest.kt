@@ -158,9 +158,10 @@ class SimplifyDeadCodeGuardTest {
     @Test
     fun deletedFiles_stayDeleted() {
         val root = repoRoot()
+        // 企鹅布局资产已复活，不在本列：E2 m-9 已在 LayoutPackStore 登记
+        // pack-qie 并由 LayoutPackTest 覆盖，未登记死资产的删除前提不再成立。
         val gone = listOf(
             "app/src/main/assets/skin/bundled/icon_png",
-            "app/src/main/assets/skin/bundled/layouts/TextKeyboardLayout.企鹅.json",
             "app/src/main/res/drawable-nodpi/skin_switch_check.png",
             "app/src/main/java/com/jobeen/hime/ui/DictionaryActivity.kt",
             "app/src/main/java/com/jobeen/hime/base/speech/AsrLocalModelCatalog.kt",

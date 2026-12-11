@@ -188,7 +188,8 @@ val summary = formatSummaryLine(cur.totalPssKb, cur.cpuPercent)
 val report = formatPerfReport(sections, firstSample = false, summaryLine = summary)
 assertTrue(report.startsWith("MEM: 200.0 MB | CPU: 12.5%\n键盘性能\n"))
 for (section in sections) {
-assertTrue(report.contains(""))
+// m-07：纯文本报告须含分区标题（文档口径“分区标题＋每行”）。
+assertTrue("报告缺分区标题：${section.title}", report.contains(section.title))
 for (row in section.rows) {
 val expected = when {
 row.value.isEmpty() -> row.label

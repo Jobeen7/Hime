@@ -97,7 +97,10 @@ fun AppearanceScreen(
         mutableStateOf(FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) })
     }
     var fontTarget by remember { mutableStateOf<FontRole?>(null) }
-    var fontImportError by remember { mutableStateOf(false) }
+    // m-14：导入失败原因（null＝无失败；其余为 GlobalFonts 失败码
+    // ext_unsupported/size_invalid/font_invalid/unreadable 等，旧口径
+    // 只有一个布尔值，所有失败都显示同一句“文件无效、格式不支持或超过 32MB”）。
+    var fontImportError by remember { mutableStateOf<String?>(null) }
     // 导入字体管理（施工单 9 特征 2）：列表在点行时现取，不在组合中做文件 IO。
     var showManageFonts by remember { mutableStateOf(false) }
     var managedFonts by remember { mutableStateOf<List<GlobalFonts.ImportedFont>>(emptyList()) }
@@ -109,9 +112,13 @@ fun AppearanceScreen(
         val role = pendingFontRole
         pendingFontRole = null
         if (uri == null || role == null) return@rememberLauncherForActivityResult
-        fontImportError = false
+        fontImportError = null
+        // m-14：失败原因分流——读流失败/超大/导入校验各有其码，不再
+        // 全部坍缩成一个布尔值。
+        var failReason: String? = null
         val imported = runCatching {
-            val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
+            val input = context.contentResolver.openInputStream(uri)
+                ?: run { failReason = "unreadable"; return@runCatching null }
             input.use { stream ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(8192)
@@ -127,7 +134,10 @@ fun AppearanceScreen(
                     }
                     out.write(buf, 0, n)
                 }
-                if (overflow) return@runCatching null
+                if (overflow) {
+                    failReason = "size_invalid"
+                    return@runCatching null
+                }
                 val bytes = out.toByteArray()
                 val mime = context.contentResolver.getType(uri)
                 val ext = when (mime) {
@@ -146,7 +156,8 @@ fun AppearanceScreen(
                 GlobalFonts.setChoice(context, role, FontChoice.Imported(imported.fileId))
                 fontChoices = FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) }
             }
-            else -> fontImportError = true
+            is GlobalFonts.ImportResult.Failed -> fontImportError = imported.reason
+            else -> fontImportError = failReason ?: "unknown"
         }
     }
 
@@ -186,9 +197,10 @@ fun AppearanceScreen(
             when (open) {
                 AppearanceCategory.FONTS -> {
                     SettingsGroup(title = stringResource(R.string.fonts_title)) {
-                        if (fontImportError) {
+                        val importError = fontImportError
+                        if (importError != null) {
                             Text(
-                                text = stringResource(R.string.font_import_failed),
+                                text = stringResource(fontImportErrorRes(importError)),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -408,14 +420,25 @@ fun AppearanceScreen(
 
     val role = fontTarget
     if (role != null) {
+        val choice = fontChoices[role] ?: FontChoice.Follow
+        // m-13：主题绑定字体（C7）曾无专属选项，对话框把它标成“跟随”，
+        // 与实际生效字体不符；现补第六项显示绑定字体名并高亮它。
         val fontLabels = listOf(
             stringResource(R.string.font_follow),
             stringResource(R.string.font_sans),
             stringResource(R.string.font_serif),
             stringResource(R.string.font_mono),
             stringResource(R.string.font_import),
-        )
-        val choice = fontChoices[role] ?: FontChoice.Follow
+        ) + if (choice is FontChoice.Bundled) {
+            listOf(
+                String.format(
+                    stringResource(R.string.font_bundled),
+                    BundledThemeFonts.displayName(choice.fontId),
+                ),
+            )
+        } else {
+            emptyList()
+        }
         val selected = when (choice) {
             FontChoice.Follow -> 0
             is FontChoice.System -> when (choice.family) {
@@ -425,9 +448,7 @@ fun AppearanceScreen(
                 else -> 0
             }
             is FontChoice.Imported -> 4
-            // 主题绑定字体（C7）：不在 5 个可选项内，沿用未知族名回跟随的
-            // 既有口径不高亮专属项；对话框里选任一项即覆盖绑定值。
-            is FontChoice.Bundled -> 0
+            is FontChoice.Bundled -> 5
         }
         SingleChoiceDialog(
             title = fontRoleLabel(role),
@@ -448,7 +469,11 @@ fun AppearanceScreen(
                     )
                     4 -> {
                         pendingFontRole = role
-                        fontPicker.launch(arrayOf("*/*"))
+                        fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"))
+                    }
+                    // m-13：第 6 项是当前绑定字体本身，点选即保持原值。
+                    5 -> if (choice is FontChoice.Bundled) {
+                        GlobalFonts.setChoice(context, role, choice)
                     }
                 }
                 fontChoices = FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) }
@@ -472,6 +497,15 @@ private fun fontRoleLabel(role: FontRole): String = stringResource(
         FontRole.SIDEPANEL -> R.string.font_role_sidepanel
     },
 )
+
+/** 字体导入失败码 → 提示文案（m-14：按原因区分，不再一句通用失败）。 */
+internal fun fontImportErrorRes(reason: String): Int = when (reason) {
+    "size_invalid" -> R.string.font_import_failed_size
+    "ext_unsupported" -> R.string.font_import_failed_format
+    "font_invalid" -> R.string.font_import_failed_invalid
+    "unreadable" -> R.string.font_import_failed_io
+    else -> R.string.font_import_failed
+}
 
 /** 字体选择副标题（导入文件不显示无意义的内部 id）。 */
 @Composable

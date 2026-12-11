@@ -40,6 +40,7 @@ import com.jobeen.hime.skin.appearance.AppearancePresets
 import com.jobeen.hime.skin.appearance.AppearanceStore
 import com.jobeen.hime.skin.appearance.SkinOverlayStore
 import com.jobeen.hime.skin.appearance.WallpaperPalette
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.compat.CrossDeviceJson
 import com.jobeen.hime.skin.model.SkinStyle
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
@@ -103,6 +104,8 @@ fun AppearanceEditorScreen() {
         draft = null
         AppearanceStore.setActiveId(context, id)
         activeId = id
+        // m-10：外观编辑器激活点位进诊断日志（只记预设 id 元数据）。
+        DiagLog.i("appearance-editor", "preset_apply", mapOf("id" to id))
     }
 
     fun pickWallpaper() {
@@ -118,6 +121,12 @@ fun AppearanceEditorScreen() {
                 }
                 is WallpaperPalette.WallpaperResult.Failed -> {
                     error = result.text(context.resources)
+                    // m-10：取色失败进诊断日志（只记失败原因元数据）。
+                    DiagLog.w(
+                        "appearance-editor",
+                        "wallpaper_pick_failed",
+                        mapOf("reason" to result.text(context.resources)),
+                    )
                 }
             }
         }
@@ -142,8 +151,12 @@ fun AppearanceEditorScreen() {
                 activeId = AppearancePresets.WALLPAPER_ID
                 draft = null
                 error = null
+                // m-10：壁纸应用成功进诊断日志。
+                DiagLog.i("appearance-editor", "wallpaper_apply")
             } else {
                 error = msgWallpaperSaveFailed
+                // m-10：壁纸保存失败进诊断日志。
+                DiagLog.w("appearance-editor", "wallpaper_apply_failed")
             }
         }
     }
@@ -153,6 +166,8 @@ fun AppearanceEditorScreen() {
         activeId = null
         draft = null
         error = null
+        // m-10：恢复默认进诊断日志。
+        DiagLog.i("appearance-editor", "reset_default")
     }
 
     // G11：导出跨端 JSON（CreateDocument 启动器，内容调 CrossDeviceJson
@@ -300,29 +315,49 @@ fun AppearanceEditorScreen() {
         }
 }
 
-/** 预设显示名（id -> 字符串资源；列表固定，未知 id 不会走到 else）。 */
-@Composable
-private fun presetDisplayName(id: String): String = stringResource(
-    when (id) {
-        "preset-moyun" -> R.string.appearance_preset_moyun
-        "preset-sumo" -> R.string.appearance_preset_sumo
-        "preset-zhuqing" -> R.string.appearance_preset_zhuqing
-        "preset-nuanzhi" -> R.string.appearance_preset_nuanzhi
-        "preset-xingkong" -> R.string.appearance_preset_xingkong
-        "preset-muzi" -> R.string.appearance_preset_muzi
-        else -> R.string.appearance_preset_moyun
-    },
-)
+/**
+ * 预设显示名资源（id -> 字符串资源；纯函数，JVM 可单测）。
+ * m-15：未知 id 返回 null，调用方显示 id 本身——不得回落到
+ * 墨云名（旧 else 分支把未知预设错标为“墨云”，导出名与列表
+ * 标题都会误导；列表固定时未知 id 仍可能经旧激活 id 走到这里）。
+ */
+internal fun presetNameRes(id: String): Int? = when (id) {
+    "preset-moyun" -> R.string.appearance_preset_moyun
+    "preset-sumo" -> R.string.appearance_preset_sumo
+    "preset-zhuqing" -> R.string.appearance_preset_zhuqing
+    "preset-nuanzhi" -> R.string.appearance_preset_nuanzhi
+    "preset-xingkong" -> R.string.appearance_preset_xingkong
+    "preset-muzi" -> R.string.appearance_preset_muzi
+    else -> null
+}
 
-/** 预设色板：底板底色上的键 / 功能键 / 强调键三段色条（浅色变体）。 */
+/** 预设显示名：已知 id 取字符串资源，未知 id 显示 id 本身。 */
+@Composable
+private fun presetDisplayName(id: String): String =
+    presetNameRes(id)?.let { stringResource(it) } ?: id
+
+/**
+ * 预设色带（m-06：浅深双变体并排——旧口径只画浅色变体，深色变体
+ * 的键面在列表里永远看不到；每半仍按 key/control/accent 三段画）。
+ */
 @Composable
 private fun PresetSwatch(style: SkinStyle) {
-    val colors = style.colorsFor(dark = false)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(20.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(4.dp)),
+    ) {
+        PresetSwatchStrip(colors = style.colorsFor(dark = false), modifier = Modifier.weight(1f))
+        PresetSwatchStrip(colors = style.colorsFor(dark = true), modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun PresetSwatchStrip(colors: Map<String, String>, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(20.dp)
             .background(roleColor(colors, "panel")),
     ) {
         Box(

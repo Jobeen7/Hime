@@ -285,6 +285,18 @@ class ToolbarRenderer(
         userCenter = items
         userCenterIconOverrides = iconOverrides
         userCenterIconDrawables = iconDrawables
+        // m5：图标解不到的池钮会被 userCenterSlots 过滤（不占槽位），
+        // 在此处记一次日志（只记动作 id 元数据；配置应用期调用，
+        // 非绘制热路径），否则用户无从知道按钮为何消失。
+        items?.filterIsInstance<UserCenterItem.Pool>()?.forEach { item ->
+            if (userCenterIconQuiet(item.action) == null) {
+                val actionId = ToolbarConfig.POOL.find { it.action == item.action }?.id
+                com.jobeen.hime.skin.diag.DiagLog.w(
+                    "toolbar", "toolbar_icon_unresolved",
+                    mapOf("actionId" to (actionId ?: item.action.toString())),
+                )
+            }
+        }
     }
 
     fun clearUserCenter() {
@@ -325,9 +337,12 @@ class ToolbarRenderer(
         if (items.isEmpty()) return emptyList()
         // H2-13：语音总开关关时池钮语音键不占槽位（自定义钮不走此口，
         // 见 ToolbarVoiceVisibility）；其余池钮重新均分。
+        // m5：图标解不到的池钮也不占槽位（空白按钮仍可触发是误触源；
+        // 静默版解析，避免每帧刷日志；丢弃在 updateUserCenter 记一次）。
         val visibleItems = items.filter { item ->
             item !is UserCenterItem.Pool ||
-                isToolbarActionVisible(item.action, isVoiceEnabledNow())
+                (isToolbarActionVisible(item.action, isVoiceEnabledNow()) &&
+                    userCenterIconQuiet(item.action) != null)
         }
         if (visibleItems.isEmpty()) return emptyList()
         val (areaLeft, areaW) = centerArea(width, density)
@@ -468,10 +483,13 @@ class ToolbarRenderer(
 
     private fun buildCenterButtons(): List<ImageButton> {
         // M-R3：皮肤工具栏分流已删，中央区恒为出厂默认动作。
-        return fallbackCenterActions.map { action ->
-            ImageButton(
-                iconFor(action, fallbackCenterIconOverrides), action, iconScale = iconScale,
-            )
+        // m5：图标解不到（覆盖值非法／默认图缺失）的按钮直接不建，
+        // 不占槽位——空白按钮仍可触发动作是误触源；缺图已在 iconFor
+        // 记日志（toolbar_icon_unresolved / toolbar_icon_missing）。
+        return fallbackCenterActions.mapNotNull { action ->
+            iconFor(action, fallbackCenterIconOverrides)?.let { drawable ->
+                ImageButton(drawable, action, iconScale = iconScale)
+            }
         }
     }
 
@@ -498,12 +516,26 @@ class ToolbarRenderer(
     /**
      * 用户中央区池钮图标：上传图片覆盖优先，其次字符串覆盖
      * （内置资产／符号名），都没有回落该动作默认图标；覆盖值
-     * 解析不到按既有行为画空白＋记日志（见 iconFor）。
+     * 解析不到返回 null（m5：该池钮在 userCenterSlots 被过滤，
+     * 不占槽位、不绘制、不命中；丢弃在 updateUserCenter 记一次，
+     * 不再按既有行为画空白按钮）。
      */
     private fun userCenterIcon(action: PanelAction): Drawable? {
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
         userCenterIconDrawables[actionId]?.let { return it }
         return iconFor(action, userCenterIconOverrides)
+    }
+
+    /**
+     * m5：用户中央区池钮图标静默版（与 [userCenterIcon] 同解析，
+     * 不记日志），供 [userCenterSlots] 过滤用——槽位计算每帧跑，
+     * 不能在里面记日志；覆盖值非法／默认图缺失都返回 null。
+     */
+    private fun userCenterIconQuiet(action: PanelAction): Drawable? {
+        val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
+        userCenterIconDrawables[actionId]?.let { return it }
+        val iconId = userCenterIconOverrides[actionId] ?: actionId
+        return drawableForIconId(iconId)
     }
 
     /**
@@ -525,6 +557,14 @@ class ToolbarRenderer(
             com.jobeen.hime.skin.diag.DiagLog.w(
                 "toolbar", "toolbar_icon_unresolved",
                 mapOf("actionId" to actionId, "icon" to iconId),
+            )
+        }
+        if (drawable == null && iconId == actionId) {
+            // m5：动作自身的默认图标缺失（资源未传齐）：此前静默返回
+            // null，调用方画空白按钮；现记一条日志，调用方跳过该钮。
+            com.jobeen.hime.skin.diag.DiagLog.w(
+                "toolbar", "toolbar_icon_missing",
+                mapOf("actionId" to actionId),
             )
         }
         return drawable

@@ -148,7 +148,29 @@ class KeyboardWindowView(
 
         /** 配色刷新防抖窗口：窗口内的多次设置变更合并为一次全量刷新 */
         const val REFRESH_COLORS_DEBOUNCE_MS = 200L
+
+        /**
+         * m8/m-12：窗口背景解码回调的去留判定（纯函数，JVM 可单测）。
+         * - 位图为 null → 解码失败（不重试，见 #330 设计口径）；
+         * - 请求资产 ≠ 当前资产或 ≠ 有效资产 → 过期结果；
+         * - 其余 → 应用。
+         */
+        internal fun decideWindowBackgroundApply(
+            bitmapNull: Boolean,
+            requestedAsset: String?,
+            currentAsset: String?,
+            effectiveAsset: String?,
+        ): WindowBackgroundDecision {
+            if (bitmapNull) return WindowBackgroundDecision.DECODE_FAILED
+            if (requestedAsset != currentAsset || requestedAsset != effectiveAsset) {
+                return WindowBackgroundDecision.STALE
+            }
+            return WindowBackgroundDecision.APPLY
+        }
     }
+
+    /** m8/m-12：窗口背景解码回调的去留判定结果。 */
+    internal enum class WindowBackgroundDecision { APPLY, DECODE_FAILED, STALE }
 
     private var cachedColors: KeyboardColors.ColorScheme = KeyboardColors.resolve(context)
 
@@ -2036,17 +2058,34 @@ class KeyboardWindowView(
             // 回调恒主线程；资产已变化（主题切换／用户改图）时丢弃。
             // C3：比有效资产（用户覆盖 ?: 主题图），不是只比主题图——
             // 否则覆盖图的解码结果恒被本 guard 丢弃。
-            if (bitmap != null && windowBackgroundAsset == assetId &&
-                effectiveBackgroundAssetId(cachedColors.backgroundImageAsset) == assetId
+            // m8/m-12：丢弃分支此前静默——解码失败与过期结果无从区分；
+            // 去留由纯函数 decideWindowBackgroundApply 判定并记 DiagLog。
+            when (
+                decideWindowBackgroundApply(
+                    bitmapNull = bitmap == null,
+                    requestedAsset = assetId,
+                    currentAsset = windowBackgroundAsset,
+                    effectiveAsset = effectiveBackgroundAssetId(cachedColors.backgroundImageAsset),
+                )
             ) {
-                windowBackgroundBitmap = bitmap
-                applyBackgroundBitmap(
-                    bitmap,
-                    cachedColors.glassEnabled,
-                    cachedColors.backgroundImageMode,
-                    baseColor,
-                    cachedColors.backgroundBlurRadiusDp,
-                    cachedColors.backgroundBrightness,
+                WindowBackgroundDecision.APPLY -> {
+                    windowBackgroundBitmap = bitmap!!
+                    applyBackgroundBitmap(
+                        bitmap,
+                        cachedColors.glassEnabled,
+                        cachedColors.backgroundImageMode,
+                        baseColor,
+                        cachedColors.backgroundBlurRadiusDp,
+                        cachedColors.backgroundBrightness,
+                    )
+                }
+                WindowBackgroundDecision.DECODE_FAILED -> DiagLog.d(
+                    "skin-image", "window_background_decode_failed",
+                    mapOf("assetId" to assetId),
+                )
+                WindowBackgroundDecision.STALE -> DiagLog.d(
+                    "skin-image", "window_background_stale",
+                    mapOf("assetId" to assetId),
                 )
             }
         }

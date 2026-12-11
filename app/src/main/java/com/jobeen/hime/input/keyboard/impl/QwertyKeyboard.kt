@@ -226,7 +226,10 @@ class QwertyKeyboard(
                     }
 
                     is ImageKeyView -> {
-                        if ((child.def as KeyDef.Appearance.Image).src == R.drawable.ic_keyboard_capslock_none) {
+                        // m11：按槽位 viewId 认大写键（button_caps 只由
+                        // capsLockKey 用），不按 drawable src 认——皮肤
+                        // 换图标后 src 会变，槽位不变。
+                        if (child.def.viewId == KeyView.button_caps) {
                             capsKeyView = child
                         }
                     }

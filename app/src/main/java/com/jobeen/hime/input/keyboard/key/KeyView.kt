@@ -66,6 +66,16 @@ private val alignBoundsScratch = Rect()
  * 加在 TextView 的 padding 上，省了它，居中就多算一个留白量、整体推右
  * （实测约 4px，见 key-sublabel-not-centered-20261110.md）。
  */
+/**
+ * 禁用字色（m3）：原色 alpha 乘 0.38（Android 禁用文字惯用透明度），
+ * RGB 不动。纯整数运算，可 JVM 单测（不用 android.graphics.Color，
+ * 其静态方法在纯 JVM 单测里是 stub）。
+ */
+internal fun disabledTextColor(color: Int): Int {
+    val alpha = (((color ushr 24) * 0.38f).toInt()).coerceIn(0, 255)
+    return (color and 0x00FFFFFF) or (alpha shl 24)
+}
+
 internal fun visibleTextCenterOffset(
     containerWidth: Float,
     viewLeft: Float,
@@ -277,8 +287,10 @@ abstract class KeyView(
     /**
      * 异步图片回填（施工单 6 第 5 条）：构造期先 [peek]，命中即
      * 同步应用（主线程构造期）；未命中走 [request]，解码完成后
-     * 切主线程应用——仅当仍属请求时代次时生效（切换皮肤后的
-     * 迟到结果直接丢弃）。位图 null（无图／解码失败）时以 null
+     * 切主线程应用。m13：此处无代次门控——迟到结果直接应用到本
+     * 视图（transformGeneration 只门控按压动画，不门控图片回填）；
+     * 切换皮肤会重建键盘视图，旧视图上的迟到结果不可见，不冒泡
+     * 为新皮肤图片。位图 null（无图／解码失败）时以 null
      * 落定、不应用，颜色／文字占位即回退结果；多图收集仍计入
      * 落定（失败帧跳过、不卡住整组，旧口径 mapNotNull 同理）。
      */
@@ -512,7 +524,7 @@ abstract class KeyView(
         add(appearanceView, lParams(matchParent, matchParent))
         // G1 单键图片键面：有接纳资产且位图可解时铺满键面（在子类
         // 文本/图标加入之前，最底层）；无图或解码失败时不加任何层，
-        // 颜色键面即回退结果（失败日志由 SkinKeyImageStore 记一次）。
+        // 颜色键面即回退结果（失败日志由 SkinImageStore 记一次）。
         // 精灵图键面（工具项 8）：sheet+子图经 drawable 路径裁剪
         // （帧矩形＋cap 边框），不再整图铺面；帧脏/解码失败时无面层。
         // 施工单 6 第 5 条：构造期只读缓存 peek、未命中异步回填，
@@ -771,7 +783,10 @@ abstract class KeyView(
      * id/代次、逐键样式解析结果与面色最终取值＋来源；签名变化
      * 才发一条（键盘重建／快照换代／覆盖变化），渲染结果不动。
      */
-    private fun logKeyFaceOnce(variantFace: Int) {
+    private fun logKeyFaceOnce(
+        variantFace: Int,
+        face: com.jobeen.hime.skin.editor.KeyFacePainter.KeyFace,
+    ) {
         // 诊断模式关时直接返回：不 peek 快照、不拼签名，热路径零开销。
         if (!com.jobeen.hime.skin.diag.DiagPrefs.isDiagnosticMode(context)) return
         val snapshot = runCatching {
@@ -788,8 +803,15 @@ abstract class KeyView(
             overrideColor = backgroundOverride,
             skinFaceColor = def.skinFaceColor,
             variantDefaultColor = variantFace,
+            // m-08：三态补充取 resolveFace 的已决议值（与渲染同一口径）。
+            pressedColor = face.pressedColor,
+            textColor = face.textColor,
+            strokeColor = face.strokeColor,
+            variant = def.variant,
         )
-        val sig = "${info.skinId}|${info.generation}|${info.keyLabel}|${info.source}|${info.faceHex}"
+        // m-08：签名加入按压／文字／描边三态与变体——只换按压色也重发。
+        val sig = "${info.skinId}|${info.generation}|${info.keyLabel}|${info.source}|" +
+            "${info.faceHex}|${info.pressedHex}|${info.textHex}|${info.strokeHex}|${info.variant}"
         if (sig == lastKeyFaceSig) return
         lastKeyFaceSig = sig
         KeyFaceDiag.log(info)
@@ -828,11 +850,12 @@ abstract class KeyView(
             Variant.None -> Color.TRANSPARENT
         }
         // 真机灰诊断行（只记元数据，不改渲染）：见 logKeyFaceOnce。
-        logKeyFaceOnce(variantFace)
+        // m-08：先决议 face 再记诊断（诊断取 resolveFace 的已决议三态值）。
         val density = resources.displayMetrics.density
         val face = KeyFacePainter.resolveFace(
             colors, def, backgroundOverride, bordered, borderStroke,
         )
+        logKeyFaceOnce(variantFace, face)
         val normalBg = KeyFacePainter.stateDrawable(
             face, pressed = false, density,
             hMarginLeft, vMarginTop, hMarginRight, vMarginBottom,
@@ -1095,16 +1118,39 @@ abstract class KeyView(
     private fun interpolatorFor(
         easing: com.jobeen.hime.skin.model.KeyAnimationEasing,
     ): TimeInterpolator = when (easing) {
-        com.jobeen.hime.skin.model.KeyAnimationEasing.LINEAR -> LinearInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_OUT -> DecelerateInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT ->
-            AccelerateDecelerateInterpolator()
-        com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OvershootInterpolator(2f)
+        // m15：插值器无状态（只读张力系数），四档各共享一个实例，
+        // 不再每次按压 new（按压是热路径，每键每按一次分配）。
+        com.jobeen.hime.skin.model.KeyAnimationEasing.LINEAR -> LINEAR_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_OUT -> EASE_OUT_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.EASE_IN_OUT -> EASE_IN_OUT_INTERPOLATOR
+        com.jobeen.hime.skin.model.KeyAnimationEasing.OVERSHOOT -> OVERSHOOT_INTERPOLATOR
     }
 
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
         appearanceView.alpha = if (enabled) 1f else 0.3f
+    }
+
+    private var savedLabelTextColor: Int? = null
+
+    /**
+     * 禁用字色（m3）：只改主标签文字透明度，不动按键行为
+     * （与 setEnabled(false) 不同，后者会拦点击；空框禁用档
+     * 只是视觉，行为仍由 EnterDecision 定）。
+     * 多次置灰不叠加（以保存的原色为准）；恢复时回到原色。
+     */
+    fun setLabelDisabled(disabled: Boolean) {
+        val label = labelView as? android.widget.TextView ?: return
+        if (disabled) {
+            val base = savedLabelTextColor
+                ?: label.currentTextColor.also { savedLabelTextColor = it }
+            label.setTextColor(disabledTextColor(base))
+        } else {
+            savedLabelTextColor?.let {
+                label.setTextColor(it)
+                savedLabelTextColor = null
+            }
+        }
     }
 
     override fun drawableStateChanged() {
@@ -1351,6 +1397,13 @@ abstract class KeyView(
         var button_peroid = R.id.button_period
         var button_caps = R.id.button_caps
         var button_lang = R.id.button_lang
+
+        // m15：共享按压插值器（四档各一实例；TimeInterpolator 实现
+        // 无状态，跨动画复用安全，见 interpolatorFor）。
+        private val LINEAR_INTERPOLATOR = LinearInterpolator()
+        private val EASE_OUT_INTERPOLATOR = DecelerateInterpolator()
+        private val EASE_IN_OUT_INTERPOLATOR = AccelerateDecelerateInterpolator()
+        private val OVERSHOOT_INTERPOLATOR = OvershootInterpolator(2f)
     }
 }
 

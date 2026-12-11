@@ -4,6 +4,7 @@
 -->
 <resources>
     <string name="theme_pack_section">内置主题包</string>
+    <string name="theme_pack_empty">暂无主题包</string>
     <string name="theme_pack_failed">%1$d 套主题包损坏，未加载（见诊断日志）</string>
     <string name="theme_pack_failed_names">损坏的包：%1$s</string>
     <string name="scenery_theme_section">风景背景</string>

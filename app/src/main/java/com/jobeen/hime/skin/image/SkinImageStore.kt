@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.jobeen.hime.data.App
+import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.model.NINE_PATCH_MAX_BYTES
 import com.jobeen.hime.skin.model.NinePatchChunk
 import com.jobeen.hime.skin.model.parseNinePatchPng
@@ -144,6 +145,20 @@ object SkinImageStore {
 
     private val inFlight = mutableMapOf<CacheKey, InFlightEntry>()
 
+    /**
+     * m8/m-12：解码失败统一记诊断日志（只记资产 id 与失败原因元数据，
+     * 不记位图内容）。每个失败点只在最低层记一次，避免双记：
+     * decode/decodeBytes/decodeNinePatchSheet/readAssetBytes 的
+     * null 返回点记原因；request/requestBytes/requestNinePatchSheet
+     * 的 catch 只记 exception（解码中抛出的异常）。
+     */
+    private fun logDecodeFailure(assetId: String, reason: String) {
+        DiagLog.w(
+            "skin-image", "decode_failed",
+            mapOf("assetId" to assetId, "reason" to reason),
+        )
+    }
+
     /** 同步取缓存（未命中返回 null）。 */
     fun peek(assetId: String, reqW: Int = 0, reqH: Int = 0): Bitmap? {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
@@ -165,11 +180,15 @@ object SkinImageStore {
         onBitmap: (Bitmap?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
-            onBitmap(null)
+            // m14：与文档“回调恒在主线程”对齐——不安全 id 也经主线程
+            // 回调，不在调用线程同步回调（调用方可能在后台线程）。
+            mainHandler.post { onBitmap(null) }
             return
         }
         peek(assetId, reqW, reqH)?.let { cached ->
-            onBitmap(cached)
+            // m14：缓存命中也不同步回调——统一经主线程投递，调用方
+            // 不得依赖同步送达（KeyView/窗口回调均为异步安全）。
+            mainHandler.post { onBitmap(cached) }
             return
         }
         val appContext = context.applicationContext
@@ -189,6 +208,7 @@ object SkinImageStore {
                 decode(appContext, assetId, reqW, reqH)
             } catch (t: Throwable) {
                 Log.w(TAG, "decode failed for $assetId", t)
+                logDecodeFailure(assetId, "exception")
                 null
             }
             synchronized(lock) {
@@ -226,6 +246,7 @@ object SkinImageStore {
                 decodeBytes(bytes, reqW, reqH)
             } catch (t: Throwable) {
                 Log.w(TAG, "decode bytes failed", t)
+                logDecodeFailure("<bytes>", "exception")
                 null
             }
             if (bitmap != null && requestedGeneration == generation) {
@@ -269,7 +290,8 @@ object SkinImageStore {
         onSheet: (NinePatchSheet?) -> Unit,
     ) {
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) {
-            onSheet(null)
+            // m14：与 request() 同口径——不安全 id 经主线程回调 null。
+            mainHandler.post { onSheet(null) }
             return
         }
         val appContext = context.applicationContext
@@ -279,6 +301,7 @@ object SkinImageStore {
                 decodeNinePatchSheet(appContext, assetId)
             } catch (t: Throwable) {
                 Log.w(TAG, "decode nine-patch failed for $assetId", t)
+                logDecodeFailure(assetId, "exception")
                 null
             }
             if (sheet != null && requestedGeneration == generation) {
@@ -316,12 +339,26 @@ object SkinImageStore {
     fun clear() = invalidate()
 
     private fun decode(context: Context, assetId: String, reqW: Int, reqH: Int): Bitmap? {
-        openStream(context, assetId)?.use { stream ->
+        val first = openStream(context, assetId)
+        if (first == null) {
+            logDecodeFailure(assetId, "asset_not_found")
+            return null
+        }
+        first.use { stream ->
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            if (BitmapFactory.decodeStream(stream, null, bounds) == null) return null
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            // m8 根因：inJustDecodeBounds 下 decodeStream 恒返回 null
+            //（Android 文档：只填 out… 字段，不产位图），原 `== null`
+            // 判空恒成立，decode() 恒返回 null——经 request() 的全部
+            // 图片（窗口背景、单键图片）永远解不出。返回值须忽略，
+            // 不可解由下方的 outWidth/outHeight <= 0 判定（失败时为 -1）。
+            BitmapFactory.decodeStream(stream, null, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                logDecodeFailure(assetId, "invalid_dimensions")
+                return null
+            }
             if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
                 Log.w(TAG, "decode rejected over pixel budget for $assetId")
+                logDecodeFailure(assetId, "over_pixel_budget")
                 return null
             }
             val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
@@ -337,12 +374,17 @@ object SkinImageStore {
     }
 
     /** 字节解码：先 bounds 取尺寸＋像素预算，再采样解码（与 [decode] 同口径）。 */
-    private fun decodeBytes(bytes: ByteArray, reqW: Int, reqH: Int): Bitmap? {
+    private fun decodeBytes(bytes: ByteArray, reqW: Int, reqH: Int, assetId: String? = null): Bitmap? {
+        val id = assetId ?: "<bytes>"
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            logDecodeFailure(id, "invalid_dimensions")
+            return null
+        }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
             Log.w(TAG, "decode bytes rejected over pixel budget")
+            logDecodeFailure(id, "over_pixel_budget")
             return null
         }
         val sample = SkinImageStoreLogic.sampleSizeFor(bounds.outWidth, bounds.outHeight, reqW, reqH)
@@ -361,10 +403,16 @@ object SkinImageStore {
     private fun decodeNinePatchSheet(context: Context, assetId: String): NinePatchSheet? {
         val bytes = readAssetBytes(context, assetId) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        // 注意：inJustDecodeBounds 下 decodeByteArray 恒返回 null，
+        // 不可按返回值判不可解；尺寸非法由 outWidth/outHeight 判定。
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            logDecodeFailure(assetId, "invalid_dimensions")
+            return null
+        }
         if (bounds.outWidth.toLong() * bounds.outHeight > SkinImageStoreLogic.MAX_DECODE_PIXELS) {
             Log.w(TAG, "decode nine-patch rejected over pixel budget for $assetId")
+            logDecodeFailure(assetId, "over_pixel_budget")
             return null
         }
         // chunk 在上限门内才解析；超限按无 chunk 计，不丢图。
@@ -375,7 +423,7 @@ object SkinImageStore {
         synchronized(lock) {
             cache[key]?.let { return NinePatchSheet(it, chunk, bounds.outWidth, bounds.outHeight) }
         }
-        val bitmap = decodeBytes(bytes, reqW, reqH) ?: return null
+        val bitmap = decodeBytes(bytes, reqW, reqH, assetId) ?: return null
         synchronized(lock) { putLocked(key, bitmap) }
         return NinePatchSheet(bitmap, chunk, bounds.outWidth, bounds.outHeight)
     }
@@ -385,7 +433,12 @@ object SkinImageStore {
      * [NINE_PATCH_MAX_BYTES] 返回 null，不把超大文件读进内存）。
      */
     private fun readAssetBytes(context: Context, assetId: String): ByteArray? {
-        openStream(context, assetId)?.use { stream ->
+        val stream = openStream(context, assetId)
+        if (stream == null) {
+            logDecodeFailure(assetId, "asset_not_found")
+            return null
+        }
+        stream.use {
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
             var total = 0L
@@ -393,12 +446,14 @@ object SkinImageStore {
                 val n = stream.read(buf)
                 if (n <= 0) break
                 total += n
-                if (total > NINE_PATCH_MAX_BYTES) return null
+                if (total > NINE_PATCH_MAX_BYTES) {
+                    logDecodeFailure(assetId, "asset_oversize")
+                    return null
+                }
                 out.write(buf, 0, n)
             }
             return out.toByteArray()
         }
-        return null
     }
 
     private fun openStream(context: Context, assetId: String): InputStream? {

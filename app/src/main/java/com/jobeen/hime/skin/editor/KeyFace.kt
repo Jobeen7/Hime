@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
-import android.util.TypedValue
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.StyledKeyDrawable
@@ -342,10 +341,10 @@ object KeyFacePainter {
         paint.color = textColor
         paint.typeface = typeface
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, fittedDp,
-            android.content.res.Resources.getSystem().displayMetrics,
-        )
+        // m10：DIP→px 须用传入的 density（与上方的 keyWidthDp 同口径），
+        // 不用 Resources.getSystem().displayMetrics（系统密度与编辑器
+        // 画布密度不一致时，字号与键宽缩放脱节、预览与真机像素差）。
+        paint.textSize = fittedDp * density
         val fm = paint.fontMetrics
         val baseline = rect.centerY() - (fm.ascent + fm.descent) / 2f
         canvas.drawText(text, rect.centerX(), baseline, paint)

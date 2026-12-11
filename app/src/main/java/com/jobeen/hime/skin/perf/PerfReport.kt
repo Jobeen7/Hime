@@ -422,6 +422,9 @@ out.append(labels.reportTitle).append("\n")
 if (firstSample) out.append(labels.firstSampleNote).append("\n")
 for (section in sections) {
 out.append("\n\n")
+// m-07：文档称“分区标题＋每行”，但旧循环只拼行、丢了标题——
+// 发送上屏的纯文本报告里各分区行混在一起，无法区分。
+out.append(section.title).append("\n")
 for (row in section.rows) {
 if (row.value.isEmpty()) {
 out.append(row.label)

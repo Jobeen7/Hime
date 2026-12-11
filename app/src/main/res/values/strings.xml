@@ -124,6 +124,7 @@
     <string name="layout_editor_action_value">内容</string>
     <string name="layout_editor_command_delete">退格</string>
     <string name="layout_editor_command_space">空格</string>
+    <string name="space_key_confirm">选定</string>
     <string name="layout_editor_command_enter">回车</string>
     <string name="layout_editor_command_caps">大写锁定</string>
     <string name="layout_editor_command_toggle_ascii_mode">中英切换</string>
@@ -1713,6 +1714,7 @@
     <string name="theme_editor_factory_restored">已恢复出厂样式</string>
     <string name="theme_editor_factory_failed">恢复失败</string>
     <string name="theme_color_alpha">透明度</string>
+    <string name="theme_color_alpha_zero">透明度为 0：颜色完全透明，键面将看不见此颜色。</string>
     <string name="theme_editor_reset_factory">恢复主题出厂样式</string>
     <string name="theme_editor_reset_baseline">恢复到打开时状态</string>
     <string name="theme_editor_discard_title">放弃未保存的修改？</string>
@@ -1824,6 +1826,7 @@
     <string name="theme_qr_colors_only">二维码仅分享配色：按键音、绑定与背景图资产不包含在内</string>
     <string name="keyboard_theme_share_text">键盘主题：%1$s\n主题码：%2$s</string>
     <string name="keyboard_theme_share_failed">分享失败，请重试</string>
+    <string name="keyboard_theme_qr_failed">二维码生成失败，请重试</string>
     <string name="keyboard_theme_copy_code">复制主题码</string>
     <string name="keyboard_theme_scan_source">选择导入方式</string>
     <string name="keyboard_theme_scan_camera">从相机扫描</string>
@@ -2167,6 +2170,11 @@
     <string name="color_custom">自定义颜色</string>
     <string name="fonts_title">字体</string>
     <string name="font_import_failed">导入失败：文件无效、格式不支持或超过 32MB。</string>
+    <string name="font_import_failed_size">导入失败：文件超过 32MB。</string>
+    <string name="font_import_failed_format">导入失败：格式不支持，仅支持 TTF/OTF 字体文件。</string>
+    <string name="font_import_failed_invalid">导入失败：文件无效，无法识别为字体文件。</string>
+    <string name="font_import_failed_io">导入失败：无法读取所选文件。</string>
+    <string name="font_bundled">主题绑定字体：%1$s</string>
     <string name="font_role_key">按键文字</string>
     <string name="font_role_candidate">候选文字</string>
     <string name="font_role_comment">候选注释</string>
@@ -2305,7 +2313,7 @@
     <string name="perf_event_candidate_panel">候选刷新</string>
     <string name="perf_event_frame_lag">帧迟到</string>
     <string name="perf_event_frame_suspend">帧挂起</string>
-    <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s</string>
+    <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s，最小 %5$d %3$s，p95 %6$d %3$s</string>
     <string name="symbol_bar_config_invalid">符号栏配置无效</string>
     <string name="symbol_bar_not_configured">符号栏未配置</string>
     <string name="voice_hint_start_failed">语音启动失败，请重试</string>

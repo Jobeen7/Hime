@@ -39,9 +39,27 @@ object KeyFaceDiag {
         /** 最终面色 ARGB（与渲染取用的 bkgColor 同值）。 */
         val faceColor: Int,
         val fallback: KeyFaceFallback?,
+        // m-08：三态补充——常态只记面色时，按压/文字/描边换色不重发
+        // 诊断（签名不含它们），真机灰排查断在“面色对、字色错”。
+        // 与 KeyFacePainter.resolveFace 的同一取色口径（调用方传入
+        // 已决议值，本类不另起一套取色逻辑）。
+        /** 按压面色 ARGB（resolveFace.pressedColor）。 */
+        val pressedColor: Int,
+        /** 主文字色 ARGB（resolveFace.textColor）。 */
+        val textColor: Int,
+        /** 常态描边色 ARGB（resolveFace.strokeColor）。 */
+        val strokeColor: Int,
+        /** 键变体（Normal/Alternative/Accent/None/AltForeground）。 */
+        val variant: KeyDef.Appearance.Variant,
     ) {
         /** 面色十六进制（#AARRGGBB），与日志行同格式。 */
         val faceHex: String get() = "#%08X".format(faceColor)
+        /** 按压面色十六进制。 */
+        val pressedHex: String get() = "#%08X".format(pressedColor)
+        /** 主文字色十六进制。 */
+        val textHex: String get() = "#%08X".format(textColor)
+        /** 常态描边色十六进制。 */
+        val strokeHex: String get() = "#%08X".format(strokeColor)
     }
 
     /**
@@ -58,17 +76,24 @@ object KeyFaceDiag {
         overrideColor: Int?,
         skinFaceColor: Int?,
         variantDefaultColor: Int,
+        // m-08：三态补充（调用方取 resolveFace 的已决议值）。
+        pressedColor: Int,
+        textColor: Int,
+        strokeColor: Int,
+        variant: KeyDef.Appearance.Variant,
     ): KeyFaceInfo {
         if (overrideColor != null) {
             return KeyFaceInfo(
                 skinId, generation, keyLabel,
                 KeyFaceSource.RUNTIME_OVERRIDE, overrideColor, null,
+                pressedColor, textColor, strokeColor, variant,
             )
         }
         if (skinFaceColor != null) {
             return KeyFaceInfo(
                 skinId, generation, keyLabel,
                 KeyFaceSource.NAMED_STYLE, skinFaceColor, null,
+                pressedColor, textColor, strokeColor, variant,
             )
         }
         val fallback = when {
@@ -79,6 +104,7 @@ object KeyFaceDiag {
         return KeyFaceInfo(
             skinId, generation, keyLabel,
             KeyFaceSource.VARIANT_DEFAULT, variantDefaultColor, fallback,
+            pressedColor, textColor, strokeColor, variant,
         )
     }
 
@@ -90,6 +116,11 @@ object KeyFaceDiag {
             "key" to info.keyLabel,
             "source" to info.source.name.lowercase(Locale.ROOT),
             "face" to info.faceHex,
+            // m-08：三态补充＋变体。
+            "pressed" to info.pressedHex,
+            "text" to info.textHex,
+            "stroke" to info.strokeHex,
+            "variant" to info.variant.name.lowercase(Locale.ROOT),
         )
         info.fallback?.let { context["reason"] = it.name.lowercase(Locale.ROOT) }
         DiagLog.d("keyface", "key_face", context)

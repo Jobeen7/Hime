@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * 图标主题（F09b）：随包发行的 14 套图标主题文件（assets 内
+ * 图标主题（F09b）：随包发行的图标主题文件（assets 内
  * `skin/bundled/icon_themes/` 目录下的 JSON 文件，来源记“内置图标主题”）。
  *
  * 文件格式：`{name, author, version, thumbnail_svg, icons: {key: svg}}`，
@@ -46,7 +46,7 @@ sealed class IconThemeResult {
 
 object IconThemeParser {
 
-    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径；14 套均 < 500 KB）。 */
+    /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径）。 */
     const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
 
     private val json = JsonUtil.lenient
@@ -56,6 +56,12 @@ object IconThemeParser {
      * SVG 全文不进内存常驻——解析期取键名后即丢弃）。
      * 失败口径：超限 / 非 JSON / 缺 name / icons 非对象或为空 /
      * version 非整数——一律 Failed，不抛异常。
+     *
+     * m-1：只消费标准槽位（[HimeIconTheme.KEY_SLOTS]）——
+     * KeyIconSlotMap.slotFor 只产出这些槽位。来源主题里超出此表的
+     * keys.* 槽（如水彩的 keys.letter.*／keys.numpad.*／标点槽）
+     * 校验照收（B 批 M-F4 已放宽），键名保留在登记表内，但绘制链路永不取用；
+     * 不跨主题复制资产、不把来源槽硬映射到标准槽。
      */
     fun parse(bytes: ByteArray, iconThemeId: String, assetPath: String): IconThemeResult {
         if (bytes.size > MAX_ICON_THEME_BYTES) {

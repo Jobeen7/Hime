@@ -24,29 +24,38 @@ import kotlinx.serialization.json.JsonObject
  * 同一口径——预览里点的键与真机里被改的键是同一 (布局，行，列)。
  */
 object EditorKeyboards {
-    /** (布局名, 行结构)：回车变体取 Normal（预览中回车按普通键着色）。 */
-    fun defs(layout: BuiltinPreviewLayout): Pair<String, List<List<KeyDef>>> =
+    /**
+     * (布局名, 行结构)：回车变体默认 Accent（m-23：与真机皮肤生效时
+     * 一致——EnterKeyVariant.resolve 在快照生效时取 Accent，编辑器
+     * 预览的正是皮肤生效态；旧口径传 Normal 把回车画成普通键，
+     * accent 槽色在预览里永远看不到）。调用方有真机变体时显式传
+     * returnVariant（如内置默认主题的 Normal）。
+     */
+    fun defs(
+        layout: BuiltinPreviewLayout,
+        returnVariant: KeyDef.Appearance.Variant = KeyDef.Appearance.Variant.Accent,
+    ): Pair<String, List<List<KeyDef>>> =
         when (layout) {
             BuiltinPreviewLayout.T9 -> T9Keyboard.NAME to T9Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.QWERTY -> QwertyKeyboard.NAME to QwertyKeyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T15 -> T15Keyboard.NAME to T15Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T14 -> T14Keyboard.NAME to T14Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T17 -> T17Keyboard.NAME to T17Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.T18 -> T18Keyboard.NAME to T18Keyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
             BuiltinPreviewLayout.NUMBER -> NumberKeyboard.NAME to NumberKeyboard.buildLayout(
-                KeyDef.Appearance.Variant.Normal,
+                returnVariant,
             )
         }
 
