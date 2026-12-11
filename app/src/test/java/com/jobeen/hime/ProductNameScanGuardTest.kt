@@ -21,7 +21,9 @@ import org.junit.Test
  * 命中；base64 data URI 先剥离（随机子串非产品名）。豁免只有：
  * 拒检表表项本身（表所在文件的表体行）、词典数据（dicts /
  * candidate-card / opencc / *.dict.yaml，词条是通用词）、licenses
- * 全文。方案名与已豁免的厂商名不在拒检表内，自然不命中。
+ * 全文、gitignored 厂商源码目录 app/src/main/cpp/deps（不在仓库
+ * 跟踪范围，与既有扫查口径一致）。方案名与已豁免的厂商名不在
+ * 拒检表内，自然不命中。
  * 失败信息只报文件:行，不回显命中的名字。
  */
 class ProductNameScanGuardTest {
@@ -95,7 +97,10 @@ class ProductNameScanGuardTest {
         val hits = mutableListOf<String>()
         var scanned = 0
         root.walkTopDown()
-            .onEnter { it == root || it.name !in skipDirs }
+            .onEnter {
+                it == root || (it.name !in skipDirs &&
+                    it.relativeTo(root).invariantSeparatorsPath != "app/src/main/cpp/deps")
+            }
             .filter { it.isFile }
             .forEach { file ->
                 val relative = file.relativeTo(root).invariantSeparatorsPath
