@@ -3,7 +3,6 @@
 package com.jobeen.hime.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +32,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.input.panel.menu.KeyboardMenuConfigOps
 import com.jobeen.hime.input.panel.menu.KeyboardMenuEntries
 import com.jobeen.hime.input.panel.menu.SharedPrefsKeyboardMenuStore
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 
 /**
  * 键盘菜单管理页（WO52 12-⑨，复用工具栏／符号栏模式，不另写一套管理 UI）：
@@ -67,49 +67,47 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
         Spacer(Modifier.height(8.dp))
-        Column {
-            ids.forEachIndexed { index, id ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(KeyboardMenuEntries.labelRes(id)),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
+        if (ids.isNotEmpty()) {
+            ScreenComponent.GroupCard {
+                ids.forEachIndexed { index, id ->
+                    PrismRow(
+                        title = stringResource(KeyboardMenuEntries.labelRes(id)),
+                        showChevron = false,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
+                                    enabled = index > 0,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowUp,
+                                        contentDescription = stringResource(R.string.toolbar_move_up),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
+                                    enabled = index < ids.lastIndex,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.toolbar_move_down),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { persist(KeyboardMenuConfigOps.remove(ids, id)) },
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.symbol_bar_delete),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
                     )
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index - 1)) },
-                        enabled = index > 0,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.toolbar_move_up),
-                        )
+                    if (index < ids.lastIndex) {
+                        PrismRowDivider()
                     }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.move(ids, index, index + 1)) },
-                        enabled = index < ids.lastIndex,
-                    ) {
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.toolbar_move_down),
-                        )
-                    }
-                    IconButton(
-                        onClick = { persist(KeyboardMenuConfigOps.remove(ids, id)) },
-                    ) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.symbol_bar_delete),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                if (index < ids.lastIndex) {
-                    HorizontalDivider()
                 }
             }
         }

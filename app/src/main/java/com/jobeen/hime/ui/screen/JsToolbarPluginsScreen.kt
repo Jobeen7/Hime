@@ -55,6 +55,8 @@ import com.jobeen.hime.data.merge.JsToolbarRuntime
 import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -279,14 +281,22 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             // 脚本扩展开关：有意与合并设置页复用同一偏好键
             // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
             // 2026-12-03，PR #161）。两处开关改的是同一个值。
-            ScreenComponent.SwitchRow(
+            val gateSwitchChange: (Boolean) -> Unit = { on ->
+                MergeWiring.setFeature(context, MergeFeatureGate.Feature.SCRIPT_EXT, on)
+                gateOn = on
+                refresh()
+            }
+            PrismRow(
                 title = stringResource(R.string.merged_script_title),
                 subtitle = stringResource(R.string.js_plugins_gate_sub),
-                checked = gateOn,
-                onCheckedChange = { on ->
-                    MergeWiring.setFeature(context, MergeFeatureGate.Feature.SCRIPT_EXT, on)
-                    gateOn = on
-                    refresh()
+                modifier = Modifier.rowAnchor(stringResource(R.string.merged_script_title)),
+                onClick = { gateSwitchChange(!gateOn) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(
+                        checked = gateOn,
+                        onCheckedChange = gateSwitchChange,
+                    )
                 },
             )
         }
@@ -315,9 +325,10 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     } else {
                         entry.record.sourceName
                     }
-                    ScreenComponent.NavRow(
+                    PrismRow(
                         title = entry.record.meta.displayName,
                         subtitle = if (version.isBlank()) source else "$version · $source",
+                        modifier = Modifier.rowAnchor(entry.record.meta.displayName),
                         onClick = { openDetail(entry) },
                     )
                 }
@@ -449,15 +460,24 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                         }
                                     }
                                     JsPluginField.KIND_SWITCH -> {
-                                        ScreenComponent.SwitchRow(
+                                        val fieldChecked = (detailValues[field.key]
+                                            ?: field.defaultValue) == "true"
+                                        val fieldSwitchChange: (Boolean) -> Unit = { checked ->
+                                            savePlainValue(
+                                                field,
+                                                if (checked) "true" else "false",
+                                            )
+                                        }
+                                        PrismRow(
                                             title = field.label,
                                             subtitle = field.description.ifBlank { null },
-                                            checked = (detailValues[field.key]
-                                                ?: field.defaultValue) == "true",
-                                            onCheckedChange = { checked ->
-                                                savePlainValue(
-                                                    field,
-                                                    if (checked) "true" else "false",
+                                            modifier = Modifier.rowAnchor(field.label),
+                                            onClick = { fieldSwitchChange(!fieldChecked) },
+                                            showChevron = false,
+                                            trailing = {
+                                                PrismSwitch(
+                                                    checked = fieldChecked,
+                                                    onCheckedChange = fieldSwitchChange,
                                                 )
                                             },
                                         )
