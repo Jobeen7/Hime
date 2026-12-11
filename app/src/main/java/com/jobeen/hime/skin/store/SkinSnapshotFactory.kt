@@ -191,6 +191,16 @@ object SkinSnapshotFactory {
         if (!layoutFile.isFile) return null
         val (layout, name, styleFromLayout, layoutIssues, layoutSpriteMaps) =
             parseLayoutSource(layoutFile, entry.layoutKind, skinId) ?: return null
+        if (layoutIssues.isNotEmpty()) {
+            // 重建路径解析 issue 不静默丢：只记 code 元数据。
+            com.jobeen.hime.skin.diag.DiagLog.w(
+                "skin-library", "snapshot_rebuild_issues",
+                mapOf(
+                    "skinId" to skinId,
+                    "codes" to layoutIssues.joinToString(",") { it.code },
+                ),
+            )
+        }
         val style = parseStyleSource(root, skinId, entry) ?: styleFromLayout ?: SkinStyle()
         // M-R2：精灵图表取样式文件（与 keyStyles 同源）与布局文件两处
         // 之并（样式文件逐帧优先）；两处皆无即空表（裁剪按整图计）。
@@ -283,9 +293,16 @@ object SkinSnapshotFactory {
         if (styleKind != SkinSource.APPEARANCE_JSON.name) return null
         val file = File(SkinCatalog.skinDir(root, skinId), styleFileName)
         if (!file.isFile) return null
-        return runCatching {
-            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)?.style
+        val decoded = runCatching {
+            AppearanceJsonReader.decode(file.readText(Charsets.UTF_8), skinId)
         }.getOrNull()
+        if (decoded?.style == null) {
+            com.jobeen.hime.skin.diag.DiagLog.w(
+                "skin-library", "snapshot_style_source_failed",
+                mapOf("skinId" to skinId),
+            )
+        }
+        return decoded?.style
     }
 
     /** 样式文件顶层 `sprites` 节点（M-R2；无样式文件／非外观 JSON 即空表）。 */

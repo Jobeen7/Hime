@@ -134,6 +134,7 @@ class ThemeEditorState(
         // 为空，下次应用会整文件覆写、把已有单键补丁丢掉。
         // BL-2：按本快照主题过滤，不把另一主题的补丁带进草稿。
         draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
+        draft.markPatchesAsBaseline()
     }
 
     val isDirty: Boolean get() = draft.isDirty()
@@ -238,7 +239,7 @@ class ThemeEditorState(
         draft.clearKey(path)
     }
 
-    /** 恢复出厂：草稿回到基线、补丁清空（不删盘上覆盖层，点「应用」才写盘）。 */
+    /** 恢复出厂：草稿回到基线（含基线补丁）（不删盘上覆盖层，点「应用」才写盘）。 */
     fun resetToBaseline() {
         pushUndo()
         draft.resetToBase()
@@ -390,6 +391,7 @@ class ThemeEditorState(
         // 与 init 同理：恢复 store 里该主题已有的单键补丁
         // （BL-2：按本快照主题过滤，不带另一主题的补丁）。
         draft.patches.putAll(SkinSnapshotStore.allPatches(snapshot.skinId))
+        draft.markPatchesAsBaseline()
         selectedKey = null
     }
 

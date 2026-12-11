@@ -175,8 +175,13 @@ object UserThemePack {
      */
     fun savePack(root: File, pack: ThemePack): Boolean {
         val bytes = encode(pack)
+        val file = packFile(root, pack.skinId)
+        // 同 id 重存时先留旧包字节：登记失败恢复旧包，不连旧好包一起删。
+        val previousBytes = runCatching {
+            if (file.isFile) file.readBytes() else null
+        }.getOrNull()
         val written = runCatching {
-            AtomicFiles.write(packFile(root, pack.skinId), bytes)
+            AtomicFiles.write(file, bytes)
             true
         }.getOrDefault(false)
         if (!written) return false
@@ -188,7 +193,13 @@ object UserThemePack {
             styleSource = PACK_FILE_NAME,
         )
         if (!SkinCatalog.upsert(root, entry)) {
-            runCatching { packFile(root, pack.skinId).delete() }
+            runCatching {
+                if (previousBytes != null) {
+                    AtomicFiles.write(file, previousBytes)
+                } else {
+                    file.delete()
+                }
+            }
             return false
         }
         return true
@@ -224,13 +235,24 @@ object UserThemePack {
         for (entry in SkinCatalog.load(root).entries) {
             if (entry.source != SOURCE) continue
             val file = packFile(root, entry.id)
-            val bytes = runCatching { if (file.isFile) file.readBytes() else null }.getOrNull()
+            if (!file.exists()) {
+                failures.add(
+                    ThemePackStore.PackFailure(
+                        skinId = entry.id,
+                        assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                        reason = "file_missing",
+                        displayName = entry.name,
+                    ),
+                )
+                continue
+            }
+            val bytes = runCatching { file.readBytes() }.getOrNull()
                 ?: run {
                     failures.add(
                         ThemePackStore.PackFailure(
                             skinId = entry.id,
                             assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
-                            reason = "file_missing",
+                            reason = "file_unreadable",
                             displayName = entry.name,
                         ),
                     )

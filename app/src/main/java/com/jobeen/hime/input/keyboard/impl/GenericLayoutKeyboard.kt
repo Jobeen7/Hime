@@ -6,6 +6,7 @@ import com.jobeen.hime.R
 import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
+import com.jobeen.hime.input.keyboard.key.AltTextKeyView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyView
@@ -13,6 +14,7 @@ import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.TextKeyView
 import com.jobeen.hime.input.panel.component.PinYinKeyDefCache
 import com.jobeen.hime.skin.layout.LayoutModel
+import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarStore
@@ -85,7 +87,17 @@ class GenericLayoutKeyboard(
     /** 按住上档是否由本键按下（按下时已是 Once/Lock 则按下/抬手均无操作）。 */
     private var momentaryShiftActive = false
 
-    private var capsKeyView: KeyView? = null
+    /** 全部大写键视图（布局可有多颗，图标须全部跟随）。 */
+    private var capsKeyViews: List<KeyView> = emptyList()
+
+    /** 字母键面：视图 + 作者原键面 + 小写序列（大写态只换大小写）。 */
+    private data class LetterFace(
+        val view: KeyView,
+        val originalText: String,
+        val sequence: String,
+    )
+
+    private var letterFaces: List<LetterFace> = emptyList()
 
     /**
      * T9 左竖栏项缓存：按标点模式两份（全角／半角）。每份记下
@@ -102,18 +114,40 @@ class GenericLayoutKeyboard(
         // 视图只持 KeyDef.Appearance（无 behaviors），故按模型 keyLayout
         // 找 CapsAction 的 def，再经 keyViewsByDef 取视图（单键补丁只改
         // 外观不改动作，模型与建成视图的动作一致）。
-        val capsDef = keyLayout.flatten().firstOrNull { def ->
+        capsKeyViews = keyLayout.flatten().filter { def ->
             def.behaviors.any { behavior ->
                 (behavior as? KeyDef.Behavior.Press)?.action is KeyboardAction.CapsAction
             }
+        }.mapNotNull { keyViewsByDef[it] }
+        // 字母键面收集：Press 为单小写字母序列、键面正是该字母
+        // （大小写不拘）的文字键；作者自创键面（符号/多字）不跟随。
+        letterFaces = keyLayout.flatten().mapNotNull { def ->
+            val sequence = def.behaviors.firstNotNullOfOrNull { behavior ->
+                ((behavior as? KeyDef.Behavior.Press)?.action
+                    as? KeyboardAction.KeySequenceAction)?.sequence
+            } ?: return@mapNotNull null
+            if (sequence.length != 1 || sequence[0] !in 'a'..'z') {
+                return@mapNotNull null
+            }
+            val view = keyViewsByDef[def] ?: return@mapNotNull null
+            val face = when (view) {
+                is TextKeyView -> view.mainText.text.toString()
+                is AltTextKeyView -> view.mainText.text.toString()
+                else -> return@mapNotNull null
+            }
+            if (!face.equals(sequence, ignoreCase = true)) {
+                return@mapNotNull null
+            }
+            LetterFace(view, face, sequence)
         }
-        capsKeyView = capsDef?.let { keyViewsByDef[it] }
     }
 
     override fun onAttach() {
         capsState = QwertyKeyboard.CapsState.None
         momentaryShiftActive = false
         updateCapsKeyIcon(capsState)
+        updateLetterFaces(capsState)
+        applyCapsColors()
         onPossibleCandidatePinYin(emptyList())
         super.onAttach()
     }
@@ -136,6 +170,67 @@ class GenericLayoutKeyboard(
     private fun switchCapsState(target: QwertyKeyboard.CapsState) {
         capsState = target
         updateCapsKeyIcon(capsState)
+        updateLetterFaces(capsState)
+        applyCapsColors()
+    }
+
+    /** 字母键面大小写跟随变换态（与 Qwerty 同口径；回 None 恢复作者原键面）。 */
+    private fun updateLetterFaces(state: QwertyKeyboard.CapsState) {
+        val uppercase = state != QwertyKeyboard.CapsState.None
+        for (face in letterFaces) {
+            val text = capsFaceText(face.originalText, face.sequence, uppercase)
+                ?: continue
+            when (val view = face.view) {
+                is TextKeyView -> view.updateText(text)
+                is AltTextKeyView -> view.updateText(text)
+                else -> Unit
+            }
+        }
+    }
+
+    /** 大写态前景色（与 Qwerty 同序：锁定＞大写＞基础）。 */
+    override fun capsForegroundColor(appearance: KeyDef.Appearance): Int? =
+        StyleStatePriority.foregroundColor(
+            swipeUpColor = null,
+            swipeDownColor = null,
+            capsLockedColor = appearance.skinCapsLockedTextColor,
+            uppercasedColor = appearance.skinUppercasedTextColor,
+            swipeDir = StyleStatePriority.SwipeDir.NONE,
+            isCapsLocked = capsState == QwertyKeyboard.CapsState.Lock,
+            isUppercased = capsState != QwertyKeyboard.CapsState.None,
+        )
+
+    /** 大写态前景字号（与 Qwerty 同序；缺省 null = 主字号）。 */
+    override fun capsForegroundSize(appearance: KeyDef.Appearance): Float? =
+        if (capsState == QwertyKeyboard.CapsState.Lock) {
+            appearance.skinCapsLockedTextSize ?: appearance.skinUppercasedTextSize
+        } else if (capsState != QwertyKeyboard.CapsState.None) {
+            appearance.skinUppercasedTextSize
+        } else {
+            null
+        }
+
+    /** 大写前景色/字号：遍历全部文字键主文字（与 Qwerty 同口径）。 */
+    private fun applyCapsColors() {
+        for (row in keyRows) {
+            for (i in 0 until row.childCount) {
+                val child = row.getChildAt(i) as? KeyView ?: continue
+                val appearance = child.def
+                val color = capsForegroundColor(appearance)
+                val size = capsForegroundSize(appearance) ?: appearance.skinTextSize
+                val mainText = when (child) {
+                    is TextKeyView -> child.mainText
+                    is AltTextKeyView -> child.mainText
+                    else -> null
+                } ?: continue
+                mainText.setTextColor(color ?: defaultMainTextColor(appearance))
+                if (size != null) {
+                    mainText.setTextSize(
+                        android.util.TypedValue.COMPLEX_UNIT_DIP, size,
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -144,7 +239,15 @@ class GenericLayoutKeyboard(
      * 主题图标、回落既有 3 态工厂图标（文字键无工厂图，清图标即恢复文本）。
      */
     private fun updateCapsKeyIcon(state: QwertyKeyboard.CapsState) {
-        val capsView = capsKeyView ?: return
+        for (capsView in capsKeyViews) {
+            updateOneCapsKeyIcon(capsView, state)
+        }
+    }
+
+    private fun updateOneCapsKeyIcon(
+        capsView: KeyView,
+        state: QwertyKeyboard.CapsState,
+    ) {
         val themeDrawable = keyIconResolver.drawableFor(
             action = KeyboardAction.CapsAction,
             capsState = QwertyKeyboard.capsIconStateOf(state),
@@ -226,6 +329,21 @@ class GenericLayoutKeyboard(
         )
 
     companion object {
+        /**
+         * 字母键面大小写决策（纯函数）：键面正是序列字母（大小写
+         * 不拘）才跟随——大写态给大写字母，回 None 给作者原键面；
+         * 自创键面返回 null 不动。
+         */
+        internal fun capsFaceText(
+            originalText: String,
+            sequence: String,
+            uppercase: Boolean,
+        ): String? {
+            if (sequence.length != 1 || sequence[0] !in 'a'..'z') return null
+            if (!originalText.equals(sequence, ignoreCase = true)) return null
+            return if (uppercase) sequence.uppercase() else originalText
+        }
+
         /** 布局内第一个集合键定模式；两个都有时取先出现的（单布局只会有一个）。 */
         private fun detectPanelMode(keyLayout: List<List<KeyDef>>): PanelMode {
             for (row in keyLayout) {

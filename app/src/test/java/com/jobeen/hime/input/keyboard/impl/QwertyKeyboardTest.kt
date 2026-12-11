@@ -2,8 +2,10 @@
 
 package com.jobeen.hime.input.keyboard.impl
 
+import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.skin.icon.KeyIconSlotMap
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -30,6 +32,71 @@ class QwertyKeyboardTest {
         assertEquals(
             KeyIconSlotMap.CapsIconState.ONCE,
             QwertyKeyboard.capsIconStateOf(QwertyKeyboard.CapsState.Momentary),
+        )
+    }
+
+    @Test
+    fun transformAction_capsCycleAndLetterCase() {
+        // Caps 三态循环 + Momentary 不被 caps 键改态（本地消费）。
+        val (a1, t1) = QwertyKeyboard.transformAction(
+            KeyboardAction.CapsAction, QwertyKeyboard.CapsState.None, true,
+        )
+        assertNull(a1)
+        assertEquals(QwertyKeyboard.CapsState.Once, t1)
+        assertEquals(
+            QwertyKeyboard.CapsState.Lock,
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CapsAction, QwertyKeyboard.CapsState.Once, true,
+            ).second,
+        )
+        assertEquals(
+            QwertyKeyboard.CapsState.None,
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CapsAction, QwertyKeyboard.CapsState.Lock, true,
+            ).second,
+        )
+        assertEquals(
+            QwertyKeyboard.CapsState.Momentary,
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CapsAction, QwertyKeyboard.CapsState.Momentary, true,
+            ).second,
+        )
+        // Once 打一字大写后回 None；Lock 保持；None 原样。
+        val once = QwertyKeyboard.transformAction(
+            KeyboardAction.KeySequenceAction("q"),
+            QwertyKeyboard.CapsState.Once, true,
+        )
+        assertEquals(KeyboardAction.KeySequenceAction("Q"), once.first)
+        assertEquals(QwertyKeyboard.CapsState.None, once.second)
+        val lock = QwertyKeyboard.transformAction(
+            KeyboardAction.KeySequenceAction("q"),
+            QwertyKeyboard.CapsState.Lock, true,
+        )
+        assertEquals(KeyboardAction.KeySequenceAction("Q"), lock.first)
+        assertNull(lock.second)
+        val none = QwertyKeyboard.transformAction(
+            KeyboardAction.KeySequenceAction("q"),
+            QwertyKeyboard.CapsState.None, true,
+        )
+        assertEquals(KeyboardAction.KeySequenceAction("q"), none.first)
+        assertNull(none.second)
+    }
+
+    @Test
+    fun transformAction_commitPunctuationWidth() {
+        assertEquals(
+            KeyboardAction.CommitAction("，"),
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CommitAction(","),
+                QwertyKeyboard.CapsState.None, true,
+            ).first,
+        )
+        assertEquals(
+            KeyboardAction.CommitAction(","),
+            QwertyKeyboard.transformAction(
+                KeyboardAction.CommitAction("，"),
+                QwertyKeyboard.CapsState.None, false,
+            ).first,
         )
     }
 }

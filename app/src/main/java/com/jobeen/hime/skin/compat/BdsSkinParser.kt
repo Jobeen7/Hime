@@ -52,6 +52,10 @@ object BdsSkinParser {
         assetDir: File,
         sourceHash: String,
     ): Result {
+        // 资产目录归属：解析前已存在 = 调用方的目录（可能是已装
+        // 皮肤真实资产，重建路径），失败绝不删；解析中新建的才
+        // 是本次半成品，拒收时清理（不落盘口径）。
+        val assetDirPreExisted = assetDir.exists()
         val issues = mutableListOf<SkinIssue>()
         // 第七遍 G3-P2-3：诊断只存模板 id＋参数；去重按 code＋模板＋参数
         // （detail 为 "" 时按 code＋detail 去重会把同码不同参数的 issue 误并）。
@@ -70,15 +74,18 @@ object BdsSkinParser {
         } catch (e: Exception) {
             return Result(null, listOf(skinReadIssue("invalid_archive", e.message ?: "not a valid skin package", skinId)))
         }
-        return try {
+        val result = try {
             archive.use { zip ->
                 parseArchive(zip, skinId, assetDir, sourceHash, issues, ::issue)
             }
         } catch (e: Exception) {
             // 解析期任何抛错（CRC/加密/损坏）都转为整包拒收，绝不抛给调用方。
-            runCatching { assetDir.deleteRecursively() }
             Result(null, issues + skinReadIssue("invalid_archive", e.message ?: "skin parse failed", skinId))
         }
+        if (result.snapshot == null && !assetDirPreExisted) {
+            runCatching { assetDir.deleteRecursively() }
+        }
+        return result
     }
 
     private fun parseArchive(

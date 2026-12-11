@@ -354,6 +354,10 @@ fun BuiltinThemeScreen(
     val archiveInvalidBodyText = stringResource(R.string.skin_lib_archive_invalid_body)
     val archiveImportedTitleText = stringResource(R.string.skin_lib_archive_imported_title)
     val archiveImportedFormat = stringResource(R.string.skin_lib_archive_imported)
+    val archiveBackgroundMissingText =
+        stringResource(R.string.skin_lib_archive_background_missing)
+    // 归档导入满槽选槽时，丢图提示随选槽成功弹窗一起给（不静默）。
+    var pendingArchiveBackgroundMissing by rememberSaveable { mutableStateOf(false) }
 
     // 内置主题卡选中态派生（原库页 615-622）：生效主题 id 与键盘侧
     // KeyboardColors.themeFor 同口径（颜色模式唯一决定深浅）。
@@ -796,25 +800,12 @@ fun BuiltinThemeScreen(
         return ThemeArchive.BackgroundAsset(assetId, bytes)
     }
 
-    // 导入恢复随包背景图：只认内容寻址的用户背景 id，且字节须与
-    // id 的内容哈希一致，否则不写盘（防归档伪造 id 指向他人文件）。
-    // 只写皮肤库文件，不动 prefs 覆盖（导入的背景是主题自带的，不
-    // 是用户全局覆盖）。恢复失败不拦主题导入（背景回落颜色，与
-    // 资产缺失同口径），调用方记一条诊断日志。
-    fun restoreArchiveBackground(asset: ThemeArchive.BackgroundAsset): Boolean {
-        val assetId = asset.assetId
-        if (!assetId.startsWith(UserBackgroundStoreLogic.ASSET_DIR + "/")) return false
-        if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return false
-        if (!UserBackgroundStoreLogic.isValidImage(asset.bytes)) return false
-        if (UserBackgroundStoreLogic.assetIdFor(asset.bytes) != assetId) return false
-        val file = UserBackgroundStore.resolveFile(App.skinLibraryDir, assetId)
-        if (file.isFile) return true
-        return runCatching {
-            file.parentFile?.mkdirs()
-            file.writeBytes(asset.bytes)
-            true
-        }.getOrDefault(false)
-    }
+    // 导入恢复随包背景图：与导出同口径（皮肤库相对路径资产），
+    // 校验与落盘在 ThemeArchive.restoreBackgroundAsset；只写皮肤
+    // 库文件，不动 prefs 覆盖。恢复失败不拦主题导入，但调用方
+    // 须在成功提示里明示丢图，不静默当作纯色主题导入。
+    fun restoreArchiveBackground(asset: ThemeArchive.BackgroundAsset): Boolean =
+        ThemeArchive.restoreBackgroundAsset(App.skinLibraryDir, asset)
 
     // 导出归档 ZIP：写 cacheDir/shared/ 下的归档文件后走既有
     // FileProvider 分享（与 shareTheme 同款路径；失败 toast 同款文案）。
@@ -853,7 +844,9 @@ fun BuiltinThemeScreen(
     fun applyArchiveImport(archive: ThemeArchive.ArchiveImport) {
         val theme = archive.theme
         val background = archive.backgroundAsset
+        var backgroundMissing = archive.backgroundImageMissing
         if (background != null && !restoreArchiveBackground(background)) {
+            backgroundMissing = true
             DiagLog.w(
                 "library", "archive_background_restore_failed",
                 mapOf("assetId" to background.assetId),
@@ -867,10 +860,12 @@ fun BuiltinThemeScreen(
                 themeId = activation.themeId
                 themeLightId = activation.lightThemeId
                 themeDarkId = activation.darkThemeId
-                dialogText = archiveImportedTitleText to
-                    String.format(archiveImportedFormat, theme.displayName())
+                val body = String.format(archiveImportedFormat, theme.displayName()) +
+                    if (backgroundMissing) "\n$archiveBackgroundMissingText" else ""
+                dialogText = archiveImportedTitleText to body
             }
             is ThemeImport.Outcome.NeedsOverwriteSlot -> {
+                pendingArchiveBackgroundMissing = backgroundMissing
                 pendingLegacyImport = theme
                 showLegacyOverwriteDialog = true
             }
@@ -1651,6 +1646,7 @@ fun BuiltinThemeScreen(
             onDismissRequest = {
                 showLegacyOverwriteDialog = false
                 pendingLegacyImport = null
+                pendingArchiveBackgroundMissing = false
             },
             title = stringResource(R.string.skin_lib_custom_theme_full),
             body = {
@@ -1675,8 +1671,16 @@ fun BuiltinThemeScreen(
                                     themeDarkId = activation.darkThemeId
                                     // M-I14：旧槽自定义主题列表态随选槽覆盖刷新。
                                     customThemes = KeyboardThemePresets.customThemes
-                                    dialogText = legacyImportedTitle to
-                                        String.format(legacyOverwrittenFormat, theme.displayName(), pending.displayName())
+                                    val body = String.format(
+                                        legacyOverwrittenFormat,
+                                        theme.displayName(), pending.displayName(),
+                                    ) + if (pendingArchiveBackgroundMissing) {
+                                        "\n$archiveBackgroundMissingText"
+                                    } else {
+                                        ""
+                                    }
+                                    pendingArchiveBackgroundMissing = false
+                                    dialogText = legacyImportedTitle to body
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -1695,6 +1699,7 @@ fun BuiltinThemeScreen(
                     onClick = {
                         showLegacyOverwriteDialog = false
                         pendingLegacyImport = null
+                        pendingArchiveBackgroundMissing = false
                     },
                 ),
             ),

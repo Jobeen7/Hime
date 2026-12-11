@@ -214,12 +214,12 @@ object ThemePackStore {
     fun addUserPack(pack: ThemePack) {
         val report = loadedReport
         if (report == null) {
-            if (pendingUserPacks.none { it.skinId == pack.skinId }) {
-                pendingUserPacks += pack
-            }
+            val merged = mergeUserPack(pendingUserPacks, pack)
+            pendingUserPacks.clear()
+            pendingUserPacks += merged
             return
         }
-        val packs = report.packs + pack
+        val packs = mergeUserPack(report.packs, pack)
         loadedReport = report.copy(packs = packs, families = groupFamilies(packs))
     }
 
@@ -250,6 +250,10 @@ object ThemePackStore {
      * m-17：待并入新包合并（纯函数，JVM 可单测）——已在列表里的
      * id（加载时已从盘读到）不重复加，只补盘里没有的新包。
      */
+    /** 同 id 用户包替换而非追加（随机主题同内容重复激活不累积重复项）。 */
+    internal fun mergeUserPack(packs: List<ThemePack>, pack: ThemePack): List<ThemePack> =
+        packs.filter { it.skinId != pack.skinId } + pack
+
     internal fun mergePendingUserPacks(
         packs: List<ThemePack>,
         pending: List<ThemePack>,

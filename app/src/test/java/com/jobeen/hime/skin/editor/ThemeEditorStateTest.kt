@@ -63,6 +63,28 @@ class ThemeEditorStateTest {
     }
 
     @Test
+    fun appliedPatches_areBaseline_notDirty_andSurviveReset() {
+        // 已应用单键补丁是基线不是未保存改动：打开不脏；
+        // 改色后回基线，补丁仍在且不再脏。
+        val pathQ = KeyLayoutGeometry.KeyPath("Qwerty", 0, 0)
+        SkinSnapshotStore.setForTest(
+            EditorTestFixtures.testSnapshot(skinId = "amoled"),
+            mapOf(pathQ to mapOf("face" to "#FFFF0000")),
+        )
+        val s = ThemeEditorState(EditorTestFixtures.testSnapshot(skinId = "amoled"))
+        assertEquals(1, s.draft.patches.size)
+        assertFalse("已应用补丁不应使草稿一打开就脏", s.isDirty)
+        s.setColor(SkinColorRoles.KEY_BACK, "#FF00FF00")
+        assertTrue(s.isDirty)
+        s.resetToBaseline()
+        assertEquals("#FFFF0000", s.draft.patches[pathQ]?.get("face"))
+        assertFalse(s.isDirty)
+        // 删基线补丁本身是改动，须判脏。
+        s.clearKey(pathQ)
+        assertTrue(s.isDirty)
+    }
+
+    @Test
     fun previewScheme_appliesAppearanceLayerAfterDraft() {
         // M-U1 守门（报告 F-UI-03 草图）：外观预设激活 + 草稿改
         // key_back_color，预览须与真机同色——外观层最后赢。
