@@ -52,11 +52,16 @@ object ClipboardSync {
         val remove = mutableListOf<String>()
         val keep = mutableListOf<Entry>()
         val conflicts = mutableListOf<Entry>()
+        val addedTexts = HashSet<String>()
         for ((id, e) in rMap) {
             val old = lMap[id]
             when {
-                old == null && e.text in localTexts ->
-                    keep.add(l.first { it.text == e.text })
+                old == null && e.text in localTexts -> {
+                    val local = l.first { it.text == e.text }
+                    if (keep.none { it.id == local.id }) keep.add(local)
+                }
+                // 远端同文本多条（异 id）只加一条，不挤占 256 上限。
+                old == null && !addedTexts.add(e.text) -> Unit
                 old == null -> add.add(e)
                 e.version > old.version -> add.add(e)
                 // 同版本但文本不同视为冲突，本地胜并标记，不用远端覆盖本地。

@@ -33,4 +33,14 @@ class ClipboardSyncDiffTest {
         val remote = listOf(ClipboardSync.Entry("habc123", "hello", 200))
         assertTrue(ClipboardSync.diff(local, remote).add.isEmpty())
     }
+
+    @Test
+    fun diff_remoteDuplicateText_addedOnce() {
+        val remote = listOf(
+            ClipboardSync.Entry("h1", "hello", 0),
+            ClipboardSync.Entry("h2", "hello", 0),
+        )
+        val diff = ClipboardSync.diff(emptyList(), remote)
+        assertEquals(1, diff.add.size)
+    }
 }
