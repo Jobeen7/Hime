@@ -2,8 +2,10 @@
 
 package com.jobeen.hime.data.ai
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -211,6 +213,20 @@ class TranslationServiceTest {
         val result = OnlineTranslator(http).translate("microsoft", "你好", "auto", "en")
         assertTrue(result is TranslationResult.Fail)
         assertEquals("network", (result as TranslationResult.Fail).code)
+    }
+
+    @Test
+    fun `online translate cancellation propagates instead of network fail`() = runBlocking {
+        val http = object : TranslationHttp {
+            override fun execute(request: TranslationProtocol.BuiltRequest): String =
+                throw CancellationException("cancelled")
+        }
+        assertThrows(CancellationException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                OnlineTranslator(http).translate("microsoft", "你好", "auto", "en")
+            }
+        }
+        Unit
     }
 
     @Test

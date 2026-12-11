@@ -108,6 +108,12 @@ object MergePrefs {
         KEY_COMMIT_ROLLBACK -> "true"
         KEY_COMMIT_ROLLBACK_MAX -> "500"
         KEY_CANDIDATE_DEMOTED -> ""
+        KEY_IDS_LOOKUP -> "false"
+        KEY_POETRY -> "false"
+        KEY_KB_SCREENSHOT -> "false"
+        KEY_CONTACTS_SUGGEST -> "false"
+        KEY_CALCULATOR -> "true"
+        KEY_T9_SPLIT_NUMBERS_RIGHT -> "false"
         else -> ""
     }
 }

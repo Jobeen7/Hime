@@ -168,7 +168,7 @@ class MainSettingsCatalogTest {
         // 的真实行数（基底 155，#326 计算器门禁行 +1、#329 删行 −1、
         // #331 诊断模式行 +1、#340 三页挂接行 +3）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(159, catalogRows().size)
+        assertEquals(163, catalogRows().size)
     }
 
     @Test
@@ -265,13 +265,43 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogRows_rimeAssistantRow_opensSchemaRimeAssistantSection() {
-        // S3：Rime 助手入口行进索引；行页键是分段别名键（同 merged_external_title
-        // 用 "rime"），搜索点击走 onOpenSection("rime_assistant", "rime_assistant")，
-        // 父页键由 parentPageKey("rime_assistant") 解析为 "schema"。
+        // S3：Rime 助手入口行进索引；搜索点击走
+        // onOpenSection("schema", "rime_assistant") 直达输入方案页助手分段
+        // （pageKey 必须是父页键，别名键在 MainActivity 落空）。
         val row = catalogRows().single { it.titleRes == R.string.rime_assistant_title }
-        assertEquals("rime_assistant", row.pageKey)
+        assertEquals("schema", row.pageKey)
         assertEquals("rime_assistant", row.sectionKey)
         assertEquals("schema", parentPageKey(row.pageKey))
+    }
+
+    @Test
+    fun catalogRows_sectionKeyRows_pageKeyIsOpenSectionTarget() {
+        // 落点守门：sectionKey 行搜索点击走 onOpenSection(pageKey, sectionKey)，
+        // MainActivity 只认父页键；别名键行点击后静默落空（rime_assistant 曾断链）。
+        val targets = setOf(
+            "schema", "candidates", "userdict", "toolbar",
+            "symbol_bar", "clipboard", "ai", "files",
+        )
+        val broken = catalogRows().filter { it.sectionKey != null && it.pageKey !in targets }
+        assertTrue("sectionKey 行 pageKey 不是 onOpenSection 目标: $broken", broken.isEmpty())
+    }
+
+    @Test
+    fun catalogRows_aiEditAndSentenceLearningSwitches_uniqueEntries() {
+        // AiEdit 三开关（命令面板页 ai 分段）与常用句学习开关（候选页）
+        // 各恰一行索引，落点分段与宿主 Activity 的 section 键一致。
+        val expected = mapOf(
+            R.string.ai_edit_panel_enabled_title to ("ai" to "ai"),
+            R.string.ai_edit_auto_select_title to ("ai" to "ai"),
+            R.string.ai_edit_default_last_asr_title to ("ai" to "ai"),
+            R.string.sentence_learning_title to ("candidates" to "candidates"),
+        )
+        for ((titleRes, target) in expected) {
+            val rows = catalogRows().filter { it.titleRes == titleRes }
+            assertEquals("标题 $titleRes 应恰一行", 1, rows.size)
+            assertEquals(target.first, rows.single().pageKey)
+            assertEquals(target.second, rows.single().sectionKey)
+        }
     }
 
     @Test

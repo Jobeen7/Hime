@@ -38,6 +38,7 @@ import com.jobeen.hime.data.merge.ClipboardSync
 import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.JyutpingGlossSeed
 import com.jobeen.hime.data.merge.LayoutImport
+import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.data.merge.MultilangInstall
@@ -124,6 +125,10 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature) {
         checked = checked,
         onCheckedChange = { on ->
             MergeWiring.setFeature(context, feature, on)
+            // 剪贴板同步门控关：常驻监听立即停，不等下一次同步触发。
+            if (feature == MergeFeatureGate.Feature.CLIPBOARD_SYNC && !on) {
+                ClipSyncCoordinator.stopOneClipLiveSync()
+            }
             checked = on
         },
     )

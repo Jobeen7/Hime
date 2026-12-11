@@ -67,7 +67,7 @@ object MergeWiring {
     private var lastSyncMs: Long = 0L
 
     /**
-     * 从偏好同步全部 10 个重功能门控；进程启动与设置页打开时调用。
+     * 从偏好同步全部 14 个重功能门控；进程启动与设置页打开时调用。
      * 冷启兜底：任一偏好异型（如旧版把布尔键存为字符串）抛异常时，
      * 记日志并回全关默认，绝不因偏好脏数据拖垮输入进程（A 审计修-1）。
      * 设置与键盘同进程，[setFeature] 已即时落门；长居过期由
@@ -718,6 +718,13 @@ object MergeWiring {
     /** F08 常用句学习开关（偏好，默认关）。 */
     fun isSentenceLearningEnabled(context: Context): Boolean =
         prefs(context).getBoolean(MergePrefs.KEY_SENTENCE_LEARNING, false)
+
+    /** F08 常用句学习开关写盘（候选页入口）。 */
+    fun setSentenceLearningEnabled(context: Context, enabled: Boolean) {
+        runCatching {
+            prefs(context).edit().putBoolean(MergePrefs.KEY_SENTENCE_LEARNING, enabled).apply()
+        }
+    }
 
     /**
      * F08 记录一次整句上屏（纯函数）：编码 + 句子 + 时刻 → 新编码；

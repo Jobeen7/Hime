@@ -13,6 +13,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.SyncClipboardClient
 import com.jobeen.hime.data.database.ClipboardDatabase
 import com.jobeen.hime.data.database.ClipboardRecord
 import com.jobeen.hime.data.manager.ClipboardManager
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +39,8 @@ import java.util.concurrent.atomic.AtomicLong
  * - 未配置服务端时直接返回 [SyncResult.NotConfigured]，不发起任何网络调用；
  *   全部网络错误收敛为 [SyncResult.Failed]，不抛到调用方。
  *
+ * 门控：设置页「剪贴板同步」开关（MergeFeatureGate.CLIPBOARD_SYNC）
+ * 关时 [syncNow]/[maybeAutoSync]/常驻监听全断，不联网。
  * 快捷同步（[maybeAutoSync]）：仅在用户开启 quick_sync 且已配置时，
  * 在新复制入库后触发一次 [syncNow]；5 秒内节流一次，避免连续复制
  * 打爆服务端。同步本身不在键盘热路径上跑（IO 线程＋显式触发）。
@@ -72,8 +75,16 @@ object ClipSyncCoordinator {
     fun isConfigured(context: Context): Boolean =
         ClipSyncPrefs.loadConfig(context.applicationContext).isConfigured
 
+    /** 剪贴板同步门控（设置页开关）：关时真同步链全断（手动/自动/常驻监听）。 */
+    private fun gateEnabled(): Boolean =
+        MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC)
+
     /** 新复制入库后的快捷同步钩子（ClipboardManager.addEntry 成功后调用）。 */
     fun maybeAutoSync(context: Context) {
+        if (!gateEnabled()) {
+            stopOneClipLiveSync()
+            return
+        }
         val app = context.applicationContext
         if (!ClipSyncPrefs.isQuickSyncEnabled(app)) return
         if (!isConfigured(app)) return
@@ -90,6 +101,11 @@ object ClipSyncCoordinator {
 
     /** 一次完整同步（拉＋推），调用方在 IO 线程或协程内调用。 */
     suspend fun syncNow(context: Context): SyncResult {
+        // 门控关：不读配置、不联网、停常驻监听，按未配置口径回报。
+        if (!gateEnabled()) {
+            stopOneClipLiveSync()
+            return SyncResult.NotConfigured
+        }
         val app = context.applicationContext
         val config = ClipSyncPrefs.loadConfig(app)
         if (!config.isConfigured) return SyncResult.NotConfigured
@@ -118,11 +134,13 @@ object ClipSyncCoordinator {
      * 已在跑时直接返回，不重复挂监听；[stopOneClipLiveSync] 可停。
      */
     fun startOneClipLiveSync(context: Context) {
+        if (!gateEnabled()) return
         val app = context.applicationContext
         synchronized(liveWatchLock) {
             if (liveWatchJob?.isActive == true) return
             liveWatchJob = appScope.launch(Dispatchers.IO) {
                 while (isActive) {
+                    if (!gateEnabled()) return@launch
                     val config = ClipSyncPrefs.loadConfig(app)
                     if (!config.isConfigured || config.backend != ClipSyncBackend.ONE_CLIP) return@launch
                     val client = OneClipClient(config)

@@ -7,6 +7,7 @@ import com.jobeen.hime.data.ai.AiChatMessage
 import com.jobeen.hime.data.ai.AiDataSource
 import com.jobeen.hime.data.ai.AiStreamEvent
 import com.jobeen.hime.data.ai.OkHttpAiChatClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.toList
 
 /**
@@ -80,6 +81,8 @@ class AiEditPolisher(
         val startedMs = System.currentTimeMillis()
         val events = try {
             client.stream(provider, modelId, messages).toList()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return AiEditPolishResult.Failed("network")
         }

@@ -3,6 +3,9 @@
 package com.jobeen.hime.data.clipboard.sync
 
 import com.jobeen.hime.data.database.ClipboardRecord
+import com.jobeen.hime.data.merge.MergeFeatureGate
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import com.jobeen.hime.testsupport.runWithTempDir
 import java.io.File
 import java.io.IOException
@@ -18,6 +21,29 @@ import org.junit.Test
  * 跳过体积判定”口径）。
  */
 class ClipSyncCoordinatorTest {
+
+    @After
+    fun tearDown() {
+        MergeFeatureGate.clearAll()
+    }
+
+    @Test
+    fun syncNow_gateOff_returnsNotConfiguredWithoutTouchingContext() = runBlocking {
+        // 门控关：真同步链在读配置/联网前即断（空壳 Context 不被调用即证明未进真链）。
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC, false)
+        val dummy = object : android.content.ContextWrapper(null) {}
+        assertEquals(
+            ClipSyncCoordinator.SyncResult.NotConfigured,
+            ClipSyncCoordinator.syncNow(dummy),
+        )
+    }
+
+    @Test
+    fun maybeAutoSync_gateOff_returnsWithoutTouchingContext() {
+        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.CLIPBOARD_SYNC, false)
+        val dummy = object : android.content.ContextWrapper(null) {}
+        ClipSyncCoordinator.maybeAutoSync(dummy)
+    }
 
     private fun record(kind: String, uri: String, text: String = "x.png") =
         ClipboardRecord(text = text, timestamp = 0L, kind = kind, localUri = uri)

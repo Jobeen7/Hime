@@ -17,9 +17,8 @@ import org.junit.Test
  * 按 smart_prediction 前例挂为父页内分段——目录行（页标题一行）+
  * parentPageKey 别名 + FOCUS 集 + rowClicks 同款回调（深链经同一别名回调
  * 进父页分段，见 DeepLinkRouterTest 的 P2-1 口径）。
- * 注意：rime_assistant 行是反例——页键别名 + sectionKey 别名却无
- * rowClicks 别名回调，搜索点击走 onOpenSection("rime_assistant", …)
- * 在 MainActivity 落空；本批三页不用该写法（见报告）。
+ * 注意：rime_assistant 行曾是反例（别名页键 + sectionKey，搜索点击
+ * 在 MainActivity 落空），已改父页键 "schema" + sectionKey 直达分段。
  */
 class AuditFixBatchE3MountTest {
 
@@ -63,12 +62,9 @@ class AuditFixBatchE3MountTest {
     }
 
     @Test
-    fun catalogRows_totalCountIs159() {
-        // 156（staging 真实行数；D 批 #338 已钉死）+ 3 行挂接页标题行。
-        // NEW-4(a)：不给 24 个开关（含 email_suffix_enable）与自学习页
-        // 4 个开关单独立行，行数只 +3。合入时 D 批的 156 断言以此为准
-        // 改 159（见 PR 正文合入注意）。
-        assertEquals(159, catalogRows().size)
+    fun catalogRows_totalCountIs163() {
+        // 159 + AiEdit 三开关行 + 常用句学习开关行 = 163。
+        assertEquals(163, catalogRows().size)
     }
 
     @Test
