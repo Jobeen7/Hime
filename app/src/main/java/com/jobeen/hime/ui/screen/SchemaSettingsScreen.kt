@@ -1804,8 +1804,7 @@ private fun InCardTextField(
             onValueChange = onValueChange,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = TextStyle(
-                style = prismType.callout,
+            textStyle = prismType.callout.copy(
                 lineHeight = 21.sp,
                 color = prismColors.label,
             ),

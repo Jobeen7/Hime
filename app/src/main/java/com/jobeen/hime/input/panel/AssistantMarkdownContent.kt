@@ -118,9 +118,8 @@ private fun LinkedText(
 ) {
     ClickableText(
         text = text,
-        style = androidx.compose.ui.text.TextStyle(
-            style = prismType.subheadline,
-            color = MaterialTheme.colorScheme.onSurface,
+        style = prismType.subheadline.copy(
+            color = prismColors.label,
             lineHeight = 22.sp,
         ),
         onClick = { offset ->
@@ -241,9 +240,8 @@ private fun TableRow(
             ) {
                 ClickableText(
                     text = cell,
-                    style = androidx.compose.ui.text.TextStyle(
-                        style = prismType.subheadline,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    style = prismType.subheadline.copy(
+                        color = prismColors.label,
                         fontWeight = if (bold) FontWeight.Bold else null,
                         textAlign = when (align) {
                             AssistantTableAlign.CENTER -> TextAlign.Center

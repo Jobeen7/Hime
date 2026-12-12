@@ -249,7 +249,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = name,
-                                color = androidx.compose.material3.prismColors.secondaryLabel,
+                                color = com.jobeen.hime.ui.theme.prism.prismColors.secondaryLabel,
                             )
                             Text(
                                 text = stringResource(R.string.icon_theme_corrupt_row),
