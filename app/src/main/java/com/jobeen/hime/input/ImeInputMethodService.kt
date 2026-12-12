@@ -48,7 +48,6 @@ import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.panel.component.TextEditView
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.symbolbar.shouldResetSymbolBarOnOrientationChange
 import com.jobeen.hime.ui.FabActions
 import com.jobeen.hime.ui.theme.AppAppearance
 import timber.log.Timber
@@ -78,7 +77,6 @@ class ImeInputMethodService : InputMethodService() {
 
     internal val engine: IEngine? get() = EngineFactory.current()
     internal var keyboardWindow: KeyboardWindow? = null
-    private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
     internal var keyActionListener: KeyActionHandler? = null
     /** C05：单独轻按 Shift 跟踪（只在外接键盘按键流里喂事件）。 */
     private val shiftTapTracker = ShiftTapTracker()
@@ -170,7 +168,6 @@ class ImeInputMethodService : InputMethodService() {
         // C07：联系人联想冷启同步——开关开且已授权时读入内存索引；
         // 未开或未授权时清表；失败也不得终止启用路径。
         runCatching { ContactSuggestions.sync(this) }
-        lastOrientation = resources.configuration.orientation
         // 已删除功能的残留清理：删掉旧版语音专名纠错学到的词对文件
         // （及其 tmp）；只删不建，文件不存在时为空操作，后续不再生成。
         runCatching {
@@ -220,14 +217,6 @@ class ImeInputMethodService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 横竖屏切换关闭符号栏（指南口径：打开态不记住；视图在配置
-        // 变化时复用，不随窗口重建而消失，故须显式关闭）。
-        if (shouldResetSymbolBarOnOrientationChange(lastOrientation, newConfig.orientation)) {
-            keyboardWindow?.view?.onOrientationChanged()
-        }
-        if (newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
-            lastOrientation = newConfig.orientation
-        }
         // 任何配置变化此前都无条件全量重建键盘（字体缩放/区域等与外观
         // 无关的变化也触发）；改走带变更检测的版本，配色未变不重建
         keyboardWindow?.view?.refreshColorsIfChanged()
@@ -317,7 +306,7 @@ class ImeInputMethodService : InputMethodService() {
      * C05 硬件键盘按键接线：外接键盘的按键先到这里，判定与执行
      * 分离——判定走 [MergeWiring.hardwareKeyboardAction]（纯函数，
      * 与设置页自检同一口径），执行走既有生产路径（切语言/翻页/
-     * 标点切换/发送/剪贴板/语音/符号条均为现成入口，不另建通道）。
+     * 标点切换/发送/剪贴板/语音均为现成入口，不另建通道）。
      * 未命中的键原样放行给引擎/应用；普通字母键不经过本函数任何
      * 分支，行为与改前一致。
      */
@@ -361,8 +350,8 @@ class ImeInputMethodService : InputMethodService() {
                 keyActionListener?.onKeyAction(KeyboardAction.ShowPasteboardAction)
             HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_VOICE ->
                 keyboardWindow?.toggleVoiceLocked()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_SYMBOLS ->
-                keyActionListener?.onKeyAction(KeyboardAction.ToggleSymbolBarAction)
+            // SYM 键不再接管，原样放行给应用。
+            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_SYMBOLS -> return false
         }
         return true
     }

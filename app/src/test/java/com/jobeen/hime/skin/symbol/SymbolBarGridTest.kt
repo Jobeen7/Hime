@@ -3,12 +3,10 @@
 package com.jobeen.hime.skin.symbol
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 符号栏＋长按符号格（重点候选 8-6）：布局、位移选格、角选、状态。 */
+/** 长按符号格（重点候选 8-6）：布局、位移选格。 */
 class SymbolBarGridTest {
 
     private fun spec(
@@ -60,32 +58,4 @@ class SymbolBarGridTest {
         assertNull(SymbolGridSpec.create(listOf("a"), 1, 0, 0, 100f, 1f, -1f))
     }
 
-    @Test
-    fun cornerSelector_quadrantsAndMissing() {
-        assertEquals(0, CornerSelector.select(-50f, -50f, 8f, 4))
-        assertEquals(1, CornerSelector.select(50f, -50f, 8f, 4))
-        assertEquals(2, CornerSelector.select(-50f, 50f, 8f, 4))
-        assertEquals(3, CornerSelector.select(50f, 50f, 8f, 4))
-        assertNull(CornerSelector.select(5f, 50f, 8f, 4))
-        assertNull(CornerSelector.select(50f, 5f, 8f, 4))
-        assertNull(CornerSelector.select(50f, 50f, 8f, 2))
-        assertEquals(1, CornerSelector.select(50f, -50f, 8f, 2))
-    }
-
-    @Test
-    fun barState_typeRemembered_openStateNot() {
-        val store = InMemorySymbolBarTypeStore()
-        val first = SymbolBarState(store)
-        assertFalse(first.isOpen)
-        assertNull(first.currentType)
-        first.switchType("标点")
-        first.open()
-        assertTrue(first.isOpen)
-        first.close()
-        assertFalse(first.isOpen)
-        assertEquals("标点", first.currentType)
-        val second = SymbolBarState(store)
-        assertFalse(second.isOpen)
-        assertEquals("标点", second.currentType)
-    }
 }

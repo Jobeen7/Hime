@@ -115,9 +115,6 @@ object UserFiles {
     /** 工具栏自定义图片目录（ToolbarUserStore.IMAGE_DIR；filesDir/toolbar_images）。 */
     const val TOOLBAR_IMAGES_DIR_NAME = "toolbar_images"
 
-    /** 自定义符号栏配置（SymbolBarConfigLoader.FILE_NAME；filesDir/symbol-bar.yaml）。 */
-    const val SYMBOL_BAR_FILE_NAME = "symbol-bar.yaml"
-
     /** 语音输入开关（VoiceInputSwitchStore.FILE_NAME；filesDir/voice_input_enabled）。 */
     const val VOICE_INPUT_SWITCH_FILE_NAME = "voice_input_enabled"
 

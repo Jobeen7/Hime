@@ -31,9 +31,9 @@
 - `meta`：对象，含 `id`（皮肤唯一标识，校验器不强制）、`name`、`author`、`version`（缺省 `"1.0"`）。
 - `layoutId`／`layoutIdLandscape`：字符串。`layoutId` 取值见 §3.1 的 `switch_layout` 条目（出厂八布局名或 `custom:<id>`）；校验器此处只验字符串形态，引用解析与回退在快照工厂层。
 
-## 3. 动作白名单（79 个）
+## 3. 动作白名单（78 个）
 
-布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单：`fromFormatName` 精确匹配返 null 时该动作被剔除（调用方记 issue，不整布局拒绝；见 `LayoutActionJson.kt:96`、`LayoutYamlCodec.kt:418`）。白名单即 `SkinActions.kt` 的 `WhitelistAction` 枚举，共 **79 个**（`SkinKeyModel.kt` 不存在，枚举已迁至 `SkinActions.kt`；复核口径见 `SkinFormatDocTest`）。
+布局键的动作（`keyMappings` 与布局定义中的动作名）必须精确命中白名单：`fromFormatName` 精确匹配返 null 时该动作被剔除（调用方记 issue，不整布局拒绝；见 `LayoutActionJson.kt:96`、`LayoutYamlCodec.kt:418`）。白名单即 `SkinActions.kt` 的 `WhitelistAction` 枚举，共 **78 个**（`SkinKeyModel.kt` 不存在，枚举已迁至 `SkinActions.kt`；复核口径见 `SkinFormatDocTest`）。
 
 ### 3.1 基础动作（39 个）
 
@@ -42,9 +42,9 @@
 - `switch_layout` 的合法目标：出厂八布局 `Qwerty`、`T9`、`T14`、`T15`、`T18`、`Number`、`Symbol`、`Emoji`，或自创布局 `custom:<layoutId>`。
 - `symbolic_lock_toggle`／`emoji_lock_toggle` **不在白名单内**（板锁功能已于 v1.1.16.22 删除，动作随之移除）；但为兼容旧皮肤，`fromFormatName` 把这两个名字作别名映射到 `NONE`（无操作，不拒包；WO45 P2-3）。
 
-### 3.2 `#` 快捷指令（34 个）
+### 3.2 `#` 快捷指令（33 个）
 
-`#简繁切换`、`#RimeSwitcher`、`#次选上屏`、`#三选上屏`、`#方案切换`、`#行首`、`#行尾`、`#换行`、`#Enter`、`#重输`、`#cut`、`#copy`、`#selectText`、`#paste`、`#showPasteboardView`、`#subCollectionPageUp`、`#subCollectionPageDown`、`#deleteText`、`#undo`、`#redo`、`#verticalCandidatesPageUp`、`#verticalCandidatesPageDown`、`#showPhraseView`、`#candidatesBarStateToggle`、`#rimePreviousPage`、`#rimeNextPage`、`#rimeDeploy`、`#rimeSync`、`#toggleEmbeddedInputMode`、`#clearSystemPasteboard`、`#toggleSymbolBar`、`#keyboardMenu`、`#toggleCommandView`、`#keyboardPerformance`。
+`#简繁切换`、`#RimeSwitcher`、`#次选上屏`、`#三选上屏`、`#方案切换`、`#行首`、`#行尾`、`#换行`、`#Enter`、`#重输`、`#cut`、`#copy`、`#selectText`、`#paste`、`#showPasteboardView`、`#subCollectionPageUp`、`#subCollectionPageDown`、`#deleteText`、`#undo`、`#redo`、`#verticalCandidatesPageUp`、`#verticalCandidatesPageDown`、`#showPhraseView`、`#candidatesBarStateToggle`、`#rimePreviousPage`、`#rimeNextPage`、`#rimeDeploy`、`#rimeSync`、`#toggleEmbeddedInputMode`、`#clearSystemPasteboard`、`#keyboardMenu`、`#toggleCommandView`、`#keyboardPerformance`。
 
 ### 3.3 序列／脚本动作（6 个，须带值）
 
@@ -94,7 +94,7 @@
 
 ## 8. 符号项动作（分发规则）
 
-`LabelActionStyle` 的 `action` 按 `SymbolItemActionResolver.resolve` 分发（`SymbolItems.kt`），共 35 个具名动作，要点如下（完整映射以该文件为准）：
+`LabelActionStyle` 的 `action` 按 `SymbolItemActionResolver.resolve` 分发（`SymbolItems.kt`），共 34 个具名动作，要点如下（完整映射以该文件为准）：
 
 | action | 效果 |
 |---|---|
@@ -102,7 +102,7 @@
 | `#cut`、`#copy`、`#paste`、`#clearSystemPasteboard` | 剪贴板剪切／复制／粘贴／清空 |
 | `#selectText`、`#deleteText` | 全选／删文本 |
 | `#undo`、`#redo` | 宿主撤销／重做 |
-| `#showPasteboardView`、`#showPhraseView`、`#keyboardMenu`、`#keyboardPerformance`、`#toggleSymbolBar`、`#toggleCommandView`、`#toggleEmbeddedInputMode` | 打开剪贴板／常用语／键盘菜单／性能面板／符号栏／命令视图／切换内嵌输入 |
+| `#showPasteboardView`、`#showPhraseView`、`#keyboardMenu`、`#keyboardPerformance`、`#toggleCommandView`、`#toggleEmbeddedInputMode` | 打开剪贴板／常用语／键盘菜单／性能面板／命令视图／切换内嵌输入 |
 | `#简繁切换`、`#中英切换` | 繁简切换／中英切换 |
 | `#次选上屏`、`#三选上屏` | 上屏第 2／第 3 候选 |
 | `#方案切换`、`#RimeSwitcher` | 轮换方案／打开输入法选择器 |

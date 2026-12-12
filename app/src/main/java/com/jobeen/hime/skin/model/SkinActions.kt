@@ -2,7 +2,7 @@ package com.jobeen.hime.skin.model
 
 /**
  * 皮肤动作白名单与强类型动作（自 SkinKeyModel.kt 迁出的活声明；
- * 工具栏／符号栏／动作编辑等活代码共用）。
+ * 工具栏／符号键盘／动作编辑等活代码共用）。
  */
 
 /** 命令动作白名单（封闭集；定稿四.1–四.3 + delete_forward +
@@ -143,11 +143,10 @@ enum class WhitelistAction(
     /**
      * 新增 # 快捷指令（多主类型补充）：
      * - #keyboardMenu：键盘菜单开关（真实目标：面板菜单态切换）。
-     * - #toggleSymbolBar / #toggleCommandView：解析＋映射＋分发
-     *   均已接通，但目标 UI 不在本轮（完整符号条／命令面板均
-     *   已排除）：分发为显式记日志的空操作，不伪造界面。
+     * - #toggleCommandView：解析＋映射＋分发均已接通，但目标 UI
+     *   不在本轮（命令面板已排除）：分发为显式记日志的空操作，
+     *   不伪造界面。
      */
-    HASH_TOGGLE_SYMBOL_BAR("#toggleSymbolBar", ValueRule.FORBIDDEN),
     HASH_KEYBOARD_MENU("#keyboardMenu", ValueRule.FORBIDDEN),
     HASH_TOGGLE_COMMAND_VIEW("#toggleCommandView", ValueRule.FORBIDDEN),
     /**
