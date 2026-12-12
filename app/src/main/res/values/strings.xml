@@ -434,19 +434,15 @@
     <string name="ignore_system_insets">忽略系统边衬区</string>
 
     <!-- Main settings regrouping: search + group cards + subtitles -->
-    <string name="main_group_input_candidate">输入与方案</string>
-    <string name="main_group_input_candidate_desc">输入方案与候选预测</string>
-    <string name="main_group_keyboard">键盘</string>
-    <string name="main_group_keyboard_desc">键位、布局、工具栏与符号栏</string>
-    <string name="main_group_appearance">外观</string>
-    <string name="main_group_appearance_desc">应用外观、键盘字体、外观编辑与皮肤</string>
-    <string name="main_group_voice_smart">工具与服务</string>
-    <string name="main_group_voice_smart_desc">AI、语音、输入统计与键盘内截图</string>
-    <string name="main_group_convenience">数据管理</string>
-    <string name="main_group_convenience_desc">词库、常用语与剪切板</string>
-    <string name="main_group_data_backup">文件与传输</string>
-    <string name="main_group_data_backup_desc">备份还原与方案文件</string>
-    <string name="main_group_advanced_about">关于</string>
+    <string name="main_group_home">主页</string>
+    <string name="main_group_home_desc">输入方案、部署与键盘皮肤</string>
+    <string name="main_group_settings">设置</string>
+    <string name="main_group_settings_desc">键盘设置、候选、字体、工具栏与符号栏</string>
+    <string name="main_group_files">文件</string>
+    <string name="main_group_files_desc">应用文件、词库、备份与恢复</string>
+    <string name="main_group_tools">工具</string>
+    <string name="main_group_tools_desc">常用语、剪贴板、AI 与语音</string>
+    <string name="main_group_about">关于</string>
     <string name="main_search_hint">搜索设置</string>
     <string name="clear_search">清除搜索</string>
     <string name="main_search_empty">没有匹配的设置</string>

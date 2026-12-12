@@ -8,60 +8,61 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Article
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Gavel
-import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 /**
- * 主页页签：照抄 Jime 的四个（主页／文件／工具／关于），名称、顺序、图标
- * 一一对应。原先 Hime 自定义的五页签（多出「输入」「键盘」）已废：
- * Jime 把输入与键盘都放在「主页」一张卡里，多出来的两页会把同一批设置
- * 拆成三处，用户要在三个页签之间找同一个功能。
+ * 主页页签：按参考截图五页签（主页／设置／文件／工具／关于，
+ * 图1-25 底栏同序）。2026-12-12 分类合并：原四页签把键盘类
+ * 设置全挤在主页、常用语/剪贴板挂在文件，与参考分类对不上；
+ * 现在设置独立成签（图2），主页只留方案与皮肤（图1），
+ * 常用语/剪贴板归工具（图21），备份/文件/词库归文件（图10）。
  *
  * 每个页签＝一张卡＝直接列出该类的设置页入口（见 [pageKeysForTab]），
- * 页签页上不再有分组标题，也不再有「组页」这一层中间页 —— Jime 的
- * 主页就是 5 行设置项，点哪行进哪页。
+ * 页签页上不再有分组标题，也不再有「组页」这一层中间页。
  */
 enum class HimeTab(val icon: ImageVector) {
     HOME(Icons.Filled.Home),
+    SETTINGS(Icons.Filled.Settings),
     FILES(Icons.Filled.Folder),
     TOOLS(Icons.Filled.Build),
     ABOUT(Icons.Filled.Info),
 }
 
 /**
- * 页签 → 该页签卡里按顺序列出的设置页键。
+ * 页签 → 该页签卡里按顺序列出的设置页键。入口总数 26 不变，
+ * 只挪分类（2026-12-12 分类合并，出处为参考截图图号）：
+ * - 主页（图1）：输入方案／RIME 部署（方案卡按钮直达分段）／键盘皮肤
+ * - 设置（图2 顺序）：键盘设置→候选与预测（参考「输入行为」，
+ *   按键音与震动在键盘设置页内声音/触感分段，不另设入口）→
+ *   键盘字体→工具栏设置→键盘菜单设置→符号栏；其后是参考无
+ *   对应项的 Hime 独有页：布局／硬件键盘／性能与省电，同属
+ *   键盘行为类，挂设置末尾
+ * - 文件（图10）：应用文件（文件管理）／方案更新／用户词库
+ *   （含同步，参考「网络存储」类）／备份与恢复
+ * - 工具（图21）：常用语／剪贴板；其后 Hime 独有：AI 辅助
+ *   （命令面板类）／语音输入／语音发 AI／输入统计／键盘内截图
+ * - 关于（图25）：外观与主题（主题）／运行日志／第三方组件与许可证
  *
- * 分配依据＝Jime 实测的四个页签内容：
- * - 主页：输入方案／键盘设置／键盘字体／工具栏设置／键盘皮肤（与 Jime 逐行同名）
- * - 文件：方案更新／应用文件／备份与恢复／用户词库／常用语／剪贴板（与 Jime 逐行同名）
- * - 工具：RIME／候选与预测／输入统计／AI 辅助／语音输入（Jime 五项）＋键盘内截图
- * - 关于：外观与主题／外观编辑／关于（Jime 的关于页把主题放在第一行）
- *
- * Hime 比 Jime 多出来的页（键盘菜单、布局编辑、符号栏、硬件键盘、
- * 性能、语音 AI）按 .11 目录分组挂回对应页签：键盘类四页进主页、
- * 性能与语音 AI 进工具。深审 A 组 P0-1 实证：此前只写注释说改挂
- * 页内分类、实际没挂，六页无入口；入口可达性由
- * TabEntryReachabilityTest 守卫（目录每页必有入口）。
+ * 入口可达性由 TabEntryReachabilityTest 守卫（目录每页必有入口、
+ * 五页签键表逐字钉死、总数 26）。
  */
 fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
-    HimeTab.HOME -> listOf(
-        "schema", "keyboard", "fonts", "toolbar", "skin",
-        "keyboardMenu", "layout_editor", "symbol_bar", "hardware_keyboard",
+    HimeTab.HOME -> listOf("schema", "rime", "skin")
+    HimeTab.SETTINGS -> listOf(
+        "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
+        "symbol_bar", "layout_editor", "hardware_keyboard", "performance",
     )
-    HimeTab.FILES -> listOf(
-        "scheme_update", "files", "backup", "userdict", "phrase", "clipboard",
-    )
+    HimeTab.FILES -> listOf("files", "scheme_update", "userdict", "backup")
     HimeTab.TOOLS -> listOf(
-        "rime", "candidates", "stats", "ai", "voice", "voice_ai",
-        "performance", "kb_screenshot",
+        "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
     )
     // 关于页签不走列表渲染（AboutTabContent 整页）：键表只列经
     // rowClicks 打开的三行；诊断导出／重置是页内行、about 即页签本身，
@@ -86,9 +87,10 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
  * 留着只会让人以为还有第二条底栏实现要同步维护。
  * 本文件现在只剩 Hime 自己的三件「数据」：页签枚举、页签→页的键表、页签文案。
  */
-/** 底栏页签文案：与 Jime 的四个页签逐字一致。 */
+/** 底栏页签文案：与参考截图五页签逐字一致（图1-25 底栏）。 */
 fun himeDockLabels(): Map<HimeTab, String> = mapOf(
     HimeTab.HOME to "主页",
+    HimeTab.SETTINGS to "设置",
     HimeTab.FILES to "文件",
     HimeTab.TOOLS to "工具",
     HimeTab.ABOUT to "关于",
@@ -105,17 +107,16 @@ val LocalDockTabSelect = staticCompositionLocalOf<((HimeTab) -> Unit)?> { null }
 val SettingsDockReserve = 104.dp
 
 /**
- * 页签直达键的行数据：这 8 键不在目录页集（目录保持 .11 的 22 父页、
- * 7 组口径，守门测试钉死），只在四页签卡里出现。标题/副标题/图标
- * 照本地模型目录表（MainSettingsCatalog 本地模型版同键行）。
+ * 页签直达键的行数据：这 6 键不在目录页集（目录保持 22 父页
+ * 口径，守门测试钉死），只在页签卡里出现。分组与所在页签一致。
+ * 原 diag_export/reset 两行从未渲染（不在任何页签键表），
+ * 2026-12-12 分类合并时删除；功能真入口在关于页签页内行。
  */
 val tabDirectPages: Map<String, CatalogPage> = listOf(
-    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, com.jobeen.hime.R.string.row_sub_fonts, MainSettingGroup.APPEARANCE, Icons.Outlined.TextFormat),
-    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, com.jobeen.hime.R.string.row_sub_scheme_update, MainSettingGroup.DATA_BACKUP, Icons.Outlined.Download),
-    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, com.jobeen.hime.R.string.row_sub_rime, MainSettingGroup.VOICE_SMART, Icons.Outlined.Settings),
-    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, com.jobeen.hime.R.string.theme_subtitle, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.DarkMode),
-    CatalogPage("logs", com.jobeen.hime.R.string.app_logs, null, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.Article),
-    CatalogPage("diag_export", com.jobeen.hime.R.string.about_diag_export, null, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.FileDownload),
-    CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, null, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.Gavel),
-    CatalogPage("reset", com.jobeen.hime.R.string.about_reset, null, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.RestartAlt),
+    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, com.jobeen.hime.R.string.row_sub_fonts, MainSettingGroup.SETTINGS, Icons.Outlined.TextFormat),
+    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, com.jobeen.hime.R.string.row_sub_scheme_update, MainSettingGroup.FILES, Icons.Outlined.Download),
+    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, com.jobeen.hime.R.string.row_sub_rime, MainSettingGroup.HOME, Icons.Outlined.Settings),
+    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, com.jobeen.hime.R.string.theme_subtitle, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
+    CatalogPage("logs", com.jobeen.hime.R.string.app_logs, null, MainSettingGroup.ABOUT, Icons.Outlined.Article),
+    CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, null, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
 ).associateBy { it.key }

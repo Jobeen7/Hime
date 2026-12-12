@@ -24,62 +24,23 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Article
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Gavel
-import androidx.compose.material.icons.outlined.RestartAlt
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.TextUtil
 
 /**
- * 主设置页分组：固定顺序即主页呈现顺序；搜索后空组自动隐藏。
- * 只做导航／呈现层模型：不含点击动作、不含偏好键、不碰键盘服务。
+ * 主设置页分组：与五页签一一对应（主页／设置／文件／工具／关于），
+ * 固定顺序即页签顺序。2026-12-12 分类合并：原 7 组（输入与方案／
+ * 键盘／外观／工具与服务／数据管理／文件与传输／关于）与页签
+ * 归属多处不一致、组页整层从未渲染，现并为 5 组，只供搜索
+ * 面包屑（组›页›分段）与页签归属对齐。只做导航／呈现层模型：
+ * 不含点击动作、不含偏好键、不碰键盘服务。
  */
 enum class MainSettingGroup(val key: String) {
-    INPUT_CANDIDATE("input_candidate"),
-    KEYBOARD("keyboard"),
-    APPEARANCE("appearance"),
-    VOICE_SMART("voice_smart"),
-    CONVENIENCE("convenience"),
-    DATA_BACKUP("data_backup"),
-    ADVANCED_ABOUT("advanced_about"),
-}
-
-/** 主设置页一行：标题＋副标题＋所属组；点击动作由调用方按键映射，不进模型。副标题可空：无副标题的行传 null，渲染时跳过副标题。 */
-data class MainSettingEntry(
-    val key: String,
-    val title: String,
-    val subtitle: String?,
-    val group: MainSettingGroup,
-)
-
-/**
- * 按组归拢：组顺序固定为空组剔除。
- * 主页只渲染非空组卡片；子页只渲染本组过滤后的行。
- */
-fun groupMainSettings(
-    entries: List<MainSettingEntry>,
-): List<Pair<MainSettingGroup, List<MainSettingEntry>>> {
-    return MainSettingGroup.entries.mapNotNull { group ->
-        val rows = entries.filter { it.group == group }
-        if (rows.isEmpty()) null else group to rows
-    }
-}
-
-/**
- * 单页组直达判定：组内仅 1 页时返回该页，否则返回 null（走组页）。
- * 组行点按用此判定：单页组直接进页，不经过只剩自己一行的组页；
- * 多页组仍进组页。当前单页组：外观组（appearance）、关于组（about）。
- * 搜索结果开页本就不经组页（直接调行点击映射），不受此判定影响。
- */
-fun directPageForGroup(
-    entries: List<MainSettingEntry>,
-    group: MainSettingGroup,
-): MainSettingEntry? {
-    val rows = entries.filter { it.group == group }
-    return if (rows.size == 1) rows[0] else null
+    HOME("home"),
+    SETTINGS("settings"),
+    FILES("files"),
+    TOOLS("tools"),
+    ABOUT("about"),
 }
 
 // ---- 设置目录整树（通用渲染器＋搜索页用） ----
@@ -117,37 +78,37 @@ data class CatalogRow(
 )
 
 /** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
- * （22 页、7 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
+ * （22 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
-    // 输入：输入方案／候选与预测／词库。
-    CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.INPUT_CANDIDATE, Icons.Outlined.LibraryBooks),
-    CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.INPUT_CANDIDATE, Icons.Outlined.Spellcheck),
-    CatalogPage("userdict", R.string.catalog_dict_title, R.string.row_sub_userdict, MainSettingGroup.INPUT_CANDIDATE, Icons.Outlined.LibraryBooks),
-    // 键盘：键盘皮肤／键盘设置／键盘菜单／布局／工具栏／符号栏／性能／硬件键盘。
-    CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.KEYBOARD, Icons.Outlined.TextFormat),
-    CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.KEYBOARD, Icons.Outlined.Tune),
-    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.KEYBOARD, Icons.Outlined.Menu),
-    CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.KEYBOARD, Icons.Outlined.Dashboard),
-    CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.KEYBOARD, Icons.Outlined.GridView),
-    CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.KEYBOARD, Icons.Outlined.Tag),
-    CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.KEYBOARD, Icons.Outlined.Speed),
-    CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.KEYBOARD, Icons.Outlined.KeyboardAlt),
-    // 外观：应用外观（字体／应用外观／皮肤编辑是页内分类行）。
-    CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.APPEARANCE, Icons.Outlined.DarkMode),
-    // 语音与智能：语音输入／语音发 AI／命令面板。
-    CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.VOICE_SMART, Icons.Outlined.VolumeUp),
-    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.VOICE_SMART, Icons.Outlined.RecordVoiceOver),
-    CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.VOICE_SMART, Icons.Outlined.AutoAwesome),
-    // 便捷：剪贴板／常用语／输入统计／键盘内截图。
-    CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.CONVENIENCE, Icons.Outlined.ContentPaste),
-    CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.CONVENIENCE, Icons.Outlined.TextFields),
-    CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.CONVENIENCE, Icons.Outlined.BarChart),
-    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.CONVENIENCE, Icons.Outlined.PhotoCamera),
-    // 数据与备份：备份与还原／文件。
-    CatalogPage("backup", R.string.backup_restore, R.string.row_sub_backup, MainSettingGroup.DATA_BACKUP, Icons.Outlined.CloudUpload),
-    CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.DATA_BACKUP, Icons.Outlined.Folder),
-    // 关于：关于我们。
-    CatalogPage("about", R.string.about_us, R.string.row_sub_about, MainSettingGroup.ADVANCED_ABOUT, Icons.Outlined.Info),
+    // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
+    CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
+    CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
+    // 设置：键盘设置／候选与预测／工具栏／键盘菜单／符号栏（参考图2 顺序，
+    // 键盘字体为直达行不在目录页集）＋布局／硬件键盘／性能（Hime 独有）
+    // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
+    CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
+    CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
+    CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
+    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
+    CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
+    CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
+    CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.KeyboardAlt),
+    CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.SETTINGS, Icons.Outlined.Speed),
+    CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
+    // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
+    CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.FILES, Icons.Outlined.Folder),
+    CatalogPage("userdict", R.string.catalog_dict_title, R.string.row_sub_userdict, MainSettingGroup.FILES, Icons.Outlined.LibraryBooks),
+    CatalogPage("backup", R.string.backup_restore, R.string.row_sub_backup, MainSettingGroup.FILES, Icons.Outlined.CloudUpload),
+    // 工具：常用语／剪贴板（参考图21）＋AI／语音／统计／截图（Hime 独有）。
+    CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.TOOLS, Icons.Outlined.TextFields),
+    CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.TOOLS, Icons.Outlined.ContentPaste),
+    CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.TOOLS, Icons.Outlined.AutoAwesome),
+    CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.TOOLS, Icons.Outlined.VolumeUp),
+    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.TOOLS, Icons.Outlined.RecordVoiceOver),
+    CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.TOOLS, Icons.Outlined.BarChart),
+    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.TOOLS, Icons.Outlined.PhotoCamera),
+    // 关于：关于我们（页签本身整页渲染）。
+    CatalogPage("about", R.string.about_us, R.string.row_sub_about, MainSettingGroup.ABOUT, Icons.Outlined.Info),
 )
 
 /**

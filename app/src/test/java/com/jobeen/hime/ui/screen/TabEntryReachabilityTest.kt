@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * 入口可达性守卫（深审 A 组 P0-1/P0-2 修复）：
- * 目录 22 页每一页都必须在四页签键表或直达键里有入口，
+ * 目录 22 页每一页都必须在五页签键表或直达键里有入口，
  * 162 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
  * （for-result 页点底栏 finish 会让主页收到 CANCELED 自关）。
  */
@@ -45,6 +45,51 @@ class TabEntryReachabilityTest {
         )
         assertTrue("关于页签须页内渲染诊断导出行", aboutTab.contains("R.string.about_diag_export"))
         assertTrue("关于页签须页内渲染重置行", aboutTab.contains("R.string.about_reset"))
+    }
+
+    @Test
+    fun fiveTabs_referenceOrderAndKeys() {
+        // 分类合并（2026-12-12）：页签按参考截图五页签
+        // 主页／设置／文件／工具／关于（图1-25 底栏）；设置页顺序
+        // 按图2（键盘设置→候选→键盘字体→工具栏→键盘菜单→符号栏），
+        // 常用语/剪贴板归工具（图21），备份/文件/词库归文件（图10）。
+        assertEquals(
+            listOf(HimeTab.HOME, HimeTab.SETTINGS, HimeTab.FILES, HimeTab.TOOLS, HimeTab.ABOUT),
+            HimeTab.entries.toList(),
+        )
+        assertEquals(listOf("schema", "rime", "skin"), pageKeysForTab(HimeTab.HOME))
+        assertEquals(
+            listOf(
+                "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
+                "symbol_bar", "layout_editor", "hardware_keyboard", "performance",
+            ),
+            pageKeysForTab(HimeTab.SETTINGS),
+        )
+        assertEquals(
+            listOf("files", "scheme_update", "userdict", "backup"),
+            pageKeysForTab(HimeTab.FILES),
+        )
+        assertEquals(
+            listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
+            pageKeysForTab(HimeTab.TOOLS),
+        )
+        // 页签键总数不变：26，只挪分类不删入口。
+        assertEquals(26, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+    }
+
+    @Test
+    fun deadDirectEntries_diagExportAndResetRemoved() {
+        // diag_export/reset 直达行从未渲染（不在任何页签键表），
+        // 功能真入口在关于页签页内行；死定义须删、防假入口骗守卫。
+        assertTrue("diag_export" !in tabDirectPages)
+        assertTrue("reset" !in tabDirectPages)
+        val main = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/screen/MainScreen.kt",
+        )
+        assertTrue("死入口 diag_export rowClick 未删", !main.contains("\"diag_export\" to"))
+        assertTrue("死入口 reset rowClick 未删", !main.contains("\"reset\" to"))
+        // 死组页层：openGroup 从无置非空处，整层须删。
+        assertTrue("死组页 openGroup 未删", !main.contains("openGroup"))
     }
 
     @Test

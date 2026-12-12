@@ -195,9 +195,6 @@ fun MainScreen(    /**
     val fabDismissInteraction = remember { MutableInteractionSource() }
     // 第七遍 G3-P3-5：全屏关闭层的无障碍描述，组合期预取。
     val fabDismissText = stringResource(R.string.main_fab_dismiss)
-    // 组页（Hime 独有的二级入口）：openGroup 非空时列本组行；
-    // 为 null 时渲染页签根页（一张卡＋本页签的设置页入口）。
-    var openGroup by rememberSaveable { mutableStateOf<MainSettingGroup?>(null) }
     // 主页搜索（.11 行为恢复）：搜索词与搜索页开关同属页内态，
     // 入口只在主页页签，搜索页替换主页内容列（顶栏不动）。
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -207,7 +204,6 @@ fun MainScreen(    /**
     // 随页内态保存，点按后未转完就离页再回来继续转完。
     var spinDegrees by rememberSaveable { mutableFloatStateOf(0f) }
     val homeScroll = rememberScrollState()
-    val subScroll = rememberScrollState()
     val searchScroll = rememberScrollState()
     val fabAnyRunning = deployRunning || syncRunning
 
@@ -387,18 +383,6 @@ fun MainScreen(    /**
             )
         },
         "logs" to { context.startActivity(Intent(context, LogActivity::class.java)) },
-        "diag_export" to {
-            context.startActivity(
-                Intent(context, AboutActivity::class.java)
-                    .putExtra(AboutActivity.EXTRA_SECTION, "diag_export"),
-            )
-        },
-        "reset" to {
-            context.startActivity(
-                Intent(context, AboutActivity::class.java)
-                    .putExtra(AboutActivity.EXTRA_SECTION, "reset"),
-            )
-        },
         "licenses" to {
             context.startActivity(
                 Intent(context, AboutActivity::class.java)
@@ -429,29 +413,19 @@ fun MainScreen(    /**
         rowClicks[key]?.invoke()
         onDeepLinkConsumed()
     }
-    val allEntries = catalogPages().map { page ->
-        MainSettingEntry(
-            page.key,
-            stringResource(page.titleRes),
-            page.subtitleRes?.let { stringResource(it) },
-            page.group,
-        )
-    }
-    // 底栏页签：照 Jime 的四个（主页／文件／工具／关于）。页签页＝一张卡，
+    // 底栏五页签（主页／设置／文件／工具／关于）：页签页＝一张卡，
     // 直接列出 [pageKeysForTab] 给的设置页入口，没有分组标题，也没有组页。
     // 状态在 MainActivity（见形参注释）：这里只读，不再自持一份。
-    val allGroups = groupMainSettings(allEntries)
     val tabPageKeys = remember(selectedTab) { pageKeysForTab(selectedTab) }
     // 按 pageKeysForTab 的顺序取页，不用 catalogPages 的原序：Jime 每一页的
     // 行序是「最常用在前」，键列表就是显示顺序的单一来源。
     val visiblePages = remember(tabPageKeys) {
         val byKey = catalogPages().associateBy { it.key }
-        // 页签直达键（fonts/scheme_update/rime/theme/logs/diag_export/
-        // licenses/reset）不在目录页集内（目录保持 .11 的 22 父页口径），
+        // 页签直达键（fonts/scheme_update/rime/theme/logs/licenses）
+        // 不在目录页集内（目录保持 22 父页口径），
         // 在此按本地模型目录表合成行数据，标题/副标题/图标同源。
         tabPageKeys.mapNotNull { byKey[it] ?: tabDirectPages[it] }
     }
-    val openRows = openGroup?.let { g -> allEntries.filter { it.group == g } }.orEmpty()
 
     // 搜索页解析：目录页＋行一次解析成字符串，纯搜索函数在其上跑；
     // 行定位标题：缺省行标题，键盘行定位到所在分类行。目录口径不变：
@@ -495,82 +469,49 @@ fun MainScreen(    /**
         // 透明底：极光背景由外层 GlassPageRoot 提供，玻璃卡才有东西可折射。
         containerColor = Color.Transparent,
         topBar = {
-            val open = openGroup
-            if (open == null) {
-                // Jime 页签页顶栏：标题居中、17sp 半粗、次级层色（不是左对齐大标题）。
-                CenterAlignedTopAppBar(
-                    // 透明顶栏：极光要透上来；scrolled 态也要透明，
-                    // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                    ),
-                    title = {
-                        // 标题＝当前页签名（主页／文件／工具／关于），页签切换时跟着换。
-                        Text(
-                            text = pageTitles()[selectedTab] ?: stringResource(R.string.hero_app_name),
-                            style = prismType.title2.copy(fontSize = ScreenComponent.barFontSize),
-                            fontWeight = FontWeight.SemiBold,
-                            color = prismColors.label,
-                            textAlign = TextAlign.Center,
-                        )
-                    },
-                    // Jime 的页签根页没有返回箭头（四个页签就是顶层）；
-                    // Hime 原先挂了一个回「使用前设置」的箭头，与页签导航重复。
-                    actions = {
-                        // 右侧只有主页放东西：键盘试打入口是 Hime 自有功能，
-                        // 只保留在主页；文件／工具／关于三个页签按 Jime 留空
-                        // （Jime 这三页顶栏右侧什么都没有）。
-                        // 主页右上钮与子页顶栏同芯（组 D 续）：38dp 玻璃
-                        // 真圆／48dp 命中（PrismIconButton），不再是
-                        // 34dp 描边圆环＋34dp 可点区（两页大小不一、
-                        // 命中低于 48dp 下限）。右缩 12dp 与脚手架
-                        // 动作槽同口径。
-                        val testInputTitle = stringResource(R.string.test_input_title)
-                        if (selectedTab == HimeTab.HOME) {
-                            Box(Modifier.padding(end = 12.dp)) {
-                                PrismIconButton(
-                                    icon = Icons.Filled.Keyboard,
-                                    contentDescription = testInputTitle,
-                                    onClick = { testInputState.open() },
-                                )
-                            }
-                        }
-                        // 2026-11-12 Jobeen 明说去掉：右上角 ⋮ 菜单整个删除——
-                        // 菜单里只有同步／部署两项，与 FAB 的同步／部署完全重叠；
-                        // 同步／部署只走 FAB。
-                    },
-                )
-            } else {
-                // 分组子页顶栏与脚手架同口径（组 D 续）：标题居中
-                // （CenterAlignedTopAppBar）、返回钮左缩 12dp
-                // （＋顶栏自带 4dp＝16dp，与卡片左沿对齐）。
-                CenterAlignedTopAppBar(
-                    // 透明顶栏：极光要透上来；scrolled 态也要透明，
-                    // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                    ),
-                    title = {
-                        Text(
-                            text = groupTitle(open),
-                            fontSize = ScreenComponent.barFontSize,
-                            fontWeight = FontWeight.SemiBold,
-                            color = prismColors.label,
-                            textAlign = TextAlign.Center,
-                        )
-                    },
-                    navigationIcon = {
-                        Box(Modifier.padding(start = 12.dp)) {
-                            PrismBackButton(
-                                contentDescription = stringResource(R.string.back),
-                                onClick = { openGroup = null },
+            // Jime 页签页顶栏：标题居中、17sp 半粗、次级层色（不是左对齐大标题）。
+            CenterAlignedTopAppBar(
+                // 透明顶栏：极光要透上来；scrolled 态也要透明，
+                // 否则滚动后顶栏切到 surfaceContainer 盖出一条深色带。
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                ),
+                title = {
+                    // 标题＝当前页签名（主页／设置／文件／工具／关于），页签切换时跟着换。
+                    Text(
+                        text = pageTitles()[selectedTab] ?: stringResource(R.string.hero_app_name),
+                        style = prismType.title2.copy(fontSize = ScreenComponent.barFontSize),
+                        fontWeight = FontWeight.SemiBold,
+                        color = prismColors.label,
+                        textAlign = TextAlign.Center,
+                    )
+                },
+                // 页签根页没有返回箭头（五个页签就是顶层）；
+                // Hime 原先挂了一个回「使用前设置」的箭头，与页签导航重复。
+                actions = {
+                    // 右侧只有主页放东西：键盘试打入口是 Hime 自有功能，
+                    // 只保留在主页；其余四个页签顶栏右侧留空。
+                    // 主页右上钮与子页顶栏同芯（组 D 续）：38dp 玻璃
+                    // 真圆／48dp 命中（PrismIconButton），不再是
+                    // 34dp 描边圆环＋34dp 可点区（两页大小不一、
+                    // 命中低于 48dp 下限）。右缩 12dp 与脚手架
+                    // 动作槽同口径。
+                    val testInputTitle = stringResource(R.string.test_input_title)
+                    if (selectedTab == HimeTab.HOME) {
+                        Box(Modifier.padding(end = 12.dp)) {
+                            PrismIconButton(
+                                icon = Icons.Filled.Keyboard,
+                                contentDescription = testInputTitle,
+                                onClick = { testInputState.open() },
                             )
                         }
-                    },
-                )
-            }
+                    }
+                    // 2026-11-12 Jobeen 明说去掉：右上角 ⋮ 菜单整个删除——
+                    // 菜单里只有同步／部署两项，与 FAB 的同步／部署完全重叠；
+                    // 同步／部署只走 FAB。
+                },
+            )
         },
         // 底栏不在这里：Jime 把底栏挂在 Activity 层（ImeActivity），任何页面都在。
         // Hime 照搬同一位置——见 ImeActivity.onCreate 的 LiquidPrismDock。
@@ -593,23 +534,15 @@ fun MainScreen(    /**
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(
-                        if (searchOpen) searchScroll
-                        else if (openGroup == null) homeScroll
-                        else subScroll,
+                        if (searchOpen) searchScroll else homeScroll,
                     )
                     .padding(horizontal = 16.dp)
                     // 底部留出 FAB 与底栏的高度：底栏浮在内容之上（Jime 的
                     // 列表从玻璃下面滚过去），这里只留尾部安全区，保证滚到底
                     // 时最后一行能露在底栏之上。
-                    .padding(
-                        bottom = if (openGroup == null) {
-                            88.dp + SettingsDockReserve
-                        } else {
-                            16.dp + SettingsDockReserve
-                        },
-                    )
+                    .padding(bottom = 88.dp + SettingsDockReserve)
                     .then(
-                        if (fabExpanded && openGroup == null && !searchOpen) {
+                        if (fabExpanded && !searchOpen) {
                             Modifier.clickable(
                                 interactionSource = fabDismissInteraction,
                                 indication = null,
@@ -756,7 +689,7 @@ fun MainScreen(    /**
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-            } else if (openGroup == null) {
+            } else {
                 // 搜索入口：只在主页页签、设置卡之上，一张玻璃卡一行
                 // （放大镜＋提示文），点按进独立搜索页（进页时收起测试
                 // 面板，与进子页一致）；其余页签不重复挂入口。
@@ -795,8 +728,8 @@ fun MainScreen(    /**
                     )
                 }
                 // Jime 式主页：一张卡，直接列出本页签的设置页入口。
-                // 不再有「设置」组标题、不再有 7 个分类行、不再有组页这一层 ——
-                // Jime 主页就是 5 行（输入方案／键盘设置／键盘字体／工具栏／皮肤），
+                // 不再有组标题、不再有分类行、不再有组页这一层 ——
+                // 每页签一张卡直接列入口（主页 3 行／设置 9 行／文件 4 行／工具 7 行），
                 // 点哪行直接进哪页。
                 // 用 GroupCard 而不是裸 GlassSurface：行内的横向 24dp 留白由它提供，
                 // 裸玻璃面会让行文字直接贴到卡片左沿（16dp 页边距上）。
@@ -837,33 +770,15 @@ fun MainScreen(    /**
                 // 底部留白 96dp：悬浮 FAB 区（60dp 钮＋16dp 边距）上方
                 // 不遮挡末行，滚动到底时末行仍可完整点按。
                 Spacer(Modifier.height(96.dp))
-            } else {
-                val group = openGroup
-                if (group != null) {
-                    // 组页行：标题＋副标题，无图标、无箭头，无分隔线。
-                    GroupCard {
-                        openRows.forEachIndexed { index, row ->
-                            NavRow(
-                                title = row.title,
-                                subtitle = row.subtitle,
-                                onClick = rowClicks.getValue(row.key),
-                            )
-                            if (index < openRows.lastIndex) {
-                                GroupDivider()
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
             }
             }
 
             // 悬浮钮覆盖层（内容之上）：扇出在钮的上方或下方，
             // 钮本身可拖动；收起层在内容之下，不影响钮的点按。
             // 只在「主页」页签出现：Jime 的 FAB 栈挂在主页（部署／同步是
-            // 主页的事），文件／工具／关于三页没有 FAB；三页也各自留了
+            // 主页的事），其余四页没有 FAB；各页也各自留了
             // 底部安全区，飘一个钮在右下角只会挡住末行。
-            if (openGroup == null && !searchOpen && selectedTab == HimeTab.HOME &&
+            if (!searchOpen && selectedTab == HimeTab.HOME &&
                 containerSize != IntSize.Zero
             ) {
                 val fanoutX = displayX + (fabSizePx - with(density) { 52.dp.toPx() }) / 2
@@ -1033,9 +948,8 @@ fun MainScreen(    /**
     }
 
     // 面板为底部面板时由面板自身处理返回（下滑／返回收起），主页返回链不再收面板。
-    BackHandler(enabled = searchOpen || openGroup != null || fabExpanded) {
+    BackHandler(enabled = searchOpen || fabExpanded) {
         if (searchOpen) searchOpen = false
-        else if (openGroup != null) openGroup = null
         else fabExpanded = false
     }
 }
@@ -1278,7 +1192,7 @@ private fun FabAction(
     }
 }
 
-/** 底栏页签文案：与 Jime 的四个页签逐字一致。 */
+/** 底栏页签文案：与参考五页签逐字一致。 */
 private fun dockLabels(): Map<HimeTab, String> = himeDockLabels()
 
 /**
@@ -1287,14 +1201,12 @@ private fun dockLabels(): Map<HimeTab, String> = himeDockLabels()
  */
 private fun pageTitles(): Map<HimeTab, String> = dockLabels() + (HimeTab.ABOUT to "关于我们")
 
-/** 主页组卡片标题（与子页顶栏标题同一文案）。 */
+/** 搜索面包屑组名：与五页签同名（组›页›分段）。 */
 @Composable
 private fun groupTitle(group: MainSettingGroup): String = when (group) {
-    MainSettingGroup.INPUT_CANDIDATE -> stringResource(R.string.main_group_input_candidate)
-    MainSettingGroup.KEYBOARD -> stringResource(R.string.main_group_keyboard)
-    MainSettingGroup.APPEARANCE -> stringResource(R.string.main_group_appearance)
-    MainSettingGroup.VOICE_SMART -> stringResource(R.string.main_group_voice_smart)
-    MainSettingGroup.CONVENIENCE -> stringResource(R.string.main_group_convenience)
-    MainSettingGroup.DATA_BACKUP -> stringResource(R.string.main_group_data_backup)
-    MainSettingGroup.ADVANCED_ABOUT -> stringResource(R.string.main_group_advanced_about)
+    MainSettingGroup.HOME -> stringResource(R.string.main_group_home)
+    MainSettingGroup.SETTINGS -> stringResource(R.string.main_group_settings)
+    MainSettingGroup.FILES -> stringResource(R.string.main_group_files)
+    MainSettingGroup.TOOLS -> stringResource(R.string.main_group_tools)
+    MainSettingGroup.ABOUT -> stringResource(R.string.main_group_about)
 }
