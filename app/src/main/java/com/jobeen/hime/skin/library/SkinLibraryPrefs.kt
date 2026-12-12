@@ -46,8 +46,10 @@ enum class SkinColorMode(val stored: String) {
 object SkinLibraryPrefs {
     private const val PREFS_NAME = "skin_library"
     private const val KEY_COLOR_MODE = "color_mode"
-    /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。 */
-    private const val KEY_ACTIVE_PACK_FAMILY = "active_pack_family"
+    /** 生效的内置主题包家族 id（null = 未选包，走内置主题；F09b）。
+     * 公开常量：KeyboardWindowView.onConfigChanged 引用它走配色刷新，
+     * 切包后已建键盘即时换板。 */
+    const val KEY_ACTIVE_PACK_FAMILY = "active_pack_family"
     /** 生效的图标主题 id（null = 未选；F09b 登记，渲染消费是 C25）。
      * 公开常量：KeyboardWindowView.onConfigChanged 的 BL-6 分支引用它
      * （服务侧 skin_library 偏好监听把键变化转发到窗口）。 */
