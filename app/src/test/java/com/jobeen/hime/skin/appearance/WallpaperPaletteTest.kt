@@ -144,4 +144,25 @@ class WallpaperPaletteTest {
         assertEquals(0.0, style.keycap.borderWidth!!, 0.0)
         assertTrue(style.validate().isEmpty())
     }
+
+    @Test
+    fun retryGate_blocksImmediateRetryAfterFailure() {
+        // 2026-12-12 诊断包：取色失败后 4 秒内连点 6 次、刷 6 条日志。
+        // 失败即停：冷却期内不重试（不取色、不记日志），过冷却才放行。
+        val failedAt = 100_000L
+        assertTrue(WallpaperPalette.shouldRetryPick(0L, failedAt))
+        assertTrue(!WallpaperPalette.shouldRetryPick(failedAt, failedAt + 1_000L))
+        assertTrue(
+            !WallpaperPalette.shouldRetryPick(
+                failedAt,
+                failedAt + WallpaperPalette.PICK_RETRY_COOLDOWN_MS - 1L,
+            ),
+        )
+        assertTrue(
+            WallpaperPalette.shouldRetryPick(
+                failedAt,
+                failedAt + WallpaperPalette.PICK_RETRY_COOLDOWN_MS,
+            ),
+        )
+    }
 }

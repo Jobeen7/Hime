@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
@@ -385,11 +383,13 @@ fun SchemeToolScreen() {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // 宿主 SettingsPageScaffold 内容区本身滚动：本页不再自带
+    // verticalScroll（嵌套滚动以无限高约束测量、直接闪退，
+    // 2026-12-12 诊断包实拍）。
+    Box(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(bottom = 16.dp),
         ) {
             SettingsGroup(title = stringResource(R.string.scheme_tool_status_title)) {

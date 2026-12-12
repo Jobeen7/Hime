@@ -77,6 +77,18 @@ object WallpaperPalette {
     /** 对比度下限：键帽字形按大号文字 / UI 组件取 3.0（WCAG AA 大号字）。 */
     const val MIN_CONTRAST: Double = 3.0
 
+    /** 取色失败重试冷却：失败即停，冷却内连点不重试、不刷日志。 */
+    const val PICK_RETRY_COOLDOWN_MS: Long = 30_000L
+
+    /**
+     * 是否放行一次取色（纯函数）：从未失败（[lastFailedAtMs]<=0）
+     * 或距上次失败已过冷却才放行。2026-12-12 诊断包：系统未返回
+     * 壁纸颜色时 4 秒连点 6 次、刷 6 条失败日志，根子是失败后
+     * 按钮立刻恢复可点；冷却内只保留已有失败提示。
+     */
+    fun shouldRetryPick(lastFailedAtMs: Long, nowMs: Long): Boolean =
+        lastFailedAtMs <= 0L || nowMs - lastFailedAtMs >= PICK_RETRY_COOLDOWN_MS
+
     /** 系统能否返回壁纸颜色（取色入口的可用性判断，不读色调资源）。 */
     fun isAvailable(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false

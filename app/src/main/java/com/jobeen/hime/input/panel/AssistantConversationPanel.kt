@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -111,10 +112,13 @@ fun AssistantConversationPanel(
             Spacer(modifier = Modifier.height(8.dp))
             ConversationConfig(holder, state)
         }
+        // 消息列高度上限：本面板会被塞进 SettingsPageScaffold 的
+        // 滚动内容区（布局编辑助手页 / Rime 助手页），父容器无限高，
+        // 靠 weight 撑会嵌套滚动闪退；有界高度内自滚，弹窗里同理。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             if (state.messages.isEmpty()) {

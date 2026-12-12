@@ -1187,6 +1187,14 @@ class KeyboardWindowView(
         }
     }
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // 隐藏/切后台期间 Choreographer 停帧：恢复后首帧间隔含
+        // 后台间隙，不是掉帧。可见性一变就重置帧锚点，
+        // SLOW_FRAME 只记真正显示期间的帧间隔。
+        lastFrameMs = -1L
+    }
+
     override fun onDetachedFromWindow() {
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         // 输入统计（2026-10-29 item-1 C）：窗口 detach 时落盘一次
