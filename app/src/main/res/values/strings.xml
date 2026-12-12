@@ -1923,6 +1923,14 @@
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
     <!-- 九宫格快捷符号 -->
     <!-- 九宫格快捷符号（C18） -->
+    <string name="symbol_bar_title">左侧符号栏</string>
+    <string name="row_sub_symbol_bar">键盘左侧竖栏的常用符号</string>
+    <string name="symbol_bar_add_hint">新增符号</string>
+    <string name="symbol_bar_save">保存</string>
+    <string name="symbol_bar_list_desc">列表就是键盘左侧竖栏那排符号，拖动手柄排序，点垃圾桶删除。</string>
+    <string name="symbol_bar_empty">未添加自定义符号</string>
+    <string name="symbol_bar_note">修改在下次打开键盘时生效。</string>
+    <string name="symbol_bar_delete">删除</string>
     <string name="t9_quick_symbols_title">九宫格快捷符号</string>
     <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>
     <string name="t9_quick_symbols_desc">九宫格下点句号键（。）依次打出这些符号；0.8 秒内再点替换为下一个符号。</string>

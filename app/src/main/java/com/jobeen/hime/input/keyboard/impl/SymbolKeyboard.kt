@@ -488,7 +488,7 @@ class SymbolKeyboard(
 
     /** 左侧竖栏重建：固定 16 符号，显示与提交按标点模式换算。 */
     private fun rebuildSidePanelSymbols() {
-        sidePanelItemDefs = SidePanelSymbols.items(punctuationMode)
+        sidePanelItemDefs = SidePanelSymbols.items(context, punctuationMode)
         sidePanelKey.updateItems(sidePanelItemDefs)
     }
 

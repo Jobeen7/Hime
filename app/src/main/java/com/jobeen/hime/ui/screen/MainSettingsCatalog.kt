@@ -177,6 +177,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.bottom_padding, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.ignore_system_insets, "keyboard", R.string.keyboard_layout, R.string.keyboard_layout),
     CatalogRow(R.string.symbol_pairing, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
+    CatalogRow(R.string.symbol_bar_title, "keyboard", R.string.kb_cat_behavior, R.string.kb_cat_behavior),
     // 风景背景（G07）：皮肤页风景分组标题行，搜得到、定得到位。
     CatalogRow(R.string.scenery_theme_section, "skin"),
     // 候选：内容组／窗口组。

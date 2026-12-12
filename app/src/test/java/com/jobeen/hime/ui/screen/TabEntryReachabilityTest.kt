@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * 入口可达性守卫（深审 A 组 P0-1/P0-2 修复）：
  * 目录 22 页每一页都必须在五页签键表或直达键里有入口，
- * 162 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
+ * 163 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
  * （for-result 页点底栏 finish 会让主页收到 CANCELED 自关）。
  */
 class TabEntryReachabilityTest {
@@ -105,13 +105,13 @@ class TabEntryReachabilityTest {
 
     @Test
     fun catalogEntries_uniqueKeysAndTitles() {
-        // 22 页＋162 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
+        // 22 页＋163 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
         // 任一重复都是同功能多入口或搜索结果两条同名。
         val pages = catalogPages()
         assertEquals(pages.size, pages.map { it.key }.toSet().size)
         assertEquals(pages.size, pages.map { it.titleRes }.toSet().size)
         val rows = catalogRows()
-        assertEquals(162, rows.size)
+        assertEquals(163, rows.size)
         assertEquals(rows.size, rows.map { it.titleRes }.toSet().size)
         assertEquals(rows.size, rows.map { it.titleRes to it.pageKey }.toSet().size)
         // 页签直达行与目录页不许同键（同键两处定义、标题各写一份）。
@@ -179,10 +179,10 @@ class TabEntryReachabilityTest {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
         val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about"
         val rows = catalogRows()
-        assertEquals(162, rows.size)
+        assertEquals(163, rows.size)
         val orphans = rows.map { parentPageKey(it.pageKey) }
             .filter { it !in reachable }.distinct()
-        assertEquals("162 行中所属页无入口：$orphans", emptyList<String>(), orphans)
+        assertEquals("163 行中所属页无入口：$orphans", emptyList<String>(), orphans)
     }
 
     @Test

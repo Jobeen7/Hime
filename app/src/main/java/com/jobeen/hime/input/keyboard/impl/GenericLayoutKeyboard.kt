@@ -315,7 +315,7 @@ class GenericLayoutKeyboard(
         super.onAction(transformed)
     }
     /** T9 左竖栏项：固定 16 符号（按标点模式换算）。 */
-    private fun t9PanelItems(): List<KeyDef> = SidePanelSymbols.items(punctuationState)
+    private fun t9PanelItems(): List<KeyDef> = SidePanelSymbols.items(context, punctuationState)
 
     /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项。 */
     private fun numericPanelItems(): List<KeyDef> =

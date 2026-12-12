@@ -70,7 +70,7 @@ abstract class CompactKeyboard(
             BaseKeyboard.resolveSidePanelItems(
                 candidates = data,
                 auxBarItems = auxBarItems,
-                symbolItems = { SidePanelSymbols.items(state) },
+                symbolItems = { SidePanelSymbols.items(context, state) },
                 pinyinItems = { com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data) },
             ),
         )

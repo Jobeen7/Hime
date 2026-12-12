@@ -2141,6 +2141,14 @@
     <string name="t9_quick_symbols_reset_title">Restore defaults?</string>
     <string name="t9_quick_symbols_save">Save</string>
     <string name="t9_quick_symbols_saved">Saved</string>
+    <string name="symbol_bar_title">Left symbol bar</string>
+    <string name="row_sub_symbol_bar">Common symbols on the left side of the keyboard</string>
+    <string name="symbol_bar_add_hint">Add symbol</string>
+    <string name="symbol_bar_save">Save</string>
+    <string name="symbol_bar_list_desc">The list is the column of symbols on the left side of the keyboard; drag the handle to reorder, tap the trash icon to delete.</string>
+    <string name="symbol_bar_empty">No custom symbols added</string>
+    <string name="symbol_bar_note">Changes take effect the next time the keyboard opens.</string>
+    <string name="symbol_bar_delete">Delete</string>
     <string name="t9_quick_symbols_title">T9 quick symbols</string>
     <string name="t9_self_train_clear">Clear learned phrases</string>
     <string name="t9_self_train_cleared">Learned phrases cleared</string>

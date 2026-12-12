@@ -195,6 +195,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     // 双拼提示独立页（C19，G01）：入口在显示分类，副标题写当前预设名；
     // 回页时刷新一次快照，副标题与开关态同步。
     var shuangpinOpen by remember { mutableStateOf(false) }
+    // 左侧符号栏自定义（2026-12-12 恢复）：入口在行为分类，就地子页。
+    var symbolBarOpen by remember { mutableStateOf(false) }
     var shuangpinRefresh by remember { mutableIntStateOf(0) }
     val shuangpinSnapshot = remember(shuangpinRefresh) {
         MergeWiring.shuangpinSnapshot(context)
@@ -267,6 +269,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 
     // 双拼提示独立页（C19，G01）：与 AboutScreen 嵌 LicenseScreen
     // 同款就地子页（无新 Activity／路由），回页即刷新入口副标题。
+    if (symbolBarOpen) {
+        SymbolBarSettingsScreen(onBack = { symbolBarOpen = false })
+        return
+    }
     if (shuangpinOpen) {
         ShuangpinHintsScreen(
             onBack = {
@@ -697,6 +703,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     SymbolPairingPrefs.setFullWidth(context, it)
                                 },
                                 enabled = symbolPairingEnabled,
+                            )
+                            NavRow(
+                                title = stringResource(R.string.symbol_bar_title),
+                                subtitle = stringResource(R.string.row_sub_symbol_bar),
+                                onClick = { symbolBarOpen = true },
                             )
                             SwitchRow(
                                 title = stringResource(R.string.auto_punct),

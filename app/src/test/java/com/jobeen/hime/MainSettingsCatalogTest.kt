@@ -153,12 +153,12 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 162：补行须同步改此断言（#329 教训）；24 个活页
-        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
+        // 总行数钉死 163：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：163 是 catalogRows()
         // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(162, catalogRows().size)
+        assertEquals(163, catalogRows().size)
     }
 
     @Test
