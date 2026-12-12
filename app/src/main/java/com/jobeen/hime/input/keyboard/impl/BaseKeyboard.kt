@@ -1248,8 +1248,9 @@ abstract class BaseKeyboard(
             KeyLatencyProbe.started()
         }
         // 输入统计（2026-10-29 item-1 C）：按键计数（语音拖动
-        // 探针除外，见 InputStats.noteKeyPress）。
-        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action)
+        // 探针除外，见 InputStats.noteKeyPress）；带键盘名，热力
+        // 网格跟当期多数布局走（九宫格／26 键）。
+        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action, name())
         // 回车精简决策：图标不再决定行为（旧的按 returnKeyIcon
         // 换成 MultiReturnAction 的变换已删），长按 force 旁路已删。
         // 这里只把键盘身份（有无专用换行键）填进动作，真正的
