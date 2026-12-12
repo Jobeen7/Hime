@@ -86,7 +86,7 @@ fun SmartPredictionSettingsScreen(
         title = stringResource(R.string.smart_prediction_title),
         onBack = onBack,
     ) {
-        SettingsGroup(title = stringResource(R.string.smart_prediction_group_switch)) {
+        SettingsGroup(title = stringResource(R.string.smart_prediction_group_model)) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_enable),
@@ -103,9 +103,6 @@ fun SmartPredictionSettingsScreen(
                     )
                 },
             )
-        }
-
-        SettingsGroup(title = stringResource(R.string.smart_prediction_group_model)) {
             Text(
                 text = if (uiState.predictModelInstalled) {
                     stringResource(

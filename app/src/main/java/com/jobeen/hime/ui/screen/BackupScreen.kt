@@ -132,11 +132,6 @@ fun BackupScreen(
             // 备份门控（原合并页分流）：关时备份构建返回空，不落盘。
             GroupCard {
                 MergedGateRow(MergeFeatureGate.Feature.BACKUP)
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            GroupCard {
                 Text(
                     text = stringResource(R.string.backup_intro),
                     style = MaterialTheme.typography.bodyMedium,

@@ -126,9 +126,6 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-        Spacer(Modifier.height(12.dp))
-        GroupCard {
             NavRow(
                 title = stringResource(R.string.t9_quick_symbols_reset),
                 onClick = { showResetConfirm = true },

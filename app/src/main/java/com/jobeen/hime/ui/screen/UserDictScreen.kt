@@ -34,7 +34,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
-import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.prism.PrismRow
@@ -167,8 +166,8 @@ fun UserDictScreen(
                     )
                 }
                 else -> {
-                    if (dicts.size > 1) {
-                        GroupCard {
+                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
+                        if (dicts.size > 1) {
                             PrismRow(
                                 horizontalPadding = 0.dp,
                                 title = state.selectedDict.orEmpty(),
@@ -177,9 +176,6 @@ fun UserDictScreen(
                                 onClick = { if (!state.busy) showDictDialog = true },
                             )
                         }
-                    }
-
-                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.word_creation_title),

@@ -193,9 +193,6 @@ fun AiThemeAssistantPage(onBack: () -> Unit) {
                 modifier = Modifier.padding(bottom = 12.dp),
             )
         }
-    }
-    Spacer(modifier = Modifier.height(12.dp))
-    ScreenComponent.GroupCard {
         PrismTextField(
             value = request,
             onValueChange = { if (it.length <= AiThemeService.MAX_REQUEST) request = it },
