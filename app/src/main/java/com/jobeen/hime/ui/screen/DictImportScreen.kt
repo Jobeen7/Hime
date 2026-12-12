@@ -142,7 +142,7 @@ fun DictImportScreen(onBack: () -> Unit) {
         }
 
         SettingsGroup(title = stringResource(R.string.dict_import_paste)) {
-            // 输入框行尾挂「导入并写盘」（与九宫格快捷符号页同一写法），
+            // 输入框行尾挂「导入并写盘」，
             // 不再在框下面另起一枚整宽按钮。
             PrismTextField(
                 value = pasteText,

@@ -159,26 +159,16 @@ class KeyActionHandler(
         }
         // F02：先做删后重打学习观测（用原始键序，纠错归一化之前）。
         noteTypingForCorrection(action)
-        // 非句号键的任何按键都让快捷符号循环失效：纪元推进＋忘掉
-        // 布防态。句号键本身由 KeySequenceAction 分支内的循环接管。
-        if (action !is KeyboardAction.KeySequenceAction || action.sequence != ".") {
-            pairing.noteNonDotKey()
-        }
         // P4 分段探针（分发段）：起点标记；门控关时 stageStart 返回 -1，
         // 末尾 noteStage 即 no-op。早返回路径（MultiReturnAction 取不到
         // 输入连接）不产生样本——该路径本就不走到引擎分发。
         val dispatchStart = com.jobeen.hime.skin.perf.PerfMonitor.stageStart()
         when (action) {
             is KeyboardAction.KeySequenceAction -> {
-                // 九宫格快捷符号（C18）：句号键空闲点按由循环接管，
-                // 成功即不再进引擎键序；门控不满足时走原键序。
-                if (action.sequence == "." && pairing.handleT9QuickSymbolTap()) {
-                    // 已接管。
-                } else {
-                    // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
-                    val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                    engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
-                }
+                // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
+                // 句号键同此路：点按进引擎键序，长按进符号板（键定义侧）。
+                val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
+                engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
             }
 
             is KeyboardAction.KeyCodeAction -> {

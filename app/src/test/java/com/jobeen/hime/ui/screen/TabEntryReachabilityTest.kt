@@ -9,8 +9,8 @@ import org.junit.Test
 
 /**
  * 入口可达性守卫（深审 A 组 P0-1/P0-2 修复）：
- * 目录 20 页每一页都必须在五页签键表或直达键里有入口，
- * 139 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
+ * 目录 19 页每一页都必须在五页签键表或直达键里有入口，
+ * 138 行目录的每一行所属页都必须可达；初始化/向导页不挂底栏
  * （for-result 页点底栏 finish 会让主页收到 CANCELED 自关）。
  */
 class TabEntryReachabilityTest {
@@ -61,7 +61,7 @@ class TabEntryReachabilityTest {
         assertEquals(
             listOf(
                 "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-                "t9_quick_symbols", "layout_editor",
+                "layout_editor",
             ),
             pageKeysForTab(HimeTab.SETTINGS),
         )
@@ -73,8 +73,8 @@ class TabEntryReachabilityTest {
             listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
             pageKeysForTab(HimeTab.TOOLS),
         )
-        // 页签键总数 24（硬件键盘与性能与省电页删除后）。
-        assertEquals(24, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        // 页签键总数 23（九宫格快捷符号页删除后）。
+        assertEquals(23, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test
@@ -105,13 +105,13 @@ class TabEntryReachabilityTest {
 
     @Test
     fun catalogEntries_uniqueKeysAndTitles() {
-        // 20 页＋139 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
+        // 19 页＋138 行逐条唯一：页键、页标题、行标题、(行标题,所属页)
         // 任一重复都是同功能多入口或搜索结果两条同名。
         val pages = catalogPages()
         assertEquals(pages.size, pages.map { it.key }.toSet().size)
         assertEquals(pages.size, pages.map { it.titleRes }.toSet().size)
         val rows = catalogRows()
-        assertEquals(139, rows.size)
+        assertEquals(138, rows.size)
         assertEquals(rows.size, rows.map { it.titleRes }.toSet().size)
         assertEquals(rows.size, rows.map { it.titleRes to it.pageKey }.toSet().size)
         // 页签直达行与目录页不许同键（同键两处定义、标题各写一份）。
@@ -173,10 +173,10 @@ class TabEntryReachabilityTest {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
         val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about"
         val rows = catalogRows()
-        assertEquals(139, rows.size)
+        assertEquals(138, rows.size)
         val orphans = rows.map { parentPageKey(it.pageKey) }
             .filter { it !in reachable }.distinct()
-        assertEquals("139 行中所属页无入口：$orphans", emptyList<String>(), orphans)
+        assertEquals("138 行中所属页无入口：$orphans", emptyList<String>(), orphans)
     }
 
     @Test
@@ -186,18 +186,20 @@ class TabEntryReachabilityTest {
     }
 
     @Test
-    fun t9QuickSymbols_directEntryOnly() {
-        // 符号栏已删（2026-12-12 定）：设置页签只列九宫格快捷符号一次，
-        // 直达其页，无父页分段。
-        val activity = sourceText(
-            "app/src/main/java/com/jobeen/hime/ui/T9QuickSymbolsActivity.kt",
-        )
-        assertTrue(activity.contains("T9QuickSymbolsScreen"))
-        assertEquals("t9_quick_symbols", parentPageKey("t9_quick_symbols"))
+    fun t9QuickSymbols_removed_symbolBarEntryKept() {
+        // 九宫格快捷符号设置项已删：目录、页签键表、目录行里都不再
+        // 出现该页键；左侧符号栏设置入口保留在键盘设置页内行，
+        // 左竖栏“自定义”入口直达其宿主页。
+        assertTrue(catalogPages().none { it.key == "t9_quick_symbols" })
+        assertTrue(catalogRows().none { it.pageKey == "t9_quick_symbols" })
         assertEquals(
-            1,
+            0,
             HimeTab.entries.flatMap { pageKeysForTab(it) }.count { it == "t9_quick_symbols" },
         )
+        val activity = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/SymbolBarSettingsActivity.kt",
+        )
+        assertTrue(activity.contains("SymbolBarSettingsScreen"))
     }
 
     @Test

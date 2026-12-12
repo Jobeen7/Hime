@@ -223,6 +223,7 @@ class KeyboardPopup(private val context: Context) {
         is KeyboardAction.OpenUrlAction -> action.url
         is KeyboardAction.NoOpAction -> "NoOpAction"
         is KeyboardAction.SettingsAction -> "SettingsAction"
+        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.SystemSettingsAction -> "SystemSettingsAction"
         is KeyboardAction.ReturnPrimaryAction -> "ReturnPrimaryAction"
         is KeyboardAction.ReturnLastAction -> "ReturnLastAction"

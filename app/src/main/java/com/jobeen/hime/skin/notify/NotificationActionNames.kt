@@ -56,6 +56,7 @@ object NotificationActionNames {
         is KeyboardAction.OpenUrlAction -> "OpenUrlAction"
         is KeyboardAction.NoOpAction -> "NoOpAction"
         is KeyboardAction.SettingsAction -> "SettingsAction"
+        is KeyboardAction.OpenSymbolBarSettingsAction -> "OpenSymbolBarSettingsAction"
         is KeyboardAction.SystemSettingsAction -> "SystemSettingsAction"
         is KeyboardAction.ReturnPrimaryAction -> "ReturnPrimaryAction"
         is KeyboardAction.ReturnLastAction -> "ReturnLastAction"

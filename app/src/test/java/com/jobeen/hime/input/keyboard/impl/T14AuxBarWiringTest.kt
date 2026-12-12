@@ -81,8 +81,9 @@ class T14AuxBarWiringTest {
             symbolItems = { symbolItems() },
             pinyinItems = { emptyList() },
         )
-        assertEquals(7, resolved.size)
-        assertEquals(labels(defs), labels(resolved))
+        // aux_bar 7 符号＋末尾“自定义”入口（共 8 项，与类注释口径一致）。
+        assertEquals(8, resolved.size)
+        assertEquals(labels(defs) + "⊕\n自定义", labels(resolved))
     }
 
     @Test

@@ -410,7 +410,7 @@
     <string name="main_group_home">主页</string>
     <string name="main_group_home_desc">输入方案、部署与键盘皮肤</string>
     <string name="main_group_settings">设置</string>
-    <string name="main_group_settings_desc">键盘设置、候选、字体、工具栏与九宫格快捷符号</string>
+    <string name="main_group_settings_desc">键盘设置、候选、字体与工具栏</string>
     <string name="main_group_files">文件</string>
     <string name="main_group_files_desc">应用文件、词库、备份与恢复</string>
     <string name="main_group_tools">工具</string>
@@ -1709,8 +1709,7 @@
     <string name="toolbar_name_empty">栏名不能为空</string>
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
-    <!-- 九宫格快捷符号 -->
-    <!-- 九宫格快捷符号（C18） -->
+    <!-- 左侧符号栏 -->
     <string name="symbol_bar_title">左侧符号栏</string>
     <string name="row_sub_symbol_bar">键盘左侧竖栏的常用符号</string>
     <string name="symbol_bar_add_hint">新增符号</string>
@@ -1719,19 +1718,6 @@
     <string name="symbol_bar_empty">未添加自定义符号</string>
     <string name="symbol_bar_note">修改在下次打开键盘时生效。</string>
     <string name="symbol_bar_delete">删除</string>
-    <string name="t9_quick_symbols_title">九宫格快捷符号</string>
-    <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>
-    <string name="t9_quick_symbols_desc">九宫格下点句号键（。）依次打出这些符号；0.8 秒内再点替换为下一个符号。</string>
-    <string name="t9_quick_symbols_hint">输入符号列，如，。？！、…</string>
-    <string name="t9_quick_symbols_save">保存</string>
-    <string name="t9_quick_symbols_reset">恢复默认</string>
-    <string name="t9_quick_symbols_invalid">符号无效：1–12 个不重复的单字符号，不能含空白、控制字符或表情。</string>
-    <string name="t9_quick_symbols_current">当前符号列</string>
-    <string name="t9_quick_symbols_note">修改立即生效，下次点句号键即用新列表；半角标点模式下自动换算为半角符号。</string>
-    <string name="t9_quick_symbols_reset_title">恢复默认？</string>
-    <string name="t9_quick_symbols_reset_message">将清空当前自定义符号，恢复默认 6 个符号（，。？！、…）。</string>
-    <string name="t9_quick_symbols_saved">已保存</string>
-    <string name="t9_quick_symbols_reset_done">已恢复默认</string>
     <!-- 九键词组自训（C01） -->
     <string name="t9_self_train_title">九键词组自训</string>
     <string name="t9_self_train_enable">启用九键词组自训</string>
