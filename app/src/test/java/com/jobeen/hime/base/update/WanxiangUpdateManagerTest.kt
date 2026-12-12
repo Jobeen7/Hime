@@ -26,7 +26,7 @@ import org.junit.Test
 class WanxiangUpdateManagerTest {
 
     // ---- 内存版 SharedPreferences（JUnit-only、无 Robolectric/Mockito；
-    // 与 UpdateHostsTest 同模式，单测内自备一份） ----
+    // 单测内自备一份） ----
 
     private fun runWithTwoTempDirs(block: (root: File, gramRoot: File) -> Unit) {
         val root = Files.createTempDirectory("wum-root-").toFile()
@@ -113,9 +113,9 @@ class WanxiangUpdateManagerTest {
 
     @Test
     fun builtinVersion_matchesBundledResource() {
-        // resource.zip 内 shared/version.txt 为 18.1.14
+        // resource.zip 内 shared/version.txt 为 18.3.0
         // （D-L3：内置已升 .14，常量曾滞后一版停在 v18.1.12）
-        assertEquals("v18.1.14", WanxiangUpdateManager.BUILTIN_SCHEMA_VERSION)
+        assertEquals("v18.3.0", WanxiangUpdateManager.BUILTIN_SCHEMA_VERSION)
     }
 
     // ---- B-M6 ----

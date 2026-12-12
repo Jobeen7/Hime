@@ -125,12 +125,12 @@ class KbScreenshotTest {
         // 常驻浮球未接、识字未做，见 FeatureRegistry 注释）。总数 67：
         // E02 支基线时 53，组内 E07（neural_rerank）+ E03（poetry_prompts）
         // 各加 1，拼组后为 65，C07 加 contacts_permission 后为 66，
-        // §3.2-4 加 scheme_tools 后为 67
+        // §3.2-4 加 scheme_tools 后为 67；2026-12-12 方案工具整删后为 66
         // （与 FuzzyConvertStopbloodTest 一致；S22 删 addon_api 后 67→66）。
         val entry = FeatureRegistry.entries.single { it.id == "kb_screenshot" }
         assertEquals(FeatureRegistry.Category.FLOATING, entry.category)
         assertEquals(FeatureRegistry.Status.PREVIEW, entry.status)
-        assertEquals(67, FeatureRegistry.entries.size)
+        assertEquals(60, FeatureRegistry.entries.size)
     }
 
     @Test

@@ -46,21 +46,6 @@ class MergePhase2Test {
     }
 
     @Test
-    fun multilanguage_routes() {
-        assertEquals("latin", MultilangEngine.route("hello"))
-        assertEquals("pinyin", MultilangEngine.route("你好"))
-        assertEquals("hangul", MultilangEngine.route("안녕"))
-        assertEquals("pinyin", MultilangEngine.route(""))
-    }
-
-    @Test
-    fun external_encode_decode_roundtrip() {
-        val s = "hello world"
-        assertEquals(s, ExternalEngine.decode(ExternalEngine.encode(s)))
-        assertEquals("", ExternalEngine.decode(ByteArray(0)))
-    }
-
-    @Test
     fun script_validate_and_allow() {
         val cmds = listOf(ScriptExtension.Command("run", 1))
         assertNull(ScriptExtension.validate("s", "1.0", cmds))

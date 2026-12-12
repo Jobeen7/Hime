@@ -20,7 +20,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,11 +34,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
-import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -125,7 +124,7 @@ fun UserDictScreen(
                 Text(
                     text = state.busyMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
@@ -143,7 +142,7 @@ fun UserDictScreen(
                         Text(
                             text = stringResource(R.string.user_dict_load_failed),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                         Spacer(Modifier.height(12.dp))
                         androidx.compose.material3.Button(onClick = onRetryDictList) {
@@ -162,38 +161,43 @@ fun UserDictScreen(
                     Text(
                         text = stringResource(R.string.user_dict_no_dict),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
                 else -> {
-                    if (dicts.size > 1) {
-                        GroupCard {
-                            NavRow(
+                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
+                        if (dicts.size > 1) {
+                            PrismRow(
+                                horizontalPadding = 0.dp,
                                 title = state.selectedDict.orEmpty(),
                                 subtitle = stringResource(R.string.user_dict_switch_dict),
+                                modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
                                 onClick = { if (!state.busy) showDictDialog = true },
                             )
                         }
-                    }
-
-                    SettingsGroup(title = stringResource(R.string.word_creation_title)) {
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.word_creation_title),
                             subtitle = stringResource(R.string.word_creation_desc),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.word_creation_title)),
                             onClick = { if (!state.busy) onOpenWordCreation() },
                         )
                     }
 
                     SettingsGroup(title = stringResource(R.string.user_dict_manual_backup)) {
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_export),
                             subtitle = stringResource(R.string.user_dict_export_desc),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_export)),
                             onClick = { if (enabled) onExport() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_import),
                             subtitle = stringResource(R.string.user_dict_import_desc),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_import)),
                             onClick = { if (enabled) onImport() },
                         )
                     }
@@ -273,17 +277,25 @@ fun UserDictScreen(
 
 
                     SettingsGroup(title = stringResource(R.string.user_dict_periodic_sync)) {
-                        SwitchRow(
+                        val periodicSyncSwitchChange: (Boolean) -> Unit = onPeriodicSyncEnabledChange
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_periodic_sync),
-                            checked = state.periodicSyncEnabled,
-                            onCheckedChange = onPeriodicSyncEnabledChange,
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_periodic_sync)),
+                            onClick = { periodicSyncSwitchChange(!state.periodicSyncEnabled) },
+                            showChevron = false,
+                            trailing = {
+                                PrismSwitch(checked = state.periodicSyncEnabled, onCheckedChange = periodicSyncSwitchChange)
+                            },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_periodic_interval),
                             subtitle = stringResource(
                                 R.string.user_dict_periodic_every_hours,
                                 state.periodicIntervalHours,
                             ),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_periodic_interval)),
                             onClick = { showIntervalDialog = true },
                         )
                         val lastSyncText = if (state.lastPeriodicSync <= 0L) {
@@ -305,26 +317,32 @@ fun UserDictScreen(
                             ),
                             modifier = Modifier.padding(vertical = 10.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
 
 
                     SettingsGroup(title = stringResource(R.string.user_dict_advanced)) {
                         Column(Modifier.padding(vertical = 8.dp)) {
-                            SwitchRow(
-                                title = stringResource(R.string.user_dict_allow_http),
-                                checked = state.webdavAllowHttp,
-                                onCheckedChange = { wantOn ->
+                            val allowHttpSwitchChange: (Boolean) -> Unit = { wantOn ->
                                     // 开启必须先弹风险确认；关闭直接生效
                                     if (wantOn) showHttpRiskConfirm = true else onAllowHttpChange(false)
-                                },
+                                }
+                            PrismRow(
+                                horizontalPadding = 0.dp,
+                                title = stringResource(R.string.user_dict_allow_http),
+                                modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_allow_http)),
+                                onClick = { allowHttpSwitchChange(!state.webdavAllowHttp) },
+                                showChevron = false,
                                 enabled = !state.busy,
+                                trailing = {
+                                    PrismSwitch(checked = state.webdavAllowHttp, onCheckedChange = allowHttpSwitchChange, enabled = !state.busy)
+                                },
                             )
                             Text(
                                 text = stringResource(R.string.user_dict_allow_http_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             // P1-2：开启期间常驻警示（不只开关下方的小字说明），
                             // 关掉开关即消失。
@@ -336,38 +354,50 @@ fun UserDictScreen(
                                 )
                             }
                         }
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_upload),
                             subtitle = stringResource(R.string.user_dict_last_upload, formatTime(state.lastUpload, stringResource(R.string.user_dict_never))),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_upload)),
                             onClick = { if (enabled) onUpload() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download),
                             subtitle = stringResource(
                                 R.string.user_dict_download_hint,
                                 formatTime(state.lastDownload, stringResource(R.string.user_dict_never)),
                             ),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_download)),
                             onClick = { if (enabled) onDownload() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_upload_schemes),
                             subtitle = stringResource(R.string.user_dict_upload_schemes_hint),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_upload_schemes)),
                             onClick = { if (!state.busy) onUploadSchemes() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download_schemes),
                             subtitle = stringResource(R.string.user_dict_download_schemes_hint),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_download_schemes)),
                             onClick = { if (!state.busy) onDownloadSchemes() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_deleted_words),
                             subtitle = stringResource(R.string.user_dict_deleted_words_hint),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_deleted_words)),
                             onClick = { if (!state.busy) onShowDeletedWords() },
                         )
-                        NavRow(
+                        PrismRow(
+                            horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_backup_title),
                             subtitle = state.backupInfo
                                 ?: stringResource(R.string.user_dict_backup_none),
+                            modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_backup_title)),
                             onClick = {
                                 if (!state.busy && state.backupInfo != null) {
                                     showRestoreConfirm = true

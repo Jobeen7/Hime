@@ -37,11 +37,6 @@ import com.jobeen.hime.skin.image.UserBackgroundStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.layout.CompactLayoutGenerator
-import com.jobeen.hime.skin.symbolbar.AppSymbolBarTypeStore
-import com.jobeen.hime.skin.symbolbar.SymbolBarConfig
-import com.jobeen.hime.skin.symbolbar.SymbolBarConfigLoader
-import com.jobeen.hime.skin.symbolbar.SymbolBarLoadResult
-import com.jobeen.hime.skin.symbolbar.resolveCurrentType
 import com.jobeen.hime.data.manager.CandidateLinePolicy
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.manager.CandidateManager
@@ -447,73 +442,6 @@ class KeyboardWindowView(
 
     private val imeToastView = ImeToastView(context)
 
-    // 应用级符号栏：打开态只存于视图（键盘切换/收起即关闭），类型由
-    // AppSymbolBarTypeStore 记住；与皮肤内符号条的类型记忆分开。
-    private var symbolBarView: SymbolBarView? = null
-    private val symbolBarTypeStore by lazy { AppSymbolBarTypeStore(context) }
-    private val symbolBarHeightPx: Int get() = symbolBarView?.barHeightPx ?: 0
-
-    fun toggleSymbolBar() {
-        if (symbolBarView != null) closeSymbolBar() else openSymbolBar()
-    }
-
-    private fun openSymbolBar() {
-        // 皮肤 v3 死壳删除后恒走旧应用级 symbol-bar.yaml 路径。
-        val loaded: Pair<SymbolBarConfig, String> =
-            when (val result = SymbolBarConfigLoader.load(SymbolBarConfigLoader.defaultFile(context))) {
-                SymbolBarLoadResult.Missing -> {
-                    showImeToast(context.getString(R.string.symbol_bar_not_configured))
-                    return
-                }
-                SymbolBarLoadResult.Invalid -> {
-                    showImeToast(context.getString(R.string.symbol_bar_config_invalid))
-                    return
-                }
-                is SymbolBarLoadResult.Ok -> {
-                    val config = result.config
-                    val type = resolveCurrentType(config.types, symbolBarTypeStore.load())
-                        ?: run {
-                            showImeToast(context.getString(R.string.symbol_bar_config_invalid))
-                            return
-                        }
-                    config to type
-                }
-            }
-        val (config, type) = loaded
-        symbolBarTypeStore.save(type)
-        val bar = SymbolBarView(
-            context,
-            cachedColors,
-            onAction = { keyActionListener.onKeyAction(it) },
-            onClose = { closeSymbolBar() },
-            onTypeSelected = { selected ->
-                symbolBarTypeStore.save(selected)
-                symbolBarView?.bind(config, config.panelFor(selected), selected)
-                requestLayout()
-            },
-        )
-        bar.bind(config, config.panelFor(type), type)
-        symbolBarView = bar
-        kbHost.addView(bar)
-        requestLayout()
-    }
-
-
-    private fun closeSymbolBar() {
-        val bar = symbolBarView ?: return
-        kbHost.removeView(bar)
-        symbolBarView = null
-        requestLayout()
-    }
-
-    /**
-     * 横竖屏切换：符号栏打开态不记住，须关闭（指南口径；视图在
-     * 配置变化时复用，不随窗口重建而消失，故须显式关闭）。
-     */
-    fun onOrientationChanged() {
-        closeSymbolBar()
-    }
-
     var keyActionListener: KeyActionListener
         get() = keyboardStateManager.keyActionListener
         set(value) {
@@ -674,14 +602,6 @@ class KeyboardWindowView(
                 null
             }
 
-            // 应用级符号栏开关（#toggleSymbolBar）：首次打开、再次关闭；
-            // 打开态不记住（键盘切换/收起即关，见 onShowKeyboard 与
-            // onKeyboardChanged），类型由存储记住。
-            is KeyboardAction.ToggleSymbolBarAction -> {
-                toggleSymbolBar()
-                null
-            }
-
             // 命令面板开关：打开键盘命令面板（指令列表态）。
             is KeyboardAction.ToggleCommandViewAction -> {
                 panel.showCommandPanel()
@@ -783,7 +703,7 @@ class KeyboardWindowView(
             // 进程 PerfMonitor，性能面板即读；诊断门控 + 5s 限速，
             // 关时零调用）。风景/莫奈/默认/重置各激活口都经偏好监听
             // 走到此处，不必在各激活口重复采样。
-            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET -> {
+            KeyboardManager.Keyboard.KEY_THEME, KeyboardManager.Keyboard.KEY_FOLLOW_SYSTEM, KeyboardManager.Keyboard.KEY_LIGHT_THEME, KeyboardManager.Keyboard.KEY_DARK_THEME, SkinColorMode.KEY, AppearanceStore.KEY_ACTIVE_ID, UserBackgroundStore.KEY_OVERRIDE_ASSET, SkinLibraryPrefs.KEY_ACTIVE_PACK_FAMILY -> {
                 PerfMonitor.sampleMemoryIfDue(context)
                 scheduleRefreshColors()
             }
@@ -1082,7 +1002,6 @@ class KeyboardWindowView(
         pushDynamicTexts()
         addKeyboardView(keyboard)
         feedSchemeAndReturnKeyEvents()
-        closeSymbolBar()
     }
 
     fun onHideKeyboard(keyboard: IKeyboard) {
@@ -1096,7 +1015,6 @@ class KeyboardWindowView(
         pushDynamicTexts()
         addKeyboardView(keyboard)
         feedSchemeAndReturnKeyEvents()
-        closeSymbolBar()
         // G1/G2 面板按类型刷新：键盘按类型切换时面板共享不重建，
         // 此处把当前类型喂给面板（颜色 + 区域按类型样式集/区域集取）。
         val type = keyboardStateManager.currentKeyboardType
@@ -1267,6 +1185,14 @@ class KeyboardWindowView(
         if (isAttachedToWindow) {
             Choreographer.getInstance().postFrameCallback(frameCallback)
         }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // 隐藏/切后台期间 Choreographer 停帧：恢复后首帧间隔含
+        // 后台间隙，不是掉帧。可见性一变就重置帧锚点，
+        // SLOW_FRAME 只记真正显示期间的帧间隔。
+        lastFrameMs = -1L
     }
 
     override fun onDetachedFromWindow() {
@@ -1445,19 +1371,12 @@ class KeyboardWindowView(
         val clipStripH = clipSearchStripHeight(cHeight, barH, bPad, bottomInset)
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child.isGone) continue
             child.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(cHeight, android.view.View.MeasureSpec.EXACTLY),
             )
         }
-
-        // 应用级符号栏：键盘内容宽 × 配置高；窗口总高相应拉高一栏，
-        // 键盘本身全尺寸不变（下移，见 layoutKb）。
-        symbolBarView?.measure(
-            android.view.View.MeasureSpec.makeMeasureSpec(contentW, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(symbolBarHeightPx, android.view.View.MeasureSpec.EXACTLY),
-        )
 
         // 内联自动填充覆盖层：与条区同尺寸（全宽×条高），GONE 时不度量。
         if (!inlineAutofillBar.isGone) {
@@ -1520,7 +1439,7 @@ class KeyboardWindowView(
         }
 
         // S5：顶部内边距计入窗口总高（整块键盘下移，见 layoutKb 的 y0）。
-        return tPad + stripH + glossaryH + barH + clipStripH + cHeight + bPad + bottomInset + symbolBarHeightPx
+        return tPad + stripH + glossaryH + barH + clipStripH + cHeight + bPad + bottomInset
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -1578,17 +1497,13 @@ class KeyboardWindowView(
         )
         for (i in 0 until kbHost.childCount) {
             val child = kbHost.getChildAt(i)
-            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child === symbolBarView || child.isGone) continue
+            if (child === panel.view || child === glossaryStripView || child === inlineAutofillBar || child === panel.candidateGrid || child === panel.textEditingView || child === panel.clipboardView || child === panel.performanceView || child === panel.menuGridView || child === panel.confirmOverlay || child === addPhraseLayer || child === imeToastView || child.isGone) continue
             if (clipStripH > 0 && child !== panel.candidateGrid) {
-                child.layout(baseLeft, y0 + clipStripH + symbolBarHeightPx, baseLeft + contentW, y0 + clipStripH + symbolBarHeightPx + cHeight)
+                child.layout(baseLeft, y0 + clipStripH, baseLeft + contentW, y0 + clipStripH + cHeight)
             } else {
-                child.layout(baseLeft, y0 + symbolBarHeightPx, baseLeft + contentW, y0 + symbolBarHeightPx + cHeight)
+                child.layout(baseLeft, y0, baseLeft + contentW, y0 + cHeight)
             }
         }
-
-        // 应用级符号栏：键盘区顶部一栏；覆盖层（候选网格／菜单等）
-        // 仍按 y0 布局，栏以后加子视图画在其上。
-        symbolBarView?.layout(baseLeft, y0, baseLeft + contentW, y0 + symbolBarHeightPx)
 
         // 候选栏行策略（2026-10-29 批量第 4 项）：展开网格按行策略定高，
         // 内容不足且自动收缩时缩到内容高度，键盘区其余部分照常显示

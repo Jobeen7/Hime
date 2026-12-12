@@ -17,7 +17,7 @@ import java.io.File
  * 文件格式：`{name, author, version, thumbnail_svg, icons: {key: svg}}`，
  * key 如 `keys.capslock.none` / `keys.letter.a`，值为内联 SVG 字符串。
  * 登记表只存元数据（id / 名称 / 作者 / 版本 / 图标数 / 源哈希 /
- * 资产路径），不存 SVG 全文；SVG 内容只在激活某套主题时按需解析
+ * 资产路径）与一条预览 SVG（thumbnail_svg 或代表图标），不存全文；SVG 内容只在激活某套主题时按需解析
  * 一次并缓存（单套缓存，切换即换出——图标主题文件最大约 490 KB，
  * 启动期与热路径一律不解析）。
  *
@@ -34,6 +34,11 @@ data class IconThemePack(
     val version: Int,
     /** 图标键集合（只记键，不记 SVG 全文；按需取图时再读文件）。 */
     val iconKeys: Set<String>,
+    /**
+     * 列表预览 SVG：优先文件自带 thumbnail_svg，缺失时回落代表槽位
+     * 图标（见 IconThemeParser.PREVIEW_SLOTS）；只存这一条，不存全文。
+     */
+    val previewSvg: String? = null,
 ) {
     val iconCount: Int get() = iconKeys.size
 }
@@ -45,6 +50,30 @@ sealed class IconThemeResult {
 }
 
 object IconThemeParser {
+
+    /** 无 thumbnail_svg 时按序取的代表槽位（辨识度高的功能键优先）。 */
+    private val PREVIEW_SLOTS = listOf(
+        "keys.emoji", "keys.backspace", "keys.return.default",
+        "keys.capslock.none", "toolbar.clipboard", "system.hide_keyboard",
+    )
+
+    /** 预览 SVG 上限（与图标值上限同口径，超限不进内存常驻）。 */
+    private const val MAX_PREVIEW_CHARS = 32768
+
+    private fun previewSvgOf(root: JsonObject, icons: JsonObject): String? {
+        val thumb = (root["thumbnail_svg"] as? JsonPrimitive)?.content
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_PREVIEW_CHARS }
+        if (thumb != null) return thumb
+        for (slot in PREVIEW_SLOTS) {
+            val svg = (icons[slot] as? JsonPrimitive)?.content
+                ?.takeIf { it.isNotBlank() && it.length <= MAX_PREVIEW_CHARS }
+            if (svg != null) return svg
+        }
+        return icons.values.firstNotNullOfOrNull { value ->
+            (value as? JsonPrimitive)?.content
+                ?.takeIf { it.isNotBlank() && it.length <= MAX_PREVIEW_CHARS }
+        }
+    }
 
     /** 图标主题文件上限 2 MB（与外观 JSON 的带图预算同口径）。 */
     const val MAX_ICON_THEME_BYTES = 2 * 1024 * 1024
@@ -104,6 +133,7 @@ object IconThemeParser {
                 author = author,
                 version = version,
                 iconKeys = icons.keys.toSet(),
+                previewSvg = previewSvgOf(root, icons),
             ),
         )
     }

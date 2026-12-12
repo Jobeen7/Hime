@@ -24,8 +24,16 @@ class ThemePackLoadingStateTest {
         val text = file.readText()
         assertTrue(text.contains("var packsLoading by remember"))
         assertTrue(text.contains("packsLoading = false"))
-        assertTrue(text.contains("packsLoading || packFamilies.isNotEmpty()"))
-        assertTrue(text.contains("packsLoading || iconThemes.isNotEmpty()"))
+        assertTrue(text.contains("if (packsLoading)"))
+        assertTrue(text.contains("packFamilies.isEmpty()"))
+        // 图标主题组挪工具栏设置页后，加载守卫在 IconThemeSection。
+        val section = File(
+            root,
+            "app/src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
+        ).readText()
+        assertTrue(section.contains("var loading by remember"))
+        assertTrue(section.contains("loading = false"))
+        assertTrue(section.contains("!loading && iconThemes.isEmpty()"))
         assertTrue(text.contains("R.string.theme_pack_empty"))
         assertTrue(text.contains("R.string.layout_editor_loading"))
     }

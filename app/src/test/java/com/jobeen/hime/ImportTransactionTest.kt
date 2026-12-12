@@ -92,7 +92,6 @@ class ImportTransactionTest {
         cacheDir: File,
         deployResult: DeployAwaitResult = DeployAwaitResult.COMPLETED,
         deploy: (suspend (Long) -> DeployAwaitResult)? = null,
-        luaScriptsDisabled: Boolean = false,
         forceSharedOverwrite: Boolean = false,
         asNewDirectory: Boolean = false,
     ): Pair<ImportOutcome, TxCaptures> {
@@ -111,7 +110,6 @@ class ImportTransactionTest {
                     deployResult
                 },
                 selectSchema = { cap.selected = it },
-                luaScriptsDisabled = luaScriptsDisabled,
                 forceSharedOverwrite = forceSharedOverwrite,
                 asNewDirectory = asNewDirectory,
             )
@@ -213,9 +211,8 @@ class ImportTransactionTest {
     }
 
     @Test
-    fun luaPackage_rejectedWhenDisabled_nothingLandsOrDeploys() {
-        // P2-A/P2-6：开关开启时含 lua/ 的包在事务内整单拒绝——落盘
-        // 与部署之前返回；开关关闭时同一包照常导入（对照组）。
+    fun luaPackage_importsNormally() {
+        // 含 lua/ 脚本的包照常导入，脚本文件随包落盘。
         val root = Files.createTempDirectory("import-tx-test").toFile()
         try {
             val roots = File(root, "dirs").apply { mkdirs() }
@@ -229,21 +226,7 @@ class ImportTransactionTest {
                     "lua/foo.lua" to "-- script".toByteArray(),
                 ),
             )
-            val (outcome, cap) = runTx(
-                zip, "newdir", roots, shared, cache, luaScriptsDisabled = true,
-            )
-            val failed = outcome as ImportOutcome.Failed
-            assertEquals(ImportFailure.LUA_DISABLED, failed.failure)
-            assertNull(cap.currentDir)
-            assertNull(cap.mirror)
-            assertNull(cap.deployTimeoutMs)
-            assertNull(cap.selected)
-            assertFalse(File(roots, "newdir").exists())
-            noLeftovers(roots, cache)
-
-            val (okOutcome, okCap) = runTx(
-                zip, "newdir", roots, shared, cache, luaScriptsDisabled = false,
-            )
+            val (okOutcome, okCap) = runTx(zip, "newdir", roots, shared, cache)
             val success = okOutcome as ImportOutcome.Success
             assertEquals("newdir", success.dirName)
             assertEquals(listOf("c"), success.newSchemaIds)

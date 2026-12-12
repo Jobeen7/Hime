@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,9 @@ import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.data.database.PhraseVariable
 import com.jobeen.hime.data.manager.PhraseManager
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.launch
 
 /**
@@ -118,21 +120,35 @@ fun PhraseSettingsScreen(
         )
         Spacer(Modifier.height(12.dp))
         ScreenComponent.GroupCard {
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.phrase_shortcut_title),
-                checked = shortcutEnabled,
-                onCheckedChange = {
-                    shortcutEnabled = it
-                    PhraseManager.setShortcutEnabled(context, it)
+            val shortcutTitle = stringResource(R.string.phrase_shortcut_title)
+            val onShortcutChange: (Boolean) -> Unit = {
+                shortcutEnabled = it
+                PhraseManager.setShortcutEnabled(context, it)
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = shortcutTitle,
+                modifier = Modifier.rowAnchor(shortcutTitle),
+                onClick = { onShortcutChange(!shortcutEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = shortcutEnabled, onCheckedChange = onShortcutChange)
                 },
             )
-            ScreenComponent.SwitchRow(
-                title = stringResource(R.string.phrase_auto_sort_title),
-                checked = autoSortEnabled,
-                onCheckedChange = {
-                    autoSortEnabled = it
-                    PhraseManager.setAutoSortEnabled(context, it)
-                    refreshTick++
+            val autoSortTitle = stringResource(R.string.phrase_auto_sort_title)
+            val onAutoSortChange: (Boolean) -> Unit = {
+                autoSortEnabled = it
+                PhraseManager.setAutoSortEnabled(context, it)
+                refreshTick++
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = autoSortTitle,
+                modifier = Modifier.rowAnchor(autoSortTitle),
+                onClick = { onAutoSortChange(!autoSortEnabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = autoSortEnabled, onCheckedChange = onAutoSortChange)
                 },
             )
         }
@@ -153,7 +169,7 @@ fun PhraseSettingsScreen(
                     if (query.isBlank()) R.string.phrase_empty else R.string.phrase_no_match,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
         } else {
@@ -179,7 +195,7 @@ fun PhraseSettingsScreen(
                                     if (phrase.category.isNotEmpty()) append(" · ${phrase.category}")
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -194,7 +210,7 @@ fun PhraseSettingsScreen(
                                 Icons.Filled.PushPin,
                                 contentDescription = null,
                                 tint = if (phrase.pinned) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                else prismColors.secondaryLabel,
                             )
                         }
                         IconButton(onClick = { editing = phrase }) {
@@ -358,7 +374,7 @@ private fun PhraseEditPage(
         Text(
             text = stringResource(R.string.phrase_variables_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Spacer(Modifier.height(8.dp))
         variables.forEachIndexed { index, draft ->
@@ -451,11 +467,11 @@ private fun VariableRow(
             modifier = Modifier.weight(1f),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Switch(checked = draft.isSecure, onCheckedChange = { draft.isSecure = it })
+            PrismSwitch(checked = draft.isSecure, onCheckedChange = { draft.isSecure = it })
             Text(
                 text = stringResource(R.string.sensitive_label),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         IconButton(onClick = onRemove) {

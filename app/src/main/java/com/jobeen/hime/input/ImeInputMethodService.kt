@@ -1,9 +1,7 @@
 package com.jobeen.hime.input
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -21,7 +19,6 @@ import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.base.util.InputConnectionUtil
-import com.jobeen.hime.base.util.InputFieldPolicy
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.CandidateManager
@@ -39,16 +36,11 @@ import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.engine.IEngine
-import com.jobeen.hime.input.hardware.HardwareKeyboardPrefs
-import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
-import com.jobeen.hime.input.hardware.ShiftTapTracker
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.window.KeyboardFoldWatcher
 import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.panel.component.TextEditView
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.symbolbar.shouldResetSymbolBarOnOrientationChange
 import com.jobeen.hime.ui.FabActions
 import com.jobeen.hime.ui.theme.AppAppearance
 import timber.log.Timber
@@ -78,10 +70,8 @@ class ImeInputMethodService : InputMethodService() {
 
     internal val engine: IEngine? get() = EngineFactory.current()
     internal var keyboardWindow: KeyboardWindow? = null
-    private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
     internal var keyActionListener: KeyActionHandler? = null
     /** C05：单独轻按 Shift 跟踪（只在外接键盘按键流里喂事件）。 */
-    private val shiftTapTracker = ShiftTapTracker()
 
     /** 桥接模式：添加常用语时为真，所有提交/删除/语音输出写入 [virtualInputConnection] 而非真实编辑器。 */
     var phraseAddBridgeActive = false
@@ -170,7 +160,6 @@ class ImeInputMethodService : InputMethodService() {
         // C07：联系人联想冷启同步——开关开且已授权时读入内存索引；
         // 未开或未授权时清表；失败也不得终止启用路径。
         runCatching { ContactSuggestions.sync(this) }
-        lastOrientation = resources.configuration.orientation
         // 已删除功能的残留清理：删掉旧版语音专名纠错学到的词对文件
         // （及其 tmp）；只删不建，文件不存在时为空操作，后续不再生成。
         runCatching {
@@ -220,14 +209,6 @@ class ImeInputMethodService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // 横竖屏切换关闭符号栏（指南口径：打开态不记住；视图在配置
-        // 变化时复用，不随窗口重建而消失，故须显式关闭）。
-        if (shouldResetSymbolBarOnOrientationChange(lastOrientation, newConfig.orientation)) {
-            keyboardWindow?.view?.onOrientationChanged()
-        }
-        if (newConfig.orientation != Configuration.ORIENTATION_UNDEFINED) {
-            lastOrientation = newConfig.orientation
-        }
         // 任何配置变化此前都无条件全量重建键盘（字体缩放/区域等与外观
         // 无关的变化也触发）；改走带变更检测的版本，配色未变不重建
         keyboardWindow?.view?.refreshColorsIfChanged()
@@ -304,122 +285,10 @@ class ImeInputMethodService : InputMethodService() {
             panelView?.collapse()
             return true
         }
-        if (handleHardwareKeyDown(keyCode, event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleHardwareKeyUp(keyCode, event)) return true
-        return super.onKeyUp(keyCode, event)
-    }
 
-    /**
-     * C05 硬件键盘按键接线：外接键盘的按键先到这里，判定与执行
-     * 分离——判定走 [MergeWiring.hardwareKeyboardAction]（纯函数，
-     * 与设置页自检同一口径），执行走既有生产路径（切语言/翻页/
-     * 标点切换/发送/剪贴板/语音/符号条均为现成入口，不另建通道）。
-     * 未命中的键原样放行给引擎/应用；普通字母键不经过本函数任何
-     * 分支，行为与改前一致。
-     */
-    private fun handleHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val options = HardwareKeyboardPrefs.load(this)
-        shiftTapTracker.onKeyDown(keyCode, event.eventTime)
-        val packageName = currentInputEditorInfo?.packageName
-        if (packageName != null) HardwareKeyboardPrefs.noteLastApp(this, packageName)
-        if (HardwareKeyboardShortcuts.shouldPassthrough(
-                options, packageName, isGameApp(packageName),
-            )
-        ) {
-            // 游戏直通：不拦截任何快捷键，按键直接给游戏。
-            return false
-        }
-        val action = MergeWiring.hardwareKeyboardAction(
-            keyCode = keyCode,
-            metaState = event.metaState,
-            action = event.action,
-            repeatCount = event.repeatCount,
-            options = options,
-            isComposing = KeyboardStateManager.isComposingNow,
-            isAsciiMode = !CandidateManager.isAsciiModeEnabled(this),
-            isPasswordField = InputFieldPolicy.isPasswordField(currentInputEditorInfo),
-        )
-        when (action) {
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.NONE -> return false
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SWITCH_LANGUAGE -> {
-                @SuppressLint("NewApi")
-                switchToNextInputMethod(false)
-            }
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_PREV ->
-                engine?.pageCandidates(backward = true)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_NEXT ->
-                engine?.pageCandidates(backward = false)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_PUNCT ->
-                engine?.toggleRuntimeOption("ascii_punct")
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SEND ->
-                sendHardwareEnter()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_CLIPBOARD ->
-                keyActionListener?.onKeyAction(KeyboardAction.ShowPasteboardAction)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_VOICE ->
-                keyboardWindow?.toggleVoiceLocked()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_SYMBOLS ->
-                keyActionListener?.onKeyAction(KeyboardAction.ToggleSymbolBarAction)
-        }
-        return true
-    }
-
-    /**
-     * C05 单独轻按 Shift：抬起时才判定（按下时只记录，不拦截，
-     * 组合键里的 Shift 照常进引擎）；轻按成立即切中英并消费
-     * 这次抬起。开关关时不跟踪、不消费。
-     */
-    private fun handleHardwareKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!HardwareKeyboardPrefs.load(this).shiftTap) return false
-        if (!shiftTapTracker.onKeyUp(keyCode, event.eventTime)) return false
-        CandidateManager.setAsciiModeEnabled(
-            this,
-            !CandidateManager.isAsciiModeEnabled(this),
-        )
-        return true
-    }
-
-    /** C05：当前应用是否游戏（API 26 起有应用类别，低版本一律按非游戏）。 */
-    private fun isGameApp(packageName: String?): Boolean {
-        if (packageName == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return false
-        }
-        return runCatching {
-            packageManager.getApplicationInfo(packageName, 0).category ==
-                ApplicationInfo.CATEGORY_GAME
-        }.getOrDefault(false)
-    }
-
-    /**
-     * C05 Ctrl+回车发送：输入框声明了动作（SEND/GO/SEARCH/NEXT/
-     * PREVIOUS/DONE）时走与软键盘发送键同一路径（先清组字再发动作，
-     * 本函数只在未组字时调用）；没声明动作时直发回车键给应用。
-     */
-    private fun sendHardwareEnter() {
-        val actionId = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
-        val text = when (actionId) {
-            EditorInfo.IME_ACTION_GO -> "GO"
-            EditorInfo.IME_ACTION_SEND -> "SEND"
-            EditorInfo.IME_ACTION_SEARCH -> "SEARCH"
-            EditorInfo.IME_ACTION_NEXT -> "NEXT"
-            EditorInfo.IME_ACTION_PREVIOUS -> "PREVIOUS"
-            EditorInfo.IME_ACTION_DONE -> "DONE"
-            else -> null
-        }
-        if (text != null) {
-            keyActionListener?.onKeyAction(KeyboardAction.MultiReturnAction(text))
-            return
-        }
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER),
-        )
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER),
-        )
-    }
 
     /**
      * 接线轮 R7：键盘内“部署／同步”点按入口。
@@ -539,8 +408,6 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        // C05：换输入框时复位 Shift 轻按跟踪，不让半截按压跨框算轻按。
-        shiftTapTracker.reset()
         // 输入框获焦比输入视图弹出更早一步：语音预热/存活预检抢在这里
         // 发起，等用户点开键盘、长按语音时冷加载多半已经完成（函数内
         // 部按连接状态与节流自判，重复调用无副作用）

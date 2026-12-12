@@ -18,13 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +56,12 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.layout.withEqualWidths
 import com.jobeen.hime.skin.model.SkinAction
 import com.jobeen.hime.skin.model.WhitelistAction
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -277,19 +278,23 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
         title = draft?.model?.name ?: stringResource(R.string.layout_editor_title),
         onBack = onBack,
         actions = {
-            TextButton(enabled = draft != null, onClick = {
-                if (showAssistant) {
-                    showAssistant = false
-                    layoutAssistantConversation.invalidateRequest()
-                } else {
-                    showAssistant = true
-                }
-            }) {
-                Text(stringResource(R.string.layout_assistant_tab))
-            }
-            TextButton(enabled = draft != null && !saving, onClick = { save(false) }) {
-                Text(stringResource(R.string.layout_editor_save))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.layout_assistant_tab),
+                onClick = {
+                    if (showAssistant) {
+                        showAssistant = false
+                        layoutAssistantConversation.invalidateRequest()
+                    } else {
+                        showAssistant = true
+                    }
+                },
+                enabled = draft != null,
+            )
+            PrismTextButton(
+                text = stringResource(R.string.layout_editor_save),
+                onClick = { save(false) },
+                enabled = draft != null && !saving,
+            )
         },
     ) {
         when {
@@ -340,7 +345,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                 }
                 // 布局名与高度。
                 ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_layout)) {
-                    OutlinedTextField(
+                    PrismTextField(
                         value = nameText,
                         onValueChange = { nameText = it },
                         label = { Text(stringResource(R.string.layout_editor_name_hint)) },
@@ -348,7 +353,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    PrismTextField(
                         value = heightText,
                         onValueChange = { heightText = it },
                         label = { Text(stringResource(R.string.layout_editor_height_hint)) },
@@ -365,19 +370,24 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         title = stringResource(R.string.layout_editor_row_title, rowIdx + 1) +
                             " · " + stringResource(R.string.layout_editor_row_sum, trimNumber(sum)),
                     ) {
+                        // 行操作三个小胶囊：整宽按钮（primary=false）没有横向内边距、
+                        // 也没有最小宽，塞进 Row 会缩成「贴字玻璃块」，换 PrismSmallButton。
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                enabled = rowIdx > 0,
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_move_up),
                                 onClick = { draft = draft!!.moveRow(rowIdx, -1) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_move_up)) }
-                            OutlinedButton(
-                                enabled = rowIdx < model.rows.size - 1,
+                                enabled = rowIdx > 0,
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_move_down),
                                 onClick = { draft = draft!!.moveRow(rowIdx, 1) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_move_down)) }
-                            OutlinedButton(
-                                enabled = model.rows.size > 1,
+                                enabled = rowIdx < model.rows.size - 1,
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_delete_row),
                                 onClick = { draft = draft!!.removeRow(rowIdx) ?: draft },
-                            ) { Text(stringResource(R.string.layout_editor_delete_row)) }
+                                enabled = model.rows.size > 1,
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -388,17 +398,19 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             row.forEachIndexed { colIdx, key ->
-                                OutlinedButton(onClick = { editingKey = rowIdx to colIdx }) {
-                                    Text(
-                                        (key.label.ifEmpty { "·" }) +
+                                PrismSmallButton(
+                                    text = (key.label.ifEmpty { "·" }) +
                                             " " + trimNumber(key.widthWeight),
-                                    )
-                                }
+                                    onClick = { editingKey = rowIdx to colIdx },
+                                )
                             }
-                            OutlinedButton(onClick = {
-                                val added = draft!!.addKey(rowIdx)
-                                draft = added?.withEqualWidths(rowIdx) ?: draft
-                            }) { Text(stringResource(R.string.layout_editor_add_key)) }
+                            PrismSmallButton(
+                                text = stringResource(R.string.layout_editor_add_key),
+                                onClick = {
+                                    val added = draft!!.addKey(rowIdx)
+                                    draft = added?.withEqualWidths(rowIdx) ?: draft
+                                },
+                            )
                         }
                         if (sum > 1.0 + 1e-6) {
                             Spacer(Modifier.height(6.dp))
@@ -409,20 +421,18 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                         }
                     }
                 }
-                Button(
+                PrismWideButton(
+                    text = stringResource(R.string.layout_editor_add_row),
                     onClick = { draft = draft!!.addRow() },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.layout_editor_add_row))
-                }
+                )
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    enabled = !saving,
+                PrismWideButton(
+                    text = stringResource(R.string.layout_editor_save_activate),
                     onClick = { save(true) },
+                    enabled = !saving,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.layout_editor_save_activate))
-                }
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.layout_editor_save_hint))
             }
@@ -535,7 +545,7 @@ private fun LayoutPreviewRows(model: LayoutModel) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(prismColors.inset)
             .padding(8.dp),
     ) {
         model.rows.forEach { row ->
@@ -552,7 +562,7 @@ private fun LayoutPreviewRows(model: LayoutModel) {
                     ) {
                         Text(
                             text = key.label.ifEmpty { "·" },
-                            fontSize = 13.sp,
+                            style = prismType.footnote,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                         )
@@ -658,7 +668,7 @@ private fun KeyEditorDialog(
     // 组合期预取的文案（回调里只用这些 val，不直接读资源）。
     val widthRangeError = stringResource(R.string.layout_editor_width_range)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -670,7 +680,7 @@ private fun KeyEditorDialog(
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                OutlinedTextField(
+                PrismTextField(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(R.string.layout_editor_label)) },
@@ -678,7 +688,7 @@ private fun KeyEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                PrismTextField(
                     value = widthText,
                     onValueChange = { widthText = it; widthError = null },
                     label = { Text(stringResource(R.string.layout_editor_width)) },
@@ -699,45 +709,54 @@ private fun KeyEditorDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onMove(-1) }) {
-                        Text(stringResource(R.string.layout_editor_move_left))
-                    }
-                    OutlinedButton(onClick = { onMove(1) }) {
-                        Text(stringResource(R.string.layout_editor_move_right))
-                    }
-                    OutlinedButton(onClick = onDelete) {
-                        Text(stringResource(R.string.layout_editor_delete_key))
-                    }
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_move_left),
+                        onClick = { onMove(-1) },
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_move_right),
+                        onClick = { onMove(1) },
+                    )
+                    PrismSmallButton(
+                        text = stringResource(R.string.layout_editor_delete_key),
+                        onClick = onDelete,
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val width = widthText.trim().toDoubleOrNull()
-                if (width == null || width <= 0.0 || width > 1.0) {
-                    widthError = widthRangeError
-                    return@TextButton
-                }
-                // 点按未设时默认输入标签文字（对话框里可见的规则）；
-                // 标签与动作都空时留给保存校验报 missing_tap。
-                val tapAction = when (val t = tap) {
-                    ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
-                    else -> t.toAction()
-                }
-                onConfirm(
-                    key.copy(
-                        label = label,
-                        widthWeight = width,
-                        tap = tapAction,
-                        swipeUp = swipeUp.toAction(),
-                        swipeDown = swipeDown.toAction(),
-                        longPress = longPress.toAction()?.let { listOf(it) },
-                    ),
-                )
-            }) { Text(stringResource(android.R.string.ok)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val width = widthText.trim().toDoubleOrNull()
+                    if (width == null || width <= 0.0 || width > 1.0) {
+                        widthError = widthRangeError
+                        return@PrismTextButton
+                    }
+                    // 点按未设时默认输入标签文字（对话框里可见的规则）；
+                    // 标签与动作都空时留给保存校验报 missing_tap。
+                    val tapAction = when (val t = tap) {
+                        ActionEdit.None -> if (label.isNotBlank()) SkinAction.Text(label) else null
+                        else -> t.toAction()
+                    }
+                    onConfirm(
+                        key.copy(
+                            label = label,
+                            widthWeight = width,
+                            tap = tapAction,
+                            swipeUp = swipeUp.toAction(),
+                            swipeDown = swipeDown.toAction(),
+                            longPress = longPress.toAction()?.let { listOf(it) },
+                        ),
+                    )
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
         },
     )
 
@@ -791,7 +810,7 @@ private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             describeAction(edit),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
     }
 }
@@ -873,7 +892,7 @@ private fun ActionPickerDialog(
     val needsValue = command != null &&
         command.valueRule == WhitelistAction.ValueRule.REQUIRED
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -896,7 +915,7 @@ private fun ActionPickerDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 when (kind) {
-                    1 -> OutlinedTextField(
+                    1 -> PrismTextField(
                         value = textValue,
                         onValueChange = { textValue = it },
                         label = { Text(stringResource(R.string.layout_editor_action_value)) },
@@ -919,7 +938,7 @@ private fun ActionPickerDialog(
                             }
                             if (needsValue) {
                                 Spacer(Modifier.height(8.dp))
-                                OutlinedTextField(
+                                PrismTextField(
                                     value = commandValue,
                                     onValueChange = { commandValue = it },
                                     label = {
@@ -954,21 +973,21 @@ private fun ActionPickerDialog(
                             }
                         }
                     }
-                    3 -> OutlinedTextField(
+                    3 -> PrismTextField(
                         value = optionName,
                         onValueChange = { optionName = it },
                         label = { Text(stringResource(R.string.layout_editor_option_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    4 -> OutlinedTextField(
+                    4 -> PrismTextField(
                         value = snippet,
                         onValueChange = { snippet = it },
                         label = { Text(stringResource(R.string.layout_editor_snippet_template)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    5 -> OutlinedTextField(
+                    5 -> PrismTextField(
                         value = keyboardType,
                         onValueChange = { keyboardType = it },
                         label = { Text(stringResource(R.string.layout_editor_keyboard_type_label)) },
@@ -979,32 +998,38 @@ private fun ActionPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val result: ActionEdit = when (kind) {
-                    0 -> ActionEdit.None
-                    1 -> ActionEdit.Text(textValue)
-                    2 -> {
-                        val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
-                            ?: WhitelistAction.DELETE
-                        ActionEdit.Command(
-                            action,
-                            if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
-                                commandValue.trim().ifEmpty { null }
-                            } else {
-                                null
-                            },
-                        )
+            PrismTextButton(
+                text = stringResource(android.R.string.ok),
+                onClick = {
+                    val result: ActionEdit = when (kind) {
+                        0 -> ActionEdit.None
+                        1 -> ActionEdit.Text(textValue)
+                        2 -> {
+                            val action = PICKABLE_COMMANDS.getOrNull(commandIndex)?.first
+                                ?: WhitelistAction.DELETE
+                            ActionEdit.Command(
+                                action,
+                                if (action.valueRule == WhitelistAction.ValueRule.REQUIRED) {
+                                    commandValue.trim().ifEmpty { null }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        3 -> ActionEdit.RimeOption(optionName.trim())
+                        4 -> ActionEdit.Snippet(snippet)
+                        5 -> ActionEdit.KeyboardType(keyboardType.trim())
+                        else -> initial
                     }
-                    3 -> ActionEdit.RimeOption(optionName.trim())
-                    4 -> ActionEdit.Snippet(snippet)
-                    5 -> ActionEdit.KeyboardType(keyboardType.trim())
-                    else -> initial
-                }
-                onConfirm(result)
-            }) { Text(stringResource(android.R.string.ok)) }
+                    onConfirm(result)
+                },
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            PrismTextButton(
+                text = stringResource(android.R.string.cancel),
+                onClick = onDismiss,
+            )
         },
     )
 }

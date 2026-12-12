@@ -3,7 +3,7 @@ package com.jobeen.hime.ui.settings
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,18 +16,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +44,12 @@ import androidx.core.content.FileProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.ui.screen.GlassAlertDialog
 import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
+import com.jobeen.hime.ui.theme.prism.PrismBackButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -160,6 +161,16 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
     LaunchedEffect(currentDir) { refresh() }
 
+    // 物理返回逐级退：看文件→关查看器，子目录→上级，根目录→交宿主。
+    // 宿主外层 BackHandler 只在根目录层生效，不截断子目录返回。
+    BackHandler {
+        when {
+            viewingFile != null -> viewingFile = null
+            currentDir != rootDir -> currentDir = currentDir.parentFile ?: rootDir
+            else -> onBack()
+        }
+    }
+
     val viewing = viewingFile
     if (viewing != null) {
         RimeTextViewer(file = viewing, onBack = { viewingFile = null })
@@ -172,15 +183,23 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             if (currentDir != rootDir) currentDir = currentDir.parentFile ?: rootDir else onBack()
         },
         actions = {
-            IconButton(onClick = { currentDir = rootDir }) {
-                Icon(Icons.Default.Home, contentDescription = stringResource(R.string.dict_manage_root_dir))
-            }
-            IconButton(onClick = { refresh() }) {
-                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.dict_manage_refresh))
-            }
-            IconButton(onClick = { showExportDialog = true }) {
-                Icon(Icons.Default.IosShare, contentDescription = stringResource(R.string.dict_manage_export))
-            }
+            // 顶栏动作换同芯玻璃圆钮（38dp／命中 48dp，组 D 续），
+            // 不再裸 IconButton。
+            PrismIconButton(
+                icon = Icons.Default.Home,
+                contentDescription = stringResource(R.string.dict_manage_root_dir),
+                onClick = { currentDir = rootDir },
+            )
+            PrismIconButton(
+                icon = Icons.Default.Refresh,
+                contentDescription = stringResource(R.string.dict_manage_refresh),
+                onClick = { refresh() },
+            )
+            PrismIconButton(
+                icon = Icons.Default.IosShare,
+                contentDescription = stringResource(R.string.dict_manage_export),
+                onClick = { showExportDialog = true },
+            )
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -188,9 +207,11 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 currentDir.absolutePath.removePrefix(rootDir.absolutePath)
             if (rel.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { currentDir = currentDir.parentFile ?: rootDir }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.dict_manage_parent_dir))
-                    }
+                    // 上级目录：自绘圆润折线返回钮，不用裸 ArrowBack。
+                    PrismBackButton(
+                        contentDescription = stringResource(R.string.dict_manage_parent_dir),
+                        onClick = { currentDir = currentDir.parentFile ?: rootDir },
+                    )
                     Text(
                         text = rel,
                         style = MaterialTheme.typography.bodySmall,
@@ -208,25 +229,30 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 val listState = rememberLazyListState()
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(entries, key = { currentDir.absolutePath + "/" + it.name }) { entry ->
-                        ListItem(
-                            headlineContent = {
-                                Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = (if (!entry.isDirectory && entry.size > 0) formatFileSize(entry.size) + " · " else "") +
-                                        FileStamp.formatDisplay(entry.lastModified),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            leadingContent = {
+                        PrismRow(
+                            title = entry.name,
+                            subtitle = (if (!entry.isDirectory && entry.size > 0) formatFileSize(entry.size) + " · " else "") +
+                                FileStamp.formatDisplay(entry.lastModified),
+                            leading = {
                                 Icon(
                                     imageVector = if (entry.isDirectory) Icons.Default.Folder else Icons.Default.Description,
                                     contentDescription = null,
                                 )
                             },
-                            trailingContent = {
+                            onClick = {
+                                if (entry.isDirectory) {
+                                    currentDir = entry.file
+                                } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
+                                    entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
+                                ) {
+                                    Toast.makeText(context, R.string.dict_manage_binary_not_openable, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    viewingFile = entry.file
+                                }
+                            },
+                            showChevron = false,
+                            subtitleMaxLines = Int.MAX_VALUE,
+                            trailing = {
                                 if (!entry.isDirectory) {
                                     Row {
                                         IconButton(onClick = { shareFile(entry.file) }) {
@@ -238,19 +264,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                if (entry.isDirectory) {
-                                    currentDir = entry.file
-                                } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
-                                    entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
-                                ) {
-                                    Toast.makeText(context, R.string.dict_manage_binary_not_openable, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewingFile = entry.file
-                                }
-                            },
                         )
-                        HorizontalDivider(modifier = Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        PrismRowDivider()
                     }
                 }
             }
@@ -261,7 +276,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         val isDir = file.isDirectory
         // 组合期预取的文案（lint 禁 LocalContext 读资源；回调里只用此 val）。
         val msgDeleted = stringResource(R.string.dict_manage_file_deleted, file.name)
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showDeleteDialog = null },
             title = { Text(stringResource(if (isDir) R.string.dict_manage_delete_dir else R.string.dict_manage_delete_file)) },
             text = {
@@ -284,7 +299,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     }
 
     if (showExportDialog) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showExportDialog = false },
             title = { Text(stringResource(R.string.dict_manage_export_title)) },
             text = { Text(stringResource(R.string.dict_manage_export_desc)) },

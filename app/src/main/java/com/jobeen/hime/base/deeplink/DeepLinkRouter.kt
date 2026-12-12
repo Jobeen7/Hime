@@ -39,7 +39,7 @@ object DeepLinkRouter {
     data class Target(val pageKey: String, val params: Map<String, String>)
 
     /**
-     * dr.a 别名表（14 项）＋ bx0 路由 id 回落，值＝设置目录页键。
+     * 别名表（12 项）＋ bx0 路由 id 回落，值＝设置目录页键。
      * typingPractice／pro／keyboardPreview／appIcon 不在表内（不导航）。
      */
     private val aliasToPageKey: Map<String, String> = mapOf(
@@ -48,11 +48,11 @@ object DeepLinkRouter {
         "finder" to "files",
         "keyboardSettings" to "keyboard",
         "inputBehavior" to "keyboard",
-        "feedback" to "about", // 反馈落点：关于页有运行日志＋导出诊断日志（反馈凭据），键盘页无反馈入口。
-        "fonts" to "appearance",
+        // fonts 直达键盘字体分类（rowClicks fonts）；旧映射落 appearance
+        // 页的 app 分类，进的是应用外观不是字体（复查组 C）。
+        "fonts" to "fonts",
         "keyboardSkins" to "skin",
         "toolbar" to "toolbar",
-        "symbolBar" to "symbol_bar",
         "phrase" to "phrase",
         "clipboard" to "clipboard",
         "rime" to "rime",
@@ -65,20 +65,20 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（37 个；目录页 22 键全在内，另 scheme_update／rime／
-     * multilang／assistant／t9_quick_symbols 五键走重定向映射进父页分段，
+    /** 目录页键直配（35 个；目录页 22 键全在内，另 scheme_update／rime／
+     * assistant／t9_quick_symbols 五键走重定向映射进父页分段，
      * 再加 10 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
-        "schema", "scheme_update", "scheme_tool", "rime", "candidates", "skin",
-        "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
+        "schema", "scheme_update", "rime", "candidates", "skin",
+        "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
-        "about", "multilang", "assistant", "ai_theme_assistant",
-        "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
+        "about", "assistant", "ai_theme_assistant",
+        "kb_screenshot", "layout_editor",
         // 父页分段键（P2-1）：内跳可达，外链此前死链。
-        "ids_lookup", "language_learning", "smart_prediction", "smart_learning", "contacts",
+        "language_learning", "smart_prediction", "smart_learning", "contacts",
         "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
         "neural_rerank", "external_dir",
     )

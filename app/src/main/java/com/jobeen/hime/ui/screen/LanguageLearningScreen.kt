@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,8 @@ import com.jobeen.hime.data.merge.GlossaryFormatter
 import com.jobeen.hime.data.merge.GlossaryStore
 import com.jobeen.hime.data.merge.LanguageLearning
 import com.jobeen.hime.data.merge.LanguageLearningPrefs
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 外语学习设置页（E04，Hime 原生 Compose 屏）。
@@ -82,7 +83,7 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -97,10 +98,10 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.language_learning_enable_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
@@ -123,10 +124,10 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.language_learning_hits_only_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
-                Switch(
+                PrismSwitch(
                     checked = hitsOnly,
                     onCheckedChange = {
                         hitsOnly = it
@@ -153,7 +154,7 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.language_learning_only_english),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
 
             Spacer(modifier = Modifier.height(4.dp))

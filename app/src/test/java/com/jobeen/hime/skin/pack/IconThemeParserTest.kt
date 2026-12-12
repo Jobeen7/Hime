@@ -41,7 +41,7 @@ class IconThemeParserTest {
             listOf("无题", "四色", "长日将烬", "普蓝", "水彩"),
             packs.map { it.name },
         )
-        assertEquals(listOf(5, 40, 39, 71, 126), packs.map { it.iconCount })
+        assertEquals(listOf(5, 40, 39, 70, 125), packs.map { it.iconCount })
         // 键名分四族 keys./toolbar./system./text_editor.；普蓝/水彩有作者，其余作者为空。
         val sise = packs.first { it.iconThemeId == "icon:sise" }
         // 键名分四族：keys./toolbar./system./text_editor.（不是全 keys.）。
@@ -145,5 +145,25 @@ class IconThemeParserTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun previewSvgUsesThumbnailThenRepresentativeIcon() {
+        // 有 thumbnail_svg：预览取它（随包 5 套均有）。
+        val pulan = IconThemeParser.parse(
+            resourceBytes("pulan.json"), "icon:pulan",
+            "skin/bundled/icon_themes/pulan.json",
+        )
+        assertTrue(pulan is IconThemeResult.Ok)
+        val preview = (pulan as IconThemeResult.Ok).pack.previewSvg
+        assertNotNull(preview)
+        assertTrue(preview!!.contains("<svg"))
+        // 无 thumbnail_svg：回落代表槽位图标，不留空预览。
+        val noThumb = IconThemeParser.parse(
+            """{"name": "X", "icons": {"keys.letter.a": "<svg>a</svg>", "keys.emoji": "<svg>e</svg>"}}"""
+                .toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(noThumb is IconThemeResult.Ok)
+        assertEquals("<svg>e</svg>", (noThumb as IconThemeResult.Ok).pack.previewSvg)
     }
 }

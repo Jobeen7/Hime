@@ -19,8 +19,8 @@ import org.junit.Test
 
 /**
  * T9 路 JSON aux_bar 接线（A + A-符2 口径，TDD：先写失败测试再写实现）：
- * 无候选时喂 JSON aux_bar 的 4 符号（`符` 切符号板）＋自定义入口（5 项），
- * 有候选时仍喂拼音，取不到 JSON aux_bar 时回落用户符号栏。只测纯决策与
+ * 无候选时喂 JSON aux_bar 的 4 符号（`符` 切符号板），
+ * 有候选时仍喂拼音，取不到 JSON aux_bar 时回落固定符号列。只测纯决策与
  * 纯映射，不建键盘视图（本模块单测无 Robolectric，与 T14AuxBarWiringTest
  * 同口径）。
  */
@@ -55,11 +55,8 @@ class T9AuxBarWiringTest {
     private fun auxBarDefs(): List<KeyDef> =
         T9Keyboard.auxBarDefsFor(wanxiang9Model()) ?: emptyList()
 
-    /** “自定义”入口（M1 共用实现：SymbolKeyboard.customEntryDef）。 */
-    private fun customEntry(): KeyDef = SymbolKeyboard.customEntryDef()
-
-    /** 用户符号栏（默认 16 符号＋自定义入口，M1 共用实现，全角态）。 */
-    private fun userSymbolItems(): List<KeyDef> =
+    /** 固定符号列（16 符号，全角态）。 */
+    private fun symbolItems(): List<KeyDef> =
         SymbolKeyboard.buildSidePanelItemDefs(
             listOf(
                 "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
@@ -73,7 +70,7 @@ class T9AuxBarWiringTest {
         def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
 
     @Test
-    fun noCandidates_auxBarFeedsFourSymbolsPlusCustomEntry() {
+    fun noCandidates_auxBarFeedsFourSymbols() {
         val defs = auxBarDefs()
         assertEquals(
             listOf("?", "!", "\"", "符"),
@@ -82,13 +79,11 @@ class T9AuxBarWiringTest {
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = defs,
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
+            symbolItems = { symbolItems() },
             pinyinItems = { emptyList() },
         )
-        assertEquals(5, resolved.size)
-        assertEquals(labels(defs), labels(resolved.take(4)))
-        assertEquals(customEntryLabel(), labels(resolved).last())
+        assertEquals(4, resolved.size)
+        assertEquals(labels(defs), labels(resolved))
     }
 
     @Test
@@ -105,21 +100,6 @@ class T9AuxBarWiringTest {
     }
 
     @Test
-    fun customEntry_opensSymbolBarSettings() {
-        val resolved = BaseKeyboard.resolveSidePanelItems(
-            candidates = emptyList(),
-            auxBarItems = auxBarDefs(),
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
-            pinyinItems = { emptyList() },
-        )
-        assertEquals(
-            KeyboardAction.OpenSymbolBarSettingsAction,
-            pressAction(resolved.last()),
-        )
-    }
-
-    @Test
     fun withCandidates_feedsPinyin() {
         val candidates = listOf(
             CandidatePinYin("ni", "ni", 0),
@@ -130,25 +110,23 @@ class T9AuxBarWiringTest {
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = candidates,
             auxBarItems = auxBarDefs(),
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
+            symbolItems = { symbolItems() },
             pinyinItems = { pinyin },
         )
         assertEquals(pinyin, resolved)
     }
 
     @Test
-    fun noAuxBar_fallsBackToUserSymbolBar() {
-        val user = userSymbolItems()
+    fun noAuxBar_fallsBackToSymbolItems() {
+        val user = symbolItems()
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = emptyList(),
-            customEntry = customEntry(),
-            userSymbolItems = { user },
+            symbolItems = { user },
             pinyinItems = { emptyList() },
         )
         assertEquals(user, resolved)
-        // 取不到 JSON 模型／模型无栏 → null（T9Keyboard 回落用户符号栏）。
+        // 取不到 JSON 模型／模型无栏 → null（T9Keyboard 回落固定符号列）。
         assertNull(T9Keyboard.auxBarDefsFor(null))
         assertNull(T9Keyboard.auxBarDefsFor(wanxiang9Model().copy(auxBar = null)))
         assertEquals(4, T9Keyboard.auxBarDefsFor(wanxiang9Model())?.size)

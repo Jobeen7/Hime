@@ -35,11 +35,11 @@ set -euo pipefail
 # 缺失时在此明确报错，不等第一次调 python3 才含糊失败。
 command -v python3 >/dev/null 2>&1 || { echo "[FAIL] python3 not found (build-resource.sh requires python3)" >&2; exit 1; }
 
-VERSION="v18.1.14"
+VERSION="v18.3.0"
 ASSET="rime-wanxiang-lite.zip"
 URL="https://github.com/amzxyz/rime-wanxiang/releases/download/${VERSION}/${ASSET}"
-EXPECTED_SIZE=24011843
-EXPECTED_SHA256="aa23abaa80187d17cb1f23e4cad48ddae69c8f5ccc286b1479ceb3b3e84e6792"
+EXPECTED_SIZE=24027607
+EXPECTED_SHA256="9990f2696fd07601efe9f1aba2c43a72ab332b7de68b9fed451ec418c4ed52fb"
 # model/predict.marisa 的登记 sha256（与 README.md「model/ 的来源」一致）
 MARISA_SHA256="bcd55c3e7b149a5611cde4d027781710f50533c90e67ab9fc7824e96ff62701d"
 

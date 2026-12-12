@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,8 @@ import com.jobeen.hime.data.ai.OfflineTranslator
 import com.jobeen.hime.data.ai.PackDownloadResult
 import com.jobeen.hime.data.ai.TranslationLanguages
 import com.jobeen.hime.data.ai.TranslationPackManager
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -191,14 +192,20 @@ fun TranslationPacksScreen(
         }
         Spacer(Modifier.height(12.dp))
         ScreenComponent.GroupCard {
-            ScreenComponent.NavRow(
-                title = stringResource(R.string.translation_packs_source),
+            val sourceTitle = stringResource(R.string.translation_packs_source)
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = sourceTitle,
                 subtitle = languageName(source),
+                modifier = Modifier.rowAnchor(sourceTitle),
                 onClick = { picking = "source" },
             )
-            ScreenComponent.NavRow(
-                title = stringResource(R.string.translation_packs_target),
+            val targetTitle = stringResource(R.string.translation_packs_target)
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = targetTitle,
                 subtitle = languageName(target),
+                modifier = Modifier.rowAnchor(targetTitle),
                 onClick = { picking = "target" },
             )
             if (requiredRoute.isEmpty()) {
@@ -292,7 +299,7 @@ fun TranslationPacksScreen(
                             Text(
                                 text = "${pack.bytes / 1024 / 1024} MB",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                         TextButton(onClick = { confirmDeleteKey = "${pack.source}|${pack.target}" }) {
@@ -306,7 +313,7 @@ fun TranslationPacksScreen(
 
     picking?.let { which ->
         val options = TranslationLanguages.ALL.keys.filter { it != "auto" }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { picking = null },
             title = { Text(stringResource(R.string.translation_packs_pick_language)) },
             text = {

@@ -3,7 +3,7 @@
   数据提取规则（API 31+）：云备份与设备迁移都排除敏感内容：
   - WebDAV 配置（含明文密码）
   - 剪贴板同步配置（含口令，Keystore 加密后落盘仍不进备份，双保险）
-  - 外部引擎偏好（含鉴权 token，Keystore 加密后落盘仍不进备份，双保险）
+  - 合并偏好整表（merge_prefs，含各功能门控与端点）
   - 剪贴板历史（独立库 clipboard_database）
   - 应用数据库（ime_database：常用语／脚本／AI／剪贴板等 Room 表；
     B-A-1：Auto Backup 不再恢复它，改走 Hime 自有备份全链）

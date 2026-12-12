@@ -276,7 +276,7 @@ object KeyboardManager {
          * - DARK → 深槽写主题 id，浅槽不动；
          * - SYSTEM → 单槽本身即生效，两槽不动。
          * 与 activateDefaultTheme / resetToDefault 的三槽写法对齐；#330
-         * 只修了风景，莫奈与随机主题由本批 M-A3 同款推广
+         * 只修了风景，莫奈由本批 M-A3 同款推广
          * （见 activateMonetTheme / ThemeImport.apply）。
          */
         fun resolveSingleThemeActivation(

@@ -110,11 +110,11 @@ class ManifestExportedSurfaceTest {
     @Test fun customPermissionsAreSignature() {
         val text = mainManifest().readText()
         for (permission in listOf(
-            "com.jobeen.hime.permission.EXTERNAL_ACTION",
-            "com.jobeen.hime.permission.EXTERNAL_SPEECH",
+            "\${applicationId}.permission.EXTERNAL_ACTION",
+            "\${applicationId}.permission.EXTERNAL_SPEECH",
         )) {
             val block = Regex(
-                "<permission\\s+android:name=\"$permission\"\\s+android:protectionLevel=\"signature\"\\s*/>",
+                "<permission\\s+android:name=\"${Regex.escape(permission)}\"\\s+android:protectionLevel=\"signature\"\\s*/>",
             )
             assertTrue("$permission 须为 signature 保护", block.containsMatchIn(text))
         }
@@ -123,8 +123,8 @@ class ManifestExportedSurfaceTest {
     @Test fun exportedComponentsCarryTheirPermission() {
         val text = mainManifest().readText()
         val expectations = mapOf(
-            ".ui.ExternalActionActivity" to "com.jobeen.hime.permission.EXTERNAL_ACTION",
-            ".base.speech.external.ExternalSpeechService" to "com.jobeen.hime.permission.EXTERNAL_SPEECH",
+            ".ui.ExternalActionActivity" to "\${applicationId}.permission.EXTERNAL_ACTION",
+            ".base.speech.external.ExternalSpeechService" to "\${applicationId}.permission.EXTERNAL_SPEECH",
             ".input.ImeInputMethodService" to "android.permission.BIND_INPUT_METHOD",
             ".data.clipboard.sync.QuickSyncTileService" to "android.permission.BIND_QUICK_SETTINGS_TILE",
             ".ui.AppFilesDocumentsProvider" to "android.permission.MANAGE_DOCUMENTS",
@@ -177,7 +177,7 @@ class ManifestExportedSurfaceTest {
             ".ui.PoetryActivity",
             ".ui.SchemeUpdateActivity",
             ".ui.SmartPredictionSettingsActivity",
-            ".ui.T9QuickSymbolsActivity",
+            ".ui.SymbolBarSettingsActivity",
             ".ui.ThemeEditorActivity",
         )
         for (name in removed) {

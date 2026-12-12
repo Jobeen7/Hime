@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package com.jobeen.hime.skin.symbol
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** 长按符号格（重点候选 8-6）：布局、位移选格。 */
+class SymbolGridTest {
+
+    private fun spec(
+        cells: List<String?> = listOf("a", "b", "c", "d", "e", "f", "g", "h", "i"),
+        columns: Int = 3,
+        anchorIndex: Int = 4,
+        defaultIndex: Int = 4,
+        cellSizePx: Float = 100f,
+        sensitivity: Float = 1f,
+        jitterPx: Float = 8f,
+    ): SymbolGridSpec = SymbolGridSpec.create(
+        cells, columns, anchorIndex, defaultIndex, cellSizePx, sensitivity, jitterPx,
+    )!!
+
+
+    @Test
+    fun highlight_displacementStepsAndJitter() {
+        val grid = spec()
+        assertEquals(4, SymbolGridResolver.highlightFor(grid, 0f, 0f))
+        assertEquals(4, SymbolGridResolver.highlightFor(grid, 5f, 0f))
+        assertEquals(5, SymbolGridResolver.highlightFor(grid, 50f, 0f))
+        assertEquals(3, SymbolGridResolver.highlightFor(grid, -50f, 0f))
+        assertEquals(7, SymbolGridResolver.highlightFor(grid, 0f, 50f))
+        assertNull(SymbolGridResolver.highlightFor(grid, 150f, 0f))
+        assertNull(SymbolGridResolver.highlightFor(grid, 0f, -150f))
+    }
+
+    @Test
+    fun highlight_emptyCellNearestWins() {
+        val grid = spec(
+            cells = listOf("a", "b", "c", "d", "e", null, "g", "h", "i"),
+        )
+        // 右移目标格（下标 5）为空 → 环内行主序首个非空（下标 1）
+        assertEquals(1, SymbolGridResolver.highlightFor(grid, 50f, 0f))
+        val allEmpty = spec(
+            cells = listOf(null, null, null, null),
+            columns = 2, anchorIndex = 0, defaultIndex = 0,
+        )
+        assertNull(SymbolGridResolver.highlightFor(allEmpty, 0f, 0f))
+    }
+
+    @Test
+    fun specCreate_rejectsInvalid() {
+        assertNull(SymbolGridSpec.create(emptyList(), 3, 0, 0, 100f, 1f, 8f))
+        assertNull(SymbolGridSpec.create(listOf("a"), 0, 0, 0, 100f, 1f, 8f))
+        assertNull(SymbolGridSpec.create(listOf("a"), 1, 5, 0, 100f, 1f, 8f))
+        assertNull(SymbolGridSpec.create(listOf("a"), 1, 0, 0, 0f, 1f, 8f))
+        assertNull(SymbolGridSpec.create(listOf("a"), 1, 0, 0, 100f, 0f, 8f))
+        assertNull(SymbolGridSpec.create(listOf("a"), 1, 0, 0, 100f, 1f, -1f))
+    }
+
+}

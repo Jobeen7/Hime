@@ -18,8 +18,6 @@ import com.jobeen.hime.data.clipboard.ClipboardSuggestionTimeout
 import com.jobeen.hime.data.manager.ClipboardManager
 import com.jobeen.hime.data.clipboard.sync.ClipExtractEngine
 import com.jobeen.hime.data.clipboard.sync.ClipExtractMatch
-import com.jobeen.hime.data.clipboard.sync.ClipExtractPrefs
-import com.jobeen.hime.data.clipboard.sync.ClipExtractRule
 import com.jobeen.hime.data.merge.ClipboardChunker
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.data.manager.takeCodePoints
@@ -234,28 +232,12 @@ class KawaiiPanel(
                 view.setExpanded(false)
             }
             if (value is State.Clipboard) {
-                // D15：面板打开时缓存一次提取规则（loadRules 只读一次
-                // prefs + 解析一次 JSON），本次打开内的各次长按共用
-                // 这份缓存，不再每次长按重读。
-                cachedClipExtractRules = ClipExtractPrefs.loadRules(context)
                 refreshClipGroups()
             }
             if (field == State.Idle) checkPendingCopy()
         }
 
     private var copyText: String? = null
-
-    /**
-     * D15：剪贴板面板本次打开内缓存的自定义提取规则（面板打开时
-     * [state] 置 Clipboard 的那一刻读一次；各次长按共用，不重读
-     * prefs + 解析 JSON；面板关闭后不复用，下次打开重读）。
-     */
-    private var cachedClipExtractRules: List<ClipExtractRule>? = null
-
-    /** 面板打开时已缓存则用缓存，否则读一次并缓存（防御性兜底）。 */
-    private fun clipExtractRules(): List<ClipExtractRule> =
-        cachedClipExtractRules ?: ClipExtractPrefs.loadRules(context)
-            .also { cachedClipExtractRules = it }
 
     /** 密码框内为 true：粘贴提示横幅禁用（复制过的密码不能明文弹在横幅上）。 */
     var suppressCopyBanner: Boolean = false
@@ -678,7 +660,7 @@ class KawaiiPanel(
                 // 回到主线程再弹菜单（confirmOverlay 只能主线程操作）。
                 val extractMatches = withContext(Dispatchers.Default) {
                     withTimeoutOrNull(ClipExtractEngine.MAX_EXTRACT_TOTAL_MILLIS) {
-                        ClipExtractEngine.extractAll(entry.text, clipExtractRules())
+                        ClipExtractEngine.extractBuiltin(entry.text)
                     } ?: emptyList()
                 }
                 // §3.1-5：分组库 Url 组命中即出浏览器建议入口（同在后台线程算，
@@ -686,11 +668,11 @@ class KawaiiPanel(
                 // extractMatches 里的首条链接命中，不再全量跑
                 // ClipKeywordGroups.classify（电话/IP/数字/地址与网址无关）；
                 // 链接命中只产自 linkPattern（只放行 https?://，已核实
-                // ClipExtractEngine.kt:161），打开前 openClipboardUrl
+                // ClipExtractEngine.kt:47），打开前 openClipboardUrl
                 // 再过一次 scheme 白名单（纵深防御）。
                 val firstUrl = firstClipboardUrl(extractMatches)
                 val actions = baseActions.toMutableList()
-                // F13 提取引擎：命中地址／链接／邮箱／自定义正则时出提取入口。
+                // F13 提取引擎：命中地址／链接／邮箱时出提取入口。
                 if (extractMatches.isNotEmpty()) {
                     actions += ConfirmOverlay.ActionItem(
                         context.getString(R.string.clipboard_extract_action),
@@ -963,20 +945,14 @@ class KawaiiPanel(
     }
 
     /**
-     * F13 提取引擎：把命中项（地址／链接／邮箱／自定义正则）列出，
+     * F13 提取引擎：把命中项（地址／链接／邮箱）列出，
      * 点一项即把该项上屏到宿主并回键盘（与分块粘贴同路径，不改历史）。
      */
     private fun showExtractPicker(matches: List<ClipExtractMatch>) {
         val service = context as? ImeInputMethodService ?: return
         if (matches.isEmpty()) return
         val labels = matches.map { match ->
-            // 自定义规则是匿名行：种类不再是规则名，统一显示“自定义规则”。
-            val kindLabel = if (match.kind == ClipExtractEngine.KIND_CUSTOM) {
-                context.getString(R.string.clipboard_extract_custom_kind)
-            } else {
-                match.kind
-            }
-            "$kindLabel：${match.text.take(40).replace('\n', ' ')}"
+            "${match.kind}：${match.text.take(40).replace('\n', ' ')}"
         }.toTypedArray()
         android.app.AlertDialog.Builder(service)
             .setTitle(R.string.clipboard_extract_title)

@@ -133,24 +133,23 @@ class DeepLinkRouterTest {
     // ---- 15 别名 ----
 
     @Test
-    fun `fifteen aliases map to pages`() {
+    fun `aliases map to pages`() {
         val expected = mapOf(
             "inputSchema" to "schema",
             "finder" to "files",
             "keyboardSettings" to "keyboard",
             "inputBehavior" to "keyboard",
-            "feedback" to "about",
-            "fonts" to "appearance",
+            // fonts 落键盘字体直达键，不落 appearance 的 app 分类。
+            "fonts" to "fonts",
             "keyboardSkins" to "skin",
             "toolbar" to "toolbar",
-            "symbolBar" to "symbol_bar",
             "phrase" to "phrase",
             "clipboard" to "clipboard",
             "rime" to "rime",
             "backup" to "backup",
             "remoteStorage" to "userdict",
         )
-        assertEquals(14, expected.size)
+        assertEquals(12, expected.size)
         for ((alias, page) in expected) {
             assertEquals(
                 "alias $alias",
@@ -181,33 +180,33 @@ class DeepLinkRouterTest {
     fun `catalog keys route directly`() {
         val keys = listOf(
             "schema", "scheme_update", "rime", "candidates", "skin",
-            "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
+            "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
             "appearance", "clipboard", "phrase",
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
-            "about", "multilang", "assistant",
-            "hardware_keyboard", "kb_screenshot", "layout_editor", "performance",
+            "about", "assistant",
+            "kb_screenshot", "layout_editor",
             // 父页分段键（P2-1）：路由值即自身，MainActivity 交 rowClicks
             // 的同一别名回调进父页分段。
-            "ids_lookup", "language_learning", "smart_prediction", "contacts",
+            "language_learning", "smart_prediction", "contacts",
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
             "neural_rerank", "external_dir",
         )
-        assertEquals(37, keys.size)
+        assertEquals(32, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
     }
 
     @Test
-    fun `ten section keys resolve to themselves`() {
-        // P2-1：10 个分段键此前 resolve() 返回 null（死链），现逐个
+    fun `nine section keys resolve to themselves`() {
+        // P2-1：分段键此前 resolve() 返回 null（死链），现逐个
         // 可达；落点与内跳一致由 rowClicks 同一回调保证（见 MainScreen）。
         val keys = listOf(
             "clipboard_sync", "contacts", "dict_manage",
-            "external_dir", "ids_lookup", "js_toolbar_plugins",
+            "external_dir", "js_toolbar_plugins",
             "language_learning", "neural_rerank", "poetry", "smart_prediction",
         )
-        assertEquals(10, keys.size)
+        assertEquals(9, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
@@ -223,12 +222,12 @@ class DeepLinkRouterTest {
 
     @Test
     fun `catalog pages missing from old router set are now reachable`() {
-        // 目录页 22 键中旧路由直配集漏掉的五页：行点击映射本就有
-        // 对应回调（硬件键盘／截图／布局／性能／语音发 AI），补进
+        // 目录页 20 键中旧路由直配集漏掉的四页：行点击映射本就有
+        // 对应回调（截图／布局／语音发 AI），补进
         // 直配集后深链端到端可达。
         val keys = listOf(
-            "hardware_keyboard", "kb_screenshot", "layout_editor",
-            "performance", "voice_ai",
+            "kb_screenshot", "layout_editor",
+            "voice_ai",
         )
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))

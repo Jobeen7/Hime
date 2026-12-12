@@ -33,6 +33,8 @@ import com.jobeen.hime.data.ai.AssistantPhase
 import com.jobeen.hime.data.ai.AssistantTab
 import com.jobeen.hime.data.ai.TranslationLanguages
 import com.jobeen.hime.data.ai.TranslationRouter
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
 /**
  * F12 助手面板（Compose，三页签；代码为 Hime 自有实现）：
@@ -71,13 +73,13 @@ fun AssistantPanelContent(
     ) {
         Text(
             text = stringResource(R.string.assistant_panel_title),
-            fontSize = 16.sp,
+            style = prismType.callout,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = stringResource(R.string.assistant_panel_subtitle),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -134,8 +136,8 @@ fun AssistantPanelContent(
         )
         Text(
             text = stringResource(R.string.assistant_input_count, state.input.length, AssistantPanelStateMachine.MAX_INPUT),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.caption1,
+            color = prismColors.secondaryLabel,
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -165,21 +167,21 @@ fun AssistantPanelContent(
                 CircularProgressIndicator()
                 Text(
                     text = stringResource(R.string.assistant_working),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             AssistantPhase.PREVIEW -> {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.assistant_result_title),
-                    fontSize = 14.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = state.result,
-                    fontSize = 15.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -197,7 +199,7 @@ fun AssistantPanelContent(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = assistantErrorText(state.errorCode, state.errorMessage),
-                    fontSize = 14.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -241,7 +243,7 @@ private fun TranslateOptions(
 ) {
     Text(
         text = stringResource(R.string.assistant_vendor_title),
-        fontSize = 14.sp,
+        style = prismType.subheadline,
         color = MaterialTheme.colorScheme.onSurface,
     )
     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -262,8 +264,8 @@ private fun TranslateOptions(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.assistant_translate_online_notice),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         TextButton(onClick = { onEvent(AssistantPanelEvent.DismissTranslateNotice) }) {
             Text(stringResource(R.string.assistant_translate_online_notice_ok))
@@ -272,7 +274,7 @@ private fun TranslateOptions(
     Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = stringResource(R.string.assistant_source_lang_title),
-        fontSize = 14.sp,
+        style = prismType.subheadline,
         color = MaterialTheme.colorScheme.onSurface,
     )
     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
@@ -288,7 +290,7 @@ private fun TranslateOptions(
     Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = stringResource(R.string.assistant_target_lang_title),
-        fontSize = 14.sp,
+        style = prismType.subheadline,
         color = MaterialTheme.colorScheme.onSurface,
     )
     Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {

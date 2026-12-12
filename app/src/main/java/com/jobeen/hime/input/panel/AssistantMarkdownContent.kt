@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import com.jobeen.hime.data.ai.assistant.AssistantMarkdownBlock
 import com.jobeen.hime.data.ai.assistant.AssistantMarkdownParser
 import com.jobeen.hime.data.ai.assistant.AssistantTableAlign
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
 /**
  * 助手 Markdown 的 Compose 渲染（S1 切片 2）。
@@ -66,7 +68,7 @@ fun AssistantMarkdownContent(
                 )
                 is AssistantMarkdownBlock.ListItem -> Text(
                     text = block.text,
-                    fontSize = 15.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -74,7 +76,7 @@ fun AssistantMarkdownContent(
                 )
                 is AssistantMarkdownBlock.Quote -> Text(
                     text = block.text,
-                    fontSize = 15.sp,
+                    style = prismType.subheadline,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,9 +118,8 @@ private fun LinkedText(
 ) {
     ClickableText(
         text = text,
-        style = androidx.compose.ui.text.TextStyle(
-            fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+        style = prismType.subheadline.copy(
+            color = prismColors.label,
             lineHeight = 22.sp,
         ),
         onClick = { offset ->
@@ -134,7 +135,7 @@ private fun AssistantCodeBlock(
     onLinkClick: (String) -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = prismColors.block,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -142,7 +143,7 @@ private fun AssistantCodeBlock(
             if (block.label.isNotEmpty()) {
                 Text(
                     text = block.label,
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(12.dp, 8.dp, 12.dp, 0.dp),
                 )
@@ -158,7 +159,7 @@ private fun AssistantCodeBlock(
                         Text(
                             text = line.text,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
+                            style = prismType.subheadline,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -183,7 +184,7 @@ private fun AssistantTable(
             .horizontalScroll(rememberScrollState()),
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = prismColors.page,
             shape = RoundedCornerShape(8.dp),
         ) {
             Column {
@@ -201,9 +202,9 @@ private fun AssistantTable(
                         aligns = block.aligns,
                         bold = false,
                         background = if (rowIndex % 2 != 0) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
+                            prismColors.block.copy(alpha = 0.35f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
+                            prismColors.page
                         },
                         outline = outline,
                         onLinkClick = onLinkClick,
@@ -239,9 +240,8 @@ private fun TableRow(
             ) {
                 ClickableText(
                     text = cell,
-                    style = androidx.compose.ui.text.TextStyle(
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    style = prismType.subheadline.copy(
+                        color = prismColors.label,
                         fontWeight = if (bold) FontWeight.Bold else null,
                         textAlign = when (align) {
                             AssistantTableAlign.CENTER -> TextAlign.Center

@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.jobeen.hime.R
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
-import com.jobeen.hime.data.merge.MultilangSchemes
+import com.jobeen.hime.data.merge.SchemaPickerRows
 import com.jobeen.hime.data.schemaLayoutTag
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.ui.theme.OnPrimaryContainerDark
@@ -117,7 +117,7 @@ object SchemaPickerDialog {
         colors: KeyboardColors.ColorScheme,
     ): LinearLayout {
         val title = when (groupKey) {
-            MultilangSchemes.SchemaPickerRow.GROUP_SHUANGPIN ->
+            SchemaPickerRows.Row.GROUP_SHUANGPIN ->
                 context.getString(R.string.schema_picker_group_shuangpin)
             else -> groupKey
         }
@@ -166,7 +166,7 @@ object SchemaPickerDialog {
         // 靠 dismiss() 在引用还在时同步消费，见 dismiss() 注释）
         dismiss()
         // §3.1-8：先过滤再分组，双拼归到一个“双拼”分组头下
-        val rows = MultilangSchemes.buildSchemaPickerRows(schemas)
+        val rows = SchemaPickerRows.buildSchemaPickerRows(schemas)
         val opaqueBackgroundColor = getOpaqueColor(colors.specialKeyBackground, colors.background)
         val innerLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

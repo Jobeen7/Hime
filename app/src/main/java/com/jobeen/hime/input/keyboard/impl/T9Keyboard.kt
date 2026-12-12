@@ -15,8 +15,6 @@ import com.jobeen.hime.skin.layout.LayoutKeyDefBuilder
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.skin.runtime.SkinColorMode
-import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarStore
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.keyboard.key.KeyDef.Appearance.Variant
@@ -38,7 +36,7 @@ import com.jobeen.hime.input.keyboard.key.spaceKey
  *
  * JSON aux_bar 接线（A + A-符2 口径）：构造时取 `pack-9-18-26keys` 的
  * `wanxiang_t9` 模型转 4 个侧栏项（`符` 切符号板）；无候选时侧栏喂
- * 4 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落用户符号栏。
+ * 4 符号，有候选时仍喂拼音，取不到模型时回落固定符号列。
  * 栏宽仍为 15%（本批不动，见研究报告 §6）。
  */
 @SuppressLint("ViewConstructor")
@@ -49,7 +47,7 @@ class T9Keyboard(
         context,
         EnterKeyVariant.resolve(context),
     ),
-    /** JSON aux_bar 侧栏项（取不到传 null → 回落用户符号栏）。 */
+    /** JSON aux_bar 侧栏项（取不到传 null → 回落固定符号列）。 */
     auxBarDefs: List<KeyDef>? = resolveAuxBarDefs(context),
 ) : BaseKeyboard(
     context,
@@ -81,18 +79,11 @@ class T9Keyboard(
     /**
      * 最近一次下发的候选拼音（P1-7 重放）：updatePunctuationMode
      * 切标点时重放它，而不是喂空列表——有候选时侧栏保持拼音，
-     * 无候选时重放空列表、符号栏按新标点模式重算。
+     * 无候选时重放空列表、符号列按新标点模式重算。
      */
     private var lastCandidatePinYin: List<CandidatePinYin> = emptyList()
 
-    /**
-     * 左竖栏符号源（2026-11-12 九宫格左竖栏重做）：与符号面板共用
-     * 同一份用户符号偏好；设置页改动后下次无候选即跟变。
-     */
-    private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
-    /** 左竖栏用户符号项（M1 共用 holder，以 Compact 的缓存版为准）。 */
-    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
 
     /** JSON aux_bar 项（T9 路）；取不到即空表，旧行为不变。 */
     private val auxBarItems: List<KeyDef> = auxBarDefs.orEmpty()
@@ -137,17 +128,14 @@ class T9Keyboard(
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         lastCandidatePinYin = data
-        // 无候选且有 JSON aux_bar 项时喂 4 符号＋自定义入口（5 项）；
-        // 有候选时仍喂拼音候选；取不到 aux_bar 时回落用户符号栏。
+        // 无候选且有 JSON aux_bar 项时喂 aux_bar 项；有候选时喂拼音候选；
+        // 取不到 aux_bar 时回落固定符号列。
         // 与候选网格侧栏共用同一份构建缓存，避免同批数据每键重复全量构建
-        // M1：喂项决策、自定义入口、用户符号项均为共用实现；“自定义”
-        // 入口的就地处理收进 BaseKeyboard.onAction。
         super.updateSidePanel(
             BaseKeyboard.resolveSidePanelItems(
                 candidates = data,
                 auxBarItems = auxBarItems,
-                customEntry = SymbolKeyboard.customEntryDef(),
-                userSymbolItems = { sidePanelUserSymbols.items(state) },
+                symbolItems = { SidePanelSymbols.items(context, state) },
                 pinyinItems = { com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data) },
             ),
         )
@@ -158,7 +146,7 @@ class T9Keyboard(
 
         /**
          * JSON aux_bar 取模型（现读现解，构造时调一次，不进热路径；
-         * 包未列／资产缺失／无此键盘返回 null → 回落用户符号栏）。
+         * 包未列／资产缺失／无此键盘返回 null → 回落固定符号列）。
          * `wanxiang_t9i` 在 JSON 里无自己的模式，按固定名 `wanxiang_t9`
          * 取模型可同时覆盖两个方案。
          */
@@ -169,7 +157,7 @@ class T9Keyboard(
 
         /**
          * 模型 → 侧栏项（纯映射，单测 T9AuxBarWiringTest 覆盖）：
-         * 无模型／无栏／空栏 → null（回落用户符号栏）；有栏 →
+         * 无模型／无栏／空栏 → null（回落固定符号列）；有栏 →
          * [LayoutKeyDefBuilder.toSidePanelDefs] 的项再过滤掉无操作键
          * （`符`：LayoutSwitchKey subLabel == "Symbol" → KeyboardType("symbolic") →
          * SwitchKeyboardTypeAction，点按切符号板；无操作键仍过滤，作安全网）。
@@ -272,7 +260,7 @@ class T9Keyboard(
         }
         if (changed) {
             // P1-7：重放最近一次候选拼音，不喂空列表——有候选时
-            // 侧栏不被刷成符号栏，无候选时重放空列表才刷符号栏。
+            // 侧栏不被刷成符号列，无候选时重放空列表才刷符号列。
             this.onPossibleCandidatePinYin(lastCandidatePinYin)
         }
         super.updatePunctuationMode(mode)
@@ -285,4 +273,3 @@ class T9Keyboard(
  * （SidePanelRender.fitTextSizePx），保证两行在格内显示全。
  * 字号／字色／行为一律不动，键宽与行和不动。
  */
-internal fun customEntryLabel(): String = "⊕\n自定义"

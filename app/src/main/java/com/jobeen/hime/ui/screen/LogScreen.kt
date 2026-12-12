@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.content.FileProvider
 import com.jobeen.hime.base.util.FileStamp
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +26,6 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,11 +94,16 @@ fun LogScreen(onBack: () -> Unit) {
     SettingsPageLazyScaffold(
         title = stringResource(R.string.app_logs),
         onBack = onBack,
+        // 日志正文自己带 16dp 页边距，脚手架再给 16dp 会叠成 32dp（B 组接口）。
+        horizontalPadding = 0.dp,
         actions = {
                     val crash = pendingCrash
                     if (crash != null) {
                         val copiedLabel = stringResource(R.string.crash_copied)
-                        IconButton(onClick = {
+                        PrismIconButton(
+                            icon = Icons.Filled.BugReport,
+                            contentDescription = stringResource(R.string.copy_last_crash),
+                            onClick = {
                             copySensitiveClip(
                                 context,
                                 // 字素口径截断：String.take 按 UTF-16
@@ -106,19 +112,18 @@ fun LogScreen(onBack: () -> Unit) {
                                 "Hime crash log",
                             )
                             ToastUtil.showToast(context, copiedLabel)
-                        }) {
-                            Icon(
-                                Icons.Filled.BugReport,
-                                contentDescription = stringResource(R.string.copy_last_crash),
-                            )
-                        }
+                        },
+                        )
                     }
                     // 导出诊断日志（详设十三.5）：DiagLog 近期日志 +
                     // CrashTrap 崩溃文件打成单个 zip 走系统分享；另附
                     // 共用 diagnostic.txt 全文（头 + 状态快照 + 崩溃 +
                     // 资产核对 + 环形缓冲）与 crash/index.txt。
                     val exportFailedLabel = stringResource(R.string.diag_export_failed)
-                    IconButton(onClick = {
+                    PrismIconButton(
+                        icon = Icons.Filled.Share,
+                        contentDescription = stringResource(R.string.export_diag_logs),
+                        onClick = {
                         scope.launch {
                             val zip = withContext(Dispatchers.IO) {
                                 runCatching {
@@ -167,30 +172,37 @@ fun LogScreen(onBack: () -> Unit) {
                             if (zip == null) {
                                 ToastUtil.showToast(context, exportFailedLabel)
                             } else {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    zip,
-                                )
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/zip"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                // 取 URI 与起分享也要包在 runCatching 里，
+                                // 否则 FileProvider/分享起不来会直接崩（LM/Jime 口径）。
+                                runCatching {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        zip,
+                                    )
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, null))
+                                }.onFailure {
+                                    ToastUtil.showToast(context, exportFailedLabel)
                                 }
-                                context.startActivity(Intent.createChooser(intent, null))
                             }
                         }
-                    }) {
-                        Icon(
-                            Icons.Filled.Share,
-                            contentDescription = stringResource(R.string.export_diag_logs),
-                        )
-                    }
+                    },
+                    )
                     val logsLabel = stringResource(R.string.app_logs)
-                    IconButton(onClick = { copyLogs(context, entries.joinToString("\n") { "${it.time} ${it.tag} ${it.message}" }, logsLabel) }, enabled = entries.isNotEmpty()) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy_logs))
-                    }
-                    IconButton(
+                    PrismIconButton(
+                        icon = Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.copy_logs),
+                        onClick = { copyLogs(context, entries.joinToString("\n") { "${it.time} ${it.tag} ${it.message}" }, logsLabel) },
+                        enabled = entries.isNotEmpty(),
+                    )
+                    PrismIconButton(
+                        icon = Icons.Filled.DeleteSweep,
+                        contentDescription = stringResource(R.string.clear_logs),
                         onClick = {
                             AppLogBuffer.clear()
                             // 崩溃记录一并清除（此前只清日志：崩溃文件
@@ -201,15 +213,13 @@ fun LogScreen(onBack: () -> Unit) {
                             }
                         },
                         enabled = entries.isNotEmpty() || pendingCrash != null,
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.clear_logs))
-                    }
+                    )
         },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                .background(prismColors.page),
         ) {
             // 最近崩溃的发生时间：记录只读不删，没有时间用户无从判断
             // 顶栏那个入口是几天前的旧崩溃还是刚刚发生的
@@ -221,7 +231,7 @@ fun LogScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.last_crash_time, crashTimeText),
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 11.sp,
+                    style = prismType.caption2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -258,14 +268,14 @@ private fun LogLine(entry: AppLogEntry) {
         android.util.Log.ERROR, android.util.Log.ASSERT -> MaterialTheme.colorScheme.error
         android.util.Log.WARN -> MaterialTheme.colorScheme.tertiary
         android.util.Log.INFO -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> prismColors.secondaryLabel
     }
     Text(
         text = "${entry.time} ${entry.tag}: ${entry.message}",
         color = color,
         fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
+        style = prismType.caption2,
+        lineHeight = 13.sp,
         modifier = Modifier.fillMaxWidth(),
     )
 }

@@ -37,10 +37,26 @@ class BuiltinThemeScreenStringsTest {
 
     @Test fun hardcodedStringsReplacedByStringResources() {
         val source = builtinThemeScreenSource()
-        assertTrue(source.contains("R.string.icon_theme_apply_failed"))
-        assertTrue(source.contains("R.string.icon_theme_system_default"))
-        assertTrue(source.contains("R.string.icon_theme_default_icon"))
-        assertTrue(source.contains("R.string.icon_theme_count_no_preview"))
+        // 图标主题组挪工具栏后，三条文案随组在 IconThemeSection。
+        assertFalse(source.contains("R.string.icon_theme_apply_failed"))
+        // 图标主题组已挪工具栏设置页：皮肤页不再含该组，
+        // Section 内行须渲染真预览图（previewSvg），不回退首字块冒充。
+        assertFalse(source.contains("R.string.icon_theme_section"))
+        val section = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
+        ).readText()
+        assertTrue(section.contains("R.string.icon_theme_apply_failed"))
+        assertTrue(section.contains("R.string.icon_theme_system_default"))
+        assertTrue(section.contains("R.string.icon_theme_default_icon"))
+        assertTrue(section.contains("R.string.icon_theme_count"))
+        assertTrue(section.contains("pack.previewSvg"))
+        assertTrue(section.contains("AndroidSvgRenderer"))
+        val toolbar = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/ToolbarScreen.kt",
+        ).readText()
+        assertTrue(toolbar.contains("IconThemeSection("))
     }
 
     @Test fun addThemeRowUsesStringResources() {
@@ -53,6 +69,19 @@ class BuiltinThemeScreenStringsTest {
             "“新增主题”行标题硬编码未抽资源",
             source.contains("\"新增主题\""),
         )
+    }
+
+    @Test fun skinPageGroupsInOrder() {
+        // 2026-12-12 重排：颜色模式／皮肤／背景／自定义（随机主题已删）。
+        val source = builtinThemeScreenSource()
+        val order = listOf(
+            "R.string.skin_color_mode_section",
+            "R.string.skin_section",
+            "R.string.user_background_section",
+            "R.string.custom_theme_section",
+        ).map { source.indexOf(it) }
+        assertTrue("分组缺失: $order", order.all { it >= 0 })
+        assertTrue("分组顺序不对: $order", order == order.sorted())
     }
 
     private fun builtinThemeScreenSource(): String {

@@ -9,8 +9,6 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.CommitRollback
-import com.jobeen.hime.input.hardware.HardwareKeyboardOptions
-import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
@@ -61,7 +59,7 @@ object MergeWiring {
     private var lastSyncMs: Long = 0L
 
     /**
-     * 从偏好同步全部 14 个重功能门控；进程启动与设置页打开时调用。
+     * 从偏好同步全部 11 个重功能门控；进程启动与设置页打开时调用。
      * 冷启兜底：任一偏好异型（如旧版把布尔键存为字符串）抛异常时，
      * 记日志并回全关默认，绝不因偏好脏数据拖垮输入进程（A 审计修-1）。
      * 设置与键盘同进程，[setFeature] 已即时落门；长居过期由
@@ -82,14 +80,11 @@ object MergeWiring {
                 MergeFeatureGate.Feature.AI_ASSISTANT,
                 p.getBoolean(MergePrefs.KEY_AI, false),
             )
-            MergeFeatureGate.setEnabled(
-                MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                p.getBoolean(MergePrefs.KEY_MULTILANG, false),
-            )
-            MergeFeatureGate.setEnabled(
-                MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-                p.getBoolean(MergePrefs.KEY_EXTERNAL, false),
-            )
+            // 已删功能的存量偏好（含旧端点与加密 token）一次性清掉，
+            // 不留孤儿键进备份或被旧备份带回。
+            if (p.contains("merge_external") || p.contains("merge_external_endpoint")) {
+                p.edit().remove("merge_external").remove("merge_external_endpoint").apply()
+            }
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.SCRIPT_EXT,
                 p.getBoolean(MergePrefs.KEY_SCRIPT_ALLOW, false),
@@ -101,10 +96,6 @@ object MergeWiring {
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.LAYOUT_CONVERT,
                 p.getBoolean(MergePrefs.KEY_LAYOUT, false),
-            )
-            MergeFeatureGate.setEnabled(
-                MergeFeatureGate.Feature.IDS_LOOKUP,
-                p.getBoolean(MergePrefs.KEY_IDS_LOOKUP, IdsPrefs.DEFAULT_ENABLED),
             )
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.LANGUAGE_LEARNING,
@@ -162,12 +153,9 @@ object MergeWiring {
         MergeFeatureGate.Feature.FLOATING -> MergePrefs.KEY_FLOATING_ON
         MergeFeatureGate.Feature.CLIPBOARD_SYNC -> MergePrefs.KEY_CLIPBOARD_SYNC
         MergeFeatureGate.Feature.AI_ASSISTANT -> MergePrefs.KEY_AI
-        MergeFeatureGate.Feature.MULTILANG_ENGINE -> MergePrefs.KEY_MULTILANG
-        MergeFeatureGate.Feature.EXTERNAL_ENGINE -> MergePrefs.KEY_EXTERNAL
         MergeFeatureGate.Feature.SCRIPT_EXT -> MergePrefs.KEY_SCRIPT_ALLOW
         MergeFeatureGate.Feature.BACKUP -> MergePrefs.KEY_BACKUP_ON
         MergeFeatureGate.Feature.LAYOUT_CONVERT -> MergePrefs.KEY_LAYOUT
-        MergeFeatureGate.Feature.IDS_LOOKUP -> MergePrefs.KEY_IDS_LOOKUP
         MergeFeatureGate.Feature.LANGUAGE_LEARNING -> MergePrefs.KEY_LANGUAGE_LEARNING
         MergeFeatureGate.Feature.POETRY_PROMPTS -> MergePrefs.KEY_POETRY
         MergeFeatureGate.Feature.KB_SCREENSHOT -> MergePrefs.KEY_KB_SCREENSHOT
@@ -767,26 +755,6 @@ object MergeWiring {
         }
     }
 
-    /**
-     * C05 硬件键盘按键判定（纯函数，无门控）：输入法服务 `onKeyDown`
-     * 与设置页自检共用同一判定；无门控——判定本身不初始化任何
-     * 重依赖，开关由 [HardwareKeyboardOptions] 逐项管。
-     */
-    fun hardwareKeyboardAction(
-        keyCode: Int,
-        metaState: Int,
-        action: Int,
-        repeatCount: Int,
-        options: HardwareKeyboardOptions,
-        isComposing: Boolean,
-        isAsciiMode: Boolean,
-        isPasswordField: Boolean,
-    ): HardwareKeyboardShortcuts.HardwareKeyboardAction =
-        HardwareKeyboardShortcuts.resolve(
-            keyCode, metaState, action, repeatCount,
-            options, isComposing, isAsciiMode, isPasswordField,
-        )
-
     fun clipboardSyncDiff(
         local: List<ClipboardSync.Entry>, remote: List<ClipboardSync.Entry>,
     ): ClipboardSync.Diff = MergeFeatureGate.runIfEnabled(
@@ -819,26 +787,6 @@ object MergeWiring {
         prefs(context).getString(MergePrefs.KEY_AI_ENDPOINT, "")?.trim().orEmpty()
 
     /**
-     * 外部引擎端点字面量（内存形态，见 [ExternalEndpointCodec]）。
-     * 格式见 EngineLink.parseTarget：`host:port` 或 `host:port|token`。
-     * 落盘形态是 `host:port` 或 `host:port|enc:v1:…`，此处已解密回内存形态；
-     * 旧明文存量原样返回（设置页进入时加密回写，见
-     * [migrateLegacyExternalEndpointIfNeeded]）。未配置时输入路径走
-     * 编解码回显、不建连；本函数只读偏好、不联网。
-     */
-    fun externalEndpoint(context: Context): String =
-        ExternalEndpointCodec.decodeStored(
-            prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty(),
-        )
-
-    /**
-     * 外部引擎 Target（偏好解析，空/非法返回 null）：供异步调用方传入
-     * InputPathRouter.externalIpc；绝不在输入热路径同步调用联网入口。
-     */
-    fun externalTarget(context: Context): EngineLink.Target? =
-        EngineLink.parseTarget(externalEndpoint(context))
-
-    /**
      * 写 AI 端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
      * 不联网、不自动连；合法性由设置页保存时校验（AiHttp 准入）。
      */
@@ -846,129 +794,13 @@ object MergeWiring {
         prefs(context).edit().putString(MergePrefs.KEY_AI_ENDPOINT, value.trim()).apply()
     }
 
-    /**
-     * 写外部端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
-     * 不联网、不自动连；合法性由设置页保存时校验（EngineLink 解析）。
-     * token 经 [ExternalEndpointCodec] 加密后落盘；非法格式或 Keystore
-     * 不可用时不写盘、返 false（绝不回退明文）；空清键返 true。
-     */
-    fun setExternalEndpoint(context: Context, value: String): Boolean {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty()) {
-            prefs(context).edit().remove(MergePrefs.KEY_EXTERNAL_ENDPOINT).apply()
-            return true
-        }
-        val stored = ExternalEndpointCodec.encodeStored(trimmed) ?: return false
-        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, stored).apply()
-        return true
-    }
-
-    /**
-     * 旧明文 token 存量一次性加密回写（G7-P1-1）：无 token／已是密文／
-     * 空时 no-op；加密失败（Keystore 不可用）原样保留，下次再试，绝不丢
-     * 配置。由设置页进入时调一次，不在 getter 里写回（与
-     * UserDictPrefs.migrateLegacyPasswordIfNeeded 同口径）。
-     */
-    fun migrateLegacyExternalEndpointIfNeeded(context: Context) {
-        val stored = prefs(context).getString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "")?.trim().orEmpty()
-        if (stored.isEmpty() || '|' !in stored) return
-        val idx = stored.indexOf('|')
-        val hostPort = stored.substring(0, idx)
-        val tokenPart = stored.substring(idx + 1)
-        if (tokenPart.isEmpty()) return
-        if (ExternalEndpointCodec.isEncrypted(tokenPart)) {
-            // 已是密文：只在旧别名下可解时才加密回写到新别名。
-            if (!ExternalEndpointCodec.needsAliasMigration(tokenPart)) return
-            val plain = ExternalEndpointCodec.decryptFromStorage(tokenPart)
-            if (plain.isEmpty()) return
-            val reEncrypted = ExternalEndpointCodec.encryptForStorage(plain) ?: return
-            prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "$hostPort|$reEncrypted").apply()
-            return
-        }
-        val encrypted = ExternalEndpointCodec.encryptForStorage(tokenPart) ?: return
-        prefs(context).edit().putString(MergePrefs.KEY_EXTERNAL_ENDPOINT, "$hostPort|$encrypted").apply()
-    }
-
-    /**
-     * 拼保存端点字面量（纯函数，G7-P3-1 设置页两字段共用）：
-     * 新 token 非空则替换、留空则沿用已存 token；host 与 token 均空
-     * 返回 ""（清配置）；host 空而 token 非空、或拼后非法，返回 null。
-     * 清 token 不单独提供：留空＝保持，须清 token 时清空 host 字段整体清配置。
-     */
-    fun buildExternalEndpointLiteral(hostPort: String, newToken: String, preservedToken: String?): String? {
-        val host = hostPort.trim()
-        val token = newToken.trim()
-        if (host.isEmpty()) return if (token.isEmpty()) "" else null
-        val kept = token.ifEmpty { preservedToken.orEmpty() }
-        val literal = if (kept.isEmpty()) host else "$host|$kept"
-        return if (EngineLink.parseTarget(literal) != null) literal else null
-    }
-
     /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
     fun inputPathDecision(
         text: String,
         aiEnabled: Boolean,
-        externalEnabled: Boolean,
-        multilangEnabled: Boolean,
         scriptEnabled: Boolean,
     ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, scriptEnabled)
-
-    /**
-     * 输入路径路由：键序决策（带当前方案）。粤语方案激活且已安装时键序
-     * 标记粤语引擎，不再恒透传；其余沿用字符类别路由预览。
-     */
-    fun inputSequenceDecision(
-        sequence: String,
-        multilangEnabled: Boolean,
-        activeSchemeId: String?,
-        activeSchemeInstalled: Boolean,
-    ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideSequence(sequence, multilangEnabled, activeSchemeId, activeSchemeInstalled)
-
-    /**
-     * 粤语方案是否激活：当前方案偏好为粤语、且启用表里有粤语。
-     * 仅两次 SharedPreferences 内存读（热路径可用）；严格的磁盘已装池
-     * 校验在切换时（MultilangInstall.switchTarget）与输入启动时
-     * （SchemeIdMap.startupTarget）做，这里只给键序决策提供激活信号。
-     */
-    fun isJyutpingActive(context: Context): Boolean {
-        val current = currentScheme(context).trim().lowercase()
-        if (current != MultilangSchemes.JYUTPING_ID) return false
-        val enabled = runCatching {
-            context.applicationContext.getSharedPreferences(
-                SchemaManager.PREFS_NAME,
-                Context.MODE_PRIVATE,
-            ).getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
-                .split(",").map { it.trim().lowercase() }
-        }.getOrDefault(emptyList())
-        return MultilangSchemes.JYUTPING_ID in enabled
-    }
-
-    fun multilangRoute(text: String): String = MergeFeatureGate.runIfEnabled(
-        MergeFeatureGate.Feature.MULTILANG_ENGINE, MultilangEngine.DEFAULT_ENGINE,
-    ) {
-        MultilangEngine.route(text)
-    }
-
-    /**
-     * 外部编解码（门控默认关）：编码/解码纯函数。已配置端点时生产输入
-     * 热路径（KeyActionHandler）经 runExternalAsync 异步真建连（握手/鉴权，
-     * 见 InputPathRouter.externalIpc），未配置端点时只走 codecEcho 回显、
-     * 不同步联网；回显本身不是真 IPC，只保留为未配置时的回退与测试桩。
-     */
-    fun externalEncode(text: String): ByteArray = MergeFeatureGate.runIfEnabled(
-        MergeFeatureGate.Feature.EXTERNAL_ENGINE, ByteArray(0),
-    ) {
-        ExternalEngine.encode(text)
-    }
-
-    /** 外部解码（门控默认关）：关时返回空，与 encode 对应。 */
-    fun externalDecode(bytes: ByteArray): String = MergeFeatureGate.runIfEnabled(
-        MergeFeatureGate.Feature.EXTERNAL_ENGINE, "",
-    ) {
-        ExternalEngine.decode(bytes)
-    }
+        InputPathRouter.decideCommit(text, aiEnabled, scriptEnabled)
 
     /** 脚本校验（PREVIEW，门控默认关）：清单校验 + /script 窄拦截经 ScriptExecutor.runBuiltin 可达；完整 JS 引擎见 [JsToolbarRuntime]（F16，工具栏插件真执行）。 */
     fun scriptValidate(

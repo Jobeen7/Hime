@@ -57,7 +57,7 @@ object AppReset {
         WanxiangUpdateManager.PREFS_NAME, // wanxiang_update：方案更新本地记录
         "clipboard_settings", // ClipboardManager 私有 PREFS_NAME：剪贴板设置
         "clipboard_sync", // ClipSyncPrefs 私有 PREFS_NAME：同步服务器/账号/密文口令/过滤规则随重置清除
-        "clipboard_extract", // ClipExtractPrefs 私有 PREFS_NAME：自定义提取规则随重置清除
+        "clipboard_extract", // 旧版提取规则偏好文件：重置时一并清除（功能已删，清残留）
         "phrase_prefs", // PhraseManager 私有 PREFS_NAME：常用语设置
         "deleted_words", // DeletedWordsStore 私有 PREFS_NAME：删词记录
         "speech_client", // SherpaSpeechClient 私有 PREFS_NAME：语音设置
@@ -68,9 +68,8 @@ object AppReset {
         // 残留会导致重置后旧皮肤仍生效）
         "skin_library", // SkinLibraryPrefs 私有 PREFS_NAME：皮肤库偏好（字面值避包循环：同值公开常量在 SkinColorMode，而 SkinColorMode 引用 KeyboardManager）
         "appearance_settings", // AppAppearance 公开 PREFS_NAME：外观设置（字面值避包循环：AppAppearance 引用 KeyboardManager）
-        "symbol_bar", // SharedPrefsSymbolBarTypeStore 私有 PREFS_NAME：符号栏类型
+        "symbol_bar", // 旧版符号列偏好文件：重置时一并清除
         "skin_keyboard_type", // SkinTypePrefs 私有 PREFS_NAME：按皮肤隔离的键盘类型记忆
-        "app_symbol_bar", // AppSymbolBarTypeStore 私有 PREFS_NAME：应用级符号栏类型记忆（与 symbol_bar 是两个文件，勿去重）
         PluginStore.PREFS_NAME, // cloud_voice：云端语音插件凭据与选择
         "hime_fab", // MainScreen 直写 getSharedPreferences("hime_fab")：FAB 位置与展开态（无 PREFS_NAME 常量）
     )

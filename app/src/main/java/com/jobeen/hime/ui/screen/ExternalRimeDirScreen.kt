@@ -5,9 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +23,8 @@ import com.jobeen.hime.R
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.engine.rime.data.ExternalRimeDirStore
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -151,70 +153,77 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                     effectivePath
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = prismColors.label,
+                modifier = Modifier.padding(vertical = 12.dp),
             )
-            if (externalUnavailable || permissionLost) {
-                Spacer(Modifier.height(8.dp))
-                ScreenComponent.WarningCard {
-                    if (externalUnavailable) {
-                        Text(
-                            text = stringResource(R.string.external_rime_dir_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    if (permissionLost) {
-                        if (externalUnavailable) Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.external_rime_dir_permission_lost),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+        }
+        // 警告卡独立成一张卡：原来嵌在 GroupCard 里＝卡里套卡，双层边光叠在
+        // 一起（与「设置组内再套卡片」同一个问题）。
+        if (externalUnavailable || permissionLost) {
+            ScreenComponent.WarningCard {
+                if (externalUnavailable) {
+                    Text(
+                        text = stringResource(R.string.external_rime_dir_unavailable),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = prismColors.label,
+                    )
+                }
+                if (permissionLost) {
+                    if (externalUnavailable) Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.external_rime_dir_permission_lost),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = prismColors.label,
+                    )
                 }
             }
         }
         ScreenComponent.SettingsGroup(
-            title = stringResource(R.string.external_rime_dir_title),
+            // 组标题不再复用页标题（顶栏已写「外部目录」）。
+            title = stringResource(R.string.external_rime_dir_switch_group),
         ) {
             ScreenComponent.ActionRow(
                 title = stringResource(R.string.external_rime_dir_pick),
                 subtitle = stringResource(R.string.external_rime_dir_pick_sub),
                 trailing = {
-                    TextButton(
+                    PrismTextButton(
+                        text = stringResource(R.string.external_rime_dir_choose),
                         onClick = { treeLauncher.launch(null) },
                         enabled = !busy,
-                    ) {
-                        Text(text = stringResource(R.string.external_rime_dir_choose))
-                    }
+                    )
                 },
             )
+            ScreenComponent.GroupDivider()
             ScreenComponent.ActionRow(
                 title = stringResource(R.string.external_rime_dir_restore),
                 subtitle = stringResource(R.string.external_rime_dir_restore_sub),
                 trailing = {
-                    TextButton(
+                    PrismTextButton(
+                        text = stringResource(R.string.external_rime_dir_restore_button),
                         onClick = { confirmRestore = true },
                         enabled = !busy && configuredPath != null,
-                    ) {
-                        Text(text = stringResource(R.string.external_rime_dir_restore_button))
-                    }
+                    )
                 },
             )
         }
-        Text(
-            text = stringResource(R.string.external_rime_dir_note),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        status?.let { message ->
-            Spacer(Modifier.height(12.dp))
+        // 说明与结果都进卡（原来裸在极光背景上）。
+        ScreenComponent.GroupCard {
             Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (statusIsError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurface,
+                text = stringResource(R.string.external_rime_dir_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = prismColors.secondaryLabel,
+                modifier = Modifier.padding(vertical = 12.dp),
             )
+        }
+        status?.let { message ->
+            ScreenComponent.GroupCard {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else prismColors.label,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
         }
     }
 

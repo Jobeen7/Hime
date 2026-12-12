@@ -92,7 +92,7 @@ class HimeIconThemeTest {
                 "toolbar.undo" to "redo",
                 "toolbar.clipboard" to "content_paste",
                 // 参考侧独有按钮名：保留在主题内，但不进渲染接线。
-                "toolbar.random_theme" to "palette",
+                "toolbar.theme" to "palette",
                 "keys.backspace" to "delete",
             ),
         )
@@ -272,9 +272,9 @@ class HimeIconThemeTest {
 
     @Test fun builtinIconThemes_passValidation() {
         // M-F4 守门（报告 FMT-M4 失败测试草图，全量 15 套）：
-        // pulan 71 图标／最长 4047；全量最长 18370（zhijianshenghua）、
-        // 最多 126 图标（shuicai）。现状首个错误即 too_many_icons。
-        // BL-5：品牌名 twin 已删（sise 已升 v196 70 图标），
+        // pulan 70 图标／最长 4047；全量最长 18370（zhijianshenghua）、
+        // 最多 125 图标（shuicai）。现状首个错误即 too_many_icons。
+        // BL-5：品牌名 twin 已删（sise 已升 v196 69 图标），
         // 盘上 14 套。
         val dir = bundledIconThemesDir()
         val files = dir.listFiles { f -> f.extension == "json" }?.sortedBy { it.name }.orEmpty()

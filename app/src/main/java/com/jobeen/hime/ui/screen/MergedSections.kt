@@ -5,21 +5,15 @@ package com.jobeen.hime.ui.screen
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,24 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.ClipboardSync
-import com.jobeen.hime.data.merge.EngineLink
-import com.jobeen.hime.data.merge.JyutpingGlossSeed
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.data.merge.MultilangInstall
-import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
-import com.jobeen.hime.ui.settings.GlossDictionaryStatus
+import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.skin.store.SkinImporter
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -74,15 +68,17 @@ internal fun readCappedSkinBytes(stream: InputStream, cap: Int = SkinImporter.MA
 /**
  * “合并功能”页解散后的归属分段（原 MergedScreen.kt 各组原样抽出，
  * 只改宿主，不改行为）：门控行按归属分流到各功能页，演示区只保留
- * 有真实归属的（助手→命令面板、多语言→输入方案、外部引擎→输入
- * 方案、布局导入→布局）；方案点选／状态行／接线状态／备份操作／
+ * 有真实归属的（助手→命令面板、多语言→输入方案、布局导入→布局）；方案点选／状态行／接线状态／备份操作／
  * 脚本演示／剪贴板快照／悬浮尺寸演示无独立归属——对应真功能页
  * 已覆盖，故随合并页一并删除（见汇报）。
  */
 
-/** 单个功能门控行（原合并页功能开关组内的一行；开关状态本地镜像）。 */
+/** 单个功能门控行（原合并页功能开关组内的一行；开关状态本地镜像）。
+ * [standalone]＝true 时自带一张 GroupCard（行裸在页面层时用）；
+ * 已在 SettingsGroup／GroupCard 内的调用点保持默认 false，
+ * 否则卡里套卡。standalone 时卡后留 16dp 与下一组分开。 */
 @Composable
-fun MergedGateRow(feature: MergeFeatureGate.Feature) {
+fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false) {
     val context = LocalContext.current
     var checked by remember(feature) {
         mutableStateOf(MergeWiring.gateSnapshot(context)[feature] == true)
@@ -94,18 +90,12 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature) {
             stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)
         MergeFeatureGate.Feature.AI_ASSISTANT ->
             stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)
-        MergeFeatureGate.Feature.MULTILANG_ENGINE ->
-            stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)
-        MergeFeatureGate.Feature.EXTERNAL_ENGINE ->
-            stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)
         MergeFeatureGate.Feature.SCRIPT_EXT ->
             stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)
         MergeFeatureGate.Feature.BACKUP ->
             stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)
         MergeFeatureGate.Feature.LAYOUT_CONVERT ->
             stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)
-        MergeFeatureGate.Feature.IDS_LOOKUP ->
-            stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)
         // 其余 4 个门控各有归属页（开关在页内），此处只给标题以备复用。
         MergeFeatureGate.Feature.LANGUAGE_LEARNING ->
             stringResource(R.string.language_learning_title) to stringResource(R.string.row_sub_language_learning)
@@ -118,19 +108,27 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature) {
         MergeFeatureGate.Feature.CALCULATOR ->
             stringResource(R.string.calculator_title) to stringResource(R.string.row_sub_calculator)
     }
-    ScreenComponent.SwitchRow(
-        title = title,
-        subtitle = subtitle,
-        checked = checked,
-        onCheckedChange = { on ->
-            MergeWiring.setFeature(context, feature, on)
-            // 剪贴板同步门控关：常驻监听立即停，不等下一次同步触发。
-            if (feature == MergeFeatureGate.Feature.CLIPBOARD_SYNC && !on) {
-                ClipSyncCoordinator.stopOneClipLiveSync()
-            }
-            checked = on
-        },
-    )
+    val row: @Composable () -> Unit = {
+        ScreenComponent.SwitchRow(
+            title = title,
+            subtitle = subtitle,
+            checked = checked,
+            onCheckedChange = { on ->
+                MergeWiring.setFeature(context, feature, on)
+                // 剪贴板同步门控关：常驻监听立即停，不等下一次同步触发。
+                if (feature == MergeFeatureGate.Feature.CLIPBOARD_SYNC && !on) {
+                    ClipSyncCoordinator.stopOneClipLiveSync()
+                }
+                checked = on
+            },
+        )
+    }
+    if (standalone) {
+        ScreenComponent.GroupCard { row() }
+        Spacer(Modifier.height(16.dp))
+    } else {
+        row()
+    }
 }
 
 /**
@@ -145,14 +143,14 @@ fun MergedAssistantSection() {
     val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
     val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
 
-    MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT)
+    MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT, standalone = true)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
         Text(
             text = stringResource(R.string.merged_endpoint_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
-        OutlinedTextField(
+        PrismTextField(
             value = aiEndpointInput,
             onValueChange = { aiEndpointInput = it; endpointNotice = null },
             modifier = Modifier.fillMaxWidth()
@@ -161,315 +159,35 @@ fun MergedAssistantSection() {
             placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Button(
-            onClick = {
-                val ai = aiEndpointInput.trim()
-                val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
-                if (aiValid) {
-                    MergeWiring.setAssistantEndpoint(context, ai)
-                    aiEndpointInput = ai
-                }
-                endpointNotice = if (aiValid) endpointSavedText else endpointInvalidText
-            },
-        ) { Text(stringResource(R.string.merged_endpoint_save)) }
-        if (endpointNotice != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = endpointNotice!!,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * 多语言分段（输入方案页内）：MULTILANG_ENGINE 门控＋
- * 方案目录（下载/安装/切换）＋释义查询。
- */
-@Composable
-fun MergedMultilangSection() {
-    val context = LocalContext.current
-    var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
-    val schemePool = remember { MergeWiring.installedSchemePool(context) }
-    var multilangInstalled by remember { mutableStateOf(schemePool?.toSet() ?: emptySet()) }
-    var multilangNotice by remember { mutableStateOf<String?>(null) }
-    var multilangUrl by remember { mutableStateOf("") }
-    var multilangDownloading by remember { mutableStateOf(false) }
-    var multilangProgress by remember { mutableStateOf("") }
-    var glossInput by remember { mutableStateOf("") }
-    var glossResult by remember { mutableStateOf<String?>(null) }
-    val multilangScope = rememberCoroutineScope()
-    val multilangNotConnectedText = stringResource(R.string.merged_multilang_not_connected)
-    val multilangNotInstalledText = stringResource(R.string.merged_multilang_not_installed)
-    val multilangInstalledText = stringResource(R.string.merged_multilang_installed)
-    val multilangCurrentText = stringResource(R.string.merged_multilang_current)
-    val multilangSwitchedText = stringResource(R.string.merged_multilang_switched)
-    val multilangDownloadOkText = stringResource(R.string.merged_multilang_download_ok)
-    val multilangDownloadFailedText = stringResource(R.string.merged_multilang_download_failed)
-    val multilangInvalidUrlText = stringResource(R.string.merged_multilang_invalid_url)
-    val multilangVerifyFailedText = stringResource(R.string.merged_multilang_verify_failed)
-    val multilangBusyText = stringResource(R.string.merged_multilang_busy)
-    val multilangDownloadingText = stringResource(R.string.merged_multilang_downloading)
-    val multilangGlossNotFoundText = stringResource(R.string.merged_multilang_gloss_not_found)
-
-    MergedGateRow(MergeFeatureGate.Feature.MULTILANG_ENGINE)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
-        Text(
-            text = stringResource(R.string.merged_multilang_directory),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        for (scheme in MultilangSchemes.CATALOG) {
-            val status = MultilangInstall.statusOf(scheme.id, multilangInstalled)
-            val isCurrent = scheme.id == schemeId
-            val statusText = when {
-                status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> multilangNotConnectedText
-                isCurrent -> multilangCurrentText
-                status == MultilangInstall.SchemeStatus.INSTALLED -> multilangInstalledText
-                else -> multilangNotInstalledText
-            }
-            MergedSchemeRow(
-                name = scheme.display,
-                info = scheme.id + " · " + statusText,
-                selected = isCurrent,
-                selectedLabel = multilangCurrentText,
-                onClick = {
-                    when {
-                        status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> {
-                            multilangNotice = scheme.display + "：" + multilangNotConnectedText
-                        }
-                        isCurrent -> multilangNotice = null
-                        status == MultilangInstall.SchemeStatus.INSTALLED -> {
-                            val target = MultilangInstall.switchTarget(multilangInstalled, scheme.id)
-                            if (target != null) {
-                                MergeWiring.setScheme(context, target)
-                                schemeId = target
-                                multilangNotice = multilangSwitchedText
-                            }
-                        }
-                        else -> multilangNotice = scheme.display + "：" + multilangNotInstalledText
-                    }
-                },
-            )
-        }
-        // 粤语下载安装：只有已接引擎的方案有此入口；其余目录项无下载入口。
-        if (MultilangInstall.statusOf(MultilangSchemes.JYUTPING_ID, multilangInstalled) ==
-            MultilangInstall.SchemeStatus.NOT_INSTALLED
+        // 卡内保存动作：右对齐小胶囊（整宽实心块压在卡里与输入框左缘不对齐）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.End,
         ) {
-            OutlinedTextField(
-                value = multilangUrl,
-                onValueChange = { multilangUrl = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_multilang_download_url)) },
-                placeholder = { Text(stringResource(R.string.merged_multilang_download_url_hint)) },
-            )
-            Button(
+            PrismSmallButton(
+                text = stringResource(R.string.merged_endpoint_save),
+                selected = true,
                 onClick = {
-                    if (multilangDownloading) return@Button
-                    multilangDownloading = true
-                    multilangNotice = null
-                    multilangScope.launch {
-                        val outcome = MultilangDownloadRunner.downloadAndInstall(context, multilangUrl) { bytes, total ->
-                            multilangProgress = if (total > 0) "$bytes / $total" else "$bytes"
-                        }
-                        multilangDownloading = false
-                        when (outcome) {
-                            is MultilangDownloadOutcome.Success -> {
-                                multilangInstalled = MergeWiring.installedSchemePool(context)?.toSet()
-                                    ?: multilangInstalled
-                                if (MultilangSchemes.JYUTPING_ID in outcome.schemaIds) {
-                                    MergeWiring.setScheme(context, MultilangSchemes.JYUTPING_ID)
-                                    schemeId = MultilangSchemes.JYUTPING_ID
-                                }
-                                multilangNotice = multilangDownloadOkText
-                            }
-                            is MultilangDownloadOutcome.Failed -> {
-                                multilangNotice = when (outcome.code) {
-                                    "invalid_url" -> multilangInvalidUrlText
-                                    "verify_failed" -> multilangVerifyFailedText
-                                    "busy" -> multilangBusyText
-                                    else -> multilangDownloadFailedText + "（" + outcome.code + "）"
-                                }
-                            }
-                        }
+                    val ai = aiEndpointInput.trim()
+                    val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
+                    if (aiValid) {
+                        MergeWiring.setAssistantEndpoint(context, ai)
+                        aiEndpointInput = ai
                     }
+                    endpointNotice = if (aiValid) endpointSavedText else endpointInvalidText
                 },
-                enabled = !multilangDownloading,
-            ) {
-                Text(if (multilangDownloading) multilangDownloadingText else stringResource(R.string.merged_multilang_download_install))
-            }
-            if (multilangDownloading && multilangProgress.isNotEmpty()) {
-                Text(
-                    text = multilangProgress,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        if (multilangNotice != null) {
-            Text(
-                text = multilangNotice!!,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.merged_multilang_gloss_title),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        GlossDictionaryStatus()
-        OutlinedTextField(
-            value = glossInput,
-            onValueChange = { glossInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_multilang_gloss_input)) },
-            placeholder = { Text(stringResource(R.string.merged_multilang_gloss_hint)) },
-        )
-        Button(onClick = {
-            val gloss = JyutpingGlossSeed.lookup(glossInput)
-            glossResult = gloss?.text ?: multilangGlossNotFoundText
-        }) { Text(stringResource(R.string.merged_multilang_gloss_lookup)) }
-        if (glossResult != null) {
-            Text(
-                text = glossResult!!,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-}
-
-/**
- * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点。
- * 端点保存后供外部动作在调用时建连；端点分 host:port（明文）与 token（掩码）两字段保存；
- * token 经系统密钥加密落盘（G7-P1-1），保存后回显只剩 host:port，
- * token 位永不回显（G7-P3-1）。保存非空新端点时先弹明文风险确认，
- * 已配置时常驻明文警示（G7-P1-2，复用剪贴板同步明文开关口径）；
- * 清空配置直接生效，不弹确认。
- */
-@Composable
-fun MergedExternalSection() {
-    val context = LocalContext.current
-    // 设置页进入时迁移一次旧明文 token 存量（G7-P1-1）；读侧已解密，
-    // 迁移前后内存形态不变，故初值不受影响。
-    LaunchedEffect(Unit) { MergeWiring.migrateLegacyExternalEndpointIfNeeded(context) }
-    var storedEndpoint by remember { mutableStateOf(MergeWiring.externalEndpoint(context)) }
-    val preservedToken = remember(storedEndpoint) {
-        EngineLink.parseTarget(storedEndpoint)?.authToken
-    }
-    val storedHostPort = remember(storedEndpoint) {
-        EngineLink.parseTarget(storedEndpoint)?.let { "${it.host}:${it.port}" }.orEmpty()
-    }
-    var hostPortInput by remember { mutableStateOf(storedHostPort) }
-    var tokenInput by remember { mutableStateOf("") }
-    var endpointNotice by remember { mutableStateOf<String?>(null) }
-    var pendingLiteral by remember { mutableStateOf<String?>(null) }
-    var showPlaintextConfirm by remember { mutableStateOf(false) }
-    val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
-    val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
-    val endpointKeystoreUnavailableText = stringResource(R.string.merged_endpoint_keystore_unavailable)
-
-    MergedGateRow(MergeFeatureGate.Feature.EXTERNAL_ENGINE)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
-        Text(
-            text = stringResource(R.string.merged_endpoint_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = hostPortInput,
-            onValueChange = { hostPortInput = it; endpointNotice = null },
-            modifier = Modifier.fillMaxWidth()
-                .rowAnchor(stringResource(R.string.merged_external_endpoint)),
-            label = { Text(stringResource(R.string.merged_external_endpoint)) },
-            placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
-        )
-        OutlinedTextField(
-            value = tokenInput,
-            onValueChange = { tokenInput = it; endpointNotice = null },
-            modifier = Modifier.fillMaxWidth()
-                .rowAnchor(stringResource(R.string.merged_external_token)),
-            label = { Text(stringResource(R.string.merged_external_token)) },
-            placeholder = {
-                Text(
-                    stringResource(
-                        if (preservedToken != null) R.string.merged_external_token_hint
-                        else R.string.merged_external_token_hint_empty,
-                    ),
-                )
-            },
-            visualTransformation = PasswordVisualTransformation(),
-        )
-        if (storedEndpoint.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.merged_external_plaintext_warning),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Button(
-            onClick = {
-                val literal = MergeWiring.buildExternalEndpointLiteral(
-                    hostPortInput,
-                    tokenInput,
-                    preservedToken,
-                )
-                if (literal == null) {
-                    endpointNotice = endpointInvalidText
-                    return@Button
-                }
-                if (literal.isEmpty() || literal == storedEndpoint) {
-                    // 清配置或未改动：直接生效，不弹确认。
-                    if (MergeWiring.setExternalEndpoint(context, literal)) {
-                        storedEndpoint = literal
-                        hostPortInput = EngineLink.parseTarget(literal)
-                            ?.let { "${it.host}:${it.port}" }.orEmpty()
-                        tokenInput = ""
-                        endpointNotice = endpointSavedText
-                    } else {
-                        endpointNotice = endpointKeystoreUnavailableText
-                    }
-                    return@Button
-                }
-                // 保存非空新端点：先弹明文风险确认，确认后才写盘。
-                pendingLiteral = literal
-                showPlaintextConfirm = true
-            },
-        ) { Text(stringResource(R.string.merged_endpoint_save)) }
         if (endpointNotice != null) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = endpointNotice!!,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
-    }
-    if (showPlaintextConfirm) {
-        SettingsConfirmDialog(
-            onDismissRequest = { showPlaintextConfirm = false },
-            title = stringResource(R.string.merged_external_plaintext_confirm_title),
-            text = stringResource(R.string.merged_external_plaintext_confirm_msg),
-            confirmText = stringResource(R.string.merged_external_plaintext_confirm_ok),
-            onConfirm = {
-                showPlaintextConfirm = false
-                val literal = pendingLiteral ?: return@SettingsConfirmDialog
-                pendingLiteral = null
-                if (MergeWiring.setExternalEndpoint(context, literal)) {
-                    storedEndpoint = literal
-                    hostPortInput = EngineLink.parseTarget(literal)
-                        ?.let { "${it.host}:${it.port}" }.orEmpty()
-                    tokenInput = ""
-                    endpointNotice = endpointSavedText
-                } else {
-                    endpointNotice = endpointKeystoreUnavailableText
-                }
-            },
-            dismissText = stringResource(R.string.user_dict_cancel),
-        )
     }
 }
 
@@ -534,9 +252,9 @@ fun MergedLayoutImportSection() {
         }
     }
 
-    MergedGateRow(MergeFeatureGate.Feature.LAYOUT_CONVERT)
+    MergedGateRow(MergeFeatureGate.Feature.LAYOUT_CONVERT, standalone = true)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_import_title)) {
-        OutlinedTextField(
+        PrismTextField(
             value = layoutText,
             onValueChange = { layoutText = it },
             modifier = Modifier.fillMaxWidth(),
@@ -545,10 +263,14 @@ fun MergedLayoutImportSection() {
         Text(
             text = stringResource(R.string.merged_layout_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            PrismSmallButton(
+                text = stringResource(R.string.merged_parse_yaml),
                 onClick = {
                     val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutYaml(layoutText)
                     layoutResult = if (keys.isEmpty()) {
@@ -557,8 +279,9 @@ fun MergedLayoutImportSection() {
                         appendLayoutConvert(keys)
                     }
                 },
-            ) { Text(stringResource(R.string.merged_parse_yaml)) }
-            Button(
+            )
+            PrismSmallButton(
+                text = stringResource(R.string.merged_parse_ini),
                 onClick = {
                     val keys: List<LayoutImport.KeyDef> = MergeWiring.parseLayoutIni(layoutText)
                     layoutResult = if (keys.isEmpty()) {
@@ -567,13 +290,13 @@ fun MergedLayoutImportSection() {
                         appendLayoutConvert(keys)
                     }
                 },
-            ) { Text(stringResource(R.string.merged_parse_ini)) }
+            )
         }
         if (layoutResult.isNotEmpty()) {
             Text(layoutResult, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        PrismTextField(
             value = layoutId,
             onValueChange = { layoutId = it },
             modifier = Modifier.fillMaxWidth(),
@@ -582,31 +305,41 @@ fun MergedLayoutImportSection() {
         Text(
             text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            PrismSmallButton(
+                text = stringResource(R.string.merged_apply_yaml),
                 onClick = {
                     val ok = MergeWiring.applyLayoutFromYaml(context, layoutText, layoutId)
                     if (ok) customLayoutName = layoutId.trim()
                     layoutResult = if (ok) appliedOkText else appliedFailText
                 },
-            ) { Text(stringResource(R.string.merged_apply_yaml)) }
-            Button(
+            )
+            PrismSmallButton(
+                text = stringResource(R.string.merged_apply_ini),
                 onClick = {
                     val ok = MergeWiring.applyLayoutFromIni(context, layoutText, layoutId)
                     if (ok) customLayoutName = layoutId.trim()
                     layoutResult = if (ok) appliedOkText else appliedFailText
                 },
-            ) { Text(stringResource(R.string.merged_apply_ini)) }
+            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            PrismSmallButton(
+                text = stringResource(R.string.merged_apply_bds),
                 onClick = { bdsPicker.launch(arrayOf("*/*")) },
-            ) { Text(stringResource(R.string.merged_apply_bds)) }
-            OutlinedButton(
+            )
+            PrismSmallButton(
+                text = stringResource(R.string.merged_skin_import),
                 onClick = { skinPicker.launch(arrayOf("*/*")) },
-            ) { Text(stringResource(R.string.merged_skin_import)) }
+            )
         }
         if (bdsResult.isNotEmpty()) {
             Text(bdsResult, style = MaterialTheme.typography.bodySmall)
@@ -614,15 +347,19 @@ fun MergedLayoutImportSection() {
         if (skinResult.isNotEmpty()) {
             Text(skinResult, style = MaterialTheme.typography.bodySmall)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            PrismSmallButton(
+                text = stringResource(R.string.merged_apply_fuzzy),
                 onClick = {
                     scope.launch {
                         val ok = MergeWiring.applyFuzzyPatch(context)
                         fuzzyResult = if (ok) fuzzyOkText else fuzzyFailText
                     }
                 },
-            ) { Text(stringResource(R.string.merged_apply_fuzzy)) }
+            )
         }
         if (fuzzyResult.isNotEmpty()) {
             Text(fuzzyResult, style = MaterialTheme.typography.bodySmall)
@@ -638,29 +375,27 @@ private fun MergedSchemeRow(
     selectedLabel: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = info,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (selected) {
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
+    // 单选行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+    // 副标题不限行（组件默认）；选中标仍在行尾。
+    PrismRow(
+        title = name,
+        subtitle = info,
+        onClick = onClick,
+        showChevron = false,
+        horizontalPadding = 0.dp,
+        leading = { PrismRadio(selected = selected, onClick = onClick) },
+        trailing = if (selected) {
+            {
+                Text(
+                    text = selectedLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            null
+        },
+    )
 }
 
 /** 布局导入后的转换链（设置页真实入口）：解析结果追加 YAML 导出与 Dvorak 转换计数；
@@ -679,84 +414,4 @@ private fun appendLayoutConvert(keys: List<LayoutImport.KeyDef>): String {
             append("\n--- dvorak: ${dvorak.size} keys ---")
         }
     }
-}
-
-/**
- * 模块自检（原合并页自检组，原样移出）：经 MergeWiring 逐项调用全部
- * 18 个模块（样本输入），结果只影响设置页展示；单个模块异常不影响其余行。
- */
-fun runMergedSelfCheck(context: Context): String {
-    val sb = StringBuilder()
-    fun line(label: String, block: () -> Any?) {
-        sb.append(label).append(": ")
-        sb.append(runCatching(block).getOrElse { "ERR:${it.javaClass.simpleName}" }).append("\n")
-    }
-    line("neighbor") { MergeWiring.neighborCorrect(context, 'g') }
-    line("fuzzy-candidates") { com.jobeen.hime.data.merge.FuzzySound.candidatesFor("zhuang").joinToString(",") }
-    line("chunk") { MergeWiring.chunkClipboard(context, "Hime ".repeat(300)).size }
-    line("scheme") { MergeWiring.currentScheme(context) }
-    line("presets") { MergeWiring.schemePresets().joinToString(",") { it.name } }
-    line("assistant") { MergeWiring.assistantPrompt(Assistant.Intent.SUMMARIZE, "demo context").take(40) }
-    line("assistantAll") {
-        listOf(
-            Assistant.Intent.TRANSLATE,
-            Assistant.Intent.REWRITE,
-            Assistant.Intent.UNKNOWN,
-        ).joinToString("|") { MergeWiring.assistantPrompt(it, "demo context").take(24) }
-    }
-    line("assistantParse") {
-        listOf("/summarize", "/translate", "/rewrite", "总结", "翻译", "改写", "xyz")
-            .joinToString(",") { MergeWiring.assistantParseIntent(it) }
-    }
-    line("assistantClean") { MergeWiring.assistantCleanReply("  hello \nworld  ").length }
-    line("multilang") { MergeWiring.multilangRoute("hello") }
-    line("external") { MergeWiring.externalDecode(MergeWiring.externalEncode("Hime")) }
-    line("script") { (MergeWiring.scriptValidate("demo", "1.0", listOf(ScriptExtension.Command("say", 1))) ?: "ok") }
-    line("scriptBadName") {
-        MergeWiring.scriptValidate("demo", "1.0", listOf(ScriptExtension.Command("x".repeat(40), 1)))
-    }
-    line("scriptBadCount") {
-        MergeWiring.scriptValidate("demo", "1.0", listOf(ScriptExtension.Command("say", 99)))
-    }
-    line("clipsync") {
-        val d = MergeWiring.clipboardSyncDiff(
-            listOf(ClipboardSync.Entry("1", "a", 1)),
-            listOf(ClipboardSync.Entry("1", "a", 1), ClipboardSync.Entry("2", "b", 1)),
-        )
-        "add=${d.add.size}"
-    }
-    line("keylayout") {
-        val defs = MergeWiring.keyLayoutKeyDefs(9, "abcdefghijklmnopqrstuvwxyz", listOf(Pair(0, 2)))
-        "n=${defs.size},valid=${MergeWiring.keyLayoutIsValid(defs.map { it.value }, "abcdefghijklmnopqrstuvwxyz")}"
-    }
-    line("keylayoutBad") { MergeWiring.keyLayoutGenerate(10, "abcdefghijklmnopqrstuvwxyz").size }
-    line("keylayoutReorder") {
-        val ok = MergeWiring.layoutEditorValidateIds(listOf("k1", "k2"))
-        MergeWiring.layoutEditorReorder(listOf("k1", "k2"), listOf(Pair(0, 1)))?.joinToString(",") + "|ok=$ok"
-    }
-    line("layout") { MergeWiring.layoutToYaml(listOf(LayoutImport.KeyDef("a", "b"))) }
-    line("dvorak") {
-        MergeWiring.layoutToDvorak(
-            listOf(LayoutImport.KeyDef("a", "b"), LayoutImport.KeyDef("c", "d")),
-        ).size
-    }
-    line("features") { MergeWiring.featureEntries().size }
-    line("neighborRec") {
-        // F02：自检演示不得调 MergeWiring.neighborRecord（会污染真实
-        // 学习计数并落盘）；按方案学习分支已删（精简），演示改取静态
-        // 邻键表的首个备选（不记数、不落盘、不进生产纠错）。
-        NeighborCorrection.alternativesFor('g').firstOrNull() ?: '?'
-    }
-    line("presetOne") { MergeWiring.schemePreset("wusong")?.name ?: "none" }
-    line("gates") {
-        listOf(
-            MergeWiring.isNeighborCorrectEnabled(context),
-            MergeWiring.isFuzzyEnabled(context),
-            MergeWiring.isClipboardChunkEnabled(context),
-        ).toString()
-    }
-    val displayW = context.resources.displayMetrics.widthPixels
-    val displayH = context.resources.displayMetrics.heightPixels
-    line("floating") { MergeWiring.floatingFrame(context, 10, 10, 200, 100, displayW, displayH).toString() }
-    return sb.toString().trimEnd()
 }

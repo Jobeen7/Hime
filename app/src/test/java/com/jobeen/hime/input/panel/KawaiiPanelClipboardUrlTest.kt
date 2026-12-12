@@ -20,7 +20,6 @@ class KawaiiPanelClipboardUrlTest {
     private fun link(text: String) = ClipExtractMatch(ClipExtractEngine.KIND_LINK, text, 0)
     private fun address(text: String) = ClipExtractMatch(ClipExtractEngine.KIND_ADDRESS, text, 0)
     private fun email(text: String) = ClipExtractMatch(ClipExtractEngine.KIND_EMAIL, text, 0)
-    private fun custom(text: String) = ClipExtractMatch(ClipExtractEngine.KIND_CUSTOM, text, 0)
 
     @Test
     fun firstClipboardUrlTakesFirstLinkHit() {
@@ -35,11 +34,10 @@ class KawaiiPanelClipboardUrlTest {
 
     @Test
     fun firstClipboardUrlIgnoresNonLinkHits() {
-        // 地址／邮箱／自定义命中再多，没有链接命中就不出浏览器入口。
+        // 地址／邮箱命中再多，没有链接命中就不出浏览器入口。
         val matches = listOf(
             address("北京市海淀区中关村大街 1 号"),
             email("a@b.com"),
-            custom("tel:13800000000"),
         )
         assertNull(firstClipboardUrl(matches))
         assertNull(firstClipboardUrl(emptyList()))

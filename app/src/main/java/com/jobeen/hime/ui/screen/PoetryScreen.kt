@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +38,9 @@ import com.jobeen.hime.data.merge.PoetryPrefs
 import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,12 +134,19 @@ fun PoetryScreen(onBack: () -> Unit) {
         onBack = onBack,
     ) {
         SettingsGroup(title = stringResource(R.string.poetry_title)) {
-            SwitchRow(
-                title = stringResource(R.string.poetry_enable),
-                checked = enabled,
-                onCheckedChange = {
-                    enabled = it
-                    PoetryPrefs.setEnabled(context, it)
+            val enabledTitle = stringResource(R.string.poetry_enable)
+            val onEnabledChange: (Boolean) -> Unit = {
+                enabled = it
+                PoetryPrefs.setEnabled(context, it)
+            }
+            PrismRow(
+                horizontalPadding = 0.dp,
+                title = enabledTitle,
+                modifier = Modifier.rowAnchor(enabledTitle),
+                onClick = { onEnabledChange(!enabled) },
+                showChevron = false,
+                trailing = {
+                    PrismSwitch(checked = enabled, onCheckedChange = onEnabledChange)
                 },
             )
             SliderRow(
@@ -183,12 +191,12 @@ fun PoetryScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.poetry_status, statusText),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
@@ -212,15 +220,15 @@ fun PoetryScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.poetry_import_desc),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                color = prismColors.secondaryLabel,
+                modifier = Modifier,
             )
             if (message.isNotEmpty()) {
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
         }
@@ -229,7 +237,7 @@ fun PoetryScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
@@ -251,7 +259,7 @@ fun PoetryScreen(onBack: () -> Unit) {
                                 Text(
                                     text = hit.packTitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                 )
                                 Text(
                                     text = hit.text,
@@ -270,7 +278,7 @@ fun PoetryScreen(onBack: () -> Unit) {
         val checked = remember(packs) {
             packs.map { (id, _) -> PoetryPrefs.isPackEnabled(context, id) }.toMutableStateList()
         }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showPackDialog = false },
             title = { Text(text = stringResource(R.string.poetry_pack_choose)) },
             text = {

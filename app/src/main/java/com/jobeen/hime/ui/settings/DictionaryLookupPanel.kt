@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,25 +111,20 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                 }
             } else {
                 itemsIndexed(hits) { _, hit ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(
-                            text = when (val source = hit.source) {
-                                DictSource.BuiltIn -> stringResource(R.string.dict_lookup_builtin)
-                                is DictSource.Imported -> stringResource(R.string.dict_lookup_imported, source.name)
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = if (hit.codes.isEmpty()) {
-                                stringResource(R.string.dict_manage_lookup_plain_hit)
-                            } else {
-                                hit.codes.joinToString("；")
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    PrismRow(
+                        title = when (val source = hit.source) {
+                            DictSource.BuiltIn -> stringResource(R.string.dict_lookup_builtin)
+                            is DictSource.Imported -> stringResource(R.string.dict_lookup_imported, source.name)
+                        },
+                        subtitle = if (hit.codes.isEmpty()) {
+                            stringResource(R.string.dict_manage_lookup_plain_hit)
+                        } else {
+                            hit.codes.joinToString("；")
+                        },
+                        showChevron = false,
+                        subtitleMaxLines = Int.MAX_VALUE,
+                    )
+                    PrismRowDivider()
                 }
             }
         }

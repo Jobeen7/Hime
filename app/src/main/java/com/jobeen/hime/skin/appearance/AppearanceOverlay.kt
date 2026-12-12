@@ -27,7 +27,7 @@ import kotlinx.serialization.json.JsonObject
  *
  * 分工（N2，勿合一）：本文件是设置页外观（C26）的覆盖层——全局外观预设
  * + 壁纸取色。写路径唯一调用方是
- * `AppearanceEditorScreen.applyWallpaperDraft`，只写
+ * 外观编辑页（已删）曾写
  * `("wallpaper", "wallpaper")`，即
  * `skins/wallpaper/overrides/wallpaper.json`；读路径
  * `AppearanceStore.resolveActiveStyle` 按激活 id 读（预设 id 或

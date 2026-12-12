@@ -8,20 +8,20 @@ class ScriptInputPathTest {
 
     @Test
     fun script_trigger_routes_when_enabled() {
-        val d = InputPathRouter.decideCommit("/script len", false, false, false, true)
+        val d = InputPathRouter.decideCommit("/script len", false, true)
         assertEquals(InputPathRouter.RouteAction.SCRIPT, d.action)
         assertEquals("len", d.payloadText)
     }
 
     @Test
     fun script_trigger_passes_when_gate_off() {
-        val d = InputPathRouter.decideCommit("/script len", false, false, false, false)
+        val d = InputPathRouter.decideCommit("/script len", false, false)
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
 
     @Test
     fun script_empty_payload_passes() {
-        val d = InputPathRouter.decideCommit("/script ", false, false, false, true)
+        val d = InputPathRouter.decideCommit("/script ", false, true)
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
 

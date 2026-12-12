@@ -18,14 +18,11 @@ object MergePrefs {
     const val KEY_BACKUP_ON = "merge_backup_on"
     const val KEY_SCRIPT_ALLOW = "merge_script_allow"
     const val KEY_FLOATING_ON = "merge_floating_on"
-    const val KEY_MULTILANG = "merge_multilang"
-    const val KEY_EXTERNAL = "merge_external"
     /** 悬浮形态按屏宽高比例存取的几何（-1 未设，走默认）；宽/高比例、位置比例各一。 */
     const val KEY_FLOATING_X_RATIO = "merge_floating_x_ratio"
     const val KEY_FLOATING_Y_RATIO = "merge_floating_y_ratio"
     const val KEY_FLOATING_W_RATIO = "merge_floating_w_ratio"
     const val KEY_FLOATING_H_RATIO = "merge_floating_h_ratio"
-    const val KEY_EXTERNAL_ENDPOINT = "merge_external_endpoint"
     const val KEY_LAYOUT = "merge_layout"
     /** 模糊音启用组（逗号分隔 id），空 = 未显式配置走全组。 */
     const val KEY_FUZZY_GROUPS = "merge_fuzzy_groups"
@@ -37,8 +34,6 @@ object MergePrefs {
     const val KEY_NEIGHBOR_LEARNED = "merge_neighbor_learned"
     /** 最近一次应用的皮肤包布局 id（空 = 未应用）。 */
     const val KEY_BDS_SKIN = "merge_bds_skin"
-    /** 部件反查 IDS 开关（E08；默认关，与源实现一致）。 */
-    const val KEY_IDS_LOOKUP = "merge_ids_lookup"
     /** 外语学习总开关（E04；默认关，与源实现一致）。 */
     const val KEY_LANGUAGE_LEARNING = "merge_language_learning"
     /** 外语学习只显示命中项（E04；默认开，与源实现一致）。 */
@@ -84,13 +79,10 @@ object MergePrefs {
         KEY_BACKUP_ON -> "false"
         KEY_SCRIPT_ALLOW -> "false"
         KEY_FLOATING_ON -> "false"
-        KEY_MULTILANG -> "false"
-        KEY_EXTERNAL -> "false"
         KEY_FLOATING_X_RATIO -> "-1.0"
         KEY_FLOATING_Y_RATIO -> "-1.0"
         KEY_FLOATING_W_RATIO -> "-1.0"
         KEY_FLOATING_H_RATIO -> "-1.0"
-        KEY_EXTERNAL_ENDPOINT -> ""
         KEY_LAYOUT -> "false"
         KEY_FUZZY_GROUPS -> ""
         KEY_CURRENT_CUSTOM_LAYOUT -> ""
@@ -108,7 +100,6 @@ object MergePrefs {
         KEY_COMMIT_ROLLBACK -> "true"
         KEY_COMMIT_ROLLBACK_MAX -> "500"
         KEY_CANDIDATE_DEMOTED -> ""
-        KEY_IDS_LOOKUP -> "false"
         KEY_POETRY -> "false"
         KEY_KB_SCREENSHOT -> "false"
         KEY_CONTACTS_SUGGEST -> "false"

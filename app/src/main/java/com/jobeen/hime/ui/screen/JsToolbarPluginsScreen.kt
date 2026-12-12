@@ -18,12 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,9 +52,12 @@ import com.jobeen.hime.data.merge.JsToolbarRuntime
 import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
 
 /** 列表一行：已装记录 + 是否内置预设（内置预设不可删除）。 */
 private data class PluginListEntry(val record: JsPluginRecord, val isBundled: Boolean) {
@@ -263,9 +263,10 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.js_plugins_title),
         onBack = onBack,
         actions = {
-            TextButton(onClick = { importLauncher.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "*/*")) }) {
-                Text(stringResource(R.string.layout_editor_import))
-            }
+            PrismTextButton(
+                text = stringResource(R.string.layout_editor_import),
+                onClick = { importLauncher.launch(arrayOf("text/javascript", "application/javascript", "text/plain", "*/*")) },
+            )
         },
     ) {
         val noticeText = notice
@@ -273,9 +274,8 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             ScreenComponent.WarningCard {
                 Text(noticeText)
             }
-            Spacer(Modifier.height(12.dp))
         }
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_script_title)) {
+        ScreenComponent.SettingsGroup(title = stringResource(R.string.js_plugins_installed)) {
             // 脚本扩展开关：有意与合并设置页复用同一偏好键
             // （merge_script_allow；去重检查 D4 已核、保留，勿拆，
             // 2026-12-03，PR #161）。两处开关改的是同一个值。
@@ -289,8 +289,6 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     refresh()
                 },
             )
-        }
-        ScreenComponent.SettingsGroup(title = stringResource(R.string.js_plugins_installed)) {
             if (bundledFailures.isNotEmpty()) {
                 Text(
                     text = String.format(
@@ -305,7 +303,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.js_plugins_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
                 entries.forEach { entry ->
@@ -375,7 +373,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.js_plugins_bundled_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -396,14 +394,14 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_loading),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     fields.isEmpty() -> {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_no_fields),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     else -> {
@@ -443,7 +441,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                                 Text(
                                                     text = JsPluginFields.displayValue(field, current),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = prismColors.secondaryLabel,
                                                 )
                                             }
                                         }
@@ -649,7 +647,7 @@ private fun DeclRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Text(
             text = value,
@@ -670,7 +668,7 @@ private fun FieldTextRow(
     var text by remember(field.key) { mutableStateOf(initialValue) }
     var visible by remember(field.key) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        PrismTextField(
             value = text,
             onValueChange = { text = it },
             label = { Text(field.label) },
@@ -682,12 +680,11 @@ private fun FieldTextRow(
             },
             trailingIcon = if (isSecret) {
                 {
-                    IconButton(onClick = { visible = !visible }) {
-                        Icon(
-                            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = null,
-                        )
-                    }
+                    PrismIconButton(
+                        icon = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = null,
+                        onClick = { visible = !visible },
+                    )
                 }
             } else {
                 null
@@ -702,14 +699,14 @@ private fun FieldTextRow(
             Text(
                 text = field.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         if (summary != null) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         Spacer(Modifier.height(8.dp))

@@ -2,8 +2,8 @@ package com.jobeen.hime.ui.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.clickable
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,9 +41,9 @@ import com.jobeen.hime.base.speech.cloud.CloudVoiceGate
 import com.jobeen.hime.base.speech.cloud.InterfaceProbeFailure
 import com.jobeen.hime.base.speech.cloud.KeystoreSecretStore
 import com.jobeen.hime.base.speech.cloud.PluginContract
+import com.jobeen.hime.base.speech.cloud.PluginImportError
 import com.jobeen.hime.base.speech.cloud.PluginInterfaceTest
 import com.jobeen.hime.base.speech.cloud.PluginInterfaceTestResult
-import com.jobeen.hime.base.speech.cloud.PluginImportError
 import com.jobeen.hime.base.speech.cloud.PluginMeta
 import com.jobeen.hime.base.speech.cloud.PluginMetaDiff
 import com.jobeen.hime.base.speech.cloud.PluginSettingDecl
@@ -58,12 +56,16 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
+import com.jobeen.hime.ui.theme.prism.PrismChevron
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /** 导入失败原因码 → 界面文案（只露原因，不露脚本与密钥）。 */
 @Composable
@@ -329,19 +331,19 @@ fun CloudVoicePluginsScreen(
                         detail.hosts.joinToString("、") +
                         " · " + detail.version,
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 val preset = VoiceModelCatalog.presetForPlugin(detail.id)
                 if (preset != null) {
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_endpoint, preset.endpointTemplate),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_key_hint, preset.keyHint),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -532,7 +534,8 @@ fun CloudVoicePluginsScreen(
         ) {
             Spacer(Modifier.height(4.dp))
             SettingsGroup(
-                title = stringResource(R.string.cloud_voice_plugins),
+                // 组标题不再复用页标题（顶栏已写「云端语音插件」）。
+                title = stringResource(R.string.cloud_voice_group_enable),
             ) {
                 SwitchRow(
                     title = stringResource(R.string.cloud_voice_opt_in),
@@ -545,7 +548,7 @@ fun CloudVoicePluginsScreen(
                 Text(
                     text = stringResource(R.string.cloud_voice_opt_in_desc),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
                 NavRow(
@@ -579,16 +582,22 @@ fun CloudVoicePluginsScreen(
                         color = if (failed || statusIsError) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            prismColors.secondaryLabel
                         },
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
+            }
+            // 插件列表独立成组：原来与开关同卡，一屏里「开关＋说明＋导入＋六个
+            // 插件」挤在一张卡上，层级不分。
+            SettingsGroup(
+                title = stringResource(R.string.cloud_voice_group_list),
+            ) {
                 if (plugins.isEmpty()) {
                     Text(
                         text = stringResource(R.string.cloud_voice_no_plugins),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
@@ -642,13 +651,16 @@ fun CloudVoicePluginsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                            // 行可点进详情：补 ›，与其它可点行同一可点性提示。
+                            Spacer(Modifier.width(6.dp))
+                            PrismChevron()
                         }
                         Text(
                             text = stringResource(R.string.cloud_voice_hosts) + "：" +
                                 plugin.hosts.joinToString("、") +
                                 " · " + plugin.version,
                             fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -849,7 +861,7 @@ fun CloudVoicePluginsScreen(
             title = inputDecl.label,
             scrollable = false,
             body = {
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = textValue,
                     onValueChange = { textValue = it },
@@ -914,7 +926,7 @@ fun CloudVoicePluginsScreen(
                                 color = if (option == current) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    prismColors.label
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -972,7 +984,7 @@ private fun SecretFieldRow(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            PrismTextField(
                 shape = MaterialTheme.shapes.medium,
                 value = text,
                 onValueChange = { text = it },
@@ -981,7 +993,8 @@ private fun SecretFieldRow(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            TextButton(
+            PrismTextButton(
+                text = stringResource(R.string.cloud_voice_save),
                 onClick = {
                     if (text.isNotEmpty()) {
                         secrets.put(pluginId, decl.key, text)
@@ -990,19 +1003,16 @@ private fun SecretFieldRow(
                         onChanged()
                     }
                 },
-            ) {
-                Text(stringResource(R.string.cloud_voice_save))
-            }
-            TextButton(
+            )
+            PrismTextButton(
+                text = stringResource(R.string.cloud_voice_clear),
                 onClick = {
                     secrets.clear(pluginId, decl.key)
                     text = ""
                     filled = false
                     onChanged()
                 },
-            ) {
-                Text(stringResource(R.string.cloud_voice_clear))
-            }
+            )
         }
     }
 }

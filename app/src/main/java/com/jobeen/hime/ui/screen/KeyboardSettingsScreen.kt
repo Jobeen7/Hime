@@ -3,17 +3,15 @@ package com.jobeen.hime.ui.screen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Gesture
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.data.manager.KeyboardManager
@@ -46,6 +43,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlin.math.roundToInt
 
 /** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
@@ -197,6 +196,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
     // 双拼提示独立页（C19，G01）：入口在显示分类，副标题写当前预设名；
     // 回页时刷新一次快照，副标题与开关态同步。
     var shuangpinOpen by remember { mutableStateOf(false) }
+    // 左侧符号栏自定义（2026-12-12 恢复）：入口在行为分类，就地子页。
+    var symbolBarOpen by remember { mutableStateOf(false) }
     var shuangpinRefresh by remember { mutableIntStateOf(0) }
     val shuangpinSnapshot = remember(shuangpinRefresh) {
         MergeWiring.shuangpinSnapshot(context)
@@ -269,6 +270,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
 
     // 双拼提示独立页（C19，G01）：与 AboutScreen 嵌 LicenseScreen
     // 同款就地子页（无新 Activity／路由），回页即刷新入口副标题。
+    if (symbolBarOpen) {
+        SymbolBarSettingsScreen(onBack = { symbolBarOpen = false })
+        return
+    }
     if (shuangpinOpen) {
         ShuangpinHintsScreen(
             onBack = {
@@ -337,57 +342,36 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                     stringResource(R.string.key_custom_sound_none)
                                 },
                                 trailing = {
-                                    Button(
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.key_custom_sound_pick),
                                         onClick = { soundPicker.launch(arrayOf("audio/*")) },
                                         enabled = keySoundEnabled && customSoundEnabled,
-                                        shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.key_custom_sound_pick),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    )
                                 },
                             )
                             if (customSoundPath.isNotEmpty()) {
                                 ActionRow(
                                     title = stringResource(R.string.key_custom_sound_clear),
                                     trailing = {
-                                        Button(
+                                        PrismSmallButton(
+                                            text = stringResource(R.string.key_custom_sound_clear),
                                             onClick = {
                                                 runCatching { java.io.File(customSoundPath).delete() }
                                                 customSoundPath = ""
                                                 KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, "")
                                             },
-                                            shape = MaterialTheme.shapes.large,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        ) {
-                                            Text(
-                                                stringResource(R.string.key_custom_sound_clear),
-                                                fontSize = 13.sp,
-                                                maxLines = 1,
-                                            )
-                                        }
+                                        )
                                     },
                                 )
                             }
                             ActionRow(
                                 title = stringResource(R.string.key_sound_preview),
                                 trailing = {
-                                    Button(
+                                    PrismSmallButton(
+                                        text = stringResource(R.string.key_sound_preview),
                                         onClick = { InputFeedbacks.previewSoundEffect(context) },
                                         enabled = keySoundEnabled,
-                                        shape = MaterialTheme.shapes.large,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.key_sound_preview),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    )
                                 },
                             )
                             if (customSoundError) {
@@ -591,12 +575,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             Text(
                                 text = stringResource(R.string.display_hide_symbol_note),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = stringResource(R.string.display_hide_hint_note),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             SliderRow(
                                 title = stringResource(R.string.key_corner_radius),
@@ -721,6 +705,11 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                 },
                                 enabled = symbolPairingEnabled,
                             )
+                            NavRow(
+                                title = stringResource(R.string.symbol_bar_title),
+                                subtitle = stringResource(R.string.row_sub_symbol_bar),
+                                onClick = { symbolBarOpen = true },
+                            )
                             SwitchRow(
                                 title = stringResource(R.string.auto_punct),
                                 subtitle = stringResource(R.string.auto_punct_desc),
@@ -776,7 +765,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             stringResource(R.string.commit_rollback_empty),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -859,10 +848,10 @@ private fun categorySubtitle(category: KeyboardCategory): String = when (categor
 }
 
 private fun categoryIcon(category: KeyboardCategory): ImageVector = when (category) {
-    KeyboardCategory.SOUND -> Icons.Filled.VolumeUp
-    KeyboardCategory.HAPTICS -> Icons.Filled.Vibration
-    KeyboardCategory.GESTURE -> Icons.Filled.Gesture
-    KeyboardCategory.DISPLAY -> Icons.Filled.Style
-    KeyboardCategory.LAYOUT -> Icons.Filled.AspectRatio
-    KeyboardCategory.BEHAVIOR -> Icons.Filled.Tune
+    KeyboardCategory.SOUND -> Icons.Outlined.VolumeUp
+    KeyboardCategory.HAPTICS -> Icons.Outlined.Vibration
+    KeyboardCategory.GESTURE -> Icons.Outlined.Gesture
+    KeyboardCategory.DISPLAY -> Icons.Outlined.Palette
+    KeyboardCategory.LAYOUT -> Icons.Outlined.AspectRatio
+    KeyboardCategory.BEHAVIOR -> Icons.Outlined.Tune
 }

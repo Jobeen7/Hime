@@ -123,7 +123,6 @@ class KeyActionHandler(
     private val pairing = KeyActionPairing(service)
     private val restore = KeyActionRestore(service)
     private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
-    private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
     // §3.1-12 按键推测：按下只排队、不算；多指空闲在按下时点由调用方
     // 随 boardIdle 传入（见 KeyPressOrder.pressDown），不在此处重判；
@@ -153,8 +152,7 @@ class KeyActionHandler(
             action !is KeyboardAction.ReturnPrimaryAction &&
             action !is KeyboardAction.ReturnLastAction &&
             action !is KeyboardAction.ShowInputMethodPickerAction &&
-            action !is KeyboardAction.OpenSystemImePickerAction &&
-            action !is KeyboardAction.OpenSymbolBarSettingsAction
+            action !is KeyboardAction.OpenSystemImePickerAction
         ) {
             noteEngineNullKey()
             return
@@ -179,34 +177,6 @@ class KeyActionHandler(
                 } else {
                     // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
                     val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                    // 多语言路由（门控）：粤语方案激活且已安装时键序标记粤语
-                    // 引擎（不再恒透传），其余键序只作字符类别路由预览；
-                    // 分发仍把原键序交给引擎，由已部署方案解释，异常不影响分发。
-                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录。
-                    val langDecision = runCatching {
-                        MergeWiring.inputSequenceDecision(
-                            normalized,
-                            MergeFeatureGate.isEnabled(
-                                MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                            ),
-                            MergeWiring.currentScheme(service),
-                            MergeWiring.isJyutpingActive(service),
-                        )
-                    }.getOrNull()
-                    langDecision?.let { d ->
-                        if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
-                            val hint = d.layoutHint
-                            if (hint != null) {
-                                DiagLog.w(
-                                    "keymap", "multilang_hint",
-                                    mapOf(
-                                        "engine" to d.engineId,
-                                        "hint" to hint,
-                                    ),
-                                )
-                            }
-                        }
-                    }
                     engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
                 }
             }
@@ -875,9 +845,7 @@ class KeyActionHandler(
      * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
-     * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
-     * 多语言提交不再拦截，一律透传（仅键序处作检测预览，命中附方案布局提示仅打点）。
-     * 全程异常隔离，绝不拖垮输入进程。
+         * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
         try {
@@ -892,12 +860,6 @@ class KeyActionHandler(
                 aiEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.AI_ASSISTANT,
                 ),
-                externalEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-                ),
-                multilangEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                ),
                 scriptEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.SCRIPT_EXT,
                 ),
@@ -905,15 +867,6 @@ class KeyActionHandler(
             when (decision.action) {
                 InputPathRouter.RouteAction.ASSISTANT ->
                     assistant.runAssistantAsync(decision, text)
-                InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
-                    // 已配置端点走真实 Socket IPC（异步）；未配置回编解码回显（同步）。
-                    val target = runCatching { MergeWiring.externalTarget(service) }.getOrNull()
-                    if (target != null) {
-                        external.runExternalAsync(target, decision, text)
-                    } else {
-                        external.runExternalEcho(decision, text)
-                    }
-                }
                 InputPathRouter.RouteAction.SCRIPT -> {
                     val cmds = decision.payloadText.trim().split(SCRIPT_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
                     val arg = cmds.getOrNull(1).orEmpty()
@@ -921,8 +874,6 @@ class KeyActionHandler(
                     val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
                     pairing.commitOrPair(out ?: text)
                 }
-                // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
-                InputPathRouter.RouteAction.MULTILANG_FLAG,
                 InputPathRouter.RouteAction.PASS_THROUGH -> pairing.commitOrPair(text)
             }
         } catch (ex: Exception) {

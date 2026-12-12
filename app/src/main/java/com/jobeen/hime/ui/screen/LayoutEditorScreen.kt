@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +48,8 @@ import com.jobeen.hime.skin.layout.LayoutEditorDraft
 import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -300,8 +301,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 Text(stringResource(R.string.layout_editor_empty))
             } else {
                 myEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -325,8 +328,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 // .folded9／14／18），未生成的档位不可能已安装，故不调 optionsFor。
                 val addedCount = AutoLayoutGenerator.generatedIdsForPreset(preset.id)
                     .count { it in myIds }
-                ScreenComponent.NavRow(
+                PrismRow(
+                    horizontalPadding = 0.dp,
                     title = preset.name,
+                    modifier = Modifier.rowAnchor(preset.name),
                     subtitle = stringResource(
                         R.string.layout_generate_added_count,
                         addedCount,
@@ -339,8 +344,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         if (presetEntries.isNotEmpty()) {
             ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_editor_preset_layouts)) {
                 presetEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -357,8 +364,10 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                 Text(stringResource(R.string.layout_editor_loading))
             } else {
                 extraEntries.forEach { entry ->
-                    ScreenComponent.NavRow(
+                    PrismRow(
+                        horizontalPadding = 0.dp,
                         title = entry.name,
+                        modifier = Modifier.rowAnchor(entry.name),
                         subtitle = stringResource(
                             R.string.layout_editor_meta,
                             entry.rows,
@@ -381,6 +390,8 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.layout_editor_active_hint))
         // 布局导入（原合并页分流）：门控＋YAML/INI 解析与应用＋BDS／皮肤导入＋模糊音补丁。
+        // 分段首卡不自带上间距，补齐本页 12dp 节奏，防与上一行贴死。
+        Spacer(Modifier.height(12.dp))
         MergedLayoutImportSection()
     }
 
@@ -496,9 +507,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                     },
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (available) {
-                                        MaterialTheme.colorScheme.onSurface
+                                        prismColors.label
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        prismColors.label.copy(alpha = 0.38f)
                                     },
                                 )
                                 val reason = when {
@@ -524,7 +535,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                         color = if (option.model == null) {
                                             MaterialTheme.colorScheme.error
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            prismColors.secondaryLabel
                                         },
                                     )
                                 }
@@ -565,7 +576,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.layout_editor_delete)) },
             text = { Text(stringResource(R.string.layout_editor_delete_confirm, target.name)) },
@@ -615,13 +626,13 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             pending.keyCount,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     pendingIssues.take(5).forEach { issue ->
                         Text(
                             text = "· $issue",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     if (overwrites) {
@@ -696,7 +707,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
 
     entryMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { entryMenu = null },
             title = { Text(target.name) },
             text = {
@@ -765,7 +776,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     // 重命名、删除或导出，故不复用 entryMenu 的对话框。
     extraMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { extraMenu = null },
             title = { Text(target.name) },
             text = {
@@ -904,7 +915,7 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
 private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var seed26 by remember { mutableStateOf(true) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_new)) },
         text = {
@@ -953,7 +964,7 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
 @Composable
 private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(oldName) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_rename)) },
         text = {

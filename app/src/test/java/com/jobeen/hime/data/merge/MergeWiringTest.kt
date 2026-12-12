@@ -17,9 +17,6 @@ class MergeWiringTest {
     @Test
     fun gatedOff_returnsDefaults() {
         assertEquals("", MergeWiring.assistantPrompt(Assistant.Intent.SUMMARIZE, "text"))
-        assertEquals(MultilangEngine.DEFAULT_ENGINE, MergeWiring.multilangRoute("hello"))
-        assertEquals(ByteArray(0).size, MergeWiring.externalEncode("hi").size)
-        assertEquals("", MergeWiring.externalDecode(ByteArray(0)))
         assertTrue(MergeWiring.parseLayoutYaml("a: b").isEmpty())
         assertEquals("disabled", MergeWiring.scriptValidate("n", "1", listOf(ScriptExtension.Command("c", 0))))
         assertEquals(FloatingKeyboard.Frame(0, 0, 0, 0), MergeWiring.floatingFrame(dummyContext(), 0, 0, 10, 10, 100, 100))
@@ -35,8 +32,6 @@ class MergeWiringTest {
         val frame = MergeWiring.floatingFrame(dummyContext(), -50, -50, 320, 220, 1080, 1920)
         assertTrue(frame.x >= FloatingKeyboard.MARGIN)
         assertTrue(frame.y >= FloatingKeyboard.MARGIN)
-        MergeFeatureGate.setEnabled(MergeFeatureGate.Feature.MULTILANG_ENGINE, true)
-        assertEquals("latin", MergeWiring.multilangRoute("hello"))
     }
 
     @Test

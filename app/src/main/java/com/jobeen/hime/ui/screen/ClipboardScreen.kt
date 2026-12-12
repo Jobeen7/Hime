@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,9 +37,13 @@ import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,7 +153,6 @@ fun ClipboardScreen(
         focusTitle = if (targetIndex >= 0) "clipboard_entry_$initialClipboardId" else null,
     ) {
         SettingsGroup(title = stringResource(R.string.clipboard_listening)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_listening),
                     checked = listeningEnabled,
@@ -206,20 +206,19 @@ fun ClipboardScreen(
                 Text(
                     text = stringResource(R.string.clipboard_suggestion_timeout_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                Spacer(Modifier.height(4.dp))
                 SliderRow(
                     title = stringResource(R.string.clipboard_max_entries),
                     value = maxEntries,
@@ -248,7 +247,6 @@ fun ClipboardScreen(
 
 
             SettingsGroup(title = stringResource(R.string.clipboard_rules)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_dedup),
                     checked = dedupEnabled,
@@ -276,19 +274,17 @@ fun ClipboardScreen(
                     // 任一前置未开时开关不可用，并显示缺哪一项。
                     enabled = listeningEnabled && promptEnabled,
                 )
-                // 自定义提取规则入口只留剪贴板父页列表一行（页内行已删，
-                // 与跨设备同步行去重同口径，守门见 DedupSettingsRowsTest）。
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else if (!promptEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_auto_extract_code_requires_banner),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -298,7 +294,6 @@ fun ClipboardScreen(
             // S26 加法模型：清洗结果另存一行，原文留在历史里（旧实现
             // 入库后原文不保留）；清洗前后对照看这里的预览。
             SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
-                Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     title = stringResource(R.string.clipboard_clear_urls),
                     subtitle = stringResource(R.string.clipboard_clear_urls_desc),
@@ -330,7 +325,7 @@ fun ClipboardScreen(
                                 )
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 if (!clearUrlsEnabled) {
@@ -338,11 +333,11 @@ fun ClipboardScreen(
                     Text(
                         text = stringResource(R.string.clipboard_clear_urls_disabled_note),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    PrismTextField(
                         value = previewInput,
                         onValueChange = { previewInput = it },
                         label = {
@@ -358,7 +353,7 @@ fun ClipboardScreen(
                             Text(
                                 text = stringResource(R.string.clipboard_clear_urls_original),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = result.original,
@@ -368,7 +363,7 @@ fun ClipboardScreen(
                             Text(
                                 text = stringResource(R.string.clipboard_clear_urls_cleaned),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = result.cleaned,
@@ -380,7 +375,7 @@ fun ClipboardScreen(
                                     R.string.clipboard_clear_urls_no_change,
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -389,18 +384,21 @@ fun ClipboardScreen(
                     title = stringResource(R.string.clipboard_clear_urls_update),
                     subtitle = stringResource(R.string.clipboard_clear_urls_update_subtitle),
                     trailing = {
-                        TextButton(onClick = {
+                        PrismTextButton(
+                            text = stringResource(R.string.clipboard_clear_urls_choose_file),
+                            onClick = {
                             rulesPicker.launch(arrayOf("application/json"))
-                        }) {
-                            Text(stringResource(R.string.clipboard_clear_urls_choose_file))
-                        }
+                            },
+                        )
                     },
                 )
                 ActionRow(
                     title = stringResource(R.string.clipboard_clear_urls_reset),
                     subtitle = stringResource(R.string.clipboard_clear_urls_reset_subtitle),
                     trailing = {
-                        TextButton(onClick = {
+                        PrismTextButton(
+                            text = stringResource(R.string.clipboard_clear_urls_reset),
+                            onClick = {
                             if (ClearUrlsFilter.resetRules(context)) {
                                 rulesMessage = clearUrlsResetDoneText
                                 scope.launch(Dispatchers.IO) {
@@ -410,16 +408,15 @@ fun ClipboardScreen(
                                     }
                                 }
                             }
-                        }) {
-                            Text(stringResource(R.string.clipboard_clear_urls_reset))
-                        }
+                            },
+                        )
                     },
                 )
                 if (rulesMessage != null) {
                     Text(
                         text = rulesMessage!!,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -427,12 +424,12 @@ fun ClipboardScreen(
             // F13c 快捷同步：与 QSTile 磁贴同一触发口径（一次同步 + Toast
             // 提示结果），经 ClipSyncCoordinator 跑真实同步；未配置不联网。
             SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
-                Spacer(Modifier.height(4.dp))
                 ActionRow(
                     title = stringResource(R.string.clipboard_quick_sync_now),
                     subtitle = stringResource(R.string.clipboard_quick_sync_hint),
                     trailing = {
-                        Button(
+                        PrismSmallButton(
+                            text = stringResource(R.string.clipboard_sync_action),
                             onClick = {
                                 scope.launch {
                                     val result = runCatching {
@@ -449,9 +446,7 @@ fun ClipboardScreen(
                                     ).show()
                                 }
                             },
-                        ) {
-                            Text(text = stringResource(R.string.clipboard_sync_action))
-                        }
+                        )
                     },
                 )
             }
@@ -464,12 +459,11 @@ fun ClipboardScreen(
                 val entries = deepLinkEntries
                 if (entries != null) {
                     SettingsGroup(title = stringResource(R.string.clipboard_history)) {
-                        Spacer(Modifier.height(4.dp))
                         if (targetIndex < 0) {
                             Text(
                                 text = stringResource(R.string.clipboard_entry_not_found),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         } else {
                             entries.forEachIndexed { index, entry ->

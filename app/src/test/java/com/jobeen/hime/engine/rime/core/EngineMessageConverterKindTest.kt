@@ -2,7 +2,7 @@
 
 package com.jobeen.hime.engine.rime.core
 
-import com.jobeen.hime.data.merge.MultilangSchemes
+import com.jobeen.hime.data.merge.SchemaPickerRows
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.DynamicPreedit.DynamicPreeditItem
 import com.jobeen.hime.engine.data.EngineMessage.DynamicPreedit.DynamicPreeditType
@@ -101,8 +101,8 @@ class EngineMessageConverterKindTest {
 
     @Test
     fun applySchemaKindAgreesWithIsDoublePinyinKind() {
-        // F12 收敛钉子：applySchemaKind 的分流判定须与
-        // MultilangSchemes.isDoublePinyinKind 同口径（两处各写一份时
+        // 判定收敛钉子：applySchemaKind 的分流判定须与
+        // SchemaPickerRows.isDoublePinyinKind 同口径（两处各写一份时
         // 改一处忘另一处即分叉）。以转换结果（双拼整字 vs 全拼切分）
         // 观测分流器选择，与 isDoublePinyinKind 逐 kind 对照。
         val kinds = listOf(
@@ -118,7 +118,7 @@ class EngineMessageConverterKindTest {
                 )
                 assertEquals(
                     "kind=$kind",
-                    MultilangSchemes.isDoublePinyinKind(kind),
+                    SchemaPickerRows.isDoublePinyinKind(kind),
                     isDouble,
                 )
             } finally {

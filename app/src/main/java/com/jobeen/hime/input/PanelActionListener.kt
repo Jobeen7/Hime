@@ -89,7 +89,8 @@ class PanelActionListener(
 
             // 调色板（皮肤库已删）：改跳外观设置页，内置主题在该页切换。
             PanelAction.Palette -> service.startActivity(
-                Intent(service, com.jobeen.hime.ui.AppearanceActivity::class.java).apply {
+                Intent(service, com.jobeen.hime.ui.AboutActivity::class.java).apply {
+                    putExtra(com.jobeen.hime.ui.AboutActivity.EXTRA_SECTION, "theme")
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or

@@ -1,6 +1,7 @@
 <resources>
     <string name="hero_app_name">Hime</string>
-    <string name="about_version_pill">版本 %1$s(%2$d)</string>
+    <string name="about_version_title">版本</string>
+    <string name="about_version_value">%1$s(%2$d)</string>
     <!-- app_name 由 build.gradle.kts 的 resValue 生成（debug 为 Hime Debug），不在此定义 -->
     <string name="done">done</string>
 
@@ -86,34 +87,6 @@
     <string name="clipboard_banner_requires_listener">需先开启剪贴板监听。</string>
     <string name="clipboard_auto_extract_code">自动提取验证码</string>
     <string name="clipboard_auto_extract_code_requires_banner">需先开启剪贴板提示条。</string>
-    <!-- G02：自定义提取规则管理页 -->
-    <string name="clip_extract_rules_title">自定义提取规则</string>
-    <string name="clip_extract_rules_count">%1$d 条规则</string>
-    <string name="clip_extract_rules_empty">暂无自定义规则。地址、链接、邮箱由内置规则提取，始终可用。</string>
-    <string name="clip_extract_rules_add">新增</string>
-    <string name="clip_extract_rules_import">导入</string>
-    <string name="clip_extract_rules_export">导出</string>
-    <string name="clip_extract_rules_new">新建规则</string>
-    <string name="clip_extract_rules_edit">编辑规则</string>
-    <string name="clip_extract_rules_pattern">正则表达式</string>
-    <string name="clip_extract_rules_pattern_required">正则表达式不能为空</string>
-    <string name="clip_extract_rules_pattern_too_long">正则表达式不能超过 %1$d 个字符</string>
-    <string name="clip_extract_rules_pattern_invalid">正则表达式无效：%1$s</string>
-    <string name="clip_extract_rules_pattern_too_slow">该正则在样本上运行过慢，可能导致卡顿，请简化。</string>
-    <string name="clip_extract_rules_delete">删除规则</string>
-    <string name="clip_extract_rules_delete_confirm">确定删除规则“%1$s”吗？</string>
-    <string name="clip_extract_rules_full">规则已满（%1$d 条），删除一条后再新建</string>
-    <string name="clip_extract_rules_preview_title">用当前剪贴板文本试提取</string>
-    <string name="clip_extract_rules_preview_empty">剪贴板为空，无法试提取</string>
-    <string name="clip_extract_rules_preview_none">无匹配</string>
-    <string name="clip_extract_rules_preview_hits">命中：%1$s</string>
-    <string name="clip_extract_rules_import_ok">已导入 %1$d 条规则</string>
-    <string name="clip_extract_rules_import_partial">已导入 %1$d 条规则，跳过 %2$d 条规则</string>
-    <string name="clip_extract_rules_import_bad">导入文件无效，未导入任何规则。</string>
-    <string name="clip_extract_rules_import_none">没有可导入的新规则（规则重复或规则已满）。</string>
-    <string name="clip_extract_rules_import_no_valid">文件里没有可用的规则，未导入。</string>
-    <string name="clip_extract_rules_export_ok">已导出 %1$d 条规则</string>
-    <string name="clip_extract_rules_export_bad">导出失败，未写入文件。</string>
     <string name="clipboard_tap_to_copy">点按条目复制，长按多选。</string>
     <!-- 批量第 5 项：主题诊断 -->
     <string name="layout_editor_label">标签</string>
@@ -428,24 +401,21 @@
 
     <!-- Keyboard Settings -->
     <string name="keyboard_settings">键盘设置</string>
+    <string name="keyboard_more_group">更多键盘设置</string>
     <string name="horizontal_padding">两侧边距</string>
     <string name="bottom_padding">底部边距</string>
     <string name="ignore_system_insets">忽略系统边衬区</string>
 
     <!-- Main settings regrouping: search + group cards + subtitles -->
-    <string name="main_group_input_candidate">输入</string>
-    <string name="main_group_input_candidate_desc">方案、词库与候选显示</string>
-    <string name="main_group_keyboard">键盘</string>
-    <string name="main_group_keyboard_desc">键盘、布局与皮肤</string>
-    <string name="main_group_appearance">外观</string>
-    <string name="main_group_appearance_desc">字体与应用外观</string>
-    <string name="main_group_voice_smart">语音与智能</string>
-    <string name="main_group_voice_smart_desc">语音输入、语音发 AI 与命令面板</string>
-    <string name="main_group_convenience">便捷</string>
-    <string name="main_group_convenience_desc">剪切板、常用语、输入统计与截图</string>
-    <string name="main_group_data_backup">数据与备份</string>
-    <string name="main_group_data_backup_desc">备份与文件</string>
-    <string name="main_group_advanced_about">关于我们</string>
+    <string name="main_group_home">主页</string>
+    <string name="main_group_home_desc">输入方案、部署与键盘皮肤</string>
+    <string name="main_group_settings">设置</string>
+    <string name="main_group_settings_desc">键盘设置、候选、字体、工具栏与九宫格快捷符号</string>
+    <string name="main_group_files">文件</string>
+    <string name="main_group_files_desc">应用文件、词库、备份与恢复</string>
+    <string name="main_group_tools">工具</string>
+    <string name="main_group_tools_desc">常用语、剪贴板、AI 与语音</string>
+    <string name="main_group_about">关于</string>
     <string name="main_search_hint">搜索设置</string>
     <string name="clear_search">清除搜索</string>
     <string name="main_search_empty">没有匹配的设置</string>
@@ -459,21 +429,22 @@
     <string name="test_input_close">关闭测试输入</string>
     <string name="test_input_not_current">当前输入法不是 Hime，此处调起的是当前输入法；切换到 Hime 后可试打 Hime 键盘。</string>
     <string name="test_input_switch_ime">切换输入法</string>
-    <string name="row_sub_schema_settings">选择与管理输入方案</string>
-    <string name="row_sub_scheme_update">更新方案、词库与模型</string>
-    <string name="row_sub_rime">部署、同步与方案目录</string>
-    <string name="row_sub_candidates">预测、序号与候选显示</string>
-    <string name="row_sub_keyboard">按键音、振动、高度与手势</string>
-    <string name="row_sub_appearance">字体与应用外观</string>
-    <string name="row_sub_clipboard">历史记录与保存规则</string>
-    <string name="row_sub_voice">离线识别与云端语音插件</string>
+    <string name="row_sub_schema_settings">切换与导入导出方案</string>
+    <string name="row_sub_scheme_update">检查并同步方案更新</string>
+    <string name="row_sub_rime">重新部署方案与词库</string>
+    <string name="row_sub_candidates">候选数量与联想纠错</string>
+    <string name="row_sub_keyboard">候选栏与按键布局调整</string>
+    <string name="row_sub_appearance">深浅模式、莫奈色与应用图标</string>
+    <string name="row_sub_fonts">个性化键盘所使用的字体</string>
+    <string name="row_sub_clipboard">历史记录与固定项</string>
+    <string name="row_sub_voice">语音引擎与权限设置</string>
     <string name="row_sub_js_toolbar_plugins">管理工具栏 JS 插件</string>
     <string name="input_stats_title">输入统计</string>
-    <string name="row_sub_stats">打字量、速度与段位</string>
-    <string name="row_sub_userdict">个人词条管理</string>
+    <string name="row_sub_stats">速度字数与热力图</string>
+    <string name="row_sub_userdict">管理自造词与同步</string>
     <string name="row_sub_dict_manage">词库列表、查词与 Rime 文件浏览</string>
-    <string name="row_sub_backup">设置与数据备份</string>
-    <string name="row_sub_files">应用文件目录</string>
+    <string name="row_sub_backup">导出与还原全部设置</string>
+    <string name="row_sub_files">浏览应用数据目录</string>
     <string name="row_sub_about">版本、诊断与开发者信息</string>
 
     <!-- General -->
@@ -554,11 +525,6 @@
     <string name="schema_import_lua_message">Lua 脚本会在输入法内执行，可读写文件、访问网络。请只导入你信任来源的方案包。</string>
     <string name="schema_import_lua_confirm">来源可信，继续导入</string>
     <string name="schema_import_lua_cancel">取消</string>
-    <!-- P1-2 carryover：禁用方案脚本开关与拒绝导入提示 -->
-    <string name="schema_import_lua_disable_title">禁用方案脚本</string>
-    <string name="schema_import_lua_disable_subtitle">开启后，包含 Lua 脚本的方案包将无法导入</string>
-    <string name="schema_import_lua_disabled_title">已禁用方案脚本</string>
-    <string name="schema_import_lua_disabled_message">此方案包包含 Lua 脚本，已按“禁用方案脚本”设置拒绝导入。如需导入，请先关闭该开关。</string>
     <!-- 第三期远程下载：菜单 / 条目列表 / 表单 / 进度 / 错误 -->
     <string name="schema_download">下载方案</string>
     <string name="schema_download_empty">暂无已保存的下载条目，点右上角 + 新增</string>
@@ -583,26 +549,25 @@
     <string name="schema_download_error_http">下载失败（HTTP %1$d）</string>
     <string name="schema_download_error_redirect">服务器要求跳转到非加密地址，已拒绝</string>
     <string name="schema_download_error_incomplete">下载不完整，请重试</string>
-    <string name="clipboard_manager">剪切板</string>
+    <string name="clipboard_manager">剪贴板</string>
 
     <string name="about_us">关于我们</string>
     <!-- 诊断与复位卡 -->
     <string name="about_diag_export">导出诊断日志</string>
     <string name="about_diag_mode">诊断模式</string>
     <string name="about_diag_mode_desc">开启后记录按键到上屏的耗时，用于排查输入延迟</string>
-    <string name="about_selfcheck">模块自检</string>
     <string name="about_diag_share">导出诊断日志</string>
     <string name="about_diag_failed">导出失败，请重试</string>
     <string name="about_contact_repo">开源仓库</string>
-    <string name="about_contact_issues">反馈问题</string>
     <string name="about_contact_open_failed">无法打开链接，请检查是否安装浏览器</string>
     <string name="about_reset">重置应用设置</string>
     <string name="about_reset_footnote">重置后回到默认安装状态：仅内置 Lite 方案可用，全部方案目录、WebDAV 绑定与学习词全部清除。</string>
-    <string name="rime_title">RIME</string>
+    <string name="rime_title">RIME 部署</string>
     <!-- F21 外部目录：自选外部 Rime 工作目录 -->
     <string name="external_rime_dir_title">外部目录</string>
     <string name="row_sub_external_rime_dir">自选外部 Rime 工作目录</string>
     <string name="external_rime_dir_current">当前目录</string>
+    <string name="external_rime_dir_switch_group">切换目录</string>
     <string name="external_rime_dir_builtin">内置目录</string>
     <string name="external_rime_dir_pick">选择外部目录</string>
     <string name="external_rime_dir_pick_sub">系统文件选择器授权后切换</string>
@@ -647,7 +612,6 @@
     <string name="about_reset_confirm">确认重置</string>
     <string name="about_reset_busy">正在重置…</string>
     <string name="about_reset_failed">重置失败，请重试</string>
-    <string name="about_description_text">Hime 是一款简洁、高效的智能拼音输入法，支持多种输入方案，致力于提供流畅舒适的输入体验。</string>
     <string name="update_available">发现新版本</string>
     <string name="update_latest">当前已是最新版本</string>
     <string name="update_check_failed">检查更新失败</string>
@@ -700,51 +664,6 @@
     <string name="schema_update_start">开始更新</string>
     <string name="schema_update_stale_recheck">方案目标已切换，请重新检查</string>
 
-    <!-- 方案工具（§3.2-4）：独立页，不挂设置页 -->
-    <string name="scheme_tool_title">方案工具</string>
-    <string name="scheme_tool_status_title">当前方案包</string>
-    <string name="scheme_tool_not_synced">未同步过</string>
-    <string name="scheme_tool_scheme_title">方案拉取</string>
-    <string name="scheme_tool_mode_fresh">全新拉取（全量重写）</string>
-    <string name="scheme_tool_mode_fresh_desc">只写勾选文件，其余不动；远端已删默认保留</string>
-    <string name="scheme_tool_mode_incremental">增量拉取（只写新增/修改）</string>
-    <string name="scheme_tool_mode_incremental_desc">默认只勾新增/修改；无差异时提示已是最新</string>
-    <string name="scheme_tool_target_dir">目标目录</string>
-    <string name="scheme_tool_start">开始拉取</string>
-    <string name="scheme_tool_fetching">正在拉取远端清单…</string>
-    <string name="scheme_tool_downloading">正在下载 %1$d/%2$d…</string>
-    <string name="scheme_tool_applying">正在写入…</string>
-    <string name="scheme_tool_cancel">取消</string>
-    <string name="scheme_tool_cancelled">已取消，未写完的文件已清理</string>
-    <string name="scheme_tool_up_to_date">已是最新，无需同步</string>
-    <string name="scheme_tool_pick_title">选择要同步的文件</string>
-    <string name="scheme_tool_placement_repo">保持仓库相对路径</string>
-    <string name="scheme_tool_placement_flat">直接放到目标根目录</string>
-    <string name="scheme_tool_apply">开始同步</string>
-    <string name="scheme_tool_result_title">同步完成</string>
-    <string name="scheme_tool_retry_failed">重试失败文件</string>
-    <string name="scheme_tool_no_auto_deploy">同步完成不自动部署，请去方案包管理确认并切换</string>
-    <string name="scheme_tool_health_title">方案检测修复</string>
-    <string name="scheme_tool_health_dir">体检目录</string>
-    <string name="scheme_tool_health_run">开始体检</string>
-    <string name="scheme_tool_health_report">体检报告</string>
-    <string name="scheme_tool_health_healthy">体检通过，无问题</string>
-    <string name="scheme_tool_repair_preview">修复预览</string>
-    <string name="scheme_tool_repair_apply">应用修复</string>
-    <string name="scheme_tool_repair_restart_note">修复已写入，重启输入法后生效</string>
-    <string name="scheme_tool_tools_title">工具</string>
-    <string name="scheme_tool_check_update">检查更新</string>
-    <string name="scheme_tool_local_status">本地状态检查</string>
-    <string name="scheme_tool_history">同步历史</string>
-    <string name="scheme_tool_backups">备份管理</string>
-    <string name="scheme_tool_history_empty">暂无同步历史</string>
-    <string name="scheme_tool_backups_empty">暂无备份</string>
-    <string name="scheme_tool_backup_restore">恢复</string>
-    <string name="scheme_tool_backup_delete">删除</string>
-    <string name="scheme_tool_restore_confirm">恢复前会先备份当前状态，确定恢复吗？</string>
-    <string name="scheme_tool_delete_confirm">确定删除该备份吗？</string>
-    <string name="scheme_tool_dict_missing">缺词典：%1$s</string>
-    <string name="scheme_tool_preselected">已预选方案：%1$s</string>
     <string name="schema_update_downloading_schema">正在下载方案包…</string>
     <string name="schema_update_extracting">正在更新词库…</string>
     <string name="schema_update_downloading_gram">正在下载语法模型…</string>
@@ -755,25 +674,6 @@
     <string name="schema_update_pro_unsupported">Pro 变体辅助码类型无法从目录推断，暂不支持自动更新</string>
 
     <!-- C14 更新镜像与 Hosts 下载 -->
-    <string name="update_mirror_hosts_title">更新镜像与 Hosts</string>
-    <string name="update_mirror_title">更新镜像</string>
-    <string name="update_mirror_direct">直连（默认）</string>
-    <string name="update_mirror_add">添加镜像</string>
-    <string name="update_mirror_name">名称</string>
-    <string name="update_mirror_pattern">匹配规则（正则）</string>
-    <string name="update_mirror_replacement">替换为</string>
-    <string name="update_mirror_pattern_invalid">匹配规则无效：正则写错或超过 256 字符</string>
-    <string name="update_mirror_replacement_invalid">替换内容无效：组引用越界或末尾反斜杠</string>
-    <string name="update_hosts_enable">启用 Hosts 映射</string>
-    <string name="update_hosts_enable_desc">启用后，方案更新的域名按 Hosts 映射解析</string>
-    <string name="update_hosts_source">Hosts 源地址（https）</string>
-    <string name="update_hosts_update">更新 Hosts 映射</string>
-    <string name="update_hosts_updated">已更新 %1$d 条映射</string>
-    <string name="update_hosts_never">尚未更新过 Hosts 映射</string>
-    <string name="update_hosts_failed">Hosts 下载失败：%1$s</string>
-    <string name="update_hosts_source_required">请先填写 Hosts 源地址</string>
-    <string name="update_hosts_source_invalid">源地址须为 https:// 开头的完整地址</string>
-    <string name="update_hosts_enable_required">请先启用 Hosts 映射</string>
 
     <!-- Text Editing Panel -->
     <string name="move_cursor_up">上移光标</string>
@@ -900,7 +800,6 @@
     <!-- F13 提取引擎（地址解析＋自定义正则） -->
     <string name="clipboard_extract_action">提取内容</string>
     <string name="clipboard_extract_title">提取到的内容</string>
-    <string name="clipboard_extract_custom_kind">自定义规则</string>
     <!-- §3.1-5 浏览器网址建议入口 -->
     <string name="clipboard_open_url_action">在浏览器中打开</string>
 
@@ -934,7 +833,7 @@
     <string name="candidate_card_unavailable">该候选暂无字卡</string>
     <!-- 常用语管理页（WO52 6.1；校验文案取 04 §2.2 原文） -->
     <string name="phrase_title">常用语</string>
-    <string name="row_sub_phrase">常用语及其变量、标签、分类管理</string>
+    <string name="row_sub_phrase">快捷短语与分组</string>
     <string name="phrase_search_hint">搜索标题、内容、输入码、分类或标签</string>
     <string name="phrase_no_match">没有符合的常用语</string>
     <string name="phrase_shortcut_title">常用语输入码</string>
@@ -953,8 +852,8 @@
     <string name="edit">编辑</string>
 
     <!-- 命令面板（WO52 9.1；副标题取对端 SETTINGS-UI.md 原文） -->
-    <string name="ai_title">命令面板</string>
-    <string name="row_sub_ai">管理命令面板、AI 与子模式设置</string>
+    <string name="ai_title">AI 辅助</string>
+    <string name="row_sub_ai">模型与接口配置</string>
 
     <!-- AI 主题助手页（§3.2-2；E3 批挂接用标题串） -->
     <string name="ai_theme_assistant_title">AI 主题助手</string>
@@ -999,11 +898,11 @@
     <string name="merged_skin_import">导入皮肤文件</string>
     <string name="merged_skin_ok">皮肤已导入并激活</string>
     <string name="merged_skin_fail">皮肤导入失败（格式不支持或文件非法）</string>
-    <string name="merged_dict_hint">粘贴词库文本（每行：词 权重），导入到磁盘词库并进 Rime 词库</string>
+    <string name="merged_dict_hint">粘贴词库文本，每行：词 权重</string>
     <string name="merged_dict_import">导入并写盘</string>
     <string name="dict_import_title">词库导入</string>
     <string name="dict_import_file">从文件导入</string>
-    <string name="dict_import_file_hint">支持「词 权重」与「词 编码 权重」两种文本格式；超大文件请分批导入。</string>
+    <string name="dict_import_file_hint">每行：词 权重（或词 编码 权重）</string>
     <string name="dict_import_file_pick">选择词库文件</string>
     <string name="dict_import_paste">粘贴文本导入</string>
     <string name="dict_import_entries">已导入词条</string>
@@ -1019,56 +918,19 @@
     <string name="merged_clipboard_sub">重功能，开启后剪贴板同步可用</string>
     <string name="merged_assistant_title">智能助手</string>
     <string name="merged_assistant_sub">重功能，开启后提示词生成可用</string>
-    <string name="merged_multilang_title">多语言引擎</string>
-    <string name="merged_multilang_sub">重功能，开启后多语言路由可用</string>
-    <string name="merged_external_title">外部引擎</string>
-    <string name="merged_external_sub">重功能（默认关）。开启并配好端点后，输入以“/external ”起首的文本会以原始 TCP 明文连接你填的 host:port，发送鉴权 token 与这段文字（无 TLS）。</string>
     <string name="merged_script_title">脚本扩展</string>
     <string name="merged_script_sub">重功能（默认关，OFFLINE）。仅清单校验，执行器未接入输入路径。</string>
     <string name="merged_backup_title">备份</string>
     <string name="merged_backup_sub">重功能，开启后备份打包可用</string>
     <string name="merged_layoutconv_title">布局转换</string>
     <string name="merged_layoutconv_sub">重功能，开启后布局导入/应用与皮肤包装配可用</string>
-    <string name="merged_group_multilang">多语言路由</string>
-    <string name="merged_multilang_directory">方案目录</string>
-    <string name="merged_multilang_not_connected">未接入</string>
-    <string name="merged_multilang_not_installed">未安装</string>
-    <string name="merged_multilang_installed">已安装</string>
-    <string name="merged_multilang_current">当前方案</string>
-    <string name="merged_multilang_download_url">方案包下载地址（HTTPS）</string>
-    <string name="merged_multilang_download_url_hint">输入粤语拼音方案包的 HTTPS 地址</string>
-    <string name="merged_multilang_download_install">下载并安装</string>
-    <string name="merged_multilang_downloading">正在下载…</string>
-    <string name="merged_multilang_switch">切换</string>
-    <string name="merged_multilang_switched">已切换，下次弹出键盘生效</string>
-    <string name="merged_multilang_download_ok">下载安装成功，下次弹出键盘生效</string>
-    <string name="merged_multilang_download_failed">下载安装失败</string>
-    <string name="merged_multilang_invalid_url">地址无效，仅支持 HTTPS</string>
-    <string name="merged_multilang_busy">正有导入或更新在进行，请稍后再试</string>
-    <string name="merged_multilang_verify_failed">包校验失败：不是粤语拼音方案包</string>
-    <string name="merged_multilang_gloss_title">释义查询</string>
-    <string name="merged_multilang_gloss_input">输入粤语词</string>
-    <string name="merged_multilang_gloss_hint">如：你好</string>
-    <string name="merged_multilang_gloss_lookup">查释义</string>
-    <string name="merged_multilang_gloss_not_found">种子词表里没有这个词</string>
-    <string name="merged_multilang_gloss_seed">释义种子词表已内置（%1$d 条），完整词表待后续下载包。</string>
     <string name="merged_group_endpoints">服务端点</string>
     <string name="merged_ai_endpoint">AI 助手端点</string>
     <string name="merged_ai_endpoint_hint">https 地址（http 仅限局域网）；空=未配置；保存只写偏好，不联网、不自动连接</string>
-    <string name="merged_external_endpoint">外部引擎端点</string>
-    <string name="merged_external_endpoint_hint">host:port 或 host:port|token；空=未配置；保存只写偏好，不联网、不自动连接；token 经系统密钥加密保存</string>
     <string name="merged_endpoint_save">保存端点</string>
     <string name="merged_endpoint_saved">已保存</string>
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
-    <string name="merged_endpoint_note">保存本身不发起连接；功能被调用时才使用此端点。AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。外部端点以原始 TCP 明文传输，见上。</string>
-    <string name="merged_endpoint_keystore_unavailable">系统密钥不可用，端点未保存</string>
-    <string name="merged_external_token">鉴权 token</string>
-    <string name="merged_external_token_hint">已保存 token，留空保持不变；填入则替换</string>
-    <string name="merged_external_token_hint_empty">未设置 token，留空为无鉴权；填入则启用鉴权</string>
-    <string name="merged_external_plaintext_warning">已配置端点：输入 /external … 时以原始 TCP 明文发送 token 与这段文字（无 TLS），只填可信的内网引擎</string>
-    <string name="merged_external_plaintext_confirm_title">以明文连接外部引擎？</string>
-    <string name="merged_external_plaintext_confirm_msg">明文传输不加密：同一网络上的其他人可能截获你的鉴权 token 与输入文本。仅在可信的内网引擎上使用。</string>
-    <string name="merged_external_plaintext_confirm_ok">我了解风险，保存</string>
+    <string name="merged_endpoint_note">保存本身不发起连接；功能被调用时才使用此端点。AI 须过 AiHttp 地址准入。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>
@@ -1104,12 +966,6 @@
     <string name="ai_empty_result">没有生成结果</string>
     <string name="ai_reset_instructions">重置指令模板</string>
     <string name="ai_reset_instructions_confirm">4 条指令将改回初始定义，你改过的指令会被覆盖。确定要重置吗？</string>
-    <string name="ai_system_prompts">系统提示词</string>
-    <string name="ai_user_prompts">用户提示词</string>
-    <string name="ai_prefix_title">命令面板前缀</string>
-    <string name="ai_prefix">AI 前缀</string>
-    <string name="ai_history_prefix">AI 历史前缀</string>
-    <string name="ai_history_limit">对话历史上限（条）</string>
 
     <!-- F12 AI 助手面板 -->
     <string name="assistant_panel_title">AI 助手</string>
@@ -1172,9 +1028,8 @@
     <string name="menu_cursor">编辑模式</string>
     <string name="menu_settings">设置</string>
     <string name="menu_schema">方案管理</string>
-    <string name="schema_files">文件</string>
+    <string name="schema_files">应用文件</string>
     <string name="files_scheme_title">方案文件</string>
-    <string name="schema_files_no_handler">没有可打开方案文件的应用</string>
     <string name="menu_theme">主题设置</string>
     <string name="menu_about">关于</string>
     <string name="menu_performance">性能</string>
@@ -1241,71 +1096,10 @@
     <string name="menu_ascii_mode">英文输入</string>
     <string name="prediction_candidates">候选词</string>
     <string name="catalog_candidates_title">候选与预测</string>
-    <string name="catalog_dict_title">词库</string>
+    <string name="catalog_dict_title">用户词库</string>
     <string name="voice_settings">语音输入</string>
     <string name="voice_ai_title">语音发 AI</string>
     <string name="row_sub_voice_ai">识别结果直交 AI 模式</string>
-    <string name="performance_title">性能与省电</string>
-    <string name="performance_scope_note">整机性能：以下设置按整机配置选档。</string>
-    <string name="row_sub_performance">按本机配置选档，耗性能的开关集中调</string>
-    <string name="performance_device">本机：%1$s</string>
-    <string name="performance_group_tier">档位</string>
-    <string name="performance_score">配置高低</string>
-    <string name="performance_auto">自动（推荐）</string>
-    <string name="performance_custom">自定义</string>
-    <string name="performance_custom_desc">单独改过某项设置时</string>
-    <string name="performance_cpu_test">CPU 实测</string>
-    <string name="performance_cpu_retest">重测</string>
-    <string name="performance_group_detail">明细</string>
-    <string name="performance_speech_idle">语音模型空闲后释放</string>
-    <string name="performance_speech_idle_desc">释放后再用语音时要重新加载，稍慢；“永不”最快，但最占内存。</string>
-    <string name="performance_speech_idle_never_warning">语音模型会一直占着内存。内存紧张时系统会自动卸掉，下次按麦克风要先重新加载，打字不受影响。</string>
-    <string name="performance_group_cost">性能开销</string>
-    <string name="performance_cost_none">没有额外开销</string>
-    <string name="performance_cost_basis">以上数值为估算，未经本机实测，仅供参考；改动立即生效。</string>
-    <string name="performance_footer">档位切换会同时改多项设置；单项改动后档位自动变成“自定义”。开销数字是估算：联想／重排走引擎查词，每键多 1 毫秒量级；装饰／涟漪只多一次绘制；音效／振动／统计是单次调用。</string>
-    <string name="perf_tier_high">高配</string>
-    <string name="perf_tier_medium">中配</string>
-    <string name="perf_tier_low">低配</string>
-    <string name="perf_tier_hint_high">装饰特效和涟漪全开，语音模型常驻</string>
-    <string name="perf_tier_hint_medium">保留装饰特效，关涟漪和打字统计，语音模型 5 分钟后释放</string>
-    <string name="perf_tier_hint_low">关装饰特效和涟漪，语音模型 1 分钟后释放，音效／振动／联想／重排／统计全关</string>
-    <string name="perf_idle_never">永不</string>
-    <string name="perf_idle_minutes">%1$d 分钟</string>
-    <string name="perf_auto_line">按本机配置选：%1$s%2$s</string>
-    <string name="perf_auto_reason">（%1$s）</string>
-    <string name="perf_limit_cpu_unmeasured">CPU 未测</string>
-    <string name="perf_limit_memory_4gb">内存不到 4 GB</string>
-    <string name="perf_limit_memory_8gb">内存不到 8 GB</string>
-    <string name="perf_cpu_running">测试中…</string>
-    <string name="perf_cpu_single">单线程 %1$s</string>
-    <string name="perf_cpu_dual">双线程 %1$s</string>
-    <string name="perf_cpu_retested">刚重测</string>
-    <string name="perf_cpu_not_retested">没重测：%1$s</string>
-    <string name="perf_cpu_unmeasured">未测</string>
-    <string name="perf_cpu_unmeasured_with_reason">未测：%1$s</string>
-    <string name="perf_cpu_power_save_skipped">省电模式开着，测出来会偏低，关掉后再点重测</string>
-    <string name="perf_device_memory">%1$d GB 内存</string>
-    <string name="perf_device_cores">%1$d 核</string>
-    <string name="perf_device_max_ghz">最高 %1$s GHz</string>
-    <string name="perf_device_unknown">配置未知</string>
-    <string name="perf_tier_cost_line">%1$s\n总开销：%2$s</string>
-    <string name="perf_score_value">%1$d 分</string>
-    <string name="perf_score_tier">（%1$s）</string>
-    <string name="perf_score_custom">（自定义）</string>
-    <string name="perf_cost_decoration">键盘装饰特效</string>
-    <string name="perf_cost_ripple">按键涟漪</string>
-    <string name="perf_cost_sound">按键音效</string>
-    <string name="perf_cost_vibration">按键振动</string>
-    <string name="perf_cost_prediction">智能联想</string>
-    <string name="perf_cost_rerank">候选重排</string>
-    <string name="perf_cost_typing_stats">记录打字统计</string>
-    <string name="perf_cost_speech_resident">语音模型常驻</string>
-    <string name="perf_cost_speech_resident_note">语音模型常驻，多占数百 MB 内存</string>
-    <string name="perf_cost_line">性能开销（估算）：%1$s</string>
-    <string name="perf_cost_total_line">当前总开销（估算）：%1$s</string>
-    <string name="perf_cost_per_key">每键约 +%1$s ms</string>
-    <string name="perf_cost_memory">内存约 +%1$d MB</string>
     <string name="voice_ai_send_mode">发送时机</string>
     <string name="voice_ai_send_mode_desc">语音识别结束后要不要发；「仅已进 AI 模式」＝没进模式时和以前完全一样</string>
     <string name="voice_ai_send_current">（当前：%1$s）</string>
@@ -1337,15 +1131,6 @@
     <string name="voice_ai_group_send">发送</string>
     <string name="voice_ai_group_prompt">提示词</string>
     <string name="voice_ai_group_limits">失败与限制</string>
-    <string name="voice_ai_group_notes">提示与说明</string>
-    <string name="voice_ai_note_hold">按住空格说话</string>
-    <string name="voice_ai_note_hold_desc">语音还是原来那条链路（内置识别或外部识别服务），这里只接管「识别完之后」</string>
-    <string name="voice_ai_note_no_mode">没进任何模式</string>
-    <string name="voice_ai_note_no_mode_desc">按上面「发送时机」：仅已进模式时什么都不做，和以前一样</string>
-    <string name="voice_ai_note_cloud">云端语音同样接 AI</string>
-    <string name="voice_ai_note_cloud_desc">选了云端插件识别时，云端终稿同样按上面「发送时机」发 AI；回落本地后也按本页设置走</string>
-    <string name="voice_ai_note_no_endpoint">没配 AI 端点时不发</string>
-    <string name="voice_ai_note_no_endpoint_desc">AI 端点未配置时不联网，识别结果只上屏</string>
     <string name="voice_preferred_input">首选语音输入法</string>
     <string name="voice_local_model">本地语音模型</string>
     <string name="voice_js_plugins">JS语音插件</string>
@@ -1425,6 +1210,8 @@
     <string name="cloud_voice_plugins">云端语音插件</string>
     <string name="cloud_voice_plugins_desc">可选的云端识别（默认离线）</string>
 
+    <string name="cloud_voice_group_enable">云端识别</string>
+    <string name="cloud_voice_group_list">插件列表</string>
     <string name="cloud_voice_opt_in">开启云端语音</string>
     <string name="cloud_voice_opt_in_desc">关闭时一律使用本机离线识别；开启后仍需选择插件并填写密钥才会走云端。</string>
     <string name="cloud_voice_import">导入插件脚本</string>
@@ -1585,7 +1372,7 @@
     <string name="dict_manage_wordlist_checking">正在检查补全词表…</string>
     <string name="dict_manage_wordlist_installed">补全词表已安装</string>
     <string name="dict_manage_wordlist_missing">补全词表未安装，单词补全不可用。</string>
-    <string name="backup_restore">备份与还原</string>
+    <string name="backup_restore">备份与恢复</string>
     <string name="backup_title">备份与还原</string>
     <string name="backup_intro">把设置、剪贴板历史、常用语、选词偏好、输入统计、布局主题与用户词库（逐库文本快照）打包成一个加密文件（.jbk）。不含：已装方案文件（只备份当前方案选择）、语音模型、同步账号口令与 AI 服务商令牌；语音纠错与候选搭配学习记录也不在备份内。备份口令派生密钥后以 AES-256 加密，口令不保存在任何地方，丢失口令将无法还原。</string>
     <string name="backup_create">创建加密备份</string>
@@ -1656,8 +1443,6 @@
     <string name="user_dict_cancel">取消</string>
 
     <string name="appearance_title">外观</string>
-    <string name="appearance_editor_title">外观编辑</string>
-    <string name="appearance_editor_subtitle">外观预设与壁纸取色</string>
     <string name="appearance_preview_group">预览</string>
     <string name="appearance_preview_light">浅色</string>
     <string name="appearance_preview_dark">深色</string>
@@ -1794,7 +1579,7 @@
     <string name="theme_editor_key_inherit">继承整套配色</string>
     <string name="theme_editor_key_ref">引用：%1$s</string>
     <string name="theme_editor_key_clear">清除本键全部改动</string>
-    <string name="row_sub_skin">内置皮肤</string>
+    <string name="row_sub_skin">皮肤库与自定义</string>
     <string name="keyboard_theme_follow_system">皮肤跟随系统</string>
     <string name="color_mode_light">浅色</string>
     <string name="color_mode_dark">深色</string>
@@ -1854,8 +1639,8 @@
     <!-- 跟随说明（2026-11-07 按视频定稿重设计；2026-11-13 方案 A：按状态分支，开短句、关长句）。 -->
     <!-- 皮肤库页布局回退常驻提示（K-M4，2026-11-13）：与诊断屏文案一致。 -->
     <!-- 工具栏编辑（App 内，2026-10-29）：页名／列表／表单／动作名／槽位名 -->
-    <string name="toolbar_title">工具栏</string>
-    <string name="toolbar_settings_desc">编辑工具栏按钮与自定义工具栏</string>
+    <string name="toolbar_title">工具栏设置</string>
+    <string name="toolbar_settings_desc">工具栏按钮与排列顺序</string>
     <string name="toolbar_current">当前工具栏</string>
     <string name="toolbar_default">默认工具栏</string>
     <string name="toolbar_button_count">%1$d 个按钮</string>
@@ -1864,6 +1649,7 @@
     <string name="toolbar_edit_named">编辑：%1$s</string>
     <string name="toolbar_edit_current_hint">编辑当前工具栏的按钮</string>
     <string name="toolbar_custom_toolbars">自定义工具栏</string>
+    <string name="toolbar_manage_toolbars">管理工具栏</string>
     <string name="toolbar_new_toolbar">新建自定义工具栏</string>
     <string name="toolbar_select_toolbar">选择自定义工具栏</string>
     <string name="toolbar_hide_toolbar">隐藏工具栏</string>
@@ -1928,16 +1714,16 @@
     <string name="toolbar_name_empty">栏名不能为空</string>
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
-    <!-- 自定义符号栏（施工单 10 H2-5；2026-11-12 符号栏重做：删置顶） -->
-    <string name="symbol_bar_title">符号栏</string>
-    <string name="row_sub_symbol_bar">常用符号</string>
+    <!-- 九宫格快捷符号 -->
+    <!-- 九宫格快捷符号（C18） -->
+    <string name="symbol_bar_title">左侧符号栏</string>
+    <string name="row_sub_symbol_bar">键盘左侧竖栏的常用符号</string>
     <string name="symbol_bar_add_hint">新增符号</string>
     <string name="symbol_bar_save">保存</string>
-    <string name="symbol_bar_list_desc">列表就是符号面板上那排符号，拖动手柄排序，点垃圾桶删除。</string>
+    <string name="symbol_bar_list_desc">列表就是键盘左侧竖栏那排符号，拖动手柄排序，点垃圾桶删除。</string>
     <string name="symbol_bar_empty">未添加自定义符号</string>
-    <string name="symbol_bar_note">修改在下次打开符号面板时生效。</string>
+    <string name="symbol_bar_note">修改在下次打开键盘时生效。</string>
     <string name="symbol_bar_delete">删除</string>
-    <!-- 九宫格快捷符号（C18） -->
     <string name="t9_quick_symbols_title">九宫格快捷符号</string>
     <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>
     <string name="t9_quick_symbols_desc">九宫格下点句号键（。）依次打出这些符号；0.8 秒内再点替换为下一个符号。</string>
@@ -1951,59 +1737,6 @@
     <string name="t9_quick_symbols_reset_message">将清空当前自定义符号，恢复默认 6 个符号（，。？！、…）。</string>
     <string name="t9_quick_symbols_saved">已保存</string>
     <string name="t9_quick_symbols_reset_done">已恢复默认</string>
-    <!-- 硬件键盘设置（C05） -->
-    <string name="hardware_keyboard_title">硬件键盘设置</string>
-    <string name="row_sub_hardware_keyboard">外接键盘快捷键与候选跟随</string>
-    <string name="hardware_keyboard_status">当前状态</string>
-    <string name="hardware_keyboard_group_language">语言切换</string>
-    <string name="hardware_keyboard_ctrl_space">Ctrl + 空格</string>
-    <string name="hardware_keyboard_ctrl_space_sub">依次切换已启用的语言</string>
-    <string name="hardware_keyboard_shift_tap">单独轻按 Shift</string>
-    <string name="hardware_keyboard_shift_tap_sub">在当前语言和英文之间切换</string>
-    <string name="hardware_keyboard_group_tools">工具快捷键</string>
-    <string name="hardware_keyboard_tool_shortcuts">Ctrl / Alt 组合键</string>
-    <string name="hardware_keyboard_tool_shortcuts_sub">关闭后下面这些组合键交给应用</string>
-    <string name="hardware_keyboard_tools_note">Ctrl + .：切换中英文标点（英文模式固定半角）。\nCtrl + 回车：发送。\nAlt + V：打开或关闭剪贴板，方向键选择，回车粘贴并关闭，Esc 取消。\nAlt + H：开始或停止语音输入。\nSYM 键（有的全键盘手机）：打开或关闭符号页。</string>
-    <string name="hardware_keyboard_group_page">候选翻页</string>
-    <string name="hardware_keyboard_page_note">有候选时用这些键翻页，可多选</string>
-    <string name="hardware_keyboard_page_minus_equals">减号和等号</string>
-    <string name="hardware_keyboard_page_minus_equals_sub">− 上一页 / = 下一页</string>
-    <string name="hardware_keyboard_page_brackets">中括号</string>
-    <string name="hardware_keyboard_page_brackets_sub">[ 上一页 / ] 下一页</string>
-    <string name="hardware_keyboard_page_comma_period">逗号和句号</string>
-    <string name="hardware_keyboard_page_comma_period_sub">, 上一页 / . 下一页（含 &lt; / &gt;）</string>
-    <string name="hardware_keyboard_group_floating">浮窗</string>
-    <string name="hardware_keyboard_fixed_edge">浮窗位置</string>
-    <string name="hardware_keyboard_fixed_edge_sub">固定后工具条停在这一边，不能拖动</string>
-    <string name="hardware_keyboard_fixed_free">自由拖动</string>
-    <string name="hardware_keyboard_fixed_top">固定在顶部</string>
-    <string name="hardware_keyboard_fixed_bottom">固定在底部</string>
-    <string name="hardware_keyboard_fixed_left">固定在左侧</string>
-    <string name="hardware_keyboard_fixed_right">固定在右侧</string>
-    <string name="hardware_keyboard_edge_top">顶部</string>
-    <string name="hardware_keyboard_edge_bottom">底部</string>
-    <string name="hardware_keyboard_edge_left">左侧</string>
-    <string name="hardware_keyboard_edge_right">右侧</string>
-    <string name="hardware_keyboard_follow_cursor">候选跟随光标</string>
-    <string name="hardware_keyboard_follow_cursor_sub">候选条显示在光标旁边</string>
-    <string name="hardware_keyboard_association_in_window">联想也显示在候选条</string>
-    <string name="hardware_keyboard_association_in_window_sub">联想词和英文补全也显示在候选条里</string>
-    <string name="hardware_keyboard_avoid_editor">自动避开输入区域</string>
-    <string name="hardware_keyboard_avoid_editor_sub">候选条不挡住正在输入的地方</string>
-    <string name="hardware_keyboard_dock_edge">靠边停靠</string>
-    <string name="hardware_keyboard_dock_edge_sub">候选条拖到屏幕边缘时贴边停靠</string>
-    <string name="hardware_keyboard_bottom_bar">底部候选</string>
-    <string name="hardware_keyboard_bottom_bar_sub">停靠底边时候选栏铺满屏幕宽度</string>
-    <string name="hardware_keyboard_lock_position">锁定浮窗位置</string>
-    <string name="hardware_keyboard_lock_position_sub">工具条固定在当前位置</string>
-    <string name="hardware_keyboard_fixed_note">浮窗固定在%1$s，这项不起作用</string>
-    <string name="hardware_keyboard_drag_hint_locked">长按语言键选择语言。</string>
-    <string name="hardware_keyboard_drag_hint">拖动浮条可移动位置；长按语言键选择语言。</string>
-    <string name="hardware_keyboard_group_game">游戏</string>
-    <string name="hardware_keyboard_game_passthrough">游戏直通</string>
-    <string name="hardware_keyboard_game_passthrough_sub">在游戏里不弹键盘，按键直接给游戏</string>
-    <string name="hardware_keyboard_passthrough_apps">按应用直通</string>
-    <string name="hardware_keyboard_passthrough_apps_sub">打开的应用里不弹键盘，按键直接给应用。先在那个应用里用外接键盘打几个字，再回到这里打开。</string>
     <!-- 九键词组自训（C01） -->
     <string name="t9_self_train_title">九键词组自训</string>
     <string name="t9_self_train_enable">启用九键词组自训</string>
@@ -2126,7 +1859,6 @@
     <string name="action_hash_rime_deploy">部署</string>
     <string name="action_hash_rime_sync">同步</string>
     <string name="action_hash_toggle_embedded_input">内嵌输入切换</string>
-    <string name="action_hash_toggle_symbol_bar">符号条切换</string>
     <string name="action_hash_keyboard_menu">键盘菜单</string>
     <string name="action_hash_toggle_command_view">命令面板切换</string>
     <string name="action_hash_clear_clipboard">清空剪贴板</string>
@@ -2161,6 +1893,7 @@
     <string name="color_orange">橙色</string>
     <string name="color_custom">自定义颜色</string>
     <string name="fonts_title">字体</string>
+    <string name="keyboard_fonts">键盘字体</string>
     <string name="font_import_failed">导入失败：文件无效、格式不支持或超过 32MB。</string>
     <string name="font_import_failed_size">导入失败：文件超过 32MB。</string>
     <string name="font_import_failed_format">导入失败：格式不支持，仅支持 TTF/OTF 字体文件。</string>
@@ -2279,13 +2012,63 @@
     <string name="stats_img_period_month">本月</string>
     <string name="stats_img_period_year">今年</string>
     <string name="stats_img_rank">段位：%1$s · 累计 %2$d 字</string>
-    <string name="stats_img_totals">提交 %1$d 次 · %2$d 字 · 按键 %3$d 次</string>
-    <string name="stats_img_avg_speed">平均速度：%1$s</string>
     <string name="stats_img_accuracy">准确率（推断值）：%1$s</string>
     <string name="stats_img_category_heat">按键类别热力</string>
     <string name="stats_img_by_scheme">按方案分</string>
     <string name="stats_img_scheme_line">%1$s：提交 %2$d 次 · %3$d 字</string>
     <string name="stats_img_privacy">数据仅存本机 · 只记数量与耗时，不记输入内容</string>
+    <string name="stats_enabled_title">记录输入统计</string>
+    <string name="stats_enabled_desc">关闭后不再记录新的输入数据，已有数据仍可查看、导出与清除。</string>
+    <string name="stats_share_image_modules">图片模块</string>
+    <string name="stats_module_hero">段位总览</string>
+    <string name="stats_module_totals">分段四项</string>
+    <string name="stats_diagnosis_title">输入方案效率诊断</string>
+    <string name="stats_diagnosis_global_note">全局量，不受方案过滤影响</string>
+    <string name="stats_summary_30d">近30天记录</string>
+    <string name="stats_summary_total">累计总记录</string>
+    <string name="stats_summary_active_avg">活跃%1$d天 · 日均%2$.0f字</string>
+    <string name="stats_summary_30d_detail">有效%1$s · 综合键准%2$s · 回改%3$d次</string>
+    <string name="stats_summary_total_detail">有效%1$s · 最长连续%2$d天</string>
+    <string name="stats_peak_title">个人巅峰纪录</string>
+    <string name="stats_peak_burst15">15秒爆发极速</string>
+    <string name="stats_peak_burst60">60秒持续极速</string>
+    <string name="stats_peak_day">单日最高字数</string>
+    <string name="stats_peak_with_date">%1$s（%2$s）</string>
+    <string name="stats_peak_day_value">%1$d字（%2$s）</string>
+    <string name="stats_calendar_title">活跃日历</string>
+    <string name="stats_calendar_note">按每日累计有效上屏字符数统计 · 近52周</string>
+    <string name="stats_calendar_less">少</string>
+    <string name="stats_calendar_more">多</string>
+    <string name="stats_trend_title">历史速度趋势 · 近50次</string>
+    <string name="stats_trend_avg10">近10次均值 %1$s</string>
+    <string name="stats_trend_avg50">近50次均值 %1$s</string>
+    <string name="stats_dist_title">速度区间分布（字/分）</string>
+    <string name="stats_dist_comfort">舒适区 &lt;50 字/分</string>
+    <string name="stats_session_title">最近会话</string>
+    <string name="stats_session_chars_time">%1$d字 · %2$s</string>
+    <string name="stats_session_speed">速度</string>
+    <string name="stats_session_keypress_ratio">击键比</string>
+    <string name="stats_session_code_len">码长</string>
+    <string name="stats_session_accuracy">键准</string>
+    <string name="stats_session_corrections">回改</string>
+    <string name="stats_typing_time">输入用时</string>
+    <string name="stats_effective_keypresses">有效击键数</string>
+    <string name="stats_key_accuracy">键准</string>
+    <string name="stats_actual_code_len">实际码长</string>
+    <string name="stats_theoretical_code_len">理论码长</string>
+    <string name="stats_chars_per_commit">次均字数</string>
+    <string name="stats_phrase_char_ratio">词组字占比</string>
+    <string name="stats_first_choice_rate">首选命中率</string>
+    <string name="stats_page_flip_rate">选重翻页率</string>
+    <string name="stats_heat_total">累计 %1$d 键</string>
+    <string name="stats_heat_legend_untouched">未点击</string>
+    <string name="stats_heat_legend_low">低频</string>
+    <string name="stats_heat_legend_high">高频</string>
+    <string name="stats_typing_seconds">%1$d 秒</string>
+    <string name="stats_typing_minutes">%1$s 分</string>
+    <string name="stats_typing_hours">%1$s 小时</string>
+    <string name="stats_seconds1">%1$s秒</string>
+    <string name="stats_session_today">今天 %1$s</string>
     <string name="perf_panel_title">键盘性能</string>
     <string name="perf_send">发送</string>
     <string name="perf_copy">复制</string>
@@ -2307,8 +2090,6 @@
     <string name="perf_event_frame_lag">帧迟到</string>
     <string name="perf_event_frame_suspend">帧挂起</string>
     <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s，最小 %5$d %3$s，p95 %6$d %3$s</string>
-    <string name="symbol_bar_config_invalid">符号栏配置无效</string>
-    <string name="symbol_bar_not_configured">符号栏未配置</string>
     <string name="voice_hint_start_failed">语音启动失败，请重试</string>
     <string name="voice_hint_recorder_failed">录音异常，请检查麦克风</string>
     <string name="voice_hint_audio_too_long">录音过长，已识别已录部分</string>
@@ -2528,25 +2309,6 @@
     <string name="icon_theme_copy_code">复制码字</string>
     <string name="icon_theme_code_copied">码字已复制</string>
     <string name="icon_theme_name_exists">同名图标主题已存在</string>
-    <!-- E08 部件反查 IDS -->
-    <string name="ids_reverse_title">部件反查 IDS</string>
-    <string name="row_sub_ids_reverse">按部件或拼音反查汉字（I 开头）</string>
-    <string name="ids_lookup_enable">启用部件反查</string>
-    <string name="ids_lookup_enable_desc">输入 I + 部件查字，如 I木木</string>
-    <string name="ids_data_status">数据状态：%1$s</string>
-    <string name="ids_data_download">下载 / 更新数据</string>
-    <string name="ids_data_rollback">回滚到上一份数据</string>
-    <string name="ids_data_not_downloaded">未下载数据</string>
-    <string name="ids_data_ready">已就绪（%1$d 条）</string>
-    <string name="ids_data_corrupt">数据损坏，已保留上一份可用数据（%1$s）</string>
-    <string name="ids_download_ok">数据已更新（%1$d 条）</string>
-    <string name="ids_download_failed">下载失败，已保留上一份可用数据（%1$s）</string>
-    <string name="ids_rollback_ok">已回滚到上一份可用数据</string>
-    <string name="ids_rollback_none">没有可回滚的上一份数据</string>
-    <string name="ids_test_query">试查</string>
-    <string name="ids_test_hint">输入如 I木木</string>
-    <string name="ids_test_need_trigger">以大写 I 开头，如 I木木</string>
-    <string name="ids_test_no_result">没有匹配的字</string>
 
     <!-- E04 外语学习 -->
     <string name="language_learning_title">外语学习</string>
@@ -2610,6 +2372,7 @@
     <!-- E03 诗词提示 -->
     <string name="poetry_title">诗词提示</string>
     <string name="row_sub_poetry">打诗名或一句调出整首</string>
+    <string name="poetry_display">显示与阈值</string>
     <string name="poetry_enable">启用诗词提示</string>
     <string name="poetry_max_display">最多显示几条</string>
     <string name="poetry_max_display_value">%1$d 条</string>
@@ -2787,4 +2550,39 @@
     <string name="smart_learning_cancel">取消</string>
     <string name="smart_learning_confirm">确定</string>
     <string name="smart_learning_delete">删除</string>
+    <!-- 主题设置页（关于 → 主题） -->
+    <string name="theme_title">外观</string>
+    <string name="about_theme_entry">外观与主题</string>
+    <string name="about_diag_mode_sub">开启后记录按键到上屏的耗时，用于排查输入延迟</string>
+    <string name="theme_subtitle">主题模式、深色模式、主题色、导航栏、液态玻璃、字号</string>
+    <string name="theme_group_mode">主题模式</string>
+    <string name="theme_group_dark">深色模式</string>
+    <string name="theme_group_palette">主题色</string>
+    <string name="theme_group_nav">导航栏</string>
+    <string name="theme_group_tab_anim">标签动画</string>
+    <string name="theme_group_glass">液态玻璃</string>
+    <string name="theme_group_font">字号</string>
+    <string name="theme_mode_follow">跟随系统</string>
+    <string name="theme_mode_monet">莫奈色</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
+    <string name="theme_dark_standard">标准</string>
+    <string name="theme_dark_pure_black">纯黑</string>
+    <string name="theme_nav_floating">悬浮</string>
+    <string name="theme_nav_docked">停靠</string>
+    <string name="theme_tab_anim_slide">滑动</string>
+    <string name="theme_tab_anim_fade">淡入</string>
+    <string name="theme_glass_none">无</string>
+    <string name="theme_glass_standard">标准</string>
+    <string name="theme_glass_ultra">极致</string>
+    <string name="palette_brand">松石绿</string>
+    <string name="palette_monet">莫奈</string>
+    <string name="palette_iris">鸢尾紫</string>
+    <string name="palette_clay">暖陶棕</string>
+    <string name="palette_graphite">石墨灰</string>
+    <string name="palette_seasalt">海盐青</string>
+    <string name="palette_rose">玫瑰粉</string>
+    <string name="palette_amber">琥珀金</string>
+    <string name="palette_midnight">午夜靛</string>
+    <string name="common_delete">删除</string>
 </resources>

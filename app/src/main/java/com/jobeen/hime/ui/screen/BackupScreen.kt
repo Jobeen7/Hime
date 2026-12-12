@@ -6,14 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import com.jobeen.hime.base.util.FileStamp
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,8 +19,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.FileStamp
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 中断还原横幅主文案是否提回滚（D-L1，WO36）：回滚入口禁用时
@@ -63,22 +62,16 @@ fun BackupScreen(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     SettingsPageScaffold(
-        title = stringResource(R.string.backup_title),
+        title = stringResource(R.string.backup_restore),
         onBack = onBack,
     ) {
             // 中断还原提示（D-S2）：上次还原被进程杀死中断，journal 仍在。
             // 中断还原提示用 errorContainer，本色即语义，不走 GroupCard
             // （莫奈色会丢掉错误含义）。
             state.interruptedRestore?.let { info ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
+                ScreenComponent.ErrorCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
@@ -114,24 +107,21 @@ fun BackupScreen(
                         androidx.compose.foundation.layout.Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Button(
+                            PrismSmallButton(
+                                text = stringResource(R.string.backup_restore_interrupted_reimport),
                                 onClick = onPickRestoreFile,
                                 enabled = state.busyText == null,
-                            ) {
-                                Text(stringResource(R.string.backup_restore_interrupted_reimport))
-                            }
-                            OutlinedButton(
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.backup_restore_interrupted_rollback),
                                 onClick = onRollbackInterruptedRestore,
                                 enabled = state.busyText == null && info.snapshotAvailable,
-                            ) {
-                                Text(stringResource(R.string.backup_restore_interrupted_rollback))
-                            }
-                            OutlinedButton(
+                            )
+                            PrismSmallButton(
+                                text = stringResource(R.string.backup_restore_interrupted_dismiss),
                                 onClick = onDismissInterruptedRestore,
                                 enabled = state.busyText == null,
-                            ) {
-                                Text(stringResource(R.string.backup_restore_interrupted_dismiss))
-                            }
+                            )
                         }
                     }
                 }
@@ -142,11 +132,6 @@ fun BackupScreen(
             // 备份门控（原合并页分流）：关时备份构建返回空，不落盘。
             GroupCard {
                 MergedGateRow(MergeFeatureGate.Feature.BACKUP)
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            GroupCard {
                 Text(
                     text = stringResource(R.string.backup_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -156,30 +141,30 @@ fun BackupScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            Button(
+            // Jime `PrismWideButton`：48dp 高、强调色实心、按压 0.96。
+            PrismWideButton(
+                text = stringResource(R.string.backup_create),
                 onClick = { state.showCreatePasswordDialog = true },
                 enabled = state.busyText == null,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.backup_create))
-            }
+            )
 
             Spacer(Modifier.height(8.dp))
 
-            OutlinedButton(
+            PrismWideButton(
+                text = stringResource(R.string.backup_restore_from_file),
                 onClick = onPickRestoreFile,
                 enabled = state.busyText == null,
+                primary = false,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.backup_restore_from_file))
-            }
+            )
 
             Spacer(Modifier.height(12.dp))
 
             Text(
                 text = stringResource(R.string.backup_restore_warning),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
 
             // S24：备份完成报告（四项是否在内＋超限原因与数值）。
@@ -221,7 +206,7 @@ fun BackupScreen(
             title = stringResource(R.string.backup_create),
             body = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    PrismTextField(
                         shape = MaterialTheme.shapes.medium,
                         value = pw,
                         onValueChange = { pw = it; error = null },
@@ -231,7 +216,7 @@ fun BackupScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    PrismTextField(
                         shape = MaterialTheme.shapes.medium,
                         value = pw2,
                         onValueChange = { pw2 = it; error = null },
@@ -273,7 +258,7 @@ fun BackupScreen(
             onDismissRequest = { state.showRestorePasswordDialog = false },
             title = stringResource(R.string.backup_restore_from_file),
             body = {
-                OutlinedTextField(
+                PrismTextField(
                     shape = MaterialTheme.shapes.medium,
                     value = pw,
                     onValueChange = { pw = it },

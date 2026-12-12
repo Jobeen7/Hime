@@ -2,7 +2,14 @@
 
 package com.jobeen.hime.ui.screen
 
+import androidx.compose.ui.graphics.Color
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.input.keyboard.key.KeyDef
 import com.jobeen.hime.input.stats.InputStats
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * 输入统计屏的纯展示格式化（无 Android 依赖，可单测）。
@@ -54,6 +61,16 @@ data class StatsLabels(
     val heatLine: String,
     /** 键盘热力空态。 */
     val heatEmpty: String,
+    /** 输入用时秒模板：%1$d 秒数。 */
+    val typingSeconds: String,
+    /** 输入用时分模板：%1$s 分钟数（去尾零）。 */
+    val typingMinutes: String,
+    /** 输入用时小时模板：%1$s 小时数（去尾零）。 */
+    val typingHours: String,
+    /** 会话秒数模板：%1$s 秒数（1 位小数）。 */
+    val seconds1: String,
+    /** 会话当日模板：%1$s 时分。 */
+    val sessionToday: String,
 )
 
 /** 分段标签：WEEK 沿用滚动 7 天聚合，仅标签按参考写作“本周”。 */
@@ -79,6 +96,89 @@ fun formatAccuracy(accuracy: Double?): String =
 fun formatMistouchRate(corrections: Long, keypresses: Long): String {
     if (keypresses <= 0L) return "—"
     return "%.1f%%".format(corrections * 100.0 / keypresses)
+}
+
+/**
+ * 输入用时：0 → “—”；<1 分钟按秒，<1 小时按分钟（1 位小数，
+ * 整数去尾零），否则按小时。打字时长只累计按键间隔≤5 秒的
+ * 段，0 不等于“0 分钟”。
+ */
+fun formatTypingMinutes(typingMs: Long, labels: StatsLabels): String {
+    if (typingMs <= 0L) return "—"
+    if (typingMs < 60_000L) return String.format(labels.typingSeconds, typingMs / 1000)
+    if (typingMs < 3_600_000L) {
+        return String.format(labels.typingMinutes, trimOneDecimal(typingMs / 60_000.0))
+    }
+    return String.format(labels.typingHours, trimOneDecimal(typingMs / 3_600_000.0))
+}
+
+/** 1 位小数去尾零（9.0 → “9”，1.5 → “1.5”；固定 Locale.US，
+ * 否则逗号小数点地区去尾零失效）。 */
+private fun trimOneDecimal(value: Double): String =
+    "%.1f".format(Locale.US, value).trimEnd('0').trimEnd('.')
+
+/** 比率：null → “—”，否则 1 位小数百分比。 */
+fun formatPercent1(ratio: Double?): String =
+    ratio?.let { "%.1f%%".format(it * 100) } ?: "—"
+
+/** 小数：null → “—”，否则 2 位小数。 */
+fun formatDecimal2(value: Double?): String =
+    value?.let { "%.2f".format(it) } ?: "—"
+
+/** 月日：“20261210”→“12/10”（日期键非 8 位时原样返回）。 */
+fun formatMonthDay(dateKey: String): String =
+    if (dateKey.length == 8) "${dateKey.substring(4, 6)}/${dateKey.substring(6, 8)}" else dateKey
+
+/** 会话时间：当日显“今天 HH:mm”，否则“MM/dd HH:mm”。 */
+fun formatSessionTime(startMs: Long, nowMs: Long, labels: StatsLabels): String {
+    val start = Calendar.getInstance().apply { timeInMillis = startMs }
+    val now = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val hm = "%02d:%02d".format(start.get(Calendar.HOUR_OF_DAY), start.get(Calendar.MINUTE))
+    val sameDay = start.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+        start.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+    return if (sameDay) {
+        String.format(labels.sessionToday, hm)
+    } else {
+        "${SimpleDateFormat("MM/dd", Locale.US).format(Date(startMs))} $hm"
+    }
+}
+
+/** 秒数：1 位小数秒；0 → “—”（会话条“10字·6.5秒”用）。 */
+fun formatSeconds1(typingMs: Long, labels: StatsLabels): String =
+    if (typingMs <= 0L) "—" else String.format(labels.seconds1, "%.1f".format(typingMs / 1000.0))
+
+/** 热力格键面色（皮肤上色用）：按变体取皮肤的键面色／键字色，
+ * 与键盘实取色链同口径（BaseKeyboard 预览弹窗：AltForeground
+ * 同 Normal，None 面透明、字 keyText）。 */
+fun heatKeyFaceColors(
+    variant: KeyDef.Appearance.Variant,
+    skin: KeyboardColors.ColorScheme,
+): Pair<Color, Color> = when (variant) {
+    KeyDef.Appearance.Variant.Normal,
+    KeyDef.Appearance.Variant.AltForeground -> Color(skin.keyBackground) to Color(skin.keyText)
+    KeyDef.Appearance.Variant.Alternative -> Color(skin.specialKeyBackground) to Color(skin.specialKeyText)
+    KeyDef.Appearance.Variant.Accent -> Color(skin.accentKeyBackground) to Color(skin.accentKeyText)
+    KeyDef.Appearance.Variant.None -> Color.Transparent to Color(skin.keyText)
+}
+
+/**
+ * 热力格底色：未点击原样键面色；已点击按次数占最高键的比例把主题
+ * 强调色叠在键面上（0.20＋0.40×比例，下限 0.20 保证低频与未点击
+ * 在肉眼上可区分，另有色相不同）。source-over 手算（本版 Compose
+ * 无 compositeOver）。
+ */
+fun heatCellColor(base: Color, fraction: Float, primary: Color): Color {
+    if (fraction <= 0f) return base
+    val fgA = 0.20f + 0.40f * fraction.coerceIn(0f, 1f)
+    val bgA = base.alpha
+    val outA = fgA + bgA * (1 - fgA)
+    if (outA <= 0f) return Color.Transparent
+    return Color(
+        red = (primary.red * fgA + base.red * bgA * (1 - fgA)) / outA,
+        green = (primary.green * fgA + base.green * bgA * (1 - fgA)) / outA,
+        blue = (primary.blue * fgA + base.blue * bgA * (1 - fgA)) / outA,
+        alpha = outA,
+    )
 }
 
 /**

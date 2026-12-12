@@ -27,7 +27,6 @@ import com.jobeen.hime.input.keyboard.key.CustomGestureView
 import com.jobeen.hime.input.keyboard.key.ImageKeyView
 import com.jobeen.hime.input.keyboard.key.ImageTextKeyView
 import com.jobeen.hime.input.keyboard.key.KeyboardAction
-import com.jobeen.hime.ui.SymbolBarSettingsActivity
 import com.jobeen.hime.input.keyboard.key.keySoundKindForPressAction
 import com.jobeen.hime.input.keyboard.key.KeyActionListener
 import com.jobeen.hime.input.keyboard.key.KeyDef
@@ -160,7 +159,7 @@ abstract class BaseKeyboard(
     companion object {
         /**
          * 侧栏标点双表（M1：T9/Compact/T15 三处逐字相同的唯一实现；
-         * T15 只合标点表，不合喂项决策——其侧栏不走用户符号栏）。
+         * T15 只合标点表，不合喂项决策）。
          */
         internal val FULL_WIDTH_PUNCTUATIONS: List<String> =
             listOf("，", "。", "？", "！", "：", "~", "...")
@@ -170,22 +169,20 @@ abstract class BaseKeyboard(
         /**
          * 侧栏喂项决策（M1：原 T9Keyboard 与 CompactKeyboard 两处同形
          * resolveSidePanelItems 的唯一实现，纯函数）：
-         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项＋自定义入口；
-         * 否则喂用户符号栏（回落）。未走的分支不构建（userSymbolItems
-         * 读符号存、pinyinItems 建拼音项，只在走该分支时调一次）。
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项；
+         * 否则喂固定符号列（回落）。未走的分支不构建。
          * Generic 的 AUX_BAR/NUMERIC 分支口径不同（恒喂、不吃候选），
          * 不走本决策，见 GenericLayoutKeyboard。
          */
         internal fun resolveSidePanelItems(
             candidates: List<CandidatePinYin>,
             auxBarItems: List<KeyDef>,
-            customEntry: KeyDef,
-            userSymbolItems: () -> List<KeyDef>,
+            symbolItems: () -> List<KeyDef>,
             pinyinItems: () -> List<KeyDef>,
         ): List<KeyDef> = when {
             candidates.isNotEmpty() -> pinyinItems()
-            auxBarItems.isNotEmpty() -> auxBarItems + customEntry
-            else -> userSymbolItems()
+            auxBarItems.isNotEmpty() -> auxBarItems
+            else -> symbolItems()
         }
 
         /**
@@ -1239,15 +1236,6 @@ abstract class BaseKeyboard(
     }
 
     protected open fun onAction(action: KeyboardAction) {
-        // M1：“自定义”入口就地处理（原 T9/Compact/Generic 三处同款覆写
-        // 的唯一实现）：直接起符号设置页，不下发引擎、不进服务分发，
-        // 也不记按键埋点／统计（与原三处 early-return 同口径）。
-        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
-            val intent = Intent(context, SymbolBarSettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(intent) }
-            return
-        }
         // 性能埋点（2026-10-29 item-1 B）：按键分发起点，终点在
         // MessageHandler 的 Commit 处理（配对窗口 2s，首个提交为准）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteKeyPress()
@@ -1260,8 +1248,9 @@ abstract class BaseKeyboard(
             KeyLatencyProbe.started()
         }
         // 输入统计（2026-10-29 item-1 C）：按键计数（语音拖动
-        // 探针除外，见 InputStats.noteKeyPress）。
-        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action)
+        // 探针除外，见 InputStats.noteKeyPress）；带键盘名，热力
+        // 网格跟当期多数布局走（九宫格／26 键）。
+        com.jobeen.hime.input.stats.InputStats.noteKeyPress(action, name())
         // 回车精简决策：图标不再决定行为（旧的按 returnKeyIcon
         // 换成 MultiReturnAction 的变换已删），长按 force 旁路已删。
         // 这里只把键盘身份（有无专用换行键）填进动作，真正的

@@ -29,11 +29,11 @@
 
     <!-- 外部调用面（WO52 4.1）：仅与 Hime 同签名的应用可调起 ExternalActionActivity -->
     <permission
-        android:name="com.jobeen.hime.permission.EXTERNAL_ACTION"
+        android:name="${applicationId}.permission.EXTERNAL_ACTION"
         android:protectionLevel="signature" />
     <!-- D05 外部语音输入接口：仅与 Hime 同签名的应用可绑定 ExternalSpeechService -->
     <permission
-        android:name="com.jobeen.hime.permission.EXTERNAL_SPEECH"
+        android:name="${applicationId}.permission.EXTERNAL_SPEECH"
         android:protectionLevel="signature" />
     <!-- 后台定期同步：跨重启持久化任务需此权限（JobScheduler setPersisted） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -59,10 +59,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Ime">
 
+        <!-- 2026-12-11 singleTop → singleTask：主页是任务的根页，singleTop 只在
+            它正好位于栈顶时才复用，从二级页/桌面图标再进来会另起一个实例。
+            栈里出现两个主页时，返回会落到那个「页签还停在别的页」的旧实例上
+             —— 用户看到的就是「左滑返回回到错的页」。singleTask 保证全进程
+             只有一个主页实例，重复进入走 onNewIntent（deep link / 页签 extra
+             都在那里处理）。 -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.Ime">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -662,19 +668,13 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
-            android:name=".ui.SymbolBarSettingsActivity"
+            android:name=".ui.T9QuickSymbolsActivity"
             android:exported="false"
-            android:label="@string/symbol_bar_title"
+            android:label="@string/t9_quick_symbols_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
 
-        <activity
-            android:name=".ui.HardwareKeyboardSettingsActivity"
-            android:exported="false"
-            android:label="@string/hardware_keyboard_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
 
 
@@ -708,7 +708,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:permission="com.jobeen.hime.permission.EXTERNAL_ACTION"
+            android:permission="${applicationId}.permission.EXTERNAL_ACTION"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.jobeen.hime.action.DEPLOY" />
@@ -881,12 +881,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.PerformanceSettingsActivity"
-            android:exported="false"
-            android:label="@string/performance_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.CloudVoicePluginsActivity"
@@ -925,7 +919,7 @@
         <service
             android:name=".base.speech.external.ExternalSpeechService"
             android:exported="true"
-            android:permission="com.jobeen.hime.permission.EXTERNAL_SPEECH">
+            android:permission="${applicationId}.permission.EXTERNAL_SPEECH">
             <intent-filter>
                 <action android:name="com.jobeen.hime.action.EXTERNAL_SPEECH" />
             </intent-filter>

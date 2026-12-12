@@ -73,6 +73,8 @@ Foxlet AAR 供应链（P1-7）：上游为 yinvoke/foxlet-translate v0.5.0（构
 | Timber | 日志 | Copyright (C) 2013 Jake Wharton | Apache-2.0 |
 | Splitties | 安卓 DSL 工具集 | Copyright (C) 2015 Louis CAD | Apache-2.0 |
 | Rhino（Mozilla，`org.mozilla:rhino:1.8.0`） | JS 引擎（语音插件的脚本运行时） | Mozilla | MPL-2.0 |
+| backdrop（kyant0，`io.github.kyant0:backdrop:2.0.2`） | 玻璃 backdrop 渲染 | kyant0 | Apache-2.0 |
+| shapes（kyant0，`io.github.kyant0:shapes:1.2.1`） | 形状库 | kyant0 | Apache-2.0 |
 
 ## 数据与方案
 

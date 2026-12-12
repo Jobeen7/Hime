@@ -3,14 +3,11 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,13 +30,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.net.URLEncoder
 import com.jobeen.hime.engine.rime.data.userdict.UserDictPrefs
 import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
 import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
-import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
-import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -121,113 +119,99 @@ fun RimeScreen(
         onBack = onBack,
     ) {
             GroupCard {
-                NavRow(
+                PrismRow(
+                    horizontalPadding = 0.dp,
                     title = stringResource(R.string.rime_assistant_title),
                     subtitle = stringResource(R.string.rime_assistant_summary),
+                    modifier = Modifier.rowAnchor(stringResource(R.string.rime_assistant_title)),
                     onClick = onAssistantClick,
                 )
             }
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                ) {
-                    SwitchRow(
-                        title = stringResource(R.string.rime_notice),
-                        checked = noticeEnabled,
-                        onCheckedChange = {
-                            noticeEnabled = it
-                            RimeSyncPrefs.setNoticeEnabled(context, it)
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.rime_notice_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
-                    )
+                val noticeTitle = stringResource(R.string.rime_notice)
+                val onNoticeChange: (Boolean) -> Unit = {
+                    noticeEnabled = it
+                    RimeSyncPrefs.setNoticeEnabled(context, it)
                 }
+                // 说明走行副标题（与标题 2dp 间距、双行纵距），
+                // 不再另起 Text 叠单行纵距把间距拉大。
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = noticeTitle,
+                    subtitle = stringResource(R.string.rime_notice_desc),
+                    modifier = Modifier.rowAnchor(noticeTitle),
+                    onClick = { onNoticeChange(!noticeEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = noticeEnabled, onCheckedChange = onNoticeChange)
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { uuidEdit = syncFolderUuid }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_folder),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = syncFolderUuid,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .clickable(enabled = webdavConfigured) {
-                            pathEdit = syncRemotePath
-                        }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_folder_path),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (webdavConfigured) {
-                            syncRemotePath
-                        } else {
-                            stringResource(R.string.rime_sync_folder_unconfigured)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = webdavConfigured && !cleanupBusy) {
-                            scope.launch {
-                                cleanupBusy = true
-                                val result = WebDavSync.listUuidRootEntries(syncFolderUuid)
-                                cleanupBusy = false
-                                result.onSuccess { entries ->
-                                    if (entries.isEmpty()) {
-                                        toast(
-                                            msgCleanupEmpty
-                                        )
-                                    } else {
-                                        cleanupEntries = entries
-                                    }
-                                }.onFailure {
-                                    // 取消不是失败（S-M1）：不报失败提示。
-                                    if (DeepErrorMapper.isCancellation(it)) return@onFailure
-                                    Timber.w(it, "Rime sync cleanup list failed")
+                // UUID 走副标题整宽换行：放尾随会把标题挤成「同/…」
+                // （尾随不让宽、标题列 weight 被压到最小，2026-12-12 装机）。
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = stringResource(R.string.rime_sync_folder),
+                    subtitle = syncFolderUuid,
+                    modifier = Modifier.rowAnchor(stringResource(R.string.rime_sync_folder)),
+                    onClick = { uuidEdit = syncFolderUuid },
+                    showChevron = false,
+                )
+                // 裸行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+                // 副标题不限行（组件默认）。未配置时只不可点、不置灰：
+                // 标题/副标题颜色与同卡其他行一致走 prism token
+                // （enabled=false 会整行 alpha 0.4 像禁用，2026-12-12 装机）。
+                PrismRow(
+                    title = stringResource(R.string.rime_sync_folder_path),
+                    subtitle = if (webdavConfigured) {
+                        syncRemotePath
+                    } else {
+                        stringResource(R.string.rime_sync_folder_unconfigured)
+                    },
+                    onClick = if (webdavConfigured) {
+                        { pathEdit = syncRemotePath }
+                    } else {
+                        null
+                    },
+                    showChevron = false,
+                    horizontalPadding = 0.dp,
+                )
+                PrismRow(
+                    title = stringResource(R.string.rime_sync_cleanup_orphans),
+                    showChevron = false,
+                    horizontalPadding = 0.dp,
+                    onClick = if (webdavConfigured && !cleanupBusy) {
+                        {
+                        scope.launch {
+                            cleanupBusy = true
+                            val result = WebDavSync.listUuidRootEntries(syncFolderUuid)
+                            cleanupBusy = false
+                            result.onSuccess { entries ->
+                                if (entries.isEmpty()) {
                                     toast(
-                                        DeepErrorMapper.userMessage(context, it),
+                                        msgCleanupEmpty
                                     )
+                                } else {
+                                    cleanupEntries = entries
                                 }
+                            }.onFailure {
+                                // 取消不是失败（S-M1）：不报失败提示。
+                                if (DeepErrorMapper.isCancellation(it)) return@onFailure
+                                Timber.w(it, "Rime sync cleanup list failed")
+                                toast(
+                                    DeepErrorMapper.userMessage(context, it),
+                                )
                             }
                         }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_cleanup_orphans),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                        }
+                    } else {
+                        null
+                    },
+                )
             }
-            // 外部引擎（原合并页分流）：门控＋端点＋编解码演示。
-            MergedExternalSection()
     }
 
     // 同步文件夹编辑：单段名，非法不保存、弹窗不关闭。

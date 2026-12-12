@@ -102,8 +102,8 @@ class SimplifyDeadCodeGuardTest {
         assertZero("rebuildHorizontalStrip", code, self)
         // 设置/UI NEW-1/2/3/5
         assertZero("DictionaryActivity", code, self)
-        // scheme_tool_title 已复活，不 gate：#340 三页挂接后为活串
-        //（目录行 + 方案工具页标题共三处引用，#335 的删除已撤回）。
+        // 方案工具整删（2026-12-12）：防复活。
+        assertZero("scheme_tool_title", code, self)
         assertZero("skin_switch_check", code, self)
         assertZero("SWITCH_SCALE", code, self)
         // 语音/AI VA-D1–D11（resolvePreset/onRecognized/installedBytes
@@ -192,7 +192,14 @@ class SimplifyDeadCodeGuardTest {
                 if ("com.google.android.material" in line) hits.add("${f.path}:${idx + 1}")
             }
         }
-        assertTrue("material 只能由 PerfPanelSupport 的 Hct import 引用：$hits", hits.size == 1 && "PerfPanelSupport" in hits[0])
+        // 液态玻璃入树后 DockLens 同用 Hct 算透镜（与 PerfPanelSupport
+        // 同一用途、同一依赖，不新增依赖）；ThemeColor 死代码已删
+        // （深审修复批），引用只剩这两处。
+        val allowed = listOf("PerfPanelSupport", "DockLens")
+        assertTrue(
+            "material 只能由 Hct 用途文件引用：$hits",
+            hits.all { h -> allowed.any { it in h } } && hits.size == 2,
+        )
     }
 
     @Test

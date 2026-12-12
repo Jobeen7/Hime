@@ -7,29 +7,17 @@ import org.junit.Test
 
 /**
  * m-10/m-11：外观编辑器与皮肤页激活口进诊断日志——外观编辑器曾零
- * DiagLog 点位，皮肤页 5 个激活口（风景/包家族/默认/莫奈/随机）
+ * DiagLog 点位，皮肤页 4 个激活口（风景/包家族/默认/莫奈，随机主题已删）
  * 无日志。Compose 组合逻辑无法在 JVM 实例化，以源码扫描钉死。
  */
 class ActivationDiagLogTest {
 
     @Test
-    fun `appearance editor logs preset wallpaper and reset actions`() {
-        val text = readMain("ui/screen/AppearanceEditorScreen.kt")
-        assertTrue(text.contains("\"appearance-editor\", \"preset_apply\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_pick_failed\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_apply\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_apply_failed\""))
-        assertTrue(text.contains("\"appearance-editor\", \"reset_default\""))
-    }
-
-    @Test
-    fun `library logs all five activation ports`() {
+    fun `library logs all four activation ports`() {
         val text = readMain("ui/screen/BuiltinThemeScreen.kt")
         assertTrue(text.contains("\"library\", \"pack_family_apply\""))
         assertTrue(text.contains("\"library\", \"scenery_apply\""))
         assertTrue(text.contains("\"library\", \"monet_apply\""))
-        assertTrue(text.contains("\"library\", \"random_apply\""))
-        assertTrue(text.contains("\"library\", \"random_apply_failed\""))
         assertTrue(text.contains("\"library\", \"default_theme_apply\""))
     }
 

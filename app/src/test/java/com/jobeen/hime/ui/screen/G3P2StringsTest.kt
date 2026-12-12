@@ -62,39 +62,6 @@ class G3P2StringsTest {
         assertTrue("纠错示例须走资源串", source.contains("R.string.voice_correction_example"))
     }
 
-    // ---- 第七遍 G3-P2-1：性能页整页中文硬编码（红：基线两文件仍直存中文） ----
-    @Test
-    fun performanceScreenHasNoHardcodedChineseLiterals() {
-        val screen = read("ui/screen/PerformanceSettingsScreen.kt")
-        for (literal in listOf(
-            "\"高配\"", "\"中配\"", "\"低配\"",
-            "\"装饰特效和涟漪全开", "\"保留装饰特效", "\"关装饰特效和涟漪",
-            "\"永不\"", " 分钟\"", "\"按本机配置选",
-            "\"CPU 未测\"", "\"内存不到",
-            "\"测试中…\"", "\"单线程 ", "\"双线程 ", "\"刚重测\"", "\"没重测：",
-            "\"未测\"", " GB 内存\"", " 核\"", "\"最高 ", "\"配置未知\"",
-            "\"省电模式开着", "\"没有额外开销\"", "总开销：\"",
-            "\"（自定义）\"", "} 分\"",
-        )) {
-            assertFalse("性能页仍有中文硬编码：$literal", screen.contains(literal))
-        }
-        assertTrue("档位名须走资源串", screen.contains("R.string.perf_tier_high"))
-    }
-
-    @Test
-    fun performanceCostsHasNoHardcodedChineseLiterals() {
-        val source = read("data/merge/PerformanceCosts.kt")
-        for (literal in listOf(
-            "\"键盘装饰特效\"", "\"按键涟漪\"", "\"按键音效\"", "\"按键振动\"",
-            "\"智能联想\"", "\"候选重排\"", "\"记录打字统计\"", "\"语音模型常驻\"",
-            "\"语音模型常驻，多占数百 MB 内存\"",
-            "\"每键约 +", "\"内存约 +", "\"性能开销（估算）\"", "\"当前总开销（估算）：",
-        )) {
-            assertFalse("PerformanceCosts 仍有中文硬编码：$literal", source.contains(literal))
-        }
-        assertTrue("开销项标题须走资源串", source.contains("R.string.perf_cost_decoration"))
-    }
-
     // ---- 第七遍 G3-P2-2：LayoutEditScreen 动作名表仍硬编码（红） ----
     @Test
     fun layoutEditPickableCommandsComeFromResources() {
@@ -208,11 +175,6 @@ class G3P2StringsTest {
         )) {
             assertFalse("壁纸诊断仍有中文硬编码：$literal", palette.contains(literal))
         }
-        val editor = read("ui/screen/AppearanceEditorScreen.kt")
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"壁纸取色需要 Android 12 及以上\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"系统未返回壁纸颜色\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"系统壁纸色调读不到\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"壁纸配色对比度不足\""))
     }
 
     @Test
@@ -337,7 +299,7 @@ class G3P2StringsTest {
             "ui/screen/LogScreen.kt" to "import androidx.compose.foundation.layout.Row",
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.geometry.Rect",
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.graphics.painter.Painter",
-            "ui/screen/MainScreen.kt" to "import androidx.compose.foundation.border",
+            // MainScreen border 已复活为真用（顶栏 34dp 圆环描边，液态玻璃批），移出清单。
             "ui/screen/MainScreen.kt" to "import androidx.compose.ui.draw.drawBehind",
             "ui/screen/MergedSections.kt" to "import kotlinx.coroutines.Dispatchers",
             "ui/screen/MergedSections.kt" to "import kotlinx.coroutines.withContext",

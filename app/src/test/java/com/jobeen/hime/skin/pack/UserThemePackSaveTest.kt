@@ -5,19 +5,17 @@ import com.jobeen.hime.skin.store.SkinCatalog
 import com.jobeen.hime.testsupport.tempDir
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
 
 /**
- * M-A7 存储收敛：新主题（随机 C4 与新建 C5）统一走 ThemePack 追加路径
+ * M-A7 存储收敛：新主题（新建 C5）统一走 ThemePack 追加路径
  * （包文件 + SkinCatalog.upsert + ThemePackStore.addUserPack），
  * ThemeStore 固定槽不再是新主题写入口。
  * 本文件覆盖磁盘漏斗：UserThemePack.savePack / delete 与
- * SkinCatalog.remove，以及随机包 id 不再复用内置保留前缀 `pack:`。
+ * SkinCatalog.remove。
  */
 class UserThemePackSaveTest {
 
@@ -119,15 +117,4 @@ class UserThemePackSaveTest {
         }
     }
 
-    @Test fun randomPackId_usesUserPrefixAndIsUniquePerContent() {
-        val a = generateRandomThemePack(Random(1), false)
-        val b = generateRandomThemePack(Random(2), false)
-        assertTrue(a.skinId, a.skinId.startsWith("user:random-"))
-        assertTrue(b.skinId, b.skinId.startsWith("user:random-"))
-        assertNotEquals(a.skinId, b.skinId)
-        // 同种子同深浅 → 同一包内容 → 同一 id（可复现、可断言）。
-        val a2 = generateRandomThemePack(Random(1), false)
-        assertEquals(a.skinId, a2.skinId)
-        assertNotEquals("pack:random-theme", a.skinId)
-    }
 }

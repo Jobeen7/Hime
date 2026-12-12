@@ -3,7 +3,6 @@
   内置主题包新增文案（F09b）：只放这里，不改 strings.xml。
 -->
 <resources>
-    <string name="theme_pack_section">内置主题包</string>
     <string name="theme_pack_empty">暂无主题包</string>
     <string name="theme_pack_failed">%1$d 套主题包损坏，未加载（见诊断日志）</string>
     <string name="theme_pack_failed_names">损坏的包：%1$s</string>
@@ -12,11 +11,10 @@
     <string name="scenery_theme_missing">素材缺失</string>
     <string name="scenery_theme_export">导出主题</string>
     <string name="icon_theme_section">图标主题</string>
-    <string name="icon_theme_count_no_preview">%1$d 个图标 · 无预览图</string>
+    <string name="icon_theme_count">%1$d 个图标</string>
     <string name="icon_theme_failed">%1$d 套图标主题损坏，未加载（见诊断日志）</string>
     <string name="icon_theme_failed_names">损坏的图标主题：%1$s</string>
     <string name="theme_pack_single_variant">仅一侧</string>
-    <string name="skin_builtin_section">内置主题</string>
     <string name="skin_edit_current_theme">编辑当前主题</string>
     <string name="icon_theme_edit">编辑图标主题</string>
     <string name="theme_add_new">新增主题</string>
@@ -38,20 +36,11 @@
     <string name="user_background_save_failed_io">保存失败，请重试</string>
     <string name="user_background_gif_first_frame">GIF 动图仅显示首帧</string>
     <string name="user_background_cleared">已清除背景图</string>
-    <string name="random_theme_section">随机主题</string>
-    <string name="random_theme_hint">随机生成一套配色，评分达标后可直接应用到键盘。</string>
-    <string name="random_theme_generate">随机生成</string>
-    <string name="random_theme_regenerate">换一个</string>
-    <string name="random_theme_apply">应用主题</string>
-    <string name="random_theme_scores">对比度 %1$d · 色相 %2$d · 饱和度 %3$d · 明度 %4$d · 总分 %5$d</string>
-    <string name="random_theme_scores_note">总分满分 100：对比度 ×4、色相 ×2、饱和度 ×2、明度 ×2 加权平均；分数仅供参考，不影响应用</string>
-    <!-- M-A7：随机主题落盘失败提示（追加路径写盘失败时用，不复用 C5 文案）。 -->
-    <string name="random_theme_apply_failed">随机主题保存失败，请重试</string>
-    <string name="random_theme_restore">恢复上一次</string>
-    <string name="random_theme_restored">已恢复上一次随机前的主题</string>
     <!-- M-I14：自定义主题组（用户包 + 旧槽自定义主题）删除入口。 -->
     <string name="custom_theme_section">自定义主题</string>
     <string name="custom_theme_delete_confirm">删除自定义主题“%1$s”？删除后不可恢复。</string>
     <string name="custom_theme_deleted">已删除自定义主题</string>
     <string name="custom_theme_corrupt">已损坏</string>
+    <string name="skin_color_mode_section">颜色模式</string>
+    <string name="skin_section">皮肤</string>
 </resources>

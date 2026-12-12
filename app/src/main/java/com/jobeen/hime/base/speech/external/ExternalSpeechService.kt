@@ -28,7 +28,7 @@ import timber.log.Timber
  * 到达调用方）。
  *
  * 导出面：exported=true，自定义 signature 级权限
- * `com.jobeen.hime.permission.EXTERNAL_SPEECH`（与 WO52 4.1 的
+ * `${applicationId}.permission.EXTERNAL_SPEECH`（与 WO52 4.1 的
  * EXTERNAL_ACTION 同款）：仅与 Hime 同签名的应用能绑定，
  * 未授权调用方由系统直接拒绝；其余门控不变——设置页外部
  * 语音开关（默认关）+ RECORD_AUDIO 授权。归属：会话 id 从 1

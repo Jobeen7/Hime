@@ -16,7 +16,7 @@
 
 优先用同目录的 `build-resource.sh` 一键打包（固定官方包下载地址与 sha256、固定排序与时间戳，输出可复现；脚本依赖 bash、curl、python3，大小与 sha256 校验均走 python3，不依赖 GNU coreutils）。手工流程等价如下：
 
-1. 取官方 [rime-wanxiang](https://github.com/amzxyz/rime-wanxiang) 的 **lite** 发布 zip（当前内置对应版本见包内 `shared/version.txt`，现为 18.1.14）。官方包为根目录平铺、没有 `shared/` 目录，重打包时整个目录树放入 `shared/`。
+1. 取官方 [rime-wanxiang](https://github.com/amzxyz/rime-wanxiang) 的 **lite** 发布 zip（当前内置对应版本见包内 `shared/version.txt`，现为 18.3.0）。官方包为根目录平铺、没有 `shared/` 目录，重打包时整个目录树放入 `shared/`。
 2. 解压后，用本目录八个文件覆盖 `shared/` 下的同名文件；再跑 `patch-upstream-names.py` 对上游布局名做中性化补丁（`build-resource.sh` 已自动跑，第七处适配）。
 3. 补入 `model/predict.marisa`（来源见下节），将整个目录树（`shared/`、`model/`）重新打包为 zip，放到 `app/src/main/assets/resource.zip`。
 4. 升 versionCode 后，App 启动时比对 MD5，有变化才解压覆盖旧方案（versionCode 未变时连 MD5 都不算，见下节换包纪律）；发版验包须逐项核对下述九处适配都在成品包内。
@@ -29,11 +29,11 @@
 
 ## 当前成品登记
 
-当前 `app/src/main/assets/resource.zip`（官方 lite 18.1.14 ＋ 本目录九处适配）：
+当前 `app/src/main/assets/resource.zip`（官方 lite 18.3.0 ＋ 本目录九处适配）：
 
-- 大小：58,030,303 字节
-- sha256：`3a70d50ee3ca5c79dfbf6f3c3ae2adc3dee0af4566f49cf812dcc2b1181d1d48`
-- 登记日期：2026-12-10（包内八文件与适配源逐字节复测一致；与上游 v18.1.14 的唯一差异即八适配文件、布局名与分发名补丁改动的九个上游文件——代数表、切换脚本、主 lua、输入统计 lua、符号表、四个自定义模板——以及剔除的三个上游文件（桌面端配置、上游说明 README.md、未启用方案 wanxiang_t9i.schema.yaml）；predict.marisa 未变）
+- 大小：58,046,716 字节
+- sha256：`ccf5b62560f59b822a6907f295fff05b46e58c16d742bbb32b8e449ff6544f13`
+- 登记日期：2026-12-12（由上游 v18.1.14 升 v18.3.0：八适配文件与上游新版三方合并，布局名与分发名补丁按上游新结构更新——切换脚本改名 set_input_types、english 自定义模板上游已删、主 lua 分发名表改 frontends 表后整表清空；与上游 v18.3.0 的唯一差异即八适配文件、补丁改动的八个上游文件——代数表、切换脚本、主 lua、输入统计 lua、符号表、三个自定义模板——以及剔除的三个上游文件（桌面端配置、上游说明 README.md、未启用方案 wanxiang_t9i.schema.yaml）；predict.marisa 未变；命名扫描 0 命中）
 - 生成环境：Python 3.12.3 / zlib 1.3（deflate 输出与 zlib 实现有关，跨机器核对成品时连同此项一起比对）
 
 换包重打后必须同步更新此登记，否则成品无从审计。
@@ -50,9 +50,9 @@
 
 6. **混合编码挂英文翻译器**（2026-11-08 新增，施工单 10 H1-1）：上游 `wanxiang_mixedcode.schema.yaml` 只有一个 `table_translator`（词典 `wanxiang_mixedcode`，即 `dicts/mixed`，1817 条全是 `A股`、`http://` 这类混合条目，**0 条纯英文词条**），打 `hello` 无候选——只加 schema_list 会交出一个打不出英文的“混输”方案。Hime 适配在引擎加 `table_translator@wanxiang_english`，并按 lite 的 `wanxiang_english:` 段原样接英文词典（`dictionary: wanxiang_english`，`user_dict: en`，`enable_completion: true`，`enable_sentence: false`，`initial_quality: 2.1`；lua 专属键 `english_spacing` 等未抄，mixedcode 不加载 super_english）。守护：`WanxiangMixedcodeGuardTest` 断言翻译器与词典段都在；换新版官方包时若官方给 mixedcode 接了英文词典，本适配自动失效、可从清单移除。
 
-7. **双拼布局名中性化**（2026-12-05 新增，第四轮修复）：上游一个双拼布局的方案名与切换码含第三方输入法名，Hime 随包改用通用名「通用双拼」与切换码 `/tysp`（三适配源的帮助文与选项注释同步改名；旧切换码保留为兼容别名，仍可切换到同一布局；用户配置里若还写着旧布局名，下次切换任意方案时由切换处理改写为切换目标）。补丁由 `patch-upstream-names.py` 在打包时对刚解压的上游树执行，改动八个上游文件（代数表、切换脚本、输入类型标记、输入统计、四个自定义模板）；旧名与旧码由脚本从已改名的适配源推导，文本不符即失败，不静默出包；词典数据文件内的同形通用词词条不在此列（数据豁免）。守护：`WanxiangLayoutNamingGuardTest` 断言三适配源含新名与新码；换新版官方包时若上游改名、改码或增删布局，补丁的推导断言会失败，届时按新版重核。
+7. **双拼布局名中性化**（2026-12-05 新增，第四轮修复；2026-12-12 随上游 18.3.0 更新）：上游一个双拼布局的方案名与切换码含第三方输入法名，Hime 随包改用通用名「通用双拼」与切换码 `/tysp`（适配源的帮助文与选项注释同步改名；旧切换码保留为兼容别名，仍可切换到同一布局；用户配置里若还写着旧布局名，下次切换任意方案时由切换处理改写为切换目标）。补丁由 `patch-upstream-names.py` 在打包时对刚解压的上游树执行，改动八个上游文件（代数表、切换脚本 set_input_types.lua、输入类型标记、输入统计、三个自定义模板）；旧名与旧码由脚本从已改名的适配源推导，文本不符即失败，不静默出包；词典数据文件内的同形通用词词条不在此列（数据豁免）。守护：`WanxiangLayoutNamingGuardTest` 断言三适配源含新名与新码；换新版官方包时若上游改名、改码或增删布局，补丁的推导断言会失败，届时按新版重核。
 
-8. **分发名中性化与永不读文件剔除**（2026-12-07 新增，第六轮修复 G6-P2-B）：上游两 lua 的分发名映射表／分支字面量／注释、符号表来源注释与代数表作者链接含第三方输入法名，随包发出即违规——补丁把分发名映射表收成中性默认（`default="Hime"`）、九处分发分支字面量换中性键、相关注释按固定锚点截断（`patch-upstream-names.py` 第 8–13 步，旧名全程不拼写、计数断言失败即停包）；桌面端配置文件（`gen_resource_manifest.is_skipped` 同口径：顶格 `shared/*.yaml` 中非引擎集者）、`README.md` 与未启用方案 `wanxiang_t9i.schema.yaml` 不进成品包（Android 永不读；方案集以 `default.yaml` 的 `schema_list` 为准，t9i 不在其中；用户自带 t9i 文件的导入映射在 `SchemeImport.kt`，不受 bundled 文件缺失影响）。行为不变：Hime 的分发码名恒为 `Hime`，九处分支在 Hime 内恒假、中性化不改分支结果，统计显示回落为名字本身（即 `Hime`）。守护：`tools/scan-resource-names.py`（CI 在重打 zip 后解包扫描 lua/yaml/md，词典数据文件除外，命中即失败）与本登记的 sha256；换新版官方包时若上游改分发分支或增删映射表，补丁的计数断言会失败，届时按新版重核。
+8. **分发名中性化与永不读文件剔除**（2026-12-07 新增，第六轮修复 G6-P2-B；2026-12-12 随上游 18.3.0 更新）：上游主 lua 的前端分发名表／分支字面量／注释、符号表来源注释与代数表作者链接含第三方输入法名，随包发出即违规——补丁把前端分发名表整表清空（Hime 分发码名恒为 `Hime`、本就不在表内，移动端判断走数据目录路径，清空不改行为）、三处分发分支字面量换中性键、一处按他方数据路径的死分支显示名改中性、相关注释按固定锚点截断（`patch-upstream-names.py` 第 8–13 步，旧名全程不拼写、计数断言失败即停包）；桌面端配置文件（`gen_resource_manifest.is_skipped` 同口径：顶格 `shared/*.yaml` 中非引擎集者）、`README.md` 与未启用方案 `wanxiang_t9i.schema.yaml` 不进成品包（Android 永不读；方案集以 `default.yaml` 的 `schema_list` 为准，t9i 不在其中；用户自带 t9i 文件的导入映射在 `SchemeImport.kt`，不受 bundled 文件缺失影响）。守护：`tools/scan-resource-names.py`（CI 在重打 zip 后解包扫描 lua/yaml/md，词典数据文件除外，命中即失败）与本登记的 sha256；换新版官方包时若上游改分发分支或增删映射表，补丁的计数断言会失败，届时按新版重核。
 
 9. **14/15/17 键 companion schema**（2026-12-10 新增，14/17 键后续批，方案侧选 B）：上游 lite 包与万象方案仓均无 14/17 键方案、亦无 15 键音节表，本目录新增三个 Hime 自拟 companion schema（`wanxiang_14key` / `wanxiang_15key` / `wanxiang_17key`，以已适配的 `wanxiang_lite.schema.yaml` 为底本克隆，只改方案元数据、翻译器 prism/user_dict 与纠错开关；15 键另改拼写字母表为仅 15 个发送字母），随包进 `shared/` 并登记进 `default.yaml` 的 `schema_list`。三方案挂同一词典（`dictionary: wanxiang_lite`），prism/user_dict 各自独立（14/17 键首字母码与全拼缩写含义不同，学习词隔离）；纠错关闭（合并键无邻键可纠，与 t9 同口径）；`layout` 分别为 `T14` / `T15` / `T17`（T17 须原生 T17Keyboard 承接，未就绪前回落全键盘）；`candidateKind` 均为 `PinYin`。15 键注意：键面是声母、发送是字母，音节映射为 15jian 规则组（`wanxiang_15key.schema.yaml` 的 speller/algebra 在 lite 全拼后追加：23 条锚定 xform + 1 条 xlit + 5 条 erase；零声母 12 音节不可输入，见 research-t15-algebra-2026-12-10 §6.2/§7）。守护：`WanxiangCompanionSchemaGuardTest` 断言三方案的 schema 字段、翻译器、拼写代数、纠错关闭、拼写字母表、无 auto_phrase、无第三方输入法名与 schema_list 顺序；`Wanxiang15KeyAlgebraTest` 断言 15jian 规则与研究报告 §7 逐条对应并推演 4 组端到端验算与擦除；换新版官方包时底本 lite 若有结构变化，须同步核对三克隆文件。
 

@@ -5,10 +5,8 @@ import androidx.core.content.edit
 import com.jobeen.hime.R
 import com.jobeen.hime.base.net.HttpClientFactory
 import com.jobeen.hime.base.net.HttpUtil
-import com.jobeen.hime.base.update.MirrorRule
 import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadToFile
-import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.data.App
@@ -79,7 +77,7 @@ object ModelDownloader {
     private const val GITHUB_OWNER = "k2-fsa"
     private const val GITHUB_REPO = "sherpa-onnx"
 
-    /** 未选用户镜像时模型下载走的默认代理前缀（国内直连 github.com 基本不可达）。 */
+    /** 模型下载走的默认代理前缀（国内直连 github.com 基本不可达）。 */
     private const val MODEL_PROXY_PREFIX = "https://gh-proxy.org/"
 
     /** 语音模型资产所在的 Release 标签（k2-fsa 全部 ASR 模型挂在这一个滚动发布下） */
@@ -165,35 +163,18 @@ object ModelDownloader {
     ) {
         val identity: String = "gh:$name:$sha256"
 
-        /** 未经改写的直连地址：用户镜像规则的改写对象（D13）。 */
+        /** 未经改写的直连地址。 */
         val directDownloadUrl: String =
             "https://github.com/$GITHUB_OWNER/$GITHUB_REPO" +
                 "/releases/download/$tag/$name"
 
-        /** 未选用户镜像时的默认下载地址（直连地址套默认代理前缀）。 */
+        /** 默认下载地址（直连地址套默认代理前缀）。 */
         val downloadUrl: String = MODEL_PROXY_PREFIX + directDownloadUrl
     }
 
-    /**
-     * D13：用户镜像规则改写模型下载地址（纯函数，供单测）。
-     * 规则改写了地址且结果仍为 https 时用改写后的地址；未选规则、
-     * 规则不匹配、改写结果非 https 时一律走默认代理地址——不因
-     * 一条不匹配的规则把原本能下的直连/代理地址丢回直连。
-     * 规则本身的合法性（pattern 限 256 字、拿样本 URL 试替换拦
-     * `$1` 非法引用/尾部反斜杠）由保存前校验
-     * [UpdateMirror.validateMirrorRule] 把关，不在这里重复判。
-     */
-    internal fun userMirroredModelUrl(directUrl: String, rule: MirrorRule?): String {
-        val rewritten = rule?.let { UpdateMirror.applyMirror(directUrl, it) }
-        if (rewritten != null && rewritten != directUrl && rewritten.startsWith("https://")) {
-            return rewritten
-        }
-        return MODEL_PROXY_PREFIX + directUrl
-    }
-
-    /** 当前选中的用户镜像规则改写后的模型下载地址（D13 单点入口）。 */
+    /** 模型下载地址：默认代理前缀 + GitHub 直连地址。 */
     private fun mirroredModelUrl(directUrl: String): String =
-        userMirroredModelUrl(directUrl, UpdateMirror.selectedRuleForApp(appContext))
+        MODEL_PROXY_PREFIX + directUrl
 
     /**
      * 最近一次检查更新解析出的目标（进程内）：download 优先固定
@@ -389,7 +370,7 @@ object ModelDownloader {
         try {
             return withContext(Dispatchers.IO) {
         // 目标与下载地址都由本类按 GitHub 官方资产解析（见 resolveTarget），
-        // 不再向清单服务器要包；地址先过用户选中的更新镜像（D13，
+        // 不再向清单服务器要包；地址套默认代理前缀（
         // 见 mirroredModelUrl），未选时默认代理前缀形态与旧清单给的
         // 地址一致（国内直连 github.com 下载 Release 资产基本不可达），
         // 完整性不依赖代理、由目标摘要（GitHub 登记值或钉死回落值）校验保证。
@@ -414,7 +395,7 @@ object ModelDownloader {
         val modelDir = App.speechModelDir
         val stageDir = File(tempDir, STAGE_DIR)
         val archiveFile = File(tempDir, target.name)
-        // D13：下载地址先过一遍用户选中的更新镜像（未选即默认代理地址）
+        // 下载地址套默认代理前缀
         val link = mirroredModelUrl(target.directDownloadUrl)
         // 取消必须以 CancellationException 穿透（B-S2）：此前三处
         // isActive 检查只 return false，取消会被当成“下载失败”。
@@ -475,7 +456,7 @@ object ModelDownloader {
                 val tempDir = App.downloadDir
                 val stageDir = File(tempDir, STAGE_DIR)
                 val archiveFile = File(tempDir, entry.archiveName)
-                // D13：编目模型同样先过一遍用户选中的更新镜像（未选即默认代理地址）
+                // 编目模型下载地址同样套默认代理前缀
                 val link = mirroredModelUrl(
                     "https://github.com/$GITHUB_OWNER/$GITHUB_REPO" +
                         "/releases/download/$ASR_MODELS_TAG/${entry.archiveName}",
@@ -721,7 +702,7 @@ object ModelDownloader {
                 val modelDir = App.punctModelDir
                 val stageDir = File(tempDir, STAGE_DIR)
                 val archiveFile = File(tempDir, target.name)
-                // D13：下载地址先过一遍用户选中的更新镜像（未选即默认代理地址）
+                // 下载地址套默认代理前缀
                 val link = mirroredModelUrl(target.directDownloadUrl)
                 currentCoroutineContext().ensureActive()
                 val expectedSha = ExpectedSha256(target.sha256, fromGithubLink = !target.shaFromPinned)

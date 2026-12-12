@@ -36,8 +36,13 @@ class DesktopIconWiringTest {
     }
 
     @Test fun appearancePage_marksExplicitChoice() {
-        val source = mainSource("ui/AppearanceActivity.kt")
-        assertTrue(source.contains("setSelected(this, slug, explicit = true)"))
+        // 桌面图标并入外观与主题页后，显式选择在该页标记。
+        val source = mainSource("ui/screen/HimeThemeScreen.kt")
+        assertTrue(
+            source.contains(
+                "LauncherIcon.setSelected(context, LauncherIcon.SLUGS[index], explicit = true)",
+            ),
+        )
     }
 
     private fun mainSource(relative: String): String {

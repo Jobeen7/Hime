@@ -2,7 +2,6 @@
 
 package com.jobeen.hime
 
-import com.jobeen.hime.ui.screen.MainSettingEntry
 import com.jobeen.hime.ui.screen.MainSettingGroup
 import com.jobeen.hime.ui.screen.PendingFocus
 import com.jobeen.hime.ui.screen.ResolvedPage
@@ -11,7 +10,6 @@ import com.jobeen.hime.ui.screen.buildSearchPath
 import com.jobeen.hime.ui.screen.FOCUS_CONSUMING_PAGE_KEYS
 import com.jobeen.hime.ui.screen.catalogPages
 import com.jobeen.hime.ui.screen.catalogRows
-import com.jobeen.hime.ui.screen.directPageForGroup
 import com.jobeen.hime.ui.screen.parentPageKey
 import com.jobeen.hime.ui.screen.searchCatalog
 import org.junit.Assert.assertEquals
@@ -23,14 +21,6 @@ import org.junit.Test
 /** 主设置页搜索＋分组纯逻辑：过滤只看行标题／副标题，空组自动隐藏，组顺序固定。 */
 class MainSettingsCatalogTest {
 
-    private val entries = listOf(
-        MainSettingEntry("schema", "输入方案", "选择与管理输入方案", MainSettingGroup.INPUT_CANDIDATE),
-        MainSettingEntry("rime", "RIME", "部署、同步与方案目录", MainSettingGroup.INPUT_CANDIDATE),
-        MainSettingEntry("keyboard", "键盘布局", "按键音、振动、高度与手势", MainSettingGroup.KEYBOARD),
-        MainSettingEntry("skin", "键盘皮肤", "皮肤库、导入与颜色模式", MainSettingGroup.KEYBOARD),
-        MainSettingEntry("appearance", "外观", "视频背景、全局样式、字体与应用外观", MainSettingGroup.APPEARANCE),
-        MainSettingEntry("about", "关于我们", "版本、诊断与开发者信息", MainSettingGroup.ADVANCED_ABOUT),
-    )
 
 
 
@@ -163,22 +153,23 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 162：补行须同步改此断言（#329 教训）；24 个活页
-        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
-        // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
+        // 总行数钉死 140（外部引擎整删 −2；此前性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
+        // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
+        // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(162, catalogRows().size)
+        assertEquals(140, catalogRows().size)
     }
 
     @Test
-    fun catalogPages_twentyTwoKeysInOrder() {
-        // 分类迁移（2026-12-04）：37 页 → 22 父页、6 组 → 7 组。
+    fun catalogPages_twentyOneKeysInOrder() {
+        // 分类迁移（2026-12-04）：37 页 → 22 父页；2026-12-12 分类合并：7 组 → 与五页签一致的 5 组，页序按页签归属重排。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
-        // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
+        // 输入方案页 ← scheme_update／rime／language_learning／
         // 多语言／方案工具；候选与预测页 ← smart_prediction／contacts／
         // 词库自学习；词库页 ← dict_manage／poetry；工具栏页 ←
-        // js_toolbar_plugins；符号栏页 ← t9_quick_symbols；剪贴板页 ←
+        // js_toolbar_plugins；九宫格快捷符号页；剪贴板页 ←
         // clipboard_sync；命令面板页 ← neural_rerank／助手／AI 主题助手；
         // 文件页 ← external_dir；
         // 合并功能页解散（merged 键删除）。
@@ -186,40 +177,42 @@ class MainSettingsCatalogTest {
         val keys = catalogPages().map { it.key }
         assertEquals(
             listOf(
-                "schema", "candidates", "userdict", "skin", "keyboard",
-                "keyboardMenu", "layout_editor", "toolbar", "symbol_bar", "performance", "hardware_keyboard", "appearance", "voice", "voice_ai", "ai", "clipboard", "phrase", "stats", "kb_screenshot",
-                "backup", "files", "about",
+                "schema", "skin",
+                "keyboard", "candidates", "toolbar", "keyboardMenu", "t9_quick_symbols",
+                "layout_editor", "appearance",
+                "files", "userdict", "backup",
+                "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
+                "about",
             ),
             keys,
         )
     }
 
     @Test
-    fun catalogPages_sevenGroupsInOrder() {
-        // 7 组顺序：输入／键盘／外观／语音与智能／便捷／数据与备份／关于我们。
+    fun catalogPages_fiveGroupsInOrder() {
+        // 5 组顺序＝五页签顺序：主页／设置／文件／工具／关于；
+        // 每组页键与页签键表归属一致（直达行除外）。
         assertEquals(
             listOf(
-                MainSettingGroup.INPUT_CANDIDATE,
-                MainSettingGroup.KEYBOARD,
-                MainSettingGroup.APPEARANCE,
-                MainSettingGroup.VOICE_SMART,
-                MainSettingGroup.CONVENIENCE,
-                MainSettingGroup.DATA_BACKUP,
-                MainSettingGroup.ADVANCED_ABOUT,
+                MainSettingGroup.HOME,
+                MainSettingGroup.SETTINGS,
+                MainSettingGroup.FILES,
+                MainSettingGroup.TOOLS,
+                MainSettingGroup.ABOUT,
             ),
             catalogPages().map { it.group }.distinct(),
         )
         assertEquals(
-            listOf("schema", "candidates", "userdict"),
-            catalogPages().filter { it.group == MainSettingGroup.INPUT_CANDIDATE }.map { it.key },
+            listOf("schema", "skin"),
+            catalogPages().filter { it.group == MainSettingGroup.HOME }.map { it.key },
         )
         assertEquals(
-            listOf("voice", "voice_ai", "ai"),
-            catalogPages().filter { it.group == MainSettingGroup.VOICE_SMART }.map { it.key },
+            listOf("files", "userdict", "backup"),
+            catalogPages().filter { it.group == MainSettingGroup.FILES }.map { it.key },
         )
         assertEquals(
-            listOf("clipboard", "phrase", "stats", "kb_screenshot"),
-            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key },
+            listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
+            catalogPages().filter { it.group == MainSettingGroup.TOOLS }.map { it.key },
         )
     }
 
@@ -231,17 +224,13 @@ class MainSettingsCatalogTest {
             "scheme_update" to "schema",
             "rime" to "schema",
             "rime_assistant" to "schema",
-            "ids_lookup" to "schema",
             "language_learning" to "schema",
-            "multilang" to "schema",
-            "scheme_tool" to "schema",
             "smart_prediction" to "candidates",
             "contacts" to "candidates",
             "smart_learning" to "candidates",
             "dict_manage" to "userdict",
             "poetry" to "userdict",
             "js_toolbar_plugins" to "toolbar",
-            "t9_quick_symbols" to "symbol_bar",
             "clipboard_sync" to "clipboard",
             "neural_rerank" to "ai",
             "assistant" to "ai",
@@ -280,7 +269,7 @@ class MainSettingsCatalogTest {
         // MainActivity 只认父页键；别名键行点击后静默落空（rime_assistant 曾断链）。
         val targets = setOf(
             "schema", "candidates", "userdict", "toolbar",
-            "symbol_bar", "clipboard", "ai", "files",
+            "t9_quick_symbols", "clipboard", "ai", "files",
         )
         val broken = catalogRows().filter { it.sectionKey != null && it.pageKey !in targets }
         assertTrue("sectionKey 行 pageKey 不是 onOpenSection 目标: $broken", broken.isEmpty())
@@ -311,14 +300,14 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_kbScreenshotPage_isConvenienceLast() {
-        // E02：截图页在便捷组末位（clipboard／phrase／stats 之后）；
+    fun catalogPages_kbScreenshotPage_isToolsLast() {
+        // E02：截图页在工具组末位（phrase／clipboard／ai／voice／voice_ai／stats 之后）；
         // 开关行进索引且可定位。
         val page = catalogPages().single { it.key == "kb_screenshot" }
-        assertEquals(MainSettingGroup.CONVENIENCE, page.group)
+        assertEquals(MainSettingGroup.TOOLS, page.group)
         assertEquals(
-            listOf("clipboard", "phrase", "stats", "kb_screenshot"),
-            catalogPages().filter { it.group == MainSettingGroup.CONVENIENCE }.map { it.key },
+            listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
+            catalogPages().filter { it.group == MainSettingGroup.TOOLS }.map { it.key },
         )
         val row = catalogRows().single { it.titleRes == R.string.kb_screenshot_enable }
         assertEquals("kb_screenshot", row.pageKey)
@@ -326,12 +315,12 @@ class MainSettingsCatalogTest {
     }
 
     @Test
-    fun catalogPages_contactsPage_isInputCandidateAfterPoetry() {
+    fun catalogPages_contactsPage_isSettingsAfterPoetry() {
         // C07：联系人页已并入候选与预测父页（分段别名 contacts → candidates）；
         // 开关／人名／手机号三行仍进索引且可定位。
         assertEquals("candidates", parentPageKey("contacts"))
         val page = catalogPages().single { it.key == "candidates" }
-        assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
+        assertEquals(MainSettingGroup.SETTINGS, page.group)
         assertEquals(R.string.catalog_candidates_title, page.titleRes)
         assertEquals(R.string.row_sub_candidates, page.subtitleRes)
         assertEquals(
@@ -343,15 +332,6 @@ class MainSettingsCatalogTest {
             catalogRows().filter { it.pageKey == "contacts" }.map { it.titleRes },
         )
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("contacts"))
-    }
-
-    @Test
-    fun catalogRows_clipExtractRulesEntry_isOnClipboardPage() {
-        // G02：自定义提取规则入口行在剪贴板页规则分组；定位到该行本身。
-        val row = catalogRows().single { it.titleRes == R.string.clip_extract_rules_title }
-        assertEquals("clipboard", row.pageKey)
-        assertEquals(R.string.clipboard_rules, row.sectionRes)
-        assertNull(row.focusTitleRes)
     }
 
     @Test
@@ -377,7 +357,7 @@ class MainSettingsCatalogTest {
         // P2-2：工具栏页补 4 行静态行（当前栏／自定义栏两组）；
         // 按钮列本身是动态列表，不进索引。行只出页结果，点按只开页。
         val page = catalogPages().single { it.key == "toolbar" }
-        assertEquals(MainSettingGroup.KEYBOARD, page.group)
+        assertEquals(MainSettingGroup.SETTINGS, page.group)
         val rows = catalogRows().filter { it.pageKey == "toolbar" }
         assertEquals(
             listOf(
@@ -414,7 +394,7 @@ class MainSettingsCatalogTest {
         // G08：JS 工具栏插件页已并入工具栏父页（分段别名 js_toolbar_plugins → toolbar）。
         assertEquals("toolbar", parentPageKey("js_toolbar_plugins"))
         val page = catalogPages().single { it.key == "toolbar" }
-        assertEquals(MainSettingGroup.KEYBOARD, page.group)
+        assertEquals(MainSettingGroup.SETTINGS, page.group)
         assertEquals(R.string.toolbar_title, page.titleRes)
     }
 
@@ -427,68 +407,22 @@ class MainSettingsCatalogTest {
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("js_toolbar_plugins"))
     }
 
-    @Test
-    fun directPageForGroup_singlePage_returnsEntry() {
-        assertEquals("appearance", directPageForGroup(entries, MainSettingGroup.APPEARANCE)?.key)
-        assertEquals("about", directPageForGroup(entries, MainSettingGroup.ADVANCED_ABOUT)?.key)
-    }
 
-    @Test
-    fun directPageForGroup_multiPageOrEmpty_returnsNull() {
-        assertNull(directPageForGroup(entries, MainSettingGroup.KEYBOARD))
-        assertNull(directPageForGroup(entries, MainSettingGroup.INPUT_CANDIDATE))
-        assertNull(directPageForGroup(entries, MainSettingGroup.DATA_BACKUP))
-    }
 
-    @Test
-    fun directPageForGroup_realCatalog_onlyAppearanceAndAboutAreDirect() {
-        // 真实目录：外观组与关于组各仅 1 页，其余组均为多页；
-        // 单页组点按直达（不经组页），多页组仍进组页，返回落点为主页。
-        val real = catalogPages().map { MainSettingEntry(it.key, "", "", it.group) }
-        assertEquals("appearance", directPageForGroup(real, MainSettingGroup.APPEARANCE)?.key)
-        assertEquals("about", directPageForGroup(real, MainSettingGroup.ADVANCED_ABOUT)?.key)
-        assertNull(directPageForGroup(real, MainSettingGroup.INPUT_CANDIDATE))
-        assertNull(directPageForGroup(real, MainSettingGroup.KEYBOARD))
-        assertNull(directPageForGroup(real, MainSettingGroup.CONVENIENCE))
-        assertNull(directPageForGroup(real, MainSettingGroup.DATA_BACKUP))
-    }
 
 
     @Test
     fun realCatalog_appearanceRows_focusToCategoryRow() {
-        // 外观页四行：应用外观行 + 应用语言行（C10 加）+ 字体／外观编辑
-        // 两行分类组标题行（P2-2 补）；应用外观行本身就在主页层，对焦默认
-        // 行标题即分类行标题，不设显式对焦；应用语言行对焦到自身标题；
-        // 两行分类组标题行分段即外观页分类列表分组标题（P2-8）。
+        // 外观与主题页行：桌面图标 + 应用语言 + 字体（应用外观／外观编辑已删）。
         val rows = catalogRows().filter { it.pageKey == "appearance" }
-        assertEquals(4, rows.size)
+        assertEquals(3, rows.size)
         assertEquals(
-            listOf(
-                R.string.app_appearance,
-                R.string.app_language,
-                R.string.fonts_title,
-                R.string.appearance_editor_title,
-            ),
+            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.fonts_title),
             rows.map { it.titleRes },
         )
         assertEquals(
-            listOf(
-                R.string.app_appearance,
-                R.string.app_appearance,
-                R.string.appearance_title,
-                R.string.appearance_title,
-            ),
+            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.appearance_title),
             rows.map { it.sectionRes },
-        )
-        val app = rows.single { it.titleRes == R.string.app_appearance }
-        assertEquals(null, app.focusTitleRes)
-        val lang = rows.single { it.titleRes == R.string.app_language }
-        assertEquals(R.string.app_language, lang.focusTitleRes)
-        assertTrue(
-            rows.filter {
-                it.titleRes == R.string.fonts_title ||
-                    it.titleRes == R.string.appearance_editor_title
-            }.all { it.focusTitleRes == null },
         )
     }
 
@@ -529,28 +463,24 @@ class MainSettingsCatalogTest {
         // 智能预测页已并入候选与预测父页（分段别名 smart_prediction → candidates）。
         assertEquals("candidates", parentPageKey("smart_prediction"))
         val page = catalogPages().single { it.key == "candidates" }
-        assertEquals(MainSettingGroup.INPUT_CANDIDATE, page.group)
+        assertEquals(MainSettingGroup.SETTINGS, page.group)
         assertEquals(R.string.catalog_candidates_title, page.titleRes)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("smart_prediction"))
     }
 
     @Test
     fun catalogRows_mergedGateRows_rehomedToNewPages() {
-        // 原合并页 8 个门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
+        // 原合并页门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
         // 助手与 AI 端点行带 sectionKey＝assistant，点行直达命令面板助手分段。
         val byTitle = catalogRows().associateBy { it.titleRes }
         assertEquals("keyboard", byTitle.getValue(R.string.merged_floating_title).pageKey)
         assertEquals("clipboard_sync", byTitle.getValue(R.string.merged_clipboard_title).pageKey)
         assertEquals("ai", byTitle.getValue(R.string.merged_assistant_title).pageKey)
         assertEquals("assistant", byTitle.getValue(R.string.merged_assistant_title).sectionKey)
-        assertEquals("multilang", byTitle.getValue(R.string.merged_multilang_title).pageKey)
-        assertEquals("rime", byTitle.getValue(R.string.merged_external_title).pageKey)
         assertEquals("backup", byTitle.getValue(R.string.merged_backup_title).pageKey)
         assertEquals("layout_editor", byTitle.getValue(R.string.merged_layoutconv_title).pageKey)
         assertEquals("ai", byTitle.getValue(R.string.merged_ai_endpoint).pageKey)
         assertEquals("assistant", byTitle.getValue(R.string.merged_ai_endpoint).sectionKey)
-        assertEquals("rime", byTitle.getValue(R.string.merged_external_endpoint).pageKey)
-        assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("multilang"))
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("assistant"))
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("layout_editor"))
         assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))
@@ -601,15 +531,6 @@ class MainSettingsCatalogTest {
         val row = catalogRows().single { it.titleRes == R.string.cloud_voice_plugins }
         assertEquals("voice", row.pageKey)
         assertEquals(R.string.voice_js_plugins, row.focusTitleRes)
-    }
-
-    @Test
-    fun realCatalog_performanceTitleRow_focusesTierGroup() {
-        // 性能页没有标题为“性能与省电”的行，定位到首个分组（档位组）；
-        // 分组标题已登记锚点（SettingsGroup），搜得到、定得到位。
-        val row = catalogRows().single { it.titleRes == R.string.performance_title }
-        assertEquals("performance", row.pageKey)
-        assertEquals(R.string.performance_group_tier, row.focusTitleRes)
     }
 
     @Test
