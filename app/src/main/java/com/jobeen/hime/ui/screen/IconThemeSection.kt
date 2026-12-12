@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.icon.AndroidSvgRenderer
@@ -53,6 +52,8 @@ import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -218,7 +219,7 @@ private fun IconThemePreview(pack: IconThemePack, isActive: Boolean) {
         modifier = Modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(prismColors.fill)
             .then(
                 if (isActive) {
                     Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
@@ -239,9 +240,9 @@ private fun IconThemePreview(pack: IconThemePack, isActive: Boolean) {
         } else {
             Text(
                 text = pack.name.firstOrNull()?.toString().orEmpty(),
-                fontSize = 17.sp,
+                style = prismType.body,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 textAlign = TextAlign.Center,
             )
         }
@@ -278,19 +279,17 @@ private fun IconThemeRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
+                style = prismType.body,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = prismColors.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

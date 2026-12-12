@@ -379,7 +379,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                                 versionCode,
                             ),
                             fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     },
                 )

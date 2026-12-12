@@ -230,7 +230,7 @@ fun HimeThemeScreen(onBack: () -> Unit) {
                         painter = rememberLauncherIconPainter(launcherIcon),
                         contentDescription = null,
                         modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(prismColors.fill)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                     )
                 },

@@ -37,9 +37,8 @@ class BuiltinThemeScreenStringsTest {
 
     @Test fun hardcodedStringsReplacedByStringResources() {
         val source = builtinThemeScreenSource()
-        assertTrue(source.contains("R.string.icon_theme_apply_failed"))
-        assertTrue(source.contains("R.string.icon_theme_system_default"))
-        assertTrue(source.contains("R.string.icon_theme_default_icon"))
+        // 图标主题组挪工具栏后，三条文案随组在 IconThemeSection。
+        assertFalse(source.contains("R.string.icon_theme_apply_failed"))
         // 图标主题组已挪工具栏设置页：皮肤页不再含该组，
         // Section 内行须渲染真预览图（previewSvg），不回退首字块冒充。
         assertFalse(source.contains("R.string.icon_theme_section"))
@@ -47,6 +46,9 @@ class BuiltinThemeScreenStringsTest {
             resolveModuleRoot(),
             "src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
         ).readText()
+        assertTrue(section.contains("R.string.icon_theme_apply_failed"))
+        assertTrue(section.contains("R.string.icon_theme_system_default"))
+        assertTrue(section.contains("R.string.icon_theme_default_icon"))
         assertTrue(section.contains("R.string.icon_theme_count"))
         assertTrue(section.contains("pack.previewSvg"))
         assertTrue(section.contains("AndroidSvgRenderer"))

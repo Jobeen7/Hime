@@ -51,6 +51,7 @@ import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarConfig
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.ArrowDirection
 import com.jobeen.hime.ui.theme.prism.PrismStrokeArrow
 import kotlin.math.roundToInt
@@ -112,7 +113,7 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.symbol_bar_list_desc),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 12.dp),
         )
         Spacer(Modifier.height(8.dp))
@@ -120,7 +121,7 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.symbol_bar_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
         } else {
@@ -133,7 +134,7 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.symbol_bar_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 16.dp),
         )
         Spacer(Modifier.height(20.dp))
@@ -257,7 +258,7 @@ private fun DragHandle() {
                         Modifier
                             .size(4.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant),
+                            .background(prismColors.secondaryLabel),
                     )
                 }
             }

@@ -256,6 +256,7 @@ fun BuiltinThemeScreen(
         val report = withContext(Dispatchers.IO) { ThemePackStore.load(context) }
         packFamilies = report.families
         packFailures = report.failures
+        packsLoading = false
         // G07：风景背景资产逐张核对（6 张齐全由单测另行核对；运行时缺失
         // 如实置灰，不写空主题）。
         sceneryMissing = withContext(Dispatchers.IO) {

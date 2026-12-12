@@ -59,7 +59,7 @@ class DedupSettingsRowsTest {
         assertFalse("剪贴板页内 onOpenClipboardSync 回调已无调用方，应一并删", source.contains("onOpenClipboardSync"))
         val activity = source("src/main/java/com/jobeen/hime/ui/ClipboardActivity.kt")
         assertTrue("父页列表“跨设备同步”行被误删", activity.contains("R.string.clipboard_sync_title"))
-        assertTrue("父页列表 clipboard_sync 落点被误删", activity.contains("section = \"clipboard_sync\""))
+        assertTrue("父页列表 clipboard_sync 落点被误删", activity.contains("nav.open(\"clipboard_sync\")"))
     }
 
     @Test fun clipExtractRulesRowInClipboardPageRemovedButParentRowKept() {
@@ -68,7 +68,7 @@ class DedupSettingsRowsTest {
         assertFalse("剪贴板页内 onOpenClipExtractRules 回调已无调用方，应一并删", source.contains("onOpenClipExtractRules"))
         val activity = source("src/main/java/com/jobeen/hime/ui/ClipboardActivity.kt")
         assertTrue("父页列表“自定义提取规则”行被误删", activity.contains("R.string.clip_extract_rules_title"))
-        assertTrue("父页列表 clip_rules 落点被误删", activity.contains("section = \"clip_rules\""))
+        assertTrue("父页列表 clip_rules 落点被误删", activity.contains("nav.open(\"clip_rules\")"))
     }
 
     private fun source(relativePath: String): String {
