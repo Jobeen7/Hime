@@ -10,7 +10,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 /** 独立造词页状态（2026-10-29 批量第 5 项）：词语＋编码 → 导入当前词典 */
 class WordCreationUiState {
@@ -52,8 +52,7 @@ fun WordCreationScreen(
         onBack = onBack,
     ) {
             GroupCard {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                PrismTextField(
                     value = state.word,
                     onValueChange = { state.word = it },
                     label = { Text(stringResource(R.string.word_creation_word)) },
@@ -62,8 +61,7 @@ fun WordCreationScreen(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
                 )
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                PrismTextField(
                     value = state.code,
                     onValueChange = { state.code = it },
                     label = { Text(stringResource(R.string.word_creation_code)) },
@@ -89,7 +87,6 @@ fun WordCreationScreen(
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = state.selectedDict.orEmpty(),
-                            subtitle = stringResource(R.string.user_dict_switch_dict),
                             modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
                             onClick = { if (!state.busy) showDictDialog = true },
                         )

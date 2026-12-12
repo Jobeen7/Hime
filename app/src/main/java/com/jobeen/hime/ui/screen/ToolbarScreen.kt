@@ -641,7 +641,6 @@ private fun ToolbarMainPage(
         )
         NavRow(
             title = stringResource(R.string.toolbar_edit_buttons),
-            subtitle = stringResource(R.string.toolbar_edit_current_hint),
             onClick = onEditCurrent,
         )
         // 隐藏工具栏：全局开关（不分皮肤），开＝只藏中间按钮区

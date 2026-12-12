@@ -224,7 +224,6 @@ fun AiSettingsScreen(
         ScreenComponent.GroupCard {
             ScreenComponent.NavRow(
                 title = stringResource(R.string.translation_packs_title),
-                subtitle = stringResource(R.string.row_sub_translation_packs),
                 onClick = {
                     context.startActivity(
                         android.content.Intent(
@@ -458,7 +457,6 @@ fun AiSettingsScreen(
             )
             ScreenComponent.SwitchRow(
                 title = stringResource(R.string.ai_edit_panel_enabled_title),
-                subtitle = stringResource(R.string.ai_edit_panel_enabled_desc),
                 checked = aiEditPanelEnabled,
                 onCheckedChange = {
                     aiEditPanelEnabled = it
@@ -467,7 +465,6 @@ fun AiSettingsScreen(
             )
             ScreenComponent.SwitchRow(
                 title = stringResource(R.string.ai_edit_auto_select_title),
-                subtitle = stringResource(R.string.ai_edit_auto_select_desc),
                 checked = aiEditAutoSelect,
                 onCheckedChange = {
                     aiEditAutoSelect = it

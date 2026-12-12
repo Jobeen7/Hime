@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,7 +73,7 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                PrismTextField(
                     value = word,
                     onValueChange = { word = it },
                     placeholder = { Text(stringResource(R.string.dict_manage_lookup_hint)) },
@@ -92,7 +93,7 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
             Text(
                 text = stringResource(R.string.dict_manage_lookup_scope),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             )
         }
@@ -105,7 +106,7 @@ fun DictionaryLookupPanel(modifier: Modifier = Modifier) {
                     Text(
                         text = stringResource(R.string.dict_manage_lookup_empty, target),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.fillMaxWidth().padding(32.dp),
                     )
                 }

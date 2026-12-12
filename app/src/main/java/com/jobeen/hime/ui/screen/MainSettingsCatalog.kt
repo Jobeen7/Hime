@@ -79,32 +79,32 @@ data class CatalogRow(
  * （20 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
-    CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
-    CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
+    CatalogPage("schema", R.string.schema_settings, null, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
+    CatalogPage("skin", R.string.keyboard_theme, null, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
     // 设置：键盘设置／候选与预测／工具栏／键盘菜单／九宫格快捷符号（参考图2 顺序，
     // 键盘字体为直达行不在目录页集）＋布局（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
-    CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
-    CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
-    CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
-    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
-    CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
-    CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
-    CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
+    CatalogPage("keyboard", R.string.keyboard_settings, null, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
+    CatalogPage("candidates", R.string.catalog_candidates_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
+    CatalogPage("toolbar", R.string.toolbar_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
+    CatalogPage("keyboardMenu", R.string.keyboard_menu_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
+    CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
+    CatalogPage("layout_editor", R.string.layout_editor_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
+    CatalogPage("appearance", R.string.appearance_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
     // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
-    CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.FILES, Icons.Outlined.Folder),
-    CatalogPage("userdict", R.string.catalog_dict_title, R.string.row_sub_userdict, MainSettingGroup.FILES, Icons.Outlined.LibraryBooks),
-    CatalogPage("backup", R.string.backup_restore, R.string.row_sub_backup, MainSettingGroup.FILES, Icons.Outlined.CloudUpload),
+    CatalogPage("files", R.string.schema_files, null, MainSettingGroup.FILES, Icons.Outlined.Folder),
+    CatalogPage("userdict", R.string.catalog_dict_title, null, MainSettingGroup.FILES, Icons.Outlined.LibraryBooks),
+    CatalogPage("backup", R.string.backup_restore, null, MainSettingGroup.FILES, Icons.Outlined.CloudUpload),
     // 工具：常用语／剪贴板（参考图21）＋AI／语音／统计／截图（Hime 独有）。
-    CatalogPage("phrase", R.string.phrase_title, R.string.row_sub_phrase, MainSettingGroup.TOOLS, Icons.Outlined.TextFields),
-    CatalogPage("clipboard", R.string.clipboard_manager, R.string.row_sub_clipboard, MainSettingGroup.TOOLS, Icons.Outlined.ContentPaste),
-    CatalogPage("ai", R.string.ai_title, R.string.row_sub_ai, MainSettingGroup.TOOLS, Icons.Outlined.AutoAwesome),
-    CatalogPage("voice", R.string.voice_settings, R.string.row_sub_voice, MainSettingGroup.TOOLS, Icons.Outlined.VolumeUp),
-    CatalogPage("voice_ai", R.string.voice_ai_title, R.string.row_sub_voice_ai, MainSettingGroup.TOOLS, Icons.Outlined.RecordVoiceOver),
-    CatalogPage("stats", R.string.input_stats_title, R.string.row_sub_stats, MainSettingGroup.TOOLS, Icons.Outlined.BarChart),
-    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, R.string.row_sub_kb_screenshot, MainSettingGroup.TOOLS, Icons.Outlined.PhotoCamera),
+    CatalogPage("phrase", R.string.phrase_title, null, MainSettingGroup.TOOLS, Icons.Outlined.TextFields),
+    CatalogPage("clipboard", R.string.clipboard_manager, null, MainSettingGroup.TOOLS, Icons.Outlined.ContentPaste),
+    CatalogPage("ai", R.string.ai_title, null, MainSettingGroup.TOOLS, Icons.Outlined.AutoAwesome),
+    CatalogPage("voice", R.string.voice_settings, null, MainSettingGroup.TOOLS, Icons.Outlined.VolumeUp),
+    CatalogPage("voice_ai", R.string.voice_ai_title, null, MainSettingGroup.TOOLS, Icons.Outlined.RecordVoiceOver),
+    CatalogPage("stats", R.string.input_stats_title, null, MainSettingGroup.TOOLS, Icons.Outlined.BarChart),
+    CatalogPage("kb_screenshot", R.string.kb_screenshot_title, null, MainSettingGroup.TOOLS, Icons.Outlined.PhotoCamera),
     // 关于：关于我们（页签本身整页渲染）。
-    CatalogPage("about", R.string.about_us, R.string.row_sub_about, MainSettingGroup.ABOUT, Icons.Outlined.Info),
+    CatalogPage("about", R.string.about_us, null, MainSettingGroup.ABOUT, Icons.Outlined.Info),
 )
 
 /**
@@ -230,7 +230,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.kb_screenshot_enable, "kb_screenshot"),
     CatalogRow(R.string.clipboard_sync_quick, "clipboard_sync", R.string.clipboard_sync_server),
     CatalogRow(R.string.clipboard_sync_blocked_ext, "clipboard_sync", R.string.clipboard_sync_filter),
-    CatalogRow(R.string.clipboard_sync_excluded_groups, "clipboard_sync", R.string.clipboard_sync_filter),
     // 语音：模型组／插件组。
     // U-M3：定位标题须是页内真实渲染的行标题——“识别模型”在语音页
     // 不存在（模型行标题是“本地语音模型”），旧值永不到达、3 秒超时后

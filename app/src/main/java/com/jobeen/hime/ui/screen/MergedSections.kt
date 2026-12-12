@@ -81,35 +81,34 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false
     var checked by remember(feature) {
         mutableStateOf(MergeWiring.gateSnapshot(context)[feature] == true)
     }
-    val (title, subtitle) = when (feature) {
+    val title = when (feature) {
         MergeFeatureGate.Feature.FLOATING ->
-            stringResource(R.string.merged_floating_title) to stringResource(R.string.merged_floating_sub)
+            stringResource(R.string.merged_floating_title)
         MergeFeatureGate.Feature.CLIPBOARD_SYNC ->
-            stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)
+            stringResource(R.string.merged_clipboard_title)
         MergeFeatureGate.Feature.AI_ASSISTANT ->
-            stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)
+            stringResource(R.string.merged_assistant_title)
         MergeFeatureGate.Feature.SCRIPT_EXT ->
-            stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)
+            stringResource(R.string.merged_script_title)
         MergeFeatureGate.Feature.BACKUP ->
-            stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)
+            stringResource(R.string.merged_backup_title)
         MergeFeatureGate.Feature.LAYOUT_CONVERT ->
-            stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)
+            stringResource(R.string.merged_layoutconv_title)
         // 其余 4 个门控各有归属页（开关在页内），此处只给标题以备复用。
         MergeFeatureGate.Feature.LANGUAGE_LEARNING ->
-            stringResource(R.string.language_learning_title) to stringResource(R.string.row_sub_language_learning)
+            stringResource(R.string.language_learning_title)
         MergeFeatureGate.Feature.POETRY_PROMPTS ->
-            stringResource(R.string.poetry_title) to stringResource(R.string.row_sub_poetry)
+            stringResource(R.string.poetry_title)
         MergeFeatureGate.Feature.KB_SCREENSHOT ->
-            stringResource(R.string.kb_screenshot_title) to stringResource(R.string.row_sub_kb_screenshot)
+            stringResource(R.string.kb_screenshot_title)
         MergeFeatureGate.Feature.CONTACTS_SUGGEST ->
-            stringResource(R.string.contacts_title) to stringResource(R.string.row_sub_contacts)
+            stringResource(R.string.contacts_title)
         MergeFeatureGate.Feature.CALCULATOR ->
-            stringResource(R.string.calculator_title) to stringResource(R.string.row_sub_calculator)
+            stringResource(R.string.calculator_title)
     }
     val row: @Composable () -> Unit = {
         ScreenComponent.SwitchRow(
             title = title,
-            subtitle = subtitle,
             checked = checked,
             onCheckedChange = { on ->
                 MergeWiring.setFeature(context, feature, on)
@@ -143,11 +142,6 @@ fun MergedAssistantSection() {
 
     MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT, standalone = true)
     ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
-        Text(
-            text = stringResource(R.string.merged_endpoint_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-        )
         PrismTextField(
             value = aiEndpointInput,
             onValueChange = { aiEndpointInput = it; endpointNotice = null },

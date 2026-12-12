@@ -19,8 +19,6 @@
   S3 Rime AI 助手 1 键（rime_assistant_title）已按字母序并入。
 -->
 <resources>
-    <string name="about_contact_open_failed">Couldn’t open the link. Check whether a browser is installed.</string>
-    <string name="about_contact_repo">Open-source repository</string>
     <string name="about_diag_export">Export diagnostic logs</string>
     <string name="about_diag_failed">Export failed. Please try again.</string>
     <string name="about_diag_mode">Diagnostic mode</string>
@@ -464,9 +462,6 @@
     <string name="clipboard_sync_blocked_ext_hint">e.g. exe, apk, separated by commas</string>
     <string name="clipboard_sync_done">Sync complete: pulled %1$d, pushed %2$d, rejected %3$d</string>
     <string name="clipboard_sync_done_unverified">Sync complete: pulled %1$d, pushed %2$d, rejected %3$d; %4$d attachment(s) unverified (server provided no hash)</string>
-    <string name="clipboard_sync_excluded_groups">Groups not synced</string>
-    <string name="clipboard_sync_excluded_groups_hint">Disabled groups are not synced to other devices; local history is unaffected.</string>
-    <string name="clipboard_sync_excluded_groups_none">No groups yet</string>
     <string name="clipboard_sync_failed">Sync failed: %1$s</string>
     <string name="clipboard_sync_filter">Filter rules</string>
     <string name="clipboard_sync_http_warning">This address uses plain HTTP: credentials and clipboard contents travel unencrypted. Use only on a trusted network.</string>
@@ -2225,7 +2220,7 @@
     <string name="user_dict_deleted_words_restored">Restored; other devices will also restore after the next sync</string>
     <string name="user_dict_dialog_close">Close</string>
     <string name="user_dict_download">Download from server</string>
-    <string name="user_dict_download_hint">Can choose across dictionary names · Last: %1$s</string>
+    <string name="user_dict_last_download">Last download: %1$s</string>
     <string name="user_dict_download_schemes">Download scheme directory</string>
     <string name="user_dict_download_schemes_hint">Download the scheme directory from the server to this device</string>
     <string name="user_dict_downloaded_imported">Downloaded and imported %1$d words</string>

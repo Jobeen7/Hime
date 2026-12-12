@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.engine.rime.data.DataManager
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -48,7 +49,7 @@ fun WordListStatus(modifier: Modifier = Modifier) {
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (installed == false) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            else prismColors.secondaryLabel,
             modifier = Modifier.weight(1f),
         )
     }

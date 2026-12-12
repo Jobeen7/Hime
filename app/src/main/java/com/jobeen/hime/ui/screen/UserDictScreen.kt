@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -171,7 +171,6 @@ fun UserDictScreen(
                             PrismRow(
                                 horizontalPadding = 0.dp,
                                 title = state.selectedDict.orEmpty(),
-                                subtitle = stringResource(R.string.user_dict_switch_dict),
                                 modifier = Modifier.rowAnchor(state.selectedDict.orEmpty()),
                                 onClick = { if (!state.busy) showDictDialog = true },
                             )
@@ -179,7 +178,6 @@ fun UserDictScreen(
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.word_creation_title),
-                            subtitle = stringResource(R.string.word_creation_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.word_creation_title)),
                             onClick = { if (!state.busy) onOpenWordCreation() },
                         )
@@ -189,14 +187,12 @@ fun UserDictScreen(
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_export),
-                            subtitle = stringResource(R.string.user_dict_export_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_export)),
                             onClick = { if (enabled) onExport() },
                         )
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_import),
-                            subtitle = stringResource(R.string.user_dict_import_desc),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_import)),
                             onClick = { if (enabled) onImport() },
                         )
@@ -205,8 +201,7 @@ fun UserDictScreen(
                     SettingsGroup(title = stringResource(R.string.user_dict_webdav_sync)) {
                         // WebDAV 表单：字段与保存逻辑不动，只收进分组卡片。
                         Column(Modifier.padding(vertical = 12.dp)) {
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            PrismTextField(
                                 value = serverText,
                                 onValueChange = { serverText = it },
                                 label = { Text(stringResource(R.string.user_dict_server)) },
@@ -217,8 +212,7 @@ fun UserDictScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            PrismTextField(
                                 value = usernameText,
                                 onValueChange = { usernameText = it },
                                 label = { Text(stringResource(R.string.user_dict_username)) },
@@ -227,8 +221,7 @@ fun UserDictScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            PrismTextField(
                                 value = passwordText,
                                 onValueChange = { passwordText = it },
                                 label = { Text(stringResource(R.string.user_dict_password)) },
@@ -243,8 +236,7 @@ fun UserDictScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(4.dp))
-                            OutlinedTextField(
-                                shape = MaterialTheme.shapes.medium,
+                            PrismTextField(
                                 value = syncPathText,
                                 onValueChange = { syncPathText = it },
                                 label = { Text(stringResource(R.string.user_dict_sync_path)) },
@@ -365,7 +357,7 @@ fun UserDictScreen(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download),
                             subtitle = stringResource(
-                                R.string.user_dict_download_hint,
+                                R.string.user_dict_last_download,
                                 formatTime(state.lastDownload, stringResource(R.string.user_dict_never)),
                             ),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_download)),
@@ -374,21 +366,18 @@ fun UserDictScreen(
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_upload_schemes),
-                            subtitle = stringResource(R.string.user_dict_upload_schemes_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_upload_schemes)),
                             onClick = { if (!state.busy) onUploadSchemes() },
                         )
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_download_schemes),
-                            subtitle = stringResource(R.string.user_dict_download_schemes_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_download_schemes)),
                             onClick = { if (!state.busy) onDownloadSchemes() },
                         )
                         PrismRow(
                             horizontalPadding = 0.dp,
                             title = stringResource(R.string.user_dict_deleted_words),
-                            subtitle = stringResource(R.string.user_dict_deleted_words_hint),
                             modifier = Modifier.rowAnchor(stringResource(R.string.user_dict_deleted_words)),
                             onClick = { if (!state.busy) onShowDeletedWords() },
                         )

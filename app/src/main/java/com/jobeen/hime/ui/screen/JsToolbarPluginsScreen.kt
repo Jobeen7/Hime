@@ -281,7 +281,6 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
             // 2026-12-03，PR #161）。两处开关改的是同一个值。
             ScreenComponent.SwitchRow(
                 title = stringResource(R.string.merged_script_title),
-                subtitle = stringResource(R.string.js_plugins_gate_sub),
                 checked = gateOn,
                 onCheckedChange = { on ->
                     MergeWiring.setFeature(context, MergeFeatureGate.Feature.SCRIPT_EXT, on)

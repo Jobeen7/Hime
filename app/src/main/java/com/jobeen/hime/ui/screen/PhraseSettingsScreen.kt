@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.launch
 
 /**
@@ -110,8 +110,7 @@ fun PhraseSettingsScreen(
         title = stringResource(R.string.phrase_title),
         onBack = onBack,
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
@@ -313,8 +312,7 @@ private fun PhraseEditPage(
         ),
         onBack = onBack,
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = text,
             onValueChange = { text = it },
             label = { Text(stringResource(R.string.phrase_text_hint)) },
@@ -323,8 +321,7 @@ private fun PhraseEditPage(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = label,
             onValueChange = { label = it },
             label = { Text(stringResource(R.string.phrase_label_hint)) },
@@ -332,8 +329,7 @@ private fun PhraseEditPage(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = shortcut,
             onValueChange = {
                 shortcut = it.lowercase()
@@ -348,8 +344,7 @@ private fun PhraseEditPage(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = category,
             onValueChange = { category = it },
             label = { Text(stringResource(R.string.phrase_category_label)) },
@@ -357,8 +352,7 @@ private fun PhraseEditPage(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = tags,
             onValueChange = { tags = it },
             label = { Text(stringResource(R.string.phrase_tags_label)) },
@@ -449,8 +443,7 @@ private fun VariableRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = draft.key,
             onValueChange = { draft.key = it },
             label = { Text("key") },
@@ -458,8 +451,7 @@ private fun VariableRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        PrismTextField(
             value = draft.value,
             onValueChange = { draft.value = it },
             label = { Text("value") },

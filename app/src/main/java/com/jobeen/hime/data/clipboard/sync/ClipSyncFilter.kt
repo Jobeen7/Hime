@@ -6,7 +6,7 @@ import com.jobeen.hime.data.clipboard.sync.ClipSyncItem
 
 /**
  * F13 同步过滤规则（纯函数）：最大体积、禁用后缀、文本长度上下限、
- * 分组排除、敏感内容。
+ * 敏感内容。
  *
  * 在拉取入库与推送出库两侧同一口径执行：被拒条目直接丢弃（不静默截断、
  * 不写库、不上传），调用方按返回的 [FilterOutcome.rejected] 计日志/提示。
@@ -59,11 +59,10 @@ object ClipSyncFilter {
     /**
      * 单条判定：null＝通过，理由串＝拒绝。
      * [checkSensitive] 只在推送出库时为 true（拉取是用户自己的数据回家，
-     * 不以敏感规则拦截）；分组排除与体积／后缀／长度在两侧同一口径。
+     * 不以敏感规则拦截）；体积／后缀／长度在两侧同一口径。
      */
     fun rejectReason(item: ClipSyncItem, rules: ClipSyncFilterRules, checkSensitive: Boolean = false): String? {
         if (item.id.isBlank()) return "blank_id"
-        if (item.groupId != 0L && item.groupId in rules.excludedGroupIds) return "excluded_group:${item.groupId}"
         if (checkSensitive && (item.kind == ClipKind.TEXT || item.kind == ClipKind.LINK) && isSensitiveText(item.text)) {
             return "sensitive"
         }

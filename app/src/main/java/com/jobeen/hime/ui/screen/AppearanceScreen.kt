@@ -151,7 +151,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         }
                         NavRow(
                             title = stringResource(R.string.font_manage_imported),
-                            subtitle = stringResource(R.string.font_manage_imported_desc),
                             onClick = {
                                 managedFonts = GlobalFonts.listImported(context)
                                 showManageFonts = true

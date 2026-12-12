@@ -226,7 +226,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 )
                 SwitchRow(
                     title = stringResource(R.string.rare_characters_enable),
-                    subtitle = stringResource(R.string.rare_characters_enable_desc),
                     checked = rareCharactersEnabled,
                     onCheckedChange = {
                         rareCharactersEnabled = it
@@ -237,7 +236,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 MergedGateRow(MergeFeatureGate.Feature.CALCULATOR)
                 SwitchRow(
                     title = stringResource(R.string.sentence_learning_title),
-                    subtitle = stringResource(R.string.sentence_learning_desc),
                     checked = sentenceLearningEnabled,
                     onCheckedChange = {
                         sentenceLearningEnabled = it
@@ -351,7 +349,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_swipe_paging),
-                    subtitle = stringResource(R.string.candidate_swipe_paging_desc),
                     checked = swipePagingEnabled,
                     onCheckedChange = {
                         swipePagingEnabled = it
@@ -377,7 +374,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             SettingsGroup(title = stringResource(R.string.t9_self_train_title)) {
                 SwitchRow(
                     title = stringResource(R.string.t9_self_train_enable),
-                    subtitle = stringResource(R.string.t9_self_train_enable_desc),
                     checked = t9SelfTrainEnabled,
                     onCheckedChange = {
                         t9SelfTrainEnabled = it
@@ -425,7 +421,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
             SettingsGroup(title = stringResource(R.string.candidate_fuzzy_group)) {
                 SwitchRow(
                     title = stringResource(R.string.candidate_neighbor_correct),
-                    subtitle = stringResource(R.string.candidate_neighbor_correct_desc),
                     checked = neighborCorrectEnabled,
                     onCheckedChange = {
                         neighborCorrectEnabled = it
@@ -434,7 +429,6 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 )
                 SwitchRow(
                     title = stringResource(R.string.candidate_fuzzy_sound),
-                    subtitle = stringResource(R.string.candidate_fuzzy_sound_desc),
                     checked = fuzzyEnabled,
                     onCheckedChange = {
                         fuzzyEnabled = it

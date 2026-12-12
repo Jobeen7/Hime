@@ -121,7 +121,6 @@ fun SmartLearningScreen(
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = enabledTitle,
-                    subtitle = stringResource(R.string.smart_learning_enabled_desc),
                     modifier = Modifier.rowAnchor(enabledTitle),
                     onClick = { onEnabledChange(!learningEnabled) },
                     showChevron = false,
@@ -137,7 +136,6 @@ fun SmartLearningScreen(
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = newWordTitle,
-                    subtitle = stringResource(R.string.smart_learning_new_word_desc),
                     modifier = Modifier.rowAnchor(newWordTitle),
                     onClick = { onNewWordChange(!newWordEnabled) },
                     showChevron = false,
@@ -153,7 +151,6 @@ fun SmartLearningScreen(
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = corpusTitle,
-                    subtitle = stringResource(R.string.smart_learning_corpus_desc),
                     modifier = Modifier.rowAnchor(corpusTitle),
                     onClick = { onCorpusChange(!corpusEnabled) },
                     showChevron = false,

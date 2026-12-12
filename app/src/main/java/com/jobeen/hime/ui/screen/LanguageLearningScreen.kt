@@ -2,16 +2,9 @@
 
 package com.jobeen.hime.ui.screen
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,18 +12,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.GlossaryFormatter
 import com.jobeen.hime.data.merge.GlossaryStore
 import com.jobeen.hime.data.merge.LanguageLearning
 import com.jobeen.hime.data.merge.LanguageLearningPrefs
-import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 /**
  * 外语学习设置页（E04，Hime 原生 Compose 屏）。
@@ -80,89 +74,39 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
         title = stringResource(R.string.language_learning_title),
         onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ScreenComponent.GroupCard {
+            ScreenComponent.SwitchRow(
+                title = stringResource(R.string.language_learning_enable),
+                checked = enabled,
+                onCheckedChange = {
+                    enabled = it
+                    LanguageLearningPrefs.setEnabled(context, it)
+                    if (it) GlossaryStore.preloadAsync(context)
+                    refresh++
+                },
+            )
+            ScreenComponent.SwitchRow(
+                title = stringResource(R.string.language_learning_hits_only),
+                checked = hitsOnly,
+                onCheckedChange = {
+                    hitsOnly = it
+                    LanguageLearningPrefs.setHitsOnly(context, it)
+                },
+            )
+            ScreenComponent.ActionRow(
+                title = stringResource(R.string.language_learning_status, statusText),
+                trailing = {
+                    PrismSmallButton(
+                        text = stringResource(R.string.dict_manage_refresh),
+                        onClick = { refresh++ },
+                    )
+                },
+            )
+        }
+        ScreenComponent.SettingsGroup(
+            title = stringResource(R.string.language_learning_test_query),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.language_learning_enable),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.language_learning_enable_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = prismColors.secondaryLabel,
-                    )
-                }
-                PrismSwitch(
-                    checked = enabled,
-                    onCheckedChange = {
-                        enabled = it
-                        LanguageLearningPrefs.setEnabled(context, it)
-                        if (it) GlossaryStore.preloadAsync(context)
-                        refresh++
-                    },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.language_learning_hits_only),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(R.string.language_learning_hits_only_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = prismColors.secondaryLabel,
-                    )
-                }
-                PrismSwitch(
-                    checked = hitsOnly,
-                    onCheckedChange = {
-                        hitsOnly = it
-                        LanguageLearningPrefs.setHitsOnly(context, it)
-                    },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.language_learning_status, statusText),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(onClick = { refresh++ }) {
-                    Text(text = stringResource(R.string.dict_manage_refresh))
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.language_learning_only_english),
-                style = MaterialTheme.typography.bodySmall,
-                color = prismColors.secondaryLabel,
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.language_learning_test_query),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            OutlinedTextField(
+            PrismTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -170,6 +114,7 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                 singleLine = true,
             )
             if (query.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
                 val text = when {
                     !GlossaryStore.ready() ->
                         stringResource(R.string.language_learning_test_not_ready)
@@ -179,7 +124,8 @@ fun LanguageLearningScreen(onBack: () -> Unit) {
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = prismType.body,
+                    color = prismColors.label,
                 )
             }
         }

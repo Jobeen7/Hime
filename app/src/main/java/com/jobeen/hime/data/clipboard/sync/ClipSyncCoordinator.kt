@@ -303,7 +303,7 @@ object ClipSyncCoordinator {
     ): Int {
         val rules = ClipSyncPrefs.loadFilterRules(app)
         // 推送候选：只推本机文本／链接；远端拉回的条目不重推（防回环），
-        // 再过一遍过滤规则＋敏感检查（分组排除＋敏感内容不上传）。
+        // 再过一遍过滤规则＋敏感检查（敏感内容不上传）。
         val latest = ClipSyncFilter.applyRules(
             local.filter {
                 (it.kind == ClipKind.TEXT || it.kind == ClipKind.LINK) && it.sourceDevice.isEmpty()

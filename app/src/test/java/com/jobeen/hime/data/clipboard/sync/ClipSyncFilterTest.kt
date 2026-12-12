@@ -69,11 +69,10 @@ class ClipSyncFilterTest {
     }
 
     @Test
-    fun excludedGroup_rejected() {
-        val grouped = rules.copy(excludedGroupIds = setOf(7L))
-        assertEquals("excluded_group:7", ClipSyncFilter.rejectReason(item(groupId = 7L), grouped))
-        assertNull(ClipSyncFilter.rejectReason(item(groupId = 8L), grouped))
-        assertNull(ClipSyncFilter.rejectReason(item(groupId = 0L), grouped))
+    fun groupedItem_notRejectedByGroup() {
+        // 分组排除已删：条目所属分组不再影响同步过滤。
+        assertNull(ClipSyncFilter.rejectReason(item(groupId = 7L), rules))
+        assertNull(ClipSyncFilter.rejectReason(item(groupId = 0L), rules))
     }
 
     @Test
@@ -113,8 +112,8 @@ class ClipSyncFilterTest {
     @Test
     fun applyRules_countsRejected() {
         val out = ClipSyncFilter.applyRules(
-            listOf(item(id = "ok"), item(id = "bad", groupId = 3L)),
-            rules.copy(excludedGroupIds = setOf(3L)),
+            listOf(item(id = "ok"), item(id = "bad", text = "x".repeat(100_001))),
+            rules,
         )
         assertEquals(listOf("ok"), out.accepted.map { it.id })
         assertEquals(listOf("bad"), out.rejected.map { it.id })

@@ -50,6 +50,7 @@ import com.jobeen.hime.ui.theme.prism.PrismBackButton
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -215,7 +216,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                     Text(
                         text = rel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -223,7 +224,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             }
             if (entries.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.dict_manage_empty_dir), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dict_manage_empty_dir), color = prismColors.secondaryLabel)
                 }
             } else {
                 val listState = rememberLazyListState()
@@ -348,7 +349,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
             Text(
                 text = formatFileSize(file.length()) + " · " + FileStamp.formatDisplay(file.lastModified()),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             if (truncated) {
                 Text(
@@ -365,7 +366,7 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.dict_manage_view_readonly),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(top = 12.dp),
             )
         }

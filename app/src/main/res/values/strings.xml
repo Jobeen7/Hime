@@ -558,8 +558,6 @@
     <string name="about_diag_mode_desc">开启后记录按键到上屏的耗时，用于排查输入延迟</string>
     <string name="about_diag_share">导出诊断日志</string>
     <string name="about_diag_failed">导出失败，请重试</string>
-    <string name="about_contact_repo">开源仓库</string>
-    <string name="about_contact_open_failed">无法打开链接，请检查是否安装浏览器</string>
     <string name="about_reset">重置应用设置</string>
     <string name="about_reset_footnote">重置后回到默认安装状态：仅内置 Lite 方案可用，全部方案目录、WebDAV 绑定与学习词全部清除。</string>
     <string name="rime_title">RIME 部署</string>
@@ -794,9 +792,6 @@
     <string name="clipboard_sync_max_file_mb">文件最大体积（MB，0 为不限）</string>
     <string name="clipboard_sync_min_text">文本最短字数（0 为不限）</string>
     <string name="clipboard_sync_max_text">文本最长字数（0 为不限）</string>
-    <string name="clipboard_sync_excluded_groups">不同步的分组</string>
-    <string name="clipboard_sync_excluded_groups_hint">关闭的分组不同步到其他设备；本地历史不受影响。</string>
-    <string name="clipboard_sync_excluded_groups_none">暂无分组</string>
     <!-- F13 提取引擎（地址解析＋自定义正则） -->
     <string name="clipboard_extract_action">提取内容</string>
     <string name="clipboard_extract_title">提取到的内容</string>
@@ -1414,7 +1409,7 @@
     <string name="user_dict_save">保存</string>
     <string name="user_dict_upload">上传到服务器</string>
     <string name="user_dict_download">从服务器下载</string>
-    <string name="user_dict_download_hint">可跨词典名选择 · 上次：%1$s</string>
+    <string name="user_dict_last_download">上次下载：%1$s</string>
     <string name="user_dict_upload_schemes">上传方案目录</string>
     <string name="user_dict_upload_schemes_hint">将全部方案目录上传到服务器</string>
     <string name="user_dict_download_schemes">下载方案目录</string>

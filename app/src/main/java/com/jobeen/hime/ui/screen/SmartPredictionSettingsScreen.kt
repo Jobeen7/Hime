@@ -90,7 +90,6 @@ fun SmartPredictionSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.smart_prediction_enable),
-                subtitle = stringResource(R.string.smart_prediction_enable_desc),
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_enable),
                 ),
@@ -147,7 +146,7 @@ fun SmartPredictionSettingsScreen(
                     stringResource(R.string.smart_prediction_retrain),
                 ),
                 subtitle = if (uiState.modelLoaded) {
-                    stringResource(R.string.smart_prediction_retrain_desc)
+                    null
                 } else {
                     stringResource(R.string.smart_prediction_retrain_unavailable)
                 },
@@ -175,7 +174,6 @@ fun SmartPredictionSettingsScreen(
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_export),
                 ),
-                subtitle = stringResource(R.string.smart_prediction_export_desc),
                 onClick = {
                     exportFile.launch(SmartPredictionSettingsViewModel.EXPORT_FILE_NAME)
                 },
@@ -186,7 +184,6 @@ fun SmartPredictionSettingsScreen(
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_import),
                 ),
-                subtitle = stringResource(R.string.smart_prediction_import_desc),
                 // 不按类型筛：md、srt 等在很多手机上没有 text/plain 类型，
                 // 选了再看内容是不是文字。
                 onClick = { importFile.launch(arrayOf("*/*")) },
@@ -197,7 +194,6 @@ fun SmartPredictionSettingsScreen(
                 modifier = Modifier.rowAnchor(
                     stringResource(R.string.smart_prediction_save),
                 ),
-                subtitle = stringResource(R.string.smart_prediction_save_desc),
                 onClick = { viewModel.saveLearningData(context) },
             )
             PrismRow(

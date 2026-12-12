@@ -113,10 +113,10 @@ val SettingsDockReserve = 104.dp
  * 2026-12-12 分类合并时删除；功能真入口在关于页签页内行。
  */
 val tabDirectPages: Map<String, CatalogPage> = listOf(
-    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, com.jobeen.hime.R.string.row_sub_fonts, MainSettingGroup.SETTINGS, Icons.Outlined.TextFormat),
-    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, com.jobeen.hime.R.string.row_sub_scheme_update, MainSettingGroup.FILES, Icons.Outlined.Download),
-    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, com.jobeen.hime.R.string.row_sub_rime, MainSettingGroup.HOME, Icons.Outlined.Settings),
-    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, com.jobeen.hime.R.string.theme_subtitle, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
+    CatalogPage("fonts", com.jobeen.hime.R.string.keyboard_fonts, null, MainSettingGroup.SETTINGS, Icons.Outlined.TextFormat),
+    CatalogPage("scheme_update", com.jobeen.hime.R.string.schema_update_title, null, MainSettingGroup.FILES, Icons.Outlined.Download),
+    CatalogPage("rime", com.jobeen.hime.R.string.rime_title, null, MainSettingGroup.HOME, Icons.Outlined.Settings),
+    CatalogPage("theme", com.jobeen.hime.R.string.about_theme_entry, null, MainSettingGroup.ABOUT, Icons.Outlined.DarkMode),
     CatalogPage("logs", com.jobeen.hime.R.string.app_logs, null, MainSettingGroup.ABOUT, Icons.Outlined.Article),
     CatalogPage("licenses", com.jobeen.hime.R.string.licenses_index, null, MainSettingGroup.ABOUT, Icons.Outlined.Gavel),
 ).associateBy { it.key }

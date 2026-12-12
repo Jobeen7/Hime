@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,7 +28,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
-import com.jobeen.hime.ui.theme.prism.prismColors
 import java.net.URLEncoder
 import com.jobeen.hime.engine.rime.data.userdict.UserDictPrefs
 import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
@@ -38,6 +35,7 @@ import com.jobeen.hime.error.DeepErrorMapper
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -122,7 +120,6 @@ fun RimeScreen(
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = stringResource(R.string.rime_assistant_title),
-                    subtitle = stringResource(R.string.rime_assistant_summary),
                     modifier = Modifier.rowAnchor(stringResource(R.string.rime_assistant_title)),
                     onClick = onAssistantClick,
                 )
@@ -139,7 +136,6 @@ fun RimeScreen(
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = noticeTitle,
-                    subtitle = stringResource(R.string.rime_notice_desc),
                     modifier = Modifier.rowAnchor(noticeTitle),
                     onClick = { onNoticeChange(!noticeEnabled) },
                     showChevron = false,
@@ -221,8 +217,7 @@ fun RimeScreen(
             onDismissRequest = { uuidEdit = null },
             title = stringResource(R.string.rime_sync_folder_edit_title),
             body = {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                PrismTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
@@ -256,8 +251,7 @@ fun RimeScreen(
             onDismissRequest = { pathEdit = null },
             title = stringResource(R.string.rime_sync_folder_path_edit_title),
             body = {
-                OutlinedTextField(
-                    shape = MaterialTheme.shapes.medium,
+                PrismTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,

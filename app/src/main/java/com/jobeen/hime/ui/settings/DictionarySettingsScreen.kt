@@ -42,6 +42,7 @@ import com.jobeen.hime.ui.screen.SettingsPageLazyScaffold
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -179,18 +180,18 @@ private fun DictListTab(
         Text(
             text = stringResource(R.string.dict_manage_enabled_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         )
         when {
             entries == null -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.dict_manage_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dict_manage_loading), color = prismColors.secondaryLabel)
                 }
             }
             entries.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.dict_manage_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.dict_manage_empty), color = prismColors.secondaryLabel)
                 }
             }
             else -> {

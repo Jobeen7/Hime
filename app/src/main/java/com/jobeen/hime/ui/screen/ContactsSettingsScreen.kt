@@ -156,7 +156,6 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
         GroupCard {
             SwitchRow(
                 title = stringResource(R.string.contacts_enable),
-                subtitle = stringResource(R.string.contacts_enable_desc),
                 checked = enabled,
                 onCheckedChange = { want ->
                     if (!want) {

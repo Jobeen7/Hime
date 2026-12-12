@@ -89,7 +89,6 @@ class ClipSyncConfigTest {
         assertEquals(8L * 1024 * 1024, rules.maxFileSizeBytes)
         assertEquals(100_000, rules.maxTextChars)
         assertEquals(null, rules.minTextChars)
-        assertTrue(rules.excludedGroupIds.isEmpty())
         assertTrue(rules.blockedExtensions.contains("apk"))
     }
 
@@ -101,7 +100,7 @@ class ClipSyncConfigTest {
             maxTextChars = null,
         )
         assertFalse(rules.hasActiveRule)
-        assertTrue(rules.copy(excludedGroupIds = setOf(1L)).hasActiveRule)
+        assertTrue(rules.copy(minTextChars = 1).hasActiveRule)
     }
 
     @Test

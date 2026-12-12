@@ -312,7 +312,6 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 GroupCard {
                     ScreenComponent.SwitchRow(
                         title = stringResource(R.string.stats_enabled_title),
-                        subtitle = stringResource(R.string.stats_enabled_desc),
                         checked = statsEnabledUi,
                         onCheckedChange = { checked ->
                             InputStats.setStatsEnabled(context, checked)

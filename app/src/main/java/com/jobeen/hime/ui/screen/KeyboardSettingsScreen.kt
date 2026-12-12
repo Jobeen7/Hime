@@ -294,7 +294,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 KeyboardCategory.entries.forEach { cat ->
                     NavRow(
                         title = categoryTitle(cat),
-                        subtitle = categorySubtitle(cat),
                         onClick = { category = cat },
                         icon = categoryIcon(cat),
                     )
@@ -507,7 +506,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             )
                             SwitchRow(
                                 title = stringResource(R.string.space_cursor_drag),
-                                subtitle = stringResource(R.string.space_cursor_drag_desc),
                                 checked = spaceCursorDragEnabled,
                                 onCheckedChange = {
                                     spaceCursorDragEnabled = it
@@ -678,7 +676,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         KeyboardCategory.BEHAVIOR -> {
                             SwitchRow(
                                 title = stringResource(R.string.symbol_pairing),
-                                subtitle = stringResource(R.string.symbol_pairing_desc),
                                 checked = symbolPairingEnabled,
                                 onCheckedChange = {
                                     symbolPairingEnabled = it
@@ -687,7 +684,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             )
                             SwitchRow(
                                 title = stringResource(R.string.symbol_pairing_half_width),
-                                subtitle = stringResource(R.string.symbol_pairing_half_width_desc),
                                 checked = symbolPairingHalfWidth,
                                 onCheckedChange = {
                                     symbolPairingHalfWidth = it
@@ -697,7 +693,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             )
                             SwitchRow(
                                 title = stringResource(R.string.symbol_pairing_full_width),
-                                subtitle = stringResource(R.string.symbol_pairing_full_width_desc),
                                 checked = symbolPairingFullWidth,
                                 onCheckedChange = {
                                     symbolPairingFullWidth = it
@@ -707,12 +702,10 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             )
                             NavRow(
                                 title = stringResource(R.string.symbol_bar_title),
-                                subtitle = stringResource(R.string.row_sub_symbol_bar),
                                 onClick = { symbolBarOpen = true },
                             )
                             SwitchRow(
                                 title = stringResource(R.string.auto_punct),
-                                subtitle = stringResource(R.string.auto_punct_desc),
                                 checked = autoPunctEnabled,
                                 onCheckedChange = {
                                     autoPunctEnabled = it
@@ -729,7 +722,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                 SettingsGroup(title = stringResource(R.string.commit_rollback_group)) {
                     SwitchRow(
                         title = stringResource(R.string.commit_rollback_enable),
-                        subtitle = stringResource(R.string.commit_rollback_enable_desc),
                         checked = commitRollbackEnabled,
                         onCheckedChange = {
                             commitRollbackEnabled = it
@@ -787,7 +779,6 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                     )
                     SwitchRow(
                         title = stringResource(R.string.landscape_center),
-                        subtitle = stringResource(R.string.landscape_center_desc),
                         checked = landscapeCentered,
                         onCheckedChange = {
                             landscapeCentered = it
@@ -835,16 +826,6 @@ private fun categoryTitle(category: KeyboardCategory): String = when (category) 
     KeyboardCategory.DISPLAY -> stringResource(R.string.kb_cat_display)
     KeyboardCategory.LAYOUT -> stringResource(R.string.keyboard_layout)
     KeyboardCategory.BEHAVIOR -> stringResource(R.string.kb_cat_behavior)
-}
-
-@Composable
-private fun categorySubtitle(category: KeyboardCategory): String = when (category) {
-    KeyboardCategory.SOUND -> stringResource(R.string.kb_cat_sound_desc)
-    KeyboardCategory.HAPTICS -> stringResource(R.string.kb_cat_haptics_desc)
-    KeyboardCategory.GESTURE -> stringResource(R.string.kb_cat_gesture_desc)
-    KeyboardCategory.DISPLAY -> stringResource(R.string.kb_cat_display_desc)
-    KeyboardCategory.LAYOUT -> stringResource(R.string.kb_cat_layout_desc)
-    KeyboardCategory.BEHAVIOR -> stringResource(R.string.kb_cat_behavior_desc)
 }
 
 private fun categoryIcon(category: KeyboardCategory): ImageVector = when (category) {
