@@ -408,8 +408,6 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
-        // C05：换输入框时复位 Shift 轻按跟踪，不让半截按压跨框算轻按。
-        shiftTapTracker.reset()
         // 输入框获焦比输入视图弹出更早一步：语音预热/存活预检抢在这里
         // 发起，等用户点开键盘、长按语音时冷加载多半已经完成（函数内
         // 部按连接状态与节流自判，重复调用无副作用）
