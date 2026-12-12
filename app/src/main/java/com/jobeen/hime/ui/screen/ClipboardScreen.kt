@@ -274,8 +274,6 @@ fun ClipboardScreen(
                     // 任一前置未开时开关不可用，并显示缺哪一项。
                     enabled = listeningEnabled && promptEnabled,
                 )
-                // 自定义提取规则入口只留剪贴板父页列表一行（页内行已删，
-                // 与跨设备同步行去重同口径，守门见 DedupSettingsRowsTest）。
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),

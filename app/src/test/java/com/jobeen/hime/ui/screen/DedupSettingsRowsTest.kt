@@ -62,13 +62,16 @@ class DedupSettingsRowsTest {
         assertTrue("父页列表 clipboard_sync 落点被误删", activity.contains("nav.open(\"clipboard_sync\")"))
     }
 
-    @Test fun clipExtractRulesRowInClipboardPageRemovedButParentRowKept() {
+    @Test fun clipExtractRulesRemovedEverywhere() {
+        // 剪贴板提取只用内置（地址/链接/邮箱）：规则管理入口整删、防复活。
         val source = source("src/main/java/com/jobeen/hime/ui/screen/ClipboardScreen.kt")
-        assertFalse("剪贴板页内“自定义提取规则”行未删", source.contains("R.string.clip_extract_rules_title"))
-        assertFalse("剪贴板页内 onOpenClipExtractRules 回调已无调用方，应一并删", source.contains("onOpenClipExtractRules"))
+        assertFalse("剪贴板页内提取规则行复活", source.contains("clip_extract_rules"))
+        assertFalse("剪贴板页内 onOpenClipExtractRules 回调复活", source.contains("onOpenClipExtractRules"))
         val activity = source("src/main/java/com/jobeen/hime/ui/ClipboardActivity.kt")
-        assertTrue("父页列表“自定义提取规则”行被误删", activity.contains("R.string.clip_extract_rules_title"))
-        assertTrue("父页列表 clip_rules 落点被误删", activity.contains("nav.open(\"clip_rules\")"))
+        assertFalse("父页列表提取规则行复活", activity.contains("clip_extract_rules"))
+        assertFalse("父页列表 clip_rules 落点复活", activity.contains("\"clip_rules\""))
+        val catalog = source("src/main/java/com/jobeen/hime/ui/screen/MainSettingsCatalog.kt")
+        assertFalse("目录提取规则行复活", catalog.contains("clip_extract_rules"))
     }
 
     private fun source(relativePath: String): String {

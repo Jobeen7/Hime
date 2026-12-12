@@ -57,7 +57,7 @@ object AppReset {
         WanxiangUpdateManager.PREFS_NAME, // wanxiang_update：方案更新本地记录
         "clipboard_settings", // ClipboardManager 私有 PREFS_NAME：剪贴板设置
         "clipboard_sync", // ClipSyncPrefs 私有 PREFS_NAME：同步服务器/账号/密文口令/过滤规则随重置清除
-        "clipboard_extract", // ClipExtractPrefs 私有 PREFS_NAME：自定义提取规则随重置清除
+        "clipboard_extract", // 旧版提取规则偏好文件：重置时一并清除（功能已删，清残留）
         "phrase_prefs", // PhraseManager 私有 PREFS_NAME：常用语设置
         "deleted_words", // DeletedWordsStore 私有 PREFS_NAME：删词记录
         "speech_client", // SherpaSpeechClient 私有 PREFS_NAME：语音设置
