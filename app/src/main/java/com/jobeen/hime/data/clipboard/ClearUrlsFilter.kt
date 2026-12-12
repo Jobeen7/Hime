@@ -17,9 +17,14 @@ import java.io.File
  *
  * 规则格式与 ClearUrls 数据集一致：`{providers: {<名>:
  * {urlPattern, rules, referralMarketing, rawRules, exceptions,
- * redirections}}}`，其中 rules/referralMarketing 是“参数名命中即删”
- * 的正则，rawRules 是直接作用于整串的替换正则，redirections 是
+ * redirections}}}`，其中 rules 是“参数名命中即删”的正则，
+ * rawRules 是直接作用于整串的替换正则，redirections 是
  * “取第 1 捕获组作跳转目标”的正则，exceptions 是跳过该提供商的匹配。
+ * referralMarketing（ref/referrer/tag/form 等推荐归因参数）不洗：
+ * 这类参数站内也作正经用途（回跳、版本引用、归因），删掉会打开
+ * 错的页面；只洗 rules 里的追踪参数。另有一张功能参数守卫表
+ * （见 [FUNCTIONAL_PARAMS]）：身份/类型/活动/搜索/令牌等参数
+ * 即使被某家 rules 命中也保留。
  *
  * 规则来源优先级：用户已更新文件（`files/clearurls/rules.json`）
  * ＞ 随应用内置资产（`assets/clearurls/data.min.json`，206 家提供商，
@@ -76,6 +81,34 @@ object ClearUrlsFilter {
         val redirections: List<Regex> = emptyList(),
     )
 
+    /**
+     * 功能参数守卫表（小写精确名）：这些参数承载内容身份、页面
+     * 类型、活动/店铺、搜索条件、回跳或访问令牌，删掉就打开
+     * 错的页面或让链接失效。数据集里确有 rules 命中其中多项
+     * （如搜索 type、活动 activity_id、作者 mid、邮件令牌
+     * email_token），命中也保留；追踪参数（utm_、fbclid、spm、
+     * share_*、si 等）不在表内，照常洗。来源类参数（from/
+     * source/s/t 等站内分享归因）不入表，仍按各家 rules 洗。
+     */
+    private val FUNCTIONAL_PARAMS = setOf(
+        // 通用：身份/分页/搜索/排序/视图/语言/回跳/令牌
+        "id", "type", "page", "p", "q", "query", "keyword", "keywords",
+        "search", "v", "list", "index", "code", "token", "state",
+        "next", "redirect", "redirect_uri", "return_url", "callback",
+        "lang", "language", "locale", "sort", "order", "tab", "view",
+        "mode", "category", "format", "filter", "offset", "limit",
+        "version", "name", "title",
+        // 内容/店铺/活动身份
+        "activity_id", "item_id", "sku_id", "skuid", "mid", "up_id",
+        "user_number_id", "weibo_id", "pageid", "room_id", "video_id",
+        "note_id", "shop_id", "seller_id", "product_id", "goods_id",
+        "order_id", "smid", "colid", "coliid", "short_name",
+        // 场景/应用/价格/站点限定/编码/会话/校验
+        "scene", "app", "price", "site", "ie", "hash", "session_id",
+        "email_token", "xsec_token", "xsec_source", "is_story_h5",
+        "broadcast_type", "verifyuuid", "verifytype", "verifybiz",
+    )
+
     // ── 规则解析（纯函数） ──
 
     private val json = JsonUtil.lenient
@@ -98,7 +131,8 @@ object ClearUrlsFilter {
                 ?: continue
             out += Provider(
                 urlPattern = urlPattern,
-                rules = obj.regexList("rules") + obj.regexList("referralMarketing"),
+                // referralMarketing 不并入：推荐归因参数保留（见类头）。
+                rules = obj.regexList("rules"),
                 rawRules = obj.regexList("rawRules"),
                 exceptions = obj.regexList("exceptions"),
                 redirections = obj.regexList("redirections"),
@@ -211,7 +245,9 @@ object ClearUrlsFilter {
             val removed = mutableListOf<String>()
             var unwrapped = false
             for (provider in providers) {
-                if (!provider.urlPattern.containsMatchIn(result)) continue
+                // urlPattern 须从串首匹配：提供商域名只出现在查询值
+                // 里时，不许拿它的规则洗外层链接。
+                if (provider.urlPattern.find(result)?.range?.first != 0) continue
                 if (provider.exceptions.any { it.containsMatchIn(result) }) continue
                 for (redirection in provider.redirections) {
                     val target = redirection.find(result)?.groupValues?.getOrNull(1)
@@ -252,7 +288,11 @@ object ClearUrlsFilter {
             }
             val fragment = if (fragmentStart >= 0) url.substring(fragmentStart + 1) else null
             val keptQuery = query?.let { filterParams(it, rules, removed) }
-            val keptFragment = fragment?.let { filterParams(it, rules, removed) }
+            // 纯锚点片段（无 '='）不是参数表：#ref/#type 是页面
+            // 锚点，删掉就跳不到目标位置，原样保留。
+            val keptFragment = fragment?.let {
+                if ('=' in it) filterParams(it, rules, removed) else it
+            }
             val rebuilt = buildString {
                 append(head)
                 if (keptQuery != null) append('?').append(keptQuery)
@@ -266,7 +306,9 @@ object ClearUrlsFilter {
             val kept = params.split('&').filter { part ->
                 val rawName = part.substringBefore('=')
                 val name = percentDecode(rawName)
-                if (rules.any { it.matches(name) }) {
+                if (name.lowercase() in FUNCTIONAL_PARAMS) {
+                    true
+                } else if (rules.any { it.matches(name) }) {
                     removed += name
                     false
                 } else {
