@@ -139,7 +139,6 @@ class DeepLinkRouterTest {
             "finder" to "files",
             "keyboardSettings" to "keyboard",
             "inputBehavior" to "keyboard",
-            "feedback" to "about",
             // fonts 落键盘字体直达键，不落 appearance 的 app 分类。
             "fonts" to "fonts",
             "keyboardSkins" to "skin",
@@ -150,7 +149,7 @@ class DeepLinkRouterTest {
             "backup" to "backup",
             "remoteStorage" to "userdict",
         )
-        assertEquals(13, expected.size)
+        assertEquals(12, expected.size)
         for ((alias, page) in expected) {
             assertEquals(
                 "alias $alias",

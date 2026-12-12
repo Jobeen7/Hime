@@ -20,7 +20,6 @@
   §3.2-4 方案工具 44 键（scheme_tool_*）已译并按字母序并入。
 -->
 <resources>
-    <string name="about_contact_issues">Report an issue</string>
     <string name="about_contact_open_failed">Couldn’t open the link. Check whether a browser is installed.</string>
     <string name="about_contact_repo">Open-source repository</string>
     <string name="about_diag_export">Export diagnostic logs</string>

@@ -39,7 +39,7 @@ object DeepLinkRouter {
     data class Target(val pageKey: String, val params: Map<String, String>)
 
     /**
-     * 别名表（13 项）＋ bx0 路由 id 回落，值＝设置目录页键。
+     * 别名表（12 项）＋ bx0 路由 id 回落，值＝设置目录页键。
      * typingPractice／pro／keyboardPreview／appIcon 不在表内（不导航）。
      */
     private val aliasToPageKey: Map<String, String> = mapOf(
@@ -48,7 +48,6 @@ object DeepLinkRouter {
         "finder" to "files",
         "keyboardSettings" to "keyboard",
         "inputBehavior" to "keyboard",
-        "feedback" to "about", // 反馈落点：关于页有运行日志＋导出诊断日志（反馈凭据），键盘页无反馈入口。
         // fonts 直达键盘字体分类（rowClicks fonts）；旧映射落 appearance
         // 页的 app 分类，进的是应用外观不是字体（复查组 C）。
         "fonts" to "fonts",

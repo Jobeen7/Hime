@@ -444,7 +444,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             Spacer(Modifier.height(8.dp))
 
             // 平铺列表（不分组）：一张卡内依次为运行日志、导出诊断日志、
-            // 重置应用设置、开源许可、开源仓库、反馈问题。重置行无副文、页底无脚注；
+            // 重置应用设置、开源许可、开源仓库。重置行无副文、页底无脚注；
             // 点击后弹出的二次确认警告保留（ResetConfirmDialogs）。
             // 运行日志入口（分类迁移）与导出诊断日志并列。
             GroupCard {
@@ -476,10 +476,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 NavRow(
                     title = stringResource(R.string.about_contact_repo),
                     onClick = { openContactUrl(AboutContact.REPO_URL) },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_contact_issues),
-                    onClick = { openContactUrl(AboutContact.ISSUES_URL) },
                 )
             }
             if (resetting) {

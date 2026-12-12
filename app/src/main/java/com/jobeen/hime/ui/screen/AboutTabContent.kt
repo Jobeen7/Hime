@@ -408,15 +408,11 @@ fun AboutTabContent(
                 title = stringResource(R.string.licenses_index),
                 onClick = onOpenLicenses,
             )
-            // .11 新增联系入口（公开仓库/issues）：页签版同样保留，
+            // .11 新增联系入口（公开仓库）：页签版同样保留，
             // 不因删顶部大卡而丢入口。
             NavRow(
                 title = stringResource(R.string.about_contact_repo),
                 onClick = { openContactUrl(AboutContact.REPO_URL) },
-            )
-            NavRow(
-                title = stringResource(R.string.about_contact_issues),
-                onClick = { openContactUrl(AboutContact.ISSUES_URL) },
             )
             NavRow(
                 title = stringResource(R.string.about_reset),
