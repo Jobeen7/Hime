@@ -2267,6 +2267,8 @@
     <string name="icon_theme_deleted">图标主题已删除</string>
     <string name="icon_theme_active">使用中</string>
     <string name="icon_theme_system_default">系统默认</string>
+    <string name="icon_theme_preview_use">使用此主题</string>
+    <string name="icon_theme_system_default_desc">不使用图标主题，键盘按键与工具栏使用内置默认图标。</string>
     <string name="icon_theme_default_icon">默认图标</string>
     <string name="icon_theme_no_themes">暂无图标主题，点右下角新建</string>
     <string name="icon_theme_corrupt_row">已损坏，可删除</string>

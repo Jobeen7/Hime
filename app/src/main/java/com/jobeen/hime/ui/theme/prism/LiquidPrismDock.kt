@@ -437,13 +437,13 @@ fun LiquidPrismDock(
                 items = items,
                 accent = false,
                 onClick = { index ->
-                    if (index != selectedIndex) {
-                        // 只触发跳转，**不要**在这里 damped.animateToValue(index)：
-                        // 本页马上被切走，而 REORDER_TO_FRONT 会复用这个 Activity 实例，
-                        // 动画结果会留在被复用的页面上，回来时胶囊就停在错误的格子。
-                        // 滑动入场由目标页的 resetTo 负责；来源/方向由 onDockSelect 记录。
-                        onSelect(index)
-                    }
+                    // 当前页签也上报：宿主可能正停在子页（如键盘皮肤页），
+                    // 点当前页签应回该页签根页；无子页时宿主同页签为无操作。
+                    // 只触发跳转，**不要**在这里 damped.animateToValue(index)：
+                    // 本页马上被切走，而 REORDER_TO_FRONT 会复用这个 Activity 实例，
+                    // 动画结果会留在被复用的页面上，回来时胶囊就停在错误的格子。
+                    // 滑动入场由目标页的 resetTo 负责；来源/方向由 onDockSelect 记录。
+                    onSelect(index)
                 },
             )
         }

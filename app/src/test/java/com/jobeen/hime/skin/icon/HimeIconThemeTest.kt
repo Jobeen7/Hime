@@ -91,13 +91,16 @@ class HimeIconThemeTest {
             icons = mapOf(
                 "toolbar.undo" to "redo",
                 "toolbar.clipboard" to "content_paste",
-                // 参考侧独有按钮名：保留在主题内，但不进渲染接线。
+                // 同义槽位：主题钮在池内叫 palette，toolbar.theme 须映射过去。
                 "toolbar.theme" to "palette",
                 "keys.backspace" to "delete",
             ),
         )
         assertEquals(
-            mapOf("undo" to "redo", "clipboard" to "content_paste"),
+            mapOf(
+                "undo" to "redo", "clipboard" to "content_paste",
+                "palette" to "palette",
+            ),
             toolbarOverridesOf(theme),
         )
     }

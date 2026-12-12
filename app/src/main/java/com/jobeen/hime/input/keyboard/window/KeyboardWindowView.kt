@@ -1573,7 +1573,9 @@ class KeyboardWindowView(
                 floatingOn = false
                 floatingFrame = null
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                kbHost.setBackgroundColor(cachedColors.background)
+                // 背景图与纯色同走 applyWindowBackground：此处直刷纯色会
+                // 盖掉已挂上的背景位图，且门控以为已应用、永不重挂。
+                applyWindowBackground()
                 requestLayout()
                 return
             }
@@ -1598,7 +1600,9 @@ class KeyboardWindowView(
             0f
         }
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        kbHost.setBackgroundColor(cachedColors.background)
+        // 同上：每次输入开始都经此处，直刷纯色会盖掉背景图（风景 7 套
+        // 选了不生效的根因）；统一走背景挂载口，缓存位图直接重挂。
+        applyWindowBackground()
         if (!floatTouchApplied || changed) {
             floatTouchApplied = true
             requestLayout()

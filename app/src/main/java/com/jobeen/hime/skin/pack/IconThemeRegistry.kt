@@ -2,6 +2,7 @@
 package com.jobeen.hime.skin.pack
 
 import com.jobeen.hime.base.util.JsonUtil
+import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.store.AtomicFiles
 import kotlinx.serialization.Serializable
@@ -104,6 +105,46 @@ object IconThemeParser {
                 return IconThemeResult.Failed("not_json", it.javaClass.simpleName)
             }
         return parseObject(root, iconThemeId, assetPath)
+    }
+
+    /**
+     * 解析全文为可应用的图标主题（选中时按需调用）：图标映射原样带入，
+     * 不得只带名称／作者／版本——空映射应用后键面与工具栏都不会变。
+     * 顶层缩放／禁用分类／桌面图标字段在位时一并带入，缺失取模型默认。
+     * 失败口径与 [parse] 一致：超限／非 JSON／缺 name／icons 空返回 null。
+     */
+    fun parseFullTheme(bytes: ByteArray): HimeIconTheme? {
+        if (bytes.size > MAX_ICON_THEME_BYTES) return null
+        val text = runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return null
+        val name = (root["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+            ?: return null
+        val iconsObject = root["icons"] as? JsonObject ?: return null
+        val icons = LinkedHashMap<String, String>(iconsObject.size)
+        for ((key, value) in iconsObject) {
+            val svg = (value as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                ?: continue
+            icons[key] = svg
+        }
+        if (icons.isEmpty()) return null
+        fun floatField(key: String): Float? =
+            (root[key] as? JsonPrimitive)?.content?.toFloatOrNull()
+        val disabled = (root["disabled_categories"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.content }
+            ?.toSet()
+            ?: emptySet()
+        return HimeIconTheme(
+            name = name,
+            author = (root["author"] as? JsonPrimitive)?.content.orEmpty(),
+            version = (root["version"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 1,
+            launcherIcon = (root["launcher_icon"] as? JsonPrimitive)?.content.orEmpty(),
+            icons = icons,
+            toolbarIconScale = floatField("toolbar_icon_scale") ?: 1f,
+            keyIconScale = floatField("key_icon_scale") ?: 1f,
+            spaceIconScale = floatField("space_icon_scale"),
+            disabledCategories = disabled,
+        )
     }
 
     fun parseObject(root: JsonObject, iconThemeId: String, assetPath: String): IconThemeResult {

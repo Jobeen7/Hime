@@ -3,6 +3,7 @@
 package com.jobeen.hime.skin.icon
 
 import android.content.Context
+import android.graphics.drawable.Drawable
 import com.jobeen.hime.ui.theme.LauncherIcon
 
 /**
@@ -79,6 +80,30 @@ object IconThemeManager {
      */
     fun toolbarOverrides(context: Context): Map<String, String> =
         toolbarOverridesOf(activeTheme(context))
+
+    /**
+     * 工具栏内联图标值解析器（渲染器构造期注入）：与键面同一
+     * [KeyIconLoader] 解码 SVG／PNG，基准边长与默认工具栏图标
+     * 同为 24dp，缩放取主题 toolbar_icon_scale——图标不偏、不缩小。
+     * 加载器随解析器持有缓存，主题切换后渲染器重建即换新缓存。
+     */
+    fun toolbarIconValueProvider(context: Context): (String) -> Drawable? {
+        val loader = KeyIconLoader(context.resources)
+        val density = context.resources.displayMetrics.density
+        val basePx = (24f * density).toInt().coerceAtLeast(1)
+        val scale = activeTheme(context).toolbarIconScale
+        return { value ->
+            loader.load(
+                value,
+                "toolbar",
+                KeyIconLoadOptions(
+                    scales = IconScales(keyIconScale = scale),
+                    baseWidthPx = basePx,
+                    baseHeightPx = basePx,
+                ),
+            )
+        }
+    }
 
     /** 测试／进程重建后用：丢弃缓存，下次读盘。 */
     @Synchronized

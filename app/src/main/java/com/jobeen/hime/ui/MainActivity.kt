@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jobeen.hime.base.deeplink.DeepLinkRouter
@@ -78,6 +77,9 @@ class MainActivity : ImeActivity() {
      */
     private var selectedTabState = mutableStateOf(HimeTab.HOME)
 
+    /** 键盘皮肤子页是否打开（与页签同为 Activity 状态，底栏切页须能关它）。 */
+    private var skinOpenState = mutableStateOf(false)
+
     private fun jumpTo(tab: HimeTab) {
         // 原地切页签也要给底栏动效留下「从哪一格滑过来」的起点与方向：
         // 之前只有二级页那条路径（ImeActivity.onDockSelect）会写这几个值，
@@ -115,6 +117,10 @@ class MainActivity : ImeActivity() {
 
     /** 主页内点底栏＝原地切页签，不重启 Activity（Jime 是四个独立页，Hime 是一个）。 */
     override fun onDockSelect(index: Int) {
+        // 皮肤子页打开时点底栏（含当前页签）先关子页再切页签：子页状态
+        // 若只住在 Content 的 remember 里，切页签后子页仍盖住内容，
+        // 表现为底栏切页失效、一直停在皮肤页。
+        skinOpenState.value = false
         HimeTab.entries.getOrNull(index)?.let(::jumpTo)
     }
 
@@ -149,6 +155,7 @@ class MainActivity : ImeActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_TAB, selectedTabState.value.name)
+        outState.putBoolean(STATE_SKIN_OPEN, skinOpenState.value)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -199,6 +206,8 @@ class MainActivity : ImeActivity() {
         // 用户此刻真正停着的页签——用旧快照覆盖它，就是「重建后错页」的另一个来源。
         val savedTab = savedInstanceState?.getString(STATE_TAB)
             ?.let { raw -> HimeTab.entries.firstOrNull { it.name == raw } }
+        skinOpenState.value =
+            savedInstanceState?.getBoolean(STATE_SKIN_OPEN) ?: false
         if (savedTab != null) {
             selectedTabState.value = savedTab
         } else {
@@ -229,7 +238,7 @@ class MainActivity : ImeActivity() {
         val syncRunning by FabSyncState.running.collectAsStateWithLifecycle()
         // 皮肤库页是应用内子页（分类迁移层级统一）：不再各立 Activity，
         // 在此直接承托 BuiltinThemeScreen；编辑器已收进库页内。
-        var skinOpen by rememberSaveable { mutableStateOf(false) }
+        var skinOpen by skinOpenState
         // 皮肤页是应用内子页：系统返回键回主页，不直接退出应用。
         // 库页内编辑器子页另有自己的 BackHandler（后注册优先），不冲突。
         BackHandler(enabled = skinOpen) { skinOpen = false }
@@ -421,5 +430,6 @@ class MainActivity : ImeActivity() {
 
         /** instance state 里记的当前页签名：重建／进程恢复后回到同一页签。 */
         private const val STATE_TAB = "com.jobeen.hime.state.TAB"
+        private const val STATE_SKIN_OPEN = "com.jobeen.hime.state.SKIN_OPEN"
     }
 }

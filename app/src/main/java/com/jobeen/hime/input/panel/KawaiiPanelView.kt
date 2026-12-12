@@ -264,7 +264,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         // 上传图片值（image:<basename>）在此解码成 Drawable 传过去，
         // 解码失败（文件丢了／坏了）时该项不传、按钮回落默认图标。
         // 只处理列内池钮的覆盖，自定义钮图标走定义本身、悬空项忽略。
-        val stringIconOverrides = mutableMapOf<String, String>()
+        // 图标主题覆盖垫底，用户逐钮覆盖在上：用户自定义工具栏时
+        // 主题图标仍生效，用户显式换过的钮以用户为准。
+        val stringIconOverrides = IconThemeManager.toolbarOverrides(context)
+            .toMutableMap()
         val drawableIconOverrides = mutableMapOf<String, Drawable>()
         for (item in items) {
             val pool = item as? ToolbarRenderer.UserCenterItem.Pool ?: continue
@@ -392,6 +395,11 @@ class KawaiiPanelView(context: Context) : View(context) {
                 context.getDrawable(R.drawable.ic_toolbar_copy),
                 context.getDrawable(R.drawable.ic_toolbar_paste),
                 context.getDrawable(R.drawable.ic_keyboard_search),
+                symbol = context.getDrawable(R.drawable.ic_keyboard_symbol),
+                cursor = context.getDrawable(R.drawable.ic_keyboard_cursor_move),
+                palette = context.getDrawable(R.drawable.ic_keyboard_palette),
+                commandPanel = context.getDrawable(R.drawable.ic_toolbar_command_panel),
+                assistantPanel = context.getDrawable(R.drawable.ic_toolbar_assistant_panel),
                 traditionalChinese = context.getDrawable(R.drawable.ic_keyboard_traditional_ch),
                 voice = context.getDrawable(R.drawable.ic_keyboard_voice),
                 voicePlugin = context.getDrawable(R.drawable.ic_keyboard_tune),
@@ -408,6 +416,7 @@ class KawaiiPanelView(context: Context) : View(context) {
                     context, name, (24f * screenDensity).toInt().coerceAtLeast(1),
                 )
             },
+            iconValueProvider = IconThemeManager.toolbarIconValueProvider(context),
             // 开关启用判定（E6）：与菜单网格同口径。
             toggleActive = { action -> ToolbarToggleState.isActive(context, action) },
             // 语音入口可见判定（H2-13）：总开关关时工具栏语音键隐藏。
@@ -433,7 +442,10 @@ class KawaiiPanelView(context: Context) : View(context) {
         // 渲染器在此重抉择（有皮肤构成用皮肤，否则回落出厂默认）。
         // 其后用户覆盖层再压一层（工具栏编辑轮，分层：用户＞皮肤＞默认）。
         (currentRenderer as? ToolbarRenderer)?.let { renderer ->
-            renderer.updateCenterActions(ToolbarConfig.DEFAULT_ACTIONS, emptyMap())
+            renderer.updateCenterActions(
+                ToolbarConfig.DEFAULT_ACTIONS,
+                IconThemeManager.toolbarOverrides(context),
+            )
             // P4：锁定通知样式解析用当前配色方案（主题变化时同步；
             // G1：有类型样式集时取类型色板）。
             renderer.scheme = panelColorScheme(context, type)
