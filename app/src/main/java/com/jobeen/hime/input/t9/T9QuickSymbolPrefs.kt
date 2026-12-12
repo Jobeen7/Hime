@@ -6,7 +6,7 @@ import android.content.Context
 /**
  * 九宫格快捷符号持久化（C18）：SharedPreferences 存整列字符串。
  *
- * 与符号栏存储同口径（`symbol_bar` 偏好）：未改动即无文件，读到
+ * 未改动即无文件，读到
  * 空值或非法值回默认列，不崩溃、不写盘。解析是纯函数，可单测。
  */
 object T9QuickSymbolPrefs {

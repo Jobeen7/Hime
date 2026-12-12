@@ -20,7 +20,7 @@ import org.junit.Test
 /**
  * T14 路 JSON aux_bar 接线（A2 口径，TDD：先写失败测试再写实现）：
  * 无候选时喂 JSON aux_bar 的 7 符号＋自定义入口（8 项），有候选时仍喂拼音，
- * 取不到 JSON aux_bar 时回落用户符号栏。只测纯决策与纯映射，不建键盘视图
+ * 取不到 JSON aux_bar 时回落固定符号列。只测纯决策与纯映射，不建键盘视图
  * （本模块单测无 Robolectric，与 QwertyKeyboardTest 同口径）。
  */
 class T14AuxBarWiringTest {
@@ -54,11 +54,8 @@ class T14AuxBarWiringTest {
     private fun auxBarDefs(): List<KeyDef> =
         LayoutKeyDefBuilder.toSidePanelDefs(wanxiang14Model())
 
-    /** “自定义”入口（M1 共用实现：SymbolKeyboard.customEntryDef）。 */
-    private fun customEntry(): KeyDef = SymbolKeyboard.customEntryDef()
-
-    /** 用户符号栏（默认 16 符号＋自定义入口，M1 共用实现，全角态）。 */
-    private fun userSymbolItems(): List<KeyDef> =
+    /** 固定符号列（16 符号，全角态）。 */
+    private fun symbolItems(): List<KeyDef> =
         SymbolKeyboard.buildSidePanelItemDefs(
             listOf(
                 "，", "。", "？", "！", "…", "～", "、", "=", "+", "-", "*", "/", "%", "#", "@", "&",
@@ -72,7 +69,7 @@ class T14AuxBarWiringTest {
         def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
 
     @Test
-    fun noCandidates_auxBarFeedsSevenSymbolsPlusCustomEntry() {
+    fun noCandidates_auxBarFeedsSevenSymbols() {
         val defs = auxBarDefs()
         assertEquals(
             listOf("，", "。", "？", "！", "、", "：", "；"),
@@ -81,13 +78,11 @@ class T14AuxBarWiringTest {
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = defs,
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
+            symbolItems = { symbolItems() },
             pinyinItems = { emptyList() },
         )
-        assertEquals(8, resolved.size)
-        assertEquals(labels(defs), labels(resolved.take(7)))
-        assertEquals(customEntryLabel(), labels(resolved).last())
+        assertEquals(7, resolved.size)
+        assertEquals(labels(defs), labels(resolved))
     }
 
     @Test
@@ -96,21 +91,6 @@ class T14AuxBarWiringTest {
             val label = labels(listOf(def)).single()
             assertEquals(KeyboardAction.CommitAction(label), pressAction(def))
         }
-    }
-
-    @Test
-    fun customEntry_opensSymbolBarSettings() {
-        val resolved = BaseKeyboard.resolveSidePanelItems(
-            candidates = emptyList(),
-            auxBarItems = auxBarDefs(),
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
-            pinyinItems = { emptyList() },
-        )
-        assertEquals(
-            KeyboardAction.OpenSymbolBarSettingsAction,
-            pressAction(resolved.last()),
-        )
     }
 
     @Test
@@ -124,25 +104,23 @@ class T14AuxBarWiringTest {
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = candidates,
             auxBarItems = auxBarDefs(),
-            customEntry = customEntry(),
-            userSymbolItems = { userSymbolItems() },
+            symbolItems = { symbolItems() },
             pinyinItems = { pinyin },
         )
         assertEquals(pinyin, resolved)
     }
 
     @Test
-    fun noAuxBar_fallsBackToUserSymbolBar() {
-        val user = userSymbolItems()
+    fun noAuxBar_fallsBackToSymbolItems() {
+        val user = symbolItems()
         val resolved = BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = emptyList(),
-            customEntry = customEntry(),
-            userSymbolItems = { user },
+            symbolItems = { user },
             pinyinItems = { emptyList() },
         )
         assertEquals(user, resolved)
-        // 取不到 JSON 模型／模型无栏 → null（T14Keyboard 回落用户符号栏）。
+        // 取不到 JSON 模型／模型无栏 → null（T14Keyboard 回落固定符号列）。
         assertNull(T14Keyboard.auxBarDefsFor(null))
         assertNull(T14Keyboard.auxBarDefsFor(wanxiang14Model().copy(auxBar = null)))
         assertEquals(7, T14Keyboard.auxBarDefsFor(wanxiang14Model())?.size)
@@ -155,8 +133,7 @@ class T14AuxBarWiringTest {
         BaseKeyboard.resolveSidePanelItems(
             candidates = emptyList(),
             auxBarItems = auxBarDefs(),
-            customEntry = customEntry(),
-            userSymbolItems = { userBuilt = true; emptyList() },
+            symbolItems = { userBuilt = true; emptyList() },
             pinyinItems = { pinyinBuilt = true; emptyList() },
         )
         assertFalse(userBuilt)

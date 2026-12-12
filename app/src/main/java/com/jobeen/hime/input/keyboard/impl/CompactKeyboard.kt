@@ -8,8 +8,6 @@ import com.jobeen.hime.data.PunctuationMode
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
 import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.input.keyboard.key.KeyDef
-import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarStore
 
 /**
  * 紧凑拼音键盘基类（14/18 键共用，T9Keyboard 的侧栏逻辑同款，
@@ -56,10 +54,7 @@ abstract class CompactKeyboard(
      */
     private var lastCandidatePinYin: List<CandidatePinYin> = emptyList()
 
-    private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
-    /** 左竖栏用户符号项（M1 共用 holder，以本类原缓存版为准）。 */
-    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
 
     /** JSON aux_bar 项（T14 路）；T17/T18 不传即空表，旧行为不变。 */
     private val auxBarItems: List<KeyDef> = auxBarDefs.orEmpty()
@@ -71,14 +66,11 @@ abstract class CompactKeyboard(
 
     override fun onPossibleCandidatePinYin(data: List<CandidatePinYin>) {
         lastCandidatePinYin = data
-        // M1：喂项决策、自定义入口、用户符号项均为共用实现；“自定义”
-        // 入口的就地处理收进 BaseKeyboard.onAction。
         super.updateSidePanel(
             BaseKeyboard.resolveSidePanelItems(
                 candidates = data,
                 auxBarItems = auxBarItems,
-                customEntry = SymbolKeyboard.customEntryDef(),
-                userSymbolItems = { sidePanelUserSymbols.items(state) },
+                symbolItems = { SidePanelSymbols.items(state) },
                 pinyinItems = { com.jobeen.hime.input.panel.component.PinYinKeyDefCache.get(data) },
             ),
         )

@@ -1931,14 +1931,6 @@
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
     <!-- 自定义符号栏（施工单 10 H2-5；2026-11-12 符号栏重做：删置顶） -->
-    <string name="symbol_bar_title">符号栏</string>
-    <string name="row_sub_symbol_bar">常用符号</string>
-    <string name="symbol_bar_add_hint">新增符号</string>
-    <string name="symbol_bar_save">保存</string>
-    <string name="symbol_bar_list_desc">列表就是符号面板上那排符号，拖动手柄排序，点垃圾桶删除。</string>
-    <string name="symbol_bar_empty">未添加自定义符号</string>
-    <string name="symbol_bar_note">修改在下次打开符号面板时生效。</string>
-    <string name="symbol_bar_delete">删除</string>
     <!-- 九宫格快捷符号（C18） -->
     <string name="t9_quick_symbols_title">九宫格快捷符号</string>
     <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>
@@ -2128,7 +2120,6 @@
     <string name="action_hash_rime_deploy">部署</string>
     <string name="action_hash_rime_sync">同步</string>
     <string name="action_hash_toggle_embedded_input">内嵌输入切换</string>
-    <string name="action_hash_toggle_symbol_bar">符号条切换</string>
     <string name="action_hash_keyboard_menu">键盘菜单</string>
     <string name="action_hash_toggle_command_view">命令面板切换</string>
     <string name="action_hash_clear_clipboard">清空剪贴板</string>
@@ -2310,8 +2301,6 @@
     <string name="perf_event_frame_lag">帧迟到</string>
     <string name="perf_event_frame_suspend">帧挂起</string>
     <string name="perf_aggregate_format">%1$d 次，均值 %2$.1f %3$s，最大 %4$d %3$s，最小 %5$d %3$s，p95 %6$d %3$s</string>
-    <string name="symbol_bar_config_invalid">符号栏配置无效</string>
-    <string name="symbol_bar_not_configured">符号栏未配置</string>
     <string name="voice_hint_start_failed">语音启动失败，请重试</string>
     <string name="voice_hint_recorder_failed">录音异常，请检查麦克风</string>
     <string name="voice_hint_audio_too_long">录音过长，已识别已录部分</string>
@@ -2826,4 +2815,5 @@
     <string name="palette_rose">玫瑰粉</string>
     <string name="palette_amber">琥珀金</string>
     <string name="palette_midnight">午夜靛</string>
+    <string name="common_delete">删除</string>
 </resources>

@@ -40,9 +40,9 @@ import androidx.compose.ui.draw.alpha
 import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
- * 键盘菜单管理页（WO52 12-⑨，复用工具栏／符号栏模式，不另写一套管理 UI）：
+ * 键盘菜单管理页（WO52 12-⑨，复用工具栏模式，不另写一套管理 UI）：
  *
- * - 列表即菜单顺序：每行标签＋上移／下移／删除（符号栏设置页同款行）；
+ * - 列表即菜单顺序：每行标签＋上移／下移／删除（同款行）；
  * - 下方“可添加”列出未进菜单的入口，点即追加到末尾；
  * - 全部改动即改即存，下次打开键盘菜单时生效；删光后菜单为空
  *   （C-L-40，不再回落默认），底部“恢复默认”回 16 项。
@@ -120,7 +120,7 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
                     ) {
                         Icon(
                             Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.symbol_bar_delete),
+                            contentDescription = stringResource(R.string.common_delete),
                             // Jime 口径：行内动作图标统一次级层色，不用 error 红
                             // （红色留给破坏性确认框，列表里一片红反而喧宾夺主）。
                             tint = prismColors.secondaryLabel,

@@ -83,14 +83,14 @@ fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
     CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
-    // 设置：键盘设置／候选与预测／工具栏／键盘菜单／符号栏（参考图2 顺序，
+    // 设置：键盘设置／候选与预测／工具栏／键盘菜单／九宫格快捷符号（参考图2 顺序，
     // 键盘字体为直达行不在目录页集）＋布局／硬件键盘／性能（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
     CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
     CatalogPage("toolbar", R.string.toolbar_title, R.string.toolbar_settings_desc, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
-    CatalogPage("symbol_bar", R.string.symbol_bar_title, R.string.row_sub_symbol_bar, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
+    CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
     CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
     CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.KeyboardAlt),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.SETTINGS, Icons.Outlined.Speed),
@@ -121,7 +121,6 @@ fun parentPageKey(key: String): String = when (key) {
     "smart_prediction", "contacts", "smart_learning" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
-    "t9_quick_symbols" -> "symbol_bar"
     "clipboard_sync" -> "clipboard"
     "neural_rerank", "assistant", "ai_theme_assistant" -> "ai"
     "external_dir" -> "files"
@@ -345,9 +344,9 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.toolbar_hide_toolbar, "toolbar", R.string.toolbar_current),
     CatalogRow(R.string.toolbar_custom_toolbars, "toolbar", R.string.toolbar_custom_toolbars),
     CatalogRow(R.string.toolbar_new_toolbar, "toolbar", R.string.toolbar_custom_toolbars),
-    // 符号栏页：列表是用户自定义符号（动态），页内唯一静态操作标题是
-    // 输入框尾部“保存”按钮（无行锚点，点按只开页）。
-    CatalogRow(R.string.symbol_bar_save, "symbol_bar"),
+    // 九宫格快捷符号页：符号列是用户数据（动态），页内唯一静态操作
+    // 标题是“恢复默认”（无行锚点，点按只开页）。
+    CatalogRow(R.string.t9_quick_symbols_reset, "t9_quick_symbols"),
     // 硬件键盘页：各分组开关／复选行都进索引（条件显示的底部栏行不进：
     // 只在靠边停靠／固定到底边时才渲染，搜到也定不了位）。
     CatalogRow(R.string.hardware_keyboard_ctrl_space, "hardware_keyboard", R.string.hardware_keyboard_group_language),
@@ -387,7 +386,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning", "scheme_tool", "symbol_bar",
+    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning", "scheme_tool",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",

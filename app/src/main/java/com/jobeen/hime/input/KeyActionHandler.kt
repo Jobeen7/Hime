@@ -153,8 +153,7 @@ class KeyActionHandler(
             action !is KeyboardAction.ReturnPrimaryAction &&
             action !is KeyboardAction.ReturnLastAction &&
             action !is KeyboardAction.ShowInputMethodPickerAction &&
-            action !is KeyboardAction.OpenSystemImePickerAction &&
-            action !is KeyboardAction.OpenSymbolBarSettingsAction
+            action !is KeyboardAction.OpenSystemImePickerAction
         ) {
             noteEngineNullKey()
             return

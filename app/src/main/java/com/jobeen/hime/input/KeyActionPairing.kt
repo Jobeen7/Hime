@@ -11,7 +11,7 @@ import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
 import com.jobeen.hime.input.t9.T9PunctuationCycle
 import com.jobeen.hime.input.t9.T9QuickSymbolPrefs
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.symbol.UserSymbolBarOps
+import com.jobeen.hime.input.keyboard.impl.SidePanelSymbols
 
 /**
  * 符号成对域（核验确认项 2 拆分）：从 [KeyActionHandler] 逐字搬移，
@@ -78,7 +78,7 @@ internal class KeyActionPairing(
             KeyboardStateManager.getCurrentSchema()?.punctuation.orEmpty(),
         )
         val symbols = T9QuickSymbolPrefs.load(service).symbols.map { ch ->
-            UserSymbolBarOps.displaySymbol(ch.toString(), mode)
+            SidePanelSymbols.displaySymbol(ch.toString(), mode)
         }.filter { it.isNotEmpty() }.distinct()
         if (symbols.isEmpty()) return decline()
         val now = SystemClock.uptimeMillis() / 1000.0

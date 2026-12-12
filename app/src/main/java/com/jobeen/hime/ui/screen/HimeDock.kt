@@ -42,7 +42,7 @@ enum class HimeTab(val icon: ImageVector) {
  * - 主页（图1）：输入方案／RIME 部署（方案卡按钮直达分段）／键盘皮肤
  * - 设置（图2 顺序）：键盘设置→候选与预测（参考「输入行为」，
  *   按键音与震动在键盘设置页内声音/触感分段，不另设入口）→
- *   键盘字体→工具栏设置→键盘菜单设置→符号栏；其后是参考无
+ *   键盘字体→工具栏设置→键盘菜单设置→九宫格快捷符号；其后是参考无
  *   对应项的 Hime 独有页：布局／硬件键盘／性能与省电，同属
  *   键盘行为类，挂设置末尾
  * - 文件（图10）：应用文件（文件管理）／方案更新／用户词库
@@ -58,7 +58,7 @@ fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
     HimeTab.HOME -> listOf("schema", "rime", "skin")
     HimeTab.SETTINGS -> listOf(
         "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-        "symbol_bar", "layout_editor", "hardware_keyboard", "performance",
+        "t9_quick_symbols", "layout_editor", "hardware_keyboard", "performance",
     )
     HimeTab.FILES -> listOf("files", "scheme_update", "userdict", "backup")
     HimeTab.TOOLS -> listOf(

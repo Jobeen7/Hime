@@ -284,9 +284,9 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ToolbarActivity::class.java)
                 )
             },
-            onOpenSymbolBar = {
+            onOpenT9QuickSymbols = {
                 startActivity(
-                    Intent(this@MainActivity, SymbolBarSettingsActivity::class.java)
+                    Intent(this@MainActivity, T9QuickSymbolsActivity::class.java)
                 )
             },
             onOpenHardwareKeyboard = {
@@ -379,7 +379,6 @@ class MainActivity : ImeActivity() {
                     "candidates" -> PredictionSettingsActivity::class.java
                     "userdict" -> UserDictActivity::class.java
                     "toolbar" -> ToolbarActivity::class.java
-                    "symbol_bar" -> SymbolBarSettingsActivity::class.java
                     "clipboard" -> ClipboardActivity::class.java
                     "ai" -> AiActivity::class.java
                     "files" -> FilesActivity::class.java

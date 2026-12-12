@@ -378,7 +378,7 @@ fun SettingsPageLazyScaffold(
 
 /**
  * 父页分类列表（分类迁移）：合并后的父页（输入方案／候选与预测／词库／
- * 符号栏／工具栏／剪贴板／命令面板／文件）共用的一层列表——一组 GroupCard
+ * 工具栏／剪贴板／命令面板／文件）共用的一层列表——一组 GroupCard
  * 内 NavRow，点行开子页；子页自带脚手架，返回即回列表。
  * title 已是解析后的字符串（Activity 内 stringResource 取）。
  */

@@ -16,8 +16,6 @@ import com.jobeen.hime.input.panel.component.PinYinKeyDefCache
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.model.StyleStatePriority
 import com.jobeen.hime.skin.runtime.KeyActionMapping
-import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
-import com.jobeen.hime.skin.symbol.UserSymbolBarStore
 
 /**
  * 通用布局键盘（B3 详设 §3.1/§3.3）：自创布局的运行时载体，
@@ -75,12 +73,9 @@ class GenericLayoutKeyboard(
     private val panelMode: PanelMode =
         if (auxBarItems.isNotEmpty()) PanelMode.AUX_BAR else detectPanelMode(keyLayout)
 
-    private val userSymbolStore: UserSymbolBarStore = SharedPrefsUserSymbolBarStore(context)
 
     private var punctuationState: PunctuationMode = PunctuationMode.FullWidth
 
-    /** T9 左竖栏用户符号项（M1 共用 holder）。 */
-    private val sidePanelUserSymbols = SidePanelUserSymbols(userSymbolStore)
     /** M-H4：自定义布局的大写态（复用 Qwerty 的状态机与图标槽位口径；引擎侧不消费 CapsAction，自定义布局此前按大写键完全无状态）。 */
     private var capsState = QwertyKeyboard.CapsState.None
 
@@ -319,10 +314,10 @@ class GenericLayoutKeyboard(
         if (transformed == null) return
         super.onAction(transformed)
     }
-    /** T9 左竖栏项：用户 16 符号（按标点模式换算）＋末尾“自定义”入口（共 17 项）。 */
-    private fun t9PanelItems(): List<KeyDef> = sidePanelUserSymbols.items(punctuationState)
+    /** T9 左竖栏项：固定 16 符号（按标点模式换算）。 */
+    private fun t9PanelItems(): List<KeyDef> = SidePanelSymbols.items(punctuationState)
 
-    /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项，＋末尾“自定义”入口。 */
+    /** 数字左竖栏项：皮肤 numericSymbols 为准，未声明时按源包 13 项。 */
     private fun numericPanelItems(): List<KeyDef> =
         SymbolKeyboard.buildSidePanelItemDefs(
             KeyActionMapping.NUMERIC_SYMBOLS_COLLECTION_DEFAULT,

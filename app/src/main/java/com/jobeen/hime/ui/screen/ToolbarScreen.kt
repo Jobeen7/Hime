@@ -1087,7 +1087,6 @@ internal fun whitelistActionLabel(action: WhitelistAction): String = stringResou
         WhitelistAction.HASH_RIME_DEPLOY -> R.string.action_hash_rime_deploy
         WhitelistAction.HASH_RIME_SYNC -> R.string.action_hash_rime_sync
         WhitelistAction.HASH_TOGGLE_EMBEDDED_INPUT -> R.string.action_hash_toggle_embedded_input
-        WhitelistAction.HASH_TOGGLE_SYMBOL_BAR -> R.string.action_hash_toggle_symbol_bar
         WhitelistAction.HASH_KEYBOARD_MENU -> R.string.action_hash_keyboard_menu
         WhitelistAction.HASH_TOGGLE_COMMAND_VIEW -> R.string.action_hash_toggle_command_view
         WhitelistAction.HASH_CLEAR_CLIPBOARD -> R.string.action_hash_clear_clipboard

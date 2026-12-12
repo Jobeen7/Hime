@@ -216,14 +216,14 @@ fun prismColorsOf(scheme: androidx.compose.material3.ColorScheme): PrismColors {
         inset = scheme.surfaceContainerHighest,
         label = scheme.onSurface,
         // 参考图的说明字更亮：提亮次级/三级文字，改善可读性。
-        // 浅色下 onSurfaceVariant@0.92 实测只有 3.13:1（符号栏设置页），
+        // 浅色下 onSurfaceVariant@0.92 实测只有 3.13:1，
         // 改成不透明再压深 22%。
         secondaryLabel = if (dark) scheme.onSurfaceVariant.copy(alpha = 0.92f)
             else androidx.compose.ui.graphics.lerp(scheme.onSurfaceVariant, androidx.compose.ui.graphics.Color.Black, 0.38f),
         // 浅色下 0.82 的实际对比度只有 ~3.2:1，低于正文门槛；
         // 提到 0.90 后约 4.6:1，深色不受影响。
         tertiaryLabel = if (dark) scheme.onSurfaceVariant.copy(alpha = 0.82f)
-            // 浅色 0.90 透明度实测只有 3.12:1（符号栏设置页），改成不透明再压深 25%
+            // 浅色 0.90 透明度实测只有 3.12:1，改成不透明再压深 25%
             else androidx.compose.ui.graphics.lerp(scheme.onSurfaceVariant, androidx.compose.ui.graphics.Color.Black, 0.25f),
         separator = scheme.outlineVariant.copy(alpha = if (dark) 0.55f else 0.75f),
         fill = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.07f),

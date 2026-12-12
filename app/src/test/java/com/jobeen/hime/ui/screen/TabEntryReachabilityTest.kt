@@ -61,7 +61,7 @@ class TabEntryReachabilityTest {
         assertEquals(
             listOf(
                 "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-                "symbol_bar", "layout_editor", "hardware_keyboard", "performance",
+                "t9_quick_symbols", "layout_editor", "hardware_keyboard", "performance",
             ),
             pageKeysForTab(HimeTab.SETTINGS),
         )
@@ -192,25 +192,17 @@ class TabEntryReachabilityTest {
     }
 
     @Test
-    fun symbolBarCategory_twoItemsOnly() {
-        // 符号栏分类含两项（2026-12-12 定）：符号栏＋九宫格快捷符号，
-        // 父页两行各一份、子页各一处渲染，设置页签只列父页键一次。
+    fun t9QuickSymbols_directEntryOnly() {
+        // 符号栏已删（2026-12-12 定）：设置页签只列九宫格快捷符号一次，
+        // 直达其页，无父页分段。
         val activity = sourceText(
-            "app/src/main/java/com/jobeen/hime/ui/SymbolBarSettingsActivity.kt",
+            "app/src/main/java/com/jobeen/hime/ui/T9QuickSymbolsActivity.kt",
         )
-        // 父页顶栏标题＋符号栏行标题同资源，共两处。
-        assertEquals(2, activity.split("R.string.symbol_bar_title").size - 1)
-        assertEquals(1, activity.split("R.string.t9_quick_symbols_title").size - 1)
-        assertTrue(activity.contains("\"symbol_bar\" -> SymbolBarSettingsScreen"))
-        assertTrue(activity.contains("\"t9_quick_symbols\" -> T9QuickSymbolsScreen"))
-        assertEquals("symbol_bar", parentPageKey("t9_quick_symbols"))
+        assertTrue(activity.contains("T9QuickSymbolsScreen"))
+        assertEquals("t9_quick_symbols", parentPageKey("t9_quick_symbols"))
         assertEquals(
             1,
-            HimeTab.entries.flatMap { pageKeysForTab(it) }.count { it == "symbol_bar" },
-        )
-        assertTrue(
-            "九宫格快捷符号不许另占页签行",
-            HimeTab.entries.flatMap { pageKeysForTab(it) }.none { it == "t9_quick_symbols" },
+            HimeTab.entries.flatMap { pageKeysForTab(it) }.count { it == "t9_quick_symbols" },
         )
     }
 

@@ -668,9 +668,9 @@
             android:theme="@style/Theme.Ime" />
 
         <activity
-            android:name=".ui.SymbolBarSettingsActivity"
+            android:name=".ui.T9QuickSymbolsActivity"
             android:exported="false"
-            android:label="@string/symbol_bar_title"
+            android:label="@string/t9_quick_symbols_title"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 

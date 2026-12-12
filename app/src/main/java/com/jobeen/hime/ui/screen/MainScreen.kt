@@ -154,7 +154,7 @@ fun MainScreen(    /**
     onOpenKeyboardMenu: () -> Unit = {},
     onOpenLayoutEditor: () -> Unit = {},
     onOpenToolbar: () -> Unit = {},
-    onOpenSymbolBar: () -> Unit = {},
+    onOpenT9QuickSymbols: () -> Unit = {},
     onOpenHardwareKeyboard: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     // 2026-12-10 拍平：外观组的「键盘字体」「外观编辑」在主页即可直达，
@@ -370,8 +370,7 @@ fun MainScreen(    /**
         "layout_editor" to onOpenLayoutEditor,
         "toolbar" to onOpenToolbar,
         "js_toolbar_plugins" to { onOpenSection("toolbar", "js_toolbar_plugins") },
-        "symbol_bar" to onOpenSymbolBar,
-        "t9_quick_symbols" to { onOpenSection("symbol_bar", "t9_quick_symbols") },
+        "t9_quick_symbols" to onOpenT9QuickSymbols,
         "hardware_keyboard" to onOpenHardwareKeyboard,
         "appearance" to onOpenAppearance,
         // 关于页签的三个直达入口（2026-12-10）：外观与主题、运行日志、许可证

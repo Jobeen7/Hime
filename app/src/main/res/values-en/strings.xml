@@ -85,7 +85,6 @@
     <string name="action_hash_third_candidate">Commit third candidate</string>
     <string name="action_hash_toggle_command_view">Toggle command panel</string>
     <string name="action_hash_toggle_embedded_input">Toggle embedded input</string>
-    <string name="action_hash_toggle_symbol_bar">Toggle symbol bar</string>
     <string name="action_hash_traditional">Toggle Simplified/Traditional</string>
     <string name="action_hash_undo">Undo</string>
     <string name="action_hash_vertical_page_down">Next candidate page</string>
@@ -1770,7 +1769,6 @@
     <string name="row_sub_skin">Built-in skins</string>
     <string name="row_sub_smart_prediction">Prediction switch, model management, and learning data</string>
     <string name="row_sub_stats">Typing volume, speed, and ranks</string>
-    <string name="row_sub_symbol_bar">Common symbols</string>
     <string name="row_sub_t9_quick_symbols">Period-key quick symbols</string>
     <string name="row_sub_translation_packs">Download and manage offline translation language packs</string>
     <string name="row_sub_userdict">Manage personal entries</string>
@@ -2124,15 +2122,6 @@
     <string name="stats_heat_line">Keyboard heat: %1$s</string>
     <string name="stats_heat_empty">Keyboard heat: no data yet</string>
     <string name="swipe_trigger_distance">Swipe trigger distance</string>
-    <string name="symbol_bar_add_hint">Add symbol</string>
-    <string name="symbol_bar_config_invalid">Symbol bar config is invalid</string>
-    <string name="symbol_bar_delete">Delete</string>
-    <string name="symbol_bar_empty">No custom symbols added</string>
-    <string name="symbol_bar_list_desc">The list is the row of symbols on the symbol panel; drag the handle to reorder, tap the trash icon to delete.</string>
-    <string name="symbol_bar_not_configured">Symbol bar not configured</string>
-    <string name="symbol_bar_note">Changes take effect the next time the symbol panel opens.</string>
-    <string name="symbol_bar_save">Save</string>
-    <string name="symbol_bar_title">Symbol bar</string>
     <string name="symbol_pairing">Auto-pair symbols</string>
     <string name="symbol_pairing_desc">Typing a left bracket auto-adds the right bracket, with the cursor in between</string>
     <string name="symbol_pairing_full_width">Full-width symbol pairing</string>
@@ -2755,4 +2744,5 @@
     <string name="keyboard_fonts">Keyboard font</string>
     <string name="keyboard_more_group">More keyboard settings</string>
     <string name="row_sub_fonts">Font used by the personalized keyboard</string>
+    <string name="common_delete">Delete</string>
 </resources>

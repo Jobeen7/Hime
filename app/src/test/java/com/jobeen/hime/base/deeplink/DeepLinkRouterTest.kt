@@ -144,7 +144,6 @@ class DeepLinkRouterTest {
             "fonts" to "fonts",
             "keyboardSkins" to "skin",
             "toolbar" to "toolbar",
-            "symbolBar" to "symbol_bar",
             "phrase" to "phrase",
             "clipboard" to "clipboard",
             "rime" to "rime",
@@ -182,7 +181,7 @@ class DeepLinkRouterTest {
     fun `catalog keys route directly`() {
         val keys = listOf(
             "schema", "scheme_update", "rime", "candidates", "skin",
-            "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
+            "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
             "appearance", "clipboard", "phrase",
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
             "about", "multilang", "assistant",

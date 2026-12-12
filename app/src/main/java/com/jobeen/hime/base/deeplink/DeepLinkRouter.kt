@@ -54,7 +54,6 @@ object DeepLinkRouter {
         "fonts" to "fonts",
         "keyboardSkins" to "skin",
         "toolbar" to "toolbar",
-        "symbolBar" to "symbol_bar",
         "phrase" to "phrase",
         "clipboard" to "clipboard",
         "rime" to "rime",
@@ -74,7 +73,7 @@ object DeepLinkRouter {
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
         "schema", "scheme_update", "scheme_tool", "rime", "candidates", "skin",
-        "keyboard", "keyboardMenu", "toolbar", "symbol_bar", "t9_quick_symbols",
+        "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "multilang", "assistant", "ai_theme_assistant",

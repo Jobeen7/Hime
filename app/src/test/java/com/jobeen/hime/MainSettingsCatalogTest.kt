@@ -177,7 +177,7 @@ class MainSettingsCatalogTest {
         assertEquals(
             listOf(
                 "schema", "skin",
-                "keyboard", "candidates", "toolbar", "keyboardMenu", "symbol_bar",
+                "keyboard", "candidates", "toolbar", "keyboardMenu", "t9_quick_symbols",
                 "layout_editor", "hardware_keyboard", "performance", "appearance",
                 "files", "userdict", "backup",
                 "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
@@ -233,7 +233,6 @@ class MainSettingsCatalogTest {
             "dict_manage" to "userdict",
             "poetry" to "userdict",
             "js_toolbar_plugins" to "toolbar",
-            "t9_quick_symbols" to "symbol_bar",
             "clipboard_sync" to "clipboard",
             "neural_rerank" to "ai",
             "assistant" to "ai",
@@ -272,7 +271,7 @@ class MainSettingsCatalogTest {
         // MainActivity 只认父页键；别名键行点击后静默落空（rime_assistant 曾断链）。
         val targets = setOf(
             "schema", "candidates", "userdict", "toolbar",
-            "symbol_bar", "clipboard", "ai", "files",
+            "t9_quick_symbols", "clipboard", "ai", "files",
         )
         val broken = catalogRows().filter { it.sectionKey != null && it.pageKey !in targets }
         assertTrue("sectionKey 行 pageKey 不是 onOpenSection 目标: $broken", broken.isEmpty())
