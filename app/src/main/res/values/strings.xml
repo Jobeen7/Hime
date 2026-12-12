@@ -1336,15 +1336,6 @@
     <string name="voice_ai_group_send">发送</string>
     <string name="voice_ai_group_prompt">提示词</string>
     <string name="voice_ai_group_limits">失败与限制</string>
-    <string name="voice_ai_group_notes">提示与说明</string>
-    <string name="voice_ai_note_hold">按住空格说话</string>
-    <string name="voice_ai_note_hold_desc">语音还是原来那条链路（内置识别或外部识别服务），这里只接管「识别完之后」</string>
-    <string name="voice_ai_note_no_mode">没进任何模式</string>
-    <string name="voice_ai_note_no_mode_desc">按上面「发送时机」：仅已进模式时什么都不做，和以前一样</string>
-    <string name="voice_ai_note_cloud">云端语音同样接 AI</string>
-    <string name="voice_ai_note_cloud_desc">选了云端插件识别时，云端终稿同样按上面「发送时机」发 AI；回落本地后也按本页设置走</string>
-    <string name="voice_ai_note_no_endpoint">没配 AI 端点时不发</string>
-    <string name="voice_ai_note_no_endpoint_desc">AI 端点未配置时不联网，识别结果只上屏</string>
     <string name="voice_preferred_input">首选语音输入法</string>
     <string name="voice_local_model">本地语音模型</string>
     <string name="voice_js_plugins">JS语音插件</string>

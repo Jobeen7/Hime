@@ -204,8 +204,6 @@ fun VoiceAiSettingsScreen(
                     refresh()
                 },
             )
-        }
-        SettingsGroup(title = stringResource(R.string.voice_ai_group_notes)) {
             val showStatusTitle = stringResource(R.string.voice_ai_show_status)
             val onShowStatusChange: (Boolean) -> Unit = {
                 VoiceToAiPrefs.setShowStatus(context, it)
@@ -224,22 +222,6 @@ fun VoiceAiSettingsScreen(
                         onCheckedChange = onShowStatusChange,
                     )
                 },
-            )
-            NoteRow(
-                title = stringResource(R.string.voice_ai_note_hold),
-                subtitle = stringResource(R.string.voice_ai_note_hold_desc),
-            )
-            NoteRow(
-                title = stringResource(R.string.voice_ai_note_no_mode),
-                subtitle = stringResource(R.string.voice_ai_note_no_mode_desc),
-            )
-            NoteRow(
-                title = stringResource(R.string.voice_ai_note_cloud),
-                subtitle = stringResource(R.string.voice_ai_note_cloud_desc),
-            )
-            NoteRow(
-                title = stringResource(R.string.voice_ai_note_no_endpoint),
-                subtitle = stringResource(R.string.voice_ai_note_no_endpoint_desc),
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -351,24 +333,3 @@ fun VoiceAiSettingsScreen(
     }
 }
 
-/** 纯文字说明行：标题＋副标题，不可点（与设置行同款纵向留白）。 */
-@Composable
-private fun NoteRow(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .rowAnchor(title)
-            .padding(vertical = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}

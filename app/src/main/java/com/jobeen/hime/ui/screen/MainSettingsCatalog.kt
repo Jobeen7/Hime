@@ -289,7 +289,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.voice_ai_timeout, "voice_ai", R.string.voice_ai_group_limits),
     CatalogRow(R.string.voice_ai_min_chars, "voice_ai", R.string.voice_ai_group_limits),
     CatalogRow(R.string.voice_ai_max_chars, "voice_ai", R.string.voice_ai_group_limits),
-    CatalogRow(R.string.voice_ai_show_status, "voice_ai", R.string.voice_ai_group_notes),
+    CatalogRow(R.string.voice_ai_show_status, "voice_ai", R.string.voice_ai_group_limits),
     // 词典：造词／手动备份／定期同步／高级。
     CatalogRow(R.string.word_creation_title, "userdict", R.string.word_creation_title),
     CatalogRow(R.string.user_dict_export, "userdict", R.string.user_dict_manual_backup),
