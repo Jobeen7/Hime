@@ -119,7 +119,6 @@ import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.UserThemePack
 import com.jobeen.hime.skin.pack.familyIdFor
-import com.jobeen.hime.skin.pack.scoreThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
