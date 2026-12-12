@@ -41,6 +41,7 @@ import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -193,7 +194,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clip_extract_rules_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
             rules.forEachIndexed { index, rule ->
@@ -223,7 +224,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                 Text(
                     text = message!!,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }
@@ -268,7 +269,7 @@ fun ClipExtractRulesScreen(onBack: () -> Unit) {
                             target.pattern.take(40),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 },
                 actions = listOf(
@@ -401,7 +402,7 @@ private fun RuleEditDialog(
                         )
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         },

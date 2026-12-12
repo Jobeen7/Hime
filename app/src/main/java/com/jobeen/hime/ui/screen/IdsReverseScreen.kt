@@ -30,6 +30,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -176,7 +177,7 @@ fun IdsReverseScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.ids_test_query),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                 )
                 PrismTextField(

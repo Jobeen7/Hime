@@ -28,6 +28,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 九宫格快捷符号设置页（C18）：
@@ -78,7 +79,7 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.t9_quick_symbols_desc),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp),
         )
         Spacer(Modifier.height(12.dp))
@@ -89,7 +90,7 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.t9_quick_symbols_current),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(top = 12.dp),
             )
             Row(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
@@ -136,7 +137,7 @@ fun T9QuickSymbolsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.t9_quick_symbols_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
         Spacer(Modifier.height(20.dp))

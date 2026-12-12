@@ -60,6 +60,7 @@ import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.File
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
@@ -487,7 +488,7 @@ fun VoiceSettingsScreen(
                 ),
                 fontSize = rowSubFontSize,
                 color = if (providerHint == VoiceProviderHint.CLOUD_NOT_ENABLED) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    prismColors.secondaryLabel
                 } else {
                     MaterialTheme.colorScheme.error
                 },
@@ -554,7 +555,7 @@ fun VoiceSettingsScreen(
             Text(
                 stringResource(R.string.voice_model_update_unverified),
                 fontSize = rowSubFontSize,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         // 标点模型行（E06）：与本地语音模型行同口径——点按即原模型卡
@@ -617,7 +618,7 @@ fun VoiceSettingsScreen(
             Text(
                 stringResource(R.string.voice_model_update_unverified),
                 fontSize = rowSubFontSize,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         // S3：标点模型删除行（只在已安装且不在下载时出现）：点按
@@ -651,7 +652,7 @@ fun VoiceSettingsScreen(
             text = stringResource(R.string.voice_offline_catalog),
             style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = prismColors.label,
             modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
         )
         GroupCard {
@@ -785,7 +786,7 @@ fun VoiceSettingsScreen(
                 Text(
                     text = stringResource(R.string.voice_correction_desc),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 OutlinedTextField(
@@ -899,7 +900,7 @@ fun VoiceSettingsScreen(
                                                 },
                                             ) + " · " + tagText,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = prismColors.secondaryLabel,
                                         )
                                     }
                                     if (row.selected) {
@@ -917,7 +918,7 @@ fun VoiceSettingsScreen(
                                     text = stringResource(R.string.voice_tag_online),
                                     style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = prismColors.label,
                                     modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
                                 )
                                 onlineProviderRows.forEach { ProviderRow(it) }
@@ -927,7 +928,7 @@ fun VoiceSettingsScreen(
                                     text = stringResource(R.string.voice_dialog_group_local),
                                     style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = prismColors.label,
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                                 )
                                 localProviderRows.forEach { ProviderRow(it) }
@@ -946,7 +947,7 @@ fun VoiceSettingsScreen(
                                     text = stringResource(R.string.asr_vendor_group_not_connected),
                                     style = prismType.subheadline,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = prismColors.label,
                                     modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
                                 )
                                 unconnectedVendorRows.forEach { vendorRow ->
@@ -969,7 +970,7 @@ fun VoiceSettingsScreen(
                                                     },
                                                 ),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = prismColors.secondaryLabel,
                                         )
                                     }
                                 }
@@ -1120,10 +1121,10 @@ private fun VoiceStaticRow(
     ) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            style = prismType.callout,
             lineHeight = 21.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = prismColors.label,
             maxLines = 1,
         )
         if (subtitle != null) {
@@ -1131,7 +1132,7 @@ private fun VoiceStaticRow(
             Text(
                 text = subtitle,
                 style = prismType.subheadline,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 maxLines = 1,
             )
         }

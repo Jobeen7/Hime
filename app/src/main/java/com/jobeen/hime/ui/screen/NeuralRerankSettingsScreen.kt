@@ -26,6 +26,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,7 +135,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.neural_rerank_energy_desc),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         SettingsGroup(title = stringResource(R.string.neural_rerank_group_model)) {

@@ -24,6 +24,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import androidx.compose.ui.unit.dp
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 智能预测设置页（C02）：
@@ -115,7 +116,7 @@ fun SmartPredictionSettingsScreen(
                     stringResource(R.string.smart_prediction_model_predict_missing)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             // gramLanguage 先取到局部变量：uiState 是委托属性，when 分支里
             // 不能对它做智能转型。
@@ -135,12 +136,12 @@ fun SmartPredictionSettingsScreen(
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Text(
                 text = stringResource(R.string.smart_prediction_gram_note),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             PrismRow(
                 horizontalPadding = 0.dp,
@@ -169,7 +170,7 @@ fun SmartPredictionSettingsScreen(
                     stringResource(R.string.smart_prediction_learning_empty)
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             PrismRow(
                 horizontalPadding = 0.dp,
@@ -214,7 +215,7 @@ fun SmartPredictionSettingsScreen(
                 Text(
                     text = uiState.statusMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }

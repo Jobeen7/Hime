@@ -81,6 +81,8 @@ import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 
 // chips 下拉的两个锚点来源（PrismGlassMenu 每次只渲染一块板）。
@@ -321,7 +323,7 @@ fun ThemeEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(state.previewHeightDp.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .background(prismColors.block),
             ) {
                 ThemeEditorPreview(
                     state = state,
@@ -704,13 +706,13 @@ private fun ChipButton(
                 if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    prismColors.inset
                 },
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Text(text = text, fontSize = 12.sp)
+        Text(text = text, style = prismType.caption1)
     }
 }
 
@@ -732,20 +734,20 @@ private fun ColorRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontSize = 17.sp)
+            Text(text = title, style = prismType.body)
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }
         Text(
             text = argb?.let { SkinColorRoles.hexOf(it) }
                 ?: stringResource(R.string.theme_editor_color_unset),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.footnote,
+            color = prismColors.secondaryLabel,
         )
         Spacer(modifier = Modifier.width(10.dp))
         Box(
@@ -753,7 +755,7 @@ private fun ColorRow(
                 .size(30.dp)
                 .clip(RoundedCornerShape(7.dp))
                 .background(
-                    argb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant,
+                    argb?.let { Color(it) } ?: prismColors.inset,
                 )
                 .border(
                     1.dp,
@@ -789,11 +791,11 @@ private fun SliderRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = title, fontSize = 17.sp)
+            Text(text = title, style = prismType.body)
             Text(
                 text = format(value),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = prismType.footnote,
+                color = prismColors.secondaryLabel,
             )
         }
         // PrismSlider 现行接口无 onValueChangeFinished，拖动结束回调
@@ -831,7 +833,7 @@ private fun MultiChipsRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        Text(text = title, fontSize = 17.sp)
+        Text(text = title, style = prismType.body)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 6.dp),
@@ -851,7 +853,7 @@ private fun MultiChipsRow(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        fontSize = 13.sp,
+        style = prismType.footnote,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
@@ -1196,8 +1198,8 @@ private fun KeyTab(
     if (path == null) {
         Text(
             text = stringResource(R.string.theme_editor_key_hint),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.footnote,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(16.dp),
         )
         return
@@ -1216,7 +1218,7 @@ private fun KeyTab(
     if (def == null) {
         Text(
             text = stringResource(R.string.theme_editor_key_missing),
-            fontSize = 13.sp,
+            style = prismType.footnote,
             modifier = Modifier.padding(16.dp),
         )
         return

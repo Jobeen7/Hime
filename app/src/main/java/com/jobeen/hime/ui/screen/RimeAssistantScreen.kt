@@ -45,6 +45,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,8 +101,8 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.rime_assistant_loading),
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             is RimeAssistantPhase.Error -> {
@@ -110,7 +111,7 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                     SelectionContainer {
                         Text(
                             text = current.message,
-                            fontSize = 15.sp,
+                            style = prismType.subheadline,
                             color = prismColors.label,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
@@ -128,14 +129,14 @@ fun RimeAssistantScreen(onBack: () -> Unit) {
                 GroupCard {
                     Text(
                         text = stringResource(R.string.rime_assistant_scope),
-                        fontSize = 13.sp,
+                        style = prismType.footnote,
                         color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     SelectionContainer {
                         Text(
                             text = current.targetText,
-                            fontSize = 15.sp,
+                            style = prismType.subheadline,
                             color = prismColors.label,
                             modifier = Modifier.padding(vertical = 6.dp),
                         )

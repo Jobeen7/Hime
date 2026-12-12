@@ -49,6 +49,7 @@ import com.jobeen.hime.skin.layout.LayoutEditorValidator
 import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -504,9 +505,9 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                     },
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (available) {
-                                        MaterialTheme.colorScheme.onSurface
+                                        prismColors.label
                                     } else {
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        prismColors.label.copy(alpha = 0.38f)
                                     },
                                 )
                                 val reason = when {
@@ -532,7 +533,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                                         color = if (option.model == null) {
                                             MaterialTheme.colorScheme.error
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            prismColors.secondaryLabel
                                         },
                                     )
                                 }
@@ -623,13 +624,13 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
                             pending.keyCount,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     pendingIssues.take(5).forEach { issue ->
                         Text(
                             text = "· $issue",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     if (overwrites) {

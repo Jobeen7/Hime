@@ -48,11 +48,11 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 import com.jobeen.hime.ui.theme.AppAppearanceMode
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观／外观编辑，
@@ -245,7 +245,7 @@ fun AppearanceScreen(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .background(prismColors.inset)
                                         .border(
                                             1.dp,
                                             MaterialTheme.colorScheme.outlineVariant,
@@ -271,7 +271,7 @@ fun AppearanceScreen(
                         Text(
                             text = stringResource(R.string.app_appearance_monet_note),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
                         )
                     }
@@ -336,7 +336,7 @@ fun AppearanceScreen(
                         Text(
                             text = stringResource(R.string.font_manage_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     } else {
                         for (font in managedFonts) {
@@ -366,7 +366,7 @@ fun AppearanceScreen(
                                                 )
                                             },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = prismColors.secondaryLabel,
                                     )
                                 }
                                 Box(

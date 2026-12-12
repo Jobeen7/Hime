@@ -56,6 +56,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -308,7 +309,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.schema_model_grammar),
-                            fontSize = 16.sp,
+                            style = prismType.callout,
                             lineHeight = 21.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -326,7 +327,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                                 else -> stringResource(R.string.schema_grammar_model_desc)
                             },
                             style = prismType.subheadline,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     when {
@@ -381,7 +382,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
             if (info != null) {
                 val local = localInfo
                 val diffColor = MaterialTheme.colorScheme.primary
-                val darkColor = MaterialTheme.colorScheme.onSurface
+                val darkColor = prismColors.label
                 val schemaDiff = local != null && local.schemaVersion != info.schemaRemoteVersion
                 val dictDiff = info.dictRemoteFingerprint != null &&
                     local?.dictFingerprint?.isNotEmpty() == true &&
@@ -459,7 +460,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
                 Text(
                     text = statusText,
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.weight(1f),
                 )
                 when {
@@ -541,7 +542,7 @@ fun SchemeUpdateScreen(onBack: () -> Unit) {
 private fun UpdateInfoRow(
     label: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = prismColors.label,
 ) {
     Row(
         modifier = Modifier
@@ -552,7 +553,7 @@ private fun UpdateInfoRow(
         Text(
             text = label,
             style = prismType.subheadline,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -695,7 +696,7 @@ private fun UpdateMirrorHostsSection(updatePrefs: android.content.SharedPreferen
             Text(
                 text = hostsStatus,
                 fontSize = rowSubFontSize,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.weight(1f),
             )
             Button(

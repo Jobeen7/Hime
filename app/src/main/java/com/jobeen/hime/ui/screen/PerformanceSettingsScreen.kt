@@ -44,6 +44,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -244,14 +246,14 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.performance_device, describeDevice(device)),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
         )
         // 整机性能（分类第 10 条）：以下设置按整机配置选档。
         Text(
             text = stringResource(R.string.performance_scope_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
         )
         SettingsGroup(title = stringResource(R.string.performance_group_tier)) {
@@ -273,7 +275,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                     Text(
                         text = tierNamesText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -322,7 +324,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
                         shape = MaterialTheme.shapes.large,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     ) {
-                        Text(stringResource(R.string.performance_cpu_retest), fontSize = 13.sp)
+                        Text(stringResource(R.string.performance_cpu_retest), style = prismType.footnote)
                     }
                 },
             )
@@ -344,7 +346,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.performance_speech_idle_desc),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             if (settings.speechIdleMinutes == 0) {
                 Text(
@@ -365,7 +367,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.performance_cost_basis),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             // 每项右边就是它的开关（和各自设置页同一个值），在这一页就能关掉最耗的，
             // 也能再打开；8 项全列，不只列开着的。
@@ -395,7 +397,7 @@ fun PerformanceSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.performance_footer),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         )
     }

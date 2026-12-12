@@ -43,6 +43,7 @@ import com.jobeen.hime.data.merge.KbScreenshotPrefs
 import com.jobeen.hime.data.merge.ScreenshotStore
 import com.jobeen.hime.input.accessibility.ScreenshotCoordinator
 import com.jobeen.hime.input.accessibility.ScreenshotHolder
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -242,13 +243,13 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.kb_screenshot_no_image),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
                 Text(
                     text = stringResource(R.string.kb_screenshot_crop_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 // 约束未被使用（只用 fillMaxWidth + aspectRatio），不用
                 // BoxWithConstraints（UnusedBoxWithConstraintsScope）。
@@ -330,12 +331,12 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.kb_screenshot_float_ball_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Text(
                 text = stringResource(R.string.kb_screenshot_ocr_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
     }

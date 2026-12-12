@@ -46,6 +46,7 @@ import com.jobeen.hime.data.database.PhraseVariable
 import com.jobeen.hime.data.manager.PhraseManager
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.launch
 
 /**
@@ -168,7 +169,7 @@ fun PhraseSettingsScreen(
                     if (query.isBlank()) R.string.phrase_empty else R.string.phrase_no_match,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
         } else {
@@ -194,7 +195,7 @@ fun PhraseSettingsScreen(
                                     if (phrase.category.isNotEmpty()) append(" · ${phrase.category}")
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -209,7 +210,7 @@ fun PhraseSettingsScreen(
                                 Icons.Filled.PushPin,
                                 contentDescription = null,
                                 tint = if (phrase.pinned) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                else prismColors.secondaryLabel,
                             )
                         }
                         IconButton(onClick = { editing = phrase }) {
@@ -373,7 +374,7 @@ private fun PhraseEditPage(
         Text(
             text = stringResource(R.string.phrase_variables_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Spacer(Modifier.height(8.dp))
         variables.forEachIndexed { index, draft ->
@@ -470,7 +471,7 @@ private fun VariableRow(
             Text(
                 text = stringResource(R.string.sensitive_label),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         IconButton(onClick = onRemove) {

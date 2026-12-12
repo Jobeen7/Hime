@@ -35,6 +35,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismType
 
 /**
  * 「语音发 AI」设置页（E10）：按住空格说话 → 识别完 → 如果已经
@@ -248,7 +249,7 @@ fun VoiceAiSettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = label,
-                                    fontSize = 16.sp,
+                                    style = prismType.callout,
                                     lineHeight = 21.sp,
                                     fontWeight = FontWeight.Bold,
                                 )

@@ -53,6 +53,8 @@ import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -291,14 +293,14 @@ fun InputStatsScreen(onBack: () -> Unit) {
                             ) {
                                 Text(
                                     rank.name,
-                                    fontSize = 15.sp,
+                                    style = prismType.subheadline,
                                     fontWeight = FontWeight.Bold,
                                     color = onHero,
                                 )
                             }
                             Text(
                                 "Lv.${rank.level + 1}",
-                                fontSize = 17.sp,
+                                style = prismType.body,
                                 fontWeight = FontWeight.Bold,
                                 color = onHero,
                             )
@@ -311,7 +313,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         )
                         Text(
                             stageExpText(rank, labels),
-                            fontSize = 13.sp,
+                            style = prismType.footnote,
                             color = onHero,
                         )
                         Row(
@@ -326,7 +328,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(stringResource(R.string.stats_total_input), fontSize = 12.sp, color = onHero)
+                                Text(stringResource(R.string.stats_total_input), style = prismType.caption1, color = onHero)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 // 段位名较长（「炼气期·迅速」），必须单行截断，
@@ -340,7 +342,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     formatSpeed(fastest, labels),
-                                    fontSize = 12.sp,
+                                    style = prismType.caption1,
                                     color = onHero,
                                 )
                             }
@@ -354,14 +356,14 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     formatAccuracy(yearStats.accuracy),
-                                    fontSize = 12.sp,
+                                    style = prismType.caption1,
                                     color = onHero,
                                 )
                             }
                         }
                         Text(
                             stringResource(R.string.stats_accuracy_note),
-                            fontSize = 12.sp,
+                            style = prismType.caption1,
                             color = onHero.copy(alpha = 0.8f),
                         )
                     }
@@ -390,8 +392,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 ""
                             },
                         ),
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = prismType.subheadline,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -495,7 +497,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(label, fontSize = 13.sp, modifier = Modifier.width(76.dp))
+                                Text(label, style = prismType.footnote, modifier = Modifier.width(76.dp))
                                 DistributionBar(fraction, Modifier.weight(1f))
                                 Text(
                                     if (wlTotal > 0L) {
@@ -503,7 +505,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                     } else {
                                         "0%"
                                     },
-                                    fontSize = 13.sp,
+                                    style = prismType.footnote,
                                     modifier = Modifier.width(40.dp),
                                     textAlign = TextAlign.End,
                                 )
@@ -512,8 +514,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         if (wlTotal <= 0L) {
                             Text(
                                 stringResource(R.string.stats_no_data),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = prismType.footnote,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -529,8 +531,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         Text(stringResource(R.string.stats_code_len_dist), fontWeight = FontWeight.Bold)
                         Text(
                             stringResource(R.string.stats_no_data),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = prismType.footnote,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -562,11 +564,11 @@ fun InputStatsScreen(onBack: () -> Unit) {
                                         modifier = Modifier.weight(1f),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        Text(key, fontSize = 13.sp)
+                                        Text(key, style = prismType.footnote)
                                         Text(
                                             pct,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = prismType.caption2,
+                                            color = prismColors.secondaryLabel,
                                         )
                                     }
                                 }
@@ -575,8 +577,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
                         if (heatTotal <= 0L) {
                             Text(
                                 stringResource(R.string.stats_no_data),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = prismType.footnote,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -585,8 +587,8 @@ fun InputStatsScreen(onBack: () -> Unit) {
             item {
                 Text(
                     stringResource(R.string.stats_privacy_note),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.caption1,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }
@@ -667,7 +669,7 @@ fun InputStatsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.stats_backup_desc),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             },
             actions = listOf(
@@ -817,11 +819,11 @@ private fun StatMetric(label: String, value: String, modifier: Modifier = Modifi
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(value, fontWeight = FontWeight.Bold, style = prismType.body)
         Text(
             label,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.caption1,
+            color = prismColors.secondaryLabel,
         )
     }
 }
@@ -832,7 +834,7 @@ private fun DistributionBar(fraction: Float, modifier: Modifier = Modifier) {
         modifier = modifier
             .height(8.dp)
             .background(
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
+                prismColors.secondaryLabel.copy(alpha = 0.2f),
                 MaterialTheme.shapes.extraSmall,
             ),
     ) {

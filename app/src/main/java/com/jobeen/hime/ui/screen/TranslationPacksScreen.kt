@@ -40,6 +40,7 @@ import com.jobeen.hime.data.ai.PackDownloadResult
 import com.jobeen.hime.data.ai.TranslationLanguages
 import com.jobeen.hime.data.ai.TranslationPackManager
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -298,7 +299,7 @@ fun TranslationPacksScreen(
                             Text(
                                 text = "${pack.bytes / 1024 / 1024} MB",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                         TextButton(onClick = { confirmDeleteKey = "${pack.source}|${pack.target}" }) {

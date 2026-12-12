@@ -61,6 +61,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.File
 import java.util.UUID
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
@@ -70,7 +72,6 @@ import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
-import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * App 内工具栏编辑页（2026-10-29 工具栏编辑轮）。
@@ -668,16 +669,16 @@ private fun ToolbarEditPage(
     ) {
         Text(
             text = title,
-            fontSize = 15.sp,
+            style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = prismColors.label,
         )
     }
     if (list.isEmpty()) {
         Text(
             text = stringResource(R.string.toolbar_empty_note),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(vertical = 12.dp),
         )
     }
@@ -719,7 +720,7 @@ private fun ToolbarEditPage(
                     Text(
                         text = entry.ref,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -744,7 +745,7 @@ private fun ToolbarEditPage(
                     Text(
                         text = iconOverrideSummary(icons[entry.ref], customDef),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -815,7 +816,7 @@ private fun ToolbarEditPage(
         Text(
             text = stringResource(R.string.toolbar_full_note, ToolbarUserStore.MAX_BUTTONS),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
     }
@@ -916,7 +917,7 @@ private fun ToolbarIconPickerDialog(
                 Text(
                     text = ToolbarConfig.item(ref)?.label ?: ref,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                 )
                 if (current != null) {
@@ -971,9 +972,9 @@ private fun ToolbarIconPickerDialog(
 private fun ToolbarIconSectionHeader(text: String) {
     Text(
         text = text,
-        fontSize = 15.sp,
+        style = prismType.subheadline,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = prismColors.label,
         modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp),
     )
 }
@@ -1006,7 +1007,7 @@ private fun ToolbarIconPickRow(
             Text(
                 text = stringResource(R.string.toolbar_icon_selected),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
     }
@@ -1286,7 +1287,7 @@ private fun ToolbarToolbarsPage(
             Text(
                 text = stringResource(R.string.toolbar_no_toolbars),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
@@ -1321,7 +1322,7 @@ private fun ToolbarToolbarsPage(
                             toolbarBackgroundSummary(config.background),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 if (isActive) {
@@ -1365,7 +1366,7 @@ private fun ToolbarSelectDialog(
                     Text(
                         text = stringResource(R.string.toolbar_no_toolbars),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 }
@@ -1401,7 +1402,7 @@ private fun ToolbarSelectDialog(
                                     toolbarBackgroundSummary(config.background),
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                         if (isActive) {
@@ -1490,7 +1491,7 @@ private fun ToolbarAddDialog(
                                 Text(
                                     text = stringResource(R.string.toolbar_added),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                 )
                             }
                         }
@@ -1728,7 +1729,7 @@ private fun ToolbarCustomFormDialog(
                     Text(
                         text = if (moreExpanded) "▼" else "▶",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 if (moreExpanded) {
@@ -1957,7 +1958,7 @@ private fun ToolbarCustomFormDialog(
                                     Text(
                                         text = stringResource(R.string.toolbar_voice_long_only),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = prismColors.secondaryLabel,
                                     )
                                 }
                             }

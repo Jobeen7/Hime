@@ -172,7 +172,7 @@ fun AiSettingsScreen(
                         Text(
                             text = models[provider.id]?.modelID ?: provider.baseURL,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -297,7 +297,7 @@ fun AiSettingsScreen(
                 Text(
                     text = stringResource(R.string.ai_provider_token_info),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 PrismTextField(
                     shape = MaterialTheme.shapes.medium,
@@ -396,7 +396,7 @@ fun AiSettingsScreen(
                         Text(
                             text = instruction.detail,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -448,7 +448,7 @@ fun AiSettingsScreen(
                     Text(
                         text = stringResource(R.string.ai_running),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -471,7 +471,7 @@ fun AiSettingsScreen(
                         Text(
                             text = prompt.purpose,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -488,7 +488,7 @@ fun AiSettingsScreen(
                         Text(
                             text = prompt.purpose,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }

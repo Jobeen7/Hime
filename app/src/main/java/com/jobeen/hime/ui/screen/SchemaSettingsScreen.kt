@@ -41,8 +41,6 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -129,11 +127,11 @@ import com.jobeen.hime.ui.theme.prism.PrismIconButton
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.screen.ScreenComponent.rowFontSize
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
-import com.jobeen.hime.ui.theme.prism.prismType
 import kotlin.math.roundToInt
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
@@ -1173,7 +1171,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.schema_import_installing),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1276,7 +1274,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             R.string.schema_download_header_remove,
                                         ),
                                         modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = prismColors.secondaryLabel,
                                     )
                                 }
                             }
@@ -1336,7 +1334,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.schema_download_downloading),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(8.dp))
                 if (downloadProgressTotal > 0) {
@@ -1352,7 +1350,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         formatSize(downloadProgressBytes) + " / " +
                             formatSize(downloadProgressTotal),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1360,7 +1358,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         formatSize(downloadProgressBytes),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -1405,7 +1403,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.schema_download_empty),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     // 下载列表：一张分组卡片，行 = 名 + 中间截断 URL +
@@ -1424,7 +1422,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             entry.name,
-                                            fontSize = 16.sp,
+                                            style = prismType.callout,
                                             lineHeight = 21.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -1434,7 +1432,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                         Text(
                                             entry.url,
                                             style = prismType.subheadline,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = prismColors.secondaryLabel,
                                             maxLines = 1,
                                             overflow = TextOverflow.MiddleEllipsis,
                                         )
@@ -1462,7 +1460,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                             Icons.Filled.Delete,
                                             contentDescription = null,
                                             modifier = Modifier.scale(0.8f),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = prismColors.secondaryLabel,
                                         )
                                     }
                                 }
@@ -1514,17 +1512,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             // ensureMigrated 后刷新显示；成功时偏好里的原因已被清除，
             // 卡片随之消失）。最小 UI，不另起页面。
             val migrationError = migrationErrorText
-            // 迁移失败卡用 errorContainer，本色即语义，不走 GroupCard
-            // （莫奈色会丢掉错误含义）。
+            // 迁移失败卡走共享 ErrorCard（errorContainer 色相玻璃，
+            // 与全应用卡面同构，错误语义不丢）。
             if (migrationError != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                ScreenComponent.ErrorCard {
                         Text(
                             stringResource(R.string.schema_dir_migration_failed),
                             style = prismType.subheadline,
@@ -1549,14 +1540,13 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                         }) {
                             Text(stringResource(R.string.schema_switch_retry))
                         }
-                    }
                 }
             }
             if (schemasEmpty) {
                 Text(
                     stringResource(R.string.schema_dir_empty_schemes),
                     style = prismType.subheadline,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
             // P1-2 carryover：禁用方案脚本开关——开则含 lua/ 的包整单
@@ -1713,19 +1703,19 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         schema.name.ifBlank { schema.id },
-                                        fontSize = 16.sp,
+                                        style = prismType.callout,
                                         lineHeight = 21.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = prismColors.label,
                                     )
                                     if (schema.name.isNotBlank()) {
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             schema.id,
                                             style = prismType.subheadline,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = prismColors.secondaryLabel,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1741,9 +1731,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.schema_enabled_only_footnote),
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                     lineHeight = 17.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
 
@@ -1807,7 +1797,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.schema_manage_deploying),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1868,9 +1858,9 @@ private fun InCardTextField(
     Column {
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = prismType.caption1,
             lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Spacer(Modifier.height(2.dp))
         BasicTextField(
@@ -1879,9 +1869,9 @@ private fun InCardTextField(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             textStyle = TextStyle(
-                fontSize = 16.sp,
+                style = prismType.callout,
                 lineHeight = 21.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = prismColors.label,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth(),
@@ -1922,7 +1912,7 @@ private fun SchemaManageContent(
                 text = stringResource(R.string.schema_manage_selected),
                 style = prismType.subheadline,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.weight(1f))
             Button(
@@ -1946,7 +1936,7 @@ private fun SchemaManageContent(
             text = stringResource(R.string.schema_manage_all),
             style = prismType.subheadline,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
@@ -1966,7 +1956,7 @@ private fun SchemaManageContent(
                                 .clip(CircleShape)
                                 .border(
                                     1.5.dp,
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    prismColors.secondaryLabel.copy(alpha = 0.6f),
                                     CircleShape,
                                 ),
                         )
@@ -1974,7 +1964,7 @@ private fun SchemaManageContent(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 item.name.ifBlank { item.id },
-                                fontSize = 16.sp,
+                                style = prismType.callout,
                                 lineHeight = 21.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -1985,7 +1975,7 @@ private fun SchemaManageContent(
                                 Text(
                                     item.id,
                                     style = prismType.subheadline,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2001,9 +1991,9 @@ private fun SchemaManageContent(
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.schema_manage_footnote),
-            fontSize = 12.sp,
+            style = prismType.caption1,
             lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
     }
 }
@@ -2091,7 +2081,7 @@ private fun ManageEnabledList(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 schema.name.ifBlank { schema.id },
-                                fontSize = 16.sp,
+                                style = prismType.callout,
                                 lineHeight = 21.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -2102,7 +2092,7 @@ private fun ManageEnabledList(
                                 Text(
                                     schema.id,
                                     style = prismType.subheadline,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2122,7 +2112,7 @@ private fun ManageEnabledList(
                                 Icons.Default.DragHandle,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -2248,7 +2238,7 @@ private fun SchemeDirBrowserContent(
                     Text(
                         stringResource(R.string.schema_dir_empty),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     GroupCard {
@@ -2267,13 +2257,13 @@ private fun SchemeDirBrowserContent(
                                         Icons.Filled.Folder,
                                         contentDescription = null,
                                         modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = prismColors.secondaryLabel,
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             dirDisplayName(name),
-                                            fontSize = 16.sp,
+                                            style = prismType.callout,
                                             lineHeight = 21.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -2283,7 +2273,7 @@ private fun SchemeDirBrowserContent(
                                         Text(
                                             stringResource(R.string.schema_dir_schemes, count),
                                             style = prismType.subheadline,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = prismColors.secondaryLabel,
                                         )
                                     }
                                     if (name == currentDir) {
@@ -2297,7 +2287,7 @@ private fun SchemeDirBrowserContent(
                                     // 行尾自绘圆润折线（组 D 续），
                                     // 不用尖角 KeyboardArrowRight。
                                     PrismChevron(
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = prismColors.secondaryLabel
                                             .copy(alpha = 0.3f),
                                         size = 20.dp,
                                     )
@@ -2314,7 +2304,7 @@ private fun SchemeDirBrowserContent(
                 Text(
                     stringResource(R.string.schema_dir_breadcrumb, dirDisplayName(detailDir)),
                     style = prismType.subheadline,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -2322,7 +2312,7 @@ private fun SchemeDirBrowserContent(
                     Text(
                         stringResource(R.string.schema_dir_empty_schemes),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     GroupCard {
@@ -2330,7 +2320,7 @@ private fun SchemeDirBrowserContent(
                             schemes.forEachIndexed { index, id ->
                                 Text(
                                     id,
-                                    fontSize = 16.sp,
+                                    style = prismType.callout,
                                     lineHeight = 21.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -2354,7 +2344,7 @@ private fun SchemeDirBrowserContent(
             Text(
                 stringResource(R.string.schema_dir_switching),
                 style = prismType.subheadline,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.height(4.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth())

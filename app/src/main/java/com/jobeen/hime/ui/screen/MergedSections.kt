@@ -47,6 +47,7 @@ import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.skin.store.SkinImporter
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -161,7 +162,7 @@ fun MergedAssistantSection() {
         Text(
             text = stringResource(R.string.merged_endpoint_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         PrismTextField(
             value = aiEndpointInput,
@@ -198,7 +199,7 @@ fun MergedAssistantSection() {
             Text(
                 text = endpointNotice!!,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
     }
@@ -239,7 +240,7 @@ fun MergedMultilangSection() {
         Text(
             text = stringResource(R.string.merged_multilang_directory),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         for (scheme in MultilangSchemes.CATALOG) {
             val status = MultilangInstall.statusOf(scheme.id, multilangInstalled)
@@ -332,14 +333,14 @@ fun MergedMultilangSection() {
             Text(
                 text = multilangNotice!!,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.merged_multilang_gloss_title),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         GlossDictionaryStatus()
         PrismTextField(
@@ -401,7 +402,7 @@ fun MergedExternalSection() {
         Text(
             text = stringResource(R.string.merged_endpoint_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         PrismTextField(
             value = hostPortInput,
@@ -479,7 +480,7 @@ fun MergedExternalSection() {
             Text(
                 text = endpointNotice!!,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
     }
@@ -580,7 +581,7 @@ fun MergedLayoutImportSection() {
         Text(
             text = stringResource(R.string.merged_layout_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -622,7 +623,7 @@ fun MergedLayoutImportSection() {
         Text(
             text = stringResource(R.string.merged_current_layout) + ": " + customLayoutName,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

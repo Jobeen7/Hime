@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -132,8 +134,6 @@ import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismMoreDots
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
-import com.jobeen.hime.ui.theme.prism.prismColors
-import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
 import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
@@ -1420,14 +1420,14 @@ fun BuiltinThemeScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(prismColors.inset),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
-                                    fontSize = 17.sp,
+                                    style = prismType.body,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -1510,14 +1510,14 @@ fun BuiltinThemeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = stringResource(R.string.keyboard_theme_share_subtitle),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = prismType.footnote,
+                        color = prismColors.secondaryLabel,
                     )
                     // M-I6：QR 码只含颜色体（CompactTheme），按键音／绑定／
                     // 背景图资产不随码分享——分享前明确标注，不谎报全量。
                     Text(
                         text = stringResource(R.string.theme_qr_colors_only),
-                        fontSize = 13.sp,
+                        style = prismType.footnote,
                         color = MaterialTheme.colorScheme.error,
                     )
                     Text(
@@ -1716,7 +1716,7 @@ private fun RandomThemeSection(
             Text(
                 text = stringResource(R.string.random_theme_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.height(8.dp))
             PrismWideButton(
@@ -1745,14 +1745,14 @@ private fun RandomThemeSection(
                 currentScore.overall,
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         // M-I10：分数不设门槛（应用按钮不因分数拦截），此处只标注含义：
         // 总分满分 100，四项加权（对比度×4、色相×2、饱和度×2、明度×2）。
         Text(
             text = stringResource(R.string.random_theme_scores_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1798,17 +1798,17 @@ private fun CustomThemeDeleteRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 16.sp,
+                style = prismType.callout,
                 fontWeight = FontWeight.Bold,
-                color = if (greyed) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurface,
+                color = if (greyed) prismColors.secondaryLabel
+                else prismColors.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    fontSize = 13.sp,
+                    style = prismType.footnote,
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1857,19 +1857,19 @@ private fun IconThemeRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 17.sp,
+                style = prismType.body,
                 lineHeight = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = prismColors.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                fontSize = 13.sp,
+                style = prismType.footnote,
                 lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1986,12 +1986,12 @@ private fun BuiltinThemeCard(
                                 .size(28.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                                    prismColors.inset.copy(alpha = 0.9f),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             PrismMoreDots(
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = prismColors.label,
                             )
                         }
                     }
@@ -2000,8 +2000,8 @@ private fun BuiltinThemeCard(
             Text(
                 label ?: theme.displayName(),
                 fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = prismType.subheadline,
+                color = prismColors.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp),
@@ -2009,8 +2009,8 @@ private fun BuiltinThemeCard(
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.footnote,
+                    color = prismColors.secondaryLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),

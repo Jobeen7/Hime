@@ -47,6 +47,8 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.WarningCard
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -205,7 +207,7 @@ fun AppearanceEditorScreen() {
             Text(
                 text = stringResource(R.string.appearance_preview_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         } else {
             AppearancePreview(style = style)
@@ -294,7 +296,7 @@ fun AppearanceEditorScreen() {
                 Text(
                     text = exported,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }
@@ -305,7 +307,7 @@ fun AppearanceEditorScreen() {
                 Text(
                     text = failure,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = prismColors.label,
                 )
             }
             Spacer(Modifier.height(20.dp))
@@ -386,7 +388,7 @@ private fun AppearancePreview(style: SkinStyle) {
             Text(
                 text = stringResource(R.string.appearance_preview_light),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -398,7 +400,7 @@ private fun AppearancePreview(style: SkinStyle) {
             Text(
                 text = stringResource(R.string.appearance_preview_dark),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -491,7 +493,7 @@ private fun KeyCap(
         if (label != null) {
             Text(
                 text = label,
-                fontSize = 10.sp,
+                style = prismType.caption2,
                 color = labelColor,
             )
         }

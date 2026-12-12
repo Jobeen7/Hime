@@ -25,6 +25,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 中断还原横幅主文案是否提回滚（D-L1，WO36）：回滚入口禁用时
@@ -168,7 +169,7 @@ fun BackupScreen(
             Text(
                 text = stringResource(R.string.backup_restore_warning),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
 
             // S24：备份完成报告（四项是否在内＋超限原因与数值）。

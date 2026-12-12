@@ -59,6 +59,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import com.jobeen.hime.ui.theme.prism.PrismChevron
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -330,19 +331,19 @@ fun CloudVoicePluginsScreen(
                         detail.hosts.joinToString("、") +
                         " · " + detail.version,
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 val preset = VoiceModelCatalog.presetForPlugin(detail.id)
                 if (preset != null) {
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_endpoint, preset.endpointTemplate),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                     Text(
                         text = stringResource(R.string.cloud_voice_preset_key_hint, preset.keyHint),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -547,7 +548,7 @@ fun CloudVoicePluginsScreen(
                 Text(
                     text = stringResource(R.string.cloud_voice_opt_in_desc),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
                 NavRow(
@@ -581,7 +582,7 @@ fun CloudVoicePluginsScreen(
                         color = if (failed || statusIsError) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            prismColors.secondaryLabel
                         },
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
@@ -596,7 +597,7 @@ fun CloudVoicePluginsScreen(
                     Text(
                         text = stringResource(R.string.cloud_voice_no_plugins),
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(vertical = 6.dp),
                     )
                 }
@@ -659,7 +660,7 @@ fun CloudVoicePluginsScreen(
                                 plugin.hosts.joinToString("、") +
                                 " · " + plugin.version,
                             fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -925,7 +926,7 @@ fun CloudVoicePluginsScreen(
                                 color = if (option == current) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    prismColors.label
                                 },
                                 modifier = Modifier.weight(1f),
                             )

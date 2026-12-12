@@ -258,7 +258,7 @@ fun SettingsPageScaffold(
                 // onSurface；玻璃卡内部仍会各自覆盖。
                 CompositionLocalProvider(
                     LocalRowAnchors provides registry,
-                    LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    LocalContentColor provides prismColors.label,
                 ) {
                     Column(
                         modifier = Modifier
@@ -358,7 +358,7 @@ fun SettingsPageLazyScaffold(
                 // 与通用脚手架同理：透明 Scaffold 推导不出内容色，钉 onSurface，
                 // 免得深色极光上裸 Text 全黑。
                 CompositionLocalProvider(
-                    LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    LocalContentColor provides prismColors.label,
                 ) {
                     Column(
                         modifier = Modifier
@@ -546,7 +546,7 @@ fun SettingsDialog(
                             Text(
                                 text = description,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                                 modifier = Modifier.padding(horizontal = 24.dp),
                             )
                         }
@@ -646,7 +646,7 @@ fun SettingsConfirmDialog(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         },
         actions = actions,

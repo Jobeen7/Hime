@@ -34,6 +34,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismCheckbox
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -368,7 +369,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.candidate_inline_suggestion_note),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
 
@@ -460,7 +461,7 @@ fun CandidateSettingsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.candidate_fuzzy_groups_locked),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }

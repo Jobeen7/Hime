@@ -44,6 +44,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlin.math.roundToInt
 
 /** 键盘设置内部分类（2026-10-29 批量第 3 项）：原“按键设置”大组按
@@ -574,12 +575,12 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             Text(
                                 text = stringResource(R.string.display_hide_symbol_note),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = stringResource(R.string.display_hide_hint_note),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             SliderRow(
                                 title = stringResource(R.string.key_corner_radius),
@@ -764,7 +765,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                             stringResource(R.string.commit_rollback_empty),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }

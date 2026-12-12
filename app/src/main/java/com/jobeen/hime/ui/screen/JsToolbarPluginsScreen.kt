@@ -52,6 +52,7 @@ import com.jobeen.hime.data.merge.JsToolbarRuntime
 import com.jobeen.hime.data.merge.JsToolbarSecretStore
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -304,7 +305,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.js_plugins_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
                 entries.forEach { entry ->
@@ -374,7 +375,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.js_plugins_bundled_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -395,14 +396,14 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_loading),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     fields.isEmpty() -> {
                         Text(
                             text = stringResource(R.string.js_plugins_detail_no_fields),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     else -> {
@@ -442,7 +443,7 @@ fun JsToolbarPluginsScreen(onBack: () -> Unit) {
                                                 Text(
                                                     text = JsPluginFields.displayValue(field, current),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = prismColors.secondaryLabel,
                                                 )
                                             }
                                         }
@@ -648,7 +649,7 @@ private fun DeclRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
         Text(
             text = value,
@@ -700,14 +701,14 @@ private fun FieldTextRow(
             Text(
                 text = field.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         if (summary != null) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
         Spacer(Modifier.height(8.dp))

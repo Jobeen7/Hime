@@ -60,6 +60,8 @@ import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -543,7 +545,7 @@ private fun LayoutPreviewRows(model: LayoutModel) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(prismColors.inset)
             .padding(8.dp),
     ) {
         model.rows.forEach { row ->
@@ -560,7 +562,7 @@ private fun LayoutPreviewRows(model: LayoutModel) {
                     ) {
                         Text(
                             text = key.label.ifEmpty { "·" },
-                            fontSize = 13.sp,
+                            style = prismType.footnote,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                         )
@@ -808,7 +810,7 @@ private fun ActionField(label: String, edit: ActionEdit, onPick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             describeAction(edit),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
         )
     }
 }

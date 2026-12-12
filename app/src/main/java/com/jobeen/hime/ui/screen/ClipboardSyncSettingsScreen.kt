@@ -38,6 +38,7 @@ import com.jobeen.hime.ui.theme.prism.PrismRadio
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -153,7 +154,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             Spacer(Modifier.height(8.dp))
             PrismTextField(
@@ -171,7 +172,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_http_warning),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
             // 明文同步开关（与 WebDAV 的允许明文 HTTP 同款）：默认关闭，
@@ -187,7 +188,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.clipboard_sync_allow_plaintext_desc),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             if (config.allowPlaintext) {
                 Text(
@@ -203,7 +204,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_oneclip_no_auth),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
                 PrismTextField(
@@ -229,7 +230,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_not_configured),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -276,7 +277,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.clipboard_sync_quick_hint),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
             // B5(a)：图片/文件同步独立开关，默认关闭。
             SwitchRow(
@@ -290,7 +291,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.clipboard_sync_images_hint),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
             )
         }
 
@@ -357,7 +358,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_excluded_groups_none),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             } else {
                 for (group in groups) {
@@ -378,7 +379,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.clipboard_sync_excluded_groups_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         }

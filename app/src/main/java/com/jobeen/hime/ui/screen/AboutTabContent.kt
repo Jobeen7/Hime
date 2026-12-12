@@ -39,6 +39,8 @@ import com.jobeen.hime.data.manager.AppReset
 import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.skin.diag.DiagLog
 import com.jobeen.hime.skin.perf.PerfMonitor
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber
 import com.jobeen.hime.skin.diag.DiagPrefs
 import com.jobeen.hime.ui.MainActivity
@@ -47,7 +49,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.ResetConfirmDialogs
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
-import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -333,7 +334,7 @@ fun AboutTabContent(
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.hero_app_name),
-                    fontSize = 20.sp,
+                    style = prismType.title3,
                     fontWeight = FontWeight.Bold,
                     color = prismColors.label,
                 )
@@ -341,7 +342,7 @@ fun AboutTabContent(
                 // 版本号点按＝检查更新（Jime 口径：不放「检查更新」按钮）。
                 Text(
                     text = stringResource(R.string.about_version_pill, versionName, versionCode),
-                    fontSize = 15.sp,
+                    style = prismType.subheadline,
                     color = prismColors.secondaryLabel,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -353,7 +354,7 @@ fun AboutTabContent(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.about_description_text),
-                    fontSize = 15.sp,
+                    style = prismType.subheadline,
                     lineHeight = 20.sp,
                     color = prismColors.secondaryLabel,
                     textAlign = TextAlign.Center,
@@ -447,7 +448,7 @@ fun AboutTabContent(
                 Text(
                     text = text,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontSize = 12.sp,
+                    style = prismType.caption1,
                     lineHeight = 17.sp,
                     color = prismColors.secondaryLabel,
                     // 横向留白由外层 GroupCard 提供（24dp）；这里再加 24dp 会

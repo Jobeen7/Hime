@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.RimeSyncPrefs
 import com.jobeen.hime.data.manager.SchemeDirs
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.net.URLEncoder
 import com.jobeen.hime.engine.rime.data.userdict.UserDictPrefs
 import com.jobeen.hime.engine.rime.data.userdict.WebDavSync
@@ -151,7 +152,7 @@ fun RimeScreen(
                     Text(
                         text = stringResource(R.string.rime_notice_desc),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                     )
                 }
@@ -168,7 +169,7 @@ fun RimeScreen(
                         Text(
                             text = syncFolderUuid,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     },
                 )

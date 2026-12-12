@@ -194,7 +194,7 @@ fun HimeThemeScreen(onBack: () -> Unit) {
                 Text(
                     text = "${(HimeThemeSettings.textScale * 100).toInt()}%",
                     fontSize = ScreenComponent.rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = prismColors.label,
                     modifier = Modifier.width(56.dp),
                 )
                 PrismSlider(
@@ -318,7 +318,7 @@ private fun PaletteDot(palette: HimePalette, selected: Boolean, onClick: () -> U
             .then(
                 // 选中用外描边：莫奈格的点本身就是 primary，套同色环等于没提示。
                 if (selected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(50))
+                    Modifier.border(2.dp, prismColors.label, RoundedCornerShape(50))
                 } else {
                     Modifier
                 },

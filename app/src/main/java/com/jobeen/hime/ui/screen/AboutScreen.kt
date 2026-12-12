@@ -49,6 +49,8 @@ import com.jobeen.hime.skin.diag.DiagPrefs
 import com.jobeen.hime.skin.perf.PerfMonitor
 import com.jobeen.hime.skin.diag.DiagExporter
 import com.jobeen.hime.skin.diag.DiagLog
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import timber.log.Timber
 import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -389,10 +391,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = stringResource(R.string.hero_app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
+                        style = prismType.title3,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = prismColors.label,
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(
@@ -409,8 +410,8 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                                 versionName,
                                 versionCode,
                             ),
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = prismType.subheadline,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                     // 顶部：简介行；版本号点按检查更新（2026-11-16 定，检查更新按钮已删）。
@@ -418,9 +419,9 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.about_description_text),
-                        fontSize = 15.sp,
+                        style = prismType.subheadline,
                         lineHeight = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
@@ -429,7 +430,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                         Text(
                             text = msgDebugUnsupported,
                             fontSize = rowSubFontSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
                 }
@@ -462,7 +463,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                                 downloading -> Text(
                                     stringResource(R.string.update_downloading, downloadPercent),
                                     fontSize = rowSubFontSize,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                 )
                                 downloadedFile != null -> PrismSmallButton(
                                     text = stringResource(R.string.update_install_now),
@@ -542,7 +543,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 Text(
                     text = stringResource(R.string.about_reset_busy),
                     fontSize = rowSubFontSize,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -558,7 +559,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                     Text(
                         text = selfCheckResult!!,
                         fontSize = rowSubFontSize,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }

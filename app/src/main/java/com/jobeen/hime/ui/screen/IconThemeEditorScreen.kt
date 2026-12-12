@@ -55,6 +55,7 @@ import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.prism.prismColors
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
@@ -248,7 +249,7 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = name,
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = androidx.compose.material3.prismColors.secondaryLabel,
                             )
                             Text(
                                 text = stringResource(R.string.icon_theme_corrupt_row),

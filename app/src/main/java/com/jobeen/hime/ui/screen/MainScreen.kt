@@ -102,6 +102,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
@@ -116,8 +118,6 @@ import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.theme.prism.PrismChip
 import com.jobeen.hime.ui.theme.prism.PrismBackButton
 import com.jobeen.hime.ui.theme.prism.PrismIconButton
-import com.jobeen.hime.ui.theme.prism.prismColors
-import com.jobeen.hime.ui.theme.prism.prismType
 
 // 方案 A（2026-11-12 他定）：主钮 4 层实心圆全删，只留磨砂玻璃底，
 // 故颜色常量一并删除。
@@ -639,13 +639,13 @@ fun MainScreen(    /**
                             Text(
                                 text = stringResource(R.string.main_search_empty),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = prismColors.label,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = stringResource(R.string.main_search_empty_hint),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     } else {
@@ -1009,7 +1009,7 @@ private fun TestInputPanelSheet(
                     text = stringResource(R.string.test_input_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = prismColors.label,
                 )
                 Spacer(Modifier.weight(1f))
                 // Jime 口径：页内动作不用 Material IconButton（48dp 触摸区
@@ -1026,7 +1026,7 @@ private fun TestInputPanelSheet(
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(R.string.test_input_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = prismColors.secondaryLabel,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1079,7 +1079,7 @@ private fun TestInputPanelSheet(
                 Text(
                     text = stringResource(R.string.test_input_not_current),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 PrismTextButton(
                     text = stringResource(R.string.test_input_switch_ime),
@@ -1185,8 +1185,8 @@ private fun FabAction(
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.caption2,
+            color = prismColors.secondaryLabel,
         )
     }
 }

@@ -165,7 +165,7 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.external_rime_dir_unavailable),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = prismColors.label,
                     )
                 }
                 if (permissionLost) {
@@ -173,7 +173,7 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(R.string.external_rime_dir_permission_lost),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = prismColors.label,
                     )
                 }
             }

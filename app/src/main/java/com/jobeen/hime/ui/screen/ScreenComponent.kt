@@ -186,7 +186,7 @@ object ScreenComponent {
     fun SettingsGroup(
         title: String,
         icon: ImageVector? = null,
-        titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+        titleColor: androidx.compose.ui.graphics.Color = prismColors.label,
         content: @Composable () -> Unit,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -240,7 +240,7 @@ object ScreenComponent {
         title: String,
         onClick: () -> Unit,
         icon: ImageVector? = null,
-        titleColor: Color = MaterialTheme.colorScheme.onSurface,
+        titleColor: Color = prismColors.label,
         subtitle: String? = null,
         // G04：禁用态（只置灰不隐藏；锁定原因由调用方另给一行）。
         enabled: Boolean = true,
@@ -667,7 +667,7 @@ object ScreenComponent {
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 color = if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
+                                else prismColors.label,
                             )
                         }
                     }

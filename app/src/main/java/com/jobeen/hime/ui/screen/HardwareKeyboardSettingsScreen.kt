@@ -33,6 +33,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismCheckbox
 import com.jobeen.hime.ui.theme.prism.PrismRadio
 import com.jobeen.hime.ui.theme.prism.PrismRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /**
  * 硬件键盘设置页（C05）：
@@ -86,7 +87,7 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.hardware_keyboard_status) + "：" + statusText,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
         )
         SettingsGroup(title = stringResource(R.string.hardware_keyboard_group_language)) {
@@ -120,7 +121,7 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.hardware_keyboard_page_note),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
             )
             CheckRow(
@@ -152,7 +153,7 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
                 Text(
                     text = fixedNote,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
                 )
             }
@@ -228,7 +229,7 @@ fun HardwareKeyboardSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.hardware_keyboard_passthrough_apps_sub),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
             )
             PassthroughAppsSection(options) {
@@ -283,7 +284,7 @@ private fun FixedEdgeRow(
         Text(
             text = stringResource(R.string.hardware_keyboard_fixed_edge_sub),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(bottom = 4.dp),
         )
         val choices = listOf<Pair<HardwareToolbarEdge?, Int>>(

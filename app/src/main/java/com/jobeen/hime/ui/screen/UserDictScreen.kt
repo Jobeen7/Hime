@@ -39,6 +39,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 
 /** 用户词典设置界面的 UI 状态，由 UserDictActivity 持有并更新 */
 class UserDictUiState {
@@ -124,7 +125,7 @@ fun UserDictScreen(
                 Text(
                     text = state.busyMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
@@ -142,7 +143,7 @@ fun UserDictScreen(
                         Text(
                             text = stringResource(R.string.user_dict_load_failed),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                         Spacer(Modifier.height(12.dp))
                         androidx.compose.material3.Button(onClick = onRetryDictList) {
@@ -161,7 +162,7 @@ fun UserDictScreen(
                     Text(
                         text = stringResource(R.string.user_dict_no_dict),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -320,7 +321,7 @@ fun UserDictScreen(
                             ),
                             modifier = Modifier.padding(vertical = 10.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = prismColors.secondaryLabel,
                         )
                     }
 
@@ -345,7 +346,7 @@ fun UserDictScreen(
                             Text(
                                 text = stringResource(R.string.user_dict_allow_http_desc),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             // P1-2：开启期间常驻警示（不只开关下方的小字说明），
                             // 关掉开关即消失。

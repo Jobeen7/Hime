@@ -49,6 +49,7 @@ import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -476,7 +477,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                 color = if (noticeIsError) {
                     MaterialTheme.colorScheme.error
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    prismColors.secondaryLabel
                 },
             )
         }

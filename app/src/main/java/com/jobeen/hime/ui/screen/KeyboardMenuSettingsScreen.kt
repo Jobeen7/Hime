@@ -67,7 +67,7 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.keyboard_menu_desc),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
         Spacer(Modifier.height(8.dp))
@@ -138,7 +138,7 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.keyboard_menu_addable),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(start = 4.dp, top = 16.dp),
             )
             FlowRow(
@@ -158,7 +158,7 @@ fun KeyboardMenuSettingsScreen(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.keyboard_menu_note),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = prismColors.secondaryLabel,
             modifier = Modifier.padding(start = 4.dp, top = 16.dp),
         )
         // C-L-40：恢复默认入口（删光后菜单为空，点此回 16 项默认菜单）。

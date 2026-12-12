@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.core.content.FileProvider
 import com.jobeen.hime.base.util.FileStamp
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -217,7 +219,7 @@ fun LogScreen(onBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                .background(prismColors.page),
         ) {
             // 最近崩溃的发生时间：记录只读不删，没有时间用户无从判断
             // 顶栏那个入口是几天前的旧崩溃还是刚刚发生的
@@ -229,7 +231,7 @@ fun LogScreen(onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.last_crash_time, crashTimeText),
                     color = MaterialTheme.colorScheme.error,
-                    fontSize = 11.sp,
+                    style = prismType.caption2,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -266,13 +268,13 @@ private fun LogLine(entry: AppLogEntry) {
         android.util.Log.ERROR, android.util.Log.ASSERT -> MaterialTheme.colorScheme.error
         android.util.Log.WARN -> MaterialTheme.colorScheme.tertiary
         android.util.Log.INFO -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> prismColors.secondaryLabel
     }
     Text(
         text = "${entry.time} ${entry.tag}: ${entry.message}",
         color = color,
         fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
+        style = prismType.caption2,
         lineHeight = 13.sp,
         modifier = Modifier.fillMaxWidth(),
     )

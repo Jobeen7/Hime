@@ -2,7 +2,10 @@
 
 package com.jobeen.hime.input.panel
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +44,8 @@ import com.jobeen.hime.data.ai.assistant.AssistantConversationState
 import com.jobeen.hime.data.ai.assistant.AssistantMarkdownParser
 import com.jobeen.hime.data.ai.assistant.AssistantMarkdownStyle
 import com.jobeen.hime.data.ai.assistant.ConversationStatus
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 
 /**
  * 助手多轮对话面板（S1）。
@@ -70,8 +75,8 @@ fun AssistantConversationPanel(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.assistant_conversation_title),
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = prismType.callout,
+                color = prismColors.label,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onBack) { Text(stringResource(R.string.assistant_conversation_back)) }
@@ -90,8 +95,8 @@ fun AssistantConversationPanel(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.assistant_privacy),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         Text(
             text = if (state.connectionConfigured) {
@@ -99,8 +104,8 @@ fun AssistantConversationPanel(
             } else {
                 stringResource(R.string.assistant_setup_needed)
             },
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         if (state.configExpanded) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -116,8 +121,8 @@ fun AssistantConversationPanel(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.assistant_history_empty),
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                 )
             }
             for (message in state.messages) {
@@ -127,9 +132,9 @@ fun AssistantConversationPanel(
                         if (message.role == "user") R.string.assistant_history_user
                         else R.string.assistant_history_reply,
                     ),
-                    fontSize = 14.sp,
+                    style = prismType.subheadline,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = prismColors.label,
                 )
                 if (message.role == "assistant") {
                     val blocks = remember(message.text, style) {
@@ -140,8 +145,8 @@ fun AssistantConversationPanel(
                     SelectionContainer {
                         Text(
                             text = message.text,
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = prismType.subheadline,
+                            color = prismColors.label,
                         )
                     }
                 }
@@ -189,8 +194,8 @@ fun AssistantConversationPanel(
             if (statusText.isNotBlank()) {
                 Text(
                     text = statusText,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = prismType.subheadline,
+                    color = prismColors.secondaryLabel,
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -274,6 +279,7 @@ fun AssistantConversationPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConversationConfig(
     holder: AssistantConversationState,
@@ -283,22 +289,25 @@ private fun ConversationConfig(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.assistant_connection_shared),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         Text(
             text = stringResource(R.string.assistant_protocol),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = prismType.subheadline,
+            color = prismColors.label,
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             val names = stringArrayResource(R.array.assistant_protocol_names)
             for ((index, name) in names.withIndex()) {
                 FilterChip(
                     selected = state.configProtocolIndex == index,
                     onClick = { holder.setConfigProtocolIndex(index) },
-                    label = { Text(name) },
-                    modifier = Modifier.padding(end = 8.dp),
+                    label = { Text(name, maxLines = 1, softWrap = false) },
                 )
             }
         }
@@ -326,8 +335,8 @@ private fun ConversationConfig(
         )
         Text(
             text = stringResource(R.string.assistant_key_keep),
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = prismType.subheadline,
+            color = prismColors.secondaryLabel,
         )
         Row(modifier = Modifier.fillMaxWidth()) {
             Button(

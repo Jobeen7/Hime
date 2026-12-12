@@ -37,6 +37,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupDivider
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -222,7 +223,7 @@ fun ContactsSettingsScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.contacts_permission_explain),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = prismColors.secondaryLabel,
                 modifier = Modifier.padding(vertical = 10.dp),
             )
             Text(

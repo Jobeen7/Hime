@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.prismType
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 
 /**
@@ -87,9 +89,9 @@ fun IconPickerDialog(
                         }
                         Text(
                             text = label,
-                            fontSize = 12.sp,
+                            style = prismType.caption1,
                             color = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
+                            else prismColors.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp),

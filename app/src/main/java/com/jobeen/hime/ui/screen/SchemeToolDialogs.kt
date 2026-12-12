@@ -37,6 +37,7 @@ import com.jobeen.hime.data.scheme.RepairPlan
 import com.jobeen.hime.data.scheme.SchemeDiffItem
 import com.jobeen.hime.data.scheme.SchemeHistoryRecord
 import com.jobeen.hime.data.scheme.Severity
+import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.File
 
 /** 挑取器：差异列表勾选 + A/B 放置。默认勾选由调用方按模式算好传入。 */
@@ -61,7 +62,7 @@ fun SchemeToolDiffPickerDialog(
                 Text(
                     "新增 $added 个、有更新 $modified 个、未变化 $unchanged 个、仅本地 $localOnly 个",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
@@ -94,7 +95,7 @@ fun SchemeToolDiffPickerDialog(
                                         DiffStatus.LOCAL_ONLY -> "仅本地"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                 )
                             }
                         }
@@ -191,7 +192,7 @@ fun SchemeToolHealthReportDialog(
                                         Severity.INFO -> "提示"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = prismColors.secondaryLabel,
                                 )
                             }
                         }
@@ -233,7 +234,7 @@ fun SchemeToolRepairPreviewDialog(
                             Text(
                                 change.newText.lineSequence().take(6).joinToString("\n"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -242,7 +243,7 @@ fun SchemeToolRepairPreviewDialog(
                 Text(
                     "写入前会先整目录备份（新建以外）；修复后重启输入法生效。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
             }
         },
@@ -279,7 +280,7 @@ fun SchemeToolHistoryDialog(
                                 "新增 ${record.added}、修改 ${record.modified}、删除 ${record.deleted}、${record.bytes} 字节" +
                                     if (record.failures.isNotEmpty()) "、失败 ${record.failures.size} 个" else "",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }

@@ -37,6 +37,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
+import com.jobeen.hime.ui.theme.prism.prismColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -205,13 +206,13 @@ fun ClipboardScreen(
                 Text(
                     text = stringResource(R.string.clipboard_suggestion_timeout_hint),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = prismColors.secondaryLabel,
                 )
                 if (!listeningEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -279,13 +280,13 @@ fun ClipboardScreen(
                     Text(
                         text = stringResource(R.string.clipboard_banner_requires_listener),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else if (!promptEnabled) {
                     Text(
                         text = stringResource(R.string.clipboard_auto_extract_code_requires_banner),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -326,7 +327,7 @@ fun ClipboardScreen(
                                 )
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
                 if (!clearUrlsEnabled) {
@@ -334,7 +335,7 @@ fun ClipboardScreen(
                     Text(
                         text = stringResource(R.string.clipboard_clear_urls_disabled_note),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 } else {
                     Spacer(Modifier.height(8.dp))
@@ -354,7 +355,7 @@ fun ClipboardScreen(
                             Text(
                                 text = stringResource(R.string.clipboard_clear_urls_original),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = result.original,
@@ -364,7 +365,7 @@ fun ClipboardScreen(
                             Text(
                                 text = stringResource(R.string.clipboard_clear_urls_cleaned),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                             Text(
                                 text = result.cleaned,
@@ -376,7 +377,7 @@ fun ClipboardScreen(
                                     R.string.clipboard_clear_urls_no_change,
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         }
                     }
@@ -417,7 +418,7 @@ fun ClipboardScreen(
                     Text(
                         text = rulesMessage!!,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = prismColors.secondaryLabel,
                     )
                 }
             }
@@ -464,7 +465,7 @@ fun ClipboardScreen(
                             Text(
                                 text = stringResource(R.string.clipboard_entry_not_found),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = prismColors.secondaryLabel,
                             )
                         } else {
                             entries.forEachIndexed { index, entry ->
