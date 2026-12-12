@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -240,7 +239,7 @@ fun SmartLearningScreen(
     }
 
     if (showClearConfirm) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             text = { Text(stringResource(R.string.smart_learning_clear_confirm)) },
             confirmButton = {
@@ -326,7 +325,7 @@ fun LearnedWordsScreen(onBack: () -> Unit) {
 
     val toDelete = pendingDelete
     if (toDelete != null) {
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { pendingDelete = null },
             text = { Text(stringResource(R.string.smart_learning_delete_confirm, toDelete)) },
             confirmButton = {

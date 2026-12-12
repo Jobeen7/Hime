@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -779,7 +778,7 @@ private fun AddMirrorDialog(
     val patternInvalid = stringResource(R.string.update_mirror_pattern_invalid)
     val replacementInvalid = stringResource(R.string.update_mirror_replacement_invalid)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.update_mirror_add)) },
         text = {

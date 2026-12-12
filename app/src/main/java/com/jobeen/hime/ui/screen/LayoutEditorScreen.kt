@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -574,7 +573,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.layout_editor_delete)) },
             text = { Text(stringResource(R.string.layout_editor_delete_confirm, target.name)) },
@@ -705,7 +704,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
 
     entryMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { entryMenu = null },
             title = { Text(target.name) },
             text = {
@@ -774,7 +773,7 @@ fun LayoutEditorScreen(onBack: () -> Unit, onEdit: (String) -> Unit) {
     // 重命名、删除或导出，故不复用 entryMenu 的对话框。
     extraMenu?.let { target ->
         val isActive = target.id == activeId
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { extraMenu = null },
             title = { Text(target.name) },
             text = {
@@ -913,7 +912,7 @@ private fun importLayoutText(context: android.content.Context, uri: Uri, text: S
 private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean) -> Unit) {
     var name by remember { mutableStateOf("") }
     var seed26 by remember { mutableStateOf(true) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_new)) },
         text = {
@@ -962,7 +961,7 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
 @Composable
 private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(oldName) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_rename)) },
         text = {
