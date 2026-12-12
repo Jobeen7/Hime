@@ -31,8 +31,21 @@ jobs:
           # ls-remote：带注释的 tag 有 refs/tags/<name>^{} 解引用行，轻量 tag 没有。
           git ls-remote --tags origin "refs/tags/$GITHUB_REF_NAME*" | grep -q "refs/tags/$GITHUB_REF_NAME^{}" || { echo "refusing lightweight tag $GITHUB_REF_NAME" >&2; exit 1; }
           git fetch --no-tags origin main
-          git merge-base --is-ancestor "$GITHUB_REF" refs/remotes/origin/main || { echo "tag $GITHUB_REF_NAME is not on main" >&2; exit 1; }
-          echo "tag $GITHUB_REF_NAME is an annotated tag on main"
+          if git merge-base --is-ancestor "$GITHUB_REF" refs/remotes/origin/main; then
+            echo "tag $GITHUB_REF_NAME is an annotated tag on main"
+            exit 0
+          fi
+          # Scoped exception (2026-12-13): a four-segment preview tag on
+          # glass/prism-layer may publish through the draft+prerelease path
+          # below before that branch merges to main. Formal three-segment
+          # tags still require main. Remove this block once the branch lands.
+          case "$GITHUB_REF_NAME" in
+            v*.*.*.*) ;;
+            *) echo "tag $GITHUB_REF_NAME is not on main" >&2; exit 1 ;;
+          esac
+          git fetch --no-tags origin glass/prism-layer
+          git merge-base --is-ancestor "$GITHUB_REF" FETCH_HEAD || { echo "tag $GITHUB_REF_NAME is not on main or glass/prism-layer" >&2; exit 1; }
+          echo "tag $GITHUB_REF_NAME is an annotated preview tag on glass/prism-layer (scoped exception)"
 
       - name: Verify versionCode strictly increases over previous tag
         # G6-P2-A + 外部核验 P1-6：预览版 versionCode 单调递增门——新版
