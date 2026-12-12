@@ -87,7 +87,7 @@ data class LayoutKeyModel(
 )
 
 /**
- * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
+ * 左侧符号竖栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物。
  * 形状（与来源文件同款）：`{"position":"left","size_percent":12,
  * "keys":[{...与主行键同形...}]}`；`keys` 缺失时栏取默认 7 符号。
  * `code_choices` 是来源仓的布局提示（底行是否通栏等），本模型不消费。
@@ -104,7 +104,7 @@ data class AuxBar(
     companion object {
         const val POSITION_LEFT = "left"
 
-        /** 无显式 keys 时的默认符号栏（14 键 aux_bar 只给位置与宽度时的符号）。 */
+        /** 无显式 keys 时的默认符号列（14 键 aux_bar 只给位置与宽度时的符号）。 */
         val DEFAULT_SYMBOLS: List<String> = listOf("，", "。", "？", "！", "、", "：", "；")
 
         /** 默认符号键（点按即提交该符号本身；stableId `aux0…`）。 */
@@ -195,7 +195,7 @@ data class LayoutModel(
      */
     val patchOf: String? = null,
     /**
-     * 左侧符号栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
+     * 左侧符号竖栏（aux_bar，14 键）：布局 `__meta__.aux_bar` 的解析产物；
      * null = 该布局无侧栏（既有布局全是 null，行为不变）。
      */
     val auxBar: AuxBar? = null,

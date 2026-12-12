@@ -31,17 +31,17 @@ class SkinFormatDocTest {
     @Test fun whitelistCountsMatchCode() {
         val doc = readDoc()
         val codeNames = WhitelistAction.entries.map { it.formatName }.toSet()
-        assertEquals("白名单枚举数", 79, codeNames.size)
+        assertEquals("白名单枚举数", 78, codeNames.size)
 
         val title = Regex("""动作白名单（(\d+) 个）""").find(doc)?.groupValues?.get(1)
-        assertEquals("§3 标题计数", "79", title)
+        assertEquals("§3 标题计数", "78", title)
         val body = Regex("""共 \*\*(\d+) 个\*\*""").find(doc)?.groupValues?.get(1)
-        assertEquals("§3 正文计数", "79", body)
+        assertEquals("§3 正文计数", "78", body)
 
         val section3 = doc.substringAfter("## 3.").substringBefore("## 4.")
         val groups = mapOf(
             "3.1" to 39,
-            "3.2" to 34,
+            "3.2" to 33,
             "3.3" to 6,
         )
         val docNames = mutableSetOf<String>()
@@ -85,14 +85,14 @@ class SkinFormatDocTest {
     @Test fun section8ActionsMatchResolver() {
         val doc = readDoc()
         val section8 = doc.substringAfter("## 8.").substringBefore("## 9.")
-        assertTrue("§8 须写 35 个具名动作", section8.contains("共 35 个具名动作"))
+        assertTrue("§8 须写 34 个具名动作", section8.contains("共 34 个具名动作"))
         assertFalse("§8 不得再列无分支的 #toggleScriptView", section8.contains("#toggleScriptView"))
         val rows = section8.lines().filter { it.startsWith("| `") }
         val docActions = rows.flatMap { row ->
             val firstCell = row.split("|").getOrNull(1) ?: ""
             Regex("`([^`]+)`").findAll(firstCell).map { it.groupValues[1] }
         }.toSet()
-        assertEquals("§8 具名动作数", 35, docActions.size)
+        assertEquals("§8 具名动作数", 34, docActions.size)
         for (action in docActions) {
             val resolved = SymbolItemActionResolver.resolve(SymbolItem.LabelActionStyle("x", action))
             assertTrue("§8 动作 $action 在 resolve 里无分支（点按无反应）", resolved != KeyboardAction.NoOpAction)

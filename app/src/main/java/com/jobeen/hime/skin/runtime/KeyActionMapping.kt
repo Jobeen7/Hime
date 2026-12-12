@@ -169,7 +169,6 @@ object KeyActionMapping {
             WhitelistAction.HASH_TOGGLE_EMBEDDED_INPUT -> KeyboardAction.ToggleEmbeddedInputAction
             WhitelistAction.HASH_CLEAR_CLIPBOARD ->
                 KeyboardAction.ClipboardAction(KeyboardAction.ClipboardAction.Kind.CLEAR)
-            WhitelistAction.HASH_TOGGLE_SYMBOL_BAR -> KeyboardAction.ToggleSymbolBarAction
             WhitelistAction.HASH_KEYBOARD_MENU -> KeyboardAction.KeyboardMenuAction
             WhitelistAction.HASH_TOGGLE_COMMAND_VIEW -> KeyboardAction.ToggleCommandViewAction
             // 通知动作补齐（P3；值已在通知解析期校验，此处非法只

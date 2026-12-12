@@ -68,9 +68,8 @@ object AppReset {
         // 残留会导致重置后旧皮肤仍生效）
         "skin_library", // SkinLibraryPrefs 私有 PREFS_NAME：皮肤库偏好（字面值避包循环：同值公开常量在 SkinColorMode，而 SkinColorMode 引用 KeyboardManager）
         "appearance_settings", // AppAppearance 公开 PREFS_NAME：外观设置（字面值避包循环：AppAppearance 引用 KeyboardManager）
-        "symbol_bar", // SharedPrefsSymbolBarTypeStore 私有 PREFS_NAME：符号栏类型
+        "symbol_bar", // SharedPrefsUserSymbolBarStore 私有 PREFS_NAME：用户自定义符号列
         "skin_keyboard_type", // SkinTypePrefs 私有 PREFS_NAME：按皮肤隔离的键盘类型记忆
-        "app_symbol_bar", // AppSymbolBarTypeStore 私有 PREFS_NAME：应用级符号栏类型记忆（与 symbol_bar 是两个文件，勿去重）
         PluginStore.PREFS_NAME, // cloud_voice：云端语音插件凭据与选择
         "hime_fab", // MainScreen 直写 getSharedPreferences("hime_fab")：FAB 位置与展开态（无 PREFS_NAME 常量）
     )

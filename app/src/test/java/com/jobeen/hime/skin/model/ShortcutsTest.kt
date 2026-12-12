@@ -17,13 +17,9 @@ class ShortcutsTest {
     }
 
     @Test
-    fun symbolBarAndCommandViewMapToStubs() {
+    fun commandViewMapsToStub() {
         // 目标 UI 不在本轮：映射为显式空操作动作，分发时记日志，
         // 不伪造界面（见 KeyboardWindowView.transformed 分支）。
-        assertEquals(
-            KeyboardAction.ToggleSymbolBarAction,
-            KeyActionMapping.toRuntime(SkinAction.Command(WhitelistAction.HASH_TOGGLE_SYMBOL_BAR)),
-        )
         assertEquals(
             KeyboardAction.ToggleCommandViewAction,
             KeyActionMapping.toRuntime(SkinAction.Command(WhitelistAction.HASH_TOGGLE_COMMAND_VIEW)),
