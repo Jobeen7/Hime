@@ -3,7 +3,6 @@
   内置主题包新增文案（F09b）：只放这里，不改 strings.xml。
 -->
 <resources>
-    <string name="theme_pack_section">内置主题包</string>
     <string name="theme_pack_empty">暂无主题包</string>
     <string name="theme_pack_failed">%1$d 套主题包损坏，未加载（见诊断日志）</string>
     <string name="theme_pack_failed_names">损坏的包：%1$s</string>
@@ -16,7 +15,6 @@
     <string name="icon_theme_failed">%1$d 套图标主题损坏，未加载（见诊断日志）</string>
     <string name="icon_theme_failed_names">损坏的图标主题：%1$s</string>
     <string name="theme_pack_single_variant">仅一侧</string>
-    <string name="skin_builtin_section">内置主题</string>
     <string name="skin_edit_current_theme">编辑当前主题</string>
     <string name="icon_theme_edit">编辑图标主题</string>
     <string name="theme_add_new">新增主题</string>
@@ -54,4 +52,6 @@
     <string name="custom_theme_delete_confirm">删除自定义主题“%1$s”？删除后不可恢复。</string>
     <string name="custom_theme_deleted">已删除自定义主题</string>
     <string name="custom_theme_corrupt">已损坏</string>
+    <string name="skin_color_mode_section">颜色模式</string>
+    <string name="skin_section">皮肤</string>
 </resources>

@@ -9,10 +9,8 @@
     <string name="scenery_theme_pages">Applies to all keyboard pages</string>
     <string name="theme_pack_failed">%1$d theme packs are damaged and were not loaded (see diagnostic logs)</string>
     <string name="theme_pack_failed_names">Damaged packs: %1$s</string>
-    <string name="theme_pack_section">Built-in theme packs</string>
     <string name="theme_pack_empty">No theme packs</string>
     <string name="theme_pack_single_variant">One side only</string>
-    <string name="skin_builtin_section">Built-in themes</string>
     <string name="skin_edit_current_theme">Edit current theme</string>
     <string name="icon_theme_edit">Edit icon theme</string>
     <string name="theme_add_new">Add theme</string>
@@ -50,4 +48,6 @@
     <string name="custom_theme_delete_confirm">Delete the custom theme “%1$s”? This cannot be undone.</string>
     <string name="custom_theme_deleted">Custom theme deleted</string>
     <string name="custom_theme_corrupt">Corrupted</string>
+    <string name="skin_color_mode_section">Color mode</string>
+    <string name="skin_section">Skin</string>
 </resources>

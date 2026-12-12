@@ -960,6 +960,11 @@ fun BuiltinThemeScreen(
             )
         },
     ) {
+        // 键盘皮肤页排版（2026-12-12 Jobeen 令重排）：按重要性五组——
+        // 颜色模式／皮肤／背景／自定义／随机主题（图标主题已挪工具栏设置）。原内置主题与
+        // 内置主题包同为选皮肤，合为一组连续卡片；风景背景与自选背景图
+        // 同为背景，合为一组；编辑／新增／删除同为自定义，收一组置后。
+        SettingsGroup(title = stringResource(R.string.skin_color_mode_section)) {
         // 颜色模式（三段式选择器，移出 ⋮ 菜单；浅色／深色／跟随系统，
         // 顺序 LIGHT／DARK／SYSTEM，2026-11-18 定，不用 entries 顺序）。
         val colorModeOptions = listOf(
@@ -1010,13 +1015,8 @@ fun BuiltinThemeScreen(
                 }
             }
         }
-        // 内置主题（原库页 853-935：主题设置页脱钩后，库页为内置主题
-        // 唯一切换入口）：暗夜＋素白合并为一张“默认”卡（浅素白／深暗夜
-        // 双槽）；落日已删，不再出卡；卡片只选主题家族，深浅一律由颜色
-        // 模式三项决定，点卡不再翻跟随开关。选中态与皮肤卡一致（绿框＋
-        // 对勾）。v3 自定义皮肤已删，无生效皮肤、无多选、无忙态，故
-        // revert/ busy/ multiSelect/ skinActive 四个守卫一并去掉。
-        SettingsGroup(title = stringResource(R.string.skin_builtin_section)) {
+        }
+        SettingsGroup(title = stringResource(R.string.skin_section)) {
             // B3：已激活导入皮肤时给出停用入口（清激活态＋属于该皮肤的
             // 当前布局）；无激活皮肤时不占位。切包／风景／内置卡／重置
             // 时同样先停用（见各激活口），导入皮肤与内置侧二选一。
@@ -1067,56 +1067,7 @@ fun BuiltinThemeScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
-            // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
-            // 主题样式编辑子页（不再各立 Activity）。
-            // M-A4：包家族激活时编辑器只能改内置槽位主题（ThemeEditorPage
-            // 只读 effectiveBuiltinThemeId），直接进编辑器会把补丁写进
-            // 内置主题覆盖层、键盘却毫无变化——入口处拦截并提示。
-            NavRow(
-                title = stringResource(R.string.skin_edit_current_theme),
-                subtitle = currentTheme().displayName(),
-                onClick = {
-                    if (isThemeEditorBlockedByPack(activePackFamily)) {
-                        toast(packNotEditableText)
-                    } else {
-                        showThemeEditor = true
-                    }
-                },
-            )
-            // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
-            // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
-            NavRow(
-                title = stringResource(R.string.theme_add_new),
-                subtitle = stringResource(R.string.theme_add_new_subtitle),
-                onClick = {
-                    // 点按时取当前生效主题配色与深浅（回调在主线程跑）。
-                    val baseScheme = currentTheme().colors
-                    val dark = effectiveDark
-                    scope.launch {
-                        val pack = withContext(Dispatchers.IO) {
-                            UserThemePack.create(App.skinLibraryDir, baseScheme, dark)
-                        }
-                        if (pack != null) {
-                            ThemePackStore.addUserPack(pack)
-                            packFamilies = ThemePackStore.families()
-                            toast(addThemeDoneText)
-                        } else {
-                            toast(addThemeFailedText)
-                        }
-                    }
-                },
-            )
-        }
-        // F09b 内置主题包：与内置卡同形（迷你预览＋
-        // 名称，选中态绿框＋对勾）；点卡即切该家族，深浅由颜色模式决定
-        // （双变体家族跟随切换，单变体家族保持原样，不伪造变体，卡片
-        // 副标题标“仅一侧”）。损坏的包不进列表，失败数如实展示
-        // （见诊断日志），不静默跳过。
-        // m-02：加载中显示加载行、加载完空列表显示“暂无主题包”，
-        // 不再整组消失（涉及其液态玻璃在改范围的布局结论，待 Lee
-        // 新设置页落地后复核）。
-        if (packsLoading || packFamilies.isNotEmpty() || packFailures.isNotEmpty()) {
-            SettingsGroup(title = stringResource(R.string.theme_pack_section)) {
+            Spacer(Modifier.height(10.dp))
                 if (packsLoading) {
                     Text(
                         text = stringResource(R.string.layout_editor_loading),
@@ -1177,56 +1128,8 @@ fun BuiltinThemeScreen(
                         }
                     }
                 }
-            }
         }
-        // M-I14：自定义主题组（用户包 + 旧槽自定义主题）：各行带删除按钮，
-        // 点按弹确认；两表都空时不展示本组。UI 类发现，须待 Lee 新设置页
-        // 落地后复核（分组位置与行样式以新设置页为准）。
-        val userPacks = remember(packFamilies) {
-            packFamilies.flatMap { listOfNotNull(it.light, it.dark) }
-                .filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
-                .distinctBy { it.skinId }
-        }
-        // M-I3：损坏的用户包（失败项带登记名；内置包失败无 displayName）。
-        val corruptUserPacks = remember(packFailures) {
-            packFailures.filter { it.displayName != null }
-        }
-        if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
-            SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (pack in userPacks) {
-                        CustomThemeDeleteRow(
-                            title = pack.name,
-                            onDeleteClick = { pendingDeleteUserPack = pack },
-                        )
-                    }
-                    for (theme in customThemes) {
-                        CustomThemeDeleteRow(
-                            title = theme.displayName(),
-                            onDeleteClick = { pendingDeleteCustomTheme = theme },
-                        )
-                    }
-                    // M-I3：损坏的用户包灰显一行（名取登记名，副标题“已损坏”），
-                    // 可删；不进主题包清单、不谎报为可用主题。
-                    for (failure in corruptUserPacks) {
-                        CustomThemeDeleteRow(
-                            title = failure.displayName ?: failure.skinId,
-                            subtitle = stringResource(R.string.custom_theme_corrupt),
-                            greyed = true,
-                            onDeleteClick = { pendingDeleteCorruptPack = failure },
-                        )
-                    }
-                }
-            }
-        }
-        // G07 风景背景（F10b，6 张）：主题包分组之后、图标主题分组之
-        // 前；与主题包卡同形（迷你预览＋名称，选中态绿框＋对勾），
-        // 点卡即激活（莫奈式单主题激活口）；每卡副标题写清覆盖范围
-        // （风景背景是整键盘窗口底图，适用于全部键盘页面——Hime
-        // 没有按主题分的页数数据，不编页数）；背景资产缺失时卡片
-        // 置灰并写“素材缺失”，不写空主题；卡片右上 ⋮ 菜单给“导出主题”
-        // （长按唯一入口已取消）；有背景图的卡在预览右下叠背景缩略图。
-        SettingsGroup(title = stringResource(R.string.scenery_theme_section)) {
+        SettingsGroup(title = stringResource(R.string.user_background_section)) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (row in KeyboardThemePresets.SceneryThemes.chunked(2)) {
                     Row(
@@ -1273,10 +1176,86 @@ fun BuiltinThemeScreen(
                     }
                 }
             }
+            UserBackgroundRows()
         }
-        // C3 用户自选背景图：风景背景组之后；自包含
-        // Section（选图＋落盘＋清除），不新开设置页。
-        UserBackgroundSection()
+        // M-I14：自定义主题删除列表（用户包 + 旧槽自定义主题）：各行带
+        // 删除按钮，点按弹确认；两表都空时只剩编辑／新增两行。
+        val userPacks = remember(packFamilies) {
+            packFamilies.flatMap { listOfNotNull(it.light, it.dark) }
+                .filter { it.skinId.startsWith(UserThemePack.ID_PREFIX) }
+                .distinctBy { it.skinId }
+        }
+        // M-I3：损坏的用户包（失败项带登记名；内置包失败无 displayName）。
+        val corruptUserPacks = remember(packFailures) {
+            packFailures.filter { it.displayName != null }
+        }
+        SettingsGroup(title = stringResource(R.string.custom_theme_section)) {
+            // 编辑入口：组内行，副标题为当前生效主题名；点行进应用内
+            // 主题样式编辑子页（不再各立 Activity）。
+            // M-A4：包家族激活时编辑器只能改内置槽位主题（ThemeEditorPage
+            // 只读 effectiveBuiltinThemeId），直接进编辑器会把补丁写进
+            // 内置主题覆盖层、键盘却毫无变化——入口处拦截并提示。
+            NavRow(
+                title = stringResource(R.string.skin_edit_current_theme),
+                subtitle = currentTheme().displayName(),
+                onClick = {
+                    if (isThemeEditorBlockedByPack(activePackFamily)) {
+                        toast(packNotEditableText)
+                    } else {
+                        showThemeEditor = true
+                    }
+                },
+            )
+            // C5 新增主题：以当前生效主题配色新建空白主题，落盘后进下方
+            // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
+            NavRow(
+                title = stringResource(R.string.theme_add_new),
+                subtitle = stringResource(R.string.theme_add_new_subtitle),
+                onClick = {
+                    // 点按时取当前生效主题配色与深浅（回调在主线程跑）。
+                    val baseScheme = currentTheme().colors
+                    val dark = effectiveDark
+                    scope.launch {
+                        val pack = withContext(Dispatchers.IO) {
+                            UserThemePack.create(App.skinLibraryDir, baseScheme, dark)
+                        }
+                        if (pack != null) {
+                            ThemePackStore.addUserPack(pack)
+                            packFamilies = ThemePackStore.families()
+                            toast(addThemeDoneText)
+                        } else {
+                            toast(addThemeFailedText)
+                        }
+                    }
+                },
+            )
+            if (userPacks.isNotEmpty() || customThemes.isNotEmpty() || corruptUserPacks.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (pack in userPacks) {
+                        CustomThemeDeleteRow(
+                            title = pack.name,
+                            onDeleteClick = { pendingDeleteUserPack = pack },
+                        )
+                    }
+                    for (theme in customThemes) {
+                        CustomThemeDeleteRow(
+                            title = theme.displayName(),
+                            onDeleteClick = { pendingDeleteCustomTheme = theme },
+                        )
+                    }
+                    // M-I3：损坏的用户包灰显一行（名取登记名，副标题“已损坏”），
+                    // 可删；不进主题包清单、不谎报为可用主题。
+                    for (failure in corruptUserPacks) {
+                        CustomThemeDeleteRow(
+                            title = failure.displayName ?: failure.skinId,
+                            subtitle = stringResource(R.string.custom_theme_corrupt),
+                            greyed = true,
+                            onDeleteClick = { pendingDeleteCorruptPack = failure },
+                        )
+                    }
+                }
+            }
+        }
         // C4 随机主题区（自包含 @Composable + 一行调用）。
         // M-A7：随机主题已是包家族（追加路径），激活态按家族 id 判。
         RandomThemeSection(
@@ -1865,7 +1844,7 @@ internal fun qrDecodeSampleSize(width: Int, height: Int, maxDimension: Int = 204
  * 已有 galleryLauncher 是扫码专用（选图后解图中二维码），不复用。
  */
 @Composable
-private fun UserBackgroundSection() {
+private fun UserBackgroundRows() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var overrideAsset by remember { mutableStateOf(UserBackgroundStore.getOverrideAssetId(context)) }
@@ -1933,7 +1912,7 @@ private fun UserBackgroundSection() {
             }
         }
     }
-    SettingsGroup(title = stringResource(R.string.user_background_section)) {
+    Column {
         overrideAsset?.let { assetId ->
             UserBackgroundThumbnail(assetId)
         }
