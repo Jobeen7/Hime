@@ -10,7 +10,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -76,19 +75,18 @@ data class CatalogRow(
 )
 
 /** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
- * （20 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
+ * （19 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
     CatalogPage("schema", R.string.schema_settings, null, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
     CatalogPage("skin", R.string.keyboard_theme, null, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
-    // 设置：键盘设置／候选与预测／工具栏／键盘菜单／九宫格快捷符号（参考图2 顺序，
+    // 设置：键盘设置／候选与预测／工具栏／键盘菜单（参考图2 顺序，
     // 键盘字体为直达行不在目录页集）＋布局（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
     CatalogPage("keyboard", R.string.keyboard_settings, null, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
     CatalogPage("candidates", R.string.catalog_candidates_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
     CatalogPage("toolbar", R.string.toolbar_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.GridView),
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
-    CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
     CatalogPage("layout_editor", R.string.layout_editor_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
     CatalogPage("appearance", R.string.appearance_title, null, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
     // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
@@ -319,9 +317,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.toolbar_hide_toolbar, "toolbar", R.string.toolbar_current),
     CatalogRow(R.string.toolbar_custom_toolbars, "toolbar", R.string.toolbar_custom_toolbars),
     CatalogRow(R.string.toolbar_new_toolbar, "toolbar", R.string.toolbar_custom_toolbars),
-    // 九宫格快捷符号页：符号列是用户数据（动态），页内唯一静态操作
-    // 标题是“恢复默认”（无行锚点，点按只开页）。
-    CatalogRow(R.string.t9_quick_symbols_reset, "t9_quick_symbols"),
     // 常用语页：顶部两开关行（短语列表本身是动态数据，不进索引）。
     CatalogRow(R.string.phrase_shortcut_title, "phrase"),
     CatalogRow(R.string.phrase_auto_sort_title, "phrase"),
@@ -348,7 +343,6 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "clipboard_sync",
     "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
     "poetry", "kb_screenshot", "contacts",
-    "t9_quick_symbols",
     "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "skin", "js_toolbar_plugins",

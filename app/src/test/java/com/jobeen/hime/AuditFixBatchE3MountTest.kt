@@ -46,16 +46,16 @@ class AuditFixBatchE3MountTest {
     }
 
     @Test
-    fun catalogPages_stillTwentyParents() {
-        // 性能与省电页删除后主页列 20 父页。
-        assertEquals(20, catalogPages().size)
+    fun catalogPages_stillNineteenParents() {
+        // 九宫格快捷符号页删除后主页列 19 父页。
+        assertEquals(19, catalogPages().size)
     }
 
     @Test
-    fun catalogRows_totalCountIs139() {
+    fun catalogRows_totalCountIs138() {
         // 162 - 外观编辑行 = 162
         // （default_to_last_asr 空转开关行已删，复核关口 G7-02）。
-        assertEquals(139, catalogRows().size)
+        assertEquals(138, catalogRows().size)
     }
 
     @Test

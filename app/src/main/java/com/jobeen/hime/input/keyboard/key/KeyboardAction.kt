@@ -208,6 +208,12 @@ sealed class KeyboardAction {
     /** 打开本应用设置（审计 E：settings）：MainActivity 意图。 */
     data object SettingsAction : KeyboardAction()
 
+    /**
+     * 打开左侧符号栏设置页：仅由左竖栏末尾“自定义”入口发出；
+     * 键盘层就地拦截、直接起符号栏设置页，不下发引擎、不进服务分发。
+     */
+    data object OpenSymbolBarSettingsAction : KeyboardAction()
+
     /** 打开系统设置（审计 E：systemSettings）：系统设置意图。 */
     data object SystemSettingsAction : KeyboardAction()
 

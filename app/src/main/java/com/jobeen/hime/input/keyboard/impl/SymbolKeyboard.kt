@@ -86,10 +86,27 @@ class SymbolKeyboard(
             behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.CommitAction(display))),
         )
 
-        /** 左侧竖栏项（纯函数，可 JVM 单测）：固定符号列，15sp。 */
+        /**
+         * 左侧竖栏项（纯函数，可 JVM 单测）：用户符号（15sp、
+         * Variant.Alternative）＋末尾“自定义”入口（12sp、
+         * Variant.Normal，点开左侧符号栏设置页）；入口随列表一起滑，
+         * 滑到底才看见，不是固定底栏。
+         */
         internal fun buildSidePanelItemDefs(
             displays: List<String>,
-        ): List<KeyDef> = displays.map { sidePanelItemDef(it) }
+        ): List<KeyDef> = displays.map { sidePanelItemDef(it) } + customEntryDef()
+
+        /** 左竖栏“自定义”入口：文案恒两行“⊕\n自定义”（见 customEntryLabel）。 */
+        internal fun customEntryDef(): KeyDef = KeyDef(
+            appearance = KeyDef.Appearance.Text(
+                displayText = customEntryLabel(),
+                textSize = 12f,
+                percentWidth = 0.5f,
+                margin = false,
+                variant = KeyDef.Appearance.Variant.Normal,
+            ),
+            behaviors = setOf(KeyDef.Behavior.Press(KeyboardAction.OpenSymbolBarSettingsAction)),
+        )
         /** P1-7 附加父类标签：数字符号集／九宫格符号集（各一“全部”子类）。 */
         private const val NUMERIC_PARENT_LABEL = "数字"
         private const val T9_PARENT_LABEL = "九宫格"
@@ -238,7 +255,13 @@ class SymbolKeyboard(
         rebuildSidePanelSymbols()
 
         sidePanelKey.setOnItemActionListener { action ->
-            if (action is KeyboardAction.CommitAction) {
+            if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
+                // “自定义”入口就地处理：直接起左侧符号栏设置页，
+                // 不下发引擎、不进服务分发。
+                val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }
+            } else if (action is KeyboardAction.CommitAction) {
                 // 竖栏符号：点按提交，提交后自动返回（与网格／横条同口径）。
                 dispatchBoardCommit(action.text)
             } else {

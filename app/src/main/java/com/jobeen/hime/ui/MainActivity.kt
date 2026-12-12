@@ -293,11 +293,6 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, ToolbarActivity::class.java)
                 )
             },
-            onOpenT9QuickSymbols = {
-                startActivity(
-                    Intent(this@MainActivity, T9QuickSymbolsActivity::class.java)
-                )
-            },
             onOpenInputStats = {
                 startActivity(
                     Intent(this@MainActivity, InputStatsActivity::class.java)

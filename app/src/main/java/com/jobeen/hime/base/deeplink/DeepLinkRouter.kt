@@ -65,14 +65,14 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（35 个；目录页 22 键全在内，另 scheme_update／rime／
-     * assistant／t9_quick_symbols 五键走重定向映射进父页分段，
+    /** 目录页键直配（33 个；目录页 20 键全在内，另 scheme_update／rime／
+     * assistant 等键走重定向映射进父页分段，
      * 再加 10 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
      * 已删，不再路由）。 */
     private val catalogPageKeys: Set<String> = setOf(
         "schema", "scheme_update", "rime", "candidates", "skin",
-        "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
+        "keyboard", "keyboardMenu", "toolbar",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "assistant", "ai_theme_assistant",

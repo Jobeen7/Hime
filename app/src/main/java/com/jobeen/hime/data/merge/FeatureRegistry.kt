@@ -175,10 +175,6 @@ object FeatureRegistry {
         // 生产键盘（出厂空格 + 自创布局空格）与引擎移光标，单测通过；
         // 真机滑行手感尚未验证，核验通过后翻 READY。
         Entry("space_cursor_drag", Category.INPUT_STYLE, Status.PREVIEW),
-        // C18 九宫格快捷符号：模型 + 轮换状态机 + 句号键接管 + 自定义
-        // 设置页已接通生产分发路径（KeyActionHandler 句号键分支），
-        // 单测通过；真机点按轮换尚未验证，核验通过后翻 READY。
-        Entry("t9_quick_symbols", Category.LAYOUT, Status.PREVIEW),
         // C01 九键词组自训：词组模型（数字线词组计数 + 三元搭配 +
         // 导出/导入/清除）+ 打字上屏学习 + 候选提升已接通生产
         // 分发路径（RimeEngine）与候选设置页，单测通过；真机逐项

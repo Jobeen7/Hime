@@ -10,9 +10,10 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * 左竖栏用户符号列守门（2026-12-12 恢复可自定义）：默认 16 符号、
- * 按标点模式换算、缓存按（符号列，模式）记，用户改列即换新列。
- * 喂项决策由 T9AuxBarWiringTest / T14AuxBarWiringTest 覆盖。
+ * 左竖栏用户符号列守门：默认 16 符号＋末尾“自定义”入口（共 17 项，
+ * 入口随列表一起滑）、按标点模式换算、缓存按（符号列，模式）记，
+ * 用户改列即换新列。喂项决策由 T9SidePanelWiringTest /
+ * T14AuxBarWiringTest 覆盖。
  */
 class SidePanelSharedTest {
 
@@ -33,13 +34,17 @@ class SidePanelSharedTest {
             "...",
             labels(SidePanelSymbols.items(symbols, PunctuationMode.HalfWidth))[4],
         )
+        // 末尾恒跟“自定义”入口（第 17 项，两行文案）。
+        val full = SidePanelSymbols.items(symbols, PunctuationMode.FullWidth)
+        assertEquals(17, full.size)
+        assertEquals("⊕\n自定义", labels(full).last())
     }
 
     @Test
     fun items_customSymbols_andCachePerColumn() {
         val custom = listOf("★", "♥")
         assertEquals(
-            custom,
+            custom + "⊕\n自定义",
             labels(SidePanelSymbols.items(custom, PunctuationMode.FullWidth)),
         )
         assertSame(

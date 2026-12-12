@@ -160,7 +160,8 @@ class ManifestExportedSurfaceTest {
 
     @Test fun migratedActivitiesAreGone() {
         val text = mainManifest().readText()
-        // 762e1ceb→c894ad4b 实删的 17 个 Activity：类已删、Manifest 已无声明。
+        // 762e1ceb→c894ad4b 实删的 Activity（左侧符号栏宿主页后因
+        // 左竖栏“自定义”入口直达而恢复，不在此列）：类已删、Manifest 已无声明。
         val removed = listOf(
             ".ui.AddonSettingsActivity",
             ".ui.ClipExtractRulesActivity",
@@ -177,7 +178,6 @@ class ManifestExportedSurfaceTest {
             ".ui.PoetryActivity",
             ".ui.SchemeUpdateActivity",
             ".ui.SmartPredictionSettingsActivity",
-            ".ui.SymbolBarSettingsActivity",
             ".ui.ThemeEditorActivity",
         )
         for (name in removed) {

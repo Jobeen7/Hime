@@ -169,8 +169,9 @@ abstract class BaseKeyboard(
         /**
          * 侧栏喂项决策（M1：原 T9Keyboard 与 CompactKeyboard 两处同形
          * resolveSidePanelItems 的唯一实现，纯函数）：
-         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项；
-         * 否则喂固定符号列（回落）。未走的分支不构建。
+         * 有候选喂拼音；无候选且有 aux_bar 项时喂 aux_bar 项＋末尾
+         * “自定义”入口；否则喂用户符号列＋入口（回落，入口已含在
+         * symbolItems 内）。未走的分支不构建。
          * Generic 的 AUX_BAR/NUMERIC 分支口径不同（恒喂、不吃候选），
          * 不走本决策，见 GenericLayoutKeyboard。
          */
@@ -181,7 +182,7 @@ abstract class BaseKeyboard(
             pinyinItems: () -> List<KeyDef>,
         ): List<KeyDef> = when {
             candidates.isNotEmpty() -> pinyinItems()
-            auxBarItems.isNotEmpty() -> auxBarItems
+            auxBarItems.isNotEmpty() -> auxBarItems + SymbolKeyboard.customEntryDef()
             else -> symbolItems()
         }
 
@@ -1236,6 +1237,14 @@ abstract class BaseKeyboard(
     }
 
     protected open fun onAction(action: KeyboardAction) {
+        // 左竖栏“自定义”入口就地处理：直接起左侧符号栏设置页，
+        // 不下发引擎、不进服务分发（九宫格／紧凑／自创布局共用）。
+        if (action is KeyboardAction.OpenSymbolBarSettingsAction) {
+            val intent = Intent(context, com.jobeen.hime.ui.SymbolBarSettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            return
+        }
         // 性能埋点（2026-10-29 item-1 B）：按键分发起点，终点在
         // MessageHandler 的 Commit 处理（配对窗口 2s，首个提交为准）。
         com.jobeen.hime.skin.perf.PerfMonitor.noteKeyPress()

@@ -1558,7 +1558,6 @@
     <string name="row_sub_skin">Built-in skins</string>
     <string name="row_sub_smart_prediction">Prediction switch, model management, and learning data</string>
     <string name="row_sub_stats">Typing volume, speed, and ranks</string>
-    <string name="row_sub_t9_quick_symbols">Period-key quick symbols</string>
     <string name="row_sub_translation_packs">Download and manage offline translation language packs</string>
     <string name="row_sub_userdict">Manage personal entries</string>
     <string name="row_sub_voice">Offline recognition and cloud voice plugins</string>
@@ -1920,17 +1919,6 @@
     <string name="emoji_search_hint">Search</string>
     <string name="symbol_pairing_half_width">Half-width symbol pairing</string>
     <string name="symbol_pairing_half_width_desc">Parentheses, square brackets, curly braces, and English quotes</string>
-    <string name="t9_quick_symbols_current">Current symbol list</string>
-    <string name="t9_quick_symbols_desc">On the T9 layout, tapping the period key (。) types these symbols in turn; tapping again within 0.8 s replaces it with the next symbol.</string>
-    <string name="t9_quick_symbols_hint">Enter a symbol list, e.g. ，。？！、…</string>
-    <string name="t9_quick_symbols_invalid">Invalid symbols: 1–12 unique single-character symbols; no whitespace, control characters, or emoji.</string>
-    <string name="t9_quick_symbols_note">Changes take effect immediately; the new list is used the next time the period key is tapped. In half-width punctuation mode they are converted to half-width symbols automatically.</string>
-    <string name="t9_quick_symbols_reset">Restore defaults</string>
-    <string name="t9_quick_symbols_reset_done">Defaults restored</string>
-    <string name="t9_quick_symbols_reset_message">This clears your custom symbols and restores the default 6 symbols (，。？！、…).</string>
-    <string name="t9_quick_symbols_reset_title">Restore defaults?</string>
-    <string name="t9_quick_symbols_save">Save</string>
-    <string name="t9_quick_symbols_saved">Saved</string>
     <string name="symbol_bar_title">Left symbol bar</string>
     <string name="row_sub_symbol_bar">Common symbols on the left side of the keyboard</string>
     <string name="symbol_bar_add_hint">Add symbol</string>
@@ -1939,7 +1927,6 @@
     <string name="symbol_bar_empty">No custom symbols added</string>
     <string name="symbol_bar_note">Changes take effect the next time the keyboard opens.</string>
     <string name="symbol_bar_delete">Delete</string>
-    <string name="t9_quick_symbols_title">T9 quick symbols</string>
     <string name="t9_self_train_clear">Clear learned phrases</string>
     <string name="t9_self_train_cleared">Learned phrases cleared</string>
     <!-- G04: neighbor-key correction and fuzzy pronunciation -->

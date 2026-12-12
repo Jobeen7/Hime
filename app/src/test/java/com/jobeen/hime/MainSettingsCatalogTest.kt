@@ -153,17 +153,17 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 139（不同步的分组删除 −1；此前外部引擎整删 −2；此前性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
+        // 总行数钉死 138（不同步的分组删除 −1、九宫格快捷符号页删除 −1；此前外部引擎整删 −2、性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
         // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
         // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(139, catalogRows().size)
+        assertEquals(138, catalogRows().size)
     }
 
     @Test
-    fun catalogPages_twentyOneKeysInOrder() {
+    fun catalogPages_nineteenKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页；2026-12-12 分类合并：7 组 → 与五页签一致的 5 组，页序按页签归属重排。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
         // 输入方案页 ← scheme_update／rime／language_learning／
@@ -178,7 +178,7 @@ class MainSettingsCatalogTest {
         assertEquals(
             listOf(
                 "schema", "skin",
-                "keyboard", "candidates", "toolbar", "keyboardMenu", "t9_quick_symbols",
+                "keyboard", "candidates", "toolbar", "keyboardMenu",
                 "layout_editor", "appearance",
                 "files", "userdict", "backup",
                 "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
@@ -269,7 +269,7 @@ class MainSettingsCatalogTest {
         // MainActivity 只认父页键；别名键行点击后静默落空（rime_assistant 曾断链）。
         val targets = setOf(
             "schema", "candidates", "userdict", "toolbar",
-            "t9_quick_symbols", "clipboard", "ai", "files",
+            "clipboard", "ai", "files",
         )
         val broken = catalogRows().filter { it.sectionKey != null && it.pageKey !in targets }
         assertTrue("sectionKey 行 pageKey 不是 onOpenSection 目标: $broken", broken.isEmpty())

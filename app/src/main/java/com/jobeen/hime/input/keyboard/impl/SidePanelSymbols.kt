@@ -9,9 +9,10 @@ import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
 
 /**
- * 左竖栏用户符号列（2026-12-12 恢复可自定义，入口在键盘设置页）：
- * 用户自填符号列（默认 16）按标点模式换算后显示与提交，T9/Compact/
- * Generic/符号键盘共用。缓存按（符号列，标点模式）记，用户改列即失效。
+ * 左竖栏用户符号列：用户自填符号列（默认 16）按标点模式换算后
+ * 显示与提交，末尾跟“自定义”入口（共 17 项，点开左侧符号栏
+ * 设置页，键盘设置页内亦有同一入口），T9/Compact/Generic/符号
+ * 键盘共用。缓存按（符号列，标点模式）记，用户改列即失效。
  * 上方符号条已删、不恢复，本列只管左侧竖栏。
  */
 internal object SidePanelSymbols {

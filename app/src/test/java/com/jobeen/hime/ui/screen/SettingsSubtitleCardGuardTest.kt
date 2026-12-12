@@ -44,8 +44,8 @@ class SettingsSubtitleCardGuardTest {
 
     @Test
     fun catalogRows_totalCountAfterRemovals() {
-        // 不同步的分组目录行已删：139 行（计数守卫与目录测试同口径）。
-        assertEquals(139, catalogRows().size)
+        // 不同步的分组与九宫格快捷符号目录行已删：138 行（计数守卫与目录测试同口径）。
+        assertEquals(138, catalogRows().size)
     }
 
     @Test
