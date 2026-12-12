@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** 长按符号格（重点候选 8-6）：布局、位移选格。 */
-class SymbolBarGridTest {
+class SymbolGridTest {
 
     private fun spec(
         cells: List<String?> = listOf("a", "b", "c", "d", "e", "f", "g", "h", "i"),

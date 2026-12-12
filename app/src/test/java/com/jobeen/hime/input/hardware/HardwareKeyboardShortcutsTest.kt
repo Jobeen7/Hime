@@ -149,7 +149,7 @@ class HardwareKeyboardShortcutsTest {
             resolve(KeyEvent.KEYCODE_H, KeyEvent.META_ALT_ON),
         )
         assertEquals(
-            HardwareKeyboardAction.OPEN_SYMBOLS,
+            HardwareKeyboardAction.NONE,
             resolve(KeyEvent.KEYCODE_SYM),
         )
         // 总开关关后工具快捷键全部交给应用；语言切换与翻页不受影响。

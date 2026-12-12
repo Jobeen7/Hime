@@ -29,8 +29,8 @@ import com.jobeen.hime.skin.runtime.EnterKeyVariant
  *
  * JSON aux_bar 接线（A2 口径）：构造时取 `pack-9-18-26keys` 的
  * `wanxiang_14key` 模型转 7 个侧栏项传入 [CompactKeyboard]；无候选时
- * 侧栏喂 7 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落
- * 用户符号栏。栏宽仍为 15%（本批不动，见研究报告 §6）。
+ * 侧栏喂 7 符号，有候选时仍喂拼音，取不到模型时回落
+ * 固定符号列。栏宽仍为 15%（本批不动，见研究报告 §6）。
  */
 @SuppressLint("ViewConstructor")
 class T14Keyboard(
@@ -39,7 +39,7 @@ class T14Keyboard(
     layout: List<List<KeyDef>> = effectiveLayout(
         EnterKeyVariant.resolve(context),
     ),
-    /** JSON aux_bar 侧栏项（取不到传 null → 回落用户符号栏）。 */
+    /** JSON aux_bar 侧栏项（取不到传 null → 回落固定符号列）。 */
     auxBarDefs: List<KeyDef>? = resolveAuxBarDefs(context),
 ) : CompactKeyboard(
     context,
@@ -54,7 +54,7 @@ class T14Keyboard(
 
         /**
          * JSON aux_bar 取模型（现读现解，构造时调一次，不进热路径；
-         * 包未列／资产缺失／无此键盘返回 null → 回落用户符号栏）。
+         * 包未列／资产缺失／无此键盘返回 null → 回落固定符号列）。
          */
         fun resolveAuxBarDefs(context: Context): List<KeyDef>? =
             auxBarDefsFor(
@@ -63,7 +63,7 @@ class T14Keyboard(
 
         /**
          * 模型 → 侧栏项（纯映射，单测 T14AuxBarWiringTest 覆盖）：
-         * 无模型／无栏／空栏 → null（回落用户符号栏）；有栏 →
+         * 无模型／无栏／空栏 → null（回落固定符号列）；有栏 →
          * [LayoutKeyDefBuilder.toSidePanelDefs] 的 7 项。
          */
         internal fun auxBarDefsFor(model: LayoutModel?): List<KeyDef>? =

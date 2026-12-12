@@ -34,7 +34,7 @@ import com.jobeen.hime.skin.runtime.KeyActionMapping
  *   与出厂 T9Keyboard 同款，经 SymbolKeyboard.buildSidePanelItemDefs）；
  *   有候选拼音时喂拼音候选（PinYinKeyDefCache，与出厂同款）；
  * - 数字布局：恒喂数字符号集（皮肤 numericSymbols 为准，未声明时
- *   按源包 13 项），＋末尾“自定义”入口，与 T9 符号栏同交互；
+ *   按源包 13 项），，与 T9 竖栏同交互；
  * - aux_bar 布局（14 键）：恒喂布局 `__meta__.aux_bar` 的符号项
  *   （无显式 keys 时为默认 7 符号），点按直提（CommitAction）；
  * - 无集合键的布局不喂面板。
@@ -96,7 +96,7 @@ class GenericLayoutKeyboard(
 
     /**
      * T9 左竖栏项缓存：按标点模式两份（全角／半角）。每份记下
-     * 构建时的换算后符号列；用户改符号栏后符号列变化即失效
+     * 构建时的换算后符号列；符号列变化即失效
      * 重建，只标点模式变化不丢另一份。
      */
     private val t9PanelCache =

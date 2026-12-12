@@ -437,7 +437,7 @@
     <string name="main_group_home">主页</string>
     <string name="main_group_home_desc">输入方案、部署与键盘皮肤</string>
     <string name="main_group_settings">设置</string>
-    <string name="main_group_settings_desc">键盘设置、候选、字体、工具栏与符号栏</string>
+    <string name="main_group_settings_desc">键盘设置、候选、字体、工具栏与九宫格快捷符号</string>
     <string name="main_group_files">文件</string>
     <string name="main_group_files_desc">应用文件、词库、备份与恢复</string>
     <string name="main_group_tools">工具</string>
@@ -1930,7 +1930,7 @@
     <string name="toolbar_name_empty">栏名不能为空</string>
     <string name="toolbar_delete_toolbar_title">删除自定义工具栏？</string>
     <string name="toolbar_delete_toolbar_note">删除后，正在使用该栏的皮肤将回到默认工具栏。</string>
-    <!-- 自定义符号栏（施工单 10 H2-5；2026-11-12 符号栏重做：删置顶） -->
+    <!-- 九宫格快捷符号 -->
     <!-- 九宫格快捷符号（C18） -->
     <string name="t9_quick_symbols_title">九宫格快捷符号</string>
     <string name="row_sub_t9_quick_symbols">句号键快捷符号</string>

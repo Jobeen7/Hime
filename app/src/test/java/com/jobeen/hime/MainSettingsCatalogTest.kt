@@ -168,7 +168,7 @@ class MainSettingsCatalogTest {
         // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
         // 多语言／方案工具；候选与预测页 ← smart_prediction／contacts／
         // 词库自学习；词库页 ← dict_manage／poetry；工具栏页 ←
-        // js_toolbar_plugins；符号栏页 ← t9_quick_symbols；剪贴板页 ←
+        // js_toolbar_plugins；九宫格快捷符号页；剪贴板页 ←
         // clipboard_sync；命令面板页 ← neural_rerank／助手／AI 主题助手；
         // 文件页 ← external_dir；
         // 合并功能页解散（merged 键删除）。

@@ -350,8 +350,6 @@ class ImeInputMethodService : InputMethodService() {
                 keyActionListener?.onKeyAction(KeyboardAction.ShowPasteboardAction)
             HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_VOICE ->
                 keyboardWindow?.toggleVoiceLocked()
-            // SYM 键不再接管，原样放行给应用。
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_SYMBOLS -> return false
         }
         return true
     }

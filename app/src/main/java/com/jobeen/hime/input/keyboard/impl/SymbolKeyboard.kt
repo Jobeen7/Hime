@@ -36,7 +36,6 @@ import com.jobeen.hime.skin.model.KeyboardTypes
 import com.jobeen.hime.skin.symbol.BoardAutoReturn
 import com.jobeen.hime.skin.symbol.SymbolItem
 import com.jobeen.hime.skin.symbol.SymbolItemActionResolver
-import com.jobeen.hime.skin.symbol.SharedPrefsSymbolBarTypeStore
 import com.jobeen.hime.skin.symbol.SubClassifiedBoardState
 import com.jobeen.hime.skin.symbol.SubClassifiedSymbols
 import com.jobeen.hime.skin.symbol.SymbolGridResolver

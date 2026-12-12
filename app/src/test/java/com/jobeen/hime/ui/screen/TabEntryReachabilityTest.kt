@@ -51,7 +51,7 @@ class TabEntryReachabilityTest {
     fun fiveTabs_referenceOrderAndKeys() {
         // 分类合并（2026-12-12）：页签按参考截图五页签
         // 主页／设置／文件／工具／关于（图1-25 底栏）；设置页顺序
-        // 按图2（键盘设置→候选→键盘字体→工具栏→键盘菜单→符号栏），
+        // 按图2（键盘设置→候选→键盘字体→工具栏→键盘菜单→九宫格快捷符号），
         // 常用语/剪贴板归工具（图21），备份/文件/词库归文件（图10）。
         assertEquals(
             listOf(HimeTab.HOME, HimeTab.SETTINGS, HimeTab.FILES, HimeTab.TOOLS, HimeTab.ABOUT),

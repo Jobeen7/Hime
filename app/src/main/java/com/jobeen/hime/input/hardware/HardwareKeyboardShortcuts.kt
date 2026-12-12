@@ -35,8 +35,6 @@ object HardwareKeyboardShortcuts {
         OPEN_CLIPBOARD,
         /** Alt + H：开始或停止语音输入。 */
         TOGGLE_VOICE,
-        /** SYM 键：打开或关闭符号页。 */
-        OPEN_SYMBOLS,
         /** 候选上一页。 */
         PAGE_PREV,
         /** 候选下一页。 */
@@ -109,9 +107,6 @@ object HardwareKeyboardShortcuts {
         }
         if (alt && !ctrl && keyCode == KeyEvent.KEYCODE_H) {
             return HardwareKeyboardAction.TOGGLE_VOICE
-        }
-        if (plain && keyCode == KeyEvent.KEYCODE_SYM) {
-            return HardwareKeyboardAction.OPEN_SYMBOLS
         }
         return HardwareKeyboardAction.NONE
     }

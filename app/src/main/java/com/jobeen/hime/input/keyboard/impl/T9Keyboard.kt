@@ -36,7 +36,7 @@ import com.jobeen.hime.input.keyboard.key.spaceKey
  *
  * JSON aux_bar 接线（A + A-符2 口径）：构造时取 `pack-9-18-26keys` 的
  * `wanxiang_t9` 模型转 4 个侧栏项（`符` 切符号板）；无候选时侧栏喂
- * 4 符号＋自定义入口，有候选时仍喂拼音，取不到模型时回落用户符号栏。
+ * 4 符号，有候选时仍喂拼音，取不到模型时回落固定符号列。
  * 栏宽仍为 15%（本批不动，见研究报告 §6）。
  */
 @SuppressLint("ViewConstructor")
@@ -47,7 +47,7 @@ class T9Keyboard(
         context,
         EnterKeyVariant.resolve(context),
     ),
-    /** JSON aux_bar 侧栏项（取不到传 null → 回落用户符号栏）。 */
+    /** JSON aux_bar 侧栏项（取不到传 null → 回落固定符号列）。 */
     auxBarDefs: List<KeyDef>? = resolveAuxBarDefs(context),
 ) : BaseKeyboard(
     context,
@@ -79,7 +79,7 @@ class T9Keyboard(
     /**
      * 最近一次下发的候选拼音（P1-7 重放）：updatePunctuationMode
      * 切标点时重放它，而不是喂空列表——有候选时侧栏保持拼音，
-     * 无候选时重放空列表、符号栏按新标点模式重算。
+     * 无候选时重放空列表、符号列按新标点模式重算。
      */
     private var lastCandidatePinYin: List<CandidatePinYin> = emptyList()
 
@@ -146,7 +146,7 @@ class T9Keyboard(
 
         /**
          * JSON aux_bar 取模型（现读现解，构造时调一次，不进热路径；
-         * 包未列／资产缺失／无此键盘返回 null → 回落用户符号栏）。
+         * 包未列／资产缺失／无此键盘返回 null → 回落固定符号列）。
          * `wanxiang_t9i` 在 JSON 里无自己的模式，按固定名 `wanxiang_t9`
          * 取模型可同时覆盖两个方案。
          */
@@ -157,7 +157,7 @@ class T9Keyboard(
 
         /**
          * 模型 → 侧栏项（纯映射，单测 T9AuxBarWiringTest 覆盖）：
-         * 无模型／无栏／空栏 → null（回落用户符号栏）；有栏 →
+         * 无模型／无栏／空栏 → null（回落固定符号列）；有栏 →
          * [LayoutKeyDefBuilder.toSidePanelDefs] 的项再过滤掉无操作键
          * （`符`：LayoutSwitchKey subLabel == "Symbol" → KeyboardType("symbolic") →
          * SwitchKeyboardTypeAction，点按切符号板；无操作键仍过滤，作安全网）。
@@ -260,7 +260,7 @@ class T9Keyboard(
         }
         if (changed) {
             // P1-7：重放最近一次候选拼音，不喂空列表——有候选时
-            // 侧栏不被刷成符号栏，无候选时重放空列表才刷符号栏。
+            // 侧栏不被刷成符号列，无候选时重放空列表才刷符号列。
             this.onPossibleCandidatePinYin(lastCandidatePinYin)
         }
         super.updatePunctuationMode(mode)

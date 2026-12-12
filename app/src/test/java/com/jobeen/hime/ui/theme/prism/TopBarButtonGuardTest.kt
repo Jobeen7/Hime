@@ -136,7 +136,7 @@ class TopBarButtonGuardTest {
         val files = listOf(
             "ui/screen/ToolbarScreen.kt",
             "ui/screen/KeyboardMenuSettingsScreen.kt",
-            "ui/screen/SymbolBarSettingsScreen.kt",
+            "ui/screen/T9QuickSymbolsScreen.kt",
             "ui/screen/SchemaSettingsScreen.kt",
         )
         for (f in files) {

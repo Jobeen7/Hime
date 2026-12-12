@@ -11,12 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 数字九宫格符号栏（§3.1-7，收窄）：可滚动符号栏 19 符号、横屏双列、
+ * 数字九宫格符号竖栏（§3.1-7，收窄）：可滚动符号竖栏 19 符号、横屏双列、
  * `%` 键及长按出千分号、触摸取消后符号可再点。运算符侧栏 Hime 已有，
  * 不重做——19 符号即侧栏内容本身（源仓 SymbolColumnItems 口径 17 项
  * ＋ F4 回归补回的 `=` 与 `?`）。
  */
-class NumberKeyboardSymbolBarTest {
+class NumberKeyboardSideSymbolsTest {
 
     private fun pressActionOf(def: KeyDef): KeyboardAction =
         def.behaviors.filterIsInstance<KeyDef.Behavior.Press>().single().action
