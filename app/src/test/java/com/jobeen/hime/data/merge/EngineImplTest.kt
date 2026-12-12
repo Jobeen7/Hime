@@ -21,8 +21,4 @@ class EngineImplTest {
     @Test fun notReadyNoEncode() {
         assertEquals(0, ExternalSession.encodeChecked(ExternalSession.Session(), "x").size)
     }
-    @Test fun multilangFallback() {
-        assertEquals(MultilangEngine.DEFAULT_ENGINE, MultilangEngine.route("   "))
-        assertEquals("kana", MultilangEngine.route("こんにちは"))
-    }
 }

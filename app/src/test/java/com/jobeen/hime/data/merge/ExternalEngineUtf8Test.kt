@@ -57,33 +57,4 @@ class ExternalEngineUtf8Test {
         assertFalse(decoded.contains("\uFFFD"))
     }
 
-    @Test fun multilangRouteMixedCharacterizes() {
-        // 多数决口径：占多者胜；平局优先 ko > ja > zh > en
-        assertEquals("kana", MultilangEngine.route("你好こんにちは")) // kana 5 > cjk 2
-        assertEquals("hangul", MultilangEngine.route("안녕你好")) // hangul 2 = cjk 2，平局判 ko
-        // hangul 2 < cjk 3，汉字占多
-        assertEquals("pinyin", MultilangEngine.route("안녕你好呀"))
-        // hangul 1 与 kana 1：平局判 ko
-        assertEquals("hangul", MultilangEngine.route("안こ"))
-        // 纯 latin、CJK 平局时判汉字
-        assertEquals("pinyin", MultilangEngine.route("hi你好"))
-        // B2 回归：一假名不再一稿改道，汉字占多仍判 zh
-        assertEquals("pinyin", MultilangEngine.route("你好你好こ"))
-    }
-
-    @Test fun registeredSeedTable() {
-        // 精简：register() 已删（零生产调用方）；注册表即 6 项种子，
-        // route() 只读其中 ko/ja/zh/en 四键。
-        assertEquals(
-            mapOf(
-                "zh" to "pinyin",
-                "en" to "latin",
-                "ja" to "kana",
-                "ko" to "hangul",
-                "zhuyin" to "zhuyin",
-                "jyutping" to "jyutping",
-            ),
-            MultilangEngine.registered(),
-        )
-    }
 }

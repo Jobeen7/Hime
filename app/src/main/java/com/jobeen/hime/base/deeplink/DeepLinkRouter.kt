@@ -66,7 +66,7 @@ object DeepLinkRouter {
     )
 
     /** 目录页键直配（35 个；目录页 22 键全在内，另 scheme_update／rime／
-     * multilang／assistant／t9_quick_symbols 五键走重定向映射进父页分段，
+     * assistant／t9_quick_symbols 五键走重定向映射进父页分段，
      * 再加 10 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，
      * 已删，不再路由）。 */
@@ -75,7 +75,7 @@ object DeepLinkRouter {
         "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
-        "about", "multilang", "assistant", "ai_theme_assistant",
+        "about", "assistant", "ai_theme_assistant",
         "kb_screenshot", "layout_editor",
         // 父页分段键（P2-1）：内跳可达，外链此前死链。
         "language_learning", "smart_prediction", "smart_learning", "contacts",

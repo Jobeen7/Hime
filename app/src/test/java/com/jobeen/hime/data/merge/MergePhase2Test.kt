@@ -46,14 +46,6 @@ class MergePhase2Test {
     }
 
     @Test
-    fun multilanguage_routes() {
-        assertEquals("latin", MultilangEngine.route("hello"))
-        assertEquals("pinyin", MultilangEngine.route("你好"))
-        assertEquals("hangul", MultilangEngine.route("안녕"))
-        assertEquals("pinyin", MultilangEngine.route(""))
-    }
-
-    @Test
     fun external_encode_decode_roundtrip() {
         val s = "hello world"
         assertEquals(s, ExternalEngine.decode(ExternalEngine.encode(s)))

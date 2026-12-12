@@ -26,9 +26,7 @@ package com.jobeen.hime.data.merge
  * IconThemeQrImporter 解码校验后落盘，三者均有生产调用。
  * 主题包（theme_packs）为内置主题包经登记表进键盘配色解析，
  * 逐套切换生效（F09b）。
- * 可达带限含 F02=neighbor_correct (READY)、F04=multilang_engine (PREVIEW，
- * 粤语目录/下载/安装/切换/释义已接通，单测通过；真机逐项——下载安装、
- * 切粤语打候选、释义查询——尚未验证，核验通过后翻 READY)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
+ * 可达带限含 F02=neighbor_correct (READY)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
  * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
  * 离线可用、真机逐项未验证）、
  * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
@@ -148,11 +146,6 @@ object FeatureRegistry {
         // （按 N04 排期）；未登记时识别后不弹面板，真机逐项验收待
         // 宿主实现后走，核验通过后翻 READY。
         Entry("ai_edit_panel", Category.AI_PLUGIN, Status.PREVIEW),
-        // F04 多语种：粤语目录 + 下载（HTTPS 校验）/安装（根级包校验 +
-        // 既有导入事务）/切换（仅已安装可切）+ 释义种子查表已接通设置页
-        // 与键序路由（粤语激活时键序标记粤语引擎）；单测通过，真机逐项
-        // （下载安装／切粤语打候选／释义查询）尚未验证，核验通过后翻 READY。
-        Entry("multilang_engine", Category.ENGINE, Status.PREVIEW),
         Entry("external_rime_ipc", Category.ENGINE, Status.PREVIEW),
         // F21 外部目录：用户自选外部 Rime 工作目录（SAF 树选择 + 写入探针 +
         // 事务切换 + 部署锁 + 设置页入口），切换后方案根与皮肤库根同进退

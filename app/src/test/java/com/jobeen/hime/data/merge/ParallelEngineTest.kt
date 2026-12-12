@@ -7,9 +7,4 @@ class ParallelEngineTest {
         assertEquals("hi", ExternalEngine.decode(ExternalEngine.encode("hi")))
         assertEquals("", ExternalEngine.decode(byteArrayOf(1,2)))
     }
-    @Test fun multilang_route() {
-        assertEquals("pinyin", MultilangEngine.route("你好"))
-        assertEquals("latin", MultilangEngine.route("hi"))
-        assertEquals(MultilangEngine.DEFAULT_ENGINE, MultilangEngine.route("  "))
-    }
 }

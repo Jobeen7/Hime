@@ -4,7 +4,7 @@ package com.jobeen.hime.data.merge
 
 /**
  * 输入路径路由决策（纯函数，不依赖 Android）：
- * 决定一次提交文本／键序是否拦截、拦成哪类，其余一律透传。
+ * 决定一次提交文本是否拦截、拦成哪类，其余一律透传。
  *
  * 窄拦截口径（与 KeyActionHandler 的接线一致）：
  * - 助手：仅当 AI 门控开启、密码字段已由调用方排除、且文本以明确
@@ -14,28 +14,19 @@ package com.jobeen.hime.data.merge
  *   外部分支；其余不拦。默认端点未配置走编解码回显（PREVIEW 诚实化，
  *   见 [codecEcho]）；已配置端点走真实 Socket 握手 IPC（见 [externalIpc]），
  *   失败回退原文本。生产 KeyActionHandler 接线前不得对外宣称外部引擎全可用（D S1）。
- * - 多语言：提交路径不从这里标记（无第二提交引擎可切），提交命中一律
- *   透传原输入（D S2）；键序决策 [decideSequence] 在粤语方案激活且已安
- *   装时标记粤语引擎（不再恒透传），其余键序仍只作字符类别路由预览、
- *   不改变默认中文路径、不切换引擎、不下包安装。
  *
  * 决策函数本身不抛异常、不读配置；仅 [externalIpc] 在调用方显式传入已解析端点
  * 时发起网络请求，必须在非输入法热路径（异步 IO）上调用，异常一律回退原文本。
  */
 object InputPathRouter {
 
-    enum class RouteAction { PASS_THROUGH, ASSISTANT, EXTERNAL_CODEC, MULTILANG_FLAG, SCRIPT }
+    enum class RouteAction { PASS_THROUGH, ASSISTANT, EXTERNAL_CODEC, SCRIPT }
 
     data class RouteDecision(
         val action: RouteAction,
         val intent: Assistant.Intent = Assistant.Intent.UNKNOWN,
         val contextText: String = "",
-        val engineId: String = MultilangEngine.DEFAULT_ENGINE,
         val payloadText: String = "",
-        // 键序预览专用：命中标记时由 MultilangSchemes 方案查表附带的布局提示，
-        // 未命中/未收录/门控关一律 null。仅供预览与打点，不切引擎（D S2）。
-        val schemeId: String? = null,
-        val layoutHint: String? = null,
     )
 
     private val PASS = RouteDecision(RouteAction.PASS_THROUGH)
@@ -75,18 +66,7 @@ object InputPathRouter {
     }
 
     /**
-     * 提交文本决策（兼容入口）：无脚本门控，现值透传不变。
-     * 新调用优先用带 scriptEnabled 的重载。
-     */
-    fun decideCommit(
-        text: String,
-        aiEnabled: Boolean,
-        externalEnabled: Boolean,
-        multilangEnabled: Boolean,
-    ): RouteDecision = decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, false)
-
-    /**
-     * 提交文本决策。四个门控由调用方按 MergeFeatureGate 现值传入，
+     * 提交文本决策。三个门控由调用方按 MergeFeatureGate 现值传入，
      * 本函数不读门控自身，保证纯函数可测。
      * 脚本仅当以 "/script " 起首且命令非空时拦截（/script 命令 参数），
      * 命令词只在 [ScriptExecutor] 白名单内；门控关一律透传。
@@ -95,7 +75,6 @@ object InputPathRouter {
         text: String,
         aiEnabled: Boolean,
         externalEnabled: Boolean,
-        multilangEnabled: Boolean,
         scriptEnabled: Boolean,
     ): RouteDecision {
         return try {
@@ -134,65 +113,7 @@ object InputPathRouter {
                     }
                 }
             }
-            // 提交路径不再标记多语言（无第二引擎可切）：门控仅保留为键序
-            // 检测预览开关，提交一律透传，避免开门后假切换期望（D S2）。
             PASS
-        } catch (_: Exception) {
-            PASS
-        }
-    }
-
-    /**
-     * 键序决策（兼容入口）：无当前方案信息时沿用旧口径——字符类别路由预览，
-     * 粤语不标记（调用方不知道当前方案，不敢断言键序归粤语）。
-     * 新调用优先用带 activeSchemeId 的重载。
-     */
-    fun decideSequence(sequence: String, multilangEnabled: Boolean): RouteDecision =
-        decideSequence(sequence, multilangEnabled, null, false)
-
-    /**
-     * 键序决策：粤语方案激活且已安装时，键序不再恒透传——标记为粤语引擎
-     * （MULTILANG_FLAG，engineId/schemeId/layoutHint 均为 jyutping），
-     * 由调用方按当前方案路由；其余情况沿用字符类别路由预览（拼音字母
-     * 序列走默认引擎不标记，只有假名／韩文／注音等非默认脚本才标记；
-     * 标记不改变分发，分发仍把原键序交给引擎，由已部署方案解释）。
-     * multilangEnabled 关时零行为（含不查方案表）；粤语未激活/未安装
-     * 时不标记粤语，绝不假装已切。
-     */
-    fun decideSequence(
-        sequence: String,
-        multilangEnabled: Boolean,
-        activeSchemeId: String?,
-        activeSchemeInstalled: Boolean,
-    ): RouteDecision {
-        return try {
-            if (!multilangEnabled || sequence.isBlank()) return PASS
-            val active = activeSchemeId?.trim()?.lowercase()
-            if (active == MultilangSchemes.JYUTPING_ID && activeSchemeInstalled) {
-                return RouteDecision(
-                    RouteAction.MULTILANG_FLAG,
-                    engineId = MultilangSchemes.JYUTPING_ID,
-                    payloadText = sequence,
-                    schemeId = MultilangSchemes.JYUTPING_ID,
-                    layoutHint = MultilangSchemes.JYUTPING_ID,
-                )
-            }
-            val engineId = MultilangEngine.route(sequence)
-            if (engineId == MultilangEngine.DEFAULT_ENGINE || engineId == "latin") {
-                PASS
-            } else {
-                // 方案查表（MultilangSchemes.schemeForEngine）：命中时附带布局
-                // 提示供调用方预览/打点；未命中（未收录/空映射）hint 为 null。
-                // 仅查表，不切引擎、不下包、不改分发。
-                val scheme = MultilangSchemes.schemeForEngine(engineId)
-                RouteDecision(
-                    RouteAction.MULTILANG_FLAG,
-                    engineId = engineId,
-                    payloadText = sequence,
-                    schemeId = scheme?.id,
-                    layoutHint = scheme?.hint,
-                )
-            }
         } catch (_: Exception) {
             PASS
         }

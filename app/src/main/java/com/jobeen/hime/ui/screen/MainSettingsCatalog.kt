@@ -113,7 +113,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
  * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
  */
 fun parentPageKey(key: String): String = when (key) {
-    "scheme_update", "rime", "rime_assistant", "language_learning", "multilang" -> "schema"
+    "scheme_update", "rime", "rime_assistant", "language_learning" -> "schema"
     "smart_prediction", "contacts", "smart_learning" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
@@ -246,7 +246,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_floating_title, "keyboard"),
     CatalogRow(R.string.merged_clipboard_title, "clipboard_sync"),
     CatalogRow(R.string.merged_assistant_title, "ai", sectionKey = "assistant"),
-    CatalogRow(R.string.merged_multilang_title, "multilang"),
     CatalogRow(R.string.merged_external_title, "rime"),
     // S3：Rime AI 助手在 RIME 页内，搜索直达输入方案页的助手分段。
     // sectionKey 行的 pageKey 必须是父页键（onOpenSection 只认父页键，
@@ -311,7 +310,7 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.fonts_title, "appearance", R.string.appearance_title),
     // P2-2：8 个零行目录页补静态行（标题稳定的开关／入口行），每页至少一行。
     // 输入方案父页：父页列表的 3 个子页入口行（方案管理本身是动态方案列表，
-    // 不进索引；多语言入口行已在 multilang 别名下）。
+    // 不进索引）。
     CatalogRow(R.string.schema_update_title, "schema"),
     CatalogRow(R.string.rime_title, "schema"),
     CatalogRow(R.string.language_learning_title, "schema"),
@@ -357,7 +356,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "skin", "js_toolbar_plugins",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
-    "multilang", "assistant", "ai_theme_assistant", "layout_editor",
+    "assistant", "ai_theme_assistant", "layout_editor",
 )
 
 /** 解析后的页：搜索与渲染直接用字符串，不再碰资源。副标题可空（无副标题的页为 null）。 */

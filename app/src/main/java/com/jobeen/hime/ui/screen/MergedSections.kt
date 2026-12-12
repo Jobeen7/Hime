@@ -36,8 +36,6 @@ import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.data.merge.MultilangInstall
-import com.jobeen.hime.data.merge.MultilangSchemes
 import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.ui.settings.GlossDictionaryStatus
@@ -98,8 +96,6 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false
             stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)
         MergeFeatureGate.Feature.AI_ASSISTANT ->
             stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)
-        MergeFeatureGate.Feature.MULTILANG_ENGINE ->
-            stringResource(R.string.merged_multilang_title) to stringResource(R.string.merged_multilang_sub)
         MergeFeatureGate.Feature.EXTERNAL_ENGINE ->
             stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)
         MergeFeatureGate.Feature.SCRIPT_EXT ->
@@ -198,168 +194,6 @@ fun MergedAssistantSection() {
                 text = endpointNotice!!,
                 style = MaterialTheme.typography.bodyMedium,
                 color = prismColors.secondaryLabel,
-            )
-        }
-    }
-}
-
-/**
- * 多语言分段（输入方案页内）：MULTILANG_ENGINE 门控＋
- * 方案目录（下载/安装/切换）＋释义查询。
- */
-@Composable
-fun MergedMultilangSection() {
-    val context = LocalContext.current
-    var schemeId by remember { mutableStateOf(MergeWiring.currentScheme(context)) }
-    val schemePool = remember { MergeWiring.installedSchemePool(context) }
-    var multilangInstalled by remember { mutableStateOf(schemePool?.toSet() ?: emptySet()) }
-    var multilangNotice by remember { mutableStateOf<String?>(null) }
-    var multilangUrl by remember { mutableStateOf("") }
-    var multilangDownloading by remember { mutableStateOf(false) }
-    var multilangProgress by remember { mutableStateOf("") }
-    var glossInput by remember { mutableStateOf("") }
-    var glossResult by remember { mutableStateOf<String?>(null) }
-    val multilangScope = rememberCoroutineScope()
-    val multilangNotConnectedText = stringResource(R.string.merged_multilang_not_connected)
-    val multilangNotInstalledText = stringResource(R.string.merged_multilang_not_installed)
-    val multilangInstalledText = stringResource(R.string.merged_multilang_installed)
-    val multilangCurrentText = stringResource(R.string.merged_multilang_current)
-    val multilangSwitchedText = stringResource(R.string.merged_multilang_switched)
-    val multilangDownloadOkText = stringResource(R.string.merged_multilang_download_ok)
-    val multilangDownloadFailedText = stringResource(R.string.merged_multilang_download_failed)
-    val multilangInvalidUrlText = stringResource(R.string.merged_multilang_invalid_url)
-    val multilangVerifyFailedText = stringResource(R.string.merged_multilang_verify_failed)
-    val multilangBusyText = stringResource(R.string.merged_multilang_busy)
-    val multilangDownloadingText = stringResource(R.string.merged_multilang_downloading)
-    val multilangGlossNotFoundText = stringResource(R.string.merged_multilang_gloss_not_found)
-
-    MergedGateRow(MergeFeatureGate.Feature.MULTILANG_ENGINE, standalone = true)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_multilang)) {
-        Text(
-            text = stringResource(R.string.merged_multilang_directory),
-            style = MaterialTheme.typography.bodyMedium,
-            color = prismColors.secondaryLabel,
-        )
-        for (scheme in MultilangSchemes.CATALOG) {
-            val status = MultilangInstall.statusOf(scheme.id, multilangInstalled)
-            val isCurrent = scheme.id == schemeId
-            val statusText = when {
-                status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> multilangNotConnectedText
-                isCurrent -> multilangCurrentText
-                status == MultilangInstall.SchemeStatus.INSTALLED -> multilangInstalledText
-                else -> multilangNotInstalledText
-            }
-            MergedSchemeRow(
-                name = scheme.display,
-                info = scheme.id + " · " + statusText,
-                selected = isCurrent,
-                selectedLabel = multilangCurrentText,
-                onClick = {
-                    when {
-                        status == MultilangInstall.SchemeStatus.NOT_CONNECTED -> {
-                            multilangNotice = scheme.display + "：" + multilangNotConnectedText
-                        }
-                        isCurrent -> multilangNotice = null
-                        status == MultilangInstall.SchemeStatus.INSTALLED -> {
-                            val target = MultilangInstall.switchTarget(multilangInstalled, scheme.id)
-                            if (target != null) {
-                                MergeWiring.setScheme(context, target)
-                                schemeId = target
-                                multilangNotice = multilangSwitchedText
-                            }
-                        }
-                        else -> multilangNotice = scheme.display + "：" + multilangNotInstalledText
-                    }
-                },
-            )
-        }
-        // 粤语下载安装：只有已接引擎的方案有此入口；其余目录项无下载入口。
-        if (MultilangInstall.statusOf(MultilangSchemes.JYUTPING_ID, multilangInstalled) ==
-            MultilangInstall.SchemeStatus.NOT_INSTALLED
-        ) {
-            PrismTextField(
-                value = multilangUrl,
-                onValueChange = { multilangUrl = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.merged_multilang_download_url)) },
-                placeholder = { Text(stringResource(R.string.merged_multilang_download_url_hint)) },
-            )
-            PrismWideButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = if (multilangDownloading) multilangDownloadingText
-                else stringResource(R.string.merged_multilang_download_install),
-                onClick = {
-                    if (multilangDownloading) return@PrismWideButton
-                    multilangDownloading = true
-                    multilangNotice = null
-                    multilangScope.launch {
-                        val outcome = MultilangDownloadRunner.downloadAndInstall(context, multilangUrl) { bytes, total ->
-                            multilangProgress = if (total > 0) "$bytes / $total" else "$bytes"
-                        }
-                        multilangDownloading = false
-                        when (outcome) {
-                            is MultilangDownloadOutcome.Success -> {
-                                multilangInstalled = MergeWiring.installedSchemePool(context)?.toSet()
-                                    ?: multilangInstalled
-                                if (MultilangSchemes.JYUTPING_ID in outcome.schemaIds) {
-                                    MergeWiring.setScheme(context, MultilangSchemes.JYUTPING_ID)
-                                    schemeId = MultilangSchemes.JYUTPING_ID
-                                }
-                                multilangNotice = multilangDownloadOkText
-                            }
-                            is MultilangDownloadOutcome.Failed -> {
-                                multilangNotice = when (outcome.code) {
-                                    "invalid_url" -> multilangInvalidUrlText
-                                    "verify_failed" -> multilangVerifyFailedText
-                                    "busy" -> multilangBusyText
-                                    else -> multilangDownloadFailedText + "（" + outcome.code + "）"
-                                }
-                            }
-                        }
-                    }
-                },
-                enabled = !multilangDownloading,
-            )
-            if (multilangDownloading && multilangProgress.isNotEmpty()) {
-                Text(
-                    text = multilangProgress,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        if (multilangNotice != null) {
-            Text(
-                text = multilangNotice!!,
-                style = MaterialTheme.typography.bodyMedium,
-                color = prismColors.secondaryLabel,
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.merged_multilang_gloss_title),
-            style = MaterialTheme.typography.bodyMedium,
-            color = prismColors.secondaryLabel,
-        )
-        GlossDictionaryStatus()
-        PrismTextField(
-            value = glossInput,
-            onValueChange = { glossInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.merged_multilang_gloss_input)) },
-            placeholder = { Text(stringResource(R.string.merged_multilang_gloss_hint)) },
-        )
-        PrismWideButton(
-            modifier = Modifier.fillMaxWidth(),
-            text = stringResource(R.string.merged_multilang_gloss_lookup),
-            onClick = {
-                val gloss = JyutpingGlossSeed.lookup(glossInput)
-                glossResult = gloss?.text ?: multilangGlossNotFoundText
-            },
-        )
-        if (glossResult != null) {
-            Text(
-                text = glossResult!!,
-                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }

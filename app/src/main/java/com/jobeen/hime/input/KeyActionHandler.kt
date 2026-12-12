@@ -178,34 +178,6 @@ class KeyActionHandler(
                 } else {
                     // 合并接线：键序先经邻近纠错+模糊音归一化再进引擎（纯函数，异常回原串）。
                     val normalized = MergeKeyBridge.normalizeSequence(service, action.sequence)
-                    // 多语言路由（门控）：粤语方案激活且已安装时键序标记粤语
-                    // 引擎（不再恒透传），其余键序只作字符类别路由预览；
-                    // 分发仍把原键序交给引擎，由已部署方案解释，异常不影响分发。
-                    // 命中时决策携带 MultilangSchemes 布局提示，仅打点记录。
-                    val langDecision = runCatching {
-                        MergeWiring.inputSequenceDecision(
-                            normalized,
-                            MergeFeatureGate.isEnabled(
-                                MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                            ),
-                            MergeWiring.currentScheme(service),
-                            MergeWiring.isJyutpingActive(service),
-                        )
-                    }.getOrNull()
-                    langDecision?.let { d ->
-                        if (d.action == InputPathRouter.RouteAction.MULTILANG_FLAG) {
-                            val hint = d.layoutHint
-                            if (hint != null) {
-                                DiagLog.w(
-                                    "keymap", "multilang_hint",
-                                    mapOf(
-                                        "engine" to d.engineId,
-                                        "hint" to hint,
-                                    ),
-                                )
-                            }
-                        }
-                    }
                     engine?.processKey(service, KeyEvent.SequenceEvent(normalized))
                 }
             }
@@ -875,7 +847,6 @@ class KeyActionHandler(
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
      * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
-     * 多语言提交不再拦截，一律透传（仅键序处作检测预览，命中附方案布局提示仅打点）。
      * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
@@ -893,9 +864,6 @@ class KeyActionHandler(
                 ),
                 externalEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-                ),
-                multilangEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.MULTILANG_ENGINE,
                 ),
                 scriptEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.SCRIPT_EXT,
@@ -920,8 +888,6 @@ class KeyActionHandler(
                     val out = outcome?.let { it.value?.takeIf { v -> it.code == com.jobeen.hime.data.merge.ScriptSandbox.Code.OK && v.isNotBlank() } }
                     pairing.commitOrPair(out ?: text)
                 }
-                // 多语言提交已不再产生拦截；保留分支以兜底历史决策形态。
-                InputPathRouter.RouteAction.MULTILANG_FLAG,
                 InputPathRouter.RouteAction.PASS_THROUGH -> pairing.commitOrPair(text)
             }
         } catch (ex: Exception) {

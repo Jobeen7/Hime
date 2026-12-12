@@ -351,7 +351,6 @@ fun MainScreen(    /**
         "scheme_update" to { onOpenSection("schema", "scheme_update") },
         "rime" to { onOpenSection("schema", "rime") },
         "language_learning" to { onOpenSection("schema", "language_learning") },
-        "multilang" to { onOpenSection("schema", "multilang") },
         "candidates" to onOpenModelSettings,
         "smart_prediction" to { onOpenSection("candidates", "smart_prediction") },
         "smart_learning" to { onOpenSection("candidates", "smart_learning") },

@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.LanguageLearningScreen
-import com.jobeen.hime.ui.screen.MergedMultilangSection
 import com.jobeen.hime.ui.screen.ParentSectionList
 import com.jobeen.hime.ui.screen.ParentSectionRow
 import com.jobeen.hime.ui.screen.rememberSectionNav
@@ -24,8 +23,7 @@ import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
 /**
  * 输入方案页（分类迁移）：父页＋子页。
- * 子页：输入方案／方案更新／RIME／外语学习／多语言引擎
- * （多语言门控＋路由／目录／下载／查词，见 MergedMultilangSection）。
+ * 子页：输入方案／方案更新／RIME／外语学习。
  * RIME 子页：部署／同步只走主页 FAB，重置只留关于页。
  */
 class SchemaSettingsActivity : ImeActivity() {
@@ -60,12 +58,6 @@ class SchemaSettingsActivity : ImeActivity() {
             // 与设置搜索，见 MainSettingsCatalog 的 rime_assistant 行）。
             "rime_assistant" -> RimeAssistantScreen(onBack = { nav.back { finish() } })
             "language_learning" -> LanguageLearningScreen(onBack = { nav.back { finish() } })
-            "multilang" -> SettingsPageScaffold(
-                title = stringResource(R.string.merged_multilang_title),
-                onBack = { nav.back { finish() } },
-            ) {
-                MergedMultilangSection()
-            }
             else -> ParentSectionList(
                 title = stringResource(R.string.schema_settings),
                 onBack = { finish() },
@@ -89,11 +81,6 @@ class SchemaSettingsActivity : ImeActivity() {
                         title = stringResource(R.string.language_learning_title),
                         subtitle = stringResource(R.string.row_sub_language_learning),
                         onClick = { nav.open("language_learning") },
-                    ),
-                    ParentSectionRow(
-                        title = stringResource(R.string.merged_multilang_title),
-                        subtitle = null,
-                        onClick = { nav.open("multilang") },
                     ),
                 ),
             )

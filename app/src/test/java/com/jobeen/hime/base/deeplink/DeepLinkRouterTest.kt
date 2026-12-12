@@ -183,7 +183,7 @@ class DeepLinkRouterTest {
             "keyboard", "keyboardMenu", "toolbar", "t9_quick_symbols",
             "appearance", "clipboard", "phrase",
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
-            "about", "multilang", "assistant",
+            "about", "assistant",
             "kb_screenshot", "layout_editor",
             // 父页分段键（P2-1）：路由值即自身，MainActivity 交 rowClicks
             // 的同一别名回调进父页分段。

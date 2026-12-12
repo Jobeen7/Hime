@@ -59,7 +59,7 @@ object MergeWiring {
     private var lastSyncMs: Long = 0L
 
     /**
-     * 从偏好同步全部 14 个重功能门控；进程启动与设置页打开时调用。
+     * 从偏好同步全部 13 个重功能门控；进程启动与设置页打开时调用。
      * 冷启兜底：任一偏好异型（如旧版把布尔键存为字符串）抛异常时，
      * 记日志并回全关默认，绝不因偏好脏数据拖垮输入进程（A 审计修-1）。
      * 设置与键盘同进程，[setFeature] 已即时落门；长居过期由
@@ -79,10 +79,6 @@ object MergeWiring {
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.AI_ASSISTANT,
                 p.getBoolean(MergePrefs.KEY_AI, false),
-            )
-            MergeFeatureGate.setEnabled(
-                MergeFeatureGate.Feature.MULTILANG_ENGINE,
-                p.getBoolean(MergePrefs.KEY_MULTILANG, false),
             )
             MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.EXTERNAL_ENGINE,
@@ -156,7 +152,6 @@ object MergeWiring {
         MergeFeatureGate.Feature.FLOATING -> MergePrefs.KEY_FLOATING_ON
         MergeFeatureGate.Feature.CLIPBOARD_SYNC -> MergePrefs.KEY_CLIPBOARD_SYNC
         MergeFeatureGate.Feature.AI_ASSISTANT -> MergePrefs.KEY_AI
-        MergeFeatureGate.Feature.MULTILANG_ENGINE -> MergePrefs.KEY_MULTILANG
         MergeFeatureGate.Feature.EXTERNAL_ENGINE -> MergePrefs.KEY_EXTERNAL
         MergeFeatureGate.Feature.SCRIPT_EXT -> MergePrefs.KEY_SCRIPT_ALLOW
         MergeFeatureGate.Feature.BACKUP -> MergePrefs.KEY_BACKUP_ON
@@ -882,47 +877,9 @@ object MergeWiring {
         text: String,
         aiEnabled: Boolean,
         externalEnabled: Boolean,
-        multilangEnabled: Boolean,
         scriptEnabled: Boolean,
     ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, multilangEnabled, scriptEnabled)
-
-    /**
-     * 输入路径路由：键序决策（带当前方案）。粤语方案激活且已安装时键序
-     * 标记粤语引擎，不再恒透传；其余沿用字符类别路由预览。
-     */
-    fun inputSequenceDecision(
-        sequence: String,
-        multilangEnabled: Boolean,
-        activeSchemeId: String?,
-        activeSchemeInstalled: Boolean,
-    ): InputPathRouter.RouteDecision =
-        InputPathRouter.decideSequence(sequence, multilangEnabled, activeSchemeId, activeSchemeInstalled)
-
-    /**
-     * 粤语方案是否激活：当前方案偏好为粤语、且启用表里有粤语。
-     * 仅两次 SharedPreferences 内存读（热路径可用）；严格的磁盘已装池
-     * 校验在切换时（MultilangInstall.switchTarget）与输入启动时
-     * （SchemeIdMap.startupTarget）做，这里只给键序决策提供激活信号。
-     */
-    fun isJyutpingActive(context: Context): Boolean {
-        val current = currentScheme(context).trim().lowercase()
-        if (current != MultilangSchemes.JYUTPING_ID) return false
-        val enabled = runCatching {
-            context.applicationContext.getSharedPreferences(
-                SchemaManager.PREFS_NAME,
-                Context.MODE_PRIVATE,
-            ).getString(SchemaManager.KEY_ENABLED_IDS, "").orEmpty()
-                .split(",").map { it.trim().lowercase() }
-        }.getOrDefault(emptyList())
-        return MultilangSchemes.JYUTPING_ID in enabled
-    }
-
-    fun multilangRoute(text: String): String = MergeFeatureGate.runIfEnabled(
-        MergeFeatureGate.Feature.MULTILANG_ENGINE, MultilangEngine.DEFAULT_ENGINE,
-    ) {
-        MultilangEngine.route(text)
-    }
+        InputPathRouter.decideCommit(text, aiEnabled, externalEnabled, scriptEnabled)
 
     /**
      * 外部编解码（门控默认关）：编码/解码纯函数。已配置端点时生产输入

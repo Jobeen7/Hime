@@ -38,6 +38,13 @@ class DeadLayerRemovalGuardTest {
             merge + "Pair" + "Symbol",
             merge + "WebEditor" + "Guard",
             "com.jobeen.hime.engine.rime.core.Rime" + "KeyEvent",
+            // 多语言引擎整删（2026-12-12）：引擎/安装/目录/下载与释义种子不得复活。
+            merge + "Multi" + "langEngine",
+            merge + "Multi" + "langInstall",
+            merge + "Multi" + "langSchemes",
+            "com.jobeen.hime.ui.screen.Multi" + "langDownloadRunner",
+            merge + "Jyutping" + "GlossSeed",
+            merge + "Gloss" + "Table",
         )
         dead.forEach(::assertClassAbsent)
     }
@@ -65,6 +72,9 @@ class DeadLayerRemovalGuardTest {
             "statusLines",
             "snapshotMergePrefsNow",
             "restoreMergePrefsSnapshot",
+            "multi" + "langRoute",
+            "inputSequenceDecision",
+            "isJyutpingActive",
             "clipboardSyncSnapshot",
         )
         val revived = dead.filter { it in methods }

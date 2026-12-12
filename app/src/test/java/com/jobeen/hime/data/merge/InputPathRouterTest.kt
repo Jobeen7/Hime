@@ -87,7 +87,7 @@ class InputPathRouterTest {
     fun decideCommit_aiDisabled_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/summarize hello", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = false,
+            externalEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -96,7 +96,7 @@ class InputPathRouterTest {
     fun decideCommit_aiEnabledHit_interceptsAssistant() {
         val d = InputPathRouter.decideCommit(
             "/translate hello", aiEnabled = true,
-            externalEnabled = false, multilangEnabled = false,
+            externalEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.ASSISTANT, d.action)
         assertEquals(Assistant.Intent.TRANSLATE, d.intent)
@@ -107,7 +107,7 @@ class InputPathRouterTest {
     fun decideCommit_normalText_passThroughEvenWhenAllEnabled() {
         val d = InputPathRouter.decideCommit(
             "hello world", aiEnabled = true,
-            externalEnabled = true, multilangEnabled = true,
+            externalEnabled = true,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -117,7 +117,7 @@ class InputPathRouterTest {
         // 普通中文词（未以触发词起首）不拦截
         val d = InputPathRouter.decideCommit(
             "你好世界", aiEnabled = true,
-            externalEnabled = true, multilangEnabled = true,
+            externalEnabled = true,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -126,7 +126,7 @@ class InputPathRouterTest {
     fun decideCommit_externalPrefix_hitsCodec() {
         val d = InputPathRouter.decideCommit(
             "/external hello", aiEnabled = false,
-            externalEnabled = true, multilangEnabled = false,
+            externalEnabled = true,
         )
         assertEquals(InputPathRouter.RouteAction.EXTERNAL_CODEC, d.action)
         assertEquals("hello", d.payloadText)
@@ -136,7 +136,7 @@ class InputPathRouterTest {
     fun decideCommit_externalDisabled_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/external hello", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = false,
+            externalEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -145,142 +145,9 @@ class InputPathRouterTest {
     fun decideCommit_externalEmptyPayload_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/external   ", aiEnabled = false,
-            externalEnabled = true, multilangEnabled = false,
+            externalEnabled = true,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideCommit_multilangKana_passThrough() {
-        // D S2：提交不再标记多语言（无第二引擎可切），一律透传。
-        val d = InputPathRouter.decideCommit(
-            "こんにちは", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = true,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideCommit_multilangLatin_passThrough() {
-        val d = InputPathRouter.decideCommit(
-            "hello", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = true,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideCommit_multilangDisabled_passThrough() {
-        val d = InputPathRouter.decideCommit(
-            "こんにちは", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = false,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    // ── 键序决策 ──
-
-    @Test
-    fun decideSequence_pinyin_passThrough() {
-        val d = InputPathRouter.decideSequence("nihao", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideSequence_hangul_flags() {
-        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
-        assertEquals("hangul", d.engineId)
-    }
-
-    @Test
-    fun decideSequence_disabled_passThrough() {
-        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = false)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideSequence_blank_passThrough() {
-        val d = InputPathRouter.decideSequence("  ", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideSequence_hangul_carriesSchemeHint() {
-        // 键序命中时查 MultilangSchemes 附带布局提示（仅预览/打点，不切引擎）
-        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
-        assertEquals("ko-hangul", d.schemeId)
-        assertEquals("european", d.layoutHint)
-    }
-
-    @Test
-    fun decideSequence_kana_carriesKanaHint() {
-        val d = InputPathRouter.decideSequence("こんにちは", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
-        assertEquals("ja-jaroomaji", d.schemeId)
-        assertEquals("kana", d.layoutHint)
-    }
-
-    @Test
-    fun decideSequence_jyutping_active_flags_not_passthrough() {
-        // F04：粤语方案激活且已安装时，拉丁键序也不再透传，标记粤语引擎
-        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "jyutping", activeSchemeInstalled = true)
-        assertEquals(InputPathRouter.RouteAction.MULTILANG_FLAG, d.action)
-        assertEquals("jyutping", d.engineId)
-        assertEquals("jyutping", d.schemeId)
-        assertEquals("jyutping", d.layoutHint)
-        assertEquals("nei5", d.payloadText)
-    }
-
-    @Test
-    fun decideSequence_jyutping_not_installed_passThrough() {
-        // 粤语未安装：不标记粤语，拉丁键序仍透传，绝不假装已切
-        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "jyutping", activeSchemeInstalled = false)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideSequence_jyutping_not_active_passThrough() {
-        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = "wanxiang", activeSchemeInstalled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-        val d2 = InputPathRouter.decideSequence("nei5", multilangEnabled = true, activeSchemeId = null, activeSchemeInstalled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d2.action)
-    }
-
-    @Test
-    fun decideSequence_jyutping_active_disabled_passThrough() {
-        val d = InputPathRouter.decideSequence("nei5", multilangEnabled = false, activeSchemeId = "jyutping", activeSchemeInstalled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideSequence_passThrough_carriesNoHint() {
-        val d = InputPathRouter.decideSequence("nihao", multilangEnabled = true)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-        assertNull(d.schemeId)
-        assertNull(d.layoutHint)
-    }
-
-    @Test
-    fun decideSequence_disabled_carriesNoHint() {
-        // 门控关闭零行为：不标记、不查方案表
-        val d = InputPathRouter.decideSequence("안녕", multilangEnabled = false)
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-        assertNull(d.schemeId)
-        assertNull(d.layoutHint)
-    }
-
-    @Test
-    fun decideCommit_multilang_carriesNoHint() {
-        // 提交路径永不附方案提示；未真切换引擎前提交一律透传（D S2）
-        val d = InputPathRouter.decideCommit(
-            "こんにちは", aiEnabled = false,
-            externalEnabled = false, multilangEnabled = true,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-        assertNull(d.schemeId)
-        assertNull(d.layoutHint)
     }
 
     // ── 请求构造：未配置绝不造请求 ──

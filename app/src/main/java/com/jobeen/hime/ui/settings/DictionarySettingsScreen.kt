@@ -54,8 +54,7 @@ import java.io.File
  *   点行进只读文本浏览看文件；导入词库可删（仅 IMPORTED）。
  * - 页签「查词」：[DictionaryLookupPanel]。
  * - 页签「文件」：[RimeFileBrowserContent]（Rime 用户数据目录浏览）。
- * - [WordListStatus] 作为状态行挂在「词库」页签顶部；[GlossDictionaryStatus]
- *   因 Hime 无释义词典模块而不挂载（见该文件说明）。
+ * - [WordListStatus] 作为状态行挂在「词库」页签顶部。
  * - 不做：我的短语编辑（已有 `PhraseSettingsScreen`）、删掉的候选（T9 屏蔽，
  *   属 F02/C18 范畴）、贡献入口。
  *

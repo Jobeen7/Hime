@@ -18,7 +18,6 @@ object MergePrefs {
     const val KEY_BACKUP_ON = "merge_backup_on"
     const val KEY_SCRIPT_ALLOW = "merge_script_allow"
     const val KEY_FLOATING_ON = "merge_floating_on"
-    const val KEY_MULTILANG = "merge_multilang"
     const val KEY_EXTERNAL = "merge_external"
     /** 悬浮形态按屏宽高比例存取的几何（-1 未设，走默认）；宽/高比例、位置比例各一。 */
     const val KEY_FLOATING_X_RATIO = "merge_floating_x_ratio"
@@ -82,7 +81,6 @@ object MergePrefs {
         KEY_BACKUP_ON -> "false"
         KEY_SCRIPT_ALLOW -> "false"
         KEY_FLOATING_ON -> "false"
-        KEY_MULTILANG -> "false"
         KEY_EXTERNAL -> "false"
         KEY_FLOATING_X_RATIO -> "-1.0"
         KEY_FLOATING_Y_RATIO -> "-1.0"
