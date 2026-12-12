@@ -100,6 +100,32 @@ class PrismSpacingGuardTest {
     }
 
     @Test
+    fun mergedSections_midPage_haveTopSpacer() {
+        // 分段首卡（standalone 门控卡）不自带上间距；页中调用点须补
+        // 间距，否则与上一卡贴死重叠（2026-12-12 RIME 部署页截图）。
+        assertTrue(
+            Regex("""Spacer\(modifier = Modifier\.height\(20\.dp\)\)\s*MergedExternalSection\(\)""")
+                .containsMatchIn(screen("RimeScreen.kt")),
+        )
+        assertTrue(
+            Regex("""Spacer\(Modifier\.height\(12\.dp\)\)\s*MergedLayoutImportSection\(\)""")
+                .containsMatchIn(screen("LayoutEditorScreen.kt")),
+        )
+    }
+
+    @Test
+    fun regularCard_nearOpaqueNoSaturationBoost() {
+        // 卡面近实色＋饱和归 1：同页卡色不随极光光斑漂移。
+        val text = sourceText(
+            "app/src/main/java/com/jobeen/hime/ui/theme/prism/LiquidGlass.kt",
+        )
+        assertTrue(text.contains("Color(0xEB2E3841)"))
+        assertTrue(text.contains("Color(0xEBFDFDFD)"))
+        assertFalse(text.contains("saturation = 2.84f"))
+        assertFalse(text.contains("saturation = 2.08f"))
+    }
+
+    @Test
     fun scaffoldMargin_usesPrismMetricsToken() {
         val text = screen("SettingsPage.kt")
         assertTrue(text.contains("PrismMetrics.listMarginCompact"))

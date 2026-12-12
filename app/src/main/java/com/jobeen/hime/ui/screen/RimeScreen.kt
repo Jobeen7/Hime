@@ -218,6 +218,9 @@ fun RimeScreen(
                 )
             }
             // 外部引擎（原合并页分流）：门控＋端点＋编解码演示。
+            // 分段首卡不自带上间距，页内卡间距 20 在此补齐，
+            // 否则与上一卡贴死重叠（2026-12-12 装机截图）。
+            Spacer(modifier = Modifier.height(20.dp))
             MergedExternalSection()
     }
 

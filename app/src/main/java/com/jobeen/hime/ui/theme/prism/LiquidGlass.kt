@@ -52,21 +52,26 @@ data class GlassStyle(
     val saturation: Float = 1f,
 ) {
     companion object {
-        /** 分组卡／列表卡：上游 regular 档。 */
+        /**
+         * 分组卡／列表卡：上游 regular 档的色相，卡面近实色。
+         * 原 tint alpha 深 0.63／浅 0.54＋饱和 2.84／2.08，卡面颜色
+         * 随背后极光光斑位置漂移，同页卡片深浅不一（2026-12-12
+         * RIME 部署页装机截图）；提 alpha 到 0.92、饱和归 1，
+         * 同页卡面统一，折射带（lens）保留玻璃感。
+         */
         fun regular(dark: Boolean) = if (dark) {
             GlassStyle(
-                // _darkGlassTint = surfaceContainer.shiftTone(7)，再压 0.62。
-                tint = Color(0xA02E3841),
+                tint = Color(0xEB2E3841),
                 blur = 2.5f,
                 lens = 26f,
-                saturation = 2.84f,
+                saturation = 1f,
             )
         } else {
             GlassStyle(
-                tint = Color(0x8AFDFDFD),
+                tint = Color(0xEBFDFDFD),
                 blur = 2.5f,
                 lens = 26f,
-                saturation = 2.08f,
+                saturation = 1f,
             )
         }
 
