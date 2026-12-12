@@ -40,7 +40,21 @@ class BuiltinThemeScreenStringsTest {
         assertTrue(source.contains("R.string.icon_theme_apply_failed"))
         assertTrue(source.contains("R.string.icon_theme_system_default"))
         assertTrue(source.contains("R.string.icon_theme_default_icon"))
-        assertTrue(source.contains("R.string.icon_theme_count_no_preview"))
+        // 图标主题组已挪工具栏设置页：皮肤页不再含该组，
+        // Section 内行须渲染真预览图（previewSvg），不回退首字块冒充。
+        assertFalse(source.contains("R.string.icon_theme_section"))
+        val section = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/IconThemeSection.kt",
+        ).readText()
+        assertTrue(section.contains("R.string.icon_theme_count"))
+        assertTrue(section.contains("pack.previewSvg"))
+        assertTrue(section.contains("AndroidSvgRenderer"))
+        val toolbar = java.io.File(
+            resolveModuleRoot(),
+            "src/main/java/com/jobeen/hime/ui/screen/ToolbarScreen.kt",
+        ).readText()
+        assertTrue(toolbar.contains("IconThemeSection("))
     }
 
     @Test fun addThemeRowUsesStringResources() {

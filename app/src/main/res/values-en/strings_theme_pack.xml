@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="icon_theme_count_no_preview">%1$d icons · No preview</string>
+    <string name="icon_theme_count">%1$d icons</string>
     <string name="icon_theme_failed">%1$d icon theme sets are damaged and were not loaded (see diagnostic logs)</string>
     <string name="icon_theme_failed_names">Damaged icon themes: %1$s</string>
     <string name="icon_theme_section">Icon themes</string>

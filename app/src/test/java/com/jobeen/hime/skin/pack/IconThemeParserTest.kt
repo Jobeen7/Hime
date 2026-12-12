@@ -146,4 +146,24 @@ class IconThemeParserTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun previewSvgUsesThumbnailThenRepresentativeIcon() {
+        // 有 thumbnail_svg：预览取它（随包 5 套均有）。
+        val pulan = IconThemeParser.parse(
+            resourceBytes("pulan.json"), "icon:pulan",
+            "skin/bundled/icon_themes/pulan.json",
+        )
+        assertTrue(pulan is IconThemeResult.Ok)
+        val preview = (pulan as IconThemeResult.Ok).pack.previewSvg
+        assertNotNull(preview)
+        assertTrue(preview!!.contains("<svg"))
+        // 无 thumbnail_svg：回落代表槽位图标，不留空预览。
+        val noThumb = IconThemeParser.parse(
+            """{"name": "X", "icons": {"keys.letter.a": "<svg>a</svg>", "keys.emoji": "<svg>e</svg>"}}"""
+                .toByteArray(),
+            "icon:x", "skin/bundled/icon_themes/x.json",
+        )
+        assertTrue(noThumb is IconThemeResult.Ok)
+        assertEquals("<svg>e</svg>", (noThumb as IconThemeResult.Ok).pack.previewSvg)
+    }
 }

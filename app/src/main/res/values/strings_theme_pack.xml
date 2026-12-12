@@ -12,7 +12,7 @@
     <string name="scenery_theme_missing">素材缺失</string>
     <string name="scenery_theme_export">导出主题</string>
     <string name="icon_theme_section">图标主题</string>
-    <string name="icon_theme_count_no_preview">%1$d 个图标 · 无预览图</string>
+    <string name="icon_theme_count">%1$d 个图标</string>
     <string name="icon_theme_failed">%1$d 套图标主题损坏，未加载（见诊断日志）</string>
     <string name="icon_theme_failed_names">损坏的图标主题：%1$s</string>
     <string name="theme_pack_single_variant">仅一侧</string>

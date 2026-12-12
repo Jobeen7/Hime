@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -100,9 +101,6 @@ import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.skin.compat.CustomLayoutStore
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.icon.HimeIconTheme
-import com.jobeen.hime.skin.icon.IconThemeManager
-import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.image.SceneryBackgrounds
 import com.jobeen.hime.skin.image.SkinImageStoreLogic
 import com.jobeen.hime.skin.image.UserBackgroundStore
@@ -116,7 +114,6 @@ import com.jobeen.hime.skin.library.genericPreviewRows
 import com.jobeen.hime.skin.library.layoutPreviewRows
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.skin.library.previewLayoutForName
-import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.RandomTheme
 import com.jobeen.hime.skin.pack.ThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
@@ -135,8 +132,6 @@ import com.jobeen.hime.ui.theme.prism.PrismMoreDots
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
-import com.jobeen.hime.ui.theme.LauncherIcon
-import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -218,12 +213,6 @@ fun BuiltinThemeScreen(
         activity?.let { ViewModelProvider(it)[BuiltinThemeDialogViewModel::class.java] }
             ?: BuiltinThemeDialogViewModel()
     }
-    // 第七遍 G3-P3-2：图标主题编辑页与库页共用同一个 Activity 级
-    // IconThemeEditorViewModel；退出编辑页时清未保存草稿。
-    val iconEditorVm = remember(activity) {
-        activity?.let { ViewModelProvider(it)[IconThemeEditorViewModel::class.java] }
-            ?: IconThemeEditorViewModel()
-    }
     var dialogText by rememberSaveable(stateSaver = dialogTextSaver) {
         mutableStateOf<Pair<String, String>?>(null)
     }
@@ -245,10 +234,10 @@ fun BuiltinThemeScreen(
     var randomBackup by remember { mutableStateOf(ThemeStore.loadRandomBackup(App.themesDir)) }
     var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
-    // m-02：主题包／图标主题加载态——异步加载完成前两组不直接隐藏
+    // m-02：主题包加载态——异步加载完成前两组不直接隐藏
     // （旧口径无加载标志，空列表时整组消失，用户以为页坏了）。
     var packsLoading by remember {
-        mutableStateOf(!ThemePackStore.isLoaded() || !ThemePackStore.isIconLoaded())
+        mutableStateOf(!ThemePackStore.isLoaded())
     }
     // M-A7/M-I9：协程作用域须在本地函数（activateRandomTheme／删除入口）
     // 声明之前，局部函数体只认声明点之前的 val。
@@ -256,15 +245,10 @@ fun BuiltinThemeScreen(
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
     // B3：当前激活的导入皮肤（null = 未激活；停用入口与各切内置口共用此态）。
     var activeSkin by remember { mutableStateOf(MergeWiring.activeSkin()) }
-    var iconThemes by remember { mutableStateOf<List<IconThemePack>>(emptyList()) }
-    var iconFailures by remember { mutableStateOf(ThemePackStore.iconFailures()) }
-    var activeIconTheme by remember { mutableStateOf(SkinLibraryPrefs.getActiveIconTheme(context)) }
     // G07 风景背景：素材缺失的背景 id（运行时逐张核对资产，缺失卡片置灰）。
     var sceneryMissing by remember { mutableStateOf<Set<String>>(emptySet()) }
     // 二维码对话框的主题（空＝当前生效主题，风景导出时置为被导出的主题）。
     var qrTheme by dialogVm.qrThemeState
-    // 应用内子页：图标主题编辑与主题样式编辑收进皮肤库页内，不再各立 Activity。
-    var showIconEditor by rememberSaveable { mutableStateOf(false) }
     var showThemeEditor by rememberSaveable { mutableStateOf(false) }
     // 布局感知预览行：初值通用示意行；解析出当前布局后换真实行键结构。
     var previewRows by remember { mutableStateOf(genericPreviewRows()) }
@@ -272,22 +256,6 @@ fun BuiltinThemeScreen(
         val report = withContext(Dispatchers.IO) { ThemePackStore.load(context) }
         packFamilies = report.families
         packFailures = report.failures
-        val icons = withContext(Dispatchers.IO) { ThemePackStore.loadIconThemes(context) }
-        iconThemes = icons.iconThemes
-        iconFailures = icons.failures
-        // m-02：两路加载完成，加载态收起（失败也收起——失败数如实展示，不留加载中）。
-        packsLoading = false
-        // P1-2 升级对齐：旧版点行只写了包 id，未建编辑器侧主题；若
-        // 编辑器侧活动名与已选包名不一致，该选择从未真正应用，清掉
-        // 皮肤页的包 id，避免行上挂着未生效的选中态。
-        val selectedPack =
-            icons.iconThemes.firstOrNull { it.iconThemeId == activeIconTheme }
-        if (activeIconTheme != null &&
-            selectedPack?.name != IconThemeStore.getActiveName(context)
-        ) {
-            SkinLibraryPrefs.setActiveIconTheme(context, null)
-            activeIconTheme = null
-        }
         // G07：风景背景资产逐张核对（6 张齐全由单测另行核对；运行时缺失
         // 如实置灰，不写空主题）。
         sceneryMissing = withContext(Dispatchers.IO) {
@@ -346,8 +314,6 @@ fun BuiltinThemeScreen(
     val randomRestoredText = stringResource(R.string.random_theme_restored)
     // M-I14：自定义主题删除成功提示。
     val customThemeDeletedText = stringResource(R.string.custom_theme_deleted)
-    // G3-N-P2-2：图标主题应用失败提示进 strings.xml（组合期取全）。
-    val iconThemeApplyFailedText = stringResource(R.string.icon_theme_apply_failed)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
     // C5 新增主题：创建成功／失败提示进 strings.xml（组合期取全）。
     val addThemeDoneText = stringResource(R.string.theme_add_new_done)
@@ -920,50 +886,9 @@ fun BuiltinThemeScreen(
         }
     }
 
-    // P1-2：皮肤页选图标主题必须走 C25 应用入口。旧代码只写
-    // SkinLibraryPrefs 的包 id，没有任何渲染消费这份 id（工具栏只读
-    // IconThemeManager.activeTheme），故点了也无效。改为按包名建成
-    // 编辑器侧主题并经 applyTheme 应用：保存文件＋记活动名＋刷新缓存；
-    // 包无桌面 slug，桌面图标不动。包图标是内联 SVG，编辑器校验不接受
-    // SVG 值，故应用的主题暂不带图标覆盖（工具栏仍显示默认图标）；
-    // 工具栏图标真正随包变，需先接 SVG 渲染（后续项）。
-    fun applyPackIconTheme(pack: IconThemePack) {
-        scope.launch {
-            val ok = runCatching {
-                withContext(Dispatchers.IO) {
-                    IconThemeManager.applyTheme(
-                        context,
-                        HimeIconTheme(
-                            name = pack.name,
-                            author = pack.author,
-                            version = pack.version,
-                        ),
-                    )
-                }
-            }.isSuccess
-            if (ok) {
-                SkinLibraryPrefs.setActiveIconTheme(context, pack.iconThemeId)
-                activeIconTheme = pack.iconThemeId
-            } else {
-                DiagLog.e("icon-theme", "pack_apply_failed", mapOf("id" to pack.iconThemeId))
-                toast(iconThemeApplyFailedText)
-            }
-        }
-    }
-
-    // 应用内子页（图标主题编辑／主题样式编辑收进皮肤库页内）：
+    // 应用内子页（主题样式编辑收进皮肤库页内；图标主题已挪工具栏设置页）：
     // 子页打开时不渲染库页脚手架，返回即回库页。
-    BackHandler(enabled = showIconEditor || showThemeEditor) {
-        if (showIconEditor) {
-            iconEditorVm.discardEditing()
-            showIconEditor = false
-        }
-        if (showThemeEditor) showThemeEditor = false
-    }
-    if (showIconEditor) {
-        IconThemeEditorScreen(onBack = { iconEditorVm.discardEditing(); showIconEditor = false })
-        return
-    }
+    BackHandler(enabled = showThemeEditor) { showThemeEditor = false }
     if (showThemeEditor) {
         ThemeEditorPage(onBack = { showThemeEditor = false })
         return
@@ -1349,97 +1274,9 @@ fun BuiltinThemeScreen(
                 }
             }
         }
-        // C3 用户自选背景图：风景背景组之后、图标主题组之前；自包含
+        // C3 用户自选背景图：风景背景组之后；自包含
         // Section（选图＋落盘＋清除），不新开设置页。
         UserBackgroundSection()
-        // F09b 图标主题：点行即选即应用（P1-2：按包名建成
-        // 编辑器侧主题，经 IconThemeManager.applyTheme 走 C25 应用入口，
-        // 不再只写包 id）；选中态圆底对勾；损坏的套数如实展示。首行
-        // “系统默认”是不选入口（P3-7：清活动主题，桌面图标回默认）。
-        // 编辑收进本页子页（组末“编辑图标主题”行）。
-        // m-02：加载中显示加载行（空列表时“系统默认”行仍是有效入口，
-        // 组不消失；涉及其液态玻璃在改范围的布局结论，待 Lee 新设置页落地后复核）。
-        if (packsLoading || iconThemes.isNotEmpty() || iconFailures.isNotEmpty()) {
-            SettingsGroup(title = stringResource(R.string.icon_theme_section)) {
-                if (packsLoading) {
-                    Text(
-                        text = stringResource(R.string.layout_editor_loading),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(vertical = 12.dp),
-                    )
-                }
-                if (iconFailures.isNotEmpty()) {
-                    Text(
-                        text = String.format(
-                            stringResource(R.string.icon_theme_failed),
-                            iconFailures.size,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Text(
-                        text = String.format(
-                            stringResource(R.string.icon_theme_failed_names),
-                            iconFailures.joinToString(", ") { it.assetPath.substringAfterLast('/') },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // P3-7：不选入口。leading 用默认桌面图标（真实图）。
-                IconThemeRow(
-                    title = stringResource(R.string.icon_theme_system_default),
-                    subtitle = stringResource(R.string.icon_theme_default_icon),
-                    isActive = activeIconTheme == null,
-                    onClick = {
-                        IconThemeManager.clearActive(context)
-                        SkinLibraryPrefs.setActiveIconTheme(context, null)
-                        activeIconTheme = null
-                    },
-                    leading = {
-                        Image(
-                            painter = rememberLauncherIconPainter(LauncherIcon.DEFAULT_SLUG),
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    },
-                )
-                for (iconTheme in iconThemes) {
-                    IconThemeRow(
-                        title = iconTheme.name,
-                        subtitle = String.format(
-                            stringResource(R.string.icon_theme_count_no_preview),
-                            iconTheme.iconCount,
-                        ),
-                        isActive = activeIconTheme == iconTheme.iconThemeId,
-                        onClick = { applyPackIconTheme(iconTheme) },
-                        leading = {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(prismColors.inset),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = iconTheme.name.firstOrNull()?.toString().orEmpty(),
-                                    style = prismType.body,
-                                    fontWeight = FontWeight.Medium,
-                                    color = prismColors.secondaryLabel,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        },
-                    )
-                }
-                NavRow(
-                    title = stringResource(R.string.icon_theme_edit),
-                    onClick = { showIconEditor = true },
-                )
-            }
-        }
         // C4 随机主题区（自包含 @Composable + 一行调用）。
         // M-A7：随机主题已是包家族（追加路径），激活态按家族 id 判。
         RandomThemeSection(
@@ -1820,64 +1657,6 @@ private fun CustomThemeDeleteRow(
             onClick = onDeleteClick,
             contentColor = MaterialTheme.colorScheme.error,
         )
-    }
-}
-
-/**
- * 图标主题行：NavRow 同形（纵向 14dp、标题 16sp 加粗、副标题 13sp、
- * 行尾选中对勾），leading 为 32dp 图块（调用方给内容：包行是首字块，
- * “系统默认”行是默认桌面图标真图）。行高与其它带副标题行一致。
- * 首字块不是图标预览：图标包里的图是内联 SVG 字符串，应用内没有
- * SVG 渲染器（IconThemePack 只带键名与资产路径，svgFor 无生产调用），
- * 本页拿不到可画的预览图；副标题如实写“无预览图”，不拿默认图标
- * 或首字块冒充主题预览。真预览图需先接 SVG 渲染再读 thumbnail_svg。
- */
-@Composable
-private fun IconThemeRow(
-    title: String,
-    subtitle: String,
-    isActive: Boolean,
-    onClick: () -> Unit,
-    leading: @Composable () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            leading()
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = prismType.body,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = prismColors.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = prismType.footnote,
-                lineHeight = 18.sp,
-                color = prismColors.secondaryLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (isActive) {
-            Spacer(Modifier.width(12.dp))
-            ScreenComponent.SelectedCheckBadge()
-        }
     }
 }
 
