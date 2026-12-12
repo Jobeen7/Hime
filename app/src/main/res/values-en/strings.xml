@@ -670,7 +670,7 @@
     <string name="dict_import_empty">No entries imported yet</string>
     <string name="dict_import_entries">Imported entries</string>
     <string name="dict_import_file">Import from file</string>
-    <string name="dict_import_file_hint">Supports two text formats: \"word weight\" and \"word code weight\". Import very large files in batches.</string>
+    <string name="dict_import_file_hint">One per line: word weight (or word code weight)</string>
     <string name="dict_import_file_pick">Choose dictionary file</string>
     <string name="dict_import_file_too_big">File too large (over %1$d characters); import in batches</string>
     <string name="dict_import_file_unreadable">Cannot read file</string>
@@ -1411,7 +1411,7 @@
     <string name="merged_clipboard_sub">Heavy feature; clipboard sync is available once enabled</string>
     <string name="merged_clipboard_title">Clipboard sync</string>
     <string name="merged_current_layout">Current custom layout</string>
-    <string name="merged_dict_hint">Paste dictionary text (one per line: word weight) to import into the on-disk dictionary and the Rime dictionary</string>
+    <string name="merged_dict_hint">Paste dictionary text, one per line: word weight</string>
     <string name="merged_dict_import">Import and write to disk</string>
     <string name="merged_empty_result">Parse result is empty (layout conversion not enabled, or invalid text)</string>
     <string name="merged_endpoint_invalid">Invalid format; not saved</string>
