@@ -76,7 +76,7 @@ data class CatalogRow(
 )
 
 /** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
- * （21 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
+ * （20 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
     CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
