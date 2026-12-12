@@ -191,7 +191,7 @@ class DeepLinkRouterTest {
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
             "neural_rerank", "external_dir",
         )
-        assertEquals(36, keys.size)
+        assertEquals(35, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }

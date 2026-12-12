@@ -17,7 +17,6 @@
   G3-N-P3-1 分享失败提示 1 键（keyboard_theme_share_failed）已按字母序并入。
   S25 外观 JSON 导入 3 键（theme_editor_import_appearance / theme_editor_appearance_imported / theme_editor_import_failed）已按字母序并入。
   S3 Rime AI 助手 1 键（rime_assistant_title）已按字母序并入。
-  §3.2-4 方案工具 44 键（scheme_tool_*）已译并按字母序并入。
 -->
 <resources>
     <string name="about_contact_open_failed">Couldn’t open the link. Check whether a browser is installed.</string>
@@ -1868,50 +1867,6 @@
     <string name="schema_update_success">Update complete; redeployed</string>
     <string name="schema_update_title">Scheme updates</string>
     <string name="schema_update_unverified">Remote status unconfirmed. Please try again later.</string>
-    <string name="scheme_tool_apply">Start sync</string>
-    <string name="scheme_tool_applying">Writing…</string>
-    <string name="scheme_tool_backup_delete">Delete</string>
-    <string name="scheme_tool_backup_restore">Restore</string>
-    <string name="scheme_tool_backups">Backup management</string>
-    <string name="scheme_tool_backups_empty">No backups yet</string>
-    <string name="scheme_tool_cancel">Cancel</string>
-    <string name="scheme_tool_cancelled">Cancelled; unfinished files have been cleaned up</string>
-    <string name="scheme_tool_check_update">Check for updates</string>
-    <string name="scheme_tool_delete_confirm">Delete this backup?</string>
-    <string name="scheme_tool_dict_missing">Missing dictionary: %1$s</string>
-    <string name="scheme_tool_downloading">Downloading %1$d/%2$d…</string>
-    <string name="scheme_tool_fetching">Fetching remote list…</string>
-    <string name="scheme_tool_health_dir">Check directory</string>
-    <string name="scheme_tool_health_healthy">Check passed, no issues</string>
-    <string name="scheme_tool_health_report">Check report</string>
-    <string name="scheme_tool_health_run">Run check</string>
-    <string name="scheme_tool_health_title">Scheme check &amp; repair</string>
-    <string name="scheme_tool_history">Sync history</string>
-    <string name="scheme_tool_history_empty">No sync history yet</string>
-    <string name="scheme_tool_local_status">Local status check</string>
-    <string name="scheme_tool_mode_fresh">Fresh fetch (full overwrite)</string>
-    <string name="scheme_tool_mode_fresh_desc">Only writes checked files, leaves the rest; remotely deleted files are kept by default</string>
-    <string name="scheme_tool_mode_incremental">Incremental fetch (new/modified only)</string>
-    <string name="scheme_tool_mode_incremental_desc">Checks new/modified by default; shows up to date when nothing differs</string>
-    <string name="scheme_tool_no_auto_deploy">Sync does not auto-deploy. Confirm and switch in scheme package management.</string>
-    <string name="scheme_tool_not_synced">Not synced yet</string>
-    <string name="scheme_tool_pick_title">Choose files to sync</string>
-    <string name="scheme_tool_placement_flat">Place directly in target root</string>
-    <string name="scheme_tool_placement_repo">Keep repository relative paths</string>
-    <string name="scheme_tool_preselected">Preselected schemes: %1$s</string>
-    <string name="scheme_tool_repair_apply">Apply repairs</string>
-    <string name="scheme_tool_repair_preview">Repair preview</string>
-    <string name="scheme_tool_repair_restart_note">Repairs written; restart the input method to take effect</string>
-    <string name="scheme_tool_restore_confirm">Current state will be backed up before restoring. Restore?</string>
-    <string name="scheme_tool_result_title">Sync finished</string>
-    <string name="scheme_tool_retry_failed">Retry failed files</string>
-    <string name="scheme_tool_scheme_title">Scheme fetch</string>
-    <string name="scheme_tool_start">Start fetch</string>
-    <string name="scheme_tool_status_title">Current scheme package</string>
-    <string name="scheme_tool_target_dir">Target directory</string>
-    <string name="scheme_tool_title">Scheme tools</string>
-    <string name="scheme_tool_tools_title">Tools</string>
-    <string name="scheme_tool_up_to_date">Already up to date, no sync needed</string>
     <string name="select">Select</string>
     <string name="select_all">Select all</string>
     <string name="select_ime">Choose input method</string>

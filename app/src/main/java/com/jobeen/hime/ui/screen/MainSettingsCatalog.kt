@@ -117,7 +117,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
  * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
  */
 fun parentPageKey(key: String): String = when (key) {
-    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang", "scheme_tool" -> "schema"
+    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang" -> "schema"
     "smart_prediction", "contacts", "smart_learning" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
@@ -332,8 +332,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.rime_title, "schema"),
     CatalogRow(R.string.ids_reverse_title, "schema"),
     CatalogRow(R.string.language_learning_title, "schema"),
-    // E3：方案工具页（§3.2-4）挂接——页标题行一列。
-    CatalogRow(R.string.scheme_tool_title, "scheme_tool"),
     // 键盘菜单页：列表是用户自选菜单（动态），页内唯一静态操作标题是
     // 底部“恢复默认”按钮（TextButton，无行锚点，点按只开页）。
     CatalogRow(R.string.reset_default, "keyboardMenu"),
@@ -384,7 +382,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
     "ids_lookup",
-    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning", "scheme_tool",
+    "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
     "hardware_keyboard", "neural_rerank",

@@ -351,7 +351,6 @@ fun MainScreen(    /**
     val rowClicks: Map<String, () -> Unit> = mapOf(
         "schema" to onOpenSchemaSettings,
         "scheme_update" to { onOpenSection("schema", "scheme_update") },
-        "scheme_tool" to { onOpenSection("schema", "scheme_tool") },
         "rime" to { onOpenSection("schema", "rime") },
         "ids_lookup" to { onOpenSection("schema", "ids_lookup") },
         "language_learning" to { onOpenSection("schema", "language_learning") },

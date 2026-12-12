@@ -48,7 +48,7 @@ class SearchRestoreGuardTest {
     @Test
     fun catalogCounts_unchanged() {
         assertEquals(22, catalogPages().size)
-        assertEquals(162, catalogRows().size)
+        assertEquals(161, catalogRows().size)
     }
 
     @Test
@@ -59,7 +59,6 @@ class SearchRestoreGuardTest {
             "HardwareKeyboardSettingsScreen.kt",
             "MergedSections.kt",
             "PerformanceSettingsScreen.kt",
-            "SchemeToolScreen.kt",
             "ShuangpinHintsScreen.kt",
             "RimeScreen.kt",
         )) {

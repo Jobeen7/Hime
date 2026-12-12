@@ -84,7 +84,6 @@ class PrismSpacingGuardTest {
     fun scaffoldPages_noWholePageDoubleMargin() {
         // 脚手架已给页边距 16；整页再 padding(16)＝卡宽少 32dp。
         assertFalse(screen("LanguageLearningScreen.kt").contains(".padding(16.dp)"))
-        assertFalse(screen("SchemeToolScreen.kt").contains(".verticalScroll(rememberScrollState())\n                .padding(16.dp)"))
     }
 
     @Test

@@ -131,9 +131,6 @@ object FeatureRegistry {
         Entry("skin_yaml_direct", Category.LAYOUT, Status.OFFLINE),
         Entry("skin_json_direct", Category.LAYOUT, Status.OFFLINE),
         Entry("scheme_presets", Category.SCHEME, Status.READY),
-        // §3.2-4 方案工具：独立页 + 数据层已落地（单测待 CI 验证，真机逐项尚未验证）；
-        // 入口接线暂缓，等新设置页时另派。核验通过后翻 READY。
-        Entry("scheme_tools", Category.SCHEME, Status.PREVIEW),
         Entry("neighbor_correct", Category.INPUT_STYLE, Status.READY),
         Entry("fuzzy_sound", Category.INPUT_STYLE, Status.READY),
         // F02 音节条：组字时药丸上方显示当前音节（SyllableStrip 模型 +

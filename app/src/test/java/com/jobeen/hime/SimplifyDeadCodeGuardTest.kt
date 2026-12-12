@@ -102,8 +102,8 @@ class SimplifyDeadCodeGuardTest {
         assertZero("rebuildHorizontalStrip", code, self)
         // 设置/UI NEW-1/2/3/5
         assertZero("DictionaryActivity", code, self)
-        // scheme_tool_title 已复活，不 gate：#340 三页挂接后为活串
-        //（目录行 + 方案工具页标题共三处引用，#335 的删除已撤回）。
+        // 方案工具整删（2026-12-12）：防复活。
+        assertZero("scheme_tool_title", code, self)
         assertZero("skin_switch_check", code, self)
         assertZero("SWITCH_SCALE", code, self)
         // 语音/AI VA-D1–D11（resolvePreset/onRecognized/installedBytes
