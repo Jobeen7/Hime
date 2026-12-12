@@ -23,8 +23,8 @@ import java.util.zip.ZipFile
  * BUILTIN_SCHEMA_VERSION == "v18.1.13" 时 zip 缺失也照过；
  * 哨兵使测试在 zip 缺失时失败，显式告警）。
  * 盖戳验证：unzip -p app/src/main/assets/resource.zip
- * shared/version.txt 应为 18.1.14，且 WanxiangUpdateManagerTest
- * 钉住 BUILTIN_SCHEMA_VERSION == "v18.1.14"（该测试只在盖戳值
+ * shared/version.txt 应为 18.3.0，且 WanxiangUpdateManagerTest
+ * 钉住 BUILTIN_SCHEMA_VERSION == "v18.3.0"（该测试只在盖戳值
  * 正确时通过）。
  * 注意：构建脚本里 `java` 会解析到 Java 插件扩展，不能写
  * `java.util.zip.ZipFile` 全限定名，故用上面 import；`try` 不作
@@ -72,7 +72,7 @@ fun readBundledWanxiangVersionForStamp(): String {
         // P1-1：正式版线 versionCode 从 2 起——历史上 versionCode 恒为 1
         //（初版 1.0.0 草稿与预览 v0.0.1.1 均用 1），已装机的预览版
         //（versionCode 1）须能覆盖升级到正式版，故正式版必须高于 1。
-        versionCode = 9
+        versionCode = 10
         versionName = "0.0.1.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -7,7 +7,7 @@ rename touches only the files the switch path reads or shows:
 
   - shared/wanxiang_algebra.yaml: the layout's sections (one per profile)
     plus the two comments that name it;
-  - shared/lua/wanxiang/set_schema.lua: the switch-code map (the new code
+  - shared/lua/wanxiang/set_input_types.lua: the switch-code map (the new code
     is added, the old code stays as a compatibility alias pointing at the
     generic name) plus a legacy-name rewrite, so user configs that still
     carry the old layout name are healed to the switch target the next
@@ -20,8 +20,8 @@ rename touches only the files the switch path reads or shows:
 
 The old name and the old code are never spelled in this script: both are
 derived at run time from the already-renamed overlay source
-(tools/wanxiang-builtin/wanxiang_english.schema.yaml) by diffing its
-option list against the upstream template's list -- the first differing
+(tools/wanxiang-builtin/wanxiang_mixedcode.schema.yaml) by diffing
+its option list against the upstream template's list -- the first differing
 entry is the old name, and the switch-code map entry carrying that name
 gives the old code. Every replacement is counted and asserted; any
 unexpected upstream text fails the build instead of silently shipping a
@@ -29,15 +29,16 @@ half-renamed package. Dictionary data files are never touched (their
 entries are ordinary words, not layout names).
 
 Distribution names (G6-P2-B) are neutralized the same way, without
-spelling any of them either: the two lua files name other distributions
-in a display-name map and in branch conditions that are dead in Hime
-(Hime's distribution code name is always "Hime", so every such branch
-is false here). The literals are matched structurally
-(`lower_dist == "..."`, the `local names = {...}` table) and replaced
-with one neutral key; the count plus a "never Hime" guard fail the
-build if upstream adds a branch. Comments that name a distribution are
-cut at a fixed neutral anchor, and the one upstream-project URL in the
-algebra comments is dropped the same way.
+spelling any of them either: wanxiang.lua names other distributions in
+a frontend display-name table and in branch conditions that are dead
+in Hime (Hime's distribution code name is always "Hime", which is not
+in the table, and mobile detection here goes by data-directory path).
+The table is emptied and the branch literals are matched structurally
+(`code == "..."`) and replaced with one neutral key; the counts plus
+a "never Hime" guard fail the build if upstream adds a branch.
+Comments that name a distribution are cut at a fixed neutral anchor,
+and the one upstream-project URL in the algebra comments is dropped
+the same way.
 
 Usage (from build-resource.sh, always on a freshly extracted tree):
   python3 patch-upstream-names.py <shared-dir> <overlay-dir>
@@ -55,12 +56,11 @@ NEW_STEM = "tysp"
 NEUTRAL_DIST = "hime-neutral"
 
 ALGEBRA = "wanxiang_algebra.yaml"
-SET_SCHEMA = "lua/wanxiang/set_schema.lua"
+SET_SCHEMA = "lua/wanxiang/set_input_types.lua"
 WANXIANG_LUA = "lua/wanxiang/wanxiang.lua"
 STATS_LUA = "lua/wanxiang/input_statistics.lua"
 SYMBOLS_YAML = "wanxiang_symbols.yaml"
 CUSTOM_TEMPLATES = [
-    "custom/wanxiang_english.custom.yaml",
     "custom/wanxiang_lite.custom.yaml",
     "custom/wanxiang_mixedcode.custom.yaml",
     "custom/wanxiang_reverse.custom.yaml",
@@ -77,9 +77,9 @@ def _option_list(path: Path, anchor: str) -> list[str]:
 
 def _derive_legacy_names(shared: Path, overlay: Path) -> tuple[str, str]:
     """Return (old layout name, old switch code) derived from the overlay."""
-    anchor = "wanxiang_algebra:/english/全拼"
-    new_list = _option_list(overlay / "wanxiang_english.schema.yaml", anchor)
-    old_list = _option_list(shared / "custom/wanxiang_english.custom.yaml", anchor)
+    anchor = "wanxiang_algebra:/mixed/全拼"
+    new_list = _option_list(overlay / "wanxiang_mixedcode.schema.yaml", anchor)
+    old_list = _option_list(shared / "custom/wanxiang_mixedcode.custom.yaml", anchor)
     legacy = None
     for index, (old_item, new_item) in enumerate(zip(old_list, new_list)):
         if old_item != new_item:
@@ -88,10 +88,11 @@ def _derive_legacy_names(shared: Path, overlay: Path) -> tuple[str, str]:
                 raise SystemExit(
                     f"first differing option is not the generic name: {new_item!r}"
                 )
-            # The rest of the overlay list must continue to match the
-            # template (the template may list further layouts the overlay
+            # The overlapping rest of the two lists must continue to
+            # match (either side may list further layouts the other
             # does not offer).
-            if new_list[index + 1:] != old_list[index + 1:index + 1 + len(new_list[index + 1:])]:
+            overlap = min(len(new_list), len(old_list)) - index - 1
+            if new_list[index + 1:index + 1 + overlap] != old_list[index + 1:index + 1 + overlap]:
                 raise SystemExit("option lists diverge past the renamed entry")
             break
     if legacy is None:
@@ -121,7 +122,7 @@ def _replace(path: Path, old: str, new: str, expect: int | None) -> int:
 
 def _replace_regex(path: Path, pattern: str, new: str, expect: int) -> int:
     text = path.read_text(encoding="utf-8")
-    found, count = re.subn(pattern, new, text)
+    found, count = re.subn(pattern, new, text, flags=re.DOTALL)
     if count != expect:
         raise SystemExit(f"{path}: expected {expect} match(es) of {pattern!r}, found {count}")
     path.write_text(found, encoding="utf-8")
@@ -150,7 +151,7 @@ def main(argv: list[str]) -> int:
     _replace(schema_path, f'"{legacy}"', f'"{NEW_NAME}"', expect=1)
     text = schema_path.read_text(encoding="utf-8")
     key = '["' + NEW_CODE + '"]'
-    compat_line = f'        {key:<12} = "{NEW_NAME}",'
+    compat_line = f'    {key:<12} = "{NEW_NAME}",'
     anchor = f' = "{NEW_NAME}",'
     lines = text.splitlines(keepends=True)
     hit = [i for i, line in enumerate(lines) if anchor in line]
@@ -175,15 +176,23 @@ def main(argv: list[str]) -> int:
         "}\n\n"
     )
     text = text.replace(table_anchor, table + table_anchor, 1)
-    branch_anchor = "            return prefix .. name\n"
-    if text.count(branch_anchor) != 1:
-        raise SystemExit(f"{schema_path}: replace_schema return anchor not unique")
-    branch = (
-        "            if legacy_schema_names[name] then\n"
+    branch_anchor = (
+        "            if is_schema_name(name) then\n"
+        "                matched = matched + 1\n"
         "                return prefix .. target_schema\n"
         "            end\n"
+        "            return prefix .. name\n"
     )
-    text = text.replace(branch_anchor, branch + branch_anchor, 1)
+    if text.count(branch_anchor) != 1:
+        raise SystemExit(f"{schema_path}: replace_schema_content anchor not unique")
+    branch = (
+        "            if is_schema_name(name) or legacy_schema_names[name] then\n"
+        "                matched = matched + 1\n"
+        "                return prefix .. target_schema\n"
+        "            end\n"
+        "            return prefix .. name\n"
+    )
+    text = text.replace(branch_anchor, branch, 1)
     schema_path.write_text(text, encoding="utf-8")
 
     # 5. Input-type marker: value becomes the new stem, comment the new name.
@@ -195,7 +204,7 @@ def main(argv: list[str]) -> int:
     _replace(shared / STATS_LUA, legacy, NEW_NAME, expect=1)
 
     # 7. Final sweep: the old name and old code survive only in the two
-    #    intentional compatibility spots inside set_schema.lua.
+    #    intentional compatibility spots inside set_input_types.lua.
     for rel in [ALGEBRA, WANXIANG_LUA, STATS_LUA, *CUSTOM_TEMPLATES]:
         text = (shared / rel).read_text(encoding="utf-8")
         if legacy in text or legacy_stem in text:
@@ -210,58 +219,58 @@ def main(argv: list[str]) -> int:
     if patched.count(f'"{NEW_CODE}"') != 1:
         raise SystemExit(f"{schema_path}: new code must appear exactly once")
 
-    # 8. Distribution-name neutralization (G6-P2-B). The statistics
-    #    display-name map is keyed by distribution; in Hime the lookup
-    #    key is always the distribution code name ("Hime"), which is not
-    #    in the map, so the call falls through to the name itself -- the
-    #    whole table is dead here and collapses to the neutral default.
+    # 8. Distribution-name neutralization (G6-P2-B). wanxiang.lua's
+    #    frontend table maps other distributions' code names to display
+    #    names and mobile flags; in Hime the lookup key is always the
+    #    distribution code name ("Hime"), which is not in the table, so
+    #    the entry is already nil here and mobile detection goes by
+    #    data-directory path -- the whole table is dead and empties out.
+    wanxiang_path = shared / WANXIANG_LUA
     _replace_regex(
-        shared / STATS_LUA,
-        r"local names = \{[^}]*\}",
-        'local names = {\n        default="Hime",\n    }',
+        wanxiang_path,
+        r"local frontends = \{.*?\n\}",
+        "local frontends = {}",
         expect=1,
     )
 
-    # 9. Distribution branch literals in wanxiang.lua: every
-    #    `lower_dist == "..."` comparison names another distribution.
-    #    All nine are false in Hime (distribution code name "Hime");
-    #    replacing each literal with the neutral key keeps every branch
-    #    result identical. Guard: the count must stay nine, and no
-    #    literal may ever be Hime itself (that would flip a branch).
-    wanxiang_path = shared / WANXIANG_LUA
-    literals = re.findall(r'lower_dist == "([^"]+)"', wanxiang_path.read_text(encoding="utf-8"))
-    if len(literals) != 9:
-        raise SystemExit(f"{wanxiang_path}: expected 9 lower_dist literals, found {len(literals)}")
+    # 9. Distribution branch literals in wanxiang.lua: the
+    #    special-desktop check compares the code name against three
+    #    other distributions. All three are false in Hime; replacing
+    #    each literal with the neutral key keeps the result identical.
+    #    Guard: the count must stay three, and no literal may ever be
+    #    Hime itself (that would flip the branch).
+    literals = re.findall(r'code == "([^"]+)"', wanxiang_path.read_text(encoding="utf-8"))
+    if len(literals) != 3:
+        raise SystemExit(f"{wanxiang_path}: expected 3 code literals, found {len(literals)}")
     if any(literal.lower() == "hime" for literal in literals):
-        raise SystemExit(f"{wanxiang_path}: lower_dist literal collides with Hime")
+        raise SystemExit(f"{wanxiang_path}: code literal collides with Hime")
     _replace_regex(
         wanxiang_path,
-        r'lower_dist == "[^"]+"',
-        f'lower_dist == "{NEUTRAL_DIST}"',
-        expect=9,
-    )
-    # The three trailing comments on the neutralized lines named the
-    # distributions; the `or`/`then` they hung on stays, the comment goes.
-    _replace_regex(
-        wanxiang_path,
-        r'(lower_dist == "hime-neutral" (?:or|then)) *--[^\n]*',
-        r"\1",
+        r'code == "[^"]+"',
+        f'code == "{NEUTRAL_DIST}"',
         expect=3,
     )
 
-    # 10. Distribution names in wanxiang.lua comments: cut at a fixed
-    #     neutral anchor, never spelling the names.
-    #     - desktop-environment doc line: drop the parenthetical list.
+    # 10. Remaining distribution names in wanxiang.lua: one dead
+    #     display-name branch keyed by another app's data path (never
+    #     taken in Hime), plus comments cut at fixed neutral anchors.
     _replace_regex(
         wanxiang_path,
-        r"--- 判断是否为需要特殊处理的桌面环境（[^）]*）",
-        "--- 判断是否为需要特殊处理的桌面环境",
+        r'elseif user:find\("[^"]+", 1, true\) or shared:find\("[^"]+", 1, true\) then\n'
+        r'            name = "[^"]+"',
+        'elseif false then\n            name = "Rime"',
+        expect=1,
+    )
+    _replace_regex(
+        wanxiang_path,
+        r"-- 一些 \S+ 版本在标识末尾带有零宽空格。",
+        "-- 一些前端版本在标识末尾带有零宽空格。",
         expect=1,
     )
     #     - get_user_id workaround note: drop the "as <names>" clause.
     _replace_regex(
         wanxiang_path,
-        r"---作为.*`rime_api\.get_user_id\(\)` 的一个 workaround",
+        r"---作为[^\n]*`rime_api\.get_user_id\(\)` 的一个 workaround",
         "--- `rime_api.get_user_id()` 的一个 workaround",
         expect=1,
     )
@@ -300,15 +309,14 @@ def main(argv: list[str]) -> int:
         expect=2,
     )
 
-    # 13. Positive re-check: the two lua files now carry only the
-    #     neutral distribution key (no spelling of old names anywhere).
+    # 13. Positive re-check: wanxiang.lua now carries only the empty
+    #     frontend table and the neutral distribution key.
     wanxiang_text = wanxiang_path.read_text(encoding="utf-8")
-    if set(re.findall(r'lower_dist == "([^"]+)"', wanxiang_text)) != {NEUTRAL_DIST}:
-        raise SystemExit(f"{wanxiang_path}: lower_dist literals are not all neutral")
-    stats_text = (shared / STATS_LUA).read_text(encoding="utf-8")
-    if stats_text.count('local names = {\n        default="Hime",\n    }') != 1:
-        raise SystemExit(f"{shared / STATS_LUA}: neutral names table not found")
-    print("patched: algebra + 4 custom templates + set_schema + wanxiang + statistics + symbols + dist names")
+    if wanxiang_text.count("local frontends = {}") != 1:
+        raise SystemExit(f"{wanxiang_path}: empty frontends table not found")
+    if set(re.findall(r'code == "([^"]+)"', wanxiang_text)) != {NEUTRAL_DIST}:
+        raise SystemExit(f"{wanxiang_path}: code literals are not all neutral")
+    print("patched: algebra + 3 custom templates + set_input_types + wanxiang + statistics + symbols + dist names")
     return 0
 
 
