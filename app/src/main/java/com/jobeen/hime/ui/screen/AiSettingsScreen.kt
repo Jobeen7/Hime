@@ -59,15 +59,14 @@ import kotlinx.coroutines.withContext
 
 /**
  * 命令面板管理页（WO52 9.1，设置一级入口 `ai`，标题“命令面板”）：
- * 服务商（自填 API Token）＋指令（直达剪贴板文本＋重置模板）＋
- * 提示词列表＋命令面板前缀配置。
+ * 服务商（自填 API Token）＋指令（直达剪贴板文本＋重置模板）。
+ * 系统／用户提示词只列不改的展示与命令面板前缀组已删，默认绑定不动。
  *
  * 411dp 排布：沿用 PhraseSettingsScreen 的家规——标题＋副标题行
  * （16sp／14sp，省略），开关行“标题＋一行说明＋右侧 Switch”，
  * 文本框全宽，无横向溢出。
  *
- * 已知范围：提示词只列不改（增删改提示词不在 9.1 单子内）；
- * 对话历史只存不聊（无完整对话 UI，数据层＋指令直达已接好）。
+ * 已知范围：对话历史只存不聊（无完整对话 UI，数据层＋指令直达已接好）。
  */
 @Composable
 fun AiSettingsScreen(
@@ -81,8 +80,6 @@ fun AiSettingsScreen(
     var providers by remember { mutableStateOf<List<AIProvider>>(emptyList()) }
     var models by remember { mutableStateOf<Map<String, AIProviderModel?>>(emptyMap()) }
     var instructions by remember { mutableStateOf(AiSeeds.instructions) }
-    var systemPrompts by remember { mutableStateOf(AiSeeds.systemPrompts) }
-    var userPrompts by remember { mutableStateOf(AiSeeds.userPrompts) }
     var refreshTick by remember { mutableStateOf(0) }
     // UI-2：自定义类型只存 saveable id，再由列表派生（旋转不丢正在编的条目）。
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -111,9 +108,6 @@ fun AiSettingsScreen(
     var running by remember { mutableStateOf(false) }
     val aiRunFailedText = stringResource(R.string.ai_run_failed)
     val aiMissingTokenText = stringResource(R.string.ai_missing_token)
-    var aiPrefix by rememberSaveable { mutableStateOf(AiPrefs.getCommandViewAiPrefix(context)) }
-    var aiHistoryPrefix by rememberSaveable { mutableStateOf(AiPrefs.getCommandViewAiHistoryPrefix(context)) }
-    var historyLimit by rememberSaveable { mutableStateOf(AiPrefs.getConversationHistoryLimit(context).toString()) }
     // AI 编辑面板两开关（AiEditPrefs）：面板总开关/自动选提示词。
     // default_to_last_asr 键保留 PREVIEW（语音指令入口未接线，无开关行）。
     var aiEditPanelEnabled by remember { mutableStateOf(AiEditPrefs.isPanelEnabled(context)) }
@@ -135,8 +129,6 @@ fun AiSettingsScreen(
             }
             providers = loadedProviders
             instructions = repository.getInstructions()
-            systemPrompts = repository.getSystemPrompts()
-            userPrompts = repository.getUserPrompts()
         }
     }
 
@@ -455,84 +447,6 @@ fun AiSettingsScreen(
             PrismTextButton(
                 text = stringResource(R.string.ai_reset_instructions),
                 onClick = { confirmReset = true },
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_system_prompts),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            for (prompt in systemPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
-                    if (prompt.purpose.isNotEmpty()) {
-                        Text(
-                            text = prompt.purpose,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = prismColors.secondaryLabel,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.ai_user_prompts),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            for (prompt in userPrompts) {
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(text = prompt.name, style = MaterialTheme.typography.bodyLarge)
-                    if (prompt.purpose.isNotEmpty()) {
-                        Text(
-                            text = prompt.purpose,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = prismColors.secondaryLabel,
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        ScreenComponent.GroupCard {
-            Text(
-                text = stringResource(R.string.ai_prefix_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            PrismTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = aiPrefix,
-                onValueChange = {
-                    aiPrefix = it
-                    AiPrefs.setCommandViewAiPrefix(context, it)
-                },
-                label = { Text(stringResource(R.string.ai_prefix)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PrismTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = aiHistoryPrefix,
-                onValueChange = {
-                    aiHistoryPrefix = it
-                    AiPrefs.setCommandViewAiHistoryPrefix(context, it)
-                },
-                label = { Text(stringResource(R.string.ai_history_prefix)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            PrismTextField(
-                shape = MaterialTheme.shapes.medium,
-                value = historyLimit,
-                onValueChange = {
-                    historyLimit = it.filter { c -> c.isDigit() }
-                    historyLimit.toIntOrNull()?.let { n ->
-                        AiPrefs.setConversationHistoryLimit(context, n)
-                    }
-                },
-                label = { Text(stringResource(R.string.ai_history_limit)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
             )
         }
         Spacer(modifier = Modifier.height(12.dp))

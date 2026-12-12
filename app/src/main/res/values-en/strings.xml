@@ -141,8 +141,6 @@
     <string name="ai_edit_prompt">Polish prompt</string>
     <string name="ai_edit_skip_polish">Skip polishing</string>
     <string name="ai_empty_result">No result generated</string>
-    <string name="ai_history_limit">Conversation history limit (messages)</string>
-    <string name="ai_history_prefix">AI history prefix</string>
     <string name="ai_instructions">Instructions</string>
     <string name="ai_missing_token">Enter your API token in the provider settings first</string>
     <string name="ai_new_provider">New provider</string>
@@ -150,8 +148,6 @@
     <string name="ai_no_instructions">No instructions yet</string>
     <string name="ai_no_model">No model configured for this provider</string>
     <string name="ai_no_provider">No AI provider configured</string>
-    <string name="ai_prefix">AI prefix</string>
-    <string name="ai_prefix_title">Command panel prefix</string>
     <string name="ai_provider_add">Add provider</string>
     <string name="ai_provider_api_path">API path (apiPath)</string>
     <string name="ai_provider_base_url">Base URL</string>
@@ -176,10 +172,8 @@
     <string name="ai_first_use_confirm_ok">Got it</string>
     <string name="ai_run_failed">Instruction not found; cannot run</string>
     <string name="ai_running">Generating…</string>
-    <string name="ai_system_prompts">System prompts</string>
     <string name="ai_theme_assistant_title">AI theme assistant</string>
     <string name="ai_title">Command panel</string>
-    <string name="ai_user_prompts">User prompts</string>
     <string name="apk_download_complete_click_to_install">Download complete, tap to install</string>
     <string name="apk_download_failed_with_reason">Download failed: %1$s</string>
     <string name="apk_download_notification_title">Downloading app update</string>
