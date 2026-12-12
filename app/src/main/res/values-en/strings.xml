@@ -1623,7 +1623,6 @@
     <string name="schema_enabled_only_footnote">Only currently enabled schemes are shown here. To add, remove, or reorder schemes, tap \"…\" at the top right, then \"Edit scheme list\".</string>
     <string name="schema_files">Files</string>
     <string name="files_scheme_title">Scheme files</string>
-    <string name="schema_files_no_handler">No app available to open scheme files</string>
     <string name="schema_grammar_model_desc">Enable the grammar model to improve whole-sentence input accuracy</string>
     <string name="schema_grammar_model_failed">Download failed. Please try again.</string>
     <string name="schema_grammar_model_ready">Ready</string>

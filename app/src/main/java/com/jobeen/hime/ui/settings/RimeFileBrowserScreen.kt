@@ -3,6 +3,7 @@ package com.jobeen.hime.ui.settings
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,6 +160,16 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     }
 
     LaunchedEffect(currentDir) { refresh() }
+
+    // 物理返回逐级退：看文件→关查看器，子目录→上级，根目录→交宿主。
+    // 宿主外层 BackHandler 只在根目录层生效，不截断子目录返回。
+    BackHandler {
+        when {
+            viewingFile != null -> viewingFile = null
+            currentDir != rootDir -> currentDir = currentDir.parentFile ?: rootDir
+            else -> onBack()
+        }
+    }
 
     val viewing = viewingFile
     if (viewing != null) {
