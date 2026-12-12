@@ -108,8 +108,6 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false
             stringResource(R.string.merged_backup_title) to stringResource(R.string.merged_backup_sub)
         MergeFeatureGate.Feature.LAYOUT_CONVERT ->
             stringResource(R.string.merged_layoutconv_title) to stringResource(R.string.merged_layoutconv_sub)
-        MergeFeatureGate.Feature.IDS_LOOKUP ->
-            stringResource(R.string.ids_reverse_title) to stringResource(R.string.row_sub_ids_reverse)
         // 其余 4 个门控各有归属页（开关在页内），此处只给标题以备复用。
         MergeFeatureGate.Feature.LANGUAGE_LEARNING ->
             stringResource(R.string.language_learning_title) to stringResource(R.string.row_sub_language_learning)

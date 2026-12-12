@@ -103,10 +103,6 @@ object MergeWiring {
                 p.getBoolean(MergePrefs.KEY_LAYOUT, false),
             )
             MergeFeatureGate.setEnabled(
-                MergeFeatureGate.Feature.IDS_LOOKUP,
-                p.getBoolean(MergePrefs.KEY_IDS_LOOKUP, IdsPrefs.DEFAULT_ENABLED),
-            )
-            MergeFeatureGate.setEnabled(
                 MergeFeatureGate.Feature.LANGUAGE_LEARNING,
                 p.getBoolean(MergePrefs.KEY_LANGUAGE_LEARNING, LanguageLearningPrefs.DEFAULT_ENABLED),
             )
@@ -167,7 +163,6 @@ object MergeWiring {
         MergeFeatureGate.Feature.SCRIPT_EXT -> MergePrefs.KEY_SCRIPT_ALLOW
         MergeFeatureGate.Feature.BACKUP -> MergePrefs.KEY_BACKUP_ON
         MergeFeatureGate.Feature.LAYOUT_CONVERT -> MergePrefs.KEY_LAYOUT
-        MergeFeatureGate.Feature.IDS_LOOKUP -> MergePrefs.KEY_IDS_LOOKUP
         MergeFeatureGate.Feature.LANGUAGE_LEARNING -> MergePrefs.KEY_LANGUAGE_LEARNING
         MergeFeatureGate.Feature.POETRY_PROMPTS -> MergePrefs.KEY_POETRY
         MergeFeatureGate.Feature.KB_SCREENSHOT -> MergePrefs.KEY_KB_SCREENSHOT

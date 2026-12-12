@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import com.jobeen.hime.R
-import com.jobeen.hime.ui.screen.IdsReverseScreen
 import com.jobeen.hime.ui.screen.LanguageLearningScreen
 import com.jobeen.hime.ui.screen.MergedMultilangSection
 import com.jobeen.hime.ui.screen.ParentSectionList
@@ -25,7 +24,7 @@ import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
 /**
  * 输入方案页（分类迁移）：父页＋子页。
- * 子页：输入方案／方案更新／RIME／部件反查／外语学习／多语言引擎
+ * 子页：输入方案／方案更新／RIME／外语学习／多语言引擎
  * （多语言门控＋路由／目录／下载／查词，见 MergedMultilangSection）。
  * RIME 子页：部署／同步只走主页 FAB，重置只留关于页。
  */
@@ -60,7 +59,6 @@ class SchemaSettingsActivity : ImeActivity() {
             // S3：Rime AI 助手（Compose 屏，不另起 Activity；入口在 RIME 页
             // 与设置搜索，见 MainSettingsCatalog 的 rime_assistant 行）。
             "rime_assistant" -> RimeAssistantScreen(onBack = { nav.back { finish() } })
-            "ids_lookup" -> IdsReverseScreen(onBack = { nav.back { finish() } })
             "language_learning" -> LanguageLearningScreen(onBack = { nav.back { finish() } })
             "multilang" -> SettingsPageScaffold(
                 title = stringResource(R.string.merged_multilang_title),
@@ -86,11 +84,6 @@ class SchemaSettingsActivity : ImeActivity() {
                         title = stringResource(R.string.rime_title),
                         subtitle = stringResource(R.string.row_sub_rime),
                         onClick = { nav.open("rime") },
-                    ),
-                    ParentSectionRow(
-                        title = stringResource(R.string.ids_reverse_title),
-                        subtitle = stringResource(R.string.row_sub_ids_reverse),
-                        onClick = { nav.open("ids_lookup") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.language_learning_title),

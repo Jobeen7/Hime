@@ -2,8 +2,6 @@
 
 package com.jobeen.hime.engine
 
-import com.jobeen.hime.data.merge.IdsIndex
-import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.PoetryPack
 import com.jobeen.hime.data.merge.PoetryStore
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
@@ -45,56 +43,6 @@ class NativeCandidateFrameTest {
         val out = calculatorPrefixCandidates("", "(2+3)*4")
         assertEquals(1, out.size)
         assertEquals("20", out[0].text)
-    }
-
-    // ---- E08 部件反查 IDS 前缀候选 ----
-
-    private fun idsLoaded(): IdsIndex.Loaded {
-        val entries = listOf(
-            "林\t⿰木木",
-            "杏\t⿱木口",
-            "森\t⿱木林",
-            "句\t⿰口勹",
-            "明\t⿰日月",
-            "木\t木",
-            "口\t口",
-        ).mapNotNull { IdsLookup.parseIdsLine(it) }
-        return IdsIndex.Loaded(
-            IdsLookup.buildIndex(entries),
-            entries.associate { it.char to it.ids },
-        )
-    }
-
-    @Test
-    fun idsPrefix_components_returnsChars() {
-        val out = idsLookupPrefixCandidates("I木木", idsLoaded())
-        assertEquals(1, out.size)
-        assertEquals("林", out[0].text)
-        assertEquals(Candidate.TYPE_IDS_LOOKUP, out[0].type)
-        assertEquals(Candidate.IDS_LOOKUP_INDEX_BASE, out[0].index)
-        assertEquals("⿰木木", out[0].comment)
-    }
-
-    @Test
-    fun idsPrefix_muKou_returnsXing() {
-        val out = idsLookupPrefixCandidates("I木口", idsLoaded())
-        assertEquals(listOf("杏"), out.map { it.text })
-        assertEquals("⿱木口", out[0].comment)
-    }
-
-    @Test
-    fun idsPrefix_mixedPinyin_returnsLin() {
-        val out = idsLookupPrefixCandidates("Imumu", idsLoaded())
-        assertEquals(listOf("林"), out.map { it.text })
-    }
-
-    @Test
-    fun idsPrefix_nonQueryOrNoData_returnsEmpty() {
-        val loaded = idsLoaded()
-        assertTrue(idsLookupPrefixCandidates("lin", loaded).isEmpty())
-        assertTrue(idsLookupPrefixCandidates("I", loaded).isEmpty())
-        assertTrue(idsLookupPrefixCandidates("I木木", null).isEmpty())
-        assertTrue(idsLookupPrefixCandidates("I日日", loaded).isEmpty())
     }
 
     // ---- E03 诗词提示前缀候选 ----

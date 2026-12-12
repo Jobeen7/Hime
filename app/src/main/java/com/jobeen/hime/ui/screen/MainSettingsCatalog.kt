@@ -117,7 +117,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
  * 搜索路径的页名／组名按父页解析。未列出的键即父页键本身。
  */
 fun parentPageKey(key: String): String = when (key) {
-    "scheme_update", "rime", "rime_assistant", "ids_lookup", "language_learning", "multilang" -> "schema"
+    "scheme_update", "rime", "rime_assistant", "language_learning", "multilang" -> "schema"
     "smart_prediction", "contacts", "smart_learning" -> "candidates"
     "dict_manage", "poetry" -> "userdict"
     "js_toolbar_plugins" -> "toolbar"
@@ -203,9 +203,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // E3：词库自学习页（§3.2-1）挂接——页标题行一列；页内 4 个开关
     // 按 NEW-4(a) 不单独立行（经本页标题搜到、再点进页内找到）。
     CatalogRow(R.string.smart_learning_title, "smart_learning"),
-    // 部件反查 IDS（E08）：开关行与数据行都进反查页。
-    CatalogRow(R.string.ids_lookup_enable, "ids_lookup"),
-    CatalogRow(R.string.ids_data_download, "ids_lookup"),
     // 外语学习（E04）：开关行与只显示命中项行都进学习页。
     CatalogRow(R.string.language_learning_enable, "language_learning"),
     CatalogRow(R.string.language_learning_hits_only, "language_learning"),
@@ -326,11 +323,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.app_language, "appearance", R.string.app_language, R.string.app_language),
     CatalogRow(R.string.fonts_title, "appearance", R.string.appearance_title),
     // P2-2：8 个零行目录页补静态行（标题稳定的开关／入口行），每页至少一行。
-    // 输入方案父页：父页列表的 4 个子页入口行（方案管理本身是动态方案列表，
+    // 输入方案父页：父页列表的 3 个子页入口行（方案管理本身是动态方案列表，
     // 不进索引；多语言入口行已在 multilang 别名下）。
     CatalogRow(R.string.schema_update_title, "schema"),
     CatalogRow(R.string.rime_title, "schema"),
-    CatalogRow(R.string.ids_reverse_title, "schema"),
     CatalogRow(R.string.language_learning_title, "schema"),
     // 键盘菜单页：列表是用户自选菜单（动态），页内唯一静态操作标题是
     // 底部“恢复默认”按钮（TextButton，无行锚点，点按只开页）。
@@ -381,7 +377,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
 val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "about", "ai", "appearance", "backup", "candidates", "clipboard",
     "clipboard_sync",
-    "ids_lookup",
     "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",

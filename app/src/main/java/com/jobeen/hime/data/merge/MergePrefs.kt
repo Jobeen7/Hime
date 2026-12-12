@@ -37,8 +37,6 @@ object MergePrefs {
     const val KEY_NEIGHBOR_LEARNED = "merge_neighbor_learned"
     /** 最近一次应用的皮肤包布局 id（空 = 未应用）。 */
     const val KEY_BDS_SKIN = "merge_bds_skin"
-    /** 部件反查 IDS 开关（E08；默认关，与源实现一致）。 */
-    const val KEY_IDS_LOOKUP = "merge_ids_lookup"
     /** 外语学习总开关（E04；默认关，与源实现一致）。 */
     const val KEY_LANGUAGE_LEARNING = "merge_language_learning"
     /** 外语学习只显示命中项（E04；默认开，与源实现一致）。 */
@@ -108,7 +106,6 @@ object MergePrefs {
         KEY_COMMIT_ROLLBACK -> "true"
         KEY_COMMIT_ROLLBACK_MAX -> "500"
         KEY_CANDIDATE_DEMOTED -> ""
-        KEY_IDS_LOOKUP -> "false"
         KEY_POETRY -> "false"
         KEY_KB_SCREENSHOT -> "false"
         KEY_CONTACTS_SUGGEST -> "false"

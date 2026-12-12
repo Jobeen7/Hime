@@ -153,20 +153,21 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 162（外观编辑删、应用外观行换桌面图标行）：补行须同步改此断言（#329 教训）；24 个活页
-        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
-        // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
+        // 总行数钉死 159：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
+        // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
+        // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(161, catalogRows().size)
+        assertEquals(158, catalogRows().size)
     }
 
     @Test
     fun catalogPages_twentyTwoKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页；2026-12-12 分类合并：7 组 → 与五页签一致的 5 组，页序按页签归属重排。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
-        // 输入方案页 ← scheme_update／rime／ids_lookup／language_learning／
-        // 多语言；候选与预测页 ← smart_prediction／contacts／
+        // 输入方案页 ← scheme_update／rime／language_learning／
+        // 多语言／方案工具；候选与预测页 ← smart_prediction／contacts／
         // 词库自学习；词库页 ← dict_manage／poetry；工具栏页 ←
         // js_toolbar_plugins；九宫格快捷符号页；剪贴板页 ←
         // clipboard_sync；命令面板页 ← neural_rerank／助手／AI 主题助手；
@@ -223,7 +224,6 @@ class MainSettingsCatalogTest {
             "scheme_update" to "schema",
             "rime" to "schema",
             "rime_assistant" to "schema",
-            "ids_lookup" to "schema",
             "language_learning" to "schema",
             "multilang" to "schema",
             "smart_prediction" to "candidates",

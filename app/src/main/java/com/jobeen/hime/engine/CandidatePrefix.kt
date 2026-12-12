@@ -6,8 +6,6 @@ import com.jobeen.hime.data.manager.RareCharPolicy
 import com.jobeen.hime.data.merge.ContactCandidates
 import com.jobeen.hime.data.merge.ContactIndex
 import com.jobeen.hime.data.merge.ContactItem
-import com.jobeen.hime.data.merge.IdsIndex
-import com.jobeen.hime.data.merge.IdsLookup
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.PoetryLookup
 import com.jobeen.hime.data.merge.PoetryStore
@@ -18,7 +16,7 @@ import com.jobeen.hime.input.calculator.CalculatorExpression
 
 /**
  * D8：候选前缀注入（自 RimeEngine 抽出，行为不变）——
- * 候选栏首部各路前缀候选的纯构造：计算器／诗词／部件反查／联系人／
+ * 候选栏首部各路前缀候选的纯构造：计算器／诗词／联系人／
  * 生僻字补字帧／native 分页帧。门控与插入位置由调用方 [RimeEngine]
  * 在 restoreCandidates 里判定，本文件只做查询与成帧本身。
  */
@@ -88,36 +86,6 @@ internal fun poetryPrefixCandidates(
             text = hit.text,
             comment = hit.packTitle,
             type = Candidate.TYPE_POETRY,
-        )
-    }
-}
-
-/**
- * 部件反查 IDS 候选（E08，纯函数）：组字码以 `I` 开头且能切出部件时反查
- * （汉字部件/拼音混打，如 `I木木`→林、`I木口`→杏、`Imumu`→林）；
- * 无数据（loaded 为 null）/ 非反查输入 / 无命中返回空表。
- * text=字、comment=该字的 IDS 拆分式（无式时回退查询尾）；序号自
- * [Candidate.IDS_LOOKUP_INDEX_BASE] 起排，与 Rime 序号永不相撞。
- * 门控（[MergeFeatureGate.Feature.IDS_LOOKUP]）由调用方 [RimeEngine]
- * 在 restoreCandidates 里判定，本函数只做查询本身。
- */
-internal fun idsLookupPrefixCandidates(
-    code: String,
-    loaded: IdsIndex.Loaded?,
-    maxResults: Int = 20,
-): List<Candidate> {
-    if (loaded == null) return emptyList()
-    val query = code.trim()
-    if (!IdsLookup.isIdsQuery(query)) return emptyList()
-    val chars = IdsLookup.lookup(query, loaded.index)
-    if (chars.isEmpty()) return emptyList()
-    val tail = query.substring(1)
-    return chars.take(maxResults).mapIndexed { position, char ->
-        Candidate(
-            index = Candidate.IDS_LOOKUP_INDEX_BASE + position,
-            text = char,
-            comment = loaded.formulas[char] ?: tail,
-            type = Candidate.TYPE_IDS_LOOKUP,
         )
     }
 }

@@ -72,10 +72,6 @@ package com.jobeen.hime.data.merge
  * 解析为 LayoutModel，主键盘构建链已接通（`custom:pack-*` 经
  * buildCustomKeyboard 建键盘）+ 布局页可切换 + 单测通过；逐套真机
  * 渲染尚未验证，核验通过后翻 READY。
- * ids_lookup（E08 部件反查 IDS）：PREVIEW——`I` 前缀反查（汉字部件/拼音
- * 混打，`I木木`→林、`I木口`→杏）+ IDS 文本数据另下载（读回校验 + 失败
- * 回滚）+ 候选栏前缀注入已接线，单测通过；真机键盘同步尚未验证，
- * 核验通过后翻 READY。
  * asr_failover（D04 主备引擎与本地兜底）：PREVIEW——主备切换纯策略 +
  * 兜底音频缓冲（切换不丢已录音频）+ 云端会话保留音频重放泵（2 倍速，
  * 先于新录音频）+ 离线端种子注入 + 窗口层主→备→本地串行切换已接通，
@@ -241,10 +237,6 @@ object FeatureRegistry {
         // 未接方案部署链（停用需重新部署才生效），真机键盘同步与
         // 大库性能尚未验证，核验通过后翻 READY。
         Entry("dict_manage", Category.SCHEME, Status.PREVIEW),
-        // E08 部件反查 IDS：`I` 前缀反查（汉字部件/拼音混打）+ IDS 文本数据
-        // 另下载（读回校验 + 失败回滚）+ 候选栏前缀注入已接线，单测通过；
-        // 真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("ids_lookup", Category.INPUT_STYLE, Status.PREVIEW),
         // E09 符号补全：成对符号全/半角两套 + 3 个独立开关（总／半角／
         // 全角），右半边跳过、密码框禁用已接通生产分发路径
         // （KeyActionHandler.commitOrPair），单测通过；真机逐项
