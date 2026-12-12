@@ -208,11 +208,6 @@ class G3P2StringsTest {
         )) {
             assertFalse("壁纸诊断仍有中文硬编码：$literal", palette.contains(literal))
         }
-        val editor = read("ui/screen/AppearanceEditorScreen.kt")
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"壁纸取色需要 Android 12 及以上\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"系统未返回壁纸颜色\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"系统壁纸色调读不到\""))
-        assertFalse("外观页不得重复写壁纸诊断文案", editor.contains("\"壁纸配色对比度不足\""))
     }
 
     @Test

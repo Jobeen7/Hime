@@ -300,15 +300,15 @@ class MainActivity : ImeActivity() {
                 )
             },
             onOpenAppearance = {
+                // 应用外观已并入外观与主题页，只留一份入口。
                 startActivity(
-                    Intent(this@MainActivity, AppearanceActivity::class.java)
-                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "app")
+                    Intent(this@MainActivity, AboutActivity::class.java)
+                        .putExtra(AboutActivity.EXTRA_SECTION, "theme")
                 )
             },
             onOpenAppearanceFonts = {
                 startActivity(
                     Intent(this@MainActivity, AppearanceActivity::class.java)
-                        .putExtra(AppearanceActivity.EXTRA_CATEGORY, "fonts")
                 )
             },
             onOpenClipboard = {

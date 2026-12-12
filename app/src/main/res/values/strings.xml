@@ -1648,8 +1648,6 @@
     <string name="user_dict_cancel">取消</string>
 
     <string name="appearance_title">外观</string>
-    <string name="appearance_editor_title">外观编辑</string>
-    <string name="appearance_editor_subtitle">外观预设与壁纸取色</string>
     <string name="appearance_preview_group">预览</string>
     <string name="appearance_preview_light">浅色</string>
     <string name="appearance_preview_dark">深色</string>
@@ -2791,7 +2789,6 @@
     <string name="theme_group_tab_anim">标签动画</string>
     <string name="theme_group_glass">液态玻璃</string>
     <string name="theme_group_font">字号</string>
-    <string name="appearance_more_group">更多外观</string>
     <string name="theme_mode_follow">跟随系统</string>
     <string name="theme_mode_monet">莫奈色</string>
     <string name="theme_mode_light">浅色</string>

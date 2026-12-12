@@ -141,28 +141,22 @@ class TabEntryReachabilityTest {
             "关于页内主题行须与目标页同名 about_theme_entry",
             about.contains("title = stringResource(R.string.about_theme_entry)"),
         )
-        // 外观三分类直达（键盘字体／应用外观／外观编辑）顶栏随分类走，
-        // 不许三入口进页全叫「外观」。
         val appearance = sourceText(base + "AppearanceScreen.kt")
         assertTrue(
-            "键盘字体直达顶栏须为 keyboard_fonts",
-            appearance.contains("AppearanceCategory.FONTS -> R.string.keyboard_fonts"),
+            "键盘字体页顶栏须为 keyboard_fonts",
+            appearance.contains("title = stringResource(R.string.keyboard_fonts)"),
         )
-        assertTrue(
-            "应用外观直达顶栏须为 app_appearance",
-            appearance.contains("AppearanceCategory.APP -> R.string.app_appearance"),
-        )
-        assertTrue(
-            "外观编辑直达顶栏须为 appearance_editor_title",
-            appearance.contains("AppearanceCategory.EDITOR -> R.string.appearance_editor_title"),
-        )
+        assertTrue("应用外观分类未删", !appearance.contains("AppearanceCategory.APP"))
+        assertTrue("外观编辑分类未删", !appearance.contains("AppearanceCategory.EDITOR"))
+        val themePage = sourceText(base + "HimeThemeScreen.kt")
+        assertTrue("更多外观标题未删", !themePage.contains("appearance_more_group"))
+        assertTrue("桌面图标未移入外观与主题页", themePage.contains("R.string.launcher_icon_title"))
+        assertTrue("外观编辑入口未删", !themePage.contains("appearance_editor"))
     }
 
     @Test
     fun deadRowClick_appearanceEditorRemoved() {
-        // appearance_editor 的 rowClick 无任何调用方：不在页签键表、
-        // 不在深链键表、目录行也不指它（外观编辑真入口在
-        // HimeThemeScreen 行内直达 AppearanceActivity editor 分类）。
+        // 外观编辑已整删：无 rowClick、无回调、主题页无入口。
         val main = sourceText(
             "app/src/main/java/com/jobeen/hime/ui/screen/MainScreen.kt",
         )
@@ -171,7 +165,7 @@ class TabEntryReachabilityTest {
         val theme = sourceText(
             "app/src/main/java/com/jobeen/hime/ui/screen/HimeThemeScreen.kt",
         )
-        assertTrue("外观编辑真入口被误删", theme.contains("EXTRA_CATEGORY, \"editor\""))
+        assertTrue("外观编辑入口未删", !theme.contains("appearance_editor"))
     }
 
     @Test

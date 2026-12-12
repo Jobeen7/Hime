@@ -3,7 +3,7 @@
 package com.jobeen.hime.data.merge
 
 /**
- * 合并功能登记表（纯函数）：把 67 项已登记清单收敛为可门控的
+ * 合并功能登记表（纯函数）：把 66 项已登记清单收敛为可门控的
  * 功能大类，状态供设置页展示与后续移植里程碑使用。
  * 本表仅做登记，不加载任何重依赖，性能影响可忽略。
  * 状态语义：floating_keyboard READY 为输入法窗口内浮动真形态（键盘卡 +
@@ -44,7 +44,7 @@ package com.jobeen.hime.data.merge
  * 音节（真切分、只显示不可点选，引擎无音节选项动作）；内嵌输入
  * 模式下药丸本身不显示，音节条随之不显示（与药丸同限）。
  * 其余 PREVIEW 仅预览/回显、OFFLINE 零生产调用或仅演示；不得将预览/演示
- * 提升为 READY。早期“53 项”口径已删，以本表 67 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
+ * 提升为 READY。早期“53 项”口径已删，以本表 66 项为准。C01 加 t9_self_train 后为 59 项；E07 加 neural_rerank 后为 63 项；E03 加 poetry_prompts 后为 64 项；E02 加 kb_screenshot 后为 65 项；C07 加 contacts_permission 后为 66 项。
  * t9_self_train（C01 九键词组自训）：PREVIEW——词组自训模型
  * （数字线词组计数 + 三元搭配 + 导出/导入/清除）+ 打字上屏学习
  * + 候选提升已接通生产分发路径（RimeEngine 组字码捕获/学习/
@@ -59,15 +59,12 @@ package com.jobeen.hime.data.merge
  * importSkin/activateSkin 已可经设置页走到生产路径，双 CI 与主线重验
  * 已绿）。逐项翻 READY 的条件：该种格式导入→快照有布局→激活→键盘
  * 渲染出键，四步在真机逐项通过；只跑通单测或只合入不翻。S12 结论：
- * 本表是功能验收门控，状态字段保留（删字段会动 67 项登记与设置页
+ * 本表是功能验收门控，状态字段保留（删字段会动 66 项登记与设置页
  * 展示，不属皮肤运行时修法）；皮肤登记表本身（SkinCatalog）无状态
  * 字段，登记 = 列表、激活 = 单一 id。
  * skin_theme_editor（E11 主题可视化编辑器）：PREVIEW——编辑页
  * 真可用（改配色/单键 → 应用后真机键盘同步、补丁导出/导入），
  * 但像素级比对测试未在真机跑过，待阶段 3 验收后视情况升 READY。
- * appearance_editor（C26 外观编辑器 + 壁纸取色）：PREVIEW——预设/壁纸
- * 已接通生产配色路径（KeyboardColors.resolve + 偏好监听刷新），单测通过；
- * 真机键盘同步尚未验证，核验通过后翻 READY。
  * space_cursor_drag（C20 空格滑行移光标）：PREVIEW——空格键滑行按
  * 14dp 起步、24/12dp 自适应步进接通生产键盘（出厂空格 + 自创布局
  * 空格）与引擎移光标，单测通过；真机滑行手感尚未验证，核验通过后翻 READY。
@@ -206,9 +203,6 @@ object FeatureRegistry {
         // 才可折叠，生成结果为 LayoutModel、经 LayoutKeyDefBuilder 进
         // 通用布局键盘；单测通过，真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("auto_layout", Category.LAYOUT, Status.PREVIEW),
-        // C26 外观编辑器 + 壁纸取色：预设/壁纸已接通生产配色路径（KeyboardColors.resolve
-        // + 偏好监听刷新），单测通过；真机键盘同步尚未验证，核验通过后翻 READY。
-        Entry("appearance_editor", Category.APPEARANCE, Status.PREVIEW),
         // C20 空格滑行移光标：空格键滑行按 14dp 起步、24/12dp 自适应步进接通
         // 生产键盘（出厂空格 + 自创布局空格）与引擎移光标，单测通过；
         // 真机滑行手感尚未验证，核验通过后翻 READY。
@@ -357,7 +351,7 @@ object FeatureRegistry {
         // 生效、重训／清除／导入导出）尚未验证，核验通过后翻 READY。
         Entry("smart_prediction", Category.INPUT_STYLE, Status.PREVIEW),
         // C10 应用语言切换：简体中文（默认）+ 英文 values-en（设置面
-        // 237 键已译）+ 跟随系统；入口在外观页应用外观组，33+ 框架
+        // 237 键已译）+ 跟随系统；入口在外观与主题页，33+ 框架
         // locale 自动重建生效、33 以下包裹 + 重建；输入法服务与全部
         // Activity 均包裹 locale；其余约 1500 键暂无翻译、回落中文，
         // 单测覆盖归一化与英文覆盖率；真机逐项（切英文设置页变英文、

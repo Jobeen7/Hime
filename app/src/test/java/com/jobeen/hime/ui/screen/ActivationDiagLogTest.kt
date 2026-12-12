@@ -13,16 +13,6 @@ import org.junit.Test
 class ActivationDiagLogTest {
 
     @Test
-    fun `appearance editor logs preset wallpaper and reset actions`() {
-        val text = readMain("ui/screen/AppearanceEditorScreen.kt")
-        assertTrue(text.contains("\"appearance-editor\", \"preset_apply\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_pick_failed\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_apply\""))
-        assertTrue(text.contains("\"appearance-editor\", \"wallpaper_apply_failed\""))
-        assertTrue(text.contains("\"appearance-editor\", \"reset_default\""))
-    }
-
-    @Test
     fun `library logs all five activation ports`() {
         val text = readMain("ui/screen/BuiltinThemeScreen.kt")
         assertTrue(text.contains("\"library\", \"pack_family_apply\""))

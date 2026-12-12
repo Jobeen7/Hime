@@ -321,13 +321,10 @@ fun catalogRows(): List<CatalogRow> = listOf(
     ),
     // E3：AI 主题助手页（§3.2-2）挂接——页标题行一列。
     CatalogRow(R.string.ai_theme_assistant_title, "ai_theme_assistant"),
-    // 外观：应用外观、应用语言（C10）。
-    CatalogRow(R.string.app_appearance, "appearance", R.string.app_appearance),
-    CatalogRow(R.string.app_language, "appearance", R.string.app_appearance, R.string.app_language),
-    // 外观分类行（P2-2）：字体／外观编辑是外观页分类列表的静态行，
-    // 分段即分类列表分组标题（P2-8 补的 SettingsGroup 标题）。
+    // 外观与主题页内行：桌面图标、应用语言（应用外观／外观编辑已删）。
+    CatalogRow(R.string.launcher_icon_title, "appearance", R.string.launcher_icon_title),
+    CatalogRow(R.string.app_language, "appearance", R.string.app_language, R.string.app_language),
     CatalogRow(R.string.fonts_title, "appearance", R.string.appearance_title),
-    CatalogRow(R.string.appearance_editor_title, "appearance", R.string.appearance_title),
     // P2-2：8 个零行目录页补静态行（标题稳定的开关／入口行），每页至少一行。
     // 输入方案父页：父页列表的 4 个子页入口行（方案管理本身是动态方案列表，
     // 不进索引；多语言入口行已在 multilang 别名下）。

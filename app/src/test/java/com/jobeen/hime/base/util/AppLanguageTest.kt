@@ -82,7 +82,6 @@ class AppLanguageTest {
             "src/main/java/com/jobeen/hime/skin/icon/IconThemeQrCodec.kt",
             "src/main/java/com/jobeen/hime/skin/compat/CrossDeviceJson.kt",
             "src/main/java/com/jobeen/hime/skin/appearance/WallpaperPalette.kt",
-            "src/main/java/com/jobeen/hime/ui/screen/AppearanceEditorScreen.kt",
             "src/main/java/com/jobeen/hime/skin/editor/ThemeEditorPreview.kt",
             "src/main/java/com/jobeen/hime/skin/compat/BdsSkinParser.kt",
             "src/main/java/com/jobeen/hime/skin/compat/AppearanceJsonReader.kt",

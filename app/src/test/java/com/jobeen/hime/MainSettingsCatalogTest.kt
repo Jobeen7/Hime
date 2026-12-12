@@ -153,12 +153,12 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 163：补行须同步改此断言（#329 教训）；24 个活页
-        // 开关均可经所属页标题搜到，不单独立行。注：163 是 catalogRows()
+        // 总行数钉死 162（外观编辑删、应用外观行换桌面图标行）：补行须同步改此断言（#329 教训）；24 个活页
+        // 开关均可经所属页标题搜到，不单独立行。注：162 是 catalogRows()
         // 的真实行数（163 删 default_to_last_asr 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(163, catalogRows().size)
+        assertEquals(162, catalogRows().size)
     }
 
     @Test
@@ -424,39 +424,16 @@ class MainSettingsCatalogTest {
 
     @Test
     fun realCatalog_appearanceRows_focusToCategoryRow() {
-        // 外观页四行：应用外观行 + 应用语言行（C10 加）+ 字体／外观编辑
-        // 两行分类组标题行（P2-2 补）；应用外观行本身就在主页层，对焦默认
-        // 行标题即分类行标题，不设显式对焦；应用语言行对焦到自身标题；
-        // 两行分类组标题行分段即外观页分类列表分组标题（P2-8）。
+        // 外观与主题页行：桌面图标 + 应用语言 + 字体（应用外观／外观编辑已删）。
         val rows = catalogRows().filter { it.pageKey == "appearance" }
-        assertEquals(4, rows.size)
+        assertEquals(3, rows.size)
         assertEquals(
-            listOf(
-                R.string.app_appearance,
-                R.string.app_language,
-                R.string.fonts_title,
-                R.string.appearance_editor_title,
-            ),
+            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.fonts_title),
             rows.map { it.titleRes },
         )
         assertEquals(
-            listOf(
-                R.string.app_appearance,
-                R.string.app_appearance,
-                R.string.appearance_title,
-                R.string.appearance_title,
-            ),
+            listOf(R.string.launcher_icon_title, R.string.app_language, R.string.appearance_title),
             rows.map { it.sectionRes },
-        )
-        val app = rows.single { it.titleRes == R.string.app_appearance }
-        assertEquals(null, app.focusTitleRes)
-        val lang = rows.single { it.titleRes == R.string.app_language }
-        assertEquals(R.string.app_language, lang.focusTitleRes)
-        assertTrue(
-            rows.filter {
-                it.titleRes == R.string.fonts_title ||
-                    it.titleRes == R.string.appearance_editor_title
-            }.all { it.focusTitleRes == null },
         )
     }
 

@@ -48,54 +48,17 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 import com.jobeen.hime.ui.theme.AppAppearanceMode
 import com.jobeen.hime.ui.theme.LauncherIcon
-import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import com.jobeen.hime.ui.theme.prism.prismColors
 
-/**
- * 外观页：分类列表页（与键盘设置同构）。主页行＝字体／应用外观／外观编辑，
- * 各行进各详情页；各详情页内容复用旧长页的各段，不新做设置项、不改行为。
- */
+/** 键盘字体页（应用外观／外观编辑已删，桌面图标与应用语言在外观与主题页）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppearanceScreen(
-    mode: AppAppearanceMode,
-    onModeChange: (AppAppearanceMode) -> Unit,
-    launcherIcon: String,
-    onLauncherIconChange: (String) -> Unit,
-    onBack: () -> Unit,
-    /** C10：当前应用语言 tag（AppLanguage.supportedTags 之一）；null = 不提供入口。 */
-    language: String = AppLanguage.FOLLOW_SYSTEM,
-    onLanguageChange: ((String) -> Unit)? = null,
-    /**
-     * 主页直达的分类（Jime 主页第一层就是「键盘字体」，不经过「外观」中间页）。
-     * 取值 "fonts" / "app" / "editor"；null＝兜底「应用外观」（分类列表层已删）。
-     */
-    initialCategoryKey: String? = null,
-) {
+fun AppearanceScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var showModeDialog by remember { mutableStateOf(false) }
-    var showIconDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
-    // C10：语言选项与 supportedTags 按下标配对（跟随系统／简体中文／English）；
-    // 语言名用自称，不翻译，增项须同序增标签。
-    val languageLabels = listOf(
-        stringResource(R.string.language_follow_system),
-        "简体中文",
-        "English",
-    )
-    // 2026-11-01 默认跟随系统：选项为跟随系统／莫奈色／亮色／暗色
-    // （与枚举顺序一致；标签与 modeValues 按下标配对，增项须同序增标签）。
-    val modeLabels = listOf(
-        stringResource(R.string.app_appearance_follow_system),
-        stringResource(R.string.app_appearance_monet),
-        stringResource(R.string.app_appearance_light),
-        stringResource(R.string.app_appearance_dark),
-    )
-    val modeValues = AppAppearanceMode.entries
-
     // ---- 字体 ----
     var fontChoices by remember {
         mutableStateOf(FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) })
@@ -165,37 +128,11 @@ fun AppearanceScreen(
         }
     }
 
-    // 2026-12-10 拍平：主页「外观」组的三行（键盘字体／应用外观／外观编辑）
-    // 各带分类键直达本页对应分段，中间那层「外观」列表不再挡在主页与设置项
-    // 之间 —— Jime 的主页第一层就是「键盘字体」。
-    var category by remember {
-        mutableStateOf(
-            when (initialCategoryKey) {
-                "fonts" -> AppearanceCategory.FONTS
-                "app" -> AppearanceCategory.APP
-                "editor" -> AppearanceCategory.EDITOR
-                else -> null
-            },
-        )
-    }
-    // 分类列表层已删：返回即离开本页（不再有「先弹回三行列表」这一层）。
     BackHandler { onBack() }
 
     // 顶栏随直达分类走，与入口同名：键盘字体／应用外观／外观编辑
     // 三入口进页不许全叫「外观」（复查组 C 入口标题核对）。
-    SettingsPageScaffold(
-        title = stringResource(
-            when (category ?: AppearanceCategory.APP) {
-                AppearanceCategory.FONTS -> R.string.keyboard_fonts
-                AppearanceCategory.APP -> R.string.app_appearance
-                AppearanceCategory.EDITOR -> R.string.appearance_editor_title
-            },
-        ),
-        onBack = onBack,
-    ) {
-        // 缺失分类键（异常路径）兜底到「应用外观」，不再退回列表。
-        when (category ?: AppearanceCategory.APP) {
-                AppearanceCategory.FONTS -> {
+    SettingsPageScaffold(title = stringResource(R.string.keyboard_fonts), onBack = onBack) {
                     SettingsGroup(title = stringResource(R.string.fonts_title)) {
                         val importError = fontImportError
                         if (importError != null) {
@@ -221,107 +158,6 @@ fun AppearanceScreen(
                             },
                         )
                     }
-                }
-                AppearanceCategory.EDITOR -> {
-                    AppearanceEditorScreen()
-                }
-                AppearanceCategory.APP -> {
-                    // P2-8：去掉与首行完全同名的组标题“应用外观”，只留行
-                    // （组标题与行标题重复是本项的原问题；取修法二，不改文案）。
-                    GroupCard {
-                        NavRow(
-                            title = stringResource(R.string.app_appearance),
-                            subtitle = modeLabels[modeValues.indexOf(mode)],
-                            onClick = { showModeDialog = true },
-                        )
-                        NavRow(
-                            title = stringResource(R.string.launcher_icon_title),
-                            subtitle = LauncherIcon.displayName(context, launcherIcon),
-                            onClick = { showIconDialog = true },
-                            trailing = {
-                                Image(
-                                    painter = rememberLauncherIconPainter(launcherIcon),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(prismColors.inset)
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
-                                            RoundedCornerShape(8.dp),
-                                        ),
-                                )
-                            },
-                        )
-                        // C10 应用语言：与应用外观同组；切后 Activity 重建即生效。
-                        if (onLanguageChange != null) {
-                            NavRow(
-                                title = stringResource(R.string.app_language),
-                                subtitle = languageLabels[
-                                    AppLanguage.supportedTags.indexOf(
-                                        AppLanguage.normalizeTag(language),
-                                    ).coerceAtLeast(0)
-                                ],
-                                onClick = { showLanguageDialog = true },
-                            )
-                        }
-                        // P2-8：莫奈说明移入卡内，统一为 14sp（bodyMedium）
-                        // onSurfaceVariant 说明行，不再是卡外无样式裸 Text。
-                        Text(
-                            text = stringResource(R.string.app_appearance_monet_note),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = prismColors.secondaryLabel,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                }
-        }
-    }
-
-    if (showModeDialog) {
-        SingleChoiceDialog(
-            title = stringResource(R.string.app_appearance),
-            options = modeLabels,
-            selectedIndex = modeValues.indexOf(mode),
-            onSelect = { index ->
-                onModeChange(modeValues[index])
-                showModeDialog = false
-            },
-            onDismiss = { showModeDialog = false },
-        )
-    }
-
-    if (showLanguageDialog && onLanguageChange != null) {
-        SingleChoiceDialog(
-            title = stringResource(R.string.app_language),
-            options = languageLabels,
-            selectedIndex = AppLanguage.supportedTags.indexOf(
-                AppLanguage.normalizeTag(language),
-            ).coerceAtLeast(0),
-            onSelect = { index ->
-                onLanguageChange(AppLanguage.supportedTags[index])
-                showLanguageDialog = false
-            },
-            onDismiss = { showLanguageDialog = false },
-        )
-    }
-
-    if (showIconDialog) {
-        val iconOptions = remember {
-            LauncherIcon.SLUGS.map { it to LauncherIcon.displayName(context, it) }
-        }
-        IconPickerDialog(
-            title = stringResource(R.string.launcher_icon_title),
-            options = iconOptions,
-            selectedIndex = LauncherIcon.SLUGS.indexOf(launcherIcon),
-            onSelect = { index ->
-                onLauncherIconChange(LauncherIcon.SLUGS[index])
-                showIconDialog = false
-            },
-            onDismiss = { showIconDialog = false },
-        )
     }
 
     // 导入字体管理（施工单 9 特征 2）：列表＋逐个删除确认；删除后 purge
@@ -528,5 +364,4 @@ private fun fontChoiceLabel(choice: FontChoice?): String = when (choice) {
     is FontChoice.Bundled -> BundledThemeFonts.displayName(choice.fontId)
 }
 
-private enum class AppearanceCategory { FONTS, APP, EDITOR }
 

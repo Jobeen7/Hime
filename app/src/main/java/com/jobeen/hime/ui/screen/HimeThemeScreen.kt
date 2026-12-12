@@ -23,12 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BrightnessMedium
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.Palette
-import android.content.Intent
-import com.jobeen.hime.ui.AppearanceActivity
+import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -69,6 +69,11 @@ import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import com.jobeen.hime.ui.theme.prism.PrismSlider
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.base.util.AppLanguage
+import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
+import com.jobeen.hime.ui.screen.ScreenComponent.SingleChoiceDialog
+import com.jobeen.hime.ui.theme.LauncherIcon
+import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 
 /** 相对亮度：判断当前深浅，决定小屏预览与勾选色。 */
 private fun Color.luminanceH(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
@@ -90,6 +95,11 @@ fun HimeThemeScreen(onBack: () -> Unit) {
     var mode by remember { mutableStateOf(AppAppearance.getMode(context)) }
     val dark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
     val accent = MaterialTheme.colorScheme.primary
+    var launcherIcon by remember { mutableStateOf(LauncherIcon.getSelected(context)) }
+    var showIconDialog by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf(AppLanguage.selectedTag(context)) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    val languageLabels = listOf(stringResource(R.string.language_follow_system), "简体中文", "English")
 
     SettingsPageScaffold(title = stringResource(R.string.about_theme_entry), onBack = onBack) {
         // ---- 主题模式 ----
@@ -208,35 +218,66 @@ fun HimeThemeScreen(onBack: () -> Unit) {
             }
         }
 
-        // ---- 更多外观（Hime 独有，按功能并入外观与主题）----
-        // Jime 的外观页没有「应用图标／应用语言／外观预设」这几项，Hime 有；
-        // 它们同属外观类，收在这一页底部，不再占「关于」页签的行。
-        ScreenComponent.SettingsGroup(stringResource(R.string.appearance_more_group)) {
+        // 桌面图标／应用语言：原「应用外观」页内两项移入本页（2026-12-12
+        // Jobeen 定：应用外观与本页主题模式重复，只留一份；无组标题）。
+        GroupCard {
             NavRow(
-                title = stringResource(R.string.app_appearance),
-                subtitle = stringResource(R.string.row_sub_appearance),
-                icon = Icons.Outlined.BrightnessMedium,
-                onClick = {
-                    context.startActivity(
-                        Intent(context, AppearanceActivity::class.java)
-                            .putExtra(AppearanceActivity.EXTRA_CATEGORY, "app"),
+                title = stringResource(R.string.launcher_icon_title),
+                subtitle = LauncherIcon.displayName(context, launcherIcon),
+                onClick = { showIconDialog = true },
+                trailing = {
+                    Image(
+                        painter = rememberLauncherIconPainter(launcherIcon),
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                     )
                 },
             )
             NavRow(
-                title = stringResource(R.string.appearance_editor_title),
-                subtitle = stringResource(R.string.appearance_editor_subtitle),
-                icon = Icons.Outlined.Palette,
-                onClick = {
-                    context.startActivity(
-                        Intent(context, AppearanceActivity::class.java)
-                            .putExtra(AppearanceActivity.EXTRA_CATEGORY, "editor"),
-                    )
-                },
+                title = stringResource(R.string.app_language),
+                subtitle = languageLabels[
+                    AppLanguage.supportedTags.indexOf(AppLanguage.normalizeTag(language)).coerceAtLeast(0)
+                ],
+                onClick = { showLanguageDialog = true },
             )
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showIconDialog) {
+        val iconOptions = remember { LauncherIcon.SLUGS.map { it to LauncherIcon.displayName(context, it) } }
+        IconPickerDialog(
+            title = stringResource(R.string.launcher_icon_title),
+            options = iconOptions,
+            selectedIndex = LauncherIcon.SLUGS.indexOf(launcherIcon),
+            onSelect = { index ->
+                // 显式选择获胜，不被图标主题应用覆写（原应用外观页口径）。
+                LauncherIcon.setSelected(context, LauncherIcon.SLUGS[index], explicit = true)
+                launcherIcon = LauncherIcon.SLUGS[index]
+                showIconDialog = false
+            },
+            onDismiss = { showIconDialog = false },
+        )
+    }
+    if (showLanguageDialog) {
+        SingleChoiceDialog(
+            title = stringResource(R.string.app_language),
+            options = languageLabels,
+            selectedIndex = AppLanguage.supportedTags.indexOf(AppLanguage.normalizeTag(language)).coerceAtLeast(0),
+            onSelect = { index ->
+                if (AppLanguage.select(context, AppLanguage.supportedTags[index])) {
+                    language = AppLanguage.supportedTags[index]
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        (context as? Activity)?.recreate()
+                    }
+                }
+                showLanguageDialog = false
+            },
+            onDismiss = { showLanguageDialog = false },
+        )
     }
 }
 

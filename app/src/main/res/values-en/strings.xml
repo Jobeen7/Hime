@@ -196,8 +196,6 @@
     <string name="app_appearance_monet_note">Monet colors follow your wallpaper (requires Android 12 or later; older versions show plain light/dark). Independent of skin colors; affects settings pages only.</string>
     <string name="app_language">App language</string>
     <string name="app_logs">Runtime logs</string>
-    <string name="appearance_editor_subtitle">Appearance presets and wallpaper colors</string>
-    <string name="appearance_editor_title">Appearance editor</string>
     <string name="appearance_export_cross_device">Export cross-device JSON</string>
     <string name="appearance_export_cross_device_action">Export</string>
     <string name="appearance_export_cross_device_empty">Pick a preset or extract wallpaper colors first, then export cross-device JSON</string>
@@ -2739,7 +2737,6 @@
          .11 about_diag_mode_desc 同文，英文取同译） -->
     <string name="about_theme_entry">Appearance &amp; theme</string>
     <string name="about_diag_mode_sub">When enabled, records the time from key press to commit on screen to help diagnose input lag.</string>
-    <string name="appearance_more_group">More appearance</string>
     <string name="keyboard_fonts">Keyboard font</string>
     <string name="keyboard_more_group">More keyboard settings</string>
     <string name="row_sub_fonts">Font used by the personalized keyboard</string>
