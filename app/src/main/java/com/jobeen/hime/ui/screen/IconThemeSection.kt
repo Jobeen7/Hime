@@ -316,16 +316,16 @@ private fun SystemDefaultPreviewDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (res in listOf(
-                        R.drawable.ic_toolbar_emoji,
-                        R.drawable.ic_toolbar_select_all,
-                        R.drawable.ic_toolbar_copy,
-                        R.drawable.ic_toolbar_paste,
-                        R.drawable.ic_keyboard_clipboard,
-                        R.drawable.ic_keyboard_voice,
+                    for (painter in listOf(
+                        painterResource(R.drawable.ic_toolbar_emoji),
+                        painterResource(R.drawable.ic_toolbar_select_all),
+                        painterResource(R.drawable.ic_toolbar_copy),
+                        painterResource(R.drawable.ic_toolbar_paste),
+                        painterResource(R.drawable.ic_keyboard_clipboard),
+                        painterResource(R.drawable.ic_keyboard_voice),
                     )) {
                         Image(
-                            painter = painterResource(res),
+                            painter = painter,
                             contentDescription = null,
                             modifier = Modifier.size(32.dp),
                         )
