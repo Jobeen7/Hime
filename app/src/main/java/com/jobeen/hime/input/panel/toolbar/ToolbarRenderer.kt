@@ -106,6 +106,13 @@ class ToolbarRenderer(
      */
     private val symbolIconProvider: ((String) -> Drawable?)? = null,
     /**
+     * 图标主题内联图标值（SVG／Vector／PNG data URI）解析接线：
+     * 覆盖值是这类可渲染值时经此解码（构造点注入 KeyIconLoader，
+     * 基准尺寸与默认图标同为 24dp）；null = 不解码，覆盖回落默认图，
+     * 不许把 SVG 全文当符号名查注册表后把按钮过滤掉。
+     */
+    private val iconValueProvider: ((String) -> Drawable?)? = null,
+    /**
      * M-R3：皮肤工具栏已删——皮肤工具栏样式与布局字段全仓零赋值点
      * （解析函数已随皮肤 v3 死壳删除），工具栏定制只走
      * 图标主题覆盖（`toolbar.*` 槽位，见 `centerIconOverrides`）。
@@ -536,6 +543,7 @@ class ToolbarRenderer(
         userCenterIconDrawables[actionId]?.let { return it }
         val iconId = userCenterIconOverrides[actionId] ?: actionId
         return drawableForIconId(iconId)
+            ?: if (iconId != actionId) drawableForIconId(actionId) else null
     }
 
     /**
@@ -549,7 +557,10 @@ class ToolbarRenderer(
         if (action is PanelAction.JsPluginApp) return resources.commandPanel
         val actionId = ToolbarConfig.POOL.find { it.action == action }?.id ?: return null
         val iconId = iconOverrides[actionId] ?: actionId
+        // 覆盖值解不出（坏 SVG／未知名）时回落默认图标，按钮不消失、
+        // 不错位；缺图日志仍记，便于诊断。
         val drawable = drawableForIconId(iconId)
+            ?: if (iconId != actionId) drawableForIconId(actionId) else null
         if (drawable == null && iconId != actionId) {
             // 覆盖值既非资产 id 又不在符号注册表内：空白按钮（与缺
             // 图标既有行为一致）+ 一条日志（只记动作与图标名元数据；
@@ -570,7 +581,24 @@ class ToolbarRenderer(
         return drawable
     }
 
-    private fun drawableForIconId(iconId: String): Drawable? = when (iconId) {
+    private fun drawableForIconId(iconId: String): Drawable? =
+        if (isRenderableIconValue(iconId)) {
+            iconValueProvider?.invoke(iconId)
+        } else {
+            drawableForNamedIconId(iconId)
+        }
+
+    /** 覆盖值是否为图标主题内联值（与校验侧同一前缀口径）。 */
+    private fun isRenderableIconValue(value: String): Boolean {
+        val trimmed = value.trim()
+        return trimmed.startsWith("data:image/png;") ||
+            trimmed.startsWith("<svg") ||
+            trimmed.startsWith("<vector") ||
+            trimmed.startsWith("svg:") ||
+            (trimmed.startsWith("<?xml") && ("<svg" in trimmed || "<vector" in trimmed))
+    }
+
+    private fun drawableForNamedIconId(iconId: String): Drawable? = when (iconId) {
         "emoji" -> resources.emoji
         "select_all" -> resources.selectAll
         "copy" -> resources.copy

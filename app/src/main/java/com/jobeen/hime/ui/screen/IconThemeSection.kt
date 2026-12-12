@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,23 +52,24 @@ import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.pack.IconThemePack
+import com.jobeen.hime.skin.pack.IconThemeParser
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
-import com.jobeen.hime.ui.theme.LauncherIcon
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
-import com.jobeen.hime.ui.theme.rememberLauncherIconPainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 图标主题组（2026-12-12 Jobeen 定：从键盘皮肤页挪到工具栏设置页）：
- * 点行即选即应用（按包名建成编辑器侧主题，经 IconThemeManager.applyTheme
- * 走应用入口）；每行带主题预览图（previewSvg 渲染）；选中态圆环＋对勾；
- * 损坏套数如实展示。首行“系统默认”是不选入口（清活动主题）。
- * 编辑入口在组末，子页由宿主页（工具栏设置）打开。
+ * 图标主题组（工具栏设置页内）：
+ * 点行先打开预览（代表图标网格），在预览里点“使用此主题”才应用；
+ * 应用走全文解析（图标映射原样带入，经 IconThemeManager.applyTheme
+ * 落盘并记活动名，键面与工具栏同源生效）；每行带主题预览图
+ * （previewSvg 渲染）；选中态圆环＋对勾；损坏套数如实展示。
+ * 首行“系统默认”＝不使用图标主题，键盘与工具栏用内置默认图标，
+ * 点开预览确认后清除活动主题。编辑入口在组末，子页由宿主页打开。
  */
 @Composable
 fun IconThemeSection(onOpenEditor: () -> Unit) {
@@ -94,18 +99,37 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         }
     }
 
-    fun applyPackIconTheme(pack: IconThemePack) {
+    // 预览态：点行只打开预览，确认使用才应用（不点选即生效）。
+    var previewPack by remember { mutableStateOf<IconThemePack?>(null) }
+    var previewTheme by remember { mutableStateOf<HimeIconTheme?>(null) }
+    var previewSystemDefault by remember { mutableStateOf(false) }
+
+    fun openPreview(pack: IconThemePack) {
+        previewPack = pack
+        previewTheme = null
+        scope.launch {
+            previewTheme = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = context.assets.open(pack.assetPath).use { it.readBytes() }
+                    IconThemeParser.parseFullTheme(bytes)
+                }.getOrNull()
+            }
+        }
+    }
+
+    fun applyPackIconTheme(pack: IconThemePack, theme: HimeIconTheme?) {
         scope.launch {
             val ok = runCatching {
                 withContext(Dispatchers.IO) {
-                    IconThemeManager.applyTheme(
-                        context,
-                        HimeIconTheme(
-                            name = pack.name,
-                            author = pack.author,
-                            version = pack.version,
-                        ),
-                    )
+                    // 全文应用：图标映射必须原样带入，只带名称／作者／
+                    // 版本的空主题应用后键面与工具栏都不会变。
+                    val full = theme ?: run {
+                        val bytes = context.assets.open(pack.assetPath)
+                            .use { it.readBytes() }
+                        IconThemeParser.parseFullTheme(bytes)
+                            ?: error("icon theme parse failed: ${pack.iconThemeId}")
+                    }
+                    IconThemeManager.applyTheme(context, full)
                 }
             }.isSuccess
             if (ok) {
@@ -151,14 +175,12 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
             title = stringResource(R.string.icon_theme_system_default),
             subtitle = stringResource(R.string.icon_theme_default_icon),
             isActive = activeIconTheme == null,
-            onClick = {
-                IconThemeManager.clearActive(context)
-                SkinLibraryPrefs.setActiveIconTheme(context, null)
-                activeIconTheme = null
-            },
+            onClick = { previewSystemDefault = true },
             leading = {
+                // 系统默认＝内置默认键盘／工具栏图标，行首图用默认工具栏
+                // 图标示意，不用桌面图标冒充。
                 Image(
-                    painter = rememberLauncherIconPainter(LauncherIcon.DEFAULT_SLUG),
+                    painter = painterResource(R.drawable.ic_toolbar_emoji),
                     contentDescription = null,
                     modifier = Modifier.size(32.dp),
                 )
@@ -172,7 +194,7 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
                     iconTheme.iconCount,
                 ),
                 isActive = activeIconTheme == iconTheme.iconThemeId,
-                onClick = { applyPackIconTheme(iconTheme) },
+                onClick = { openPreview(iconTheme) },
                 leading = {
                     IconThemePreview(
                         pack = iconTheme,
@@ -185,6 +207,193 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
             title = stringResource(R.string.icon_theme_edit),
             onClick = onOpenEditor,
         )
+    }
+    previewPack?.let { pack ->
+        IconThemePreviewDialog(
+            title = pack.name,
+            theme = previewTheme,
+            isActive = activeIconTheme == pack.iconThemeId,
+            onDismiss = { previewPack = null },
+            onUse = {
+                applyPackIconTheme(pack, previewTheme)
+                previewPack = null
+            },
+        )
+    }
+    if (previewSystemDefault) {
+        SystemDefaultPreviewDialog(
+            isActive = activeIconTheme == null,
+            onDismiss = { previewSystemDefault = false },
+            onUse = {
+                IconThemeManager.clearActive(context)
+                SkinLibraryPrefs.setActiveIconTheme(context, null)
+                activeIconTheme = null
+                previewSystemDefault = false
+            },
+        )
+    }
+}
+
+/** 预览代表槽位：键面功能键 + 工具栏常用钮，一眼看清整套风格。 */
+private val PREVIEW_SLOTS = listOf(
+    "keys.capslock.none", "keys.backspace", "keys.return.default",
+    "keys.language", "keys.space", "keys.emoji",
+    "toolbar.clipboard", "toolbar.undo", "toolbar.redo",
+    "toolbar.cursor_move", "toolbar.theme", "system.hide_keyboard",
+)
+
+/** 图标主题预览：代表图标网格 + 使用／取消；未确认不应用。 */
+@Composable
+private fun IconThemePreviewDialog(
+    title: String,
+    theme: HimeIconTheme?,
+    isActive: Boolean,
+    onDismiss: () -> Unit,
+    onUse: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (theme == null) {
+                    Text(
+                        text = stringResource(R.string.layout_editor_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    val slots = PREVIEW_SLOTS.filter { theme.icons.containsKey(it) }
+                    for (row in slots.chunked(6)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (slot in row) {
+                                IconValuePreview(theme.icons.getValue(slot))
+                            }
+                        }
+                    }
+                    Text(
+                        text = String.format(
+                            stringResource(R.string.icon_theme_count),
+                            theme.icons.size,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUse, enabled = theme != null && !isActive) {
+                Text(
+                    stringResource(
+                        if (isActive) {
+                            R.string.icon_theme_active
+                        } else {
+                            R.string.icon_theme_preview_use
+                        },
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+/** 系统默认预览：内置默认工具栏图标 + 含义说明，确认后清除图标主题。 */
+@Composable
+private fun SystemDefaultPreviewDialog(
+    isActive: Boolean,
+    onDismiss: () -> Unit,
+    onUse: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.icon_theme_system_default)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (painter in listOf(
+                        painterResource(R.drawable.ic_toolbar_emoji),
+                        painterResource(R.drawable.ic_toolbar_select_all),
+                        painterResource(R.drawable.ic_toolbar_copy),
+                        painterResource(R.drawable.ic_toolbar_paste),
+                        painterResource(R.drawable.ic_keyboard_clipboard),
+                        painterResource(R.drawable.ic_keyboard_voice),
+                    )) {
+                        Image(
+                            painter = painter,
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.icon_theme_system_default_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUse, enabled = !isActive) {
+                Text(
+                    stringResource(
+                        if (isActive) {
+                            R.string.icon_theme_active
+                        } else {
+                            R.string.icon_theme_preview_use
+                        },
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+/** 单个图标值预览块（SVG 渲染，失败留空块不冒充）。 */
+@Composable
+private fun IconValuePreview(svgValue: String) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(null, svgValue) {
+        svgValue.let { svg ->
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val drawable = AndroidSvgRenderer(context.resources)
+                        .render(svg, ICON_PREVIEW_PX, ICON_PREVIEW_PX, null)
+                        ?: return@runCatching null
+                    val bmp = Bitmap.createBitmap(
+                        ICON_PREVIEW_PX, ICON_PREVIEW_PX, Bitmap.Config.ARGB_8888,
+                    )
+                    drawable.setBounds(0, 0, ICON_PREVIEW_PX, ICON_PREVIEW_PX)
+                    drawable.draw(Canvas(bmp))
+                    bmp
+                }.getOrNull()
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(prismColors.fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        bitmap?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                contentScale = ContentScale.Fit,
+            )
+        }
     }
 }
 

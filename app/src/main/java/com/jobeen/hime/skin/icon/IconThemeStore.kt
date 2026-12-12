@@ -20,14 +20,15 @@ import kotlinx.serialization.encodeToString
  *   `theme-<hash>` 兜底，绝不把用户输入直接拼成路径；
  * - 活动主题名存在偏好文件 `icon_theme`（键 `active_icon_theme`），
  *   与桌面图标偏好（`appearance_settings`）分开存；
- * - 单文件上限 64KB（名 + slug + 64 条短映射远小于此，超限即
- *   非法文件，读时拒绝）；损坏文件读时抛错、不静默回落。
+ * - 单文件上限与随包图标主题解析上限同口径（2 MiB）：随包主题带
+ *   内联 SVG 全文，最大约 490 KB，旧 64KB 上限会把选中应用整套
+ *   拒掉；超限即非法文件，读时拒绝。损坏文件读时抛错、不静默回落。
  */
 object IconThemeStore {
     const val DIR_NAME = "icon_themes"
     const val PREFS_NAME = "icon_theme"
     const val KEY_ACTIVE = "active_icon_theme"
-    const val MAX_FILE_BYTES = 64 * 1024
+    const val MAX_FILE_BYTES = 2 * 1024 * 1024
 
     private val json = JsonUtil.lenient
 

@@ -844,6 +844,8 @@
     <string name="icon_theme_save">Save</string>
     <string name="icon_theme_saved">Icon theme saved</string>
     <string name="icon_theme_system_default">System default</string>
+    <string name="icon_theme_preview_use">Use this theme</string>
+    <string name="icon_theme_system_default_desc">No icon theme: keys and toolbar use the built-in default icons.</string>
     <string name="icon_theme_title">Icon theme</string>
     <string name="icon_theme_toolbar_icon_hint">Replacement icon name (blank for default)</string>
     <string name="icon_theme_toolbar_icons">Toolbar icons</string>

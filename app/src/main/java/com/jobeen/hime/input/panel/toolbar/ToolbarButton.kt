@@ -68,8 +68,10 @@ class ImageButton(
 ) : ToolbarButton() {
     override fun draw(canvas: Canvas, cx: Float, cy: Float, paints: Paints, density: Float) {
         val d = drawable ?: return
-        val iw = d.intrinsicWidth.toFloat() * iconScale
-        val ih = d.intrinsicHeight.toFloat() * iconScale
+        // 固有尺寸缺失（<=0）的图按默认图标边长 24dp 画：否则 bounds
+        // 反转，图标偏移／不可见。正常图标固有尺寸即 24dp 量级，不受影响。
+        val iw = (d.intrinsicWidth.takeIf { it > 0 }?.toFloat() ?: 24f * density) * iconScale
+        val ih = (d.intrinsicHeight.takeIf { it > 0 }?.toFloat() ?: 24f * density) * iconScale
         drawButtonBackground(canvas, cx, cy, iw / 2f, ih / 2f, paints, density, bgColor)
         d.setTint(iconTint ?: paints.toolbarIconColor)
         d.setBounds(

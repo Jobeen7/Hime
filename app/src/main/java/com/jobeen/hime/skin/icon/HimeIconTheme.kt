@@ -201,6 +201,7 @@ data class HimeIconTheme(
             "emoji", "symbol", "select_all", "copy", "paste", "clipboard",
             "phrases", "voice", "cursor", "undo", "redo", "palette",
             "traditional_chinese", "command_panel", "assistant_panel", "voice_plugin",
+            "kb_screenshot",
         )
 
         /**
@@ -330,20 +331,48 @@ data class HimeIconTheme(
 }
 
 /**
- * 活动主题中可交给 ToolbarRenderer 的覆盖（纯函数）：
- * `toolbar.<池钮 id>` → 池钮 id，只取 Hime 工具栏能画的 id；
- * 其余槽位（参考侧独有按钮名）不进入渲染接线。
- * 工具栏分类被禁用时（[HimeIconTheme.disabledCategories] 含
- * toolbar）整类覆盖为空，渲染回默认图标——分类开关在已接通的
- * 工具栏面生效；keys.* 键面不在此接（待 Lee 定）。
+ * 工具栏池钮 id → 图标主题槽位候选（按序取第一个在位且分类启用的）：
+ * 随包主题的槽位名与 Hime 池钮 id 并不一一同名（表情在 keys.emoji、
+ * 全选／复制／粘贴在 text_editor.*、光标在 toolbar.cursor_move 等），
+ * 只认 toolbar.<池钮 id> 时随包主题的工具栏图标几乎全落空。显式
+ * toolbar.<池钮 id>（编辑器自建主题）优先，其后是同义槽位。
+ * 无同义槽位的池钮（语音插件／截屏）不硬映射，保留默认图标。
+ */
+val TOOLBAR_SLOT_CANDIDATES: Map<String, List<String>> = mapOf(
+    "emoji" to listOf("toolbar.emoji", "keys.emoji"),
+    "symbol" to listOf("toolbar.symbol", "keys.symbols"),
+    "select_all" to listOf("toolbar.select_all", "text_editor.select_all"),
+    "copy" to listOf("toolbar.copy", "text_editor.copy"),
+    "paste" to listOf("toolbar.paste", "text_editor.paste"),
+    "clipboard" to listOf("toolbar.clipboard"),
+    "phrases" to listOf("toolbar.phrases", "keys.quickphrase"),
+    "voice" to listOf("toolbar.voice", "toolbar.voice_input", "system.voice_input"),
+    "cursor" to listOf("toolbar.cursor", "toolbar.cursor_move"),
+    "undo" to listOf("toolbar.undo"),
+    "redo" to listOf("toolbar.redo"),
+    "palette" to listOf("toolbar.palette", "toolbar.theme"),
+    "traditional_chinese" to listOf(
+        "toolbar.traditional_chinese",
+        "toolbar.chinese_conversion.traditional",
+    ),
+    "command_panel" to listOf("toolbar.command_panel", "toolbar.more", "toolbar.js_tools"),
+    "assistant_panel" to listOf("toolbar.assistant_panel", "toolbar.ai_assistant"),
+    "voice_plugin" to listOf("toolbar.voice_plugin"),
+    "kb_screenshot" to listOf("toolbar.kb_screenshot"),
+)
+
+/**
+ * 活动主题中可交给 ToolbarRenderer 的覆盖（纯函数）：池钮 id → 图标值，
+ * 按 [TOOLBAR_SLOT_CANDIDATES] 取同义槽位；分类被禁用时该槽位不取用，
+ * 继续找下一个候选（禁用不删除配置，重开即恢复）。
  */
 fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> {
     val out = LinkedHashMap<String, String>()
-    for ((slot, value) in theme.icons) {
-        if (!slot.startsWith("toolbar.")) continue
-        val id = slot.removePrefix("toolbar.")
-        if (id in HimeIconTheme.HIME_TOOLBAR_ICON_IDS && theme.resolveEnabledIcon(slot) != null) {
-            out[id] = value
+    for ((poolId, slots) in TOOLBAR_SLOT_CANDIDATES) {
+        for (slot in slots) {
+            val value = theme.resolveEnabledIcon(slot) ?: continue
+            out[poolId] = value
+            break
         }
     }
     return out
