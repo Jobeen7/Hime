@@ -7,7 +7,6 @@ import com.jobeen.hime.base.update.DownloadHttpException
 import com.jobeen.hime.base.update.DownloadToFile
 import com.jobeen.hime.base.update.ResumableDownload
 import com.jobeen.hime.base.update.ResumeCheckpoint
-import com.jobeen.hime.base.update.UpdateMirror
 import com.jobeen.hime.base.util.appContext
 import com.jobeen.hime.base.util.mirrorDownloadUrl
 import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
@@ -278,10 +277,7 @@ object GramModelDownloader {
             }
         }.getOrNull()
             ?: return@withContext false
-        // D13：语法模型下载地址同样过一遍用户选中的更新镜像（与方案
-        // 更新侧同口径；未选即原样）。改写放在 HTTPS 检查之前，
-        // 改写后的地址仍须过本检查，不因镜像放行明文地址。
-        val link = UpdateMirror.applySelectedMirrorForApp(appContext, manifest.link.trim())
+        val link = manifest.link.trim()
         if (link.isEmpty()) {
             Timber.w("Ngram model manifest has no download link: %s", language)
             return@withContext false

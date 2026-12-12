@@ -702,25 +702,6 @@
     <string name="schema_update_pro_unsupported">Pro 变体辅助码类型无法从目录推断，暂不支持自动更新</string>
 
     <!-- C14 更新镜像与 Hosts 下载 -->
-    <string name="update_mirror_hosts_title">更新镜像与 Hosts</string>
-    <string name="update_mirror_title">更新镜像</string>
-    <string name="update_mirror_direct">直连（默认）</string>
-    <string name="update_mirror_add">添加镜像</string>
-    <string name="update_mirror_name">名称</string>
-    <string name="update_mirror_pattern">匹配规则（正则）</string>
-    <string name="update_mirror_replacement">替换为</string>
-    <string name="update_mirror_pattern_invalid">匹配规则无效：正则写错或超过 256 字符</string>
-    <string name="update_mirror_replacement_invalid">替换内容无效：组引用越界或末尾反斜杠</string>
-    <string name="update_hosts_enable">启用 Hosts 映射</string>
-    <string name="update_hosts_enable_desc">启用后，方案更新的域名按 Hosts 映射解析</string>
-    <string name="update_hosts_source">Hosts 源地址（https）</string>
-    <string name="update_hosts_update">更新 Hosts 映射</string>
-    <string name="update_hosts_updated">已更新 %1$d 条映射</string>
-    <string name="update_hosts_never">尚未更新过 Hosts 映射</string>
-    <string name="update_hosts_failed">Hosts 下载失败：%1$s</string>
-    <string name="update_hosts_source_required">请先填写 Hosts 源地址</string>
-    <string name="update_hosts_source_invalid">源地址须为 https:// 开头的完整地址</string>
-    <string name="update_hosts_enable_required">请先启用 Hosts 映射</string>
 
     <!-- Text Editing Panel -->
     <string name="move_cursor_up">上移光标</string>

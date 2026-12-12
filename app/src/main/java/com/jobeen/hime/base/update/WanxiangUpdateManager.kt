@@ -88,7 +88,7 @@ object WanxiangUpdateManager {
 
     /** 方案包下载地址模式：变体对应官方包名（见类注释核实结果） */
     private fun schemaUrl(tag: String, assetName: String): String =
-        mirroredUrl("https://github.com/amzxyz/rime-wanxiang/releases/download/$tag/$assetName")
+        "https://github.com/amzxyz/rime-wanxiang/releases/download/$tag/$assetName"
     private const val SCHEMA_BASE_ZIP_NAME = "rime-wanxiang-base.zip"
     private const val SCHEMA_PURE_ZIP_NAME = "rime-wanxiang-pure.zip"
 
@@ -225,38 +225,6 @@ object WanxiangUpdateManager {
     private const val UPDATE_INTENT_TMP = "$UPDATE_INTENT_FILE.tmp"
     private const val BUFFER_SIZE = 32 * 1024
 
-    /**
-     * 出站地址应用当前选中的更新镜像（C14）：方案包、语法模型的
-     * 地址经此改写；未选镜像时原样返回。版本检查 API 不经此改写，
-     * 直连源站（见 [fetchRelease]）：镜像改写元数据后，内嵌摘要
-     * 可被改写，下载侧的 SHA 校验即被架空。
-     * 镜像规则与 Hosts 配置都存在本管理器的偏好文件里。
-     */
-    private fun mirroredUrl(rawUrl: String): String {
-        val prefs = com.jobeen.hime.base.util.appContext
-            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
-        return UpdateMirror.applySelectedMirror(rawUrl, prefs)
-    }
-
-    /** 语法模型固定下载地址（经选中镜像改写，见 [mirroredUrl]）。 */
-    private fun gramUrl(): String = mirroredUrl(GRAM_URL)
-
-    /**
-     * 检查用 client（带 Hosts DNS）：Hosts 映射启用时，方案更新
-     * 的域名解析走用户映射；未启用时即原 client，不重建连接池。
-     */
-    private fun updateHttpClient(): OkHttpClient {
-        val prefs = com.jobeen.hime.base.util.appContext
-            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
-        return UpdateHosts.httpClientWithConfiguredHosts(client, prefs)
-    }
-
-    /** 整包下载用 client（同上 + 无总时长上限，见 [downloadClient]）。 */
-    private fun updateDownloadClient(): OkHttpClient {
-        val prefs = com.jobeen.hime.base.util.appContext
-            .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
-        return UpdateHosts.httpClientWithConfiguredHosts(downloadClient, prefs)
-    }
     // 词库文件远小于 64MB）：留足余量，只拦上游污染/异常流写满存储
     private const val MAX_SCHEMA_BYTES = 128L * 1024 * 1024
     private const val MAX_MODEL_BYTES = 600L * 1024 * 1024
@@ -1260,11 +1228,7 @@ object WanxiangUpdateManager {
     private fun resolveRegisteredDigest(embeddedDigest: String?): String =
         com.jobeen.hime.base.ngram.normalizeSha256(embeddedDigest)
 
-    /**
-     * 版本检查元数据直连源站取：不用 [mirroredUrl]、不用 Hosts
-     * 覆盖的 client——镜像改写元数据后内嵌摘要可被改写，下载侧
-     * 的 SHA 校验即被镜像架空。只用写死的 HTTPS 源站地址。
-     */
+    /** 版本检查元数据直连 GitHub 源站取，只用写死的 HTTPS 地址。 */
     /**
      * P3-6：`fetchRelease` 的 1 MiB 有界读接线（单测可钉的接缝）：
      * 生产入口仍走固定 client；测试经本重载注入拦截器假客户端，
@@ -1491,7 +1455,7 @@ object WanxiangUpdateManager {
                 val partial = File(target.parentFile, target.name + GRAM_PART_SUFFIX)
                 partial.delete()
                 val ok = downloadFile(
-                    gramUrl(),
+                    GRAM_URL,
                     partial,
                     MAX_MODEL_BYTES,
                     info.gramSha256,
@@ -1805,7 +1769,7 @@ object WanxiangUpdateManager {
         val expected = endInclusive - start + 1
         if (expected > Int.MAX_VALUE) return null
         return runCatching {
-            updateHttpClient().newCall(
+            client.newCall(
                 okhttp3.Request.Builder().url(url)
                     .header("Range", "bytes=$start-$endInclusive").build()
             ).execute().use { response ->
@@ -1872,7 +1836,7 @@ object WanxiangUpdateManager {
                 Timber.w("方案更新下载无登记大小，仅按 Content-Length 自洽校验：%s", target.name)
             }
             val ok = DownloadToFile.download(
-                updateDownloadClient(),
+                downloadClient,
                 url,
                 target,
                 maxBytes = maxBytes,

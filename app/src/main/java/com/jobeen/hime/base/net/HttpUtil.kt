@@ -154,12 +154,9 @@ internal fun sanitizeServerMessage(raw: String): String =
     raw.replace(Regex("\\s+"), " ").trim().take(60)
 
 /**
- * URL authority 解析（D 批 B-C7：[redactUrlUserInfo] 与
- * UpdateMirror.hostSpan 的共用前缀——scheme 定位、authority
- * 边界（到 `/`／`?`／`#` 为止）、userinfo 的 `@` 位置）。
- * 无 `://` 返回 null；其余一律返回三元组，尾部判定（脱敏是否
- * 动手／hostSpan 的空 host、IPv6、端口）由各调用方自己做，
- * 以免共用函数悄悄改掉任一方的边角口径。
+ * URL authority 解析（[redactUrlUserInfo] 用：scheme 定位、
+ * authority 边界（到 `/`／`?`／`#` 为止）、userinfo 的 `@`
+ * 位置）。无 `://` 返回 null。
  */
 internal data class UrlAuthorityParts(
     val authorityStart: Int,

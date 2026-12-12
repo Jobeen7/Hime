@@ -26,7 +26,7 @@ import org.junit.Test
 class WanxiangUpdateManagerTest {
 
     // ---- 内存版 SharedPreferences（JUnit-only、无 Robolectric/Mockito；
-    // 与 UpdateHostsTest 同模式，单测内自备一份） ----
+    // 单测内自备一份） ----
 
     private fun runWithTwoTempDirs(block: (root: File, gramRoot: File) -> Unit) {
         val root = Files.createTempDirectory("wum-root-").toFile()

@@ -87,13 +87,6 @@ package com.jobeen.hime.data.merge
  * （ApkDownloadService：离页不取消、进度通知、完成点按安装）+ 键盘面板
  * 检查更新有新版时进关于页；单测通过，真机逐项（有新版提示下载安装、
  * 无新版报已是最新、下载失败诚实提示）尚未验证，核验通过后翻 READY。
- * update_mirror_hosts（C14 更新镜像与 Hosts 下载）：PREVIEW——
- * 用户自配镜像规则（保存前校验）改写方案更新出站地址、Hosts
- * 映射下载 + 自定义 DNS 已接通方案更新路径（检查 API／方案包／
- * 语法模型／Range 取指纹），大文件下载走断点续传（强 ETag +
- * 检查点 + SHA 强校验），设置页可切换镜像、管理 Hosts；单测
- * 通过，真机逐项（切镜像后走新镜像、断点续传、Hosts 失败诚实
- * 提示）尚未验证，核验通过后翻 READY。
  * contacts_permission（C07 联系人联想）：PREVIEW——独立开关（默认关）
  * + 授权说明 + 系统通讯录权限门控（没问过弹框、拒绝过讲用途、
  * 不再询问给系统设置入口）；开关开且已授权时打满人名拼音（或九键
@@ -284,11 +277,6 @@ object FeatureRegistry {
         // 点按安装）+ 键盘面板检查更新有新版时进关于页；单测通过，
         // 真机逐项尚未验证，核验通过后翻 READY。
         Entry("self_update", Category.ENGINE, Status.PREVIEW),
-        // C14 更新镜像与 Hosts 下载：用户自配镜像规则（保存前校验）
-        // 改写方案更新出站地址、Hosts 映射下载 + 自定义 DNS 已接通
-        // 方案更新路径，大文件下载走断点续传，设置页可切换镜像、
-        // 管理 Hosts；单测通过，真机逐项尚未验证，核验通过后翻 READY。
-        Entry("update_mirror_hosts", Category.SCHEME, Status.PREVIEW),
         // F07 分体键盘：逐行拆点（行中点默认，rowBreaks 可指定）+ 中央缺口
         // 行链内不可见占位格（缺口宽按间隙模型算），左右两半键均走同一条
         // 行链、可独立点按；默认 AUTOMATIC（>600dp 才分），手机竖屏不变；
