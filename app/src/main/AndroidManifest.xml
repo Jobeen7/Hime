@@ -675,12 +675,6 @@
             android:theme="@style/Theme.Ime" />
 
 
-        <activity
-            android:name=".ui.HardwareKeyboardSettingsActivity"
-            android:exported="false"
-            android:label="@string/hardware_keyboard_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
 
 

@@ -94,13 +94,6 @@ package com.jobeen.hime.data.merge
  * 检查点 + SHA 强校验），设置页可切换镜像、管理 Hosts；单测
  * 通过，真机逐项（切镜像后走新镜像、断点续传、Hosts 失败诚实
  * 提示）尚未验证，核验通过后翻 READY。
- * hardware_keyboard（C05 硬件键盘设置）：PREVIEW——设置页 +
- * 选项持久化 + 输入法服务硬件按键接线（Ctrl+空格切语言、单独
- * Shift 轻按切中英、候选翻页三组键、工具快捷键、游戏直通）
- * 已接通生产路径，单测通过；光标跟随候选条放置与状态条模型
- * 为纯函数（经 MergeWiring 暴露），真浮动候选视图与真浮动状态条
- * 待悬浮宿主合入后挂接；真机逐项（接外接键盘后各设置生效、光标
- * 跟随候选条）尚未验证，核验通过后翻 READY。
  * contacts_permission（C07 联系人联想）：PREVIEW——独立开关（默认关）
  * + 授权说明 + 系统通讯录权限门控（没问过弹框、拒绝过讲用途、
  * 不再询问给系统设置入口）；开关开且已授权时打满人名拼音（或九键
@@ -272,19 +265,6 @@ object FeatureRegistry {
         // （ModelDownloader.downloadPunctModel，model/punct/）；单测通过，
         // 真机键盘同步尚未验证，核验通过后翻 READY。
         Entry("auto_punct", Category.INPUT_STYLE, Status.PREVIEW),
-        // C05 硬件键盘设置：设置页 + 选项持久化 + 输入法服务硬件
-        // 按键接线（Ctrl+空格切语言、单独 Shift 轻按切中英、候选翻页
-        // 三组键、工具快捷键、游戏直通）已接通生产路径，单测通过；
-        // 光标跟随候选条放置与状态条模型为纯函数（MergeWiring 暴露），
-        // 真浮动候选视图与真浮动状态条待悬浮宿主合入后挂接；真机逐项
-        // （接外接键盘后各设置生效、光标跟随候选条）尚未验证，核验
-        // 通过后翻 READY。
-        Entry("hardware_keyboard", Category.INPUT_STYLE, Status.PREVIEW),
-        // E04 外语学习：候选上方学习条（中文 + 英文释义，点行单独上屏），
-        // 英语 CC-CEDICT（CC BY-SA 4.0，114,891 词）随包内置 .bge、
-        // 首次从 assets 拷进私有目录；日语包下载源与许可证未核对（Q35），
-        // 不加载、不提供下载入口、不出现；单测通过，真机逐项（释义显示、
-        // 点行上屏、开关即时生效）尚未验证，核验通过后翻 READY。
         Entry("language_learning", Category.INPUT_STYLE, Status.PREVIEW),
         // F04a 粤语拼音：随包 Rime 方案（Hime 自研精简 schema + 上游
         // 韵书三表原样）经事务化安装落盘、卸载整包删除；查词模型

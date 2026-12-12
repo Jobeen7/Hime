@@ -516,7 +516,7 @@ private val FUZZY_GROUP_LABELS: List<Triple<String, Int, Int>> = listOf(
 
 /**
  * G04：模糊音分组复选行（组名 + 例字 + 右侧复选框，整行可点）；
- * 形态与 HardwareKeyboardSettingsScreen.CheckRow 同为 PrismRow。
+ * 形态为 PrismRow。
  */
 @Composable
 private fun FuzzyGroupCheckRow(

@@ -9,8 +9,6 @@ import com.jobeen.hime.data.manager.discoverSchemes
 import com.jobeen.hime.engine.rime.data.DataManager
 import com.jobeen.hime.input.calculator.CalculatorExpression
 import com.jobeen.hime.input.CommitRollback
-import com.jobeen.hime.input.hardware.HardwareKeyboardOptions
-import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
 import com.jobeen.hime.input.keyboard.window.FloatingGeometry
 import com.jobeen.hime.input.keyboard.window.OneHandMode
 import com.jobeen.hime.skin.layout.SplitConfiguration
@@ -761,26 +759,6 @@ object MergeWiring {
                 .apply()
         }
     }
-
-    /**
-     * C05 硬件键盘按键判定（纯函数，无门控）：输入法服务 `onKeyDown`
-     * 与设置页自检共用同一判定；无门控——判定本身不初始化任何
-     * 重依赖，开关由 [HardwareKeyboardOptions] 逐项管。
-     */
-    fun hardwareKeyboardAction(
-        keyCode: Int,
-        metaState: Int,
-        action: Int,
-        repeatCount: Int,
-        options: HardwareKeyboardOptions,
-        isComposing: Boolean,
-        isAsciiMode: Boolean,
-        isPasswordField: Boolean,
-    ): HardwareKeyboardShortcuts.HardwareKeyboardAction =
-        HardwareKeyboardShortcuts.resolve(
-            keyCode, metaState, action, repeatCount,
-            options, isComposing, isAsciiMode, isPasswordField,
-        )
 
     fun clipboardSyncDiff(
         local: List<ClipboardSync.Entry>, remote: List<ClipboardSync.Entry>,

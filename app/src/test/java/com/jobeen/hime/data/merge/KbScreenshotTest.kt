@@ -130,7 +130,7 @@ class KbScreenshotTest {
         val entry = FeatureRegistry.entries.single { it.id == "kb_screenshot" }
         assertEquals(FeatureRegistry.Category.FLOATING, entry.category)
         assertEquals(FeatureRegistry.Status.PREVIEW, entry.status)
-        assertEquals(65, FeatureRegistry.entries.size)
+        assertEquals(63, FeatureRegistry.entries.size)
     }
 
     @Test

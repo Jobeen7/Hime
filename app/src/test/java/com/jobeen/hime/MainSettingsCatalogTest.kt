@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(158, catalogRows().size)
+        assertEquals(146, catalogRows().size)
     }
 
     @Test
@@ -179,7 +179,7 @@ class MainSettingsCatalogTest {
             listOf(
                 "schema", "skin",
                 "keyboard", "candidates", "toolbar", "keyboardMenu", "t9_quick_symbols",
-                "layout_editor", "hardware_keyboard", "performance", "appearance",
+                "layout_editor", "performance", "appearance",
                 "files", "userdict", "backup",
                 "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
                 "about",

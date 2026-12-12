@@ -1,9 +1,7 @@
 package com.jobeen.hime.input
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -21,7 +19,6 @@ import com.jobeen.hime.base.feedback.InputFeedbacks
 import com.jobeen.hime.base.speech.VoiceUndoLedger
 import com.jobeen.hime.base.util.AppLanguage
 import com.jobeen.hime.base.util.InputConnectionUtil
-import com.jobeen.hime.base.util.InputFieldPolicy
 import com.jobeen.hime.base.util.ToastUtil
 import com.jobeen.hime.R
 import com.jobeen.hime.data.manager.CandidateManager
@@ -39,10 +36,6 @@ import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.engine.EngineFactory
 import com.jobeen.hime.engine.RimeEngine
 import com.jobeen.hime.engine.IEngine
-import com.jobeen.hime.input.hardware.HardwareKeyboardPrefs
-import com.jobeen.hime.input.hardware.HardwareKeyboardShortcuts
-import com.jobeen.hime.input.hardware.ShiftTapTracker
-import com.jobeen.hime.input.keyboard.key.KeyboardAction
 import com.jobeen.hime.input.keyboard.window.KeyboardFoldWatcher
 import com.jobeen.hime.input.keyboard.window.KeyboardWindow
 import com.jobeen.hime.input.keyboard.window.KeyboardStateManager
@@ -79,7 +72,6 @@ class ImeInputMethodService : InputMethodService() {
     internal var keyboardWindow: KeyboardWindow? = null
     internal var keyActionListener: KeyActionHandler? = null
     /** C05：单独轻按 Shift 跟踪（只在外接键盘按键流里喂事件）。 */
-    private val shiftTapTracker = ShiftTapTracker()
 
     /** 桥接模式：添加常用语时为真，所有提交/删除/语音输出写入 [virtualInputConnection] 而非真实编辑器。 */
     var phraseAddBridgeActive = false
@@ -293,120 +285,10 @@ class ImeInputMethodService : InputMethodService() {
             panelView?.collapse()
             return true
         }
-        if (handleHardwareKeyDown(keyCode, event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleHardwareKeyUp(keyCode, event)) return true
-        return super.onKeyUp(keyCode, event)
-    }
 
-    /**
-     * C05 硬件键盘按键接线：外接键盘的按键先到这里，判定与执行
-     * 分离——判定走 [MergeWiring.hardwareKeyboardAction]（纯函数，
-     * 与设置页自检同一口径），执行走既有生产路径（切语言/翻页/
-     * 标点切换/发送/剪贴板/语音均为现成入口，不另建通道）。
-     * 未命中的键原样放行给引擎/应用；普通字母键不经过本函数任何
-     * 分支，行为与改前一致。
-     */
-    private fun handleHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val options = HardwareKeyboardPrefs.load(this)
-        shiftTapTracker.onKeyDown(keyCode, event.eventTime)
-        val packageName = currentInputEditorInfo?.packageName
-        if (packageName != null) HardwareKeyboardPrefs.noteLastApp(this, packageName)
-        if (HardwareKeyboardShortcuts.shouldPassthrough(
-                options, packageName, isGameApp(packageName),
-            )
-        ) {
-            // 游戏直通：不拦截任何快捷键，按键直接给游戏。
-            return false
-        }
-        val action = MergeWiring.hardwareKeyboardAction(
-            keyCode = keyCode,
-            metaState = event.metaState,
-            action = event.action,
-            repeatCount = event.repeatCount,
-            options = options,
-            isComposing = KeyboardStateManager.isComposingNow,
-            isAsciiMode = !CandidateManager.isAsciiModeEnabled(this),
-            isPasswordField = InputFieldPolicy.isPasswordField(currentInputEditorInfo),
-        )
-        when (action) {
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.NONE -> return false
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SWITCH_LANGUAGE -> {
-                @SuppressLint("NewApi")
-                switchToNextInputMethod(false)
-            }
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_PREV ->
-                engine?.pageCandidates(backward = true)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.PAGE_NEXT ->
-                engine?.pageCandidates(backward = false)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_PUNCT ->
-                engine?.toggleRuntimeOption("ascii_punct")
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.SEND ->
-                sendHardwareEnter()
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.OPEN_CLIPBOARD ->
-                keyActionListener?.onKeyAction(KeyboardAction.ShowPasteboardAction)
-            HardwareKeyboardShortcuts.HardwareKeyboardAction.TOGGLE_VOICE ->
-                keyboardWindow?.toggleVoiceLocked()
-        }
-        return true
-    }
-
-    /**
-     * C05 单独轻按 Shift：抬起时才判定（按下时只记录，不拦截，
-     * 组合键里的 Shift 照常进引擎）；轻按成立即切中英并消费
-     * 这次抬起。开关关时不跟踪、不消费。
-     */
-    private fun handleHardwareKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (!HardwareKeyboardPrefs.load(this).shiftTap) return false
-        if (!shiftTapTracker.onKeyUp(keyCode, event.eventTime)) return false
-        CandidateManager.setAsciiModeEnabled(
-            this,
-            !CandidateManager.isAsciiModeEnabled(this),
-        )
-        return true
-    }
-
-    /** C05：当前应用是否游戏（API 26 起有应用类别，低版本一律按非游戏）。 */
-    private fun isGameApp(packageName: String?): Boolean {
-        if (packageName == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return false
-        }
-        return runCatching {
-            packageManager.getApplicationInfo(packageName, 0).category ==
-                ApplicationInfo.CATEGORY_GAME
-        }.getOrDefault(false)
-    }
-
-    /**
-     * C05 Ctrl+回车发送：输入框声明了动作（SEND/GO/SEARCH/NEXT/
-     * PREVIOUS/DONE）时走与软键盘发送键同一路径（先清组字再发动作，
-     * 本函数只在未组字时调用）；没声明动作时直发回车键给应用。
-     */
-    private fun sendHardwareEnter() {
-        val actionId = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
-        val text = when (actionId) {
-            EditorInfo.IME_ACTION_GO -> "GO"
-            EditorInfo.IME_ACTION_SEND -> "SEND"
-            EditorInfo.IME_ACTION_SEARCH -> "SEARCH"
-            EditorInfo.IME_ACTION_NEXT -> "NEXT"
-            EditorInfo.IME_ACTION_PREVIOUS -> "PREVIOUS"
-            EditorInfo.IME_ACTION_DONE -> "DONE"
-            else -> null
-        }
-        if (text != null) {
-            keyActionListener?.onKeyAction(KeyboardAction.MultiReturnAction(text))
-            return
-        }
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER),
-        )
-        currentInputConnection?.sendKeyEvent(
-            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER),
-        )
-    }
 
     /**
      * 接线轮 R7：键盘内“部署／同步”点按入口。

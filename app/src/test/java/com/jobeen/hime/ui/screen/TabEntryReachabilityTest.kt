@@ -61,7 +61,7 @@ class TabEntryReachabilityTest {
         assertEquals(
             listOf(
                 "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-                "t9_quick_symbols", "layout_editor", "hardware_keyboard", "performance",
+                "t9_quick_symbols", "layout_editor", "performance",
             ),
             pageKeysForTab(HimeTab.SETTINGS),
         )
@@ -74,7 +74,7 @@ class TabEntryReachabilityTest {
             pageKeysForTab(HimeTab.TOOLS),
         )
         // 页签键总数不变：26，只挪分类不删入口。
-        assertEquals(26, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        assertEquals(25, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test
@@ -111,7 +111,7 @@ class TabEntryReachabilityTest {
         assertEquals(pages.size, pages.map { it.key }.toSet().size)
         assertEquals(pages.size, pages.map { it.titleRes }.toSet().size)
         val rows = catalogRows()
-        assertEquals(163, rows.size)
+        assertEquals(146, rows.size)
         assertEquals(rows.size, rows.map { it.titleRes }.toSet().size)
         assertEquals(rows.size, rows.map { it.titleRes to it.pageKey }.toSet().size)
         // 页签直达行与目录页不许同键（同键两处定义、标题各写一份）。
@@ -173,7 +173,7 @@ class TabEntryReachabilityTest {
         val tabKeys = HimeTab.entries.flatMap { pageKeysForTab(it) }.toSet()
         val reachable = tabKeys + tabDirectPages.keys + "appearance" + "about"
         val rows = catalogRows()
-        assertEquals(163, rows.size)
+        assertEquals(146, rows.size)
         val orphans = rows.map { parentPageKey(it.pageKey) }
             .filter { it !in reachable }.distinct()
         assertEquals("163 行中所属页无入口：$orphans", emptyList<String>(), orphans)

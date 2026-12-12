@@ -155,7 +155,6 @@ fun MainScreen(    /**
     onOpenLayoutEditor: () -> Unit = {},
     onOpenToolbar: () -> Unit = {},
     onOpenT9QuickSymbols: () -> Unit = {},
-    onOpenHardwareKeyboard: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
     // 2026-12-10 拍平：外观组的「键盘字体」「外观编辑」在主页即可直达，
     // 不再先经「外观」三行列表（Jime 主页第一层就是「键盘字体」）。
@@ -369,7 +368,6 @@ fun MainScreen(    /**
         "toolbar" to onOpenToolbar,
         "js_toolbar_plugins" to { onOpenSection("toolbar", "js_toolbar_plugins") },
         "t9_quick_symbols" to onOpenT9QuickSymbols,
-        "hardware_keyboard" to onOpenHardwareKeyboard,
         "appearance" to onOpenAppearance,
         // 关于页签的三个直达入口（2026-12-10）：外观与主题、运行日志、许可证
         // 从「关于我们」里提出来，与 Jime 的关于页签逐行对应。

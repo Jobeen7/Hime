@@ -48,14 +48,14 @@ class AuditFixBatchE3MountTest {
     @Test
     fun catalogPages_stillTwentyTwoParents() {
         // 挂接只加分段，不加父页：主页仍列 22 父页。
-        assertEquals(22, catalogPages().size)
+        assertEquals(21, catalogPages().size)
     }
 
     @Test
     fun catalogRows_totalCountIs161() {
         // 162 - 外观编辑行 = 162
         // （default_to_last_asr 空转开关行已删，复核关口 G7-02）。
-        assertEquals(161, catalogRows().size)
+        assertEquals(146, catalogRows().size)
     }
 
     @Test

@@ -289,11 +289,6 @@ class MainActivity : ImeActivity() {
                     Intent(this@MainActivity, T9QuickSymbolsActivity::class.java)
                 )
             },
-            onOpenHardwareKeyboard = {
-                startActivity(
-                    Intent(this@MainActivity, HardwareKeyboardSettingsActivity::class.java)
-                )
-            },
             onOpenInputStats = {
                 startActivity(
                     Intent(this@MainActivity, InputStatsActivity::class.java)

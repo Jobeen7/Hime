@@ -12,7 +12,6 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.KeyboardAlt
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -78,13 +77,13 @@ data class CatalogRow(
 )
 
 /** 入口页：与主页行一一对应，键与主页行键一致。分类迁移后只剩父页
- * （22 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
+ * （21 页、5 组）：并掉的子页键不在此列，只作分段别名（见 parentPageKey）。 */
 fun catalogPages(): List<CatalogPage> = listOf(
     // 主页：输入方案／键盘皮肤（参考图1 方案卡＋键盘皮肤）。
     CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
     // 设置：键盘设置／候选与预测／工具栏／键盘菜单／九宫格快捷符号（参考图2 顺序，
-    // 键盘字体为直达行不在目录页集）＋布局／硬件键盘／性能（Hime 独有）
+    // 键盘字体为直达行不在目录页集）＋布局／性能（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
     CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
@@ -92,7 +91,6 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
     CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
-    CatalogPage("hardware_keyboard", R.string.hardware_keyboard_title, R.string.row_sub_hardware_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.KeyboardAlt),
     CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.SETTINGS, Icons.Outlined.Speed),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
     // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
@@ -339,20 +337,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     // 九宫格快捷符号页：符号列是用户数据（动态），页内唯一静态操作
     // 标题是“恢复默认”（无行锚点，点按只开页）。
     CatalogRow(R.string.t9_quick_symbols_reset, "t9_quick_symbols"),
-    // 硬件键盘页：各分组开关／复选行都进索引（条件显示的底部栏行不进：
-    // 只在靠边停靠／固定到底边时才渲染，搜到也定不了位）。
-    CatalogRow(R.string.hardware_keyboard_ctrl_space, "hardware_keyboard", R.string.hardware_keyboard_group_language),
-    CatalogRow(R.string.hardware_keyboard_shift_tap, "hardware_keyboard", R.string.hardware_keyboard_group_language),
-    CatalogRow(R.string.hardware_keyboard_tool_shortcuts, "hardware_keyboard", R.string.hardware_keyboard_group_tools),
-    CatalogRow(R.string.hardware_keyboard_page_minus_equals, "hardware_keyboard", R.string.hardware_keyboard_group_page),
-    CatalogRow(R.string.hardware_keyboard_page_brackets, "hardware_keyboard", R.string.hardware_keyboard_group_page),
-    CatalogRow(R.string.hardware_keyboard_page_comma_period, "hardware_keyboard", R.string.hardware_keyboard_group_page),
-    CatalogRow(R.string.hardware_keyboard_follow_cursor, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
-    CatalogRow(R.string.hardware_keyboard_association_in_window, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
-    CatalogRow(R.string.hardware_keyboard_avoid_editor, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
-    CatalogRow(R.string.hardware_keyboard_dock_edge, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
-    CatalogRow(R.string.hardware_keyboard_lock_position, "hardware_keyboard", R.string.hardware_keyboard_group_floating),
-    CatalogRow(R.string.hardware_keyboard_game_passthrough, "hardware_keyboard", R.string.hardware_keyboard_group_game),
     // 常用语页：顶部两开关行（短语列表本身是动态数据，不进索引）。
     CatalogRow(R.string.phrase_shortcut_title, "phrase"),
     CatalogRow(R.string.phrase_auto_sort_title, "phrase"),
@@ -380,7 +364,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "keyboard", "keyboardMenu", "language_learning", "phrase", "rime", "rime_assistant", "scheme_update", "smart_prediction", "smart_learning",
     "poetry", "kb_screenshot", "contacts",
     "t9_quick_symbols",
-    "hardware_keyboard", "neural_rerank",
+    "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
     "performance", "skin", "js_toolbar_plugins",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。

@@ -47,8 +47,8 @@ class SearchRestoreGuardTest {
 
     @Test
     fun catalogCounts_unchanged() {
-        assertEquals(22, catalogPages().size)
-        assertEquals(161, catalogRows().size)
+        assertEquals(21, catalogPages().size)
+        assertEquals(146, catalogRows().size)
     }
 
     @Test
@@ -56,7 +56,6 @@ class SearchRestoreGuardTest {
         for (name in listOf(
             "ClipboardSyncSettingsScreen.kt",
             "CandidateSettingsScreen.kt",
-            "HardwareKeyboardSettingsScreen.kt",
             "MergedSections.kt",
             "PerformanceSettingsScreen.kt",
             "ShuangpinHintsScreen.kt",
