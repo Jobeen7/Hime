@@ -3,11 +3,8 @@ package com.jobeen.hime.ui.screen
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,11 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.base.ngram.T9SelfTrainModel
@@ -38,6 +33,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismCheckbox
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -519,7 +515,7 @@ private val FUZZY_GROUP_LABELS: List<Triple<String, Int, Int>> = listOf(
 
 /**
  * G04：模糊音分组复选行（组名 + 例字 + 右侧复选框，整行可点）；
- * 形态复用 HardwareKeyboardSettingsScreen.CheckRow（纵向 12dp）。
+ * 形态与 HardwareKeyboardSettingsScreen.CheckRow 同为 PrismRow。
  */
 @Composable
 private fun FuzzyGroupCheckRow(
@@ -528,21 +524,14 @@ private fun FuzzyGroupCheckRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        PrismCheckbox(checked = checked, onCheckedChange = null)
-    }
+    // 复选行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+    // 副标题不限行（组件默认）；PrismRow 无 Role.Checkbox 语义参数，登记差距。
+    PrismRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = { onCheckedChange(!checked) },
+        showChevron = false,
+        horizontalPadding = 0.dp,
+        trailing = { PrismCheckbox(checked = checked, onCheckedChange = null) },
+    )
 }

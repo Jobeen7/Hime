@@ -17,7 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import com.jobeen.hime.ui.theme.prism.PrismRadio
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -499,7 +499,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                     title = preset.name,
                     subtitle = presetSubtitle(preset),
                     leading = {
-                        RadioButton(
+                        PrismRadio(
                             selected = preset.id == snapshot.selectedPresetId,
                             onClick = { selectPreset(preset) },
                         )

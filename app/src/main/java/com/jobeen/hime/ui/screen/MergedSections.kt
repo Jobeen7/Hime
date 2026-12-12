@@ -5,15 +5,12 @@ package com.jobeen.hime.ui.screen
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +42,7 @@ import com.jobeen.hime.data.merge.NeighborCorrection
 import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.ui.settings.GlossDictionaryStatus
 import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
@@ -694,32 +692,27 @@ private fun MergedSchemeRow(
     selectedLabel: String,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 圈与文字之间留 16dp，免得 24dp 的圈压到标题首字。
-        PrismRadio(selected = selected, onClick = onClick)
-        Spacer(Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = name, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = info,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (selected) {
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
+    // 单选行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+    // 副标题不限行（组件默认）；选中标仍在行尾。
+    PrismRow(
+        title = name,
+        subtitle = info,
+        onClick = onClick,
+        showChevron = false,
+        horizontalPadding = 0.dp,
+        leading = { PrismRadio(selected = selected, onClick = onClick) },
+        trailing = if (selected) {
+            {
+                Text(
+                    text = selectedLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            null
+        },
+    )
 }
 
 /** 布局导入后的转换链（设置页真实入口）：解析结果追加 YAML 导出与 Dvorak 转换计数；

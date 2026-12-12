@@ -37,7 +37,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +60,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
+import com.jobeen.hime.ui.theme.prism.PrismIconButton
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -103,6 +107,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jobeen.hime.R
+import com.jobeen.hime.base.util.TraditionalConverter
 import com.jobeen.hime.data.merge.FloatingKeyboard
 import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.ui.screen.ScreenComponent.GroupCard
@@ -181,9 +186,9 @@ fun MainScreen(    /**
     deepLinkPageKey: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
 ) {
-    // U-M1：页内态用 rememberSaveable——旋转／recreate 不丢展开态与
-    // 打开的分组。枚举 MainSettingGroup 可进 Bundle（Serializable），
-    // 无需自定义 Saver。
+    // U-M1：页内态用 rememberSaveable——旋转／recreate 不丢展开态、
+    // 搜索词与打开的分组。枚举 MainSettingGroup 可进 Bundle
+    //（Serializable），无需自定义 Saver。
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
     // 空白点按收起 FAB 的指示源（W14-1）：无指示、无涟漪。
     // 必须无条件 remember——不可放在条件分支里。
@@ -193,18 +198,41 @@ fun MainScreen(    /**
     // 组页（Hime 独有的二级入口）：openGroup 非空时列本组行；
     // 为 null 时渲染页签根页（一张卡＋本页签的设置页入口）。
     var openGroup by rememberSaveable { mutableStateOf<MainSettingGroup?>(null) }
+    // 主页搜索（.11 行为恢复）：搜索词与搜索页开关同属页内态，
+    // 入口只在主页页签，搜索页替换主页内容列（顶栏不动）。
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     // 星芒旋转角度（U-L4）：必须在 FAB 覆盖层条件之外持有——覆盖层只在
     // 主页组合，进组页／搜索页即离开组合，角度放钮内会归零；旋转进度
     // 随页内态保存，点按后未转完就离页再回来继续转完。
     var spinDegrees by rememberSaveable { mutableFloatStateOf(0f) }
     val homeScroll = rememberScrollState()
     val subScroll = rememberScrollState()
+    val searchScroll = rememberScrollState()
     val fabAnyRunning = deployRunning || syncRunning
 
     // 测试输入面板：只属于主页；图标点按打开覆盖式底部面板，
     // 面板自身处理返回／下滑收起，进分组子页时收起。
     val testInputState = remember { TestInputPanelState() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    // 独立搜索页：打开即聚焦输入框并调键盘；搜索页内不做主页过滤，
+    // 主页恒列本页签入口（过滤只发生在搜索页结果里）。
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            // 进搜索页即收起 FAB 扇出——覆盖层在搜索期间不渲染，
+            // 展开态原样保留会让退出搜索后扇出无故重现。
+            fabExpanded = false
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+    // 搜索入口只在主页页签：切走页签即关搜索页，不让搜索页
+    // 盖在文件／工具／关于页签内容之上。
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != HimeTab.HOME) searchOpen = false
+    }
 
 
     // 辅助触控式悬浮钮（仅设置页内）：可拖动、松手左右贴边、
@@ -425,6 +453,39 @@ fun MainScreen(    /**
     }
     val openRows = openGroup?.let { g -> allEntries.filter { it.group == g } }.orEmpty()
 
+    // 搜索页解析：目录页＋行一次解析成字符串，纯搜索函数在其上跑；
+    // 行定位标题：缺省行标题，键盘行定位到所在分类行。目录口径不变：
+    // 22 页＋162 行，搜索只读目录，不新增入口。
+    val resolvedPages = catalogPages().map { page ->
+        ResolvedPage(
+            page.key,
+            stringResource(page.titleRes),
+            page.subtitleRes?.let { stringResource(it) },
+            groupTitle(page.group),
+        )
+    }
+    val resolvedRows = catalogRows().mapNotNull { row ->
+        // 分段别名键不在目录页内：页名／组名按父页解析（见 parentPageKey）。
+        val page = resolvedPages.firstOrNull { it.key == row.pageKey }
+            ?: resolvedPages.firstOrNull { it.key == parentPageKey(row.pageKey) }
+            ?: return@mapNotNull null
+        ResolvedRow(
+            title = stringResource(row.titleRes),
+            pageKey = row.pageKey,
+            pageTitle = page.title,
+            groupTitle = page.groupTitle,
+            sectionTitle = row.sectionRes?.let { stringResource(it) },
+            focusTitle = row.focusTitleRes?.let { stringResource(it) },
+            sectionKey = row.sectionKey,
+        )
+    }
+    val searchResults = searchCatalog(
+        searchQuery,
+        resolvedPages,
+        resolvedRows,
+        TraditionalConverter::toSimplified,
+    )
+
     // 页签切换进场不在这里做：照 Jime 现行版由 ImeActivity 内容层用
     // PrismDockMemory.enterProgress 驱动（alpha/offset，见 ImeActivity）。
     // 本地模型版在此用本地 Animatable + graphicsLayer，与 Jime 不一致
@@ -532,7 +593,9 @@ fun MainScreen(    /**
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(
-                        if (openGroup == null) homeScroll else subScroll,
+                        if (searchOpen) searchScroll
+                        else if (openGroup == null) homeScroll
+                        else subScroll,
                     )
                     .padding(horizontal = 16.dp)
                     // 底部留出 FAB 与底栏的高度：底栏浮在内容之上（Jime 的
@@ -546,7 +609,7 @@ fun MainScreen(    /**
                         },
                     )
                     .then(
-                        if (fabExpanded && openGroup == null) {
+                        if (fabExpanded && openGroup == null && !searchOpen) {
                             Modifier.clickable(
                                 interactionSource = fabDismissInteraction,
                                 indication = null,
@@ -567,8 +630,7 @@ fun MainScreen(    /**
 
             // 切换输入法红条：仅当 Hime 不是当前输入法时出现；已是当前时
             // 整条不存在（不是隐藏占位）。点按调出系统输入法选择器。
-            // 搜索页不带红条（专注搜索）。
-            if (!isImeConfigured) {
+            if (!isImeConfigured && !searchOpen) {
                 // 液态玻璃：提示条用强调色玻璃（与 WarningCard 同档），
                 // 点按仍走整条 clickable。
                 val bannerDark = MaterialTheme.colorScheme.background.luminanceH() < 0.35f
@@ -595,12 +657,130 @@ fun MainScreen(    /**
                 Spacer(Modifier.height(12.dp))
             }
 
+            // 搜索页：返回钮＋输入框＋跨目录结果（标题＋面包屑路径），
+            // 点结果打开目标页并定位到项（键盘行定位到所在分类行）。
             // 页签页：一张卡，直接列出本页签的设置页入口；关于页签换成
-            // hero 卡＋设置卡（见 AboutTabContent）。FAB 只在页签根页出现。
-            if (openGroup == null) {
-                // Jime 主页没有搜索框（主页就是一张卡几行设置项），搜索入口与
-                // 整套搜索页已删（2026-12-10）：留着只会让首屏多出一条与设置
-                // 无关的控件，也把内容整体往下推。
+            // hero 卡＋设置卡（见 AboutTabContent）。FAB 只在页签根页出现，
+            // 搜索页不出现。顶栏不随搜索态变化（避开顶栏文件面），
+            // 返回走内容列首行的玻璃返回钮与系统返回。
+            if (searchOpen) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PrismBackButton(
+                        contentDescription = stringResource(R.string.back),
+                        onClick = { searchOpen = false },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    PrismTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(searchFocusRequester),
+                        placeholder = { Text(stringResource(R.string.main_search_hint)) },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                PrismIconButton(
+                                    icon = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    onClick = { searchQuery = "" },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                if (searchQuery.isNotBlank()) {
+                    if (searchResults.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.main_search_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.main_search_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        GroupCard {
+                            searchResults.forEachIndexed { index, result ->
+                                NavRow(
+                                    title = result.title,
+                                    subtitle = result.path,
+                                    onClick = {
+                                        searchOpen = false
+                                        // 只给真正消费定位请求的页写标题——
+                                        // 不消费的页会让标题残留到下一个设置页；
+                                        // 不消费时清掉残留标题。分段标题与定位
+                                        // 标题一起写、一起消费：目标行隐藏时
+                                        // 脚手架退而定位到分段。
+                                        if (result.focusTitle != null &&
+                                            result.pageKey in FOCUS_CONSUMING_PAGE_KEYS
+                                        ) {
+                                            PendingFocus.title = result.focusTitle
+                                            PendingFocus.sectionTitle = result.sectionTitle
+                                        } else {
+                                            PendingFocus.title = null
+                                            PendingFocus.sectionTitle = null
+                                        }
+                                        // 分段行直达父页内分段（sectionKey），
+                                        // 其余走行点击映射。
+                                        val section = result.sectionKey
+                                        if (section != null) {
+                                            onOpenSection(result.pageKey, section)
+                                        } else {
+                                            rowClicks.getValue(result.pageKey)()
+                                        }
+                                    },
+                                )
+                                if (index < searchResults.lastIndex) {
+                                    GroupDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            } else if (openGroup == null) {
+                // 搜索入口：只在主页页签、设置卡之上，一张玻璃卡一行
+                // （放大镜＋提示文），点按进独立搜索页（进页时收起测试
+                // 面板，与进子页一致）；其余页签不重复挂入口。
+                if (selectedTab == HimeTab.HOME) {
+                    GroupCard {
+                        PrismRow(
+                            title = stringResource(R.string.main_search_hint),
+                            onClick = {
+                                testInputState.onNavigateAway()
+                                searchOpen = true
+                            },
+                            showChevron = false,
+                            horizontalPadding = 0.dp,
+                            leading = {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = prismColors.secondaryLabel,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            },
+                        )
+                    }
+                }
                 // 测试输入面板：覆盖式底部面板（不占主页布局），打开即聚焦并调键盘。
                 if (testInputState.isOpen) {
                     TestInputPanelSheet(
@@ -683,7 +863,7 @@ fun MainScreen(    /**
             // 只在「主页」页签出现：Jime 的 FAB 栈挂在主页（部署／同步是
             // 主页的事），文件／工具／关于三页没有 FAB；三页也各自留了
             // 底部安全区，飘一个钮在右下角只会挡住末行。
-            if (openGroup == null && selectedTab == HimeTab.HOME &&
+            if (openGroup == null && !searchOpen && selectedTab == HimeTab.HOME &&
                 containerSize != IntSize.Zero
             ) {
                 val fanoutX = displayX + (fabSizePx - with(density) { 52.dp.toPx() }) / 2
@@ -853,8 +1033,9 @@ fun MainScreen(    /**
     }
 
     // 面板为底部面板时由面板自身处理返回（下滑／返回收起），主页返回链不再收面板。
-    BackHandler(enabled = openGroup != null || fabExpanded) {
-        if (openGroup != null) openGroup = null
+    BackHandler(enabled = searchOpen || openGroup != null || fabExpanded) {
+        if (searchOpen) searchOpen = false
+        else if (openGroup != null) openGroup = null
         else fabExpanded = false
     }
 }

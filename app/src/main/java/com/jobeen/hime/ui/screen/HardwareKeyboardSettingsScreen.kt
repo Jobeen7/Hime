@@ -3,14 +3,11 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.res.Configuration
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.PunctuationMode
@@ -37,6 +32,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismCheckbox
 import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismRow
 
 /**
  * 硬件键盘设置页（C05）：
@@ -251,24 +247,17 @@ private fun CheckRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .rowAnchor(title)
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        PrismCheckbox(checked = checked, onCheckedChange = null)
-    }
+    // 复选行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+    // 副标题不限行（组件默认）；PrismRow 无 Role.Checkbox 语义参数，登记差距。
+    PrismRow(
+        title = title,
+        subtitle = subtitle,
+        modifier = Modifier.rowAnchor(title),
+        onClick = { onCheckedChange(!checked) },
+        showChevron = false,
+        horizontalPadding = 0.dp,
+        trailing = { PrismCheckbox(checked = checked, onCheckedChange = null) },
+    )
 }
 
 /** 浮窗固定边的短名（供“浮窗固定在%1$s，这项不起作用”注文用）。 */
@@ -305,20 +294,17 @@ private fun FixedEdgeRow(
             HardwareToolbarEdge.RIGHT to R.string.hardware_keyboard_fixed_right,
         )
         choices.forEach { (edge, labelRes) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.RadioButton) { onSelect(edge) }
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PrismRadio(selected = selected == edge, onClick = {})
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+            // 单选行走 PrismRow：卡内横向留白只算一次（行自身为 0）；
+            // PrismRow 无 Role.RadioButton 语义参数，登记差距。
+            PrismRow(
+                title = stringResource(labelRes),
+                onClick = { onSelect(edge) },
+                showChevron = false,
+                horizontalPadding = 0.dp,
+                leading = {
+                    PrismRadio(selected = selected == edge, onClick = { onSelect(edge) })
+                },
+            )
         }
     }
 }

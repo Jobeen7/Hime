@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,6 +35,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.ActionRow
 import com.jobeen.hime.ui.screen.ScreenComponent.SettingsGroup
 import com.jobeen.hime.ui.screen.ScreenComponent.SwitchRow
 import com.jobeen.hime.ui.theme.prism.PrismRadio
+import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.Dispatchers
@@ -121,28 +120,26 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
             MergedGateRow(MergeFeatureGate.Feature.CLIPBOARD_SYNC)
             Spacer(Modifier.height(4.dp))
             for (backend in ClipSyncBackend.entries) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectBackend(backend) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PrismRadio(
-                        selected = config.backend == backend,
-                        onClick = { selectBackend(backend) },
-                    )
-                    Text(
-                        text = stringResource(
-                            when (backend) {
-                                ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
-                                ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
-                                ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+                // 单选行走 PrismRow：卡内横向留白只算 GroupCard 的一次，
+                // 行自身 horizontalPadding = 0；副标题不限行（组件默认）。
+                PrismRow(
+                    title = stringResource(
+                        when (backend) {
+                            ClipSyncBackend.SYNC_CLIPBOARD -> R.string.clipboard_sync_backend_syncclipboard
+                            ClipSyncBackend.ONE_CLIP -> R.string.clipboard_sync_backend_oneclip
+                            ClipSyncBackend.CLIP_CASCADE -> R.string.clipboard_sync_backend_clipcascade
+                        },
+                    ),
+                    onClick = { selectBackend(backend) },
+                    showChevron = false,
+                    horizontalPadding = 0.dp,
+                    leading = {
+                        PrismRadio(
+                            selected = config.backend == backend,
+                            onClick = { selectBackend(backend) },
+                        )
+                    },
+                )
             }
             Spacer(Modifier.height(8.dp))
             // B4(b)：按后端明示拉取范围（SyncClipboard 全量历史分页、

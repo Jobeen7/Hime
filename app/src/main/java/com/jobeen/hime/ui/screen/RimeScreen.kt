@@ -3,9 +3,7 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -174,62 +172,49 @@ fun RimeScreen(
                         )
                     },
                 )
-                Column(
-                    modifier = Modifier
-                        .clickable(enabled = webdavConfigured) {
-                            pathEdit = syncRemotePath
-                        }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_folder_path),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (webdavConfigured) {
-                            syncRemotePath
-                        } else {
-                            stringResource(R.string.rime_sync_folder_unconfigured)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = webdavConfigured && !cleanupBusy) {
-                            scope.launch {
-                                cleanupBusy = true
-                                val result = WebDavSync.listUuidRootEntries(syncFolderUuid)
-                                cleanupBusy = false
-                                result.onSuccess { entries ->
-                                    if (entries.isEmpty()) {
-                                        toast(
-                                            msgCleanupEmpty
-                                        )
-                                    } else {
-                                        cleanupEntries = entries
-                                    }
-                                }.onFailure {
-                                    // 取消不是失败（S-M1）：不报失败提示。
-                                    if (DeepErrorMapper.isCancellation(it)) return@onFailure
-                                    Timber.w(it, "Rime sync cleanup list failed")
+                // 裸行走 PrismRow：卡内横向留白只算一次（行自身为 0），
+                // 副标题不限行（组件默认）；未配置时整行置灰且不可点。
+                PrismRow(
+                    title = stringResource(R.string.rime_sync_folder_path),
+                    subtitle = if (webdavConfigured) {
+                        syncRemotePath
+                    } else {
+                        stringResource(R.string.rime_sync_folder_unconfigured)
+                    },
+                    onClick = { pathEdit = syncRemotePath },
+                    showChevron = false,
+                    enabled = webdavConfigured,
+                    horizontalPadding = 0.dp,
+                )
+                PrismRow(
+                    title = stringResource(R.string.rime_sync_cleanup_orphans),
+                    showChevron = false,
+                    enabled = webdavConfigured && !cleanupBusy,
+                    horizontalPadding = 0.dp,
+                    onClick = {
+                        scope.launch {
+                            cleanupBusy = true
+                            val result = WebDavSync.listUuidRootEntries(syncFolderUuid)
+                            cleanupBusy = false
+                            result.onSuccess { entries ->
+                                if (entries.isEmpty()) {
                                     toast(
-                                        DeepErrorMapper.userMessage(context, it),
+                                        msgCleanupEmpty
                                     )
+                                } else {
+                                    cleanupEntries = entries
                                 }
+                            }.onFailure {
+                                // 取消不是失败（S-M1）：不报失败提示。
+                                if (DeepErrorMapper.isCancellation(it)) return@onFailure
+                                Timber.w(it, "Rime sync cleanup list failed")
+                                toast(
+                                    DeepErrorMapper.userMessage(context, it),
+                                )
                             }
                         }
-                        .padding(vertical = 12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.rime_sync_cleanup_orphans),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                    },
+                )
             }
             // 外部引擎（原合并页分流）：门控＋端点＋编解码演示。
             MergedExternalSection()

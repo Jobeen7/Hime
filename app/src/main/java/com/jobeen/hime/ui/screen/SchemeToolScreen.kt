@@ -16,7 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import com.jobeen.hime.ui.theme.prism.PrismRadio
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -416,7 +416,7 @@ fun SchemeToolScreen() {
                     title = stringResource(R.string.scheme_tool_mode_incremental),
                     subtitle = stringResource(R.string.scheme_tool_mode_incremental_desc),
                     leading = {
-                        RadioButton(
+                        PrismRadio(
                             selected = mode == SyncMode.INCREMENTAL,
                             onClick = { mode = SyncMode.INCREMENTAL },
                         )
@@ -427,7 +427,7 @@ fun SchemeToolScreen() {
                     title = stringResource(R.string.scheme_tool_mode_fresh),
                     subtitle = stringResource(R.string.scheme_tool_mode_fresh_desc),
                     leading = {
-                        RadioButton(
+                        PrismRadio(
                             selected = mode == SyncMode.OVERWRITE,
                             onClick = { mode = SyncMode.OVERWRITE },
                         )
