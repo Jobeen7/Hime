@@ -81,7 +81,7 @@ data class HimeIconTheme(
     companion object {
         const val MAX_NAME_CHARS = 64
         /**
-         * M-F4：内置 15 套图标主题实测——最多 126 图标（shuicai）、
+         * M-F4：内置 15 套图标主题实测——最多 125 图标（shuicai）、
          * 值最长 18370 字符（zhijianshenghua 的内联 SVG）。
          * 决定书按 pulan 单文件定的 8192 仍拒 2 套，取 32768。
          */
@@ -162,7 +162,6 @@ data class HimeIconTheme(
             "toolbar.more",
             "toolbar.language_switch",
             "toolbar.theme",
-            "toolbar.random_theme",
             "toolbar.icon_theme",
             "toolbar.input_method_options",
             "toolbar.reload_config",

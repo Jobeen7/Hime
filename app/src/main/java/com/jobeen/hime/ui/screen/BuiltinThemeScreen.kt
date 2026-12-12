@@ -114,13 +114,11 @@ import com.jobeen.hime.skin.library.genericPreviewRows
 import com.jobeen.hime.skin.library.layoutPreviewRows
 import com.jobeen.hime.skin.library.miniPreviewPalette
 import com.jobeen.hime.skin.library.previewLayoutForName
-import com.jobeen.hime.skin.pack.RandomTheme
 import com.jobeen.hime.skin.pack.ThemePack
 import com.jobeen.hime.skin.pack.ThemePackFamily
 import com.jobeen.hime.skin.pack.ThemePackStore
 import com.jobeen.hime.skin.pack.UserThemePack
 import com.jobeen.hime.skin.pack.familyIdFor
-import com.jobeen.hime.skin.pack.generateRandomThemePack
 import com.jobeen.hime.skin.pack.scoreThemePack
 import com.jobeen.hime.skin.pack.toKeyboardTheme
 import com.jobeen.hime.ui.screen.ScreenComponent.NavRow
@@ -230,8 +228,6 @@ fun BuiltinThemeScreen(
     // M-I14：旧槽自定义主题列表态（删后刷新）；用户包列表由 packFamilies 派生。
     var customThemes by remember { mutableStateOf(KeyboardThemePresets.customThemes) }
     var pendingDeleteUserPack by remember { mutableStateOf<ThemePack?>(null) }
-    // M-I9：随机前单槽备份（落盘；无备份时恢复行置灰）。
-    var randomBackup by remember { mutableStateOf(ThemeStore.loadRandomBackup(App.themesDir)) }
     var pendingDeleteCorruptPack by remember { mutableStateOf<ThemePackStore.PackFailure?>(null) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<KeyboardTheme?>(null) }
     // m-02：主题包加载态——异步加载完成前两组不直接隐藏
@@ -239,7 +235,7 @@ fun BuiltinThemeScreen(
     var packsLoading by remember {
         mutableStateOf(!ThemePackStore.isLoaded())
     }
-    // M-A7/M-I9：协程作用域须在本地函数（activateRandomTheme／删除入口）
+    // M-A7/M-I9：协程作用域须在本地函数（删除入口）
     // 声明之前，局部函数体只认声明点之前的 val。
     val scope = rememberCoroutineScope()
     var activePackFamily by remember { mutableStateOf(SkinLibraryPrefs.getActivePackFamily(context)) }
@@ -309,10 +305,6 @@ fun BuiltinThemeScreen(
     val deactivateImportedText = stringResource(R.string.skin_lib_deactivate_imported)
     val importedDeactivatedText = stringResource(R.string.skin_lib_imported_deactivated)
     val deactivateFailedText = stringResource(R.string.skin_lib_deactivate_failed)
-    // M-A7：随机主题落盘失败提示（追加路径写盘失败时用）。
-    val randomApplyFailedText = stringResource(R.string.random_theme_apply_failed)
-    // M-I9：随机主题恢复成功提示。
-    val randomRestoredText = stringResource(R.string.random_theme_restored)
     // M-I14：自定义主题删除成功提示。
     val customThemeDeletedText = stringResource(R.string.custom_theme_deleted)
     val resetDoneText = stringResource(R.string.skin_lib_reset_done)
@@ -417,100 +409,6 @@ fun BuiltinThemeScreen(
         // m-11：风景激活口进诊断日志（只记主题 id 元数据）。
         DiagLog.i("library", "scenery_apply", mapOf("id" to theme.id))
         toast(String.format(skinSwitchedFormat, theme.displayName()))
-    }
-    // C4 随机主题激活（M-A7 收敛后）：生成包经 UserThemePack.savePack
-    // 落盘（追加路径，不再进 ThemeStore 固定槽；每次生成追加一新包，
-    // id 由内容派生）+ addUserPack 进清单，再按包家族激活。
-    // B3：同样先停用导入皮肤并清生效包家族，不留双生效。
-    // M-I9：应用前备份当前配色到单槽（落盘 random-backup.json；
-    // 下次随机覆盖，不进历史栈）。
-    fun activateRandomTheme(pack: ThemePack) {
-        val backup = ThemeStore.RandomBackup(
-            theme = com.jobeen.hime.data.theme.ReadableTheme.from(currentTheme()),
-            skinId = MergeWiring.activeSkin()?.id,
-            packFamilyId = activePackFamily,
-        )
-        if (!deactivateImportedSkin()) return
-        clearPackFamily()
-        scope.launch {
-            val backedUp = withContext(Dispatchers.IO) {
-                ThemeStore.saveRandomBackup(App.themesDir, backup)
-            }
-            if (backedUp) {
-                randomBackup = backup
-            } else {
-                // 备份落盘失败不拦应用；本次随机无撤销，诊断日志留痕。
-                DiagLog.w("theme-pack", "random_backup_failed", mapOf("pack" to pack.skinId))
-            }
-            val saved = withContext(Dispatchers.IO) {
-                UserThemePack.savePack(App.skinLibraryDir, pack)
-            }
-            if (!saved) {
-                // m-11：随机激活失败口进诊断日志（只记包 id 与原因元数据）。
-                DiagLog.w(
-                    "library", "random_apply_failed",
-                    mapOf("id" to pack.skinId, "reason" to "save_failed"),
-                )
-                toast(randomApplyFailedText)
-                return@launch
-            }
-            ThemePackStore.addUserPack(pack)
-            packFamilies = ThemePackStore.families()
-            val family = packFamilies.firstOrNull {
-                it.familyId == familyIdFor(pack.name)
-            }
-            if (family != null) {
-                // m-11：随机激活口进诊断日志（只记包 id 元数据）。
-                DiagLog.i("library", "random_apply", mapOf("id" to pack.skinId))
-                activatePackFamily(family)
-            } else {
-                DiagLog.w(
-                    "library", "random_apply_failed",
-                    mapOf("id" to pack.skinId, "reason" to "family_missing"),
-                )
-                toast(randomApplyFailedText)
-            }
-        }
-    }
-    // M-I9：恢复上一次随机前的配色（单槽备份，不进历史栈；备份保留，
-    // 可重复恢复；下次随机覆盖本槽）。恢复顺序：皮肤 → 包家族 →
-    // 主题 id；形态已删时回落到备份配色本身（先导入旧槽再设 id）。
-    fun restoreRandomBackup() {
-        val backup = randomBackup ?: return
-        scope.launch {
-            val skinId = backup.skinId
-            if (skinId != null) {
-                val ok = withContext(Dispatchers.IO) {
-                    MergeWiring.activateSkin(context, skinId)
-                }
-                if (ok) {
-                    activeSkin = MergeWiring.activeSkin()
-                    activePackFamily = null
-                    packFamilies = ThemePackStore.families()
-                    toast(randomRestoredText)
-                    return@launch
-                }
-            }
-            val familyId = backup.packFamilyId
-            if (familyId != null) {
-                val family = ThemePackStore.families().firstOrNull { it.familyId == familyId }
-                if (family != null) {
-                    activatePackFamily(family)
-                    toast(randomRestoredText)
-                    return@launch
-                }
-            }
-            val theme = backup.theme.toKeyboardTheme()
-            withContext(Dispatchers.IO) {
-                if (KeyboardTheme.byId(theme.id).colors != theme.colors) {
-                    ThemeStore.import(theme)
-                }
-            }
-            ThemeImport.apply(context, theme)
-            themeId = theme.id
-            activePackFamily = null
-            toast(randomRestoredText)
-        }
     }
     // 切默认双槽：先停用导入皮肤（B3），再清生效包家族（不留双生效），
     // 最后把深色／浅色两个槽位都设为默认主题。
@@ -1257,15 +1155,6 @@ fun BuiltinThemeScreen(
                 }
             }
         }
-        // C4 随机主题区（自包含 @Composable + 一行调用）。
-        // M-A7：随机主题已是包家族（追加路径），激活态按家族 id 判。
-        RandomThemeSection(
-            effectiveDark = effectiveDark,
-            isRandomActive = activePackFamily == familyIdFor(RandomTheme.RANDOM_THEME_NAME),
-            hasRandomBackup = randomBackup != null,
-            onApplyRandomTheme = { pack -> activateRandomTheme(pack) },
-            onRestoreRandomBackup = { restoreRandomBackup() },
-        )
     }
 
     // ---- 对话框组（原库页 1158-1172） ----
@@ -1501,106 +1390,6 @@ fun BuiltinThemeScreen(
     }
 }
 
-/**
- * C4 随机主题区（自包含；主题页只调一行）：
- * 点“随机生成”产一整套随机配色并出四项评分；点卡片或“应用主题”
- * 走调用方给的 onApplyRandomTheme 落槽+激活。未生成时只显示说明，
- * 不画空卡；评分是纯函数现算，不存盘。
- */
-@Composable
-private fun RandomThemeSection(
-    isRandomActive: Boolean,
-    hasRandomBackup: Boolean,
-    onApplyRandomTheme: (ThemePack) -> Unit,
-    onRestoreRandomBackup: () -> Unit,
-    effectiveDark: Boolean,
-) {
-    var generated by remember { mutableStateOf<ThemePack?>(null) }
-    var score by remember { mutableStateOf<RandomTheme.ThemeScore?>(null) }
-    fun regenerate() {
-        // F-19：随机主题默认取当前生效深浅，不再随机深浅——随机出的深色
-        // 主题在浅色模式下不生效（反之亦然），用户会以为随机坏了。
-        // “随机深浅”开关未立项：如将来要，先在设置页立 UI 入口再接线，
-        // 不在此处悄悄加开关（见开工单去重三项检查）。
-        val pack = generateRandomThemePack(isDark = effectiveDark)
-        generated = pack
-        score = scoreThemePack(pack)
-    }
-    SettingsGroup(title = stringResource(R.string.random_theme_section)) {
-        val pack = generated
-        val currentScore = score
-        if (pack == null || currentScore == null) {
-            Text(
-                text = stringResource(R.string.random_theme_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = prismColors.secondaryLabel,
-            )
-            Spacer(Modifier.height(8.dp))
-            PrismWideButton(
-                text = stringResource(R.string.random_theme_generate),
-                onClick = { regenerate() },
-            )
-            return@SettingsGroup
-        }
-        val theme = pack.toKeyboardTheme()
-        BuiltinThemeCard(
-            theme = theme,
-            label = pack.name,
-            isActive = isRandomActive,
-            enabled = true,
-            onClick = { onApplyRandomTheme(pack) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = String.format(
-                stringResource(R.string.random_theme_scores),
-                currentScore.contrast,
-                currentScore.hue,
-                currentScore.saturation,
-                currentScore.lightness,
-                currentScore.overall,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-        )
-        // M-I10：分数不设门槛（应用按钮不因分数拦截），此处只标注含义：
-        // 总分满分 100，四项加权（对比度×4、色相×2、饱和度×2、明度×2）。
-        Text(
-            text = stringResource(R.string.random_theme_scores_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrismWideButton(
-                text = stringResource(R.string.random_theme_regenerate),
-                onClick = { regenerate() },
-                primary = false,
-                modifier = Modifier.weight(1f),
-            )
-            PrismWideButton(
-                text = stringResource(R.string.random_theme_apply),
-                onClick = { onApplyRandomTheme(pack) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        // M-I9：恢复上一次随机前的配色；无备份时置灰。
-        PrismWideButton(
-            text = stringResource(R.string.random_theme_restore),
-            onClick = { onRestoreRandomBackup() },
-            enabled = hasRandomBackup,
-            primary = false,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/**
- * M-I14 自定义主题删除行：标题 + 末尾“删除”按钮（点按只置待删态，
- * 确认对话框在父级弹）。
- */
 @Composable
 private fun CustomThemeDeleteRow(
     title: String,

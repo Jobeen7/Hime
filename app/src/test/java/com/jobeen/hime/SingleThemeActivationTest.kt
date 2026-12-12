@@ -13,9 +13,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * M-A3 守门：单槽激活推广到莫奈／随机主题。
- * #330 只修了风景：activateMonetTheme 与 ThemeImport.apply（随机／
- * QR 导入／覆盖槽位三路）仍只写单槽 keyboard.theme；LIGHT/DARK
+ * M-A3 守门：单槽激活推广到莫奈。
+ * #330 只修了风景：activateMonetTheme 与 ThemeImport.apply（QR 导入／
+ * 覆盖槽位两路）仍只写单槽 keyboard.theme；LIGHT/DARK
  * 模式下生效 id 只读浅／深槽位，点卡只写单槽、键盘保持旧主题，
  * Toast 却照常报“已切换”。
  *
@@ -29,7 +29,7 @@ import org.junit.Test
 class SingleThemeActivationTest {
 
     private val monet = MonetPalette.ID // "monet"
-    private val randomPack = "pack:baihu"
+    private val packId = "pack:baihu"
     private val light = KeyboardTheme.LIGHT_DEFAULT_ID // "light"
     private val dark = KeyboardTheme.DARK_DEFAULT_ID // "amoled"
 
@@ -68,15 +68,15 @@ class SingleThemeActivationTest {
     }
 
     @Test
-    fun darkMode_randomPackWritesIntoDarkSlot() {
+    fun darkMode_packWritesIntoDarkSlot() {
         val activation = KeyboardManager.Keyboard.resolveSingleThemeActivation(
-            SkinColorMode.DARK, randomPack, light, dark,
+            SkinColorMode.DARK, packId, light, dark,
         )
-        assertEquals(randomPack, activation.themeId)
+        assertEquals(packId, activation.themeId)
         assertEquals(light, activation.lightThemeId)
-        assertEquals(randomPack, activation.darkThemeId)
+        assertEquals(packId, activation.darkThemeId)
         assertEquals(
-            randomPack,
+            packId,
             KeyboardColors.effectiveBuiltinThemeId(
                 SkinColorMode.DARK, activation.themeId,
                 activation.lightThemeId, activation.darkThemeId, true,
@@ -109,7 +109,7 @@ class SingleThemeActivationTest {
     fun themeImportApplyRoutesThroughResolve() {
         assertTrue(
             "ThemeImport.apply 未走 resolveSingleThemeActivation（M-A3）：" +
-                "随机／QR 导入／覆盖槽位三路仍只写单槽，LIGHT/DARK 下不生效",
+                "QR 导入／覆盖槽位两路仍只写单槽，LIGHT/DARK 下不生效",
             readMainSource(
                 "src/main/java/com/jobeen/hime/data/keyboard/theme/ThemeImport.kt",
             ).contains("resolveSingleThemeActivation"),
