@@ -177,7 +177,7 @@ class ManifestExportedSurfaceTest {
             ".ui.PoetryActivity",
             ".ui.SchemeUpdateActivity",
             ".ui.SmartPredictionSettingsActivity",
-            ".ui.T9QuickSymbolsActivity",
+            ".ui.SymbolBarSettingsActivity",
             ".ui.ThemeEditorActivity",
         )
         for (name in removed) {

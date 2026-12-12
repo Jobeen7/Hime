@@ -39,7 +39,7 @@ object DeepLinkRouter {
     data class Target(val pageKey: String, val params: Map<String, String>)
 
     /**
-     * dr.a 别名表（14 项）＋ bx0 路由 id 回落，值＝设置目录页键。
+     * 别名表（13 项）＋ bx0 路由 id 回落，值＝设置目录页键。
      * typingPractice／pro／keyboardPreview／appIcon 不在表内（不导航）。
      */
     private val aliasToPageKey: Map<String, String> = mapOf(
@@ -66,7 +66,7 @@ object DeepLinkRouter {
         "ai" to "ai",
     )
 
-    /** 目录页键直配（37 个；目录页 22 键全在内，另 scheme_update／rime／
+    /** 目录页键直配（36 个；目录页 22 键全在内，另 scheme_update／rime／
      * multilang／assistant／t9_quick_symbols 五键走重定向映射进父页分段，
      * 再加 10 个父页分段键（P2-1）：分段键路由值即自身，MainActivity 交
      * rowClicks 的同一别名回调进父页分段；scripts／skin_editor 无对应页，

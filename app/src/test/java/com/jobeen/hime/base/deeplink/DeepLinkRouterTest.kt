@@ -133,7 +133,7 @@ class DeepLinkRouterTest {
     // ---- 15 别名 ----
 
     @Test
-    fun `fifteen aliases map to pages`() {
+    fun `aliases map to pages`() {
         val expected = mapOf(
             "inputSchema" to "schema",
             "finder" to "files",
@@ -150,7 +150,7 @@ class DeepLinkRouterTest {
             "backup" to "backup",
             "remoteStorage" to "userdict",
         )
-        assertEquals(14, expected.size)
+        assertEquals(13, expected.size)
         for ((alias, page) in expected) {
             assertEquals(
                 "alias $alias",
@@ -192,7 +192,7 @@ class DeepLinkRouterTest {
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
             "neural_rerank", "external_dir",
         )
-        assertEquals(37, keys.size)
+        assertEquals(36, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
