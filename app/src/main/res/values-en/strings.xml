@@ -25,7 +25,6 @@
     <string name="about_contact_repo">Open-source repository</string>
     <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
     <string name="about_diag_export">Export diagnostic logs</string>
-    <string name="about_selfcheck">Module self-check</string>
     <string name="about_diag_failed">Export failed. Please try again.</string>
     <string name="about_diag_mode">Diagnostic mode</string>
     <string name="about_diag_mode_desc">When enabled, records the time from key press to commit on screen to help diagnose input lag.</string>

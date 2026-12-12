@@ -109,8 +109,6 @@ fun AboutTabContent(
     // 重置两步确认在本页内完成（Jime 也是就地弹框，不跳页）。
     var resetStep by remember { mutableStateOf(0) }
     var resetting by remember { mutableStateOf(false) }
-    // 模块自检（Hime 独有）：点行即跑，结果就地展示。
-    var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
     // ---- 自更新（Jime 口径：版本号点按触发检查；查到新版在行内展开）----
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -437,25 +435,6 @@ fun AboutTabContent(
                 title = stringResource(R.string.app_logs),
                 onClick = onOpenLogs,
             )
-            NavRow(
-                title = stringResource(R.string.about_selfcheck),
-                onClick = { selfCheckResult = runMergedSelfCheck(context) },
-            )
-            selfCheckResult?.let { text ->
-                // 自检结果是一段等宽键值转储（每行 "key: value"）：用等宽字、
-                // 12/17 行高、上下留白，长行才读得出「一行一条」的结构；
-                // 用正文字体的话长行会按中文断行规则乱折。
-                Text(
-                    text = text,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    style = prismType.caption1,
-                    lineHeight = 17.sp,
-                    color = prismColors.secondaryLabel,
-                    // 横向留白由外层 GroupCard 提供（24dp）；这里再加 24dp 会
-                    // 变成 48dp，自检转储会比上面的 NavRow 缩进一大截。
-                    modifier = Modifier.padding(vertical = 10.dp),
-                )
-            }
             NavRow(
                 title = stringResource(R.string.licenses_index),
                 onClick = onOpenLicenses,

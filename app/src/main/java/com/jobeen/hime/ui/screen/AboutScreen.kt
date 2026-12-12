@@ -127,8 +127,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
     // 诊断模式开关（与既有实现同口径）：读写 DiagPrefs，PerfMonitor 监听同一偏好键，
     // 开关即时生效、无需重启；默认关闭（DiagPrefs 缺省值 false）。
     var diagMode by remember { mutableStateOf(DiagPrefs.isDiagnosticMode(context)) }
-    // 模块自检结果（原合并页分流）：点行即跑，结果只展示。
-    var selfCheckResult by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) {
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
@@ -546,23 +544,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                     color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
-            }
-
-            // 模块自检（原合并页分流）：逐项调用 18 个模块，结果只展示。
-            Spacer(Modifier.height(20.dp))
-            GroupCard {
-                NavRow(
-                    title = stringResource(R.string.about_selfcheck),
-                    onClick = { selfCheckResult = runMergedSelfCheck(context) },
-                )
-                if (selfCheckResult != null) {
-                    Text(
-                        text = selfCheckResult!!,
-                        fontSize = rowSubFontSize,
-                        color = prismColors.secondaryLabel,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
             }
 
     }
