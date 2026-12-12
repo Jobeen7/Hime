@@ -2,12 +2,7 @@
 
 package com.jobeen.hime.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.AiSettingsScreen
@@ -16,6 +11,7 @@ import com.jobeen.hime.ui.screen.MergedAssistantSection
 import com.jobeen.hime.ui.screen.NeuralRerankSettingsScreen
 import com.jobeen.hime.ui.screen.ParentSectionList
 import com.jobeen.hime.ui.screen.ParentSectionRow
+import com.jobeen.hime.ui.screen.rememberSectionNav
 import com.jobeen.hime.ui.screen.SettingsPageScaffold
 
 /** 命令面板页（分类迁移）：父页＋子页（命令面板／长句重排／智能助手）。 */
@@ -23,16 +19,14 @@ class AiActivity : ImeActivity() {
 
     @Composable
     override fun Content() {
-        var section by rememberSaveable {
-            mutableStateOf(intent.getStringExtra(EXTRA_SECTION))
-        }
-        BackHandler(enabled = section != null) { section = null }
+        val nav = rememberSectionNav(intent.getStringExtra(EXTRA_SECTION)) { finish() }
+        val section = nav.current
         when (section) {
-            "ai" -> AiSettingsScreen(onBack = { section = null })
-            "neural_rerank" -> NeuralRerankSettingsScreen(onBack = { section = null })
+            "ai" -> AiSettingsScreen(onBack = { nav.back { finish() } })
+            "neural_rerank" -> NeuralRerankSettingsScreen(onBack = { nav.back { finish() } })
             "assistant" -> SettingsPageScaffold(
                 title = stringResource(R.string.merged_assistant_title),
-                onBack = { section = null },
+                onBack = { nav.back { finish() } },
             ) {
                 MergedAssistantSection()
             }
@@ -42,9 +36,9 @@ class AiActivity : ImeActivity() {
             // 新设置页落地后复核。
             "ai_theme_assistant" -> SettingsPageScaffold(
                 title = stringResource(R.string.ai_theme_assistant_title),
-                onBack = { section = null },
+                onBack = { nav.back { finish() } },
             ) {
-                AiThemeAssistantPage(onBack = { section = null })
+                AiThemeAssistantPage(onBack = { nav.back { finish() } })
             }
             else -> ParentSectionList(
                 title = stringResource(R.string.ai_title),
@@ -53,22 +47,22 @@ class AiActivity : ImeActivity() {
                     ParentSectionRow(
                         title = stringResource(R.string.ai_title),
                         subtitle = stringResource(R.string.row_sub_ai),
-                        onClick = { section = "ai" },
+                        onClick = { nav.open("ai") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.neural_rerank_title),
                         subtitle = stringResource(R.string.row_sub_neural_rerank),
-                        onClick = { section = "neural_rerank" },
+                        onClick = { nav.open("neural_rerank") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.merged_assistant_title),
                         subtitle = null,
-                        onClick = { section = "assistant" },
+                        onClick = { nav.open("assistant") },
                     ),
                     ParentSectionRow(
                         title = stringResource(R.string.ai_theme_assistant_title),
                         subtitle = null,
-                        onClick = { section = "ai_theme_assistant" },
+                        onClick = { nav.open("ai_theme_assistant") },
                     ),
                 ),
             )

@@ -3,28 +3,22 @@ package com.jobeen.hime.ui
 import android.content.Intent
 import android.provider.DocumentsContract
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
 import com.jobeen.hime.ui.screen.ExternalRimeDirScreen
 import com.jobeen.hime.ui.screen.ParentSectionList
 import com.jobeen.hime.ui.screen.ParentSectionRow
+import com.jobeen.hime.ui.screen.rememberSectionNav
 
 /** 文件页（分类迁移）：父页＋子页（方案文件／外部目录）。 */
 class FilesActivity : ImeActivity() {
     @Composable
     override fun Content() {
-        var section by rememberSaveable {
-            mutableStateOf(intent.getStringExtra(EXTRA_SECTION))
-        }
-        BackHandler(enabled = section != null) { section = null }
+        val nav = rememberSectionNav(intent.getStringExtra(EXTRA_SECTION)) { finish() }
+        val section = nav.current
         when (section) {
-            "external_dir" -> ExternalRimeDirScreen(onBack = { section = null })
+            "external_dir" -> ExternalRimeDirScreen(onBack = { nav.back { finish() } })
             else -> ParentSectionList(
                 title = stringResource(R.string.schema_files),
                 onBack = { finish() },
@@ -37,7 +31,7 @@ class FilesActivity : ImeActivity() {
                     ParentSectionRow(
                         title = stringResource(R.string.external_rime_dir_title),
                         subtitle = stringResource(R.string.row_sub_external_rime_dir),
-                        onClick = { section = "external_dir" },
+                        onClick = { nav.open("external_dir") },
                     ),
                 ),
             )
