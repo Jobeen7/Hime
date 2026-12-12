@@ -51,7 +51,6 @@ class MergeWireTest {
         // #115 起悬浮键盘已真接通（窗内浮动真形态：键盘卡 + 拖动/缩放把手，开关真切换），诚实状态为 READY
         assertEquals(FeatureRegistry.Status.READY, FeatureRegistry.entries.first { it.id == "floating_keyboard" }.status)
         assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "ai_assistant" }.status)
-        assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "external_rime_ipc" }.status)
         // F13 起剪贴板同步已真接通（同步传输三后端＋设置页接线，未配置不联网），
         // 诚实状态为 PREVIEW（仍非 READY：真机两端同步未验）
         assertEquals(FeatureRegistry.Status.PREVIEW, FeatureRegistry.entries.first { it.id == "clipboard_sync" }.status)

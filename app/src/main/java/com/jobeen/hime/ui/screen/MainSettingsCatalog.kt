@@ -241,12 +241,11 @@ fun catalogRows(): List<CatalogRow> = listOf(
     ),
     // 原合并页开关/端点行（标题即新归属页内实渲染文本；merged 页已解散）。
     // 悬浮门控在键盘设置页、剪贴板同步门控在跨设备同步分段、助手与 AI 端点
-    // 在命令面板助手分段、多语言在输入方案多语言分段、外部引擎在 RIME 分段、
+    // 在命令面板助手分段、多语言在输入方案多语言分段、
     // 备份门控在备份页、布局转换门控在布局页；脚本扩展只留 JS 插件页一行。
     CatalogRow(R.string.merged_floating_title, "keyboard"),
     CatalogRow(R.string.merged_clipboard_title, "clipboard_sync"),
     CatalogRow(R.string.merged_assistant_title, "ai", sectionKey = "assistant"),
-    CatalogRow(R.string.merged_external_title, "rime"),
     // S3：Rime AI 助手在 RIME 页内，搜索直达输入方案页的助手分段。
     // sectionKey 行的 pageKey 必须是父页键（onOpenSection 只认父页键，
     // 别名键点击落空）；sectionKey 保持分段键直达助手分段。
@@ -256,7 +255,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.merged_backup_title, "backup"),
     CatalogRow(R.string.merged_layoutconv_title, "layout_editor"),
     CatalogRow(R.string.merged_ai_endpoint, "ai", sectionKey = "assistant"),
-    CatalogRow(R.string.merged_external_endpoint, "rime"),
     // U-M3：语音页打开插件入口的实渲染行标题是“JS语音插件”
     // （VoiceSettingsScreen 的 NavRow），“云端语音插件”只是副标题
     // 里的词；定位标题须是实渲染的行标题，否则永不到达。

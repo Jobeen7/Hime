@@ -123,7 +123,6 @@ class KeyActionHandler(
     private val pairing = KeyActionPairing(service)
     private val restore = KeyActionRestore(service)
     private val assistant = KeyActionAssistant(service, inputKeyGate, pairing::commitOrPair)
-    private val external = KeyActionExternal(service, inputKeyGate, pairing::commitOrPair)
 
     // §3.1-12 按键推测：按下只排队、不算；多指空闲在按下时点由调用方
     // 随 boardIdle 传入（见 KeyPressOrder.pressDown），不在此处重判；
@@ -846,8 +845,7 @@ class KeyActionHandler(
      * 门控关闭／密码字段／未命中触发一律回 commitOrPair 原样透传；
      * 助手命中才走异步网络（IO 线程）再经 commitOrPair 回填，
      * 网络失败或未配置回退原样提交，不吞输入、不编造结果。
-     * 外部命中走编解码回显，命中且回显被截断时回退原样并记日志；
-     * 全程异常隔离，绝不拖垮输入进程。
+         * 全程异常隔离，绝不拖垮输入进程。
      */
     private fun handleMergedCommit(text: String) {
         try {
@@ -862,9 +860,6 @@ class KeyActionHandler(
                 aiEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.AI_ASSISTANT,
                 ),
-                externalEnabled = MergeFeatureGate.isEnabled(
-                    MergeFeatureGate.Feature.EXTERNAL_ENGINE,
-                ),
                 scriptEnabled = MergeFeatureGate.isEnabled(
                     MergeFeatureGate.Feature.SCRIPT_EXT,
                 ),
@@ -872,15 +867,6 @@ class KeyActionHandler(
             when (decision.action) {
                 InputPathRouter.RouteAction.ASSISTANT ->
                     assistant.runAssistantAsync(decision, text)
-                InputPathRouter.RouteAction.EXTERNAL_CODEC -> {
-                    // 已配置端点走真实 Socket IPC（异步）；未配置回编解码回显（同步）。
-                    val target = runCatching { MergeWiring.externalTarget(service) }.getOrNull()
-                    if (target != null) {
-                        external.runExternalAsync(target, decision, text)
-                    } else {
-                        external.runExternalEcho(decision, text)
-                    }
-                }
                 InputPathRouter.RouteAction.SCRIPT -> {
                     val cmds = decision.payloadText.trim().split(SCRIPT_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
                     val arg = cmds.getOrNull(1).orEmpty()

@@ -126,6 +126,7 @@ import com.jobeen.hime.ui.theme.prism.PrismGlassMenu
 import com.jobeen.hime.ui.theme.prism.PrismGlassMenuItem
 import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismMoreDots
+import com.jobeen.hime.ui.theme.prism.PrismSectionHeader
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.ui.theme.prism.topBarMenuOffset
@@ -862,7 +863,15 @@ fun BuiltinThemeScreen(
         // 颜色模式／皮肤／背景／自定义／随机主题（图标主题已挪工具栏设置）。原内置主题与
         // 内置主题包同为选皮肤，合为一组连续卡片；风景背景与自选背景图
         // 同为背景，合为一组；编辑／新增／删除同为自定义，收一组置后。
-        SettingsGroup(title = stringResource(R.string.skin_color_mode_section)) {
+        // 颜色模式不套分组卡：分段轨道本身就是框，再套 26dp 圆角玻璃卡
+        // 会成双层框（外卡被撑成胶囊、内轨四边大留白，2026-12-12 装机）。
+        // 组头与轨道直接排，轨道左右缘与下方分组卡对齐。
+        Column(modifier = Modifier.fillMaxWidth()) {
+        val colorModeTitle = stringResource(R.string.skin_color_mode_section)
+        PrismSectionHeader(
+            title = colorModeTitle,
+            modifier = Modifier.padding(start = 16.dp).rowAnchor(colorModeTitle),
+        )
         // 颜色模式（三段式选择器，移出 ⋮ 菜单；浅色／深色／跟随系统，
         // 顺序 LIGHT／DARK／SYSTEM，2026-11-18 定，不用 entries 顺序）。
         val colorModeOptions = listOf(
@@ -871,12 +880,12 @@ fun BuiltinThemeScreen(
             SkinColorMode.SYSTEM to stringResource(R.string.keyboard_theme_follow_system),
         )
         // 三段选择器做成 iOS 分段控件：一条 prismColors.fill 轨道，
-        // 选中段是强调色 18% 的圆角块（LM 数值：轨道圆角 12、内距 3、
-        // 段圆角 9、段纵距 9、subheadline）。
+        // 选中段是强调色 18% 的圆角块（轨道圆角 14、内距 3、
+        // 段圆角 11 与轨道同心、段纵距 9、subheadline）。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(prismColors.fill)
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -887,7 +896,7 @@ fun BuiltinThemeScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
                         .selectable(
                             selected = selected,

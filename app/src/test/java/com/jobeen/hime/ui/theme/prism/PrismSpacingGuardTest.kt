@@ -104,10 +104,6 @@ class PrismSpacingGuardTest {
         // 分段首卡（standalone 门控卡）不自带上间距；页中调用点须补
         // 间距，否则与上一卡贴死重叠（2026-12-12 RIME 部署页截图）。
         assertTrue(
-            Regex("""Spacer\(modifier = Modifier\.height\(20\.dp\)\)\s*MergedExternalSection\(\)""")
-                .containsMatchIn(screen("RimeScreen.kt")),
-        )
-        assertTrue(
             Regex("""Spacer\(Modifier\.height\(12\.dp\)\)\s*MergedLayoutImportSection\(\)""")
                 .containsMatchIn(screen("LayoutEditorScreen.kt")),
         )

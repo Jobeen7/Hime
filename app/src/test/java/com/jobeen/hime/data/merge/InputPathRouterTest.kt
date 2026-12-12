@@ -11,7 +11,7 @@ import org.junit.Test
 /**
  * 输入路径路由决策单测（纯函数）：
  * 门控关闭透传、触发命中拦截、未命中透传、异常回退透传、
- * 未配置不造请求、外部编解码往返。
+ * 未配置不造请求。
  */
 class InputPathRouterTest {
 
@@ -87,7 +87,7 @@ class InputPathRouterTest {
     fun decideCommit_aiDisabled_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/summarize hello", aiEnabled = false,
-            externalEnabled = false, scriptEnabled = false,
+            scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -96,7 +96,7 @@ class InputPathRouterTest {
     fun decideCommit_aiEnabledHit_interceptsAssistant() {
         val d = InputPathRouter.decideCommit(
             "/translate hello", aiEnabled = true,
-            externalEnabled = false, scriptEnabled = false,
+            scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.ASSISTANT, d.action)
         assertEquals(Assistant.Intent.TRANSLATE, d.intent)
@@ -107,7 +107,7 @@ class InputPathRouterTest {
     fun decideCommit_normalText_passThroughEvenWhenAllEnabled() {
         val d = InputPathRouter.decideCommit(
             "hello world", aiEnabled = true,
-            externalEnabled = true, scriptEnabled = false,
+            scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -117,35 +117,7 @@ class InputPathRouterTest {
         // 普通中文词（未以触发词起首）不拦截
         val d = InputPathRouter.decideCommit(
             "你好世界", aiEnabled = true,
-            externalEnabled = true, scriptEnabled = false,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideCommit_externalPrefix_hitsCodec() {
-        val d = InputPathRouter.decideCommit(
-            "/external hello", aiEnabled = false,
-            externalEnabled = true, scriptEnabled = false,
-        )
-        assertEquals(InputPathRouter.RouteAction.EXTERNAL_CODEC, d.action)
-        assertEquals("hello", d.payloadText)
-    }
-
-    @Test
-    fun decideCommit_externalDisabled_passThrough() {
-        val d = InputPathRouter.decideCommit(
-            "/external hello", aiEnabled = false,
-            externalEnabled = false, scriptEnabled = false,
-        )
-        assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
-    }
-
-    @Test
-    fun decideCommit_externalEmptyPayload_passThrough() {
-        val d = InputPathRouter.decideCommit(
-            "/external   ", aiEnabled = false,
-            externalEnabled = true, scriptEnabled = false,
+            scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -186,62 +158,4 @@ class InputPathRouterTest {
         assertTrue(req.prompt.contains("hello"))
     }
 
-    // ── 外部编解码 ──
-
-    @Test
-    fun codecEcho_preservesText() {
-        assertEquals("hello 世界", InputPathRouter.codecEcho("hello 世界"))
-    }
-
-    @Test
-    fun codecEcho_empty_staysEmpty() {
-        assertEquals("", InputPathRouter.codecEcho(""))
-    }
-
-    @Test
-    fun externalIpc_nullTarget_echo() {
-        assertEquals("hello", InputPathRouter.externalIpc("hello", null))
-    }
-
-    @Test
-    fun externalIpc_unreachable_fallbackPayload() {
-        val server = java.net.ServerSocket(0)
-        val port = server.localPort
-        server.close()
-        val target = EngineLink.Target("127.0.0.1", port, null, 300)
-        assertEquals("hello", InputPathRouter.externalIpc("hello", target))
-    }
-
-    @Test
-    fun externalIpc_loopback_handshakeEcho() {
-        val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
-        server.soTimeout = 3000
-        val port = server.localPort
-        val t = Thread {
-            server.use { s ->
-                val client = s.accept()
-                client.soTimeout = 3000
-                val hello = EngineLink.readFrame(client.getInputStream())
-                assertNotNull(hello)
-                client.getOutputStream().write(ExternalEngine.encode("OK version=1 capabilities=engine"))
-                client.getOutputStream().flush()
-                val req = EngineLink.readFrame(client.getInputStream())
-                assertNotNull(req)
-                client.getOutputStream().write(ExternalEngine.encode("echo:" + req))
-                client.getOutputStream().flush()
-                client.close()
-            }
-        }
-        t.start()
-        val target = EngineLink.Target("127.0.0.1", port, "tok")
-        assertEquals("echo:hi", InputPathRouter.externalIpc("hi", target))
-        t.join(3000)
-    }
-
-    @Test
-    fun parseExternalEndpoint_delegates() {
-        assertNotNull(InputPathRouter.parseExternalEndpoint("127.0.0.1:19000"))
-        assertNull(InputPathRouter.parseExternalEndpoint(""))
-        assertNull(InputPathRouter.parseExternalEndpoint("127.0.0.1:80"))
-    }
 }

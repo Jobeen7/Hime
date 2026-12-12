@@ -918,8 +918,6 @@
     <string name="merged_clipboard_sub">重功能，开启后剪贴板同步可用</string>
     <string name="merged_assistant_title">智能助手</string>
     <string name="merged_assistant_sub">重功能，开启后提示词生成可用</string>
-    <string name="merged_external_title">外部引擎</string>
-    <string name="merged_external_sub">重功能（默认关）。开启并配好端点后，输入以“/external ”起首的文本会以原始 TCP 明文连接你填的 host:port，发送鉴权 token 与这段文字（无 TLS）。</string>
     <string name="merged_script_title">脚本扩展</string>
     <string name="merged_script_sub">重功能（默认关，OFFLINE）。仅清单校验，执行器未接入输入路径。</string>
     <string name="merged_backup_title">备份</string>
@@ -929,20 +927,10 @@
     <string name="merged_group_endpoints">服务端点</string>
     <string name="merged_ai_endpoint">AI 助手端点</string>
     <string name="merged_ai_endpoint_hint">https 地址（http 仅限局域网）；空=未配置；保存只写偏好，不联网、不自动连接</string>
-    <string name="merged_external_endpoint">外部引擎端点</string>
-    <string name="merged_external_endpoint_hint">host:port 或 host:port|token；空=未配置；保存只写偏好，不联网、不自动连接；token 经系统密钥加密保存</string>
     <string name="merged_endpoint_save">保存端点</string>
     <string name="merged_endpoint_saved">已保存</string>
     <string name="merged_endpoint_invalid">格式不合法，未保存</string>
-    <string name="merged_endpoint_note">保存本身不发起连接；功能被调用时才使用此端点。AI 须过 AiHttp 地址准入，外部须过 EngineLink 端点解析。外部端点以原始 TCP 明文传输，见上。</string>
-    <string name="merged_endpoint_keystore_unavailable">系统密钥不可用，端点未保存</string>
-    <string name="merged_external_token">鉴权 token</string>
-    <string name="merged_external_token_hint">已保存 token，留空保持不变；填入则替换</string>
-    <string name="merged_external_token_hint_empty">未设置 token，留空为无鉴权；填入则启用鉴权</string>
-    <string name="merged_external_plaintext_warning">已配置端点：输入 /external … 时以原始 TCP 明文发送 token 与这段文字（无 TLS），只填可信的内网引擎</string>
-    <string name="merged_external_plaintext_confirm_title">以明文连接外部引擎？</string>
-    <string name="merged_external_plaintext_confirm_msg">明文传输不加密：同一网络上的其他人可能截获你的鉴权 token 与输入文本。仅在可信的内网引擎上使用。</string>
-    <string name="merged_external_plaintext_confirm_ok">我了解风险，保存</string>
+    <string name="merged_endpoint_note">保存本身不发起连接；功能被调用时才使用此端点。AI 须过 AiHttp 地址准入。</string>
     <string name="ai_providers">服务商</string>
     <string name="ai_new_provider">新服务商</string>
     <string name="ai_provider_add">新增服务商</string>

@@ -260,12 +260,12 @@ object BackupManager {
                     if (value == null) continue
                     // F14：剪贴板同步配置的口令键永不进备份（ClipSyncPrefs
                     // 自有规则，与 AI token 同口径）；其余表原样。
-                    // G7-P1-1：外部引擎端点键（含已加密 token）同样永不进备份。
+                    // 已删功能的旧端点键（含已加密 token）同样永不进备份。
                     if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
                         key in ClipSyncPrefs.backupExcludedKeys
                     ) continue
                     if (name == MergeWiring.PREFS_NAME &&
-                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
+                        key == "merge_external_endpoint"
                     ) continue
                     entries.put(key, encodePrefValue(value))
                 }
@@ -1609,9 +1609,9 @@ object BackupManager {
                     if (name == BackupListF14.CLIP_SYNC_PREFS_NAME &&
                         key in ClipSyncPrefs.backupExcludedKeys
                     ) continue
-                    // G7-P1-1：旧备份里已有的外部引擎端点键还原时丢弃。
+                    // 旧备份里已有的已删功能端点键还原时丢弃。
                     if (name == MergeWiring.PREFS_NAME &&
-                        key == MergePrefs.KEY_EXTERNAL_ENDPOINT
+                        key == "merge_external_endpoint"
                     ) continue
                     map[key] = parsePrefValue(entries.getJSONObject(key))
                 }

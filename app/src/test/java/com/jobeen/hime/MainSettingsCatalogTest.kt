@@ -153,13 +153,13 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 142（性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
+        // 总行数钉死 140（外部引擎整删 −2；此前性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
         // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
         // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(142, catalogRows().size)
+        assertEquals(140, catalogRows().size)
     }
 
     @Test
@@ -470,19 +470,17 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogRows_mergedGateRows_rehomedToNewPages() {
-        // 原合并页 8 个门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
+        // 原合并页门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
         // 助手与 AI 端点行带 sectionKey＝assistant，点行直达命令面板助手分段。
         val byTitle = catalogRows().associateBy { it.titleRes }
         assertEquals("keyboard", byTitle.getValue(R.string.merged_floating_title).pageKey)
         assertEquals("clipboard_sync", byTitle.getValue(R.string.merged_clipboard_title).pageKey)
         assertEquals("ai", byTitle.getValue(R.string.merged_assistant_title).pageKey)
         assertEquals("assistant", byTitle.getValue(R.string.merged_assistant_title).sectionKey)
-        assertEquals("rime", byTitle.getValue(R.string.merged_external_title).pageKey)
         assertEquals("backup", byTitle.getValue(R.string.merged_backup_title).pageKey)
         assertEquals("layout_editor", byTitle.getValue(R.string.merged_layoutconv_title).pageKey)
         assertEquals("ai", byTitle.getValue(R.string.merged_ai_endpoint).pageKey)
         assertEquals("assistant", byTitle.getValue(R.string.merged_ai_endpoint).sectionKey)
-        assertEquals("rime", byTitle.getValue(R.string.merged_external_endpoint).pageKey)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("assistant"))
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("layout_editor"))
         assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))

@@ -129,52 +129,41 @@ fun RimeScreen(
             }
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                ) {
-                    val noticeTitle = stringResource(R.string.rime_notice)
-                    val onNoticeChange: (Boolean) -> Unit = {
-                        noticeEnabled = it
-                        RimeSyncPrefs.setNoticeEnabled(context, it)
-                    }
-                    PrismRow(
-                        horizontalPadding = 0.dp,
-                        title = noticeTitle,
-                        modifier = Modifier.rowAnchor(noticeTitle),
-                        onClick = { onNoticeChange(!noticeEnabled) },
-                        showChevron = false,
-                        trailing = {
-                            PrismSwitch(checked = noticeEnabled, onCheckedChange = onNoticeChange)
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.rime_notice_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = prismColors.secondaryLabel,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
-                    )
+                val noticeTitle = stringResource(R.string.rime_notice)
+                val onNoticeChange: (Boolean) -> Unit = {
+                    noticeEnabled = it
+                    RimeSyncPrefs.setNoticeEnabled(context, it)
                 }
+                // 说明走行副标题（与标题 2dp 间距、双行纵距），
+                // 不再另起 Text 叠单行纵距把间距拉大。
+                PrismRow(
+                    horizontalPadding = 0.dp,
+                    title = noticeTitle,
+                    subtitle = stringResource(R.string.rime_notice_desc),
+                    modifier = Modifier.rowAnchor(noticeTitle),
+                    onClick = { onNoticeChange(!noticeEnabled) },
+                    showChevron = false,
+                    trailing = {
+                        PrismSwitch(checked = noticeEnabled, onCheckedChange = onNoticeChange)
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(20.dp))
             GroupCard {
+                // UUID 走副标题整宽换行：放尾随会把标题挤成「同/…」
+                // （尾随不让宽、标题列 weight 被压到最小，2026-12-12 装机）。
                 PrismRow(
                     horizontalPadding = 0.dp,
                     title = stringResource(R.string.rime_sync_folder),
+                    subtitle = syncFolderUuid,
                     modifier = Modifier.rowAnchor(stringResource(R.string.rime_sync_folder)),
                     onClick = { uuidEdit = syncFolderUuid },
                     showChevron = false,
-                    trailing = {
-                        Text(
-                            text = syncFolderUuid,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = prismColors.secondaryLabel,
-                        )
-                    },
                 )
                 // 裸行走 PrismRow：卡内横向留白只算一次（行自身为 0），
-                // 副标题不限行（组件默认）；未配置时整行置灰且不可点。
+                // 副标题不限行（组件默认）。未配置时只不可点、不置灰：
+                // 标题/副标题颜色与同卡其他行一致走 prism token
+                // （enabled=false 会整行 alpha 0.4 像禁用，2026-12-12 装机）。
                 PrismRow(
                     title = stringResource(R.string.rime_sync_folder_path),
                     subtitle = if (webdavConfigured) {
@@ -182,17 +171,20 @@ fun RimeScreen(
                     } else {
                         stringResource(R.string.rime_sync_folder_unconfigured)
                     },
-                    onClick = { pathEdit = syncRemotePath },
+                    onClick = if (webdavConfigured) {
+                        { pathEdit = syncRemotePath }
+                    } else {
+                        null
+                    },
                     showChevron = false,
-                    enabled = webdavConfigured,
                     horizontalPadding = 0.dp,
                 )
                 PrismRow(
                     title = stringResource(R.string.rime_sync_cleanup_orphans),
                     showChevron = false,
-                    enabled = webdavConfigured && !cleanupBusy,
                     horizontalPadding = 0.dp,
-                    onClick = {
+                    onClick = if (webdavConfigured && !cleanupBusy) {
+                        {
                         scope.launch {
                             cleanupBusy = true
                             val result = WebDavSync.listUuidRootEntries(syncFolderUuid)
@@ -214,14 +206,12 @@ fun RimeScreen(
                                 )
                             }
                         }
+                        }
+                    } else {
+                        null
                     },
                 )
             }
-            // 外部引擎（原合并页分流）：门控＋端点＋编解码演示。
-            // 分段首卡不自带上间距，页内卡间距 20 在此补齐，
-            // 否则与上一卡贴死重叠（2026-12-12 装机截图）。
-            Spacer(modifier = Modifier.height(20.dp))
-            MergedExternalSection()
     }
 
     // 同步文件夹编辑：单段名，非法不保存、弹窗不关闭。

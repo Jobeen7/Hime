@@ -17,8 +17,6 @@ class MergeWiringTest {
     @Test
     fun gatedOff_returnsDefaults() {
         assertEquals("", MergeWiring.assistantPrompt(Assistant.Intent.SUMMARIZE, "text"))
-        assertEquals(ByteArray(0).size, MergeWiring.externalEncode("hi").size)
-        assertEquals("", MergeWiring.externalDecode(ByteArray(0)))
         assertTrue(MergeWiring.parseLayoutYaml("a: b").isEmpty())
         assertEquals("disabled", MergeWiring.scriptValidate("n", "1", listOf(ScriptExtension.Command("c", 0))))
         assertEquals(FloatingKeyboard.Frame(0, 0, 0, 0), MergeWiring.floatingFrame(dummyContext(), 0, 0, 10, 10, 100, 100))

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,13 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.data.merge.AiHttp
 import com.jobeen.hime.data.merge.Assistant
 import com.jobeen.hime.data.merge.ClipboardSync
-import com.jobeen.hime.data.merge.EngineLink
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
@@ -71,8 +68,7 @@ internal fun readCappedSkinBytes(stream: InputStream, cap: Int = SkinImporter.MA
 /**
  * “合并功能”页解散后的归属分段（原 MergedScreen.kt 各组原样抽出，
  * 只改宿主，不改行为）：门控行按归属分流到各功能页，演示区只保留
- * 有真实归属的（助手→命令面板、多语言→输入方案、外部引擎→输入
- * 方案、布局导入→布局）；方案点选／状态行／接线状态／备份操作／
+ * 有真实归属的（助手→命令面板、多语言→输入方案、布局导入→布局）；方案点选／状态行／接线状态／备份操作／
  * 脚本演示／剪贴板快照／悬浮尺寸演示无独立归属——对应真功能页
  * 已覆盖，故随合并页一并删除（见汇报）。
  */
@@ -94,8 +90,6 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false
             stringResource(R.string.merged_clipboard_title) to stringResource(R.string.merged_clipboard_sub)
         MergeFeatureGate.Feature.AI_ASSISTANT ->
             stringResource(R.string.merged_assistant_title) to stringResource(R.string.merged_assistant_sub)
-        MergeFeatureGate.Feature.EXTERNAL_ENGINE ->
-            stringResource(R.string.merged_external_title) to stringResource(R.string.merged_external_sub)
         MergeFeatureGate.Feature.SCRIPT_EXT ->
             stringResource(R.string.merged_script_title) to stringResource(R.string.merged_script_sub)
         MergeFeatureGate.Feature.BACKUP ->
@@ -194,148 +188,6 @@ fun MergedAssistantSection() {
                 color = prismColors.secondaryLabel,
             )
         }
-    }
-}
-
-/**
- * 外部引擎分段（输入方案页内）：EXTERNAL_ENGINE 门控＋外部端点。
- * 端点保存后供外部动作在调用时建连；端点分 host:port（明文）与 token（掩码）两字段保存；
- * token 经系统密钥加密落盘（G7-P1-1），保存后回显只剩 host:port，
- * token 位永不回显（G7-P3-1）。保存非空新端点时先弹明文风险确认，
- * 已配置时常驻明文警示（G7-P1-2，复用剪贴板同步明文开关口径）；
- * 清空配置直接生效，不弹确认。
- */
-@Composable
-fun MergedExternalSection() {
-    val context = LocalContext.current
-    // 设置页进入时迁移一次旧明文 token 存量（G7-P1-1）；读侧已解密，
-    // 迁移前后内存形态不变，故初值不受影响。
-    LaunchedEffect(Unit) { MergeWiring.migrateLegacyExternalEndpointIfNeeded(context) }
-    var storedEndpoint by remember { mutableStateOf(MergeWiring.externalEndpoint(context)) }
-    val preservedToken = remember(storedEndpoint) {
-        EngineLink.parseTarget(storedEndpoint)?.authToken
-    }
-    val storedHostPort = remember(storedEndpoint) {
-        EngineLink.parseTarget(storedEndpoint)?.let { "${it.host}:${it.port}" }.orEmpty()
-    }
-    var hostPortInput by remember { mutableStateOf(storedHostPort) }
-    var tokenInput by remember { mutableStateOf("") }
-    var endpointNotice by remember { mutableStateOf<String?>(null) }
-    var pendingLiteral by remember { mutableStateOf<String?>(null) }
-    var showPlaintextConfirm by remember { mutableStateOf(false) }
-    val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
-    val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
-    val endpointKeystoreUnavailableText = stringResource(R.string.merged_endpoint_keystore_unavailable)
-
-    MergedGateRow(MergeFeatureGate.Feature.EXTERNAL_ENGINE, standalone = true)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
-        Text(
-            text = stringResource(R.string.merged_endpoint_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-        )
-        PrismTextField(
-            value = hostPortInput,
-            onValueChange = { hostPortInput = it; endpointNotice = null },
-            modifier = Modifier.fillMaxWidth()
-                .rowAnchor(stringResource(R.string.merged_external_endpoint)),
-            label = { Text(stringResource(R.string.merged_external_endpoint)) },
-            placeholder = { Text(stringResource(R.string.merged_external_endpoint_hint)) },
-        )
-        PrismTextField(
-            value = tokenInput,
-            onValueChange = { tokenInput = it; endpointNotice = null },
-            modifier = Modifier.fillMaxWidth()
-                .rowAnchor(stringResource(R.string.merged_external_token)),
-            label = { Text(stringResource(R.string.merged_external_token)) },
-            placeholder = {
-                Text(
-                    stringResource(
-                        if (preservedToken != null) R.string.merged_external_token_hint
-                        else R.string.merged_external_token_hint_empty,
-                    ),
-                )
-            },
-            visualTransformation = PasswordVisualTransformation(),
-        )
-        if (storedEndpoint.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.merged_external_plaintext_warning),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            PrismSmallButton(
-                text = stringResource(R.string.merged_endpoint_save),
-                selected = true,
-                onClick = {
-                val literal = MergeWiring.buildExternalEndpointLiteral(
-                    hostPortInput,
-                    tokenInput,
-                    preservedToken,
-                )
-                if (literal == null) {
-                    endpointNotice = endpointInvalidText
-                    return@PrismSmallButton
-                }
-                if (literal.isEmpty() || literal == storedEndpoint) {
-                    // 清配置或未改动：直接生效，不弹确认。
-                    if (MergeWiring.setExternalEndpoint(context, literal)) {
-                        storedEndpoint = literal
-                        hostPortInput = EngineLink.parseTarget(literal)
-                            ?.let { "${it.host}:${it.port}" }.orEmpty()
-                        tokenInput = ""
-                        endpointNotice = endpointSavedText
-                    } else {
-                        endpointNotice = endpointKeystoreUnavailableText
-                    }
-                    return@PrismSmallButton
-                }
-                // 保存非空新端点：先弹明文风险确认，确认后才写盘。
-                pendingLiteral = literal
-                showPlaintextConfirm = true
-                },
-            )
-        }
-        if (endpointNotice != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = endpointNotice!!,
-                style = MaterialTheme.typography.bodyMedium,
-                color = prismColors.secondaryLabel,
-            )
-        }
-    }
-    if (showPlaintextConfirm) {
-        SettingsConfirmDialog(
-            onDismissRequest = { showPlaintextConfirm = false },
-            title = stringResource(R.string.merged_external_plaintext_confirm_title),
-            text = stringResource(R.string.merged_external_plaintext_confirm_msg),
-            confirmText = stringResource(R.string.merged_external_plaintext_confirm_ok),
-            onConfirm = {
-                showPlaintextConfirm = false
-                val literal = pendingLiteral ?: return@SettingsConfirmDialog
-                pendingLiteral = null
-                if (MergeWiring.setExternalEndpoint(context, literal)) {
-                    storedEndpoint = literal
-                    hostPortInput = EngineLink.parseTarget(literal)
-                        ?.let { "${it.host}:${it.port}" }.orEmpty()
-                    tokenInput = ""
-                    endpointNotice = endpointSavedText
-                } else {
-                    endpointNotice = endpointKeystoreUnavailableText
-                }
-            },
-            dismissText = stringResource(R.string.user_dict_cancel),
-        )
     }
 }
 
