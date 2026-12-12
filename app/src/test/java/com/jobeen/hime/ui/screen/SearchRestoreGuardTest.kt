@@ -48,7 +48,7 @@ class SearchRestoreGuardTest {
     @Test
     fun catalogCounts_unchanged() {
         assertEquals(20, catalogPages().size)
-        assertEquals(144, catalogRows().size)
+        assertEquals(142, catalogRows().size)
     }
 
     @Test

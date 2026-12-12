@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** 输入统计第 3 项新增格式化（纯函数，可单测；文案经 StatsLabels 注入）。 */
-class InputStatsFormatTest {
+class InputStatsScreenFormatTest {
 
     private val zhLabels = StatsLabels(
         periodDay = "今日",

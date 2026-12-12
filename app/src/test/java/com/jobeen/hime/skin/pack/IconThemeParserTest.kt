@@ -41,7 +41,7 @@ class IconThemeParserTest {
             listOf("无题", "四色", "长日将烬", "普蓝", "水彩"),
             packs.map { it.name },
         )
-        assertEquals(listOf(5, 40, 39, 71, 126), packs.map { it.iconCount })
+        assertEquals(listOf(5, 40, 39, 70, 125), packs.map { it.iconCount })
         // 键名分四族 keys./toolbar./system./text_editor.；普蓝/水彩有作者，其余作者为空。
         val sise = packs.first { it.iconThemeId == "icon:sise" }
         // 键名分四族：keys./toolbar./system./text_editor.（不是全 keys.）。

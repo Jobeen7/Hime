@@ -72,14 +72,13 @@ class BuiltinThemeScreenStringsTest {
     }
 
     @Test fun skinPageGroupsInOrder() {
-        // 2026-12-12 重排：颜色模式／皮肤／背景／自定义／随机。
+        // 2026-12-12 重排：颜色模式／皮肤／背景／自定义（随机主题已删）。
         val source = builtinThemeScreenSource()
         val order = listOf(
             "R.string.skin_color_mode_section",
             "R.string.skin_section",
             "R.string.user_background_section",
             "R.string.custom_theme_section",
-            "RandomThemeSection(",
         ).map { source.indexOf(it) }
         assertTrue("分组缺失: $order", order.all { it >= 0 })
         assertTrue("分组顺序不对: $order", order == order.sorted())
