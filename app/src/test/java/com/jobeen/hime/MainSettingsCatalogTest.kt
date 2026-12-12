@@ -153,17 +153,17 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 159：补行须同步改此断言（#329 教训）；24 个活页
+        // 总行数钉死 144（性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
         // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
         // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(146, catalogRows().size)
+        assertEquals(144, catalogRows().size)
     }
 
     @Test
-    fun catalogPages_twentyTwoKeysInOrder() {
+    fun catalogPages_twentyOneKeysInOrder() {
         // 分类迁移（2026-12-04）：37 页 → 22 父页；2026-12-12 分类合并：7 组 → 与五页签一致的 5 组，页序按页签归属重排。
         // 并掉的子页键不在此列，只作分段别名（见 parentPageKey）：
         // 输入方案页 ← scheme_update／rime／language_learning／
@@ -179,7 +179,7 @@ class MainSettingsCatalogTest {
             listOf(
                 "schema", "skin",
                 "keyboard", "candidates", "toolbar", "keyboardMenu", "t9_quick_symbols",
-                "layout_editor", "performance", "appearance",
+                "layout_editor", "appearance",
                 "files", "userdict", "backup",
                 "phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot",
                 "about",
@@ -545,15 +545,6 @@ class MainSettingsCatalogTest {
         val row = catalogRows().single { it.titleRes == R.string.cloud_voice_plugins }
         assertEquals("voice", row.pageKey)
         assertEquals(R.string.voice_js_plugins, row.focusTitleRes)
-    }
-
-    @Test
-    fun realCatalog_performanceTitleRow_focusesTierGroup() {
-        // 性能页没有标题为“性能与省电”的行，定位到首个分组（档位组）；
-        // 分组标题已登记锚点（SettingsGroup），搜得到、定得到位。
-        val row = catalogRows().single { it.titleRes == R.string.performance_title }
-        assertEquals("performance", row.pageKey)
-        assertEquals(R.string.performance_group_tier, row.focusTitleRes)
     }
 
     @Test

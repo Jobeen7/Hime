@@ -184,14 +184,14 @@ class DeepLinkRouterTest {
             "appearance", "clipboard", "phrase",
             "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
             "about", "multilang", "assistant",
-            "kb_screenshot", "layout_editor", "performance",
+            "kb_screenshot", "layout_editor",
             // 父页分段键（P2-1）：路由值即自身，MainActivity 交 rowClicks
             // 的同一别名回调进父页分段。
             "language_learning", "smart_prediction", "contacts",
             "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",
             "neural_rerank", "external_dir",
         )
-        assertEquals(33, keys.size)
+        assertEquals(32, keys.size)
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))
         }
@@ -222,12 +222,12 @@ class DeepLinkRouterTest {
 
     @Test
     fun `catalog pages missing from old router set are now reachable`() {
-        // 目录页 22 键中旧路由直配集漏掉的五页：行点击映射本就有
-        // 对应回调（截图／布局／性能／语音发 AI），补进
+        // 目录页 20 键中旧路由直配集漏掉的四页：行点击映射本就有
+        // 对应回调（截图／布局／语音发 AI），补进
         // 直配集后深链端到端可达。
         val keys = listOf(
             "kb_screenshot", "layout_editor",
-            "performance", "voice_ai",
+            "voice_ai",
         )
         for (key in keys) {
             assertEquals(key, pageOf("hime://com.jobeen.hime/$key"))

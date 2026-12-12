@@ -76,7 +76,7 @@ object DeepLinkRouter {
         "appearance", "clipboard", "phrase",
         "ai", "voice", "voice_ai", "stats", "userdict", "backup", "files",
         "about", "multilang", "assistant", "ai_theme_assistant",
-        "kb_screenshot", "layout_editor", "performance",
+        "kb_screenshot", "layout_editor",
         // 父页分段键（P2-1）：内跳可达，外链此前死链。
         "language_learning", "smart_prediction", "smart_learning", "contacts",
         "dict_manage", "poetry", "js_toolbar_plugins", "clipboard_sync",

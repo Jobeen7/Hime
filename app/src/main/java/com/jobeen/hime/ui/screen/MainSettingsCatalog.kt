@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -83,7 +82,7 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("schema", R.string.schema_settings, R.string.row_sub_schema_settings, MainSettingGroup.HOME, Icons.Outlined.LibraryBooks),
     CatalogPage("skin", R.string.keyboard_theme, R.string.row_sub_skin, MainSettingGroup.HOME, Icons.Outlined.TextFormat),
     // 设置：键盘设置／候选与预测／工具栏／键盘菜单／九宫格快捷符号（参考图2 顺序，
-    // 键盘字体为直达行不在目录页集）＋布局／性能（Hime 独有）
+    // 键盘字体为直达行不在目录页集）＋布局（Hime 独有）
     // ＋外观（搜索直达，入口是设置页签的键盘字体与关于页签的主题行）。
     CatalogPage("keyboard", R.string.keyboard_settings, R.string.row_sub_keyboard, MainSettingGroup.SETTINGS, Icons.Outlined.Tune),
     CatalogPage("candidates", R.string.catalog_candidates_title, R.string.row_sub_candidates, MainSettingGroup.SETTINGS, Icons.Outlined.Spellcheck),
@@ -91,7 +90,6 @@ fun catalogPages(): List<CatalogPage> = listOf(
     CatalogPage("keyboardMenu", R.string.keyboard_menu_title, R.string.row_sub_keyboard_menu, MainSettingGroup.SETTINGS, Icons.Outlined.Menu),
     CatalogPage("t9_quick_symbols", R.string.t9_quick_symbols_title, R.string.row_sub_t9_quick_symbols, MainSettingGroup.SETTINGS, Icons.Outlined.Tag),
     CatalogPage("layout_editor", R.string.layout_editor_title, R.string.row_sub_layout_editor, MainSettingGroup.SETTINGS, Icons.Outlined.Dashboard),
-    CatalogPage("performance", R.string.performance_title, R.string.row_sub_performance, MainSettingGroup.SETTINGS, Icons.Outlined.Speed),
     CatalogPage("appearance", R.string.appearance_title, R.string.row_sub_appearance, MainSettingGroup.SETTINGS, Icons.Outlined.DarkMode),
     // 文件：应用文件／用户词库／备份与恢复（参考图10；方案更新为直达行）。
     CatalogPage("files", R.string.schema_files, R.string.row_sub_files, MainSettingGroup.FILES, Icons.Outlined.Folder),
@@ -220,13 +218,6 @@ fun catalogRows(): List<CatalogRow> = listOf(
     CatalogRow(R.string.candidate_neighbor_correct, "candidates", R.string.candidate_fuzzy_group),
     CatalogRow(R.string.candidate_fuzzy_sound, "candidates", R.string.candidate_fuzzy_group),
     CatalogRow(R.string.candidate_fuzzy_groups, "candidates", R.string.candidate_fuzzy_group),
-    // 性能与省电（C15）：性能页没有标题为“性能与省电”的行，
-    // 定位到首个分组（档位组，分组标题已登记锚点）。
-    CatalogRow(
-        R.string.performance_title, "performance", null,
-        R.string.performance_group_tier,
-    ),
-    CatalogRow(R.string.performance_speech_idle, "performance", R.string.performance_group_detail),
     // 剪切板：监听／历史／规则。
     CatalogRow(R.string.clipboard_listening, "clipboard", R.string.clipboard_listening),
     CatalogRow(R.string.clipboard_max_entries, "clipboard", R.string.clipboard_history),
@@ -366,7 +357,7 @@ val FOCUS_CONSUMING_PAGE_KEYS: Set<String> = setOf(
     "t9_quick_symbols",
     "neural_rerank",
     "toolbar", "userdict", "voice", "voice_ai", "external_dir",
-    "performance", "skin", "js_toolbar_plugins",
+    "skin", "js_toolbar_plugins",
     // 分类迁移：多语言／助手是父页内分段（别名键），布局页嵌导入分段。
     "multilang", "assistant", "ai_theme_assistant", "layout_editor",
 )

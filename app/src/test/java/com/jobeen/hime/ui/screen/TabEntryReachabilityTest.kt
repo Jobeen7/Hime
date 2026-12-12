@@ -61,7 +61,7 @@ class TabEntryReachabilityTest {
         assertEquals(
             listOf(
                 "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-                "t9_quick_symbols", "layout_editor", "performance",
+                "t9_quick_symbols", "layout_editor",
             ),
             pageKeysForTab(HimeTab.SETTINGS),
         )
@@ -73,8 +73,8 @@ class TabEntryReachabilityTest {
             listOf("phrase", "clipboard", "ai", "voice", "voice_ai", "stats", "kb_screenshot"),
             pageKeysForTab(HimeTab.TOOLS),
         )
-        // 页签键总数 25（硬件键盘删除后）。
-        assertEquals(25, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
+        // 页签键总数 24（硬件键盘与性能与省电页删除后）。
+        assertEquals(24, HimeTab.entries.flatMap { pageKeysForTab(it) }.size)
     }
 
     @Test

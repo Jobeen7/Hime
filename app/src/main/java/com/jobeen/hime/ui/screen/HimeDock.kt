@@ -37,13 +37,13 @@ enum class HimeTab(val icon: ImageVector) {
 }
 
 /**
- * 页签 → 该页签卡里按顺序列出的设置页键。入口总数 25，
+ * 页签 → 该页签卡里按顺序列出的设置页键。入口总数 24，
  * 只挪分类（2026-12-12 分类合并，出处为参考截图图号）：
  * - 主页（图1）：输入方案／RIME 部署（方案卡按钮直达分段）／键盘皮肤
  * - 设置（图2 顺序）：键盘设置→候选与预测（参考「输入行为」，
  *   按键音与震动在键盘设置页内声音/触感分段，不另设入口）→
  *   键盘字体→工具栏设置→键盘菜单设置→九宫格快捷符号；其后是参考无
- *   对应项的 Hime 独有页：布局／性能与省电，同属
+ *   对应项的 Hime 独有页：布局，同属
  *   键盘行为类，挂设置末尾
  * - 文件（图10）：应用文件（文件管理）／方案更新／用户词库
  *   （含同步，参考「网络存储」类）／备份与恢复
@@ -52,13 +52,13 @@ enum class HimeTab(val icon: ImageVector) {
  * - 关于（图25）：外观与主题（主题）／运行日志／第三方组件与许可证
  *
  * 入口可达性由 TabEntryReachabilityTest 守卫（目录每页必有入口、
- * 五页签键表逐字钉死、总数 25）。
+ * 五页签键表逐字钉死、总数 24）。
  */
 fun pageKeysForTab(tab: HimeTab): List<String> = when (tab) {
     HimeTab.HOME -> listOf("schema", "rime", "skin")
     HimeTab.SETTINGS -> listOf(
         "keyboard", "candidates", "fonts", "toolbar", "keyboardMenu",
-        "t9_quick_symbols", "layout_editor", "performance",
+        "t9_quick_symbols", "layout_editor",
     )
     HimeTab.FILES -> listOf("files", "scheme_update", "userdict", "backup")
     HimeTab.TOOLS -> listOf(

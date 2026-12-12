@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * 主页搜索恢复守卫：搜索入口只在主页页签、搜索页走目录搜索函数，
- * 目录口径仍为 22 页＋163 行（不重不漏）；补转的裸行不再留
+ * 目录口径仍为 21 页＋159 行（不重不漏）；补转的裸行不再留
  * Material 单选／复选控件。主机无 Robolectric，守卫读源码，
  * 搜索行为本身由 MainSettingsCatalogTest 覆盖。
  */
@@ -47,8 +47,8 @@ class SearchRestoreGuardTest {
 
     @Test
     fun catalogCounts_unchanged() {
-        assertEquals(21, catalogPages().size)
-        assertEquals(146, catalogRows().size)
+        assertEquals(20, catalogPages().size)
+        assertEquals(144, catalogRows().size)
     }
 
     @Test
@@ -57,7 +57,6 @@ class SearchRestoreGuardTest {
             "ClipboardSyncSettingsScreen.kt",
             "CandidateSettingsScreen.kt",
             "MergedSections.kt",
-            "PerformanceSettingsScreen.kt",
             "ShuangpinHintsScreen.kt",
             "RimeScreen.kt",
         )) {

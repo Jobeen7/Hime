@@ -62,39 +62,6 @@ class G3P2StringsTest {
         assertTrue("纠错示例须走资源串", source.contains("R.string.voice_correction_example"))
     }
 
-    // ---- 第七遍 G3-P2-1：性能页整页中文硬编码（红：基线两文件仍直存中文） ----
-    @Test
-    fun performanceScreenHasNoHardcodedChineseLiterals() {
-        val screen = read("ui/screen/PerformanceSettingsScreen.kt")
-        for (literal in listOf(
-            "\"高配\"", "\"中配\"", "\"低配\"",
-            "\"装饰特效和涟漪全开", "\"保留装饰特效", "\"关装饰特效和涟漪",
-            "\"永不\"", " 分钟\"", "\"按本机配置选",
-            "\"CPU 未测\"", "\"内存不到",
-            "\"测试中…\"", "\"单线程 ", "\"双线程 ", "\"刚重测\"", "\"没重测：",
-            "\"未测\"", " GB 内存\"", " 核\"", "\"最高 ", "\"配置未知\"",
-            "\"省电模式开着", "\"没有额外开销\"", "总开销：\"",
-            "\"（自定义）\"", "} 分\"",
-        )) {
-            assertFalse("性能页仍有中文硬编码：$literal", screen.contains(literal))
-        }
-        assertTrue("档位名须走资源串", screen.contains("R.string.perf_tier_high"))
-    }
-
-    @Test
-    fun performanceCostsHasNoHardcodedChineseLiterals() {
-        val source = read("data/merge/PerformanceCosts.kt")
-        for (literal in listOf(
-            "\"键盘装饰特效\"", "\"按键涟漪\"", "\"按键音效\"", "\"按键振动\"",
-            "\"智能联想\"", "\"候选重排\"", "\"记录打字统计\"", "\"语音模型常驻\"",
-            "\"语音模型常驻，多占数百 MB 内存\"",
-            "\"每键约 +", "\"内存约 +", "\"性能开销（估算）\"", "\"当前总开销（估算）：",
-        )) {
-            assertFalse("PerformanceCosts 仍有中文硬编码：$literal", source.contains(literal))
-        }
-        assertTrue("开销项标题须走资源串", source.contains("R.string.perf_cost_decoration"))
-    }
-
     // ---- 第七遍 G3-P2-2：LayoutEditScreen 动作名表仍硬编码（红） ----
     @Test
     fun layoutEditPickableCommandsComeFromResources() {
