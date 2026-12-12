@@ -87,7 +87,7 @@ class InputPathRouterTest {
     fun decideCommit_aiDisabled_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/summarize hello", aiEnabled = false,
-            externalEnabled = false,
+            externalEnabled = false, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -96,7 +96,7 @@ class InputPathRouterTest {
     fun decideCommit_aiEnabledHit_interceptsAssistant() {
         val d = InputPathRouter.decideCommit(
             "/translate hello", aiEnabled = true,
-            externalEnabled = false,
+            externalEnabled = false, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.ASSISTANT, d.action)
         assertEquals(Assistant.Intent.TRANSLATE, d.intent)
@@ -107,7 +107,7 @@ class InputPathRouterTest {
     fun decideCommit_normalText_passThroughEvenWhenAllEnabled() {
         val d = InputPathRouter.decideCommit(
             "hello world", aiEnabled = true,
-            externalEnabled = true,
+            externalEnabled = true, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -117,7 +117,7 @@ class InputPathRouterTest {
         // 普通中文词（未以触发词起首）不拦截
         val d = InputPathRouter.decideCommit(
             "你好世界", aiEnabled = true,
-            externalEnabled = true,
+            externalEnabled = true, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -126,7 +126,7 @@ class InputPathRouterTest {
     fun decideCommit_externalPrefix_hitsCodec() {
         val d = InputPathRouter.decideCommit(
             "/external hello", aiEnabled = false,
-            externalEnabled = true,
+            externalEnabled = true, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.EXTERNAL_CODEC, d.action)
         assertEquals("hello", d.payloadText)
@@ -136,7 +136,7 @@ class InputPathRouterTest {
     fun decideCommit_externalDisabled_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/external hello", aiEnabled = false,
-            externalEnabled = false,
+            externalEnabled = false, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
@@ -145,7 +145,7 @@ class InputPathRouterTest {
     fun decideCommit_externalEmptyPayload_passThrough() {
         val d = InputPathRouter.decideCommit(
             "/external   ", aiEnabled = false,
-            externalEnabled = true,
+            externalEnabled = true, scriptEnabled = false,
         )
         assertEquals(InputPathRouter.RouteAction.PASS_THROUGH, d.action)
     }
