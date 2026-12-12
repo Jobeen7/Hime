@@ -1268,12 +1268,17 @@ object InputStats {
 
     private fun parseDateKey(key: String): Calendar {
         val cal = Calendar.getInstance()
-        cal.time = SimpleDateFormat("yyyyMMdd", Locale.US).parse(key) ?: Date(0L)
+        cal.clear()
+        cal.set(
+            key.substring(0, 4).toInt(),
+            key.substring(4, 6).toInt() - 1,
+            key.substring(6, 8).toInt(),
+        )
         return cal
     }
 
     private fun formatDateKey(cal: Calendar): String =
-        SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.time)
+        FileStamp.dayStamp(cal.timeInMillis)
 
     /** todayKey 往前 n 天（含 todayKey 当天），按日期升序。 */
     private fun lastNDayKeys(todayKey: String, n: Int): List<String> {
