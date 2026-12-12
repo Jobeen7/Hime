@@ -153,13 +153,13 @@ class MainSettingsCatalogTest {
     @Test
     fun catalogRows_totalCountUnchanged() {
         // NEW-4(a)：目录口径只索引页与重点行（现状），不逐开关补行。
-        // 总行数钉死 140（外部引擎整删 −2；此前性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
+        // 总行数钉死 139（不同步的分组删除 −1；此前外部引擎整删 −2；此前性能与省电页删除 −2）：补行须同步改此断言（#329 教训）；24 个活页
         // 开关均可经所属页标题搜到，不单独立行。注：159 是 catalogRows()
         // 的真实行数（162 删部件反查三行 −3；此前 163 删 default_to_last_asr
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(140, catalogRows().size)
+        assertEquals(139, catalogRows().size)
     }
 
     @Test
@@ -322,7 +322,7 @@ class MainSettingsCatalogTest {
         val page = catalogPages().single { it.key == "candidates" }
         assertEquals(MainSettingGroup.SETTINGS, page.group)
         assertEquals(R.string.catalog_candidates_title, page.titleRes)
-        assertEquals(R.string.row_sub_candidates, page.subtitleRes)
+        assertEquals(null, page.subtitleRes)
         assertEquals(
             listOf(
                 R.string.contacts_enable,

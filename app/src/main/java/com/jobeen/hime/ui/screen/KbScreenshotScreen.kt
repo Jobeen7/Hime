@@ -195,7 +195,6 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
             GroupCard {
                 SwitchRow(
                     title = stringResource(R.string.kb_screenshot_enable),
-                    subtitle = stringResource(R.string.kb_screenshot_enable_desc),
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it

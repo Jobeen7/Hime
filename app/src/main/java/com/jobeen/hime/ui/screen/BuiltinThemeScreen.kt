@@ -1052,7 +1052,7 @@ fun BuiltinThemeScreen(
                                 subtitle = if (missing) {
                                     stringResource(R.string.scenery_theme_missing)
                                 } else {
-                                    stringResource(R.string.scenery_theme_pages)
+                                    null
                                 },
                                 isActive = activePackFamily == null && effectiveThemeId == theme.id,
                                 enabled = !missing,
@@ -1117,7 +1117,6 @@ fun BuiltinThemeScreen(
             // 主题包清单（新建主题即完成，不开编辑器；编辑器页等新设置页）。
             NavRow(
                 title = stringResource(R.string.theme_add_new),
-                subtitle = stringResource(R.string.theme_add_new_subtitle),
                 onClick = {
                     // 点按时取当前生效主题配色与深浅（回调在主线程跑）。
                     val baseScheme = currentTheme().colors

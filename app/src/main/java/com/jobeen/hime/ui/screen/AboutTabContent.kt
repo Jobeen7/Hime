@@ -215,7 +215,6 @@ fun AboutTabContent(
     }
 
     val diagShareTitle = stringResource(R.string.about_diag_share)
-    val msgContactOpenFailed = stringResource(R.string.about_contact_open_failed)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
     val msgResetFailed = stringResource(R.string.about_reset_failed)
 
@@ -297,19 +296,6 @@ fun AboutTabContent(
     }
 
 
-    /** 联系入口：只开 AboutContact 的公开 GitHub 链接（常量，无用户输入）；
-     * 打开失败时 Toast（沿用本页 checkUpdate 的 runCatching + Toast 体例）。 */
-    fun openContactUrl(url: String) {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(url),
-                ),
-            )
-        }.onFailure { toast(msgContactOpenFailed) }
-    }
-
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // 查到新版后在行内展开（不弹对话框）：一行版本信息 + 操作按钮，
@@ -389,7 +375,6 @@ fun AboutTabContent(
             )
             SwitchRow(
                 title = stringResource(R.string.about_diag_mode),
-                subtitle = stringResource(R.string.about_diag_mode_sub),
                 checked = diagMode,
                 onCheckedChange = {
                     diagMode = it
@@ -407,12 +392,6 @@ fun AboutTabContent(
             NavRow(
                 title = stringResource(R.string.licenses_index),
                 onClick = onOpenLicenses,
-            )
-            // .11 新增联系入口（公开仓库）：页签版同样保留，
-            // 不因删顶部大卡而丢入口。
-            NavRow(
-                title = stringResource(R.string.about_contact_repo),
-                onClick = { openContactUrl(AboutContact.REPO_URL) },
             )
             NavRow(
                 title = stringResource(R.string.about_reset),

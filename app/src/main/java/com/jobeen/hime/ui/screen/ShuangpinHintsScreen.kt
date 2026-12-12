@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.jobeen.hime.ui.theme.prism.PrismRadio
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import com.jobeen.hime.ui.theme.prism.PrismMoreButton
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -486,7 +486,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_enable),
-                subtitle = stringResource(R.string.shuangpin_hints_enable_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_enable)),
                 onClick = { shuangpinHintsSwitchChange(!snapshot.enabled) },
                 showChevron = false,
@@ -547,21 +546,18 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_file),
-                subtitle = stringResource(R.string.shuangpin_hints_import_file_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_file)),
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             )
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_import_link),
-                subtitle = stringResource(R.string.shuangpin_hints_import_link_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_import_link)),
                 onClick = { showImportLink = true },
             )
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_export_all),
-                subtitle = stringResource(R.string.shuangpin_hints_export_all_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_export_all)),
                 onClick = {
                     exportPreset = null
@@ -572,7 +568,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.shuangpin_hints_reset),
-                subtitle = stringResource(R.string.shuangpin_hints_reset_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.shuangpin_hints_reset)),
                 onClick = { showResetConfirm = true },
             )
@@ -625,12 +620,11 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             onDismissRequest = { showImportLink = false },
             title = stringResource(R.string.shuangpin_hints_import_link),
             body = {
-                OutlinedTextField(
+                PrismTextField(
                     value = importLinkUrl,
                     onValueChange = { importLinkUrl = it },
                     label = { Text(stringResource(R.string.shuangpin_hints_import_link_hint)) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -654,7 +648,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
             title = if (editorTarget == null) newPresetText else editPresetText,
             body = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    PrismTextField(
                         value = editorName,
                         onValueChange = { editorName = it },
                         label = { Text(nameLabelText) },
@@ -665,7 +659,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                         } else {
                             null
                         },
-                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -674,7 +667,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                             row.forEach { letter ->
                                 val value = editorHints[letter].orEmpty()
                                 val tooLong = letter in editorLetterTooLong
-                                OutlinedTextField(
+                                PrismTextField(
                                     value = value,
                                     onValueChange = { v ->
                                         editorHints = if (v.isEmpty()) {
@@ -691,7 +684,6 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
                                     } else {
                                         null
                                     },
-                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(horizontal = 2.dp),

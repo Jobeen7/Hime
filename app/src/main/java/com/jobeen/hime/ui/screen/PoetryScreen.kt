@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -217,12 +217,6 @@ fun PoetryScreen(onBack: () -> Unit) {
                     Text(text = stringResource(R.string.poetry_import))
                 }
             }
-            Text(
-                text = stringResource(R.string.poetry_import_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = prismColors.secondaryLabel,
-                modifier = Modifier,
-            )
             if (message.isNotEmpty()) {
                 Text(
                     text = message,
@@ -240,7 +234,7 @@ fun PoetryScreen(onBack: () -> Unit) {
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
+                PrismTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),

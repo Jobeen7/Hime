@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import com.jobeen.hime.skin.layout.LayoutModel
 import com.jobeen.hime.skin.pack.LayoutPackStore
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.prismColors
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -920,7 +920,7 @@ private fun CreateLayoutDialog(onDismiss: () -> Unit, onCreate: (String, Boolean
         title = { Text(stringResource(R.string.layout_editor_new)) },
         text = {
             Column {
-                OutlinedTextField(
+                PrismTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.layout_editor_name_hint)) },
@@ -968,7 +968,7 @@ private fun RenameLayoutDialog(oldName: String, onDismiss: () -> Unit, onConfirm
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.layout_editor_rename)) },
         text = {
-            OutlinedTextField(
+            PrismTextField(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text(stringResource(R.string.layout_editor_name_hint)) },

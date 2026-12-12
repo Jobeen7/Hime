@@ -62,7 +62,6 @@ class BuiltinThemeScreenStringsTest {
     @Test fun addThemeRowUsesStringResources() {
         val source = builtinThemeScreenSource()
         assertTrue(source.contains("R.string.theme_add_new"))
-        assertTrue(source.contains("R.string.theme_add_new_subtitle"))
         assertTrue(source.contains("R.string.theme_add_new_done"))
         assertTrue(source.contains("R.string.theme_add_new_failed"))
         assertFalse(

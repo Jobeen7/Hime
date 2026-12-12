@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import com.jobeen.hime.ui.screen.ScreenComponent.SliderRow
 import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 
 /**
  * 「语音发 AI」设置页（E10）：按住空格说话 → 识别完 → 如果已经
@@ -78,7 +78,6 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_ai_restore_all),
-                subtitle = stringResource(R.string.voice_ai_restore_all_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_restore_all)),
                 onClick = { restoreDialog = true },
             )
@@ -87,8 +86,7 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.voice_ai_send_mode),
-                subtitle = stringResource(R.string.voice_ai_send_mode_desc) +
-                    stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
+                subtitle = stringResource(R.string.voice_ai_send_current, sendLabels[settings.sendMode.coerceIn(0, 2)]),
                 modifier = Modifier.rowAnchor(stringResource(R.string.voice_ai_send_mode)),
                 onClick = { sendModeDialog = true },
             )
@@ -100,7 +98,6 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = commitSourceTitle,
-                subtitle = stringResource(R.string.voice_ai_commit_source_desc),
                 modifier = Modifier.rowAnchor(commitSourceTitle),
                 onClick = { onCommitSourceChange(!settings.commitSource) },
                 showChevron = false,
@@ -121,7 +118,6 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stackFixTitle,
-                subtitle = stringResource(R.string.voice_ai_stack_fix_desc),
                 modifier = Modifier.rowAnchor(stackFixTitle),
                 onClick = { onStackFixChange(!settings.stackFixPrompt) },
                 showChevron = false,
@@ -155,7 +151,6 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = commitOnFailTitle,
-                subtitle = stringResource(R.string.voice_ai_commit_on_fail_desc),
                 modifier = Modifier.rowAnchor(commitOnFailTitle),
                 onClick = { onCommitOnFailChange(!settings.commitOnFail) },
                 showChevron = false,
@@ -213,7 +208,6 @@ fun VoiceAiSettingsScreen(
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = showStatusTitle,
-                subtitle = stringResource(R.string.voice_ai_show_status_desc),
                 modifier = Modifier.rowAnchor(showStatusTitle),
                 onClick = { onShowStatusChange(!settings.showStatus) },
                 showChevron = false,
@@ -280,7 +274,7 @@ fun VoiceAiSettingsScreen(
             title = stringResource(R.string.voice_ai_fix_prompt),
             description = stringResource(R.string.voice_ai_fix_prompt_desc),
             body = {
-                OutlinedTextField(
+                PrismTextField(
                     value = promptDraft,
                     onValueChange = { promptDraft = it },
                     minLines = 6,

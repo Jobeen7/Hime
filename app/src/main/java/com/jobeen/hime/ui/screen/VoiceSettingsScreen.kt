@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,6 +61,7 @@ import com.jobeen.hime.ui.theme.prism.PrismRow
 import com.jobeen.hime.ui.theme.prism.PrismSwitch
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.prismType
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import java.io.File
 import com.jobeen.hime.ui.screen.ScreenComponent.rowSubFontSize
 import kotlinx.coroutines.Dispatchers
@@ -422,7 +422,6 @@ fun VoiceSettingsScreen(
         PrismRow(
             horizontalPadding = 0.dp,
             title = stringResource(R.string.external_voice_enable),
-            subtitle = stringResource(R.string.external_voice_enable_desc),
             modifier = Modifier.rowAnchor(stringResource(R.string.external_voice_enable)),
             onClick = { externalVoiceSwitchChange(!externalVoiceEnabled) },
             showChevron = false,
@@ -635,7 +634,6 @@ fun VoiceSettingsScreen(
         PrismRow(
             horizontalPadding = 0.dp,
             title = stringResource(R.string.voice_js_plugins),
-            subtitle = stringResource(R.string.cloud_voice_plugins_desc),
             modifier = Modifier.rowAnchor(stringResource(R.string.voice_js_plugins)),
             onClick = { onOpenCloudVoicePlugins(null) },
         )
@@ -789,7 +787,7 @@ fun VoiceSettingsScreen(
                     color = prismColors.secondaryLabel,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                OutlinedTextField(
+                PrismTextField(
                     value = correctionRulesText,
                     onValueChange = {
                         correctionRulesText = it

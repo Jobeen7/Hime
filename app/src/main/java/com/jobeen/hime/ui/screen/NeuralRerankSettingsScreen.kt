@@ -147,7 +147,6 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = enableTitle,
-                subtitle = stringResource(R.string.neural_rerank_enable_desc),
                 modifier = Modifier.rowAnchor(enableTitle),
                 onClick = { onEnableChange(!settings.enabled) },
                 showChevron = false,
@@ -190,7 +189,6 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
             PrismRow(
                 horizontalPadding = 0.dp,
                 title = stringResource(R.string.neural_rerank_import_title),
-                subtitle = stringResource(R.string.neural_rerank_import_desc),
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_import_title)),
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
             )
@@ -200,7 +198,7 @@ fun NeuralRerankSettingsScreen(onBack: () -> Unit) {
                 subtitle = if (installed.isEmpty()) {
                     stringResource(R.string.neural_rerank_delete_none)
                 } else {
-                    stringResource(R.string.neural_rerank_delete_confirm_desc)
+                    null
                 },
                 modifier = Modifier.rowAnchor(stringResource(R.string.neural_rerank_delete_title)),
                 onClick = {

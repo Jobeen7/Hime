@@ -52,10 +52,10 @@ class AuditFixBatchE3MountTest {
     }
 
     @Test
-    fun catalogRows_totalCountIs140() {
+    fun catalogRows_totalCountIs139() {
         // 162 - 外观编辑行 = 162
         // （default_to_last_asr 空转开关行已删，复核关口 G7-02）。
-        assertEquals(140, catalogRows().size)
+        assertEquals(139, catalogRows().size)
     }
 
     @Test

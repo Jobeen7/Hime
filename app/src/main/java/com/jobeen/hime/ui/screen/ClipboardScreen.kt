@@ -296,7 +296,6 @@ fun ClipboardScreen(
             SettingsGroup(title = stringResource(R.string.clipboard_clear_urls)) {
                 SwitchRow(
                     title = stringResource(R.string.clipboard_clear_urls),
-                    subtitle = stringResource(R.string.clipboard_clear_urls_desc),
                     checked = clearUrlsEnabled,
                     onCheckedChange = {
                         clearUrlsEnabled = it
@@ -382,7 +381,6 @@ fun ClipboardScreen(
                 }
                 ActionRow(
                     title = stringResource(R.string.clipboard_clear_urls_update),
-                    subtitle = stringResource(R.string.clipboard_clear_urls_update_subtitle),
                     trailing = {
                         PrismTextButton(
                             text = stringResource(R.string.clipboard_clear_urls_choose_file),
@@ -394,7 +392,6 @@ fun ClipboardScreen(
                 )
                 ActionRow(
                     title = stringResource(R.string.clipboard_clear_urls_reset),
-                    subtitle = stringResource(R.string.clipboard_clear_urls_reset_subtitle),
                     trailing = {
                         PrismTextButton(
                             text = stringResource(R.string.clipboard_clear_urls_reset),
@@ -426,7 +423,6 @@ fun ClipboardScreen(
             SettingsGroup(title = stringResource(R.string.clipboard_quick_sync_title)) {
                 ActionRow(
                     title = stringResource(R.string.clipboard_quick_sync_now),
-                    subtitle = stringResource(R.string.clipboard_quick_sync_hint),
                     trailing = {
                         PrismSmallButton(
                             text = stringResource(R.string.clipboard_sync_action),

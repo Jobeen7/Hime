@@ -119,7 +119,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
     val msgNeedPermission = stringResource(R.string.update_need_permission)
     val msgDebugUnsupported = stringResource(R.string.debug_update_unsupported)
     val msgDiagFailed = stringResource(R.string.about_diag_failed)
-    val msgContactOpenFailed = stringResource(R.string.about_contact_open_failed)
     val diagShareTitle = stringResource(R.string.about_diag_share)
     val msgResetFailed = stringResource(R.string.about_reset_failed)
     var resetStep by remember { mutableStateOf(0) }
@@ -303,19 +302,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
         ApkDownloadService.cancelDownload(context)
     }
 
-    /** 联系入口：只开 AboutContact 的公开 GitHub 链接（常量，无用户输入）；
-     * 打开失败时 Toast（沿用本页 checkUpdate 的 runCatching + Toast 体例）。 */
-    fun openContactUrl(url: String) {
-        runCatching {
-            context.startActivity(
-                android.content.Intent(
-                    android.content.Intent.ACTION_VIEW,
-                    android.net.Uri.parse(url),
-                ),
-            )
-        }.onFailure { toast(msgContactOpenFailed) }
-    }
-
     /** 检查更新（版本号文字点按触发；行内逻辑与旧版一致）。 */
     fun checkUpdate() {
         if (BuildConfig.DEBUG) {
@@ -385,7 +371,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 )
                 NavRow(
                     title = stringResource(R.string.about_theme_entry),
-                    subtitle = stringResource(R.string.theme_subtitle),
                     onClick = { showTheme = true },
                 )
             }
@@ -444,7 +429,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             Spacer(Modifier.height(8.dp))
 
             // 平铺列表（不分组）：一张卡内依次为运行日志、导出诊断日志、
-            // 重置应用设置、开源许可、开源仓库。重置行无副文、页底无脚注；
+            // 重置应用设置、开源许可。重置行无副文、页底无脚注；
             // 点击后弹出的二次确认警告保留（ResetConfirmDialogs）。
             // 运行日志入口（分类迁移）与导出诊断日志并列。
             GroupCard {
@@ -456,7 +441,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 // 在导出诊断日志行之上，副文沿用既有文案。
                 SwitchRow(
                     title = stringResource(R.string.about_diag_mode),
-                    subtitle = stringResource(R.string.about_diag_mode_desc),
                     checked = diagMode,
                     onCheckedChange = { diagMode = it; DiagPrefs.setDiagnosticMode(context, it) },
                 )
@@ -472,10 +456,6 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
                 NavRow(
                     title = stringResource(R.string.licenses_index),
                     onClick = { showLicenses = true },
-                )
-                NavRow(
-                    title = stringResource(R.string.about_contact_repo),
-                    onClick = { openContactUrl(AboutContact.REPO_URL) },
                 )
             }
             if (resetting) {

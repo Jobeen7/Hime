@@ -530,9 +530,7 @@ fun CloudVoicePluginsScreen(
         Column(
             // 内层只做内容容器：滚动与 16dp 页边距由脚手架提供。
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Spacer(Modifier.height(4.dp))
             SettingsGroup(
                 // 组标题不再复用页标题（顶栏已写「云端语音插件」）。
                 title = stringResource(R.string.cloud_voice_group_enable),

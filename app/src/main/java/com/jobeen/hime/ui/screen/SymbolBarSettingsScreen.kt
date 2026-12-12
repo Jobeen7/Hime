@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,18 +50,20 @@ import com.jobeen.hime.R
 import com.jobeen.hime.skin.symbol.SharedPrefsUserSymbolBarStore
 import com.jobeen.hime.skin.symbol.UserSymbolBarConfig
 import com.jobeen.hime.skin.symbol.UserSymbolBarOps
+import com.jobeen.hime.ui.theme.prism.PrismMetrics
 import com.jobeen.hime.ui.theme.prism.PrismRowDivider
 import com.jobeen.hime.ui.theme.prism.prismColors
 import com.jobeen.hime.ui.theme.prism.ArrowDirection
 import com.jobeen.hime.ui.theme.prism.PrismStrokeArrow
+import com.jobeen.hime.ui.theme.prism.PrismTextField
 import kotlin.math.roundToInt
 
 /**
  * 自定义符号栏设置页（2026-11-12 符号栏重做）：
  *
  * - 无置顶：列表本身就是符号面板左侧竖栏那排符号，没东西可置顶；
- * - 顶部整行输入框（新增符号＋保存）→ 说明 → 符号列表直接排在
- *   背景上（不包卡片），每行左侧 ⋮⋮ 拖动手柄、中间符号、右侧上移／
+ * - 顶部整行输入框（新增符号＋保存）→ 符号列表排在
+ *   玻璃卡内，每行左侧 ⋮⋮ 拖动手柄、中间符号、右侧上移／
  *   下移按钮＋垃圾桶；删到空即恢复默认 16 符号（WO30 §3(7)）；
  * - 列表默认 16 符号，不再是空表；拖动排序、删除、新增都即改即存；
  * - 改动在下次打开符号面板时生效（键盘侧每附着重建竖栏）。
@@ -92,8 +94,8 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
         title = stringResource(R.string.symbol_bar_title),
         onBack = onBack,
     ) {
-        OutlinedTextField(
-            shape = MaterialTheme.shapes.medium,
+        ScreenComponent.GroupCard {
+        PrismTextField(
             value = draft,
             onValueChange = { draft = it },
             singleLine = true,
@@ -110,19 +112,15 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
             keyboardActions = KeyboardActions(onDone = { saveDraft() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(
-            text = stringResource(R.string.symbol_bar_list_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp),
-        )
-        Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        ScreenComponent.GroupCard {
         if (config.symbols.isEmpty()) {
             Text(
                 text = stringResource(R.string.symbol_bar_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = prismColors.secondaryLabel,
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
             SymbolList(
@@ -131,13 +129,7 @@ fun SymbolBarSettingsScreen(onBack: () -> Unit) {
                 onDelete = { index -> persist(UserSymbolBarOps.removeAtOrRestoreDefault(config, index)) },
             )
         }
-        Text(
-            text = stringResource(R.string.symbol_bar_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = prismColors.secondaryLabel,
-            modifier = Modifier.padding(start = 4.dp, top = 16.dp),
-        )
-        Spacer(Modifier.height(20.dp))
+        }
     }
 }
 
@@ -195,7 +187,7 @@ private fun SymbolList(
                     },
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = PrismMetrics.listRowMinHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DragHandle()
@@ -238,7 +230,7 @@ private fun SymbolList(
                 }
             }
             if (index < symbols.lastIndex) {
-                PrismRowDivider()
+                PrismRowDivider(startInset = 0.dp)
             }
         }
     }

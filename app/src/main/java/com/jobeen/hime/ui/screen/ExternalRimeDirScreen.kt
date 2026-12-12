@@ -184,7 +184,6 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
         ) {
             ScreenComponent.ActionRow(
                 title = stringResource(R.string.external_rime_dir_pick),
-                subtitle = stringResource(R.string.external_rime_dir_pick_sub),
                 trailing = {
                     PrismTextButton(
                         text = stringResource(R.string.external_rime_dir_choose),
@@ -196,7 +195,6 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
             ScreenComponent.GroupDivider()
             ScreenComponent.ActionRow(
                 title = stringResource(R.string.external_rime_dir_restore),
-                subtitle = stringResource(R.string.external_rime_dir_restore_sub),
                 trailing = {
                     PrismTextButton(
                         text = stringResource(R.string.external_rime_dir_restore_button),
