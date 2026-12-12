@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -243,7 +246,28 @@ fun PrismGlassMenu(
                 },
             ),
         ) {
-            MenuColumn(items, onDismiss, expanded)
+            // 文字直接显示、不淡入（2026-12-12 装机复报）：内容按板终尺寸
+            // 固定排版（requiredSize），形变中不随板宽逐帧重排换行——
+            // 旧排布 fillMaxWidth 跟着板从 38dp 长宽，文字逐帧挤压展开，
+            // 观感即「淡入」。内容右上锚定（板右缘固定），板长到哪、
+            // 裁剪露到哪，文字位置与透明度全程不变。
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(
+                        RoundedCornerShape(
+                            morphCornerRadius(p, morphPanelSize(p, 38.dp, targetW)),
+                        ),
+                    ),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .requiredSize(targetW, targetH),
+                ) {
+                    MenuColumn(items, onDismiss, expanded)
+                }
+            }
         }
     }
 }

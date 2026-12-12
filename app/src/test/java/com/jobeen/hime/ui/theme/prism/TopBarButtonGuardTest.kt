@@ -87,6 +87,11 @@ class TopBarButtonGuardTest {
         assertFalse(code.contains(".alpha("))
         assertFalse(code.contains("fadeIn"))
         assertFalse(code.contains("fadeOut"))
+        assertFalse(code.contains("Crossfade"))
+        // 文字直接显示：内容按终尺寸固定排版＋面板裁剪露出，
+        // 不随形变逐帧重排换行（重排观感即淡入，2026-12-12 复报）。
+        assertTrue(code.contains("requiredSize(targetW, targetH)"))
+        assertTrue(code.contains(".clip("))
     }
 
     @Test
