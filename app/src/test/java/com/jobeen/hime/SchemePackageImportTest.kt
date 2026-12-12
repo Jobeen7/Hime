@@ -1338,12 +1338,4 @@ class SchemePackageImportTest {
         }
     }
 
-    @Test
-    fun shouldRejectLuaPackage_onlyLuaAndDisabled() {
-        // 含脚本＋开关开才拒绝；其余三组合一律放行（开关默认关）。
-        assertTrue(SchemePackageImport.shouldRejectLuaPackage(true, true))
-        assertFalse(SchemePackageImport.shouldRejectLuaPackage(true, false))
-        assertFalse(SchemePackageImport.shouldRejectLuaPackage(false, true))
-        assertFalse(SchemePackageImport.shouldRejectLuaPackage(false, false))
-    }
 }

@@ -64,21 +64,6 @@ object SchemePackageImport {
     /** 包登记键：整表一行一记录的编码字符串（见 encodeRegistry）。 */
     const val KEY_PACKAGE_REGISTRY = "package_registry"
 
-    /**
-     * P1-2 carryover：禁用方案脚本开关偏好键（存于 [PREFS_NAME]）。
-     * 默认关＝允许脚本，与开关引入前现状一致。
-     */
-    const val KEY_DISABLE_LUA_SCRIPTS = "disable_lua_scripts"
-    const val DEFAULT_DISABLE_LUA_SCRIPTS = false
-
-    /**
-     * P1-2 carryover：含脚本的方案包是否应被拒绝导入（纯函数）。
-     * 仅当包内含 lua/ 且开关开启时拒绝；拒绝是整单放弃，绝不静默
-     * 跳过脚本文件（调用方须给明确提示，见 SchemaSettingsScreen）。
-     */
-    fun shouldRejectLuaPackage(hasLuaScripts: Boolean, luaScriptsDisabled: Boolean): Boolean =
-        hasLuaScripts && luaScriptsDisabled
-
     /** 暂存条目：相对路径（已归一化）与解压后字节数。 */
     data class StagedEntry(
         val relPath: String,
@@ -1813,12 +1798,6 @@ object SchemePackageImport {
         setCurrentDir: (String) -> Unit,
         deploy: suspend (Long) -> DeployAwaitResult,
         selectSchema: (String) -> Unit,
-        /**
-         * P2-A/P2-6：禁用方案脚本开关（调用方在部署/运行期直接读偏好，
-         * 不走设置页 UI 态；默认关，与开关引入前现状一致）。事务是全部
-         * 导入路的唯一部署入口，开关在此处生效才关得住绕过的路。
-         */
-        luaScriptsDisabled: Boolean = false,
         /** P2-10：版本门控用的真实包登记（默认空登记：版本未知时保留现有）。 */
         registry: SchemePackageRegistry = SchemePackageRegistry(emptyList()),
         /** P2-10：默认 false = 共享文件走版本门控，不无条件覆盖。 */
@@ -1912,18 +1891,6 @@ object SchemePackageImport {
                 }
                 if (newSchemaIds.isEmpty()) {
                     return ImportOutcome.Failed(ImportFailure.NO_SCHEMA)
-                }
-                // P2-A/P2-6：开关在部署/运行期生效——事务是全部导入路
-                // （SAF/远程下载/多语言下载/随包安装）的唯一部署入口：
-                // 含 lua/ 的包在开关开启时整单拒绝，落盘与部署之前返回，
-                // 不静默跳过脚本文件。口径与 zipHasLuaScripts 一致
-                // （剥顶层包装目录后以 lua/ 开头即算含脚本）。
-                if (shouldRejectLuaPackage(
-                        stripped.any { it.startsWith("lua/") },
-                        luaScriptsDisabled,
-                    )
-                ) {
-                    return ImportOutcome.Failed(ImportFailure.LUA_DISABLED)
                 }
                 val oldEnabled = if (targetDir.isDirectory) {
                     val diskIds = discoverSchemes(targetDir, sharedDir).map { it.id }
