@@ -63,7 +63,11 @@ class SearchRestoreGuardTest {
             val text = screen(name)
             assertFalse(name, text.contains("material3.RadioButton"))
             assertFalse(name, text.contains("material3.Checkbox"))
-            assertTrue(name, text.contains("PrismRow("))
+            // MergedSections 的单选行已随死代码删除，不再有裸行可转；
+            // 其余四页的裸行仍须走 PrismRow。
+            if (name != "MergedSections.kt") {
+                assertTrue(name, text.contains("PrismRow("))
+            }
         }
     }
 }
