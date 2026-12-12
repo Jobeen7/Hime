@@ -23,7 +23,6 @@
     <string name="about_contact_issues">Report an issue</string>
     <string name="about_contact_open_failed">Couldn’t open the link. Check whether a browser is installed.</string>
     <string name="about_contact_repo">Open-source repository</string>
-    <string name="about_description_text">Hime is a clean, efficient smart Pinyin input method supporting multiple input schemes, built for a smooth and comfortable typing experience.</string>
     <string name="about_diag_export">Export diagnostic logs</string>
     <string name="about_diag_failed">Export failed. Please try again.</string>
     <string name="about_diag_mode">Diagnostic mode</string>
@@ -39,7 +38,8 @@
     <string name="about_reset_failed">Reset failed. Please try again.</string>
     <string name="about_reset_footnote">After reset, the app returns to its fresh-install state: only the built-in Lite scheme remains; all scheme directories, WebDAV bindings, and learned words are cleared.</string>
     <string name="about_us">About us</string>
-    <string name="about_version_pill">Version %1$s (%2$d)</string>
+    <string name="about_version_title">Version</string>
+    <string name="about_version_value">%1$s(%2$d)</string>
     <string name="action_caps">Toggle caps</string>
     <string name="action_character">Input character</string>
     <string name="action_clear">Clear</string>

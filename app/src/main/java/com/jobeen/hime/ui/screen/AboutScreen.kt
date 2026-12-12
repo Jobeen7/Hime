@@ -363,81 +363,26 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
         onBack = onBack,
     ) {
 
-            // Hero 卡例外：居中 logo＋标题需 24/28dp 宽松留白，
-            // GroupCard 的 16/8dp 会挤压版式；圆角 16dp 本就与
-            // shapes.large 一致，只有留白是例外（内补 8/20dp 凑足）。
             GroupCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(100.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .clickable(onClick = onOpenLogs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.ic_about_logo),
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(100.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.hero_app_name),
-                        style = prismType.title3,
-                        fontWeight = FontWeight.Bold,
-                        color = prismColors.label,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .clickable(
-                                enabled = !checkingUpdate && !BuildConfig.DEBUG,
-                            ) { checkUpdate() },
-                        contentAlignment = Alignment.Center,
-                    ) {
+                // 版本号小行：标题＋右侧灰字，点按检查更新（不放按钮）；
+                // debug 包点按无动作，副标题说明原因。
+                NavRow(
+                    title = stringResource(R.string.about_version_title),
+                    subtitle = if (BuildConfig.DEBUG) msgDebugUnsupported else null,
+                    onClick = { checkUpdate() },
+                    enabled = !checkingUpdate && !BuildConfig.DEBUG,
+                    trailing = {
                         Text(
                             text = stringResource(
-                                R.string.about_version_pill,
+                                R.string.about_version_value,
                                 versionName,
                                 versionCode,
                             ),
-                            style = prismType.subheadline,
-                            color = prismColors.secondaryLabel,
-                        )
-                    }
-                    // 顶部：简介行；版本号点按检查更新（2026-11-16 定，检查更新按钮已删）。
-                    // logo 保持现有透明底（ic_about_logo 本身无底卡，不加实色底）。
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.about_description_text),
-                        style = prismType.subheadline,
-                        lineHeight = 20.sp,
-                        color = prismColors.secondaryLabel,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    if (BuildConfig.DEBUG) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = msgDebugUnsupported,
                             fontSize = rowSubFontSize,
-                            color = prismColors.secondaryLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 主题入口（对齐 Jime 的「关于 → 主题」）。
-            GroupCard {
+                    },
+                )
                 NavRow(
                     title = stringResource(R.string.about_theme_entry),
                     subtitle = stringResource(R.string.theme_subtitle),

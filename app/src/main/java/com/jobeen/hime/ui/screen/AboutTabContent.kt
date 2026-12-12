@@ -68,8 +68,8 @@ import com.jobeen.hime.ui.theme.prism.PrismTextButton
 /**
  * 「关于」页签的内容：对齐 Jime 1.1.21.17 的关于页（真机取数）。
  *
- * Jime 的关于页不是「一列入口」，而是**先一张 hero 卡**（图标／应用名／
- * 版本号／一句话简介），**再一张设置卡**：
+ * 关于页是一张设置卡（2026-12-12 删顶部大卡，版本号改卡内小行）：
+ *   版本            0.0.1.11(9)  ← 点按检查更新
  *   外观与主题 ›
  *   诊断模式      [开关]  ← 副标题「开启后记录按键到上屏的耗时，用于…」
  *   导出诊断日志 ›
@@ -312,59 +312,9 @@ fun AboutTabContent(
 
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // hero 卡：居中图标＋应用名＋版本号＋简介，留白比列表卡宽松。
-        GroupCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_about_logo),
-                    contentDescription = stringResource(R.string.app_name),
-                    // 2026-12-11 去重：logo 原来也可点进运行日志，与下面
-                    // 「运行日志」那一行是同一个入口；只保留显式那一行。
-                    modifier = Modifier
-                        .size(100.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.hero_app_name),
-                    style = prismType.title3,
-                    fontWeight = FontWeight.Bold,
-                    color = prismColors.label,
-                )
-                Spacer(Modifier.height(10.dp))
-                // 版本号点按＝检查更新（Jime 口径：不放「检查更新」按钮）。
-                Text(
-                    text = stringResource(R.string.about_version_pill, versionName, versionCode),
-                    style = prismType.subheadline,
-                    color = prismColors.secondaryLabel,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = !checkingUpdate && !BuildConfig.DEBUG) {
-                            checkUpdate()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.about_description_text),
-                    style = prismType.subheadline,
-                    lineHeight = 20.sp,
-                    color = prismColors.secondaryLabel,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
         // 查到新版后在行内展开（不弹对话框）：一行版本信息 + 操作按钮，
         // 下载中再出一行进度条。
         updateInfo?.let { info ->
-            Spacer(Modifier.height(16.dp))
             GroupCard {
                 ActionRow(
                     title = stringResource(R.string.update_found_version, info.version),
@@ -411,9 +361,28 @@ fun AboutTabContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        if (updateInfo != null) {
+            Spacer(Modifier.height(16.dp))
+        }
 
         GroupCard {
+            // 版本号小行：标题＋右侧灰字，点按检查更新（不放按钮）。
+            NavRow(
+                title = stringResource(R.string.about_version_title),
+                onClick = { checkUpdate() },
+                enabled = !checkingUpdate && !BuildConfig.DEBUG,
+                trailing = {
+                    Text(
+                        text = stringResource(
+                            R.string.about_version_value,
+                            versionName,
+                            versionCode,
+                        ),
+                        fontSize = rowSubFontSize,
+                        color = prismColors.secondaryLabel,
+                    )
+                },
+            )
             NavRow(
                 title = stringResource(R.string.about_theme_entry),
                 onClick = onOpenTheme,
@@ -440,7 +409,7 @@ fun AboutTabContent(
                 onClick = onOpenLicenses,
             )
             // .11 新增联系入口（公开仓库/issues）：页签版同样保留，
-            // 不因换 hero 卡布局而丢入口。
+            // 不因删顶部大卡而丢入口。
             NavRow(
                 title = stringResource(R.string.about_contact_repo),
                 onClick = { openContactUrl(AboutContact.REPO_URL) },

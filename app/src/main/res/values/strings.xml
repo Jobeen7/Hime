@@ -1,6 +1,7 @@
 <resources>
     <string name="hero_app_name">Hime</string>
-    <string name="about_version_pill">版本 %1$s(%2$d)</string>
+    <string name="about_version_title">版本</string>
+    <string name="about_version_value">%1$s(%2$d)</string>
     <!-- app_name 由 build.gradle.kts 的 resValue 生成（debug 为 Hime Debug），不在此定义 -->
     <string name="done">done</string>
 
@@ -640,7 +641,6 @@
     <string name="about_reset_confirm">确认重置</string>
     <string name="about_reset_busy">正在重置…</string>
     <string name="about_reset_failed">重置失败，请重试</string>
-    <string name="about_description_text">Hime 是一款简洁、高效的智能拼音输入法，支持多种输入方案，致力于提供流畅舒适的输入体验。</string>
     <string name="update_available">发现新版本</string>
     <string name="update_latest">当前已是最新版本</string>
     <string name="update_check_failed">检查更新失败</string>
