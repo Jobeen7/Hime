@@ -30,13 +30,32 @@ object AppLogBuffer {
     private val lock = Any()
     private val formatter = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val _entries = MutableStateFlow<List<AppLogEntry>>(emptyList())
-    val entries: StateFlow<List<AppLogEntry>> = _entries.asStateFlow()
+
+    // 无收集者时不逐条复制全表发布，只标脏；有人读 entries 时
+    // 先补发一份最新快照，读到的内容与逐条发布时一致。
+    private var snapshotDirty = false
+    internal var snapshotPublishCount = 0
+        private set
+
+    val entries: StateFlow<List<AppLogEntry>>
+        get() {
+            synchronized(lock) {
+                if (snapshotDirty) publishSnapshotLocked()
+            }
+            return _entries.asStateFlow()
+        }
+
+    private fun publishSnapshotLocked() {
+        _entries.value = ArrayList(buffer)
+        snapshotDirty = false
+        snapshotPublishCount++
+    }
 
     /**
      * 条目存储的唯一事实来源：环形缓冲（全部访问都在 [lock] 内）。
      * 原实现每条日志都对整表做 `+ entry` 复制再 takeLast——两次全表
-     * 分配；改为 deque 后追加/逐出是 O(1)，仅发布快照时拷一份给
-     * StateFlow（对外契约与发布节奏不变：仍每条一发、内容不可变）。
+     * 分配；改为 deque 后追加/逐出是 O(1)，发布快照时拷一份给
+     * StateFlow（内容不可变；无收集者时只标脏、读时补发，不逐条复制）。
      */
     private val buffer = ArrayDeque<AppLogEntry>()
     private var installed = false
@@ -70,6 +89,7 @@ object AppLogBuffer {
         synchronized(lock) {
             buffer.clear()
             _entries.value = emptyList()
+            snapshotDirty = false
         }
     }
 
@@ -105,7 +125,11 @@ object AppLogBuffer {
                 overflowDropped++
             }
             buffer.addLast(sequenced)
-            _entries.value = ArrayList(buffer)
+            if (_entries.subscriptionCount.value > 0) {
+                publishSnapshotLocked()
+            } else {
+                snapshotDirty = true
+            }
         }
     }
 }

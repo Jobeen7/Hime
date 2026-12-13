@@ -43,12 +43,21 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import com.kyant.backdrop.BackdropEffectScope
 
 /** 编译一次、按帧改 uniform。 */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal fun newGlassShader(): RuntimeShader = RuntimeShader(GLASS_AGSL)
+
+// RenderEffect 按 shader 实例缓存：uniform 是 shader 的可变状态，
+// effect 只持有 shader 引用，按帧改 uniform 不需要重建 effect。
+// WeakHashMap：shader 随页面销毁后条目自动回收。
+private val effectCache =
+    java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<RuntimeShader, ComposeRenderEffect>(),
+    )
 
 /**
  * 把一块玻璃的参数喂进 shader。
@@ -93,9 +102,13 @@ internal fun BackdropEffectScope.drawFlGlass(
     shader.setFloatUniform("uFrost", frostReachPx, 0f)
     shader.setFloatUniform("uHaze", haze, hazeBlurDp)
     shader.setFloatUniform("uGlow", 0f, 0f, 0f, contrast)
-    renderEffect = RenderEffect
-        .createRuntimeShaderEffect(shader, "uContent")
-        .asComposeRenderEffect()
+    renderEffect = synchronized(effectCache) {
+        effectCache.getOrPut(shader) {
+            RenderEffect
+                .createRuntimeShaderEffect(shader, "uContent")
+                .asComposeRenderEffect()
+        }
+    }
 }
 
 private const val GLASS_AGSL = """
@@ -169,7 +182,8 @@ float4 hazeDisc(float2 p) {
     return sum / total;
 }
 
-// backdrop 的 blur 已经做掉主要模糊，这里只补一个十字采样，压掉折射后的锯齿。
+// 十字采样补霜化（frostReachPx=0 时单采样直通）；主要模糊由 hazeDisc 承担，
+// effects 链里没有先行 blur——采样数与观感是定版参数，改动须真机对照。
 float4 sampleFrost(float2 p) {
     if (uFrost.x <= 0.5) {
         return texel(p);

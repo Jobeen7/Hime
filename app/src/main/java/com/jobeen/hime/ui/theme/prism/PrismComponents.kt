@@ -187,19 +187,30 @@ fun PrismRow(
     subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
     val colors = prismColors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    // 不可点/禁用行不建交互源、收集协程与动画状态：长列表里每行
+    // 一份的开销只该由真能按的行承担。
+    val clickable = onClick != null && enabled
+    val interaction = if (clickable) remember { MutableInteractionSource() } else null
+    val pressed = if (interaction != null) {
+        interaction.collectIsPressedAsState().value
+    } else {
+        false
+    }
     // 按压缩放全家统一 0.96／150ms／EaseOutCubic（better-motion：按压精确值）。
     // 偏离上游：原 0.985＋200ms（PopupShrinkMs）取自上游 popup.dart:75 /
     // 138-141 的按压回缩；统一口径后行与按钮同一手感，200ms 档不再使用。
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(
-            durationMillis = 150,
-            easing = PrismMotion.EaseOutCubic,
-        ),
-        label = "prism-row-press",
-    )
+    val pressScale = if (clickable) {
+        animateFloatAsState(
+            targetValue = if (pressed) 0.96f else 1f,
+            animationSpec = tween(
+                durationMillis = 150,
+                easing = PrismMotion.EaseOutCubic,
+            ),
+            label = "prism-row-press",
+        ).value
+    } else {
+        1f
+    }
     val vertical = if (subtitle == null) {
         PrismMetrics.listRowVerticalPadding
     } else {
@@ -210,7 +221,7 @@ fun PrismRow(
             .heightIn(min = PrismMetrics.listRowMinHeight)
             .scale(pressScale)
             .then(
-                if (onClick != null && enabled) {
+                if (onClick != null && enabled && interaction != null) {
                     Modifier.clickable(
                         interactionSource = interaction,
                         indication = null,
