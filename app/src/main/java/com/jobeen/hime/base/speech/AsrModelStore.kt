@@ -199,7 +199,7 @@ class AsrModelStore(
                 val gone = runCatching {
                     deleteWithoutFollowingSymlinks(child)
                     !child.exists() &&
-                        !(child.canonicalPath != child.absolutePath)
+                        !(java.io.File(child.absoluteFile.parentFile?.canonicalFile, child.name).path != child.canonicalPath)
                 }.getOrDefault(false)
                 if (gone) removed += name
             }
@@ -233,12 +233,12 @@ class AsrModelStore(
      */
     fun uninstall(id: String): Boolean {
         val dir = modelDirFor(id)
-        if (!dir.exists() && !(dir.canonicalPath != dir.absolutePath)) {
+        if (!dir.exists() && !(java.io.File(dir.absoluteFile.parentFile?.canonicalFile, dir.name).path != dir.canonicalPath)) {
             return false
         }
         return runCatching {
             deleteWithoutFollowingSymlinks(dir)
-            !dir.exists() && !(dir.canonicalPath != dir.absolutePath)
+            !dir.exists() && !(java.io.File(dir.absoluteFile.parentFile?.canonicalFile, dir.name).path != dir.canonicalPath)
         }.getOrDefault(false).also { removed ->
             if (removed) {
                 clearCorrupted(id)
@@ -254,7 +254,7 @@ class AsrModelStore(
  * 清理/卸载变成删模型根之外的文件。
  */
 internal fun deleteWithoutFollowingSymlinks(file: File) {
-    if ((file.canonicalPath != file.absolutePath)) {
+    if ((java.io.File(file.absoluteFile.parentFile?.canonicalFile, file.name).path != file.canonicalPath)) {
         file.delete()
         return
     }
