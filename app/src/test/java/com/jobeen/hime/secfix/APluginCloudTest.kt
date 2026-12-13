@@ -168,10 +168,27 @@ class APluginCloudTest {
 
     @Test
     fun rhino_heapGrowthBeyondBudget_isStopped() {
-        RhinoSession.create().use { session ->
+        // 注入 4MiB 小阈值 + 基线前 GC，确定触发：净堆采样
+        // （totalMemory-freeMemory 相对基线）在全量套件 JVM 里会被
+        // GC 回收基线未回收垃圾抵消——CI 实测原构造保留约 100MB
+        // 仍未触发 64MiB 生产阈值（余量仅约 36MB，被回收吃掉）。
+        // 小阈值下炸弹保留量约 32MB，为预算 8 倍，且基线经 GC 后
+        // 近乎纯活集，回收噪声不可能抵消，触发与否只取决于机制本身。
+        RhinoSession.create(maxHeapGrowthBytes = 4L * 1024 * 1024).use { session ->
+            System.gc()
+            // 对照：预算内小分配（保留约 0.2MB）正常完成，
+            // 证明小阈值不是无条件抛错。
+            session.eval(
+                "var keep=[]; for (var i=0;i<4;i++) {" +
+                    " var s=''; for (var j=0;j<5000;j++) s+='0123456789';" +
+                    " s.charCodeAt(s.length-1); keep.push(s); }",
+                "heap-within-budget",
+                30_000L,
+            )
+            System.gc()
             assertThrows(ScriptBudgetExceeded::class.java) {
                 session.eval(
-                    "var a=[]; for (var i=0;i<200;i++) {" +
+                    "var a=[]; for (var i=0;i<64;i++) {" +
                         " var s=''; for (var j=0;j<50000;j++) s+='0123456789';" +
                         " s.charCodeAt(s.length-1); a.push(s); }",
                     "heap-bomb",

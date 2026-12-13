@@ -63,6 +63,7 @@ fun sanitizeScriptError(e: Throwable): ScriptErrorInfo {
 class RhinoSession private constructor(
     private val cx: Context,
     private val scope: Scriptable,
+    private val maxHeapGrowthBytes: Long,
 ) : Closeable {
 
     private val ownerThread: Thread = Thread.currentThread()
@@ -78,7 +79,7 @@ class RhinoSession private constructor(
 
     /**
      * 取消在途求值（线程安全，可从非属主线程调）。在途求值在下一
-     * 指令采样点（≤4096 条指令）中断抛 [ScriptCancelled]；未在
+     * 指令采样点（≤1024 条指令）中断抛 [ScriptCancelled]；未在
      * 途时本次会话的后续求值一进解释器即取消。语音插件侧永不调
      * 本方法，故其行为不受影响。
      */
@@ -159,11 +160,13 @@ class RhinoSession private constructor(
         val deadlineNanos = System.nanoTime() + budgetMs * 1_000_000L
         cx.putThreadLocal(DEADLINE_KEY, deadlineNanos)
         cx.putThreadLocal(HEAP_BASELINE_KEY, heapUsedBytes())
+        cx.putThreadLocal(HEAP_BUDGET_KEY, maxHeapGrowthBytes)
         try {
             return block()
         } finally {
             cx.removeThreadLocal(DEADLINE_KEY)
             cx.removeThreadLocal(HEAP_BASELINE_KEY)
+            cx.removeThreadLocal(HEAP_BUDGET_KEY)
         }
     }
 
@@ -184,6 +187,9 @@ class RhinoSession private constructor(
 
         /** 调用起点的堆用量基线（线程本地，观察器据此算增长）。 */
         private const val HEAP_BASELINE_KEY = "cloudVoiceHeapBaselineBytes"
+
+        /** 本会话的堆增长上限（线程本地，观察器据此判定；缺失用默认上限）。 */
+        private const val HEAP_BUDGET_KEY = "cloudVoiceHeapBudgetBytes"
 
         /**
          * 单次脚本调用允许的堆增长上限。正常插件单次回调只碰
@@ -238,14 +244,22 @@ class RhinoSession private constructor(
                 val deadline = cx.getThreadLocal(DEADLINE_KEY) as? Long ?: return
                 if (System.nanoTime() > deadline) throw ScriptBudgetExceeded()
                 val baseline = cx.getThreadLocal(HEAP_BASELINE_KEY) as? Long ?: return
-                if (heapUsedBytes() - baseline > MAX_HEAP_GROWTH_BYTES) {
+                val budget = cx.getThreadLocal(HEAP_BUDGET_KEY) as? Long
+                    ?: MAX_HEAP_GROWTH_BYTES
+                if (heapUsedBytes() - baseline > budget) {
                     throw ScriptBudgetExceeded()
                 }
             }
         }
 
-        /** 在当前线程新建会话（调用线程即属主线程，宿主须以串行工作线程持有）。 */
-        fun create(): RhinoSession {
+        /**
+         * 在当前线程新建会话（调用线程即属主线程，宿主须以串行工作线程持有）。
+         * [maxHeapGrowthBytes] 默认生产上限 64MiB；注入更小值仅供宿主侧
+         * 测试确定触发预算判定（净堆采样会被 GC 回收基线垃圾抵消，
+         * 大阈值下固定构造量可能测不出触发），插件无从调用本方法。
+         */
+        fun create(maxHeapGrowthBytes: Long = MAX_HEAP_GROWTH_BYTES): RhinoSession {
+            require(maxHeapGrowthBytes > 0) { "heap budget must be positive" }
             if (factoryInstalled.compareAndSet(false, true)) {
                 ContextFactory.initGlobal(factory)
             }
@@ -257,8 +271,8 @@ class RhinoSession private constructor(
             for (name in DELETED_GLOBALS) {
                 scope.delete(name)
             }
-            val session = RhinoSession(cx, scope)
-            // 取消标志进线程本地：观察器（同一属主线程）每 4096 条
+            val session = RhinoSession(cx, scope, maxHeapGrowthBytes)
+            // 取消标志进线程本地：观察器（同一属主线程）每 1024 条
             // 指令读它；置位由宿主从任意线程经 AtomicBoolean 完成。
             cx.putThreadLocal(CANCEL_KEY, session.cancelFlag)
             // register 捕获是宿主代码，先于插件源码执行。
