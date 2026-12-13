@@ -52,4 +52,12 @@ class AndroidSvgRendererTest {
         assertEquals(24 to 24, AndroidSvgRenderer.targetSizePx(0, 0, 1.0f))
         assertEquals(24 to 24, AndroidSvgRenderer.targetSizePx(0, 0, 0.0f))
     }
+
+    @Test
+    fun documentSizeForTarget_overridesSvgDeclaredSize() {
+        // 带 width=24 的 SVG 渲染到 96px 时文档尺寸须改到目标边，
+        // 否则图只占左上 24px（预览/键面/工具栏图标极小）。
+        assertEquals(96 to 96, AndroidSvgRenderer.documentSizeForTarget(96, 96))
+        assertEquals(72 to 48, AndroidSvgRenderer.documentSizeForTarget(72, 48))
+    }
 }
