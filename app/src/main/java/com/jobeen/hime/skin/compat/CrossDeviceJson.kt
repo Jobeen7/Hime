@@ -63,6 +63,11 @@ object CrossDeviceJson {
 
     /** 布局文档上限，与 F10 直读同口径（1 MB）。 */
     const val MAX_LAYOUT_BYTES = 1024 * 1024
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_AUX_AREAS = 8
+    const val MAX_LONG_PRESS = 32
 
     /** 外观文档上限（无图 256 KB、带图 2 MB），与 F10 直读同口径。 */
     const val MAX_APPEARANCE_BYTES = 256 * 1024
@@ -244,13 +249,16 @@ object CrossDeviceJson {
         if (schemaID == null && builtinLayout == null) return null
         val input = WireInput(schemaID, builtinLayout)
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
-        if (rowsNode.isEmpty()) return null
+        if (rowsNode.isEmpty() || rowsNode.size > MAX_ROWS) return null
         // FMT-m32：issues 表提前建（decodeKey 的宽度 issue 在此收集）。
         val issues = mutableListOf<SkinIssue>()
         val rows = mutableListOf<WireRow>()
+        var totalKeys = 0
         for (rowNode in rowsNode) {
             val keysNode = (rowNode as? JsonObject)?.get("keys")?.asSafeArray() ?: return null
-            if (keysNode.isEmpty()) return null
+            if (keysNode.isEmpty() || keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
                 keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
@@ -258,7 +266,8 @@ object CrossDeviceJson {
             rows += WireRow(keys)
         }
         val isPhone = builtinLayout == "phone9"
-        val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)?.map { areaNode ->
+        val auxiliaryAreas = (tree["auxiliaryAreas"] as? JsonArray)
+            ?.takeIf { it.size <= MAX_AUX_AREAS }?.map { areaNode ->
             val area = areaNode as? JsonObject ?: return null
             val position = area["position"]?.asSafePrimitive()?.contentOrNull ?: return null
             val role = area["role"]?.asSafePrimitive()?.contentOrNull ?: return null
@@ -266,6 +275,9 @@ object CrossDeviceJson {
             if (role != "punctuation" && role != "editing" && role != "disambiguation") return null
             // 消歧侧栏是动态引擎区，静态键不合法。
             val keysNode = area["keys"]?.asSafeArray() ?: return null
+            if (keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val keys = mutableListOf<WireKey>()
             for (keyNode in keysNode) {
                 keys += decodeKey(keyNode as? JsonObject ?: return null, issues) ?: return null
@@ -360,7 +372,9 @@ object CrossDeviceJson {
             widthRaw
         }
         val action = decodeAction(obj["action"] as? JsonObject ?: return null) ?: return null
-        val longPress = (obj["longPress"] as? JsonArray)?.map { item ->
+        val longPressNode = obj["longPress"] as? JsonArray
+        if (longPressNode != null && longPressNode.size > MAX_LONG_PRESS) return null
+        val longPress = longPressNode?.map { item ->
             val opt = item as? JsonObject ?: return null
             val optLabel = opt["label"]?.asSafePrimitive()?.contentOrNull.orEmpty()
             if (optLabel.isEmpty()) return null

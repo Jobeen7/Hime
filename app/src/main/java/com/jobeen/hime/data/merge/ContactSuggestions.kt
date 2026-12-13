@@ -32,6 +32,20 @@ import java.util.concurrent.atomic.AtomicInteger
 object ContactSuggestions {
     private const val TAG = "ContactSuggestions"
     private const val MAX_CONTACTS = 5000
+    /** 号码行总上限与单人上限：展示只用 MAX_PHONES 个，留排序余量即可。 */
+    private const val MAX_PHONE_ROWS = 20_000
+    private const val MAX_PHONES_PER_CONTACT = 8
+    private const val MAX_NAME_CHARS = 200
+    private const val MAX_NUMBER_CHARS = 64
+    /** 索引最长存活：观察者漏事件时靠 sync 定期重读，已删联系人不常驻。 */
+    private const val INDEX_TTL_MS = 10 * 60 * 1000L
+    /** 号码行总上限与单人上限：展示只用 MAX_PHONES 个，留排序余量即可。 */
+    private const val MAX_PHONE_ROWS = 20_000
+    private const val MAX_PHONES_PER_CONTACT = 8
+    private const val MAX_NAME_CHARS = 200
+    private const val MAX_NUMBER_CHARS = 64
+    /** 索引最长存活：观察者漏事件时靠 sync 定期重读，已删联系人不常驻。 */
+    private const val INDEX_TTL_MS = 10 * 60 * 1000L
     private const val RELOAD_DELAY_MS = 2_000L
     private const val REFRESH_MIN_INTERVAL_MS = 2_000L
 
@@ -46,6 +60,8 @@ object ContactSuggestions {
     private var observer: ContentObserver? = null
     private var observedApp: Context? = null
     @Volatile private var lastRefreshMs = 0L
+    @Volatile private var loadedAtMs = 0L
+    @Volatile private var loadedAtMs = 0L
     @Volatile private var pinyinTable: CandidateCardTable? = null
     @Volatile private var pinyinTableLoaded = false
 
@@ -70,7 +86,8 @@ object ContactSuggestions {
         worker.execute {
             showNames = ContactsPrefs.showNames(app)
             showPhones = ContactsPrefs.showPhones(app)
-            if (index == null && generation.get() == gen) load(app, gen)
+            val stale = System.currentTimeMillis() - loadedAtMs > INDEX_TTL_MS
+            if ((index == null || stale) && generation.get() == gen) load(app, gen)
         }
     }
 
@@ -125,7 +142,7 @@ object ContactSuggestions {
                 // 通讯录改了：过一会儿重读一次（批量导入时只读最后一次）。
                 main.removeCallbacksAndMessages(RELOAD_TOKEN)
                 main.postAtTime({
-                    if (observer === this && hasPermission(app)) {
+                    if (observer === this && ContactsPrefs.isEnabled(app) && hasPermission(app)) {
                         val gen = generation.incrementAndGet()
                         worker.execute { if (generation.get() == gen) load(app, gen) }
                     }
@@ -154,7 +171,7 @@ object ContactSuggestions {
                 val ch = String(Character.toChars(cp))
                 table?.lookup(ch)
             }
-            if (generation.get() == gen) index = built
+            if (generation.get() == gen) { index = built; loadedAtMs = System.currentTimeMillis() }
             // 只记条数，不记名字。
             DiagLog.i(TAG, "contacts_loaded", mapOf("count" to built.size))
         } catch (error: SecurityException) {
@@ -173,7 +190,7 @@ object ContactSuggestions {
             null, null, null,
         )?.use { c ->
             while (c.moveToNext() && names.size < MAX_CONTACTS) {
-                val name = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                val name = c.getString(1)?.takeIf { it.isNotBlank() && it.length <= MAX_NAME_CHARS } ?: continue
                 names[c.getLong(0)] = name
             }
         }
@@ -189,10 +206,13 @@ object ContactSuggestions {
             ),
             null, null, null,
         )?.use { c ->
-            while (c.moveToNext()) {
+            var rows = 0
+            while (c.moveToNext() && rows < MAX_PHONE_ROWS) {
+                rows++
                 val id = c.getLong(0)
                 if (id !in names) continue
-                val number = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                if ((phones[id]?.size ?: 0) >= MAX_PHONES_PER_CONTACT) continue
+                val number = c.getString(1)?.takeIf { it.isNotBlank() && it.length <= MAX_NUMBER_CHARS } ?: continue
                 val rank = when {
                     c.getInt(2) == ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE -> 0
                     c.getInt(3) != 0 -> 1

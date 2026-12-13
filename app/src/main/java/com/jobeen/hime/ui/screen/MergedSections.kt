@@ -186,7 +186,8 @@ fun MergedLayoutImportSection() {
     ScreenComponent.SettingsGroup(title = stringResource(R.string.layout_import_title)) {
         PrismTextField(
             value = layoutText,
-            onValueChange = { layoutText = it },
+            // 安全：粘贴文本上限 256K 字符，防主线程解析/渲染爆炸。
+            onValueChange = { layoutText = it.take(256 * 1024) },
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.merged_layout_hint)) },
         )
@@ -300,9 +301,10 @@ fun MergedLayoutImportSection() {
 /** 布局导入后的转换链（设置页真实入口）：解析结果追加 YAML 导出与 Dvorak 转换计数；
  *  门控关闭时两者返回空，此处不追加，保持原解析展示。 */
 private fun appendLayoutConvert(keys: List<LayoutImport.KeyDef>): String {
-    val base = keys.joinToString("\n") { "${it.label}: ${it.value}" }
-    val yaml = MergeWiring.layoutToYaml(keys)
-    val dvorak = MergeWiring.layoutToDvorak(keys)
+    val capped = keys.take(2000)
+    val base = capped.joinToString("\n") { "${it.label}: ${it.value}" }
+    val yaml = MergeWiring.layoutToYaml(capped)
+    val dvorak = MergeWiring.layoutToDvorak(capped)
     return buildString {
         append(base)
         if (yaml.isNotBlank()) {

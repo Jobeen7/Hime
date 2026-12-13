@@ -77,6 +77,13 @@ object PerfMonitor {
     /** m-20：p95 样本水库容量（每事件最多保留 200 个样本）。 */
     const val SAMPLE_RESERVOIR_CAPACITY = 200
 
+    /** 落盘保留：7 天且总量不超过 5 MiB，单日文件不超过 2 MiB。 */
+    const val MAX_PERF_FILE_BYTES = 2L * 1024 * 1024
+    const val MAX_PERF_TOTAL_BYTES = 5L * 1024 * 1024
+    const val PERF_RETENTION_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_PENDING_WRITES = 512
+    private val pendingWrites = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** 掉帧阈值：帧间隔超过它记一次 SLOW_FRAME。 */
     const val SLOW_FRAME_THRESHOLD_MS = 100L
 
@@ -227,8 +234,38 @@ object PerfMonitor {
 
     /** 应用启动时调用一次（filesDir 锚定落盘目录）。 */
     fun configure(filesDir: File) {
-        synchronized(lock) {
-            perfDir = File(filesDir, "Logs/performance")
+        val dir = File(filesDir, "Logs/performance")
+        synchronized(lock) { perfDir = dir }
+        enqueueWrite { prunePerfFiles(dir, System.currentTimeMillis()) }
+    }
+
+    /** 有界写队列：积压超限直接丢行，不让队列无限增长。 */
+    private fun enqueueWrite(block: () -> Unit) {
+        if (pendingWrites.incrementAndGet() > MAX_PENDING_WRITES) {
+            pendingWrites.decrementAndGet()
+            return
+        }
+        writer.execute {
+            try {
+                block()
+            } finally {
+                pendingWrites.decrementAndGet()
+            }
+        }
+    }
+
+    /** 删过期/超量 perf 文件（旧者先删），供单测直测。 */
+    internal fun prunePerfFiles(dir: File, nowMs: Long) {
+        val files = dir.listFiles { f ->
+            f.isFile && f.name.startsWith("perf-") && f.name.endsWith(".jsonl")
+        }?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        for (file in files) {
+            val expired = nowMs - file.lastModified() > PERF_RETENTION_MS
+            if (expired || total > MAX_PERF_TOTAL_BYTES) {
+                total -= file.length()
+                runCatching { file.delete() }
+            }
         }
     }
 
@@ -443,12 +480,15 @@ object PerfMonitor {
             put("value", value)
             put("meta", JsonObject(meta.mapValues { (_, v) -> kotlinx.serialization.json.JsonPrimitive(v) }))
         }.toString()
-        writer.execute {
+        enqueueWrite {
             runCatching {
                 dir.mkdirs()
                 val name = "perf-" +
                     FileStamp.dayStamp(ts) + ".jsonl"
-                File(dir, name).appendText(line + "\n", Charsets.UTF_8)
+                val file = File(dir, name)
+                if (file.length() <= MAX_PERF_FILE_BYTES) {
+                    file.appendText(line + "\n", Charsets.UTF_8)
+                }
             }
         }
     }

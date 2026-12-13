@@ -48,13 +48,16 @@ object SkinOverlayStore {
 
     private val json = JsonUtil.lenient
 
+    /** 覆盖层上限与 SkinOverrides 同口径（2 MiB），读前先判长。 */
+    const val MAX_OVERLAY_BYTES = 2L * 1024 * 1024
+
     private fun overlayFile(libraryDir: File, skinId: String, themeId: String): File =
         File(File(File(libraryDir, "skins"), skinId), "overrides/$themeId.json")
 
     /** 读覆盖层 JSON；不存在或损坏返回 null（调用方回落基线）。 */
     fun readOverlayJson(libraryDir: File, skinId: String, themeId: String): JsonObject? {
         val file = overlayFile(libraryDir, skinId, themeId)
-        if (!file.isFile) return null
+        if (!file.isFile || file.length() > MAX_OVERLAY_BYTES) return null
         return runCatching {
             val parsed = json.parseToJsonElement(file.readText())
             parsed as? JsonObject
@@ -86,6 +89,7 @@ object SkinOverlayStore {
             AppearanceJsonMerge.encodeStyle(patch),
         )
         val text = json.encodeToString(JsonObject.serializer(), merged)
+        check(text.toByteArray(Charsets.UTF_8).size <= MAX_OVERLAY_BYTES) { "overlay oversize" }
         AtomicFiles.writeAtomically(dir, file.name, text)
         file.lastModified()
     }

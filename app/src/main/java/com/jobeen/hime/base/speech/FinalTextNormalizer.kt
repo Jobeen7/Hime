@@ -147,11 +147,15 @@ object FinalTextNormalizer {
         ',', '.', '?', '!', ';', ':',
     )
 
-    /** 从 [from] 起到下一个分句边界（或文末）之间的字符数。 */
+    /**
+     * 从 [from] 起到下一个分句边界（或文末）之间的字符数，
+     * 封顶 [MIN_AFTER_BA]：调用方只判 >= MIN_AFTER_BA，数满
+     * 即停——否则长无标点文本里每个「吧」都扫到文末，平方级。
+     */
     private fun countUntilBoundary(text: String, from: Int): Int {
         var n = 0
         var j = from
-        while (j < text.length && text[j] !in PUNCT_BOUNDARIES) {
+        while (j < text.length && n < MIN_AFTER_BA && text[j] !in PUNCT_BOUNDARIES) {
             n++
             j++
         }

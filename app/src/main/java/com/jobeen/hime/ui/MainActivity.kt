@@ -132,22 +132,10 @@ class MainActivity : ImeActivity() {
      */
     private fun handleDeepLink(intent: Intent?) {
         val target = DeepLinkRouter.resolve(intent?.action, intent?.dataString) ?: return
-        if (target.pageKey == "phrase") {
-            val phraseIntent = Intent(this, PhraseActivity::class.java)
-            target.params["id"]?.toLongOrNull()?.let { id ->
-                phraseIntent.putExtra(PhraseActivity.EXTRA_PHRASE_ID, id)
-            }
-            startActivity(phraseIntent)
-            return
-        }
-        if (target.pageKey == "clipboard") {
-            val clipboardIntent = Intent(this, ClipboardActivity::class.java)
-            target.params["id"]?.toLongOrNull()?.let { id ->
-                clipboardIntent.putExtra(ClipboardActivity.EXTRA_CLIPBOARD_ID, id)
-            }
-            startActivity(clipboardIntent)
-            return
-        }
+        // 安全：hime:// 是 BROWSABLE 外链，敏感页（剪贴板历史/常用语/
+        // 备份/词典同步）不由外链直达、更不认外链带的条目 id（猜 id
+        // 即可把指定条目内容顶到屏幕上）；只落主页，由用户自己点入。
+        if (target.pageKey in SENSITIVE_DEEP_LINK_KEYS) return
         pendingDeepLinkPageKey.value = target.pageKey
     }
 
@@ -224,7 +212,10 @@ class MainActivity : ImeActivity() {
         // B1：从 InitActivity 失败页“打开设置”过来的实例跳过初始化门
         // （否则新实例又会拉起 InitActivity 成环）；用户已在失败页
         // 知晓引擎未启动，进设置页查看／处理即是目的。
-        val fromInitFailed = intent.getBooleanExtra(InitActivity.EXTRA_FROM_INIT_FAILED, false)
+        // 安全：该 extra 只认本应用内跳转（referrer 为自身包名）；
+        // 导出 Activity 收到的外部显式 Intent 带同名 extra 不得跳门。
+        val fromInitFailed = intent.getBooleanExtra(InitActivity.EXTRA_FROM_INIT_FAILED, false) &&
+            referrer?.host == packageName
         if (initState != ImeApplication.AppState.Finished && !fromInitFailed) {
             initLauncher.launch(Intent(this, InitActivity::class.java))
         } else if (!fromInitFailed && !isImeConfigured()) {
@@ -424,6 +415,9 @@ class MainActivity : ImeActivity() {
         const val EXTRA_TAB = "com.jobeen.hime.extra.TAB"
 
         /** instance state 里记的当前页签名：重建／进程恢复后回到同一页签。 */
+        private val SENSITIVE_DEEP_LINK_KEYS =
+            setOf("phrase", "clipboard", "backup", "userdict", "clipboard_sync")
+
         private const val STATE_TAB = "com.jobeen.hime.state.TAB"
         private const val STATE_SKIN_OPEN = "com.jobeen.hime.state.SKIN_OPEN"
     }

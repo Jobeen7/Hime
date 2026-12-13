@@ -17,6 +17,9 @@ object ThemeStore {
     private const val THEMES_FILE = "themes.json"
     const val MAX_CUSTOM_THEMES = 20
 
+    /** themes.json 上限：20 套主题远小于此，超限按解析失败保留旧态。 */
+    const val MAX_THEMES_FILE_BYTES = 1024L * 1024L
+
     // themes.json 使用可读的关键字（长 key）与 #AARRGGBB 十六进制颜色，美化排版。
     // 只认这一种现行格式：两代旧格式（长 key+Int 颜色、紧凑短 key）的
     // 三级 fallback 兼容已于清点 S23 拆除——themes.json 只由本 App 自
@@ -27,6 +30,10 @@ object ThemeStore {
         val file = File(App.themesDir, THEMES_FILE)
         if (!file.isFile) {
             KeyboardThemePresets.setCustomThemes(emptyList())
+            return
+        }
+        if (file.length() > MAX_THEMES_FILE_BYTES) {
+            Timber.w("ThemeStore: %s oversize; keeping previous custom themes", THEMES_FILE)
             return
         }
         val themes = runCatching { file.readText() }.getOrNull()?.let { text ->
@@ -161,9 +168,15 @@ object ThemeStore {
                 // 清点 S23 一并拆除——保存是用户节奏的低频操作，锁串行
                 // 后完成顺序即调用顺序，不存在旧覆盖新的窗口
                 writeMutex.withLock {
-                    val tmp = File(App.themesDir, "$THEMES_FILE.tmp")
-                    tmp.writeText(readableJson.encodeToString(snapshot))
-                    check(tmp.renameTo(file)) { "rename themes file failed" }
+                    App.themesDir.mkdirs()
+                    // 随机名临时文件：固定 .tmp 名可被预置符号链接劫持写入。
+                    val tmp = File.createTempFile(THEMES_FILE, ".tmp", App.themesDir)
+                    try {
+                        tmp.writeText(readableJson.encodeToString(snapshot))
+                        check(tmp.renameTo(file)) { "rename themes file failed" }
+                    } finally {
+                        if (tmp.exists()) tmp.delete()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

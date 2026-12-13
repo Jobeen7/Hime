@@ -226,7 +226,9 @@ fun InputStatsScreen(onBack: () -> Unit) {
         scope.launch {
             val file = withContext(Dispatchers.IO) {
                 val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-                File(dir, "input-stats.json").apply {
+                // 安全：每次导出唯一文件名，旧接收方授权读不到后续导出。
+                dir.listFiles { f -> f.name.startsWith("input-stats") }?.forEach { it.delete() }
+                File(dir, "input-stats-${java.util.UUID.randomUUID()}.json").apply {
                     writeText(InputStats.exportJson(), Charsets.UTF_8)
                 }
             }
@@ -997,7 +999,21 @@ private enum class ShareOption { SHORT, LONG, IMAGE }
  * 每次导入漏一个 fd）。关的是底层 InputStream，包着的 reader 随之关。
  */
 internal fun readStatsImportText(stream: InputStream): String =
-    stream.use { it.bufferedReader().readText() }
+    stream.use {
+        // 安全：有界读（32MiB），超限抛错由调用方按导入失败处理，
+        // 不把任意大文件整份读进内存。
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = it.read(buf)
+            if (n < 0) break
+            total += n
+            require(total <= 32 * 1024 * 1024) { "stats import too large" }
+            out.write(buf, 0, n)
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
 
 /** 图片模块在清单里的名字，与屏幕 LazyColumn 的卡标题一致。 */
 private fun moduleLabel(module: InputStatsImage.StatModule): Int = when (module) {

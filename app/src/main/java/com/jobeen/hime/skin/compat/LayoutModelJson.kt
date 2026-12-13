@@ -63,6 +63,11 @@ object LayoutModelJson {
 
     /** 单文件上限，与 [CustomLayoutStore] 同口径（1MB）。 */
     const val MAX_FILE_BYTES = 1024L * 1024L
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_LONG_PRESS = 16
+    const val MAX_ISSUES = 100
 
     /**
      * 读入诊断（G3-P2-2）：解码是纯函数、无 Resources，文案不直接拼中文；
@@ -91,7 +96,7 @@ object LayoutModelJson {
     }
 
     fun decodeTree(tree: JsonObject, layoutId: String): DecodedLayout? {
-        val issues = mutableListOf<LayoutDecodeIssue>()
+        val issues = CappedIssues()
         val name = tree["name"]?.asSafePrimitive()?.contentOrNull?.takeIf { it.isNotBlank() } ?: layoutId
         /** 总高分档字段（D 项）：域 50–200，越界记 issue 后忽略（null）。 */
         fun heightTier(field: String, template: Int): Double? =
@@ -159,10 +164,15 @@ object LayoutModelJson {
             },
         )
         val rowsNode = tree["rows"]?.asSafeArray() ?: return null
+        if (rowsNode.size > MAX_ROWS) return null
         val rawRows = mutableListOf<List<RawKey>>()
+        var totalKeys = 0
         for ((rowIdx, rowNode) in rowsNode.withIndex()) {
             val rowObj = rowNode as? JsonObject ?: continue
             val keysNode = rowObj["keys"]?.asSafeArray() ?: continue
+            if (keysNode.size > MAX_KEYS_PER_ROW) return null
+            totalKeys += keysNode.size
+            if (totalKeys > MAX_KEYS_TOTAL) return null
             val rawKeys = mutableListOf<RawKey>()
             for ((colIdx, keyNode) in keysNode.withIndex()) {
                 val keyObj = keyNode as? JsonObject ?: continue
@@ -256,7 +266,7 @@ object LayoutModelJson {
                 return null
             }
             val out = mutableListOf<SkinAction>()
-            for (item in arr) {
+            for (item in arr.take(MAX_LONG_PRESS)) {
                 val decoded = LayoutActionJson.decode(item)
                 if (decoded == null) issues += LayoutDecodeIssue(
                     R.string.layout_issue_action_item_unparsable,
@@ -439,4 +449,19 @@ object LayoutModelJson {
         }
         return JsonObject(out)
     }
+
+    /** issue 收集上限：超限后丢弃新 issue，不让诊断表随键数膨胀。 */
+    private class CappedIssues(
+        private val delegate: MutableList<LayoutDecodeIssue> = mutableListOf(),
+    ) : MutableList<LayoutDecodeIssue> by delegate {
+        override fun add(element: LayoutDecodeIssue): Boolean =
+            if (delegate.size >= MAX_ISSUES) false else delegate.add(element)
+
+        override fun addAll(elements: Collection<LayoutDecodeIssue>): Boolean {
+            var changed = false
+            for (e in elements) changed = add(e) || changed
+            return changed
+        }
+    }
+
 }

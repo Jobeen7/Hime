@@ -214,10 +214,14 @@ class ThemeDraft(
     fun applyPatchJson(patch: JsonObject) {
         fun stringMap(element: JsonElement?): Map<String, String> {
             val obj = element as? JsonObject ?: return emptyMap()
-            return obj.entries.mapNotNull { (k, v) ->
-                (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it }
+            return obj.entries.take(64).mapNotNull { (k, v) ->
+                (v as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?.takeIf { it.length <= 64 }?.let { k.take(64) to it }
             }.toMap()
         }
+        fun num(field: String, range: ClosedFloatingPointRange<Float>): Float? =
+            (patch[field] as? JsonPrimitive)?.content?.toFloatOrNull()
+                ?.takeIf { it.isFinite() }?.coerceIn(range.start, range.endInclusive)
         val colors = stringMap(patch["colors"])
         val darkColors = stringMap(patch["darkColors"])
         if (colors.isNotEmpty()) {
@@ -226,49 +230,54 @@ class ThemeDraft(
         if (darkColors.isNotEmpty()) {
             style = style.copy(darkColors = style.darkColors + darkColors)
         }
-        (patch["backgroundColor"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
-            style = style.copy(backgroundColor = it.content)
-        }
-        (patch["backgroundImage"] as? JsonPrimitive)?.takeIf { it.isString }?.let {
-            style = style.copy(backgroundImage = it.content)
-        }
-        (patch["cornerRadiusDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        (patch["backgroundColor"] as? JsonPrimitive)?.takeIf { it.isString }
+            ?.content?.takeIf { SkinStyle.isValidHex(it) }?.let {
+                style = style.copy(backgroundColor = it)
+            }
+        (patch["backgroundImage"] as? JsonPrimitive)?.takeIf { it.isString }
+            ?.content?.takeIf { it.length in 1..128 && !it.contains("..") }?.let {
+                style = style.copy(backgroundImage = it)
+            }
+        num("cornerRadiusDp", 0f..40f)?.let { v ->
             style = style.copy(keycap = style.keycap.copy(cornerRadius = v.toDouble()))
         }
-        (patch["keyBorderWidthDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("keyBorderWidthDp", 0f..4f)?.let { v ->
             style = style.copy(keycap = style.keycap.copy(borderWidth = v.toDouble()))
         }
-        (patch["shadowDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(shadowDp = v.coerceIn(0f, 8f).toDouble()))
+        num("shadowDp", 0f..8f)?.let { v ->
+            style = style.copy(keycap = style.keycap.copy(shadowDp = v.toDouble()))
         }
-        (patch["shadowDyDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
-            style = style.copy(keycap = style.keycap.copy(shadowDyDp = v.coerceIn(0f, 4f).toDouble()))
+        num("shadowDyDp", 0f..4f)?.let { v ->
+            style = style.copy(keycap = style.keycap.copy(shadowDyDp = v.toDouble()))
         }
         // 模糊/亮度读回（与 toPatchJson 写出口径对称）：读时不钳制，
         // 精确往返撤销快照；渲染投影侧钳制 0-25 / 0-2。
-        (patch["backgroundBlurRadius"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("backgroundBlurRadius", 0f..25f)?.let { v ->
             style = style.copy(backgroundBlurRadius = v.toDouble())
         }
-        (patch["backgroundBrightness"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("backgroundBrightness", 0f..2f)?.let { v ->
             style = style.copy(backgroundBrightness = v.toDouble())
         }
-        (patch["keyHMarginDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("keyHMarginDp", 0f..20f)?.let { v ->
             style = style.copy(spacing = style.spacing.copy(visualInsetX = v.toDouble()))
         }
-        (patch["keyVMarginDp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("keyVMarginDp", 0f..20f)?.let { v ->
             style = style.copy(spacing = style.spacing.copy(visualInsetY = v.toDouble()))
         }
-        (patch["keySizeSp"] as? JsonPrimitive)?.content?.toFloatOrNull()?.let { v ->
+        num("keySizeSp", 8f..40f)?.let { v ->
             style = style.copy(typography = style.typography.copy(keySize = v.toDouble()))
         }
         val keyPatches = patch["keyPatches"] as? JsonObject ?: return
-        for ((layoutId, byKey) in keyPatches) {
+        var patchCount = 0
+        for ((layoutId, byKey) in keyPatches.entries.take(16)) {
+            if (layoutId.length > 64) continue
             val byKeyObj = byKey as? JsonObject ?: continue
             for ((rc, fields) in byKeyObj) {
                 val parts = rc.split(":")
                 if (parts.size != 2) continue
-                val r = parts[0].toIntOrNull() ?: continue
-                val c = parts[1].toIntOrNull() ?: continue
+                val r = parts[0].toIntOrNull()?.takeIf { it in 0..63 } ?: continue
+                val c = parts[1].toIntOrNull()?.takeIf { it in 0..63 } ?: continue
+                if (++patchCount > 256) { revision++; return }
                 val fieldsObj = fields as? JsonObject ?: continue
                 val path = KeyLayoutGeometry.KeyPath(layoutId, r, c)
                 val m = patches.getOrPut(path) { LinkedHashMap() }

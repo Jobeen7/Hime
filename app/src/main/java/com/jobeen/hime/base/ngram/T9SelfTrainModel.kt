@@ -368,15 +368,18 @@ class T9SelfTrainModel(
         }
         val pendingDirty = dirtyCount
         val generationAtSchedule = flushGeneration
+        val epochAtSchedule = fileEpoch
         dirtyCount = 0
         lastFlushMs = now
         flushScheduler.execute {
-            // 写盘前复核指纹：设置页导入/清除改过文件时，本次快照
-            // 已过期——丢弃本次写盘并按磁盘重载，不复活已清除的
-            // 内容；快照里的学习发生在外部改动之前，丢弃与
-            // “清除/导入覆盖”语义一致。
+            // 写盘前复核指纹与文件代次：设置页导入/清除改过文件时，
+            // 本次快照已过期——丢弃本次写盘并按磁盘重载，不复活
+            // 已清除的内容；快照里的学习发生在外部改动之前，丢弃
+            // 与“清除/导入覆盖”语义一致。代次复核与写盘在同一把
+            // 静态锁内完成，清除/导入无法插进复核与写盘之间。
             val stale = synchronized(lock) {
-                loadedFingerprint != null && fingerprint() != loadedFingerprint
+                fileEpoch != epochAtSchedule ||
+                    (loadedFingerprint != null && fingerprint() != loadedFingerprint)
             }
             if (stale) {
                 synchronized(lock) {
@@ -393,11 +396,32 @@ class T9SelfTrainModel(
                 }
                 return@execute
             }
+            var epochStale = false
             val ok = runCatching {
-                dir.mkdirs()
-                writeAtomically(wordsFile(), textWords)
-                writeAtomically(trigramsFile(), textTrigrams)
-            }.isSuccess
+                synchronized(fileEpochLock) {
+                    if (fileEpoch != epochAtSchedule) {
+                        epochStale = true
+                    } else {
+                        dir.mkdirs()
+                        writeAtomically(wordsFile(), textWords)
+                        writeAtomically(trigramsFile(), textTrigrams)
+                    }
+                }
+            }.isSuccess && !epochStale
+            if (epochStale) {
+                synchronized(lock) {
+                    val reloaded = runCatching {
+                        parseWordsFile(wordsFile(), words)
+                        parseTrigramsFile(trigramsFile(), trigrams)
+                    }.isSuccess
+                    if (reloaded) {
+                        loadedFingerprint = fingerprint()
+                    } else {
+                        loadFailed = true
+                    }
+                }
+                return@execute
+            }
             synchronized(lock) {
                 if (ok) {
                     flushCount++
@@ -492,6 +516,7 @@ class T9SelfTrainModel(
         val parsed = parseExport(text) ?: return ImportResult.Failure("bad_format")
         synchronized(lock) {
             ensureLoadedLocked()
+            bumpFileEpoch()
             words.clear()
             words.putAll(parsed.first)
             trigrams.clear()
@@ -511,6 +536,7 @@ class T9SelfTrainModel(
     fun clear() {
         synchronized(lock) {
             ensureLoadedLocked()
+            bumpFileEpoch()
             words.clear()
             trigrams.clear()
             history.clear()
@@ -534,6 +560,20 @@ class T9SelfTrainModel(
          * 仍防无界读撑爆内存。两导入入口共用。
          */
         const val MAX_IMPORT_BYTES = 32 * 1024 * 1024
+
+        /**
+         * 文件代次与静态锁：设置页静态清除/导入与引擎实例异步
+         * 写盘共用。清除/导入在锁内递增代次并改文件，实例写盘
+         * 在锁内复核代次后才写——复核与写盘之间无窗口。
+         */
+        private val fileEpochLock = Any()
+
+        @Volatile
+        private var fileEpoch = 0L
+
+        private fun bumpFileEpoch() {
+            synchronized(fileEpochLock) { fileEpoch++ }
+        }
 
         /**
          * 有界读导入文本：8 KiB 分段流式读，累计超 [maxBytes] 即抛
@@ -607,6 +647,10 @@ class T9SelfTrainModel(
         ) {
             table.clear()
             if (!file.isFile) return
+            // 落盘文件同样有界：超限抛错走 loadFailed，不整读撑内存。
+            if (file.length() > MAX_IMPORT_BYTES) {
+                throw IOException("T9 words file exceeds limit")
+            }
             parseWordsText(file.readText(Charsets.UTF_8), table)
         }
 
@@ -614,6 +658,7 @@ class T9SelfTrainModel(
             text: String,
             table: MutableMap<String, HashMap<String, WordEntry>>,
         ) {
+            var entries = 0
             for (line in text.split('\n')) {
                 if (line.isEmpty()) continue
                 val parts = line.split('\t')
@@ -621,7 +666,12 @@ class T9SelfTrainModel(
                 val count = parts[2].toIntOrNull() ?: continue
                 val lastUsed = parts[3].toLongOrNull() ?: continue
                 if (!isValidDigits(parts[0]) || parts[1].isEmpty() || count <= 0) continue
-                table.getOrPut(parts[0]) { HashMap() }[parts[1]] = WordEntry(count, lastUsed)
+                val inner = table.getOrPut(parts[0]) { HashMap() }
+                if (parts[1] !in inner) {
+                    if (entries >= MAX_WORDS) continue
+                    entries++
+                }
+                inner[parts[1]] = WordEntry(count, lastUsed)
             }
         }
 
@@ -649,6 +699,9 @@ class T9SelfTrainModel(
         ) {
             table.clear()
             if (!file.isFile) return
+            if (file.length() > MAX_IMPORT_BYTES) {
+                throw IOException("T9 trigrams file exceeds limit")
+            }
             parseTrigramsText(file.readText(Charsets.UTF_8), table)
         }
 
@@ -656,14 +709,20 @@ class T9SelfTrainModel(
             text: String,
             table: MutableMap<String, HashMap<String, HashMap<String, TrigramEntry>>>,
         ) {
+            var entries = 0
             for (line in text.split('\n')) {
                 if (line.isEmpty()) continue
                 val parts = line.split('\t')
                 if (parts.size != 4) continue
                 val count = parts[3].toIntOrNull() ?: continue
                 if (parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty() || count <= 0) continue
-                table.getOrPut(parts[0]) { HashMap() }
-                    .getOrPut(parts[1]) { HashMap() }[parts[2]] = TrigramEntry(count)
+                val leaf = table.getOrPut(parts[0]) { HashMap() }
+                    .getOrPut(parts[1]) { HashMap() }
+                if (parts[2] !in leaf) {
+                    if (entries >= MAX_TRIGRAMS) continue
+                    entries++
+                }
+                leaf[parts[2]] = TrigramEntry(count)
             }
         }
 
@@ -677,6 +736,8 @@ class T9SelfTrainModel(
             val lines = text.split('\n')
             if (lines.isEmpty() || lines[0] != EXPORT_HEADER) return null
             var section: String? = null
+            var wordEntries = 0
+            var trigramEntries = 0
             val words = HashMap<String, HashMap<String, WordEntry>>()
             val trigrams = HashMap<String, HashMap<String, HashMap<String, TrigramEntry>>>()
             for (raw in lines.drop(1)) {
@@ -693,16 +754,19 @@ class T9SelfTrainModel(
                         val count = parts[2].toIntOrNull() ?: return null
                         val lastUsed = parts[3].toLongOrNull() ?: return null
                         if (!isValidDigits(parts[0]) || parts[1].isEmpty() || count <= 0) return null
-                        words.getOrPut(parts[0]) { HashMap() }[parts[1]] =
-                            WordEntry(count, lastUsed)
+                        val inner = words.getOrPut(parts[0]) { HashMap() }
+                        if (parts[1] !in inner && ++wordEntries > MAX_WORDS) return null
+                        inner[parts[1]] = WordEntry(count, lastUsed)
                     }
                     "[trigrams]" -> {
                         val parts = line.split('\t')
                         if (parts.size != 4) return null
                         val count = parts[3].toIntOrNull() ?: return null
                         if (parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty() || count <= 0) return null
-                        trigrams.getOrPut(parts[0]) { HashMap() }
-                            .getOrPut(parts[1]) { HashMap() }[parts[2]] = TrigramEntry(count)
+                        val leaf = trigrams.getOrPut(parts[0]) { HashMap() }
+                            .getOrPut(parts[1]) { HashMap() }
+                        if (parts[2] !in leaf && ++trigramEntries > MAX_TRIGRAMS) return null
+                        leaf[parts[2]] = TrigramEntry(count)
                     }
                     else -> return null
                 }
@@ -754,12 +818,17 @@ class T9SelfTrainModel(
                 }
             }
             val parsed = parseExport(text) ?: return ImportResult.Failure("bad_format")
+            val wordsText = serializeWords(parsed.first)
+            val trigramsText = serializeTrigrams(parsed.second)
             return runCatching {
-                dir.mkdirs()
-                val wordsFile = File(dir, WORDS_FILE_NAME)
-                val trigramsFile = File(dir, TRIGRAMS_FILE_NAME)
-                writeAtomicallyStatic(wordsFile, serializeWords(parsed.first))
-                writeAtomicallyStatic(trigramsFile, serializeTrigrams(parsed.second))
+                synchronized(fileEpochLock) {
+                    fileEpoch++
+                    dir.mkdirs()
+                    val wordsFile = File(dir, WORDS_FILE_NAME)
+                    val trigramsFile = File(dir, TRIGRAMS_FILE_NAME)
+                    writeAtomicallyStatic(wordsFile, wordsText)
+                    writeAtomicallyStatic(trigramsFile, trigramsText)
+                }
                 var wordsCount = 0
                 for ((_, inner) in parsed.first) wordsCount += inner.size
                 var trigramsCount = 0
@@ -771,10 +840,13 @@ class T9SelfTrainModel(
         /** 不建实例清除：删两文件（残留 tmp 一并清）。 */
         fun clearFiles(dir: File) {
             runCatching {
-                File(dir, WORDS_FILE_NAME).delete()
-                File(dir, TRIGRAMS_FILE_NAME).delete()
-                File(dir, WORDS_FILE_NAME + ".tmp").delete()
-                File(dir, TRIGRAMS_FILE_NAME + ".tmp").delete()
+                synchronized(fileEpochLock) {
+                    fileEpoch++
+                    File(dir, WORDS_FILE_NAME).delete()
+                    File(dir, TRIGRAMS_FILE_NAME).delete()
+                    File(dir, WORDS_FILE_NAME + ".tmp").delete()
+                    File(dir, TRIGRAMS_FILE_NAME + ".tmp").delete()
+                }
             }
         }
 

@@ -37,6 +37,8 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -336,6 +338,7 @@ private fun ConversationConfig(
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.busy,
             visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
         Text(
             text = stringResource(R.string.assistant_key_keep),

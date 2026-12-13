@@ -94,6 +94,11 @@ object DirectoryMoveJournal {
     internal fun journalFile(root: File, operationId: String): File =
         File(root, "$JOURNAL_PREFIX$operationId$JOURNAL_SUFFIX")
 
+    /** operationId 只许安全单段（begin 生成 12 位 hex）：含 / 或 .. 的一律拒。 */
+    private fun isValidOperationId(id: String): Boolean =
+        id.isNotEmpty() && id.length <= 64 && id != "." && id != ".." &&
+            id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+
     /**
      * 写 INTENT 凭证（改名／切换落盘前调用），返回操作 id。
      * 调用方须先自行校验 from／to 合法（非法名直接抛错，不写凭证）。
@@ -112,6 +117,7 @@ object DirectoryMoveJournal {
      * 阶段无关，MOVED 写不上不影响一致性。
      */
     fun markMoved(root: File, operationId: String): Boolean {
+        if (!isValidOperationId(operationId)) return false
         val journal = parseJournal(journalFile(root, operationId)) ?: return false
         return runCatching {
             writeJournal(root, journal.copy(stage = MoveStage.MOVED))
@@ -121,6 +127,7 @@ object DirectoryMoveJournal {
 
     /** 提交：删凭证。删后凭证已不存在时返回 true。 */
     fun commit(root: File, operationId: String): Boolean {
+        if (!isValidOperationId(operationId)) return false
         val file = journalFile(root, operationId)
         if (file.exists() && !file.delete()) return false
         return !file.exists()
@@ -232,6 +239,10 @@ object DirectoryMoveJournal {
             }.toMap()
         }.getOrNull() ?: return null
         val operationId = values["operationId"] ?: return null
+        // 凭证内 id 必须与文件名一致且为安全单段：否则 recover 按 id
+        // 拼路径会删到根外文件（伪造凭证穿越）。
+        if (!isValidOperationId(operationId)) return null
+        if (file.name != "$JOURNAL_PREFIX$operationId$JOURNAL_SUFFIX") return null
         val kind = runCatching { MoveKind.valueOf(values["kind"].orEmpty()) }.getOrNull()
             ?: return null
         val stage = runCatching { MoveStage.valueOf(values["stage"].orEmpty()) }.getOrNull()

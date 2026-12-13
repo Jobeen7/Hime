@@ -36,6 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -175,6 +179,7 @@ fun ThemeEditorScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     // 状态机是普通类：每次改动后 tick+1 触发重组。
     var tick by remember { mutableIntStateOf(0) }
@@ -230,44 +235,41 @@ fun ThemeEditorScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
+        // 安全：有界读（2MiB）且在 IO 线程，不在主线程整文件进内存。
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { readCappedThemeImportText(context, uri) }
+            if (text.isNullOrBlank()) {
+                toast(readFailedText)
+                return@launch
             }
-        }.getOrNull()
-        if (text.isNullOrBlank()) {
-            toast(readFailedText)
-            return@rememberLauncherForActivityResult
+            val reason = state.importPatch(context, text)
+            if (reason == null) {
+                toast(patchImportedText)
+            } else {
+                toast(importFailedTemplate.format(reason))
+            }
+            tick++
         }
-        val reason = state.importPatch(context, text)
-        if (reason == null) {
-            toast(patchImportedText)
-        } else {
-            toast(importFailedTemplate.format(reason))
-        }
-        tick++
     }
 
     val importAppearanceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = runCatching {
-            context.contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { readCappedThemeImportText(context, uri) }
+            if (text.isNullOrBlank()) {
+                toast(readFailedText)
+                return@launch
             }
-        }.getOrNull()
-        if (text.isNullOrBlank()) {
-            toast(readFailedText)
-            return@rememberLauncherForActivityResult
+            val reason = state.importAppearance(text)
+            if (reason == null) {
+                toast(appearanceImportedText)
+            } else {
+                toast(importFailedTemplate.format(reason))
+            }
+            tick++
         }
-        val reason = state.importAppearance(text)
-        if (reason == null) {
-            toast(appearanceImportedText)
-        } else {
-            toast(importFailedTemplate.format(reason))
-        }
-        tick++
     }
 
     // M-U4：系统返回键同样走确认（对话框打开时让位给对话框自身的返回关闭）。
@@ -1359,3 +1361,23 @@ private fun KeyTab(
     )
     }
 }
+
+/** 主题补丁/外观导入的有界读：超 2MiB 返回 null（调用方报读失败）。 */
+private fun readCappedThemeImportText(
+    context: android.content.Context,
+    uri: android.net.Uri,
+): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = stream.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > 2 * 1024 * 1024) return@use null
+            out.write(buf, 0, n)
+        }
+        out.toString(Charsets.UTF_8.name())
+    }
+}.getOrNull()

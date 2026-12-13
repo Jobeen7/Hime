@@ -230,6 +230,7 @@ class KawaiiPanelView(context: Context) : View(context) {
         userBarBitmap?.let { if (!it.isRecycled) it.recycle() }
         userBarBitmap = null
         userBarBackground = null
+        toolbarBgDesiredKey = null
         // 新一次压层：进行中的栏背景解码以此代次为准，过期即丢弃。
         toolbarImageGeneration++
         val skinId = ToolbarUserStore.BUILTIN_SKIN_KEY
@@ -357,18 +358,23 @@ class KawaiiPanelView(context: Context) : View(context) {
      * 进入即丢弃并回收——入口处回收只管已挂上的旧图，在途解出
      * 的旧图到此才丢弃，不回收即泄漏）。解出前栏背景回落渐变底。
      */
+    private var toolbarBgInFlightKey: String? = null
+    private var toolbarBgDesiredKey: String? = null
+
     private fun decodeToolbarBackgroundAsync(file: File) {
-        val generation = toolbarImageGeneration
+        val key = toolbarImageCacheKey(file)
+        toolbarBgDesiredKey = key
+        if (toolbarBgInFlightKey == key) return
+        toolbarBgInFlightKey = key
         toolbarImageExecutor.execute {
             val bitmap = decodeToolbarImage(file, "background")
             longPressHandler.post {
-                if (bitmap != null &&
-                    shouldApplyDeferredCandidates(generation, toolbarImageGeneration)
-                ) {
+                if (toolbarBgInFlightKey == key) toolbarBgInFlightKey = null
+                if (bitmap != null && toolbarBgDesiredKey == key) {
+                    userBarBitmap?.let { if (it !== bitmap && !it.isRecycled) it.recycle() }
                     userBarBitmap = bitmap
                     invalidate()
                 } else {
-                    // 过期解码结果无主：不进缓存、无人再画它，直接回收。
                     bitmap?.recycle()
                 }
             }

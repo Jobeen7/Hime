@@ -206,7 +206,11 @@ fun SmartLearningScreen(
                             else stringResource(R.string.smart_learning_learn_now),
                         )
                     }
-                    OutlinedButton(onClick = { showClearConfirm = true }) {
+                    // 安全：聚合轮运行中不开放清除，避免清后被轮次写回。
+                    OutlinedButton(
+                        onClick = { showClearConfirm = true },
+                        enabled = !running,
+                    ) {
                         Text(stringResource(R.string.smart_learning_clear))
                     }
                 }
@@ -244,13 +248,14 @@ fun SmartLearningScreen(
                 TextButton(onClick = {
                     showClearConfirm = false
                     scope.launch {
-                        withContext(Dispatchers.IO) {
+                        val cleared = withContext(Dispatchers.IO) {
                             // DUP-2 合并清除：一次清两库（搭配＋自学习六文件）。
                             clearAllLearningData(context.filesDir) { clearUserCollocations(context) }
                         }
-                        settings.learnedWordCount = 0
+                        // 安全：搭配清除失败不得谎报已清除。
+                        if (cleared) settings.learnedWordCount = 0
                         refresh++
-                        ToastUtil.showToast(context, clearText)
+                        ToastUtil.showToast(context, if (cleared) clearText else failedText)
                     }
                 }) { Text(stringResource(R.string.smart_learning_confirm)) }
             },

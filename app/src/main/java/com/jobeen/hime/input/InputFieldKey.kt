@@ -1,5 +1,6 @@
 package com.jobeen.hime.input
 
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
 /**
@@ -64,6 +65,21 @@ internal data class InputFieldKey(
  * restarting 重启时是否实为换框：任一侧快照缺失（首次启动等）不
  * 判换框；核心四项任一不同即换框。
  */
+/** 敏感字段判定（密码类 variation，含数字/网页/可见密码）：纯函数。 */
+internal fun isSensitiveInputType(inputType: Int): Boolean {
+    val cls = inputType and InputType.TYPE_MASK_CLASS
+    val variation = inputType and InputType.TYPE_MASK_VARIATION
+    return (cls == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+        variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+        variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
+        (cls == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+}
+
+/** restarting 且无法证明同框时保守作废语音/云端会话（宁丢待结算，不跨框投递）。 */
+internal fun shouldInvalidateOnRestart(restarting: Boolean, hasPrevious: Boolean): Boolean =
+    restarting && hasPrevious
+
 internal fun isInputFieldChanged(previous: InputFieldKey?, current: InputFieldKey?): Boolean {
     if (previous == null || current == null) return false
     return previous.packageName != current.packageName ||
@@ -163,6 +179,7 @@ internal class WindowResetGate {
  */
 internal class InputFieldTracker {
     private var last: InputFieldKey? = null
+    val hasPrevious: Boolean get() = last != null
 
     /** 喂入一次输入开始的字段身份；实为逻辑换框时返回 true。 */
     fun track(current: InputFieldKey?): Boolean {

@@ -135,8 +135,18 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { refresh() }
 
     val draft = editing
+    // 安全：导入同名主题不静默覆盖既有（可能正生效的）主题，
+    // 自动改名保存，实际落盘名经此回传给编辑态。
+    var lastImportedSavedName: String? = null
     val importer = remember {
-        IconThemeQrImporter(saveTheme = { IconThemeStore.save(context, it) })
+        IconThemeQrImporter(saveTheme = { theme ->
+            val existing = IconThemeStore.listWithCorrupt(context).first.map { it.name }.toSet()
+            var name = theme.name
+            var i = 2
+            while (name in existing) name = "${theme.name} (${i++})"
+            lastImportedSavedName = name
+            IconThemeStore.save(context, if (name == theme.name) theme else theme.copy(name = name))
+        })
     }
 
     fun toast(text: String) =
@@ -145,9 +155,12 @@ fun IconThemeEditorScreen(onBack: () -> Unit) {
     /** 扫码／粘贴共用的导入处理：成功进列表并打开编辑，失败诚实报错。 */
     fun handleImported(theme: HimeIconTheme) {
         refresh()
-        editing = theme
+        val saved = lastImportedSavedName?.let { theme.copy(name = it) } ?: theme
+        lastImportedSavedName = null
+        editing = saved
+        originalName = saved.name
         errorText = null
-        importedToastName = theme.name
+        importedToastName = saved.name
         importedToastSeq++
     }
 

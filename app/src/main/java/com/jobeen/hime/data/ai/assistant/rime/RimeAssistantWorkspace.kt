@@ -134,8 +134,8 @@ internal class RimeAssistantWorkspace(
             target = "rime:${target.profile}:${RimeAssistantFiles.digest(target.path.toByteArray())}",
             fingerprint = copy.fingerprint,
             context = buildJsonObject {
-                put("profile", target.profile)
-                put("canonicalPath", target.path)
+                // 不把本机绝对路径/配置名发给端点：模型只需要
+                // 文件名与摘要，路径只留在本地 target 绑定里。
                 put("files", buildJsonArray {
                     copy.files.forEach { (name, document) -> add(buildJsonObject {
                         put("path", name); put("expectedSha256", document.sha256); put("bytes", document.bytes)

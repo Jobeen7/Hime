@@ -90,11 +90,21 @@ object KeyLayoutGeometry {
         val vMarginPx = vMarginDp * density
 
         // 跨行键登记（与 BaseKeyboard.init 的 SpanDef 同口径）。
-        data class SpanDef(val def: KeyDef, val startRow: Int, val endRow: Int, val spanCol: Int)
+        data class SpanDef(
+            val def: KeyDef,
+            val startRow: Int,
+            val endRow: Int,
+            val spanCol: Int,
+            val column: Int,
+        )
         val spanDefs = ArrayList<SpanDef>()
+        // 行内键原始列号一次算好，避免逐键 indexOf 二次扫描。
+        val partColumns = keyLayout.map { row ->
+            row.withIndex().filter { it.value.appearance.rowSpan <= 1 }.map { it.index }
+        }
         for (ri in keyLayout.indices) {
-            val inRowCount = keyLayout[ri].count { it.appearance.rowSpan <= 1 }
-            for (def in keyLayout[ri]) {
+            val inRowCount = partColumns[ri].size
+            for ((column, def) in keyLayout[ri].withIndex()) {
                 if (def.appearance.rowSpan > 1) {
                     val col = BaseKeyboard.spacerCol(
                         def.appearance.spanCol, def.appearance.alignSpanEnd, inRowCount,
@@ -103,13 +113,18 @@ object KeyLayoutGeometry {
                         def, ri,
                         (ri + def.appearance.rowSpan - 1).coerceAtMost(keyLayout.size - 1),
                         col,
+                        column,
                     )
                 }
             }
         }
+        val spansByRow = Array(keyLayout.size) { ArrayList<SpanDef>() }
+        for (sd in spanDefs) {
+            for (rowIndex in sd.startRow..sd.endRow) spansByRow[rowIndex] += sd
+        }
         val rowSpans = keyLayout.indices.map { rowIndex ->
-            val inRowCount = keyLayout[rowIndex].count { it.appearance.rowSpan <= 1 }
-            spanDefs.filter { rowIndex in it.startRow..it.endRow }
+            val inRowCount = partColumns[rowIndex].size
+            spansByRow[rowIndex]
                 .map { sd ->
                     sd to BaseKeyboard.spacerCol(
                         sd.def.appearance.spanCol,
@@ -169,8 +184,8 @@ object KeyLayoutGeometry {
             for (element in elements) {
                 val w = element.width * widthPx
                 if (!element.isSpacer) {
+                    val col = partColumns[rowIndex][keyCursor]
                     val def = parts[keyCursor++]
-                    val col = row.indexOf(def)
                     val f = faceRect(def, x, top, x + w, bottom)
                     rects += KeyRect(
                         path = KeyPath(layoutId, rowIndex, col),
@@ -204,7 +219,7 @@ object KeyLayoutGeometry {
             val w = spanWidth * widthPx
             val top = sd.startRow * rowH
             val bottom = (sd.endRow + 1) * rowH
-            val col = keyLayout[sd.startRow].indexOf(sd.def)
+            val col = sd.column
             val f = faceRect(sd.def, x, top, x + w, bottom)
             rects += KeyRect(
                 path = KeyPath(layoutId, sd.startRow, col),

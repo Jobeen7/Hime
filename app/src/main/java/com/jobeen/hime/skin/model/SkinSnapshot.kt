@@ -92,6 +92,7 @@ internal fun skinReadIssue(
         "unsupported_sections_skipped", "background_image_guessed",
         "back_style_truncated", "layout_decode_issue",
         "info_missing" -> SkinIssue.Kind.FIELD_FALLBACK
+        "sensitive_actions_present" -> SkinIssue.Kind.INFO
         else -> SkinIssue.Kind.INFO
     }
     return SkinIssue(path = path, kind = kind, detail = detail, code = code, args = args, template = template)

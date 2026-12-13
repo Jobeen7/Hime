@@ -139,11 +139,12 @@ class AssistantPanelController(
     fun showForSelection(selectedText: String, tab: AssistantTab = AssistantTab.HELP_WRITE): Boolean {
         if (!canShow()) return false
         triggerOriginal = null
-        epochIsCurrent = null
+        val gate = InputKeyGate()
+        epochIsCurrent = { token -> gate.isCurrent(token) }
         val state = AssistantPanelStateMachine.initial(
             tab = tab,
             input = selectedText,
-            focusToken = 0L,
+            focusToken = gate.capture(),
             // VA-N1：从上次模式起（无历史时 AssistantPrefs 即回常量默认）。
             writeModeId = AssistantPrefs.getLastWriteMode(service),
             askModeId = AssistantPrefs.getLastAskMode(service),
@@ -401,9 +402,13 @@ class AssistantPanelController(
      */
     private fun cancelWithFallback() {
         val original = triggerOriginal
+        val state = stateHolder?.value
+        val check = epochIsCurrent
         triggerOriginal = null
         cancel()
-        if (original != null) commitText(original)
+        if (original != null && (check == null || (state != null && check(state.focusToken)))) {
+            commitText(original)
+        }
     }
 
     private fun run(state: AssistantPanelState) {

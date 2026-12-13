@@ -19,7 +19,7 @@ room = "2.8.4"
 okhttp = "5.5.1"
 commonsCompress = "1.27.1"
 zxing = "4.3.0"
-rhino = "1.8.0"
+rhino = "1.8.1"
 autofill = "1.1.0"
 # SVG→Drawable（B3，com.caverock:androidsvg-aar，Apache 2.0）：图标主题
 # 的内联 SVG 经 AndroidSvgRenderer 转 Drawable；AAR 202,395 字节。

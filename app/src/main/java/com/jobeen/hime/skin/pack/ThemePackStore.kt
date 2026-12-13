@@ -353,6 +353,7 @@ object ThemePackStore {
         val pack = family.packFor(isDark)
         if (pack.keySounds.isEmpty) return null
         if (!pack.assetPath.startsWith("skins/")) return null
+        if (!com.jobeen.hime.skin.store.SkinCatalog.isSafeSkinId(pack.skinId)) return null
         val packDir = File(App.skinLibraryDir, "skins/${pack.skinId}")
         val files = pack.keySounds.installFiles(pack.skinId, packDir)
         if (files.isEmpty()) return null

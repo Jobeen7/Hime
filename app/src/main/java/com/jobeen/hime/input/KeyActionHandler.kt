@@ -251,7 +251,9 @@ class KeyActionHandler(
                             ic.getTextBeforeCursor(ClearedTextLedger.ANCHOR_CHARS, 0)?.toString()
                         }.getOrNull().orEmpty()
                         if (ic.commitText("", 1)) {
-                            ClearedTextLedger.record(selected?.toString().orEmpty(), anchor, ic)
+                            if (!pairing.isPasswordField() && !pairing.isNumberPasswordField()) {
+                                ClearedTextLedger.record(selected?.toString().orEmpty(), anchor, ic)
+                            }
                             // E01：选区删掉了已上屏文字时按实删量扣回退账，
                             // 否则账本会把已删的文字再算作可回退。
                             val deleted = selected?.toString().orEmpty()
@@ -559,11 +561,11 @@ class KeyActionHandler(
                             .create()
                         imeService.showDialog(dialog)
                     } else {
+                        // 无确认面即丢弃（fail-closed），不直开皮肤绑定的链接。
                         DiagLog.w(
                             "keymap", "open_url_no_confirm_surface",
                             mapOf("scheme" to action.url.substringBefore(":", "")),
                         )
-                        openUrl(action.url)
                     }
                 }
             }
@@ -621,37 +623,20 @@ class KeyActionHandler(
             // 剪贴板（审计 E：#cut/copy/paste/clearSystemPasteboard）：
             // 经输入连接（cut/copy/paste）或系统剪贴板（clear）。
             is KeyboardAction.ClipboardAction -> {
-                when (action.kind) {
-                    KeyboardAction.ClipboardAction.Kind.CUT ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.cut,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.COPY ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.copy,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.PASTE ->
-                        service.currentInputConnection?.performContextMenuAction(
-                            android.R.id.paste,
-                        )
-                    KeyboardAction.ClipboardAction.Kind.CLEAR -> {
-                        val clipboard = service.getSystemService(
-                            android.content.Context.CLIPBOARD_SERVICE,
-                        ) as? android.content.ClipboardManager
-                        if (clipboard != null) {
-                            if (android.os.Build.VERSION.SDK_INT >=
-                                android.os.Build.VERSION_CODES.P
-                            ) {
-                                clipboard.clearPrimaryClip()
-                            } else {
-                                clipboard.setPrimaryClip(
-                                    android.content.ClipData.newPlainText("", ""),
-                                )
-                            }
-                        }
+                if (action.kind == KeyboardAction.ClipboardAction.Kind.PASTE ||
+                    action.kind == KeyboardAction.ClipboardAction.Kind.CLEAR
+                ) {
+                    val label = if (action.kind == KeyboardAction.ClipboardAction.Kind.PASTE) {
+                        "将剪贴板内容粘贴到当前输入框？"
+                    } else {
+                        "清空系统剪贴板？"
                     }
+                    confirmSkinAction(label) { performClipboardAction(action.kind) }
+                } else {
+                    performClipboardAction(action.kind)
                 }
             }
+
 
             // 简繁切换（审计 E：#简繁切换）：翻转繁体偏好。
             is KeyboardAction.ToggleTraditionalAction -> {
@@ -675,10 +660,14 @@ class KeyActionHandler(
             // syncUserData（FabActions.syncUserData）；WebDAV 同步
             // 仍在 FAB 同步按钮上（FabActions.sync），不动。
             is KeyboardAction.RimeDeployAction -> {
-                com.jobeen.hime.ui.FabActions.deploy(service, appScope)
+                confirmSkinAction("开始部署？") {
+                    com.jobeen.hime.ui.FabActions.deploy(service, appScope)
+                }
             }
             is KeyboardAction.RimeSyncAction -> {
-                com.jobeen.hime.ui.FabActions.syncUserData(service, appScope)
+                confirmSkinAction("开始同步用户数据？") {
+                    com.jobeen.hime.ui.FabActions.syncUserData(service, appScope)
+                }
             }
 
             // 候选序号选择（审计 E：#次选/#三选）：窗口路径凭上一帧
@@ -744,6 +733,7 @@ class KeyActionHandler(
                 )
             }
             KeyboardAction.PanelShortcutTarget.SYNC_DICTS -> {
+                confirmSkinAction("开始同步词典？") {
                 com.jobeen.hime.ui.FabActions.sync(
                     service,
                     appScope,
@@ -759,6 +749,7 @@ class KeyActionHandler(
                         )
                     },
                 )
+                }
             }
             KeyboardAction.PanelShortcutTarget.CHECK_UPDATE -> {
                 // 与 AboutScreen 检查更新同口径：DEBUG 包不查（非 GitHub 渠道）。
@@ -780,7 +771,7 @@ class KeyActionHandler(
                             // 发行版无 APK 资产时才退回打开 Release 页。
                             runCatching {
                                 service.startActivity(
-                                    if (result.apkUrl.isNotBlank()) {
+                                    if (result.apkUrl.isNotBlank() || result.pageUrl.isBlank()) { // pageUrl 为空不交给 ACTION_VIEW，落关于页
                                         android.content.Intent(
                                             service,
                                             com.jobeen.hime.ui.AboutActivity::class.java,
@@ -814,6 +805,46 @@ class KeyActionHandler(
      * 起浏览器意图打开链接（open_url 确认后的唯一出口与无确认
      * 面时的回退出口共用）：失败只记异常类名，不记链接。
      */
+    /** 皮肤绑定的敏感动作确认：无确认面即丢弃（fail-closed）。 */
+    private fun confirmSkinAction(message: String, action: () -> Unit) {
+        val imeService = service as? ImeInputMethodService
+        if (imeService == null || imeService.keyboardWindow?.view?.windowToken == null) {
+            DiagLog.w("keymap", "skin_action_no_confirm_surface", emptyMap())
+            return
+        }
+        val dialog = android.app.AlertDialog.Builder(imeService)
+            .setMessage(message)
+            .setPositiveButton(R.string.open_url_confirm_open) { _, _ -> action() }
+            .setNegativeButton(R.string.open_url_confirm_cancel, null)
+            .create()
+        imeService.showDialog(dialog)
+    }
+
+    private fun performClipboardAction(kind: KeyboardAction.ClipboardAction.Kind) {
+        when (kind) {
+            KeyboardAction.ClipboardAction.Kind.CUT ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.cut)
+            KeyboardAction.ClipboardAction.Kind.COPY ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.copy)
+            KeyboardAction.ClipboardAction.Kind.PASTE ->
+                service.currentInputConnection?.performContextMenuAction(android.R.id.paste)
+            KeyboardAction.ClipboardAction.Kind.CLEAR -> {
+                val clipboard = service.getSystemService(
+                    android.content.Context.CLIPBOARD_SERVICE,
+                ) as? android.content.ClipboardManager
+                if (clipboard != null) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        clipboard.clearPrimaryClip()
+                    } else {
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText("", ""),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun openUrl(url: String) {
         try {
             service.startActivity(
@@ -839,7 +870,7 @@ class KeyActionHandler(
      */
     private fun handleMergedCommit(text: String) {
         try {
-            if (pairing.isPasswordField()) {
+            if (pairing.isPasswordField() || pairing.isNumberPasswordField()) {
                 pairing.commitOrPair(text)
                 return
             }

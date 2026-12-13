@@ -35,8 +35,18 @@ object LayoutKeyDefBuilder {
     /** aux_bar 占位键的 stableId（行内无此键，BaseKeyboard 按 SidePannel 外观建侧栏视图）。 */
     const val AUX_BAR_STABLE_ID = "auxBar"
 
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_AUX_KEYS = 64
+    const val MAX_LONG_PRESS = 16
+
     fun toKeyDefs(model: LayoutModel): List<List<KeyDef>> {
-        val rows = model.rows.map { row ->
+        var remaining = MAX_KEYS_TOTAL
+        val rows = model.rows.take(MAX_ROWS).mapNotNull { rawRow ->
+            if (remaining <= 0) return@mapNotNull null
+            val row = rawRow.take(minOf(MAX_KEYS_PER_ROW, remaining))
+            remaining -= row.size
             val sum = row.sumOf { it.widthWeight.coerceAtLeast(0.1) }.takeIf { it > 0 } ?: 1.0
             row.map { key ->
                 val width = (key.widthWeight.coerceAtLeast(0.1) / sum).toFloat()
@@ -76,7 +86,7 @@ object LayoutKeyDefBuilder {
      */
     fun toSidePanelDefs(model: LayoutModel): List<KeyDef> {
         val bar = model.auxBar ?: return emptyList()
-        return bar.keys.mapNotNull { key ->
+        return bar.keys.take(MAX_AUX_KEYS).mapNotNull { key ->
             val pressAction = when (val tap = key.tap) {
                 is SkinAction.Text -> KeyboardAction.CommitAction(tap.value)
                 null -> KeyboardAction.CommitAction(key.label)
@@ -160,7 +170,7 @@ object LayoutKeyDefBuilder {
                 preeditRightAction = key.preeditSwipeRight?.let { toRuntimeOrNull(it) },
             )
         }
-        val longPress = key.longPress
+        val longPress = key.longPress?.take(MAX_LONG_PRESS)
             ?.mapNotNull { toRuntimeOrNull(it) }
             ?.takeIf { it.isNotEmpty() }
         if (longPress != null) {

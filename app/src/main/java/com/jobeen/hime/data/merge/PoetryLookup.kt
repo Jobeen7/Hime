@@ -21,12 +21,18 @@ object PoetryLookup {
     const val MAX_COLLECT = 60
 
     /** 查询键：整段 + 按行拆开的每一段，都短于 2 字的丢掉。 */
+    private const val MAX_KEYS = 32
+    private const val MAX_KEY_CHARS = 512
+    private const val MAX_TEXTS = 32
+    private const val MAX_HIT_CHARS = 100_000
+
     fun queryKeys(raw: String): List<String> {
         val out = LinkedHashSet<String>()
-        val whole = raw.trim()
+        val whole = raw.trim().take(MAX_KEY_CHARS)
         if (whole.length >= 2) out.add(whole)
         if (whole.contains('\n')) {
             for (line in whole.split('\n')) {
+                if (out.size >= MAX_KEYS) break
                 val l = line.trim()
                 if (l.length >= 2) out.add(l)
             }
@@ -48,13 +54,14 @@ object PoetryLookup {
     ): List<PoetryStore.Hit> {
         if (texts.isEmpty() || maxResults <= 0) return emptyList()
         val keys = LinkedHashSet<String>()
-        for (text in texts) keys += queryKeys(text)
+        for (text in texts.take(MAX_TEXTS)) { keys += queryKeys(text); if (keys.size >= MAX_KEYS) break }
         if (keys.isEmpty()) return emptyList()
         val seen = HashSet<String>()
         val out = ArrayList<PoetryStore.Hit>()
         for (key in keys) {
             val hits = runCatching { lookup(key) }.getOrDefault(emptyList())
-            for (hit in hits) {
+            for (hit in hits.take(MAX_COLLECT)) {
+                if (hit.text.length > MAX_HIT_CHARS) continue
                 // 两个字数门槛都在这里过滤：标题／全文键看标题字数，
                 // 分句键看分句字数；命中键就是 keys 里的那一个。
                 val need = if (hit.type == PoetryPack.TYPE_LINE) minSegLen else minTitleLen

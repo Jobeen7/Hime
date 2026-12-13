@@ -3,6 +3,9 @@
 package com.jobeen.hime.ui.screen
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.Build
+import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -101,7 +104,8 @@ fun AiSettingsScreen(
     // C-L-17：运行前确认——待确认的指令＋点击时快照的剪贴板文本。
     var confirmRunId by rememberSaveable { mutableStateOf<String?>(null) }
     val confirmRun = instructions.firstOrNull { it.id == confirmRunId }
-    var confirmRunInput by rememberSaveable { mutableStateOf("") }
+    // 安全：剪贴板快照不进 saved instance state（系统持有 Bundle）。
+    var confirmRunInput by remember { mutableStateOf("") }
     var runName by remember { mutableStateOf("") }
     var runResult by remember { mutableStateOf("") }
     var runError by remember { mutableStateOf("") }
@@ -238,7 +242,8 @@ fun AiSettingsScreen(
                 var name by rememberSaveable(provider.id) { mutableStateOf(provider.name) }
                 var baseUrl by rememberSaveable(provider.id) { mutableStateOf(provider.baseURL) }
                 var apiPath by rememberSaveable(provider.id) { mutableStateOf(provider.apiPath) }
-                var token by rememberSaveable(provider.id) { mutableStateOf(provider.apiToken) }
+                // 安全：API token 不进 saved instance state，旋转后从记录重读。
+                var token by remember(provider.id) { mutableStateOf(provider.apiToken) }
                 var timeout by rememberSaveable(provider.id) { mutableStateOf(provider.requestTimeout.toString()) }
                 var temperature by rememberSaveable(provider.id) { mutableStateOf(provider.temperature?.toString().orEmpty()) }
                 var enabled by rememberSaveable(provider.id) { mutableStateOf(provider.isEnabled) }
@@ -425,7 +430,22 @@ fun AiSettingsScreen(
                         text = stringResource(R.string.ai_copy_result),
                         onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("ai", runResult))
+                        // 安全：结果源自剪贴板输入，按敏感内容标记，
+                        // 不进剪贴板历史/同步/预览。
+                        val description = ClipDescription(
+                            "ai", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
+                        )
+                        description.extras = PersistableBundle().apply {
+                            putBoolean(
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    ClipDescription.EXTRA_IS_SENSITIVE
+                                } else {
+                                    "android.content.extra.IS_SENSITIVE"
+                                },
+                                true,
+                            )
+                        }
+                        cm?.setPrimaryClip(ClipData(description, ClipData.Item(runResult)))
                     },
                     )
                 } else if (running) {
@@ -507,7 +527,13 @@ fun AiSettingsScreen(
             text = stringResource(
                 R.string.ai_run_confirm,
                 targetProvider?.name.orEmpty(),
-                confirmRunInput.take(200),
+                // 安全：明示全文长度，200 字预览之外的部分不静默发送。
+                confirmRunInput.take(200) +
+                    if (confirmRunInput.length > 200) {
+                        "\n…（共 ${confirmRunInput.length} 字，将全部发送）"
+                    } else {
+                        ""
+                    },
             ),
             confirmText = stringResource(R.string.ai_run),
             onConfirm = {

@@ -206,10 +206,7 @@ class UserDictActivity : ImeActivity() {
             onExport = { doExport() },
             onImport = { importLauncher.launch(arrayOf("*/*")) },
             onSaveWebDav = { server, username, password, syncPath ->
-                UserDictPrefs.server = server
-                UserDictPrefs.username = username
-                UserDictPrefs.password = password
-                UserDictPrefs.syncPath = syncPath
+                UserDictPrefs.saveConfig(server, username, password, syncPath)
                 uiState.webdavServer = UserDictPrefs.server
                 uiState.webdavUsername = UserDictPrefs.username
                 uiState.webdavPassword = UserDictPrefs.password
@@ -448,7 +445,13 @@ class UserDictActivity : ImeActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val sharedDir = File(cacheDir, "shared").apply { mkdirs() }
-                val file = File(sharedDir, WebDavSync.remoteFileName(dict))
+                // 安全：词典名净化后拼文件名（防路径穿越），且每次导出
+                // 唯一文件名，旧接收方授权读不到后续导出。
+                val safeBase = safeDictFileBase(dict)
+                sharedDir.listFiles { f -> f.name.startsWith(safeBase) }?.forEach { it.delete() }
+                val file = File(
+                    sharedDir, "$safeBase-${java.util.UUID.randomUUID()}.userdict.txt",
+                )
                 // 经引擎线程串行导出，不与引擎查词/学词并发访问同一个 LevelDB
                 val count = session?.runOnReady {
                     exportUserDictLive(dict, file.absolutePath)
@@ -490,7 +493,9 @@ class UserDictActivity : ImeActivity() {
                 val s = session
                     ?: throw IllegalStateException("Rime session not established")
                 val tempFile = contentResolver.openInputStream(uri)?.use { input ->
-                    UserDictManager.stageImportFile(input, "import-$dict.txt").getOrThrow()
+                    UserDictManager.stageImportFile(
+                        input, "import-${safeDictFileBase(dict)}.txt",
+                    ).getOrThrow()
                 } ?: throw IllegalStateException("无法读取文件")
                 // 安全合并（UserDictMergeSafety）：批级问题整批不写并在
                 // 对话框里说明哪一批、为什么；行级问题只跳过该行、其余
@@ -705,3 +710,8 @@ class UserDictActivity : ImeActivity() {
         const val EXTRA_SECTION = "section"
     }
 }
+
+/** 词典名转安全文件名前缀：只留字母/数字/下划线/连字符，其余替换为下划线。 */
+internal fun safeDictFileBase(dict: String): String =
+    dict.map { if (it.isLetterOrDigit() || it == '_' || it == '-') it else '_' }
+        .joinToString("").ifEmpty { "dict" }

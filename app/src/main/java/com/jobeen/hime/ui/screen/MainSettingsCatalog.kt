@@ -402,6 +402,9 @@ internal fun fuzzyContains(field: String, query: String): Boolean {
     val f = field.lowercase()
     val q = query.lowercase()
     if (q.length < 2 || f.length < 2) return false
+    // 安全：查询比字段长 1 以上不可能编辑距离 ≤1 命中，直接返回，
+    // 避免超长粘贴驱动二次复杂度的 levenshtein 卡死主线程。
+    if (q.length > f.length + 1) return false
     if (f.contains(q)) return true
     for (len in listOf(q.length - 1, q.length, q.length + 1)) {
         if (len < 1) continue

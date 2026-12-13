@@ -92,7 +92,10 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // 组合期预取的文案（lint 禁 LocalContext 读资源；协程里只用此 val）。
     // 导出包名固定为 EXPORT_ARCHIVE_NAME，组合期即可取好带文件名的文案。
-    val msgExported = stringResource(R.string.dict_manage_exported, EXPORT_ARCHIVE_NAME)
+    // 安全：每次导出唯一文件名，旧接收方授权读不到后续导出。
+    val exportArchiveName = remember { "rime-config-${java.util.UUID.randomUUID()}.zip" }
+    val msgExported = stringResource(R.string.dict_manage_exported, exportArchiveName)
+    val msgDeleteFailed = stringResource(R.string.dict_manage_share_failed)
 
     fun refresh() {
         val dir = currentDir
@@ -108,16 +111,26 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
     fun deleteFile(file: File, msgDeleted: String) {
         scope.launch(Dispatchers.IO) {
-            if (file.isDirectory) file.deleteRecursively() else file.delete()
+            // 安全：只删根目录内的 canonical 路径（符号链接不逃逸），
+            // 且按实际删除结果报成功/失败，不谎报已删除。
+            val ok = isUnderRoot(rootDir, file) &&
+                (if (file.isDirectory) file.deleteRecursively() else file.delete()) &&
+                !file.exists()
             withContext(Dispatchers.Main) {
                 showDeleteDialog = null
-                Toast.makeText(context, msgDeleted, Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context, if (ok) msgDeleted else msgDeleteFailed, Toast.LENGTH_SHORT,
+                ).show()
                 refresh()
             }
         }
     }
 
     fun shareFile(file: File) {
+        if (!isUnderRoot(rootDir, file) && file.parentFile?.name != "shared") {
+            Toast.makeText(context, R.string.dict_manage_share_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
         runCatching {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -136,9 +149,13 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val outDir = File(context.cacheDir, "shared").apply { mkdirs() }
-                val outFile = File(outDir, EXPORT_ARCHIVE_NAME)
+                outDir.listFiles { f -> f.name.startsWith("rime-config") }
+                    ?.forEach { it.delete() }
+                val outFile = File(outDir, exportArchiveName)
                 ZipOutputStream(FileOutputStream(outFile)).use { zip ->
-                    rootDir.walkTopDown().filter { it.isFile }.forEach { file ->
+                    rootDir.walkTopDown()
+                        .filter { it.isFile && isUnderRoot(rootDir, it) }
+                        .forEach { file ->
                         val rel = file.relativeTo(rootDir).path
                         zip.putNextEntry(ZipEntry(rel))
                         file.inputStream().use { it.copyTo(zip) }
@@ -241,7 +258,9 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                                 )
                             },
                             onClick = {
-                                if (entry.isDirectory) {
+                                if (!isUnderRoot(rootDir, entry.file)) {
+                                    Toast.makeText(context, R.string.dict_manage_share_failed, Toast.LENGTH_SHORT).show()
+                                } else if (entry.isDirectory) {
                                     currentDir = entry.file
                                 } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram") ||
                                     entry.name.endsWith(".userdb") || entry.name.endsWith(".db")
@@ -326,11 +345,23 @@ internal fun RimeTextViewer(file: File, onBack: () -> Unit) {
     LaunchedEffect(file) {
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = file.readBytes()
+                // 安全：只读上限+1 字节，不把整个文件读进内存再截断。
                 val limit = MAX_VIEW_BYTES
-                truncated = bytes.size > limit
-                val shown = if (truncated) bytes.copyOf(limit) else bytes
-                var decoded = shown.toString(Charsets.UTF_8)
+                val shown = file.inputStream().use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var remaining = limit + 1
+                    while (remaining > 0) {
+                        val n = stream.read(buf, 0, minOf(buf.size, remaining))
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        remaining -= n
+                    }
+                    out.toByteArray()
+                }
+                truncated = shown.size > limit || file.length() > limit
+                val shownBytes = if (shown.size > limit) shown.copyOf(limit) else shown
+                var decoded = shownBytes.toString(Charsets.UTF_8)
                 if (decoded.startsWith('\uFEFF')) decoded = decoded.substring(1)
                 decoded
             }.getOrNull()
@@ -382,4 +413,11 @@ fun formatFileSize(bytes: Long): String {
         bytes < 1024 * 1024 -> "${bytes / 1024} KB"
         else -> "%.1f MB".format(bytes.toDouble() / (1024 * 1024))
     }
+}
+
+/** canonical 路径是否在根目录内（含根自身），符号链接逃逸返回 false。 */
+internal fun isUnderRoot(root: File, file: File): Boolean {
+    val r = runCatching { root.canonicalFile }.getOrNull() ?: return false
+    val f = runCatching { file.canonicalFile }.getOrNull() ?: return false
+    return f == r || f.path.startsWith(r.path + File.separator)
 }

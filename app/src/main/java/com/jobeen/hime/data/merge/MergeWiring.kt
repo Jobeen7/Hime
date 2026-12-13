@@ -50,6 +50,7 @@ object MergeWiring {
     private const val MAX_DICT_INPUT_CHARS = 500_000
     /** 既有磁盘词库文件上限（字节）；写盘产物恒为 5000 条以内有序文本。 */
     private const val MAX_EXISTING_DICT_BYTES = 2L * 1024 * 1024
+    private const val MAX_CUSTOM_YAML_BYTES = 2L * 1024 * 1024
     private val USER_DICT_NAME_REGEX = Regex("[^a-zA-Z0-9_-]")
 
     private fun prefs(context: Context) =
@@ -841,12 +842,16 @@ object MergeWiring {
             MergeFeatureGate.Feature.SCRIPT_EXT, false,
         ) {
             val id = pluginId.removePrefix(JsPluginMeta.PROVIDER_ID_PREFIX)
-            val prefs = com.jobeen.hime.base.speech.cloud.SharedPrefsStore(
-                context, JsPluginStore.DIR_NAME,
-            )
-            JsPluginSecrets.deleteForPlugin(JsToolbarSecretStore(prefs), "js:$id")
+            // 先删插件本体，成功后才清密钥：删除失败时密钥与插件同存亡，
+            // 不出现插件还在、密钥先没了。
             val deleted = JsPluginStore(context.filesDir).delete(id)
-            if (deleted) JsPluginCatalog.invalidate()
+            if (deleted) {
+                val prefs = com.jobeen.hime.base.speech.cloud.SharedPrefsStore(
+                    context, JsPluginStore.DIR_NAME,
+                )
+                JsPluginSecrets.deleteForPlugin(JsToolbarSecretStore(prefs), "js:$id")
+                JsPluginCatalog.invalidate()
+            }
             deleted
         }
 
@@ -908,6 +913,8 @@ object MergeWiring {
         val groups = fuzzyGroups(context)
         val file = File(DataManager.userDataDir, "$schema.custom.yaml")
         val ok = runCatching {
+            // 外部目录文件先限长再读，超限拒绝改写（不截断用户配置）。
+            if (file.exists() && file.length() > MAX_CUSTOM_YAML_BYTES) return@runCatching false
             val existing = if (file.exists()) file.readText() else null
             AtomicFiles.write(file, FuzzyPatch.applyToCustomYaml(existing, groups))
             true

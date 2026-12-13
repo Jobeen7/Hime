@@ -47,7 +47,12 @@ fun sanitizeScriptError(e: Throwable): ScriptErrorInfo {
  *   显式给出的函数，函数体内全部逻辑由宿主控制，绝无反射面；
  * - 每会话独立 Context 与顶层作用域，会话间、插件间无共享全局态；
  * - 每次脚本调用都带墙钟预算（见 [eval]／[callFunction] 的 budgetMs），
- *   超限抛 [ScriptBudgetExceeded]，宿主杀实例。
+ *   超限抛 [ScriptBudgetExceeded]，宿主杀实例；
+ * - 堆增长界：调用期间进程堆用量相对调用起点的增长超上限同样
+ *   抛 [ScriptBudgetExceeded]（指令观察器采样判定）。这不是
+ *   硬内存隔离——单次巨额分配仍可能在采样点之间触发 OOM，
+ *   宿主侧对脚本求值另有 OOM 捕获兜底；真隔离须独立进程，
+ *   本层先把指数增长类分配炸弹在采样点拦下。
  * - 可取消：宿主可随时调 [RhinoSession.cancel] 中断在途求值（下一
  *   指令采样点抛 [ScriptCancelled]）；未调 cancel 的会话行为与此
  *   前完全一致（标志默认 false，观察器只多一次线程本地读）。
@@ -153,10 +158,12 @@ class RhinoSession private constructor(
     private fun <T> runBudgeted(budgetMs: Long, block: () -> T): T {
         val deadlineNanos = System.nanoTime() + budgetMs * 1_000_000L
         cx.putThreadLocal(DEADLINE_KEY, deadlineNanos)
+        cx.putThreadLocal(HEAP_BASELINE_KEY, heapUsedBytes())
         try {
             return block()
         } finally {
             cx.removeThreadLocal(DEADLINE_KEY)
+            cx.removeThreadLocal(HEAP_BASELINE_KEY)
         }
     }
 
@@ -175,11 +182,32 @@ class RhinoSession private constructor(
 
         private const val DEADLINE_KEY = "cloudVoiceDeadlineNanos"
 
+        /** 调用起点的堆用量基线（线程本地，观察器据此算增长）。 */
+        private const val HEAP_BASELINE_KEY = "cloudVoiceHeapBaselineBytes"
+
+        /**
+         * 单次脚本调用允许的堆增长上限。正常插件单次回调只碰
+         * 音频块与识别文本（KB 级）；64MiB 已远超正当用量，
+         * 指数拼接类炸弹在涨到 GB 级前必经此线被采样拦下。
+         * 进程内其他线程的并发分配也计入增长，故上限取宽松值，
+         * 只拦数量级异常，不做精确记账。
+         */
+        private const val MAX_HEAP_GROWTH_BYTES = 64L * 1024 * 1024
+
+        private fun heapUsedBytes(): Long {
+            val runtime = Runtime.getRuntime()
+            return runtime.totalMemory() - runtime.freeMemory()
+        }
+
         /** 取消标志的线程本地键：与 [DEADLINE_KEY] 同机制（见 [RhinoSession.cancel]）。 */
         private const val CANCEL_KEY = "cloudVoiceCancelFlag"
 
-        /** 指令观察粒度：解释器每执行这么多指令查一次墙钟。 */
-        private const val OBSERVER_THRESHOLD = 4096
+        /**
+         * 指令观察粒度：解释器每执行这么多指令查一次墙钟与堆
+         * 增长。粒度越小，分配炸弹在两次采样间能涨的倍数越低；
+         * 1024 条指令一次的采样开销对 50ms 事件预算可忽略。
+         */
+        private const val OBSERVER_THRESHOLD = 1024
 
         /** 宿主 register 捕获代码：插件顶层调用 register 即被捕获，绝不执行插件逻辑。 */
         private const val REGISTER_SETUP =
@@ -209,6 +237,10 @@ class RhinoSession private constructor(
                 }
                 val deadline = cx.getThreadLocal(DEADLINE_KEY) as? Long ?: return
                 if (System.nanoTime() > deadline) throw ScriptBudgetExceeded()
+                val baseline = cx.getThreadLocal(HEAP_BASELINE_KEY) as? Long ?: return
+                if (heapUsedBytes() - baseline > MAX_HEAP_GROWTH_BYTES) {
+                    throw ScriptBudgetExceeded()
+                }
             }
         }
 

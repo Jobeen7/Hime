@@ -57,7 +57,9 @@ data class MiniPreviewKey(val weight: Float, val kind: MiniKeyKind)
  * 颜色相同，故此降级不构成错绘）。
  */
 fun layoutPreviewRows(baseLayout: List<List<KeyDef>>): List<List<MiniPreviewKey>>? {
-    val rows = baseLayout.mapNotNull { row ->
+    // 迷你图预算：最多 8 行 × 24 键，超限布局截断预览不全量绘制。
+    val rows = baseLayout.take(8).mapNotNull { rawRow ->
+        val row = rawRow.take(24)
         if (row.isEmpty()) return@mapNotNull null
         val rawWeights = row.map { def ->
             val w = def.appearance.percentWidth

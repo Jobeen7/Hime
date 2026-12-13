@@ -42,6 +42,16 @@ object PunctModel {
     @Volatile
     private var punctLoaded = false
 
+    /**
+     * 删除代次：每次 [delete] 递增。下载管线在开始时记下、
+     * 安装前后复检——下载期间用户删了模型，下载不得把已删
+     * 模型装回去。
+     */
+    private val deleteGenerationCounter =
+        java.util.concurrent.atomic.AtomicLong(0)
+
+    fun deleteGeneration(): Long = deleteGenerationCounter.get()
+
     /** 指定目录里是否装好了完整标点模型（主模型文件存在且大小吻合）。 */
     fun isInstalled(dir: File): Boolean {
         val model = File(dir, PRIMARY_FILE)
@@ -102,6 +112,7 @@ object PunctModel {
      */
     @Synchronized
     fun delete(dir: File = App.punctModelDir): Boolean {
+        deleteGenerationCounter.incrementAndGet()
         release()
         if (!dir.exists()) return true
         return runCatching {

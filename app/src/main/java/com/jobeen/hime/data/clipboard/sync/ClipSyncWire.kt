@@ -243,6 +243,11 @@ object ClipSyncWire {
     ): String {
         val raw = value.trim()
         if (raw.isEmpty()) throw IOException("Server address is empty")
+        // 地址内嵌 Tab/换行/空格：底层 URL 解析会剥掉控制字符，
+        // 内嵌 Tab 的 http 地址能绕过明文判定——含空白/控制字符一律拒。
+        if (raw.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) {
+            throw IOException("Invalid HTTP(S) server address")
+        }
         if (!allowPlaintext && isPlaintextServerAddress(raw)) {
             throw IOException(
                 "Plaintext clipboard sync requires explicit opt-in: " +
@@ -257,6 +262,13 @@ object ClipSyncWire {
         }
         val url = withScheme.toHttpUrlOrNull()
             ?: throw IOException("Invalid HTTP(S) server address")
+        // 解析后再验 scheme：不靠前缀判定放行明文。
+        if (!allowPlaintext && !url.isHttps) {
+            throw IOException(
+                "Plaintext clipboard sync requires explicit opt-in: " +
+                    "enable plaintext sync in settings and confirm the risk first",
+            )
+        }
         return url.newBuilder().fragment(null).build().toString().trimEnd('/')
     }
 

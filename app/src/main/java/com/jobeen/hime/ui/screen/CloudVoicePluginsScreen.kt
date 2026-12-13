@@ -742,6 +742,18 @@ fun CloudVoicePluginsScreen(
                         )
                         for (decl in meta.settings) Text("· ${decl.label}（${decl.key}）")
                     }
+                    if (diff != null && diff.settingsChanged.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.cloud_voice_settings_list) + "：" +
+                                diff.settingsChanged.joinToString("、"),
+                        )
+                    }
+                    if (diff != null && diff.authChanged.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.cloud_voice_auth_list) + "：" +
+                                diff.authChanged.joinToString("、"),
+                        )
+                    }
                     if (meta.authHeaders.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(

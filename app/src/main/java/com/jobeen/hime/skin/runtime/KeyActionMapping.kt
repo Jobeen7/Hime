@@ -74,16 +74,17 @@ object KeyActionMapping {
     /** 强类型动作 → 运行时动作（详设 §3.2 映射表；占位类型不得到达此处）。 */
     fun toRuntime(action: SkinAction): KeyboardAction = when (action) {
         is SkinAction.Text -> KeyboardAction.KeySequenceAction(action.value)
-        is SkinAction.SendKeys -> KeyboardAction.SendKeysAction(action.keys)
+        is SkinAction.SendKeys -> KeyboardAction.SendKeysAction(action.keys.take(32))
         is SkinAction.SendKeyEvent -> KeyboardAction.AppKeyEventAction(
             action.keyCode, action.ctrl, action.shift, action.alt, action.meta,
         )
-        is SkinAction.Combine -> KeyboardAction.CombineAction(action.actions.map { toRuntime(it) })
+        is SkinAction.Combine ->
+            KeyboardAction.CombineAction(action.actions.take(64).map { toRuntime(it) })
         is SkinAction.KeyboardType ->
             KeyboardAction.SwitchKeyboardTypeAction(action.type)
         is SkinAction.RimeOption -> KeyboardAction.ToggleRimeOptionAction(action.name)
         is SkinAction.Snippet -> KeyboardAction.SnippetAction(action.template)
-        is SkinAction.Delay -> KeyboardAction.DelayAction(action.ms)
+        is SkinAction.Delay -> KeyboardAction.DelayAction(action.ms.coerceIn(0, 1000))
         is SkinAction.Command -> when (action.action) {
             WhitelistAction.COMMIT_DIRECT ->
                 KeyboardAction.LiteralCommitAction(requireNotNull(action.value))
@@ -201,7 +202,9 @@ object KeyActionMapping {
             WhitelistAction.RIME_OPTION ->
                 KeyboardAction.ToggleRimeOptionAction(requireNotNull(action.value))
             WhitelistAction.DELAY ->
-                KeyboardAction.DelayAction(action.value?.toIntOrNull() ?: 0)
+                KeyboardAction.DelayAction(
+                    (action.value?.toIntOrNull() ?: 0).coerceIn(0, 1000),
+                )
             WhitelistAction.SNIPPET ->
                 KeyboardAction.SnippetAction(requireNotNull(action.value))
         }

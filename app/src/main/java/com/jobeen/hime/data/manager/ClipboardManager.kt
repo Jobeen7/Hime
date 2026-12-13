@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.jobeen.hime.base.util.DigestUtil
@@ -557,7 +558,12 @@ object ClipboardManager {
             item.localUri.substringAfterLast('/').substringAfterLast('\\')
         }.take(MAX_TEXT_LENGTH)
         if (displayText.isBlank()) return false
+        // 与本机入库同一漏斗：被删文本抑制与联系人过滤同样适用，
+        // 远端重推不得复活用户已删条目。
+        if (removedSuppressionHash(context, displayText) != null) return false
+        if (ContactSuggestions.isContactText(displayText)) return false
         val now = System.currentTimeMillis()
+        val retentionCutoff = now - getRetentionDays(context) * 86400000L
         return db(context) { db ->
             db.withTransaction {
                 val dao = db.clipboardDao()
@@ -584,6 +590,8 @@ object ClipboardManager {
                     )
                 )
                 trimExcess(dao, getMaxEntries(context))
+                dao.deleteOlderThan(retentionCutoff)
+                dao.purgeDeletedOlderThan(retentionCutoff)
                 true
             }
         } ?: false
@@ -650,6 +658,7 @@ object ClipboardManager {
         if (removedTexts != null) noteRemovedTexts(context, removedTexts)
         lastCopyText = null
         lastCopyTimestamp = 0L
+        promptState.clear()
         clearTimestamp = now
         return removedTexts != null
     }
@@ -660,8 +669,31 @@ object ClipboardManager {
         // 记早了会让一次失败的删除永久屏蔽该文本的重新入库。
         val deleted = db(context) { db -> db.clipboardDao().deleteByText(text) }
             ?: return false
-        if (deleted > 0) noteRemovedTexts(context, listOf(text))
+        if (deleted > 0) {
+            noteRemovedTexts(context, listOf(text))
+            clearInMemoryCopiesOf(listOf(text))
+        }
         return true
+    }
+
+    /** 重置时清全部内存副本（历史已由重置清库）。 */
+    internal fun clearInMemoryState() {
+        lastCopyText = null
+        lastCopyTimestamp = 0L
+        lastText = ""
+        promptState.clear()
+    }
+
+    /** 删除后清内存建议副本：胶囊/横幅不得再显示或提交已删文本。 */
+    private fun clearInMemoryCopiesOf(texts: Collection<String>) {
+        if (lastCopyText != null && lastCopyText in texts) {
+            lastCopyText = null
+            lastCopyTimestamp = 0L
+        }
+        if (promptState.latestText != null && promptState.latestText in texts) {
+            promptState.clear()
+        }
+        if (lastText in texts) lastText = ""
     }
 
     /**
@@ -682,7 +714,10 @@ object ClipboardManager {
                 removed
             }
         } ?: return false
-        if (deleted.isNotEmpty()) noteRemovedTexts(context, deleted)
+        if (deleted.isNotEmpty()) {
+            noteRemovedTexts(context, deleted)
+            clearInMemoryCopiesOf(deleted)
+        }
         return true
     }
 
@@ -1062,7 +1097,19 @@ object ClipboardManager {
         selfWrittenCode = code
         selfWrittenAt = System.currentTimeMillis()
         return try {
-            cm.setPrimaryClip(ClipData.newPlainText("code", code))
+            val clip = ClipData.newPlainText("code", code)
+            // 验证码标敏感：系统剪贴板 UI/历史不预览、不保留明文展示。
+            runCatching {
+                val key = if (Build.VERSION.SDK_INT >= 33) {
+                    ClipDescription.EXTRA_IS_SENSITIVE
+                } else {
+                    "android.content.extra.IS_SENSITIVE"
+                }
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean(key, true)
+                }
+            }
+            cm.setPrimaryClip(clip)
             code
         } catch (e: Exception) {
             Timber.e(e, "clipboard auto-extract write-back failed")

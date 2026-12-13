@@ -304,9 +304,10 @@ abstract class KeyView(
 
     /** 多图异步集齐（卡通帧／物理位图）：按原顺序收集已解出的位图，全部落定（成功或失败）后回调一次；代次已变时不回调。 */
     private fun requestKeyImages(
-        assetIds: List<String>,
+        assetIdsIn: List<String>,
         onSettled: (List<Bitmap>) -> Unit,
     ) {
+        val assetIds = assetIdsIn.take(64)
         if (assetIds.isEmpty()) return
         val results = arrayOfNulls<Bitmap>(assetIds.size)
         val pending = AtomicInteger(assetIds.size)
@@ -563,7 +564,7 @@ abstract class KeyView(
         // 备用（按压时生成粒子视图，构造期不加层）。
         val styleAnimations = def.skinAnimations
         if (!styleAnimations.isNullOrEmpty()) {
-            for (animation in styleAnimations) {
+            for (animation in styleAnimations.take(8)) {
                 when (animation) {
                     is com.jobeen.hime.skin.model.KeyAnimationDef.Cartoon -> {
                         // 施工单 6 第 5 条：帧位图异步集齐后才建播放器
@@ -630,7 +631,7 @@ abstract class KeyView(
     fun attachForegroundLayers() {
         if (foregroundAttached) return
         foregroundAttached = true
-        val layers = def.skinForegroundLayers ?: return
+        val layers = def.skinForegroundLayers?.take(16) ?: return
         for (layer in layers) {
             when (layer.type) {
                 "text" -> {
@@ -892,7 +893,7 @@ abstract class KeyView(
         if (physicsBitmaps.isEmpty()) return
         val view = appearanceView
         if (view.width == 0 || view.height == 0) return
-        for ((def, bitmaps) in physicsBitmaps) {
+        for ((def, bitmaps) in physicsBitmaps.take(8)) {
             val count = if (def.randomImage) 5 else min(bitmaps.size, 8)
             repeat(count) { index ->
                 val bitmap = if (def.randomImage) {

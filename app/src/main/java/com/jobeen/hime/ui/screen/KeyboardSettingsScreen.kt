@@ -248,7 +248,8 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                         ?.substringAfterLast('.', "")
                         ?.lowercase()
                         .orEmpty()
-                        .ifEmpty { "bin" }
+                        .takeIf { it.matches(Regex("[a-z0-9]{1,5}")) }
+                        ?: "bin"
                 }
                 val file = java.io.File(context.filesDir, "custom_key_sound.$ext")
                 file.writeBytes(out.toByteArray())
@@ -257,7 +258,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
         }.getOrNull()
         if (imported != null) {
             val old = customSoundPath
-            if (old.isNotEmpty() && old != imported) runCatching { java.io.File(old).delete() }
+            if (old.isNotEmpty() && old != imported) deleteCustomSoundFile(context.filesDir, old)
             customSoundPath = imported
             KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, imported)
         } else {
@@ -355,7 +356,7 @@ fun KeyboardSettingsScreen(onBack: () -> Unit) {
                                         PrismSmallButton(
                                             text = stringResource(R.string.key_custom_sound_clear),
                                             onClick = {
-                                                runCatching { java.io.File(customSoundPath).delete() }
+                                                deleteCustomSoundFile(context.filesDir, customSoundPath)
                                                 customSoundPath = ""
                                                 KeyboardManager.Keyboard.Feedback.setCustomSoundPath(context, "")
                                             },
@@ -835,4 +836,16 @@ private fun categoryIcon(category: KeyboardCategory): ImageVector = when (catego
     KeyboardCategory.DISPLAY -> Icons.Outlined.Palette
     KeyboardCategory.LAYOUT -> Icons.Outlined.AspectRatio
     KeyboardCategory.BEHAVIOR -> Icons.Outlined.Tune
+}
+
+/** 存储的自定义键音路径是否确为本应用在 filesDir 下创建的文件（皮肤绑定可写任意路径，删除前必须验）。 */
+internal fun isAppCustomSoundFile(filesDir: java.io.File, path: String): Boolean {
+    if (path.isBlank()) return false
+    val file = runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return false
+    val root = runCatching { filesDir.canonicalFile }.getOrNull() ?: return false
+    return file.parentFile == root && file.name.startsWith("custom_key_sound.")
+}
+
+private fun deleteCustomSoundFile(filesDir: java.io.File, path: String) {
+    if (isAppCustomSoundFile(filesDir, path)) runCatching { java.io.File(path).delete() }
 }

@@ -112,7 +112,7 @@ object VersionChecker {
             apkName = apk?.name.orEmpty(),
             apkUrl = apkUrl,
             apkSize = apkSize,
-            pageUrl = latest.html_url.trim(),
+            pageUrl = trustedPageUrl(latest.html_url),
             apkSha256 = apkSha256,
         )
     }
@@ -123,6 +123,17 @@ object VersionChecker {
      */
     internal fun hasDownloadAnchors(sha256: String, size: Long): Boolean =
         sha256.isNotEmpty() && size > 0L
+
+    /**
+     * Release 页地址只认本仓库的 https 页面：远端元数据被篡改时，
+     * html_url 原样交给 ACTION_VIEW 会跳到任意 URI／其他应用深链。
+     * 不合规返回空串，调用方按打开失败处理。
+     */
+    internal fun trustedPageUrl(raw: String): String {
+        val url = raw.trim()
+        val prefix = "https://github.com/Jobeen7/Hime/"
+        return if (url.startsWith(prefix)) url else ""
+    }
 
     /** "v1.0.11-Hime" -> "1.0.11" */
     private fun normalizeVersion(tag: String): String {

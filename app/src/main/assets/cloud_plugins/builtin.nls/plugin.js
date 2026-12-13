@@ -26,6 +26,9 @@ var stopSent = false;
 var pending = [];
 var lastPartial = '';
 var lastFinal = '';
+var committedChars = 0;
+var MAX_RESULT_CHARS = 10000;
+var MAX_SESSION_CHARS = 100000;
 
 function randHex(n) {
   var out = '';
@@ -209,20 +212,27 @@ function onMessage(ctx) {
     }
     pending = [];
   } else if (name === 'TranscriptionResultChanged') {
-    if (payload.result) {
-      lastPartial = payload.result;
-      cb.partial(payload.result);
+    if (typeof payload.result === 'string' && payload.result) {
+      lastPartial = payload.result.substring(0, MAX_RESULT_CHARS);
+      cb.partial(lastPartial);
     }
   } else if (name === 'SentenceEnd') {
-    if (payload.result) {
-      lastFinal = payload.result;
+    if (typeof payload.result === 'string' && payload.result) {
+      var result = payload.result.substring(0, MAX_RESULT_CHARS);
+      if (committedChars + result.length > MAX_SESSION_CHARS) {
+        cb.error();
+        return;
+      }
+      committedChars += result.length;
+      lastFinal = result;
       // 该句已提交，其中间结果随即作废，不可在完成时再提交一次。
       lastPartial = '';
-      cb.final(payload.result);
+      cb.final(result);
     }
   } else if (name === 'TranscriptionCompleted') {
     finished = true;
-    if (lastPartial && lastPartial !== lastFinal) {
+    if (lastPartial && lastPartial !== lastFinal &&
+        committedChars + lastPartial.length <= MAX_SESSION_CHARS) {
       cb.final(lastPartial);
     }
     cb.ended();

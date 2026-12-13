@@ -185,6 +185,16 @@ fun buildChatRequest(provider: AIProvider, modelId: String, messages: List<AiCha
  * usage → Usage）、`data: [DONE]` → Done；其余行忽略；
  * 解析失败的 chunk 跳过不中断流（服务端偶发脏行不应断掉整段回复）。
  */
+/**
+ * 请求超时钳制（秒）：备份还原等外来值可为小数/极大/非有限。
+ * 小于 1 秒截断成 0 会让 OkHttp 把超时关掉（无限等），极大值
+ * 超出 OkHttp 上限直接抛错。统一钳到 [5, 300]，非有限取默认 60。
+ */
+fun clampRequestTimeoutSeconds(requestTimeout: Double): Long {
+    if (!requestTimeout.isFinite()) return 60L
+    return requestTimeout.toLong().coerceIn(5L, 300L)
+}
+
 class SseParser {
     private val json = JsonUtil.lenient
 
@@ -254,7 +264,7 @@ class OkHttpAiChatClient(
             return@flow
         }
         val built = buildChatRequest(provider, modelId, messages)
-        val timeoutSeconds = provider.requestTimeout.takeIf { it > 0 }?.toLong() ?: 60L
+        val timeoutSeconds = clampRequestTimeoutSeconds(provider.requestTimeout)
         val client = okHttp.newBuilder()
             .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
             .readTimeout(timeoutSeconds, TimeUnit.SECONDS)

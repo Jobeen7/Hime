@@ -851,6 +851,8 @@ abstract class BaseKeyboard(
             // 空格移光标状态机（C20）：行为循环里建、循环后链语音
             // 接管标记；同一键只有一个空格行为，最多一个实例。
             var spaceCursorDrag: SpaceCursorDrag? = null
+            var repeatEpoch: Long? = null
+            var hasRepeatBehavior = false
             def.behaviors.forEach { behavior ->
                 when (behavior) {
                     is KeyDef.Behavior.Press -> {
@@ -941,7 +943,16 @@ abstract class BaseKeyboard(
 
                     is KeyDef.Behavior.Repeat -> {
                         repeatEnabled = true
-                        onRepeatListener = { onAction(behavior.action) }
+                        hasRepeatBehavior = true
+                        onRepeatListener = {
+                            val captured = repeatEpoch
+                            if (captured != null &&
+                                captured == com.jobeen.hime.base.speech.SherpaSpeechClient
+                                    .currentEditorEpoch()
+                            ) {
+                                onAction(behavior.action)
+                            }
+                        }
                     }
 
                     is KeyDef.Behavior.Swipe -> {
@@ -1141,6 +1152,14 @@ abstract class BaseKeyboard(
                 onTouchMoveListener = { pointerId, rawX, rawY ->
                     cursorDrag.markVoiceOwned()
                     prevTouchMove(pointerId, rawX, rawY)
+                }
+            }
+            if (hasRepeatBehavior) {
+                val prevDownForRepeat = onTouchDownListener
+                onTouchDownListener = { v ->
+                    repeatEpoch =
+                        com.jobeen.hime.base.speech.SherpaSpeechClient.currentEditorEpoch()
+                    prevDownForRepeat?.invoke(v)
                 }
             }
             if (hasMomentaryShift) {

@@ -50,9 +50,19 @@ object OpenCCDictManager {
      *   旧 .ocd2 并报成功（E-L2）。失败的词典不记指纹，下次启动／部署重试。
      */
     @JvmStatic
+    internal const val MAX_DICT_COUNT = 128
+    internal const val MAX_DICT_BYTES = 32L * 1024 * 1024
+    internal const val MAX_TOTAL_DICT_BYTES = 128L * 1024 * 1024
+
     fun buildOpenCCDict(): Boolean = synchronized(buildLock) {
         var allOk = true
-        for (d in getAllDictionaries()) {
+        var totalBytes = 0L
+        val dictionaries = getAllDictionaries()
+        if (dictionaries.size > MAX_DICT_COUNT) allOk = false
+        for (d in dictionaries.take(MAX_DICT_COUNT)) {
+            if (d.file.length() > MAX_DICT_BYTES) { allOk = false; continue }
+            totalBytes += d.file.length()
+            if (totalBytes > MAX_TOTAL_DICT_BYTES) { allOk = false; break }
             if (d is TextDictionary) {
                 val src = d.file
                 // 与 Dictionary.toOpenCCDictionary() 无参版同一产物路径

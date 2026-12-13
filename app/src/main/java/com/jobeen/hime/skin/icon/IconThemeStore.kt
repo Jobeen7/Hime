@@ -38,9 +38,20 @@ object IconThemeStore {
         val slug = name.trim().lowercase()
             .map { c -> if (c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_') c else '-' }
             .joinToString("").trim('-')
+            .take(39).trim('-')
+        // 精确名哈希后缀：slug 碰撞（大小写/标点/截断）的不同主题不再同文件。
+        val hash = "%08x".format(name.trim().hashCode().toLong() and 0xffffffffL)
+        return if (slug.isNotBlank()) "$slug-$hash.json" else "theme-$hash.json"
+    }
+
+    /** 旧版无哈希文件名（只读兼容：核对存档名一致才认）。 */
+    private fun legacyFileName(name: String): String {
+        val slug = name.trim().lowercase()
+            .map { c -> if (c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_') c else '-' }
+            .joinToString("").trim('-')
             .take(48)
-        if (slug.isNotBlank()) return "$slug.json"
-        return "theme-${(name.hashCode().toLong() and 0xffffffffL)}.json"
+        return if (slug.isNotBlank()) "$slug.json"
+        else "theme-${(name.hashCode().toLong() and 0xffffffffL)}.json"
     }
 
     fun fileFor(context: Context, name: String): File =
@@ -61,8 +72,21 @@ object IconThemeStore {
 
     fun load(context: Context, name: String): HimeIconTheme? {
         val file = fileFor(context, name)
+        if (file.isFile) return loadFile(context, file, name)
+        val legacy = File(dir(context), legacyFileName(name))
+        if (!legacy.isFile) return null
+        val theme = loadFile(context, legacy, name) ?: return null
+        // 旧文件名可能已被碰撞主题占用：存档名不一致即不认。
+        return theme.takeIf { it.name == name }
+    }
+
+    private fun loadFile(context: Context, file: File, displayName: String): HimeIconTheme? {
         if (!file.isFile) return null
-        if (file.length() > MAX_FILE_BYTES) throw IconThemeDiagException(R.string.icon_theme_file_too_large_named, listOf(name))
+        if (file.length() > MAX_FILE_BYTES) {
+            throw IconThemeDiagException(
+                R.string.icon_theme_file_too_large_named, listOf(displayName),
+            )
+        }
         val raw = file.readText(Charsets.UTF_8)
         val theme = json.decodeFromString<HimeIconTheme>(raw)
         val error = theme.normalized().validate(
@@ -72,7 +96,7 @@ object IconThemeStore {
         if (error != null) {
             throw IconThemeDiagException(
                 R.string.icon_theme_corrupt,
-                listOf(name, error.format(context.resources)),
+                listOf(displayName, error.format(context.resources)),
             )
         }
         return theme
@@ -91,7 +115,9 @@ object IconThemeStore {
         val corrupt = ArrayList<String>()
         for (file in d.listFiles { f -> f.isFile && f.name.endsWith(".json") }
             .orEmpty().sortedBy { it.name }) {
-            val loaded = runCatching { load(context, file.nameWithoutExtension) }.getOrNull()
+            val loaded = runCatching {
+                loadFile(context, file, file.nameWithoutExtension)
+            }.getOrNull()
             if (loaded != null) themes.add(loaded) else corrupt.add(file.nameWithoutExtension)
         }
         return themes to corrupt
@@ -99,7 +125,13 @@ object IconThemeStore {
 
     /** 损坏文件不进入列表（读时已拒绝）；删除只删文件，不动偏好。 */
     fun delete(context: Context, name: String): Boolean {
-        val deleted = fileFor(context, name).delete()
+        var deleted = fileFor(context, name).delete()
+        if (!deleted) {
+            val legacy = File(dir(context), legacyFileName(name))
+            val owned = runCatching { loadFile(context, legacy, name)?.name == name }
+                .getOrDefault(false)
+            if (owned) deleted = legacy.delete()
+        }
         if (getActiveName(context) == name) setActiveName(context, null)
         return deleted
     }

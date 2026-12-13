@@ -316,7 +316,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             when (result) {
                 is UpdateCheckResult.Available -> {
                     if (result.apkUrl.isEmpty()) {
-                        // 发行版没有 APK 资产时退回旧流程：打开 Release 页
+                        // 发行版没有 APK 资产时退回旧流程：打开 Release 页；
+                        // pageUrl 不合规时为空串，不交给 ACTION_VIEW。
+                        if (result.pageUrl.isEmpty()) {
+                            toast(msgCheckFailed)
+                            return@launch
+                        }
                         toast(msgAvailable)
                         runCatching {
                             context.startActivity(

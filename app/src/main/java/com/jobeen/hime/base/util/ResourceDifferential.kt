@@ -42,8 +42,8 @@ import timber.log.Timber
  *   解压时按“清单外条目照常解压”（只朝多写偏）已写入，修剪又因流内
  *   出现而放过，绝不会出现“刚写入即被修剪、且已写版本标记”的丢文件；
  *   唯一残留是新包已删的文件多留一版（与旧全量不修剪的行为一致，
- *   下次清单正常时修剪）。故运行侧不校验整包哈希——ZipInputStream
- *   的缓冲预读使流式哈希的覆盖范围不可复现，校验反而恒失配。
+ *   下次清单正常时修剪）。整包哈希在解压前单独一遍流式校验
+ *   （[extractWithManifest]），与清单不配对即回落全量覆写。
  *
  * 失败语义与全量一致：任一单文件落盘失败即整体失败、不写版本标记，
  * 下次启动重走差量（已写条目下次比对跳过，天然可续）。
@@ -136,6 +136,24 @@ internal fun isUserDownloadedModel(path: String): Boolean {
 internal fun isInterruptedUpdateResidue(path: String): Boolean =
     path.startsWith("shared/dicts.staging/") || path.startsWith("shared/dicts.trash/")
 
+/** 差量永不跳过的条目：会被执行或原生解析的脚本/库/模型。 */
+internal fun isNeverSkipEntry(path: String): Boolean {
+    val lower = path.lowercase()
+    return lower.endsWith(".lua") || lower.endsWith(".so") ||
+        lower.endsWith(".marisa") || lower.endsWith(".dex")
+}
+
+/**
+ * 目录本身是否为符号链接（祖先含链接不算）：规范路径的父目录
+ * 与名字都与绝对路径一致时为真实目录。
+ */
+internal fun isSymlinkedDir(dir: File): Boolean {
+    val canonical = dir.canonicalFile
+    val absolute = dir.absoluteFile
+    return canonical.name != absolute.name ||
+        canonical.parentFile != absolute.parentFile?.canonicalFile
+}
+
 private fun crc32Of(file: File): Long {
     val crc = CRC32()
     file.inputStream().buffered().use { input ->
@@ -200,7 +218,11 @@ internal fun extractDifferential(
                 val listed = byPath[name]
                 val skip = when {
                     isPreserved(name, manifest.preserve) && destFile.exists() -> true
-                    listed != null && crcMatches(destFile, listed) -> true
+                    // 脚本/原生库/模型条目不凭 CRC32 跳过：同大小
+                    // CRC 碰撞的植入文件会被差量保留并执行/加载，
+                    // 这类条目每次差量都以包内内容覆写。
+                    listed != null && !isNeverSkipEntry(name) &&
+                        crcMatches(destFile, listed) -> true
                     else -> false
                 }
                 if (skip) {
@@ -222,10 +244,20 @@ internal fun extractDifferential(
     // 修剪：只走 shared/ 与 model/ 两个子树、只删文件；清单内、
     // 本遍流内、preserve 前缀内、用户下载模型内、中断恢复残留内的
     // 文件一律保留；修剪失败同样整体失败。
+    val destCanonical = destDir.canonicalPath
     for (subtree in listOf("shared", "model")) {
         val root = File(destDir, subtree)
         if (!root.isDirectory) continue
+        // 子树根或其下目录是符号链接时不跟随：修剪不得删到
+        // destDir 外的文件。
+        if (!ResourceExtractorUtil.isPathInsideDir(destCanonical, root.canonicalFile)) {
+            Timber.w("  differential prune skipped symlinked subtree: %s", subtree)
+            continue
+        }
         val surplus = root.walkTopDown()
+            .onEnter { dir ->
+                dir == root || !isSymlinkedDir(dir)
+            }
             .filter { it.isFile }
             .map { it.relativeTo(destDir).path.replace(File.separatorChar, '/') }
             .filter { path ->
@@ -237,6 +269,10 @@ internal fun extractDifferential(
             .toList()
         for (path in surplus) {
             val file = File(destDir, path)
+            if (!ResourceExtractorUtil.isPathInsideDir(destCanonical, file.canonicalFile)) {
+                Timber.w("  differential prune skipped outside path: %s", path)
+                continue
+            }
             if (!file.delete()) {
                 Timber.w("  differential prune failed: %s", path)
                 return DifferentialResult.FAILED
@@ -266,6 +302,25 @@ fun extractWithManifest(
     if (manifest == null) {
         Timber.w("Resource manifest missing/unparseable; falling back to full extraction")
         return ResourceExtractorUtil.extract(context, zipAsset, destDir)
+    }
+    // 整包哈希与清单不配对时差量判定不可信：回落全量覆写。
+    if (manifest.zipSha256.isNotEmpty()) {
+        val actual = runCatching {
+            context.assets.open(zipAsset).use { input ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+        }.getOrNull()
+        if (actual != manifest.zipSha256.lowercase()) {
+            Timber.w("Resource zip sha256 mismatch; falling back to full extraction")
+            return ResourceExtractorUtil.extract(context, zipAsset, destDir)
+        }
     }
     val result = context.assets.open(zipAsset).use { input ->
         extractDifferential(input, destDir, manifest)

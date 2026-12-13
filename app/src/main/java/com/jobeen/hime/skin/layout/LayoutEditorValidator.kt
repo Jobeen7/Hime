@@ -47,6 +47,12 @@ object LayoutEditorValidator {
     const val MIN_HEIGHT_PERCENT = 50.0
     const val MAX_HEIGHT_PERCENT = 200.0
 
+    const val MAX_ROWS = 64
+    const val MAX_KEYS_TOTAL = 1024
+    const val MAX_KEYS_PER_ROW = 128
+    const val MAX_AUX_KEYS = 64
+    const val MAX_LABEL_CHARS = 64
+
     /**
      * FMT-m22：校验器补三处缺口——
      * - 跨列区间：spanCol/spanColEnd 任一出现即校验 0 ≤ spanCol < spanColEnd；
@@ -81,6 +87,17 @@ object LayoutEditorValidator {
                     R.string.layout_issue_validator_bad_height, listOf(formatNumber(h)),
                 )
             }
+        }
+        val totalKeys = model.rows.sumOf { it.size } + (model.auxBar?.keys?.size ?: 0)
+        if (model.rows.size > MAX_ROWS || totalKeys > MAX_KEYS_TOTAL ||
+            model.rows.any { it.size > MAX_KEYS_PER_ROW } ||
+            (model.auxBar?.keys?.size ?: 0) > MAX_AUX_KEYS
+        ) {
+            issues += LayoutIssue(
+                -1, -1, "too_many_keys",
+                R.string.layout_issue_yaml_too_many_keys,
+                listOf(model.name, MAX_KEYS_TOTAL),
+            )
         }
         val seenIds = mutableSetOf<String>()
         model.rows.forEachIndexed { rowIdx, row ->

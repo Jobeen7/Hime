@@ -28,22 +28,36 @@ object NeuralRerankContext {
     @Volatile
     private var lastStatus: String? = null
 
+    @Volatile
+    private var updatedAtMs: Long = 0L
+
+    private fun expireIfStale() {
+        if (updatedAtMs > 0L && System.currentTimeMillis() - updatedAtMs > 60_000L) {
+            editorText = ""
+            lastInput = ""
+            lastContext = ""
+            updatedAtMs = 0L
+        }
+    }
+
     /** 把「光标前的真实上文」推进来（只留末尾 64 字）。 */
     fun pushEditorText(text: String) {
         editorText = text.takeLast(EDITOR_TEXT_KEEP_CHARS)
+        updatedAtMs = System.currentTimeMillis()
     }
 
-    fun editorText(): String = editorText
+    fun editorText(): String { expireIfStale(); return editorText }
 
     /** 记下本批的编码与上文（供打分模块取用）；不改决策摘要。 */
     fun set(input: String, context: String) {
         lastInput = input
         lastContext = context
+        updatedAtMs = System.currentTimeMillis()
     }
 
-    fun lastInput(): String = lastInput
+    fun lastInput(): String { expireIfStale(); return lastInput }
 
-    fun lastContext(): String = lastContext
+    fun lastContext(): String { expireIfStale(); return lastContext }
 
     /** 记下一次重排决策摘要（只在变化时更新，避免刷屏）。 */
     fun recordStatus(status: String) {
@@ -57,6 +71,7 @@ object NeuralRerankContext {
         editorText = ""
         lastInput = ""
         lastContext = ""
+        updatedAtMs = 0L
     }
 
     /** 仅单测用：复位全部内存状态。 */

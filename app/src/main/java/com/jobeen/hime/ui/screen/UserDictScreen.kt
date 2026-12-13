@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,7 +111,8 @@ fun UserDictScreen(
     var showIntervalDialog by rememberSaveable { mutableStateOf(false) }
     var serverText by rememberSaveable { mutableStateOf(state.webdavServer) }
     var usernameText by rememberSaveable { mutableStateOf(state.webdavUsername) }
-    var passwordText by rememberSaveable { mutableStateOf(state.webdavPassword) }
+    // 安全：WebDAV 口令不进 saved instance state，旋转后从已保存配置重读。
+    var passwordText by remember { mutableStateOf(state.webdavPassword) }
     var syncPathText by rememberSaveable { mutableStateOf(state.webdavSyncPath) }
 
     val dicts = state.dicts
@@ -253,7 +255,13 @@ fun UserDictScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = onTestConnection,
-                                    enabled = !state.busy,
+                                    // 安全：表单未保存时禁用测试，避免测的是旧
+                                    // 服务器却误以为新地址已验证（先保存再测）。
+                                    enabled = !state.busy &&
+                                        serverText == state.webdavServer &&
+                                        usernameText == state.webdavUsername &&
+                                        passwordText == state.webdavPassword &&
+                                        syncPathText == state.webdavSyncPath,
                                 ) {
                                     Text(stringResource(R.string.user_dict_test_connection))
                                 }

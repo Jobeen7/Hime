@@ -63,8 +63,19 @@ object DictionaryLookup {
     /** 主表 `.dict.yaml` 及其 `import_tables` 递归引入的表（去重、保序）。 */
     fun builtInTables(dictsDir: File, main: String = DEFAULT_MAIN_TABLE): List<File> {
         val seen = LinkedHashSet<File>()
+        val root = runCatching { dictsDir.canonicalFile }.getOrNull() ?: return emptyList()
+        // 安全：import_tables 名只认纯表名，解析后 canonical 必须在
+        // dictsDir 内；按 canonical 去重并限表数，防穿越与别名环递归。
         fun visit(name: String) {
-            val file = File(dictsDir, "$name.dict.yaml")
+            if (seen.size >= 64) return
+            if (name.isBlank() || name.contains('/') || name.contains('\\') ||
+                name.contains("..")
+            ) {
+                return
+            }
+            val file = runCatching { File(root, "$name.dict.yaml").canonicalFile }
+                .getOrNull() ?: return
+            if (file.parentFile != root) return
             if (!file.isFile || !seen.add(file)) return
             importTables(file).forEach(::visit)
         }

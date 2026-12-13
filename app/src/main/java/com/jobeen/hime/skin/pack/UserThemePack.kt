@@ -50,6 +50,9 @@ object UserThemePack {
     fun packFile(root: File, skinId: String): File =
         File(SkinCatalog.skinDir(root, skinId), PACK_FILE_NAME)
 
+    /** 包文件上限与解析器同口径，读前先判长。 */
+    const val MAX_PACK_BYTES = 256L * 1024
+
     /**
      * 配色方案 -> 空白主题包（纯函数）：把当前生效主题的配色原样抄成
      * ThemePack 的 21 个必填角色。
@@ -178,7 +181,7 @@ object UserThemePack {
         val file = packFile(root, pack.skinId)
         // 同 id 重存时先留旧包字节：登记失败恢复旧包，不连旧好包一起删。
         val previousBytes = runCatching {
-            if (file.isFile) file.readBytes() else null
+            if (file.isFile && file.length() <= MAX_PACK_BYTES) file.readBytes() else null
         }.getOrNull()
         val written = runCatching {
             AtomicFiles.write(file, bytes)
@@ -241,6 +244,17 @@ object UserThemePack {
                         skinId = entry.id,
                         assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
                         reason = "file_missing",
+                        displayName = entry.name,
+                    ),
+                )
+                continue
+            }
+            if (file.length() > MAX_PACK_BYTES) {
+                failures.add(
+                    ThemePackStore.PackFailure(
+                        skinId = entry.id,
+                        assetPath = "skins/${entry.id}/$PACK_FILE_NAME",
+                        reason = "file_too_large",
                         displayName = entry.name,
                     ),
                 )

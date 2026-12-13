@@ -364,7 +364,9 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                     Text(stringResource(R.string.layout_editor_height_desc))
                 }
                 // 行卡片。
-                model.rows.forEachIndexed { rowIdx, row ->
+                // 安全：导入布局行/键数无上限时只渲染前若干行防组合爆炸
+                // （草稿数据本身不截断，保存仍保留全量）。
+                model.rows.take(MAX_RENDER_ROWS).forEachIndexed { rowIdx, row ->
                     val sum = row.sumOf { it.widthWeight }
                     ScreenComponent.SettingsGroup(
                         title = stringResource(R.string.layout_editor_row_title, rowIdx + 1) +
@@ -397,7 +399,7 @@ fun LayoutEditScreen(layoutId: String, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            row.forEachIndexed { colIdx, key ->
+                            row.take(MAX_RENDER_KEYS_PER_ROW).forEachIndexed { colIdx, key ->
                                 PrismSmallButton(
                                     text = (key.label.ifEmpty { "·" }) +
                                             " " + trimNumber(key.widthWeight),
@@ -548,9 +550,9 @@ private fun LayoutPreviewRows(model: LayoutModel) {
             .background(prismColors.inset)
             .padding(8.dp),
     ) {
-        model.rows.forEach { row ->
+        model.rows.take(MAX_RENDER_ROWS).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                row.forEach { key ->
+                row.take(MAX_RENDER_KEYS_PER_ROW).forEach { key ->
                     Box(
                         modifier = Modifier
                             .weight(key.widthWeight.toFloat().coerceAtLeast(0.01f))
@@ -1033,3 +1035,6 @@ private fun ActionPickerDialog(
         },
     )
 }
+
+private const val MAX_RENDER_ROWS = 32
+private const val MAX_RENDER_KEYS_PER_ROW = 64

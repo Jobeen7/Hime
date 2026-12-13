@@ -168,8 +168,9 @@ fun KbScreenshotScreen(onBack: () -> Unit) {
         val source = bitmap ?: return
         scope.launch(Dispatchers.IO) {
             val cropped = ScreenshotStore.crop(source, crop)
+            // 复制只走私有 cache，不顺带存共享相册；存相册只经保存按钮。
             val uri = cropped?.let {
-                ScreenshotStore.saveToGallery(
+                ScreenshotStore.saveToCacheForClipboard(
                     context, it, KbScreenshot.fileName(System.currentTimeMillis())
                 )
             }

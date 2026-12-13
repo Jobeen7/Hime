@@ -47,6 +47,8 @@ object TarBz2ExtractorUtil {
         onProgress: (current: Long, total: Long) -> Unit = { _, _ -> },
         filter: (entryName: String) -> Boolean = { true },
         maxEntries: Int = MAX_ENTRIES,
+        maxEntryBytes: Long = MAX_ENTRY_BYTES,
+        maxTotalBytes: Long = MAX_TOTAL_BYTES,
     ) {
         destDir.mkdirs()
         val destPath =
@@ -77,11 +79,15 @@ object TarBz2ExtractorUtil {
                                 // 严格路径穿越防护
                                 if (!outPath.startsWith(destPath) && outPath != destDir.canonicalPath) {
                                     Timber.w("Skip unsafe archive entry: %s", entryName)
+                                    // 跳过条目的数据同样计入解压上限，
+                                    // 不无界解压丢弃（解压炸弹）。
+                                    pump(tarIn, null, counting, total, onProgress, state, sharedBuffer, maxEntryBytes, maxTotalBytes)
                                 } else if (entry.isSymbolicLink || entry.isLink) {
                                     // 符号链接／硬链接条目一律跳过（B-L9）：不创建
                                     // 链接，否则其后同名文件条目的写出会跟随链接
                                     // 写到链接目标处（包外任意路径）。
                                     Timber.w("Skip link archive entry: %s", entryName)
+                                    pump(tarIn, null, counting, total, onProgress, state, sharedBuffer, maxEntryBytes, maxTotalBytes)
                                 } else {
                                     val shouldExtract = filter(entryName)
                                     if (entry.isDirectory) {
@@ -102,13 +108,13 @@ object TarBz2ExtractorUtil {
                                             BufferedOutputStream(
                                                 outFile.outputStream(), STREAM_BUFFER
                                             ).use { os ->
-                                                pump(tarIn, os, counting, total, onProgress, state, sharedBuffer)
+                                                pump(tarIn, os, counting, total, onProgress, state, sharedBuffer, maxEntryBytes, maxTotalBytes)
                                             }
                                             // 文件写入完成后，恢复文件的修改时间 (mtime)
                                             setEntryTime(outFile, entry)
                                         } else {
-                                            // 过滤条目：纯消费跳过，不写盘
-                                            pump(tarIn, null, counting, total, onProgress, state, sharedBuffer)
+                                            // 过滤条目：纯消费跳过，不写盘（仍计上限）
+                                            pump(tarIn, null, counting, total, onProgress, state, sharedBuffer, maxEntryBytes, maxTotalBytes)
                                         }
                                     }
                                 }
@@ -159,20 +165,22 @@ object TarBz2ExtractorUtil {
         onProgress: (Long, Long) -> Unit,
         state: ProgressState,
         buffer: ByteArray,
+        maxEntryBytes: Long,
+        maxTotalBytes: Long,
     ) {
         var entryBytes = 0L
         var n: Int
         while (tarIn.read(buffer).also { n = it } != -1) {
-            if (out != null) {
-                out.write(buffer, 0, n)
-                entryBytes += n
-                state.extractedBytes += n
-                if (entryBytes > MAX_ENTRY_BYTES || state.extractedBytes > MAX_TOTAL_BYTES) {
-                    throw ExtractLimitException(
-                        "Extracted size exceeds limit (entry=$entryBytes, total=${state.extractedBytes})",
-                    )
-                }
+            // 写盘与丢弃同计：过滤/非法/链接条目解压丢弃同样
+            // 受单条目与总量上限约束。
+            entryBytes += n
+            state.extractedBytes += n
+            if (entryBytes > maxEntryBytes || state.extractedBytes > maxTotalBytes) {
+                throw ExtractLimitException(
+                    "Extracted size exceeds limit (entry=$entryBytes, total=${state.extractedBytes})",
+                )
             }
+            out?.write(buffer, 0, n)
             val currentBytes = counting.bytesRead
 
             if (currentBytes - state.lastReported >= REPORT_STEP) {
@@ -190,7 +198,7 @@ object TarBz2ExtractorUtil {
     private data class ProgressState(
         var lastReported: Long = 0L,
         var lastLogged: Long = 0L,
-        /** 已实际写盘的解压字节数（过滤跳过的条目不计） */
+        /** 已解压字节数（写盘与跳过丢弃都计） */
         var extractedBytes: Long = 0L,
     )
 

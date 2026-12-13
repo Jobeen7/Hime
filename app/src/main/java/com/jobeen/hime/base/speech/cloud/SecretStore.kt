@@ -17,7 +17,10 @@ import timber.log.Timber
  * 一套命名空间别名：用途不同、别名不同，密钥材料互不串用——
  * 字符串形态编解码的唯一实现是 [KeystoreStringCodec]（带 alias 参数），
  * 各调用方只调它，不直接调本对象的加解密函数（旧云端信封迁移除外）；
- * - 云语音插件：`cloudvoice_<pluginId>_<field>`（经 [SecretStore] 键值口）；
+ * - 云语音插件：`cloudvoice_v2_<pluginId 长度>_<pluginId>_<field>`
+ *   （经 [SecretStore] 键值口；长度前缀使 id/field 边界无歧义，
+ *   旧拼接形态 `cloudvoice_<pluginId>_<field>` 因跨插件碰撞已停读，
+ *   存量密钥须重新填写，旧条目在清除/卸载时一并清理）；
  * - AI 服务商 token：`hime_ai`（经 AiTokenCodec 字符串口，落盘在 DB 列）；
  * - WebDAV 密码：`hime_webdav`（经 UserDictPrefs 字符串口，落盘在偏好）；
  * - 剪贴板同步口令：`hime_clipsync`（经 ClipSyncPasswordCodec 字符串口，落盘在偏好）；
@@ -209,21 +212,36 @@ class KeystoreSecretStore(
     override fun clear(pluginId: String, field: String) {
         val alias = aliasFor(pluginId, field)
         prefs.remove(secretKey(alias))
+        // 旧拼接形态条目已停读（见 aliasFor），清除时一并带走，
+        // 不让已作废的密文与旧别名密钥长期残留。
+        val legacyAlias = legacyAliasFor(pluginId, field)
+        prefs.remove(secretKey(legacyAlias))
         runCatching {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
             keyStore.load(null)
             keyStore.deleteEntry(alias)
+            keyStore.deleteEntry(legacyAlias)
         }
     }
 
     override fun deleteForPlugin(pluginId: String) {
-        // 密钥偏好键形如 secret_cloudvoice_<pluginId>_<field>：按前缀一次清干净。
-        val prefix = SECRET_PREF_PREFIX + "cloudvoice_${pluginId}_"
+        // 新形态键 secret_cloudvoice_v2_<len>_<pluginId>_<field>：
+        // 前缀含长度与完整 id，边界无歧义，不会误删 id 以本 id
+        // 加下划线开头的其他插件。旧拼接形态条目已停读作废，
+        // 同按旧前缀清理（只销毁已不可读的存量，不影响现行密钥）。
+        val newPrefix =
+            SECRET_PREF_PREFIX + "cloudvoice_v2_${pluginId.length}_${pluginId}_"
+        val legacyPrefix = SECRET_PREF_PREFIX + "cloudvoice_${pluginId}_"
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
             keyStore.load(null)
             for (key in prefs.keys()) {
-                if (!key.startsWith(prefix)) continue
+                // 旧前缀清理须跳过新形态键：id 形如 "v2_3_foo" 的
+                // 插件的旧前缀恰与 plugin "foo" 的新键前缀重合，
+                // 不跳过会误删 foo 的现行密钥。
+                val hit = key.startsWith(newPrefix) ||
+                    (key.startsWith(legacyPrefix) && !NEW_FORM_KEY_REGEX.containsMatchIn(key))
+                if (!hit) continue
                 prefs.remove(key)
                 val alias = key.removePrefix(SECRET_PREF_PREFIX)
                 runCatching { keyStore.deleteEntry(alias) }
@@ -236,7 +254,18 @@ class KeystoreSecretStore(
     override fun has(pluginId: String, field: String): Boolean =
         prefs.getString(secretKey(aliasFor(pluginId, field)), null) != null
 
+    /**
+     * 别名编码：pluginId 带长度前缀，id 与 field 的边界唯一确定。
+     * 旧形态直接拼接，plugin "foo" 的 field "api_key" 与 plugin
+     * "foo_api" 的 field "key" 同名，后装插件能读到先装插件的
+     * 密钥并经其声明域名外发。旧条目归属本身不可判定，故不做
+     * 读侧迁移（迁移即把碰撞的密钥判给先读到的一方），存量
+     * 密钥按未填写处理、由用户重新填写。
+     */
     private fun aliasFor(pluginId: String, field: String): String =
+        "cloudvoice_v2_${pluginId.length}_${pluginId}_$field"
+
+    private fun legacyAliasFor(pluginId: String, field: String): String =
         "cloudvoice_${pluginId}_$field"
 
     private fun secretKey(alias: String): String = SECRET_PREF_PREFIX + alias
@@ -244,5 +273,6 @@ class KeystoreSecretStore(
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val SECRET_PREF_PREFIX = "secret_"
+        private val NEW_FORM_KEY_REGEX = Regex("^secret_cloudvoice_v2_\\d+_")
     }
 }

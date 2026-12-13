@@ -131,7 +131,7 @@ object ModelDownloader {
     /**
      * 清掉本地标点清单标识（与 [PunctModel.delete] 配对：删文件时
      * 同步清状态记录，“已安装”判定只剩磁盘实测，不留偏好记录
-     * 冒充已安装；误删后下次检查更新会重新登记基线，不丢功能）。
+     * 冒充已安装；删后下次检查更新报有更新，可重新下载）。
      */
     fun clearPunctManifestId(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
@@ -248,10 +248,8 @@ object ModelDownloader {
      * 检查语音模型是否有新版：目标资产的 identity 与本地记录比对。
      * 记录与目标一致时还要确认模型文件真在盘上（记录会随备份/迁移
      * 跨设备而来、文件不会），不在盘一律判有更新，见函数内注释。
-     * 本地无记录时：
-     * - 模型文件已存在（老用户在该机制引入前已下载）→ 视为已是最新，
-     *   把当前 identity 记为基线，避免首次检查误报"有更新"诱使用户重下大模型；
-     * - 模型不存在 → 才是真的需要下载，返回有更新。
+     * 本地无记录时一律返回有更新：在盘文件未经摘要校验，
+     * 不得把当前目标 identity 记为其基线冒充已验证。
      * 下载成功后即纳入比对。
      */
     /** 「已是最新」只在目标来自实时清单时成立；钉死回落目标未经服务端核对，降级为未确认（V7b） */
@@ -296,17 +294,10 @@ object ModelDownloader {
             }
         }
         // 无记录，或清单时代的旧记录（md5/link，不带 gh: 前缀）：
-        // 旧记录不含可比对的版本信息，视同无记录——已装则把当
-        // 前目标记为基线（旧用户在该机制引入前已下载的情形同理，
-        // 避免首次检查误报「有更新」诱使用户重下大模型），未装
-        // 判有更新
-        return@withContext if (isModelInstalled()) {
-            storeManifestId(context, target.identity)
-            Timber.i("Speech model id baseline recorded for existing install")
-            verified(UpdateCheckResult.UpToDate, target)
-        } else {
-            UpdateCheckResult.HasUpdate
-        }
+        // 在盘文件未经摘要校验（可能陈旧或被替换），绝不把当前
+        // 目标 identity 记成它的基线冒充已验证——报有更新，
+        // 引导重下经校验的包，重下成功后才记录 identity。
+        return@withContext UpdateCheckResult.HasUpdate
     }
 
     /**
@@ -447,6 +438,10 @@ object ModelDownloader {
                 val assets = com.jobeen.hime.base.net.fetchGithubReleaseAssets(
                     client, GITHUB_OWNER, GITHUB_REPO, ASR_MODELS_TAG,
                 )
+                if (!isSafeArchiveName(entry.archiveName)) {
+                    Timber.w("Catalog model archive name unsafe, refusing download")
+                    return@withContext false
+                }
                 val digest = assets.firstOrNull { it.first == entry.archiveName }?.second.orEmpty()
                 if (digest.isEmpty()) {
                     Timber.w("Catalog model asset has no registered digest, refusing download: %s", entry.archiveName)
@@ -664,13 +659,9 @@ object ModelDownloader {
                 UpdateCheckResult.Unverified
             }
         }
-        return@withContext if (isPunctModelInstalled()) {
-            storePunctManifestId(context, target.identity)
-            Timber.i("Punct model id baseline recorded for existing install")
-            verified(UpdateCheckResult.UpToDate, target)
-        } else {
-            UpdateCheckResult.HasUpdate
-        }
+        // 与语音同口径：无记录的在盘文件未经校验，不记基线，
+        // 报有更新引导重下经校验的包。
+        return@withContext UpdateCheckResult.HasUpdate
     }
 
     /**
@@ -687,6 +678,9 @@ object ModelDownloader {
         downloadMutex.lock()
         try {
             return withContext(Dispatchers.IO) {
+                // 删除代次：下载期间用户删了模型，装完不得把已删
+                // 模型装回去（见 PunctModel.deleteGeneration）。
+                val deleteGeneration = PunctModel.deleteGeneration()
                 val announced = announcedPunctTarget
                 val target = if (announced != null) {
                     announced
@@ -712,7 +706,18 @@ object ModelDownloader {
                 if (!verifyArchiveSha256(archiveFile, expectedSha, mismatchToast = null)) {
                     return@withContext false
                 }
+                if (PunctModel.deleteGeneration() != deleteGeneration) {
+                    Timber.i("Punct model download discarded: deleted during download")
+                    return@withContext false
+                }
                 if (!extractAndInstallPunct(archiveFile, stageDir, modelDir, onExtract)) return@withContext false
+                if (PunctModel.deleteGeneration() != deleteGeneration) {
+                    // 安装期间被删：把刚装回去的模型再删掉并清记录，
+                    // 用户的删除是最后意图。
+                    PunctModel.delete(modelDir)
+                    clearPunctManifestId(context)
+                    return@withContext false
+                }
                 storePunctManifestId(context, target.identity)
                 // 新模型已装：主进程内懒加载的标点引擎若已建，必须释放，
                 // 下次调用以新文件重新加载，否则一直用旧模型。
@@ -1160,6 +1165,11 @@ private const val SPEECH_MODEL_ASSET_PREFIX =
 
 private val SPEECH_MODEL_DATE_REGEX = Regex("""-(\d{4})-(\d{2})-(\d{2})\.tar\.bz2$""")
 
+/** 资产名是否可安全作单段文件名（无分隔符、无父目录引用、非空）。 */
+internal fun isSafeArchiveName(name: String): Boolean =
+    name.isNotEmpty() && name != "." && name != ".." &&
+        '/' !in name && '\\' !in name && '\u0000' !in name
+
 /**
  * 从资产名列表中选语音模型目标（纯函数）：只认 [SPEECH_MODEL_ASSET_PREFIX]
  * 前缀 + ".tar.bz2" 后缀、且文件名带合法 yyyy-MM-dd 日期者，取日期
@@ -1171,6 +1181,9 @@ internal fun selectSpeechModelAsset(names: List<String>): String? {
     var best: String? = null
     var bestDateKey = -1
     for (name in names) {
+        // 资产名随后作文件路径用：带路径分隔符/父目录引用的
+        // 名字一律不选，防写到下载目录之外。
+        if (!isSafeArchiveName(name)) continue
         if (!name.startsWith(SPEECH_MODEL_ASSET_PREFIX)) continue
         if (!name.endsWith(".tar.bz2")) continue
         val match = SPEECH_MODEL_DATE_REGEX.find(name) ?: continue
@@ -1210,6 +1223,9 @@ internal fun selectPunctModelAsset(names: List<String>): String? {
     var best: String? = null
     var bestDateKey = -1
     for (name in names) {
+        // 资产名随后作文件路径用：带路径分隔符/父目录引用的
+        // 名字一律不选，防写到下载目录之外。
+        if (!isSafeArchiveName(name)) continue
         if (!name.startsWith(PUNCT_MODEL_ASSET_PREFIX)) continue
         if (!name.endsWith("-int8.tar.bz2")) continue
         val match = PUNCT_MODEL_DATE_REGEX.find(name) ?: continue

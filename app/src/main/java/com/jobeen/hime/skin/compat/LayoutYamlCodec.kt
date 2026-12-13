@@ -64,6 +64,9 @@ object LayoutYamlCodec {
     const val MAX_TEXT_BYTES = 1024L * 1024L
     const val MAX_KEYS_PER_LAYOUT = 4096
     const val MAX_ROWS = 128
+    const val MAX_LAYOUTS = 32
+    const val MAX_PRESET_KEYS = 1024
+    const val MAX_ISSUES = 100
 
     /** Hime 布局 id 口径，与 [CustomLayoutStore] 的白名单同值。 */
     private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
@@ -300,12 +303,13 @@ object LayoutYamlCodec {
         val rootMap = root as? JsonObject ?: throw YamlException(R.string.layout_issue_yaml_root_not_map)
         val keyboardsNode = rootMap["preset_keyboards"] as? JsonObject
             ?: throw YamlException(R.string.layout_issue_yaml_missing_keyboards)
-        val presetKeys = (rootMap["preset_keys"] as? JsonObject)?.entries?.associate { (id, node) ->
-            id to resolvePresetKey(node)
-        } ?: emptyMap()
-        val issues = mutableListOf<YamlIssue>()
+        val presetKeys = (rootMap["preset_keys"] as? JsonObject)?.entries
+            ?.take(MAX_PRESET_KEYS)?.associate { (id, node) ->
+                id to resolvePresetKey(node)
+            } ?: emptyMap()
+        val issues = CappedIssues()
         val layouts = linkedMapOf<String, LayoutModel>()
-        for ((id, raw) in keyboardsNode) {
+        for ((id, raw) in keyboardsNode.entries.take(MAX_LAYOUTS + 1)) {
             if (id == "default") continue
             if (!ID_PATTERN.matches(id)) {
                 issues += YamlIssue(null, "", R.string.layout_issue_yaml_bad_id, listOf(id))
@@ -479,7 +483,7 @@ object LayoutYamlCodec {
             }
         }
         fun longPress(): List<SkinAction>? {
-            val metaList = (meta?.get("long_press") as? JsonArray)?.mapNotNull {
+            val metaList = (meta?.get("long_press") as? JsonArray)?.take(16)?.mapNotNull {
                 LayoutActionJson.decode(it)
             }?.ifEmpty { null }
             if (metaList != null) return metaList
@@ -836,4 +840,19 @@ object LayoutYamlCodec {
             return out.toString()
         }
     }
+
+    /** issue 收集上限：超限后丢弃新 issue。 */
+    private class CappedIssues(
+        private val delegate: MutableList<YamlIssue> = mutableListOf(),
+    ) : MutableList<YamlIssue> by delegate {
+        override fun add(element: YamlIssue): Boolean =
+            if (delegate.size >= MAX_ISSUES) false else delegate.add(element)
+
+        override fun addAll(elements: Collection<YamlIssue>): Boolean {
+            var changed = false
+            for (e in elements) changed = add(e) || changed
+            return changed
+        }
+    }
+
 }

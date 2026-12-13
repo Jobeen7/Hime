@@ -8,10 +8,10 @@ territory names, and writes app/src/main/assets/emoji-search.json
 (a flat emoji -> keywords map, Chinese terms first, then English).
 
 Sources (fetched at generation time, see emoji-search-SOURCE.txt):
-- https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/zh.xml
-- https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/en.xml
-- https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/zh/territories.json
-- https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/en/territories.json
+- https://raw.githubusercontent.com/unicode-org/cldr/04675a30359efd9b9f734674d62cf36b01f7bac8/common/annotations/zh.xml
+- https://raw.githubusercontent.com/unicode-org/cldr/04675a30359efd9b9f734674d62cf36b01f7bac8/common/annotations/en.xml
+- https://raw.githubusercontent.com/unicode-org/cldr-json/7d2b9cb11cec08f4d333ad73209deb3df0711c3b/cldr-json/cldr-localenames-full/main/zh/territories.json
+- https://raw.githubusercontent.com/unicode-org/cldr-json/7d2b9cb11cec08f4d333ad73209deb3df0711c3b/cldr-json/cldr-localenames-full/main/en/territories.json
 
 Fallback chain per symbol (first hit wins, group name always appended):
 1. exact CLDR annotation for the symbol;
@@ -64,10 +64,10 @@ HAND_ALIASES = {
 }
 
 URLS = {
-    "zh_ann": "https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/zh.xml",
-    "en_ann": "https://raw.githubusercontent.com/unicode-org/cldr/main/common/annotations/en.xml",
-    "zh_terr": "https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/zh/territories.json",
-    "en_terr": "https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-localenames-full/main/en/territories.json",
+    "zh_ann": "https://raw.githubusercontent.com/unicode-org/cldr/04675a30359efd9b9f734674d62cf36b01f7bac8/common/annotations/zh.xml",
+    "en_ann": "https://raw.githubusercontent.com/unicode-org/cldr/04675a30359efd9b9f734674d62cf36b01f7bac8/common/annotations/en.xml",
+    "zh_terr": "https://raw.githubusercontent.com/unicode-org/cldr-json/7d2b9cb11cec08f4d333ad73209deb3df0711c3b/cldr-json/cldr-localenames-full/main/zh/territories.json",
+    "en_terr": "https://raw.githubusercontent.com/unicode-org/cldr-json/7d2b9cb11cec08f4d333ad73209deb3df0711c3b/cldr-json/cldr-localenames-full/main/en/territories.json",
 }
 
 VS16 = "\ufe0f"
@@ -99,10 +99,16 @@ def parse_emoji_table():
     return groups
 
 
+MAX_FETCH_BYTES = 32 * 1024 * 1024
+
+
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "hime-index-gen/1.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+        data = r.read(MAX_FETCH_BYTES + 1)
+    if len(data) > MAX_FETCH_BYTES:
+        raise ValueError(f"fetch exceeds {MAX_FETCH_BYTES} bytes: {url}")
+    return data
 
 
 def parse_annotations(xml_bytes):

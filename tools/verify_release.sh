@@ -138,10 +138,14 @@ check "versionName" $? "got=$GOT_NAME expected=$EXPECTED_VERSION_NAME"
 check "versionCode" $? "got=$GOT_CODE expected=$EXPECTED_VERSION_CODE"
 
 # 2. 签名指纹（apksigner 证书 SHA-256）
-GOT_SIGNER="$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null \
+APKSIGNER_OUT="$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null)"
+APKSIGNER_RC=$?
+GOT_SIGNER="$(printf '%s' "$APKSIGNER_OUT" \
     | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ' ')"
-[ "$GOT_SIGNER" = "$EXPECTED_SIGNER_SHA256" ]
-check "signer SHA-256" $? "got=$GOT_SIGNER"
+# 指纹对上还不够：apksigner 校验本身必须成功（退出码 0），否则内容被
+# 篡改但证书行还在的包会只靠指纹字符串蒙混过关。
+[ "$APKSIGNER_RC" -eq 0 ] && [ "$GOT_SIGNER" = "$EXPECTED_SIGNER_SHA256" ]
+check "signer SHA-256" $? "got=$GOT_SIGNER apksigner_rc=$APKSIGNER_RC"
 
 # 3. resource.zip 哈希（APK 内 assets/resource.zip 与期望值比对）
 TMPDIR_V="$(mktemp -d)"

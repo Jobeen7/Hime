@@ -36,18 +36,19 @@ class JsPluginStore(private val filesDir: File) {
         val dir = pluginsDir()
         if (!dir.isDirectory) return emptyList()
         val records = mutableListOf<JsPluginRecord>()
-        dir.listFiles()?.forEach { pluginDir ->
+        dir.listFiles()?.take(MAX_PLUGINS)?.forEach { pluginDir ->
+            // 只认目录内真实子目录：符号链接/文件条目不读、不递归删。
+            if (!pluginDir.isDirectory || isSymlink(pluginDir)) return@forEach
             val record = readRecord(pluginDir) ?: return@forEach
             val script = scriptFile(record.meta.id, record.scriptDigest)
-            if (!script.isFile) {
-                // 孤儿元数据：脚本丢了，整条删掉，不留点了报错的记录。
-                runCatching { pluginDir.deleteRecursively() }
+            if (!script.isFile || script.length() > JsPluginMeta.MAX_SCRIPT_BYTES) {
+                runCatching { deletePluginDir(pluginDir) }
                 return@forEach
             }
             if (record.scriptDigest != null &&
                 DigestUtil.sha256Hex(script.readBytes()) != record.scriptDigest
             ) {
-                runCatching { pluginDir.deleteRecursively() }
+                runCatching { deletePluginDir(pluginDir) }
                 return@forEach
             }
             records += record
@@ -59,7 +60,12 @@ class JsPluginStore(private val filesDir: File) {
     fun get(id: String): JsPluginRecord? {
         if (!JsPluginMeta.isValidId(id)) return null
         val record = readRecord(pluginDir(id)) ?: return null
-        if (!scriptFile(id, record.scriptDigest).isFile) return null
+        val script = scriptFile(id, record.scriptDigest)
+        if (!script.isFile || script.length() > JsPluginMeta.MAX_SCRIPT_BYTES) return null
+        // 执行路径同样验摘要：脚本被换掉不得借原插件身份与密钥运行。
+        if (record.scriptDigest != null &&
+            runCatching { DigestUtil.sha256Hex(script.readBytes()) }.getOrNull() != record.scriptDigest
+        ) return null
         return record
     }
 
@@ -107,12 +113,26 @@ class JsPluginStore(private val filesDir: File) {
     @Synchronized
     fun delete(id: String): Boolean {
         if (!JsPluginMeta.isValidId(id)) return false
-        return runCatching { pluginDir(id).deleteRecursively() }.getOrDefault(false)
+        val dir = pluginDir(id)
+        if (!dir.exists()) return false
+        if (isSymlink(dir)) return runCatching { dir.delete() }.getOrDefault(false)
+        return runCatching { deletePluginDir(dir); !dir.exists() }.getOrDefault(false)
+    }
+
+    private fun isSymlink(file: File): Boolean =
+        runCatching { file.canonicalFile != file.absoluteFile }.getOrDefault(true)
+
+    /** 只删插件目录内一层普通文件再删目录，不跟随符号链接递归。 */
+    private fun deletePluginDir(dir: File) {
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory && !isSymlink(child)) deletePluginDir(child) else child.delete()
+        }
+        dir.delete()
     }
 
     private fun readRecord(dir: File): JsPluginRecord? {
         val meta = File(dir, META_NAME)
-        if (!meta.isFile) return null
+        if (!meta.isFile || meta.length() > MAX_META_BYTES) return null
         val record = runCatching { JsPluginRecord.decode(meta.readText()) }.getOrNull() ?: return null
         if (record.meta.id != dir.name) return null
         return record
@@ -122,5 +142,7 @@ class JsPluginStore(private val filesDir: File) {
         const val DIR_NAME = "js_toolbar_plugins"
         const val META_NAME = "meta.json"
         const val LEGACY_SCRIPT_NAME = "plugin.js"
+        private const val MAX_PLUGINS = 256
+        private const val MAX_META_BYTES = 64 * 1024L
     }
 }

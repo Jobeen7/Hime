@@ -72,6 +72,19 @@ sealed class ThemeBindingResult {
     data class Failed(val reason: String, val detail: String) : ThemeBindingResult()
 }
 
+/**
+ * 自定义按键音路径只认包内相对路径：绝对路径/穿越段/反斜杠一律拒，
+ * 防主题包把任意可读音频文件绑成按键音。
+ */
+fun isSafeRelativeSoundPath(path: String): Boolean {
+    val p = path.trim()
+    if (p.isEmpty() || p.length > 256) return false
+    if (p.startsWith("/") || p.startsWith("~") || p.contains('\\') || p.contains(':')) {
+        return false
+    }
+    return p.split('/').none { it.isEmpty() || it == "." || it == ".." }
+}
+
 object ThemeBindingParser {
 
     /**
@@ -96,7 +109,7 @@ object ThemeBindingParser {
         val iconThemeId = when (val v = root["bindIconTheme"]) {
             null, is JsonNull -> null
             is JsonPrimitive ->
-                if (v.isString) v.content
+                if (v.isString) v.content.take(128)
                 else return ThemeBindingResult.Failed(
                     "invalid_binding_icon_theme", "bindIconTheme is not a string",
                 )
@@ -107,7 +120,7 @@ object ThemeBindingParser {
         val layoutId = when (val v = root["bindLayout"]) {
             null, is JsonNull -> null
             is JsonPrimitive ->
-                if (v.isString) v.content
+                if (v.isString) v.content.take(128)
                 else return ThemeBindingResult.Failed(
                     "invalid_binding_layout", "bindLayout is not a string",
                 )
@@ -147,11 +160,17 @@ object ThemeBindingParser {
                 }
                 val customSoundPath = when (val v = raw["customSoundPath"]) {
                     null, is JsonNull -> null
-                    is JsonPrimitive ->
-                        if (v.isString) v.content.takeIf { it.isNotBlank() }
-                        else return ThemeBindingResult.Failed(
+                    is JsonPrimitive -> when {
+                        !v.isString -> return ThemeBindingResult.Failed(
                             "invalid_binding_sound", "sound.customSoundPath is not a string",
                         )
+                        v.content.isBlank() -> null
+                        isSafeRelativeSoundPath(v.content) -> v.content.trim()
+                        else -> return ThemeBindingResult.Failed(
+                            "invalid_binding_sound",
+                            "sound.customSoundPath is not a pack-relative path",
+                        )
+                    }
                     else -> return ThemeBindingResult.Failed(
                         "invalid_binding_sound", "sound.customSoundPath is not a string",
                     )

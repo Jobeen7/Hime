@@ -21,6 +21,10 @@
         <exclude domain="sharedpref" path="user_dict_sync.xml" />
     <exclude domain="sharedpref" path="clipboard_sync.xml" />
     <exclude domain="sharedpref" path="merge_prefs.xml" />
+        <exclude domain="sharedpref" path="assistant_history.xml" />
+        <exclude domain="sharedpref" path="assistant_connection.xml" />
+        <exclude domain="sharedpref" path="cloud_voice.xml" />
+        <exclude domain="sharedpref" path="js_toolbar_plugins.xml" />
         <exclude domain="sharedpref" path="speech_model_prefs.xml" />
         <exclude domain="sharedpref" path="wanxiang_update.xml" />
         <exclude domain="external" path="shared/" />
@@ -44,6 +48,10 @@
         <exclude domain="sharedpref" path="user_dict_sync.xml" />
     <exclude domain="sharedpref" path="clipboard_sync.xml" />
     <exclude domain="sharedpref" path="merge_prefs.xml" />
+        <exclude domain="sharedpref" path="assistant_history.xml" />
+        <exclude domain="sharedpref" path="assistant_connection.xml" />
+        <exclude domain="sharedpref" path="cloud_voice.xml" />
+        <exclude domain="sharedpref" path="js_toolbar_plugins.xml" />
         <exclude domain="sharedpref" path="speech_model_prefs.xml" />
         <exclude domain="sharedpref" path="wanxiang_update.xml" />
         <exclude domain="external" path="shared/" />

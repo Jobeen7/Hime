@@ -59,6 +59,16 @@ class UserCollocationStore(
      */
     private var flushGeneration = 0L
 
+    /**
+     * 清除代次：clear()/reload() 递增。排队中的写盘快照在写锁内
+     * 复核代次，清除前快照不得把已清搭配写回磁盘。
+     */
+    @Volatile
+    private var clearEpoch = 0L
+
+    /** 写盘/删文件共用锁：与 clear() 的删文件互斥（锁序 lock→writeLock）。 */
+    private val writeLock = Any()
+
     /** 已挂起的延时写盘任务（仅当 dirtyCount > 0 时存在）；锁内访问。 */
     private var pendingFlush: java.util.concurrent.ScheduledFuture<*>? = null
 
@@ -78,6 +88,9 @@ class UserCollocationStore(
         if (loaded) return
         runCatching {
             if (file.isFile) {
+                if (file.length() > MAX_FILE_BYTES) {
+                    throw java.io.IOException("user collocations file exceeds limit")
+                }
                 parseInto(file.readText(Charsets.UTF_8), table)
                 evictStaleLocked(today())
             } else if (file.exists()) {
@@ -196,6 +209,7 @@ class UserCollocationStore(
         val text: String
         val pendingDirty: Int
         val generationAtSchedule: Long
+        val epochAtSchedule: Long
         synchronized(lock) {
             if (loadFailed) return false
             if (dirtyCount == 0) return true
@@ -207,10 +221,14 @@ class UserCollocationStore(
             }.getOrNull() ?: return false
             pendingDirty = dirtyCount
             generationAtSchedule = flushGeneration
+            epochAtSchedule = clearEpoch
             dirtyCount = 0
             lastFlushMs = System.currentTimeMillis()
         }
-        val ok = writeSnapshotToDisk(text)
+        val ok = synchronized(writeLock) {
+            // 清除已发生：本快照作废，不写回已清数据（视为已处理）。
+            clearEpoch != epochAtSchedule || writeSnapshotToDisk(text)
+        }
         synchronized(lock) {
             if (ok) {
                 flushCount++
@@ -234,8 +252,16 @@ class UserCollocationStore(
     fun clear(): Boolean {
         synchronized(lock) {
             if (file.exists() && !file.isFile) return false
-            if (file.exists() && !file.delete()) return false
-            runCatching { File(file.parentFile, file.name + ".tmp").delete() }
+            // 先递增代次再删文件，且删文件与在途写盘同锁互斥：
+            // 已排队/正在写的清除前快照要么先写完被删掉，
+            // 要么复核代次后放弃，不会复活已清搭配。
+            clearEpoch++
+            val deleted = synchronized(writeLock) {
+                val ok = !file.exists() || file.delete()
+                runCatching { File(file.parentFile, file.name + ".tmp").delete() }
+                ok
+            }
+            if (!deleted) return false
             pendingFlush?.cancel(false)
             pendingFlush = null
             table.clear()
@@ -253,6 +279,7 @@ class UserCollocationStore(
      */
     fun reload() {
         synchronized(lock) {
+            clearEpoch++
             pendingFlush?.cancel(false)
             pendingFlush = null
             dirtyCount = 0
@@ -276,6 +303,8 @@ class UserCollocationStore(
                 dirtyCount = 0
             }
             var imported = 0
+            var totalPairs = 0
+            for ((_, inner) in table) totalPairs += inner.size
             val day = today()
             for ((prev, next, rawCount) in entries) {
                 if (!isLearnableSegment(prev) || !isLearnableSegment(next)) continue
@@ -283,6 +312,8 @@ class UserCollocationStore(
                 val inner = table.getOrPut(prev) { HashMap() }
                 val e = inner[next]
                 if (e == null) {
+                    if (totalPairs >= MAX_PAIRS) continue
+                    totalPairs++
                     inner[next] = Entry(count, day)
                     imported++
                 } else {
@@ -291,7 +322,15 @@ class UserCollocationStore(
                 }
                 dirtyCount++
             }
-            if (dirtyCount > 0) ensureDelayedFlushLocked(System.currentTimeMillis())
+            if (!merge) {
+                // 替换导入（含导入为空）：旧快照作废并立即安排写盘，
+                // 否则磁盘旧表会在下次加载时复活。
+                clearEpoch++
+                dirtyCount++
+                scheduleFlushLocked(System.currentTimeMillis())
+            } else if (dirtyCount > 0) {
+                ensureDelayedFlushLocked(System.currentTimeMillis())
+            }
             return imported
         }
     }
@@ -356,12 +395,15 @@ class UserCollocationStore(
         }
         val pendingDirty = dirtyCount
         val generationAtSchedule = flushGeneration
+        val epochAtSchedule = clearEpoch
         dirtyCount = 0
         // 节流基准在安排时即更新（见本函数注释）：异步写盘完成前
         // lastFlushMs 若仍为旧值，突发学习会反复撞上“已满间隔”。
         lastFlushMs = now
         flushScheduler.execute {
-            val ok = writeSnapshotToDisk(text)
+            val ok = synchronized(writeLock) {
+                clearEpoch != epochAtSchedule || writeSnapshotToDisk(text)
+            }
             synchronized(lock) {
                 if (ok) {
                     flushCount++
@@ -412,6 +454,9 @@ class UserCollocationStore(
 
     companion object {
         const val MAX_PAIRS = 20_000
+
+        /** 落盘文件大小上限：合法表至多 MAX_PAIRS 行，8 MiB 留足余量。 */
+        const val MAX_FILE_BYTES = 8L * 1024 * 1024
         const val FLUSH_EVERY = 40
         /** 写盘最小间隔：两次实际写盘之间至少隔这么久（突发学习节流用）。 */
         const val FLUSH_DELAY_MS = 30_000L
@@ -452,14 +497,21 @@ class UserCollocationStore(
 
         fun parseInto(text: String, table: MutableMap<String, HashMap<String, Entry>>) {
             table.clear()
+            var entries = 0
             for (line in text.split('\n')) {
                 if (line.isEmpty()) continue
                 val parts = line.split('\t')
                 if (parts.size != 4) continue
                 val count = parts[2].toIntOrNull() ?: continue
                 val day = parts[3].toLongOrNull() ?: continue
-                if (parts[0].isEmpty() || parts[1].isEmpty() || count <= 0) continue
-                table.getOrPut(parts[0]) { HashMap() }[parts[1]] = Entry(count, day)
+                if (count <= 0) continue
+                if (!isLearnableSegment(parts[0]) || !isLearnableSegment(parts[1])) continue
+                val inner = table.getOrPut(parts[0]) { HashMap() }
+                if (parts[1] !in inner) {
+                    if (entries >= MAX_PAIRS) continue
+                    entries++
+                }
+                inner[parts[1]] = Entry(count, day)
             }
         }
 

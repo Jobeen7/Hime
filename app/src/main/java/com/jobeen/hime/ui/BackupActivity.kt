@@ -36,7 +36,9 @@ class BackupActivity : ImeActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        pendingBackupPassword?.let { outState.putCharArray(KEY_PENDING_PASSWORD, it) }
+        // 安全：备份口令不进系统持有的 saved instance state Bundle；
+        // 只存进程内静态位（旋转可恢复，进程死后须重新输入）。
+        pendingPasswordHolder = pendingBackupPassword
         pendingRestoreUri?.let { outState.putParcelable(KEY_PENDING_RESTORE_URI, it) }
     }
 
@@ -45,6 +47,7 @@ class BackupActivity : ImeActivity() {
     ) { uri: Uri? ->
         val password = pendingBackupPassword
         pendingBackupPassword = null
+        pendingPasswordHolder = null
         if (uri != null && password != null) {
             doCreateBackup(uri, password)
         } else {
@@ -65,7 +68,8 @@ class BackupActivity : ImeActivity() {
     override fun onCreateBeforeContent(savedInstanceState: Bundle?) {
         // U-S4：重建时恢复 SAF 待办输入；还原 URI 在则重弹口令框，
         // 否则用户选好文件后无处输口令。
-        pendingBackupPassword = savedInstanceState?.getCharArray(KEY_PENDING_PASSWORD)
+        pendingBackupPassword = pendingPasswordHolder
+        pendingPasswordHolder = null
         @Suppress("DEPRECATION")
         pendingRestoreUri = savedInstanceState?.getParcelable(KEY_PENDING_RESTORE_URI)
         if (pendingRestoreUri != null) {
@@ -164,7 +168,8 @@ class BackupActivity : ImeActivity() {
     }
 
     companion object {
-        private const val KEY_PENDING_PASSWORD = "pending_backup_password"
+                // 进程内口令暂存（不进 Bundle，见 onSaveInstanceState）。
+        private var pendingPasswordHolder: CharArray? = null
         private const val KEY_PENDING_RESTORE_URI = "pending_restore_uri"
     }
 

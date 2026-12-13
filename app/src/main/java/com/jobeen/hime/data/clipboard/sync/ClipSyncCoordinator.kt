@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -66,11 +67,50 @@ object ClipSyncCoordinator {
     private const val AUTO_SYNC_MIN_INTERVAL_MS = 5_000L
     /** B4(a)：历史分页上限（服务端每页约 50 条，20 页即约 1000 条封顶，防失控循环）。 */
     private const val MAX_HISTORY_PAGES = 20
+    /** 历史总条数封顶（跨页累计，与 20 页×约 50 条同口径）。 */
+    internal const val MAX_HISTORY_RECORDS = 1000
+    /** ClipCascade 单会话入站条数封顶（与差分上限同口径）。 */
+    internal const val MAX_CASCADE_INBOUND = 256
 
     /** OneClip SSE 常驻监听（单例）：断开后 5 秒退避重连；后端切走或反配置时退出。 */
     private val liveWatchLock = Any()
     private var liveWatchJob: Job? = null
     private var liveWatchClient: OneClipClient? = null
+    private var liveWatchConfigKey: String? = null
+    /** SSE 事件合并：同一时刻至多一个排队同步，事件洪泛不堆协程。 */
+    private val sseSyncQueued = AtomicBoolean(false)
+    private val lastSseSyncAt = AtomicLong(0L)
+
+    private fun configKey(config: ClipSyncServerConfig): String =
+        "${config.backend}|${config.serverAddress}|${config.username}|${config.allowPlaintext}"
+
+    /**
+     * ClipCascade 入站闸（纯逻辑，供单测）：过滤规则＋会话内去重＋
+     * 条数封顶，与拉取路径同一口径；超限/被拒/重复返回 null。
+     */
+    internal class ClipCascadeInboundGate(
+        private val rules: ClipSyncFilterRules,
+        private val maxItems: Int = MAX_CASCADE_INBOUND,
+    ) {
+        private val seenIds = HashSet<String>()
+        private var accepted = 0
+
+        @Synchronized
+        fun accept(text: String): ClipSyncItem? {
+            if (text.isBlank() || accepted >= maxItems) return null
+            val item = ClipSyncItem(
+                id = "cc" + ClipSyncWire.sha256Hex16(text.toByteArray(Charsets.UTF_8)),
+                kind = ClipKind.TEXT,
+                text = text,
+                sourceDevice = "clipcascade",
+            )
+            if (!seenIds.add(item.id)) return null
+            if (ClipSyncFilter.rejectReason(item, rules) != null) return null
+            val filtered = ClipSyncProtocol.filter(item) ?: return null
+            accepted++
+            return filtered
+        }
+    }
 
     fun isConfigured(context: Context): Boolean =
         ClipSyncPrefs.loadConfig(context.applicationContext).isConfigured
@@ -136,18 +176,50 @@ object ClipSyncCoordinator {
     fun startOneClipLiveSync(context: Context) {
         if (!gateEnabled()) return
         val app = context.applicationContext
+        val currentKey = configKey(ClipSyncPrefs.loadConfig(app))
         synchronized(liveWatchLock) {
-            if (liveWatchJob?.isActive == true) return
+            if (liveWatchJob?.isActive == true) {
+                if (liveWatchConfigKey == currentKey) return
+                // 配置已变：旧监听连的是旧服务器，必须换掉，不能因
+                // 已有 job 就让旧服务器继续触发同步。
+                liveWatchJob?.cancel()
+                liveWatchClient?.stopEvents()
+                liveWatchClient = null
+            }
+            liveWatchConfigKey = currentKey
             liveWatchJob = appScope.launch(Dispatchers.IO) {
                 while (isActive) {
                     if (!gateEnabled()) return@launch
                     val config = ClipSyncPrefs.loadConfig(app)
                     if (!config.isConfigured || config.backend != ClipSyncBackend.ONE_CLIP) return@launch
+                    if (configKey(config) != currentKey) return@launch
                     val client = OneClipClient(config)
                     synchronized(liveWatchLock) { liveWatchClient = client }
                     try {
                         client.watchEvents {
-                            appScope.launch(Dispatchers.IO) { syncNow(app) }
+                            // 配置中途变更/清空：旧服务器事件不再触发同步。
+                            val nowConfig = ClipSyncPrefs.loadConfig(app)
+                            if (!nowConfig.isConfigured ||
+                                configKey(nowConfig) != currentKey
+                            ) {
+                                stopOneClipLiveSync()
+                                return@watchEvents
+                            }
+                            // 合并＋节流：洪泛事件至多排一个延迟同步，
+                            // 且与快捷同步同 5 秒最小间隔。
+                            if (sseSyncQueued.compareAndSet(false, true)) {
+                                appScope.launch(Dispatchers.IO) {
+                                    try {
+                                        val wait = AUTO_SYNC_MIN_INTERVAL_MS -
+                                            (System.currentTimeMillis() - lastSseSyncAt.get())
+                                        if (wait > 0) delay(wait)
+                                        lastSseSyncAt.set(System.currentTimeMillis())
+                                        syncNow(app)
+                                    } finally {
+                                        sseSyncQueued.set(false)
+                                    }
+                                }
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -171,6 +243,7 @@ object ClipSyncCoordinator {
             liveWatchJob = null
             liveWatchClient?.stopEvents()
             liveWatchClient = null
+            liveWatchConfigKey = null
         }
     }
 
@@ -348,21 +421,15 @@ object ClipSyncCoordinator {
             }
             ClipSyncBackend.CLIP_CASCADE -> {
                 val client = ClipCascadeClient(config)
+                val inbound = ClipCascadeInboundGate(rules)
                 try {
                     client.connect { payload ->
-                        if (payload.type == "text" && payload.payload.isNotBlank()) {
-                            appScope.launch(Dispatchers.IO) {
-                                ClipboardManager.addRemoteEntry(
-                                    app,
-                                    ClipSyncItem(
-                                        id = "cc" + ClipSyncWire.sha256Hex16(
-                                            payload.payload.toByteArray(Charsets.UTF_8),
-                                        ),
-                                        kind = ClipKind.TEXT,
-                                        text = payload.payload,
-                                        sourceDevice = "clipcascade",
-                                    ),
-                                )
+                        if (payload.type == "text") {
+                            val item = inbound.accept(payload.payload)
+                            if (item != null) {
+                                appScope.launch(Dispatchers.IO) {
+                                    ClipboardManager.addRemoteEntry(app, item)
+                                }
                             }
                         }
                     }
@@ -386,6 +453,8 @@ object ClipSyncCoordinator {
      * 本地历史不存图片行：本函数只上传，不进 Room。
      */
     suspend fun pushAttachment(app: Context, uri: Uri): Boolean {
+        // 与 syncNow 同门控：剪贴板同步关时附件也不得上传。
+        if (!gateEnabled()) return false
         val context = app.applicationContext
         val config = ClipSyncPrefs.loadConfig(context)
         if (!config.isConfigured || !ClipSyncPrefs.isAttachmentSyncEnabled(context)) return false
@@ -472,6 +541,27 @@ object ClipSyncCoordinator {
      * 不展示点不开的远端图片行。
      * 返回（条目，未校验？）。
      */
+    /** 下载前先过用户过滤规则（禁用后缀/体积上限）：被拒附件不下载、不落盘。 */
+    private fun attachmentRejectedByRules(
+        app: Context,
+        base: ClipSyncItem,
+        dataName: String,
+        declaredSize: Long,
+    ): Boolean {
+        val rules = ClipSyncPrefs.loadFilterRules(app)
+        val probe = base.copy(
+            kind = if (base.kind == ClipKind.IMAGE) ClipKind.IMAGE else ClipKind.FILE,
+            localUri = dataName,
+            sizeBytes = declaredSize.coerceAtLeast(0),
+        )
+        return ClipSyncFilter.rejectReason(probe, rules) != null
+    }
+
+    private fun downloadedOverUserLimit(app: Context, file: File): Boolean {
+        val max = ClipSyncPrefs.loadFilterRules(app).maxFileSizeBytes ?: return false
+        return file.length() > max
+    }
+
     private suspend fun resolveCurrentAttachment(
         app: Context,
         client: SyncClipboardClient,
@@ -480,10 +570,17 @@ object ClipSyncCoordinator {
         val base = item.toSyncItem()
         if (!item.hasData || item.dataName.isBlank()) return base to false
         if (item.size > ClipSyncWire.MAX_TRANSFER_BYTES) return null to false
+        if (attachmentRejectedByRules(app, base, item.dataName, item.size)) {
+            return null to false
+        }
         val dir = ClipAttachmentTransfer.attachmentDir(app.cacheDir).apply { mkdirs() }
         val tmp = File.createTempFile("recv-", ".tmp", dir)
         return try {
             client.downloadFile(item.dataName, tmp, item.size)
+            if (downloadedOverUserLimit(app, tmp)) {
+                tmp.delete()
+                return null to false
+            }
             val actualHash = DigestUtil.sha256Hex(tmp)
             val hasHash = ClipAttachmentTransfer.isSha256Hex(item.hash)
             if (hasHash && !actualHash.equals(item.hash, ignoreCase = true)) {
@@ -500,6 +597,7 @@ object ClipSyncCoordinator {
                 tmp.delete()
                 return null to false
             }
+            ClipAttachmentTransfer.pruneAttachments(dir)
             base.copy(localUri = final.absolutePath) to !hasHash
         } catch (e: CancellationException) {
             tmp.delete()
@@ -525,11 +623,21 @@ object ClipSyncCoordinator {
     ): Pair<ClipSyncItem?, Boolean> {
         val base = item.toSyncItem()
         if (!item.hasData || item.dataName.isBlank()) return base to false
+        if (item.size > ClipSyncWire.MAX_TRANSFER_BYTES) return null to false
+        if (attachmentRejectedByRules(app, base, item.dataName, item.size)) {
+            return null to false
+        }
         val dir = ClipAttachmentTransfer.attachmentDir(app.cacheDir).apply { mkdirs() }
         val tmp = File.createTempFile("recv-", ".tmp", dir)
         return try {
-            val bytes = client.downloadImage(item.dataName) ?: return null to false
-            tmp.outputStream().use { it.write(bytes) }
+            if (!client.downloadImageToFile(item.dataName, tmp)) {
+                tmp.delete()
+                return null to false
+            }
+            if (downloadedOverUserLimit(app, tmp)) {
+                tmp.delete()
+                return null to false
+            }
             if (item.size > 0 && tmp.length() != item.size) {
                 Timber.w("OneClip image size mismatch: landed ${tmp.length()}, declared ${item.size}")
                 tmp.delete()
@@ -544,6 +652,7 @@ object ClipSyncCoordinator {
                 tmp.delete()
                 return null to false
             }
+            ClipAttachmentTransfer.pruneAttachments(dir)
             base.copy(
                 text = base.text.ifBlank { item.dataName },
                 localUri = final.absolutePath,
@@ -580,9 +689,11 @@ object ClipSyncCoordinator {
      */
     internal suspend fun fetchHistoryPages(
         maxPages: Int,
+        maxRecords: Int = MAX_HISTORY_RECORDS,
         fetchPage: suspend (Int) -> List<ClipSyncWire.SyncClipboardHistoryRecord>?,
     ): List<List<ClipSyncWire.SyncClipboardHistoryRecord>>? {
         val pages = ArrayList<List<ClipSyncWire.SyncClipboardHistoryRecord>>()
+        var total = 0
         for (page in 1..maxPages) {
             val records = fetchPage(page)
             if (records == null) {
@@ -590,7 +701,11 @@ object ClipSyncCoordinator {
                 throw IOException("clipboard history page $page unavailable")
             }
             if (records.isEmpty()) break
-            pages += records
+            // 跨页总条数封顶：截断最后一页后停止，不无界保留。
+            val kept = records.take((maxRecords - total).coerceAtLeast(0))
+            if (kept.isNotEmpty()) pages += kept
+            total += kept.size
+            if (total >= maxRecords) break
         }
         return pages
     }

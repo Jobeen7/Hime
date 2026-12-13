@@ -399,15 +399,22 @@ class ImeInputMethodService : InputMethodService() {
     internal fun consumeFieldIdentityChangeForCloudVoice(): Boolean =
         fieldIdentityLatch.consume()
 
-    private fun trackInputField(info: EditorInfo?, gateChanged: Boolean = false): Boolean {
+    private fun trackInputField(
+        info: EditorInfo?,
+        gateChanged: Boolean = false,
+        restarting: Boolean = false,
+    ): Boolean {
+        val unprovenRestart = shouldInvalidateOnRestart(restarting, inputFieldTracker.hasPrevious)
         val changed = inputFieldTracker.track(InputFieldKey.of(info))
-        if (changed || gateChanged) {
+        if (changed || gateChanged || unprovenRestart) {
             invalidateSpeechAfterInputEnd()
         }
-        return changed
+        return changed || unprovenRestart
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         // 输入框获焦比输入视图弹出更早一步：语音预热/存活预检抢在这里
         // 发起，等用户点开键盘、长按语音时冷加载多半已经完成（函数内
         // 部按连接状态与节流自判，重复调用无副作用）
@@ -425,13 +432,11 @@ class ImeInputMethodService : InputMethodService() {
         // 传入——四项比对在微信各会话上恒判不变，复位门已逃出该盲区，
         // 语音作废须跟同一信号。判变同时锁存（V-中1），留到视图弹出
         // 时供窗口层停云端会话。
-        fieldIdentityLatch.note(trackInputField(attribute, resetGate))
+        fieldIdentityLatch.note(trackInputField(attribute, resetGate, restarting))
         DiagLog.i(
             "wo12reset",
             "start_input",
             mapOf(
-                "pkg" to attribute?.packageName,
-                "fieldId" to attribute?.fieldId,
                 "inputType" to attribute?.inputType?.let { "0x%08x".format(it) },
                 "imeOptions" to attribute?.imeOptions?.let { "0x%08x".format(it) },
                 "restarting" to restarting,
@@ -474,8 +479,6 @@ class ImeInputMethodService : InputMethodService() {
             "wo12reset",
             "start_input_view",
             mapOf(
-                "pkg" to info.packageName,
-                "fieldId" to info.fieldId,
                 "inputType" to "0x%08x".format(info.inputType),
                 "imeOptions" to "0x%08x".format(info.imeOptions),
                 "restarting" to restarting,
@@ -552,6 +555,8 @@ class ImeInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        inlineAutofillGeneration++
+        keyboardWindow?.view?.showInlineAutofill(emptyList(), emptyList())
         showingDialog?.dismiss()
         // 录音中切换输入框：立即丢弃本次录音。否则识别结果会经
         // activeInputConnection() 写进新输入框，且待定文字会残留在旧框。

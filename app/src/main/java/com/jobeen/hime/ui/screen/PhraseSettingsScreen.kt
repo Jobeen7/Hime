@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.ComponentActivity
@@ -456,6 +458,12 @@ private fun VariableRow(
             onValueChange = { draft.value = it },
             label = { Text("value") },
             singleLine = true,
+            // 安全：isSecure 变量按其定义掩码显示，不在编辑页明文暴露。
+            visualTransformation = if (draft.isSecure) {
+                PasswordVisualTransformation()
+            } else {
+                VisualTransformation.None
+            },
             modifier = Modifier.weight(1f),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

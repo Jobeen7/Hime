@@ -10,6 +10,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,10 +84,22 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
         is ClipSyncCoordinator.SyncResult.Failed ->
             stringResource(R.string.clipboard_sync_failed, r.reason)
     }
+    // 安全：地址/账号/口令/后端/明文开关只进草稿态，逐键落盘会把
+    // 半编辑地址与旧口令配对，自动同步随即把剪贴板与旧口令发往未确认
+    // 的主机。草稿在离页、测试、立即同步前整份提交（与原逐键保存的
+    // 用户口径一致：改完离开即生效），编辑期间自动同步只用旧配置。
+    var savedConfig by remember { mutableStateOf(config) }
     fun saveConfig(next: ClipSyncServerConfig) {
         config = next
-        ClipSyncPrefs.saveConfig(context, next)
     }
+    fun commitConfig() {
+        if (config != savedConfig) {
+            ClipSyncPrefs.saveConfig(context, config)
+            savedConfig = config
+        }
+    }
+    val latestCommit by rememberUpdatedState(::commitConfig)
+    DisposableEffect(Unit) { onDispose { latestCommit() } }
 
     // S22：后端切走 OneClip 时停常驻 SSE 监听（下次 OneClip 同步成功再挂）。
     fun selectBackend(backend: ClipSyncBackend) {
@@ -222,6 +236,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         text = stringResource(R.string.clipboard_sync_test_button),
                         onClick = {
                             testPassed = null
+                            commitConfig()
                             scope.launch {
                                 testPassed = ClipSyncCoordinator.testConnection(context)
                             }
@@ -238,6 +253,7 @@ fun ClipboardSyncSettingsScreen(onBack: () -> Unit) {
                         text = stringResource(R.string.clipboard_sync_now_button),
                         onClick = {
                             lastSync = null
+                            commitConfig()
                             scope.launch {
                                 lastSync = ClipSyncCoordinator.syncNow(context)
                             }

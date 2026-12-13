@@ -49,6 +49,9 @@ import com.jobeen.hime.skin.diag.DiagLog
 object WebDavSync {
 
     private val client = HttpClientFactory.noSslDowngrade()
+        .addNetworkInterceptor(
+            com.jobeen.hime.data.clipboard.sync.ClipSyncTransport.RedirectGuardInterceptor,
+        )
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -72,22 +75,43 @@ object WebDavSync {
     /** 服务器上的文件名：每本词典一个文件，多设备共用 */
     fun remoteFileName(dictName: String): String = "$dictName.userdict.txt"
 
+    @Volatile private var activeConfig: UserDictPrefs.WebDavConfig? = null
+    @Volatile private var activeConfigGeneration: Long = -1L
+    private fun beginConfigRun() {
+        activeConfig = null
+        activeConfigGeneration = -1L
+    }
+
+    private fun config(): UserDictPrefs.WebDavConfig =
+        activeConfig ?: UserDictPrefs.snapshot()
+
+    private fun configSyncDirUrl(): String = config().syncDirUrl()
+
     private fun remoteUrl(fileName: String): String {
         // 文件名按 path segment 做百分号编码（空格编为 %20 而非 +）
         val encoded = fileName.split("/").joinToString("/") {
             URLEncoder.encode(it, Charsets.UTF_8.name()).replace("+", "%20")
         }
-        return "${UserDictPrefs.syncDirUrl()}/$encoded"
+        return "${configSyncDirUrl()}/$encoded"
     }
 
-    private fun authHeader(): String =
-        Credentials.basic(UserDictPrefs.username, UserDictPrefs.password, Charsets.UTF_8)
+    private fun authHeader(): String {
+        val c = config()
+        return Credentials.basic(c.username, c.password, Charsets.UTF_8)
+    }
 
     private fun checkConfigured() {
         // 旧单别名 WebDAV 密码一次性迁到命名空间别名（G2-D5 合并）：
         // 每次同步入口都走这里，已迁移时为 no-op。
         UserDictPrefs.migrateLegacyPasswordIfNeeded()
-        val server = UserDictPrefs.normalizedServer()
+        val generation = UserDictPrefs.configGeneration()
+        if (activeConfig == null || !syncMutex.isLocked) {
+            activeConfig = UserDictPrefs.snapshot()
+            activeConfigGeneration = generation
+        } else if (generation != activeConfigGeneration) {
+            throw IllegalStateException("同步配置已变更，请重新同步")
+        }
+        val server = config().normalizedServer()
         require(server.startsWith("http://") || server.startsWith("https://")) {
             "服务器地址须以 http:// 或 https:// 开头"
         }
@@ -97,8 +121,8 @@ object WebDavSync {
             "服务器使用明文 HTTP，账号密码与词典内容会被明文传输。" +
                 "请改用 HTTPS，或在用户词典页的「高级」中开启「允许 HTTP 明文传输（仅可信网络）」并确认风险后再同步"
         }
-        require(UserDictPrefs.username.isNotBlank()) { "请填写用户名" }
-        require(UserDictPrefs.password.isNotEmpty()) { "请填写密码" }
+        require(config().username.isNotBlank()) { "请填写用户名" }
+        require(config().password.isNotEmpty()) { "请填写密码" }
     }
 
     /**
@@ -106,8 +130,8 @@ object WebDavSync {
      * 目录已存在时返回 405 属正常；其他失败不抛错，后续 PUT 会报出真实原因。
      */
     private fun ensureSyncDir() {
-        if (UserDictPrefs.normalizedSyncPath().isEmpty()) return
-        transport.mkcolQuiet(UserDictPrefs.syncDirUrl())
+        if (config().normalizedSyncPath().isEmpty()) return
+        transport.mkcolQuiet(configSyncDirUrl())
     }
 
     // 同步口径（清点 S1 定论施工）：ETag 状态机整套退场——不再
@@ -382,7 +406,7 @@ object WebDavSync {
      * 必须在后台线程调用。
      */
     suspend fun upload(dictName: String, session: RimeSession): Result<Int> =
-        syncMutex.withLock { uploadLocked(dictName, session) }
+        syncMutex.withLock { beginConfigRun(); uploadLocked(dictName, session) }
 
     private suspend fun uploadLocked(dictName: String, session: RimeSession): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
@@ -507,7 +531,7 @@ object WebDavSync {
             <?xml version="1.0" encoding="utf-8"?>
             <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>
         """.trimIndent().toRequestBody("application/xml; charset=utf-8".toMediaType())
-        val request = transport.request("${UserDictPrefs.syncDirUrl()}/")
+        val request = transport.request("${configSyncDirUrl()}/")
             .header("Depth", "1")
             .method("PROPFIND", body)
             .build()
@@ -575,8 +599,29 @@ object WebDavSync {
      * 目录自身（坚果云有时不带末尾斜杠）和子目录都会被标记为 isDirectory，
      * 避免把它们当成文件去 GET（坚果云会回 403 Can not download collection）。
      */
+    internal fun checkPropfindXml(xml: String) {
+        val lower = xml.lowercase()
+        var opens = 0
+        var closes = 0
+        var i = 0
+        while (i < lower.length) {
+            val open = lower.indexOf("response>", i)
+            if (open < 0) break
+            // 开标签 <...response> 与闭标签 </...response> 区分：前一字符为 /
+            val lt = lower.lastIndexOf('<', open)
+            if (lt >= 0 && open - lt <= 12) {
+                if (lt + 1 < lower.length && lower[lt + 1] == '/') closes++ else opens++
+            }
+            i = open + 9
+        }
+        if (opens > MAX_PROPFIND_ENTRIES || opens != closes) {
+            throw IOException("PROPFIND response tags invalid: opens=$opens closes=$closes")
+        }
+    }
+
     internal fun parseRemoteEntries(xml: String): List<RemoteEntry> {
-        val dirPath = runCatching { URI(UserDictPrefs.syncDirUrl()).path }.getOrDefault("").trimEnd('/')
+        checkPropfindXml(xml)
+        val dirPath = runCatching { URI(configSyncDirUrl()).path }.getOrDefault("").trimEnd('/')
         val entries = responseRegex.findAll(xml)
             .mapNotNull { match ->
                 val content = match.groupValues[1]
@@ -670,6 +715,79 @@ object WebDavSync {
     internal fun isSnapshotContent(text: String): Boolean {
         val (codeFirstVotes, phraseFirstVotes) = countColumnOrderVotes(text)
         return codeFirstVotes > phraseFirstVotes && codeFirstVotes > 0
+    }
+
+    private fun boundedLines(file: File, block: (String) -> Unit) {
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            val sb = StringBuilder()
+            while (true) {
+                val c = reader.read()
+                if (c < 0) break
+                if (c == '\n'.code) {
+                    block(sb.toString().trimEnd('\r'))
+                    sb.setLength(0)
+                } else {
+                    if (sb.length >= 65_536) throw IllegalStateException("词典行过长，拒绝处理")
+                    sb.append(c.toChar())
+                }
+            }
+            if (sb.isNotEmpty()) block(sb.toString().trimEnd('\r'))
+        }
+    }
+
+    internal fun isSnapshotFile(file: File): Boolean {
+        var codeFirst = 0
+        var phraseFirst = 0
+        boundedLines(file) { raw ->
+            val (a, b) = countColumnOrderVotes(raw)
+            codeFirst += a
+            phraseFirst += b
+        }
+        return codeFirst > phraseFirst && codeFirst > 0
+    }
+
+    internal fun convertUserDbSnapshotFile(input: File, output: File) {
+        var codeVotes = 0
+        var phraseVotes = 0
+        boundedLines(input) { raw ->
+            val (a, b) = countColumnOrderVotes(raw)
+            codeVotes += a
+            phraseVotes += b
+        }
+        val codeFirstDefault = codeVotes >= phraseVotes
+        output.bufferedWriter(Charsets.UTF_8).use { out ->
+            var firstLine = true
+            boundedLines(input) { raw0 ->
+                var raw = raw0
+                if (firstLine && raw.startsWith("\uFEFF")) raw = raw.substring(1)
+                firstLine = false
+                val line = raw.trimEnd()
+                if (line.isEmpty() || line.startsWith("#")) {
+                    out.write(line); out.newLine(); return@boundedLines
+                }
+                val cols = line.split('\t')
+                if (cols.size < 2) return@boundedLines
+                val first = cols[0].trim()
+                val second = cols[1].trim()
+                if (first.isEmpty() || second.isEmpty()) return@boundedLines
+                val firstNorm = stripPinyinTones(first)
+                val secondNorm = stripPinyinTones(second)
+                val lineCodeFirst = when {
+                    isPinyinCode(firstNorm) && containsCjk(second) -> true
+                    containsCjk(first) && isPinyinCode(secondNorm) -> false
+                    else -> codeFirstDefault
+                }
+                val phrase = if (lineCodeFirst) second else first
+                val code = stripPinyinTones(if (lineCodeFirst) first else second)
+                out.write(phrase); out.write("\t"); out.write(code)
+                val weight = cols.getOrNull(2)?.trim().orEmpty()
+                val intWeight = weight.toIntOrNull() ?: snapshotCount(weight)
+                if (weight.isNotEmpty() && intWeight != null) {
+                    out.write("\t"); out.write(intWeight.toString())
+                }
+                out.newLine()
+            }
+        }
     }
 
     internal fun convertUserDbSnapshot(bytes: ByteArray): ByteArray {
@@ -776,6 +894,7 @@ object WebDavSync {
         session: RimeSession,
         remoteFile: String = remoteFileName(dictName),
     ): Result<Int> = syncMutex.withLock {
+        beginConfigRun()
         downloadLocked(dictName, session, remoteFile).map { it.count }
     }
 
@@ -851,11 +970,16 @@ object WebDavSync {
                 // 会漏转，之后整批校验按列序整批拒绝（上传失败）或
                 // 行级全跳过（下载 0 条）。 .userdb.txt 保持原有行为
                 // （恒转置，列序由转置内投票定）。
-                val rawBytes = tempFile.readBytes()
                 if (remoteFile.endsWith(".userdb.txt", ignoreCase = true) ||
-                    isSnapshotContent(rawBytes.toString(Charsets.UTF_8))
+                    isSnapshotFile(tempFile)
                 ) {
-                    tempFile.writeBytes(convertUserDbSnapshot(rawBytes))
+                    val converted = File(appContext.cacheDir, "webdav-converted-${System.nanoTime()}.txt")
+                    try {
+                        convertUserDbSnapshotFile(tempFile, converted)
+                        converted.copyTo(tempFile, overwrite = true)
+                    } finally {
+                        converted.delete()
+                    }
                 }
                 // 合并安全流程（UserDictMergeSafety）：批级问题（格式/
                 // 词典归属/列序）不合格整批不写；行级问题只跳过该行、
@@ -1028,7 +1152,7 @@ object WebDavSync {
             }
             // 步骤 1：无凭证 HEAD——任何 HTTP 响应都算可达 + TLS 通过。
             val headRequest = Request.Builder()
-                .url(UserDictPrefs.syncDirUrl())
+                .url(configSyncDirUrl())
                 .head()
                 .build()
             try {
@@ -1150,7 +1274,8 @@ object WebDavSync {
     fun dirSyncRemoteUrl(context: android.content.Context): String {
         val dir = com.jobeen.hime.data.manager.SchemeDirs.currentDirName(context)
         val encodedDir = URLEncoder.encode(dir, Charsets.UTF_8.name()).replace("+", "%20")
-        return "${UserDictPrefs.syncDirUrl()}/${RimeSyncPrefs.syncFolderUuid(context)}/$encodedDir"
+        val encodedUuid = URLEncoder.encode(RimeSyncPrefs.syncFolderUuid(context), Charsets.UTF_8.name()).replace("+", "%20")
+        return "${configSyncDirUrl()}/$encodedUuid/$encodedDir"
     }
 
     private fun dirUrl(base: String, rel: String): String {
@@ -1200,6 +1325,7 @@ object WebDavSync {
                     else -> throw transport.httpException(response, "列出远端目录")
                 }
             }
+            checkPropfindXml(xml)
             val dirPath = runCatching { decodeHref(URI(dirUrl).path) }
                 .getOrDefault("").trimEnd('/')
             val entries = responseRegex.findAll(xml).mapNotNull { match ->
@@ -1365,7 +1491,7 @@ object WebDavSync {
     // （schemes/<目录名>/<方案文件>）；只增量、不删对端任何文件；
     // 与词典同步共用 syncMutex（不另设锁、不跨触发）。
 
-    private fun schemesUrl(): String = "${UserDictPrefs.syncDirUrl()}/schemes"
+    private fun schemesUrl(): String = "${configSyncDirUrl()}/schemes"
 
     private fun ensureSchemesDir() {
         ensureSyncDir()
@@ -1385,10 +1511,13 @@ object WebDavSync {
         val segments = rel.split('/')
         if (segments.firstOrNull() == "scheme-archive") return true
         for (segment in segments) {
-            if (segment == "build" || segment.endsWith(".userdb")) return true
+            if (segment == "build" || segment == "skin_library" ||
+                segment.endsWith(".userdb") || segment.startsWith(".")
+            ) return true
         }
         val fileName = rel.substringAfterLast('/')
         return fileName == "installation.yaml" ||
+            fileName == "default.custom.yaml" ||
             fileName.endsWith(".userdict.txt") ||
             fileName.endsWith(".gram") ||
             fileName.endsWith(".lock") ||
@@ -1435,6 +1564,7 @@ object WebDavSync {
         val dirs = canonical.listFiles()
             ?.filter {
                 it.isDirectory && it.name != "build" && it.name != "scheme-archive" &&
+                    it.name != "skin_library" && !it.name.endsWith(".userdb") &&
                     !it.name.startsWith(".")
             }
             ?.sortedBy { it.name }
@@ -1465,6 +1595,7 @@ object WebDavSync {
      * 必须在后台线程调用；返回上传文件数。
      */
     suspend fun uploadSchemes(): Result<Int> = syncMutex.withLock {
+        beginConfigRun()
         withContext(Dispatchers.IO) {
             runCatching {
                 checkConfigured()
@@ -1610,6 +1741,9 @@ object WebDavSync {
             .map { it.relativeTo(staging).path.replace(File.separatorChar, '/') }
             .sorted()
         for (rel in stagingFiles) {
+            if (rel in downloadedRels && !isValidSchemeRel(rel)) {
+                throw IllegalStateException("方案下载受保护路径拒绝换位：$rel")
+            }
             val staged = File(staging, rel)
             val live = File(root, rel)
             val canonical = live.canonicalFile
@@ -1667,6 +1801,7 @@ object WebDavSync {
      * （跳过的新旧文件与 404 文件均不计入）。
      */
     suspend fun downloadSchemes(): Result<SchemeDownloadSummary> = syncMutex.withLock {
+        beginConfigRun()
         withContext(Dispatchers.IO) {
             runCatching {
                 checkConfigured()
@@ -1699,11 +1834,11 @@ object WebDavSync {
                             if (fileRel.isEmpty()) continue
                             if (rel.split('/').size > 7) continue
                             // P2-5：远端 lua 脚本不下载（记日志，本地同名文件不动）。
-                            if (isLuaSchemeRel(fileRel)) {
+                            if (isLuaSchemeRel(rel)) {
                                 Timber.w("skip lua scheme file: $rel")
                                 continue
                             }
-                            if (isValidSchemeRel(fileRel) && seen.add(rel)) {
+                            if (isValidSchemeRel(rel) && isValidSchemeRel(fileRel) && seen.add(rel)) {
                                 targets += SchemeDownloadTarget(rel, entry.lastModifiedMs)
                             }
                         }
@@ -1767,6 +1902,23 @@ object WebDavSync {
                     if (failed.isNotEmpty()) {
                         throw IllegalStateException("下载方案文件失败：${failed.size} 个")
                     }
+                    // 下载的 YAML 若引用 lua 组件，整文件丢弃不换位（不绕过导入确认）。
+                    for (rel in downloaded.toList()) {
+                        if (!rel.endsWith(".yaml") && !rel.endsWith(".yml")) continue
+                        val stagedFile = File(staging, rel)
+                        val suspicious = stagedFile.length() > 2L * 1024 * 1024 ||
+                            runCatching {
+                                val text = stagedFile.readText(Charsets.UTF_8)
+                                Regex("(?i)lua_(translator|filter|processor|segmentor)|lua/")
+                                    .containsMatchIn(text)
+                            }.getOrDefault(true)
+                        if (suspicious) {
+                            Timber.w("skip downloaded yaml referencing lua: $rel")
+                            stagedFile.delete()
+                            downloaded.remove(rel)
+                            if (count > 0) count--
+                        }
+                    }
                     // 全部成功才换位：此前下载只写暂存，活目录未被触碰。
                     // 空文件只跳过（不进暂存、不换位），不阻断其余文件提交。
                     commitSchemeStagingTree(staging, root, downloaded, remoteMtimes)
@@ -1792,7 +1944,7 @@ object WebDavSync {
         withContext(Dispatchers.IO) {
             runCatching {
                 checkConfigured()
-                val url = "${UserDictPrefs.syncDirUrl()}/$uuid"
+                val url = "${configSyncDirUrl()}/$uuid"
                 propfindDirEntries(url).map { UuidRootEntry(it.relPath, it.isDirectory) }
             }
         }
@@ -1813,7 +1965,7 @@ object WebDavSync {
 
     /** UUID 根下某文件的远端 URL（按段编码，与下载路径同口径）。 */
     fun uuidFileUrl(uuid: String, name: String): String =
-        dirUrl("${UserDictPrefs.syncDirUrl()}/$uuid", name)
+        dirUrl("${configSyncDirUrl()}/$uuid", name)
 
     /**
      * 词典全量同步（自旧 syncSchemeDir 第 3 步抽出，口径原样保留）：
@@ -1876,12 +2028,13 @@ object WebDavSync {
     }
 
     suspend fun syncAllDicts(session: RimeSession): Result<List<String>> = syncMutex.withLock {
+        beginConfigRun()
         withContext(Dispatchers.IO) {
             runCatching {
                 checkConfigured()
                 val uuid = RimeSyncPrefs.syncFolderUuid(appContext)
                 val dir = com.jobeen.hime.data.manager.SchemeDirs.currentDirName(appContext)
-                val uuidBase = "${UserDictPrefs.syncDirUrl()}/$uuid"
+                val uuidBase = "${configSyncDirUrl()}/${URLEncoder.encode(uuid, Charsets.UTF_8.name()).replace("+", "%20")}"
                 val base = "$uuidBase/${URLEncoder.encode(dir, Charsets.UTF_8.name()).replace("+", "%20")}"
                 ensureSyncDir()
                 transport.mkcolQuiet(uuidBase)
@@ -1893,6 +2046,10 @@ object WebDavSync {
                 val quota = SyncQuota(SYNC_RUN_MAX_BYTES)
                 val dicts = session.runOnReady { getUserDictList() }
                 for (dict in dicts) {
+                    if (!isSafeDictName(dict)) {
+                        failed += dict
+                        continue
+                    }
                     if (isSyncSkippedDict(dict)) {
                         Timber.d("Dir sync dict skipped: $dict")
                         continue

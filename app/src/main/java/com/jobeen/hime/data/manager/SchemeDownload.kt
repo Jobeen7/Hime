@@ -60,6 +60,11 @@ object SchemeDownload {
         if (uri.host.isNullOrBlank()) {
             return UrlValidation.Invalid(UrlInvalidReason.NO_HOST)
         }
+        // URL 内嵌凭据（user:password@host）会被明文存进下载条目：
+        // 凭据只许走加密保存的请求头，URL 本身一律拒内嵌。
+        if (uri.userInfo != null) {
+            return UrlValidation.Invalid(UrlInvalidReason.MALFORMED)
+        }
         return UrlValidation.Valid(trimmed)
     }
 
@@ -115,7 +120,18 @@ object SchemeDownload {
      * （upsert 以名区分），故键以条目名派生；删除条目时删键。
      */
     fun headerPrefsKey(entryName: String): String =
-        "download_headers_" + sanitizeEntryName(entryName)
+        // 百分号转义 %/Tab/换行：仅差这些字符的条目名不再撞同一键
+        // （撞键会把一条目的加密请求头送到另一条目的 URL）；普通名
+        // 转义后不变，存量键继续命中。
+        "download_headers_" + escapeEntryName(entryName)
+
+    private fun escapeEntryName(raw: String): String = raw
+        .replace("%", "%25").replace("\t", "%09")
+        .replace("\n", "%0A").replace("\r", "%0D")
+
+    private fun unescapeEntryName(raw: String): String = raw
+        .replace("%09", "\t").replace("%0A", "\n")
+        .replace("%0D", "\r").replace("%25", "%")
 
     /**
      * 请求头 blob 编码：一行一头，头名与头值以 Tab 分隔。
@@ -137,7 +153,7 @@ object SchemeDownload {
             if (line.isBlank()) return@mapNotNull null
             val parts = line.split('\t', limit = 2)
             if (parts.size < 2) return@mapNotNull null
-            val name = parts[0].trim()
+            val name = unescapeEntryName(parts[0]).trim()
             if (name.isEmpty()) return@mapNotNull null
             name to parts[1]
         }
@@ -154,7 +170,7 @@ object SchemeDownload {
      */
     fun encodeDownloadEntries(entries: List<DownloadEntry>): String =
         entries.joinToString("\n") { entry ->
-            sanitizeEntryName(entry.name) + "\t" + entry.url.trim()
+            escapeEntryName(entry.name) + "\t" + entry.url.trim()
         }
 
     fun decodeDownloadEntries(raw: String?): List<DownloadEntry> {

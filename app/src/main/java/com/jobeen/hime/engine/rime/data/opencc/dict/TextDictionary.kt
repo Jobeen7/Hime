@@ -26,10 +26,15 @@ class TextDictionary(
 
     override fun toOpenCCDictionary(dest: File): OpenCCDictionary {
         ensureBin(dest)
-        // 原子替换：JNI 先写同目录临时文件，成功后 rename 到最终路径；
-        // 构建或 rename 失败时删临时文件、保留旧 .ocd2 不动
-        val tmp = File(dest.parentFile, dest.name + ".tmp")
-        tmp.delete()
+        if (java.nio.file.Files.isSymbolicLink(file.toPath())) {
+            throw IllegalStateException("拒绝符号链接词典源")
+        }
+        val parent = dest.parentFile ?: throw IllegalStateException("词典目录缺失")
+        val tmp = File.createTempFile(dest.name + ".", ".tmp", parent)
+        if (tmp.canonicalFile.parentFile != parent.canonicalFile) {
+            tmp.delete()
+            throw IllegalStateException("临时文件越界")
+        }
         OpenCCDictManager.openCCDictConv(
             file.absolutePath,
             tmp.absolutePath,

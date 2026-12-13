@@ -37,7 +37,14 @@ object DictLiveImport {
      * 解析导入文本：逐行识别两种格式；坏行跳过计数。plainText 为
      * 归一化后的 PLAIN「词 权重」文本，可直接喂给磁盘写盘。
      */
+    /** 与磁盘导入同口径的输入上限（MergeWiring.MAX_DICT_INPUT_CHARS）。 */
+    const val MAX_INPUT_CHARS = 500_000
+    const val MAX_ENTRIES = 50_000
+
     fun parseImportText(text: String): ParsedImport {
+        // 先限长再解析：超限整批拒绝（entries 空、skipped 记 1），
+        // 不把超大粘贴文本全量物化后再由下游拒绝。
+        if (text.length > MAX_INPUT_CHARS) return ParsedImport(emptyList(), 1, "")
         val entries = ArrayList<ImportEntry>()
         var skipped = 0
         for (raw in text.lines()) {
@@ -46,8 +53,10 @@ object DictLiveImport {
             val entry = parseLine(line)
             if (entry == null) {
                 skipped++
-            } else {
+            } else if (entries.size < MAX_ENTRIES) {
                 entries.add(entry)
+            } else {
+                skipped++
             }
         }
         val plainText = entries.joinToString("\n") { "${it.word} ${it.weight}" }
@@ -158,6 +167,9 @@ object DictLiveImport {
             defaultLiveImport(dict, file)
         },
     ): String {
+        if (text.length > MAX_INPUT_CHARS) {
+            return "导入失败：输入过大（>${MAX_INPUT_CHARS} 字符），请分批导入（磁盘词库未改动）"
+        }
         val parsed = parseImportText(text)
         val diskMessage = MergeWiring.importUserDictToDisk(context, parsed.plainText, name)
         if (diskMessage.startsWith("导入失败")) return diskMessage

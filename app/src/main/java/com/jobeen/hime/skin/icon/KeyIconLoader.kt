@@ -86,7 +86,7 @@ object KeyIconValueParser {
             val payload = trimmed.substring(comma + 1)
             if (payload.isBlank() || !header.endsWith(";base64")) return null
             val bytes = runCatching { codec.decode(payload) }.getOrNull() ?: return null
-            if (!isPng(bytes)) return null
+            if (!isPng(bytes) || !pngWithinBudget(bytes)) return null
             return ParsedIconValue(
                 kind = IconValueKind.PNG_DATA_URI,
                 pngBytes = bytes,
@@ -190,6 +190,23 @@ object KeyIconValueParser {
         if (bytes.size < PNG_MAGIC.size) return false
         return PNG_MAGIC.indices.all { bytes[it] == PNG_MAGIC[it] }
     }
+
+    /** IHDR 尺寸预算：小文件声明巨幅像素（解码炸弹）在解析期即拒。 */
+    internal fun pngWithinBudget(bytes: ByteArray): Boolean {
+        if (bytes.size < 24) return false
+        fun be32(at: Int): Long =
+            ((bytes[at].toLong() and 0xFF) shl 24) or
+                ((bytes[at + 1].toLong() and 0xFF) shl 16) or
+                ((bytes[at + 2].toLong() and 0xFF) shl 8) or
+                (bytes[at + 3].toLong() and 0xFF)
+        val w = be32(16)
+        val h = be32(20)
+        return w in 1..MAX_ICON_SIDE_PX && h in 1..MAX_ICON_SIDE_PX &&
+            w * h <= MAX_ICON_PIXELS
+    }
+
+    const val MAX_ICON_SIDE_PX = 2048L
+    const val MAX_ICON_PIXELS = 4_194_304L
 }
 
 /**
@@ -256,8 +273,27 @@ interface IconBitmapDecoder {
 
 /** 生产位图解码：BitmapFactory（minSdk 24 全版本可用）。 */
 object AndroidIconBitmapDecoder : IconBitmapDecoder {
-    override fun decode(bytes: ByteArray): Bitmap? =
-        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+    override fun decode(bytes: ByteArray): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..2048 || bounds.outHeight !in 1..2048 ||
+            bounds.outWidth.toLong() * bounds.outHeight > 4_194_304L
+        ) {
+            return@runCatching null
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, 1024)
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }.getOrNull()
+
+    /** 降采样倍率（2 的幂）：使长边不超过 [maxSide]。 */
+    internal fun sampleSizeFor(width: Int, height: Int, maxSide: Int): Int {
+        val longest = maxOf(width, height)
+        var sample = 1
+        while (longest / sample > maxSide) sample *= 2
+        return sample
+    }
 }
 
 /**
@@ -305,8 +341,8 @@ class KeyIconLoader(
         maxCacheEntries: Int = 64,
     ) : this(codec, AndroidPngIconRenderer(resources), svgRenderer, maxCacheEntries)
 
-    private val cache = object : LinkedHashMap<String, Drawable>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Drawable>?): Boolean =
+    private val cache = object : LinkedHashMap<CacheKey, Drawable?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, Drawable?>?): Boolean =
             size > maxCacheEntries
     }
 
@@ -314,34 +350,31 @@ class KeyIconLoader(
      * 加载图标值对应的 Drawable；非法值 / 解码失败返回 null
      * （调用方保留默认图标），不抛异常。
      */
+    private data class CacheKey(
+        val slot: String,
+        val tintColor: Int?,
+        val targetWidth: Int,
+        val targetHeight: Int,
+        val value: String,
+    )
+
     @Synchronized
     fun load(value: String, slot: String, options: KeyIconLoadOptions = KeyIconLoadOptions()): Drawable? {
-        val parsed = KeyIconValueParser.parse(value, codec) ?: return null
         val scale = IconScales.scaleForSlot(slot, options.scales)
         val (targetWidth, targetHeight) =
             IconScales.scaledSize(options.baseWidthPx, options.baseHeightPx, scale)
-        val tint = if (parsed.tint) options.tintColor else null
-        val key = buildString {
-            append(slot)
-            append('|')
-            append(tint)
-            append('|')
-            append(targetWidth)
-            append('x')
-            append(targetHeight)
-            append('|')
-            append(value)
-        }
-        cache[key]?.let { return it }
-        val drawable: Drawable = when (parsed.kind) {
+        // 先查缓存（含失败的负缓存），命中不再解析/base64 解码/正则扫描。
+        val key = CacheKey(slot, options.tintColor, targetWidth, targetHeight, value)
+        if (cache.containsKey(key)) return cache[key]
+        val parsed = KeyIconValueParser.parse(value, codec)
+        val tint = if (parsed?.tint == true) options.tintColor else null
+        val drawable: Drawable? = when (parsed?.kind) {
             IconValueKind.PNG_DATA_URI ->
                 parsed.pngBytes?.let { pngRenderer.render(it, targetWidth, targetHeight, tint) }
-
             IconValueKind.INLINE_SVG, IconValueKind.ANDROID_VECTOR ->
                 parsed.svgText?.let { svgRenderer.render(it, targetWidth, targetHeight, tint) }
-
-            IconValueKind.UNSUPPORTED -> null
-        } ?: return null
+            else -> null
+        }
         cache[key] = drawable
         return drawable
     }

@@ -41,6 +41,9 @@ object SchemeDirs {
     private const val KEY_CURRENT_DIR = "current_dir"
     private const val KEY_MIGRATED = "migrated_to_dirs"
 
+    /** default.custom.yaml 读取上限：超限按无表处理，不整读进内存。 */
+    private const val MAX_CUSTOM_YAML_BYTES = 4L * 1024 * 1024
+
     /** 迁移失败原因（设置页显示用）：成功时清除，失败时覆盖为最新原因。 */
     const val KEY_MIGRATION_ERROR = "migration_error"
 
@@ -59,7 +62,9 @@ object SchemeDirs {
     }
 
     fun isValidDirName(name: String): Boolean =
-        name.isNotEmpty() && name != "." && name != ".." && name == sanitizeDirName(name)
+        name.isNotEmpty() && name != "." && name != ".." &&
+            name != "build" && name != UserFiles.SKIN_LIBRARY_DIR_NAME &&
+            name == sanitizeDirName(name)
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -190,7 +195,18 @@ object SchemeDirs {
      */
     fun importDirName(packageName: String): String {
         val name = sanitizeDirName(packageName)
-        return if (name == INITIAL_DIR || name == "build") "$name-pkg" else name
+        if (name == INITIAL_DIR || name == "build" ||
+            name == UserFiles.SKIN_LIBRARY_DIR_NAME
+        ) {
+            return "$name-pkg"
+        }
+        // 净化改过名的包（空格/斜杠等变下划线）与同名字面包会撞进
+        // 同一目录互相覆盖：改名过的加原名短哈希区分，字面名不变。
+        if (name != packageName) {
+            val hash = DigestUtil.sha256Hex(packageName.toByteArray(Charsets.UTF_8)).take(8)
+            return "$name-$hash"
+        }
+        return name
     }
 
     /**
@@ -227,7 +243,11 @@ object SchemeDirs {
         val customFile = File(dir, "default.custom.yaml")
         if (customFile.isFile) {
             val ids = runCatching {
-                SchemePackageImport.parseSchemaListFromCustomYaml(customFile.readText())
+                if (customFile.length() > MAX_CUSTOM_YAML_BYTES) {
+                    emptyList()
+                } else {
+                    SchemePackageImport.parseSchemaListFromCustomYaml(customFile.readText())
+                }
             }.getOrDefault(emptyList())
             if (ids.isNotEmpty()) return ids
         }

@@ -132,6 +132,10 @@ import kotlin.lazy
  */
 internal const val BORROWED_DEL_MARKER: Int = 1 shl 29
 
+/** 皮肤可翻转的运行时选项：内部下划线选项一律拒绝。 */
+internal fun isToggleableRuntimeOption(option: String): Boolean =
+    option.isNotBlank() && !option.startsWith("_")
+
 class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
     companion object {
@@ -354,11 +358,18 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
          * 当时直接 sendJob，会插到排在前面的普通键之前。
          */
         data class LetterKey(val key: KeyEvent.CodeEvent) : Action
-        data class RimeMessage(val message: com.jobeen.hime.engine.rime.core.RimeMessage<*>) :
-            Action
+        data class RimeMessage(
+            val message: com.jobeen.hime.engine.rime.core.RimeMessage<*>,
+            val originFieldGen: Long? = null,
+            val originNoLearn: Boolean? = null,
+        ) : Action
 
         data class Behavior(val behavior: IBehavior) : Action
-        data class SelectCandidate(val candidate: Candidate) : Action
+        data class SelectCandidate(
+            val candidate: Candidate,
+            val originFieldGen: Long? = null,
+            val originNoLearn: Boolean? = null,
+        ) : Action
         data class Clear(val service: InputMethodService) : Action
         data class Undo(val service: InputMethodService) : Action
 
@@ -403,8 +414,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val fieldGen: Long,
         ) : Action
         data class EmitMessage(val message: EngineMessage) : Action
-        data class CandidatesReady(val requestId: Long, val message: EngineMessage.Candidates) :
-            Action
+        data class CandidatesReady(
+            val requestId: Long,
+            val message: EngineMessage.Candidates,
+            val fieldGen: Long,
+        ) : Action
 
         data class PossibleCandidatePinYinSnapshot(
             val candidatePinYinType: String,
@@ -962,7 +976,15 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         // 传导，native 通知分发整条停摆、部署结果通知被堵在无界队列后；
         // dispatchAction 在队列满时丢易变类、控制类转异步补投，收集器永不挂起。
         scope.launch {
-            daemon.observeMessages { dispatchAction(Action.RimeMessage(it)) }
+            daemon.observeMessages {
+                dispatchAction(
+                    Action.RimeMessage(
+                        it,
+                        originFieldGen = predictionFieldGen.get(),
+                        originNoLearn = isNoPersonalizedLearning(editorInfo),
+                    ),
+                )
+            }
         }
         session = daemon.createSession(javaClass.name)
         scope.launch {
@@ -1480,15 +1502,26 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         if (candidate.type.isEmpty()) {
             com.jobeen.hime.input.stats.InputStats.noteCandidateSelect(candidate.index == 0)
         }
-        dispatchAction(Action.SelectCandidate(candidate))
+        dispatchAction(
+            Action.SelectCandidate(
+                candidate,
+                originFieldGen = predictionFieldGen.get(),
+                originNoLearn = isNoPersonalizedLearning(editorInfo),
+            ),
+        )
     }
 
-    private suspend fun selectCandidateInternal(candidate: Candidate) {
+    private suspend fun selectCandidateInternal(
+        candidate: Candidate,
+        originFieldGen: Long? = null,
+        originNoLearn: Boolean? = null,
+    ) {
         // 选词后旧组字的候选还原结果作废，防止迟到结果把已清空的候选复活
         invalidatePendingCandidates()
         // 隐私：密码框 / 声明 IME_FLAG_NO_PERSONALIZED_LEARNING 的输入框不做任何学习
         //（不读前文、不写偏好表、不跑预测上下文）；正常上屏不受影响
-        val noLearn = isNoPersonalizedLearning(editorInfo)
+        val noLearn = (originNoLearn ?: isNoPersonalizedLearning(editorInfo)) ||
+            (originFieldGen != null && originFieldGen != predictionFieldGen.get())
         if (candidate.type == Candidate.TYPE_EMAIL_SUFFIX) {
             // 邮箱后缀点选：把光标前「@已打」换成「@整个后缀」，不进 Rime 选词、
             // 不记偏好、不学搭配；落屏后重新评估（完成后缀一般无剩余匹配，列表收起）
@@ -1503,7 +1536,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             emitMessage(EngineMessage.Commit(candidate.text))
             invalidateBeforeCursorCache()
             // 预测候选点选属于打字流上屏：参与搭配学习
-            requestPrediction(candidate.text, learnable = true)
+            requestPrediction(candidate.text, learnable = !noLearn)
             return
         }
         if (candidate.type == Candidate.TYPE_RARE_CHAR) {
@@ -1745,6 +1778,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
     }
 
     override fun toggleRuntimeOption(option: String) {
+        if (!isToggleableRuntimeOption(option)) return
         sendJob {
             val current = getRuntimeOption(option)
             setRuntimeOption(option, !current)
@@ -1981,9 +2015,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
 
             is Action.LetterKey -> sendLetterKeyJob(action.key)
 
-            is Action.RimeMessage -> handleRimeMessage(action.message)
+            is Action.RimeMessage -> handleRimeMessage(action.message, action.originFieldGen, action.originNoLearn)
             is Action.Behavior -> flowBehavior(action.behavior)
-            is Action.SelectCandidate -> selectCandidateInternal(action.candidate)
+            is Action.SelectCandidate -> selectCandidateInternal(action.candidate, action.originFieldGen, action.originNoLearn)
             is Action.Clear -> {
                 serviceRef = (action.service as? ImeInputMethodService)?.let(::WeakReference)
                 clearInternal()
@@ -2189,7 +2223,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             }
 
             is Action.CandidatesReady -> {
-                if (action.requestId == state.latestCandidateRequestId.get()) {
+                if (action.requestId == state.latestCandidateRequestId.get() &&
+                    action.fieldGen == predictionFieldGen.get()
+                ) {
                     // 首屏版本号：取 restoreCandidates 的 requestId。
                     // 消费侧凭它丢弃迟到旧帧；追加页不走本通道，版本号
                     // 另取批次号（见 loadMoreCandidates），两路不混比。
@@ -2491,7 +2527,11 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         }
     }
 
-    private suspend fun handleRimeMessage(message: RimeMessage<*>) {
+    private suspend fun handleRimeMessage(
+        message: RimeMessage<*>,
+        originFieldGen: Long? = null,
+        originNoLearn: Boolean? = null,
+    ) {
         if (message is RimeMessage.KeyMessage) {
             forwardUnhandledKey(message)
             return
@@ -2715,8 +2755,12 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
             val schemaId = lastComposingSchemaId
             lastComposingSchemaId = ""
             // §3.2-1 自学习采集：记待定样本，下一候选帧按剩余码对齐消耗段
-            recordLearningSample(text, code, schemaId)
-            requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
+            val originStale = originFieldGen != null &&
+                originFieldGen != predictionFieldGen.get()
+            if (!originStale && originNoLearn != true) {
+                recordLearningSample(text, code, schemaId)
+                requestPrediction(text, learnable = true, t9Code = code.ifEmpty { null })
+            }
         }
         // 前端提交的预测发起点（见 pendingFrontendPredictions）：
         // 直送 Commit 已在上方 emitMessage 落屏，此刻认领并发起
@@ -3111,7 +3155,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
                         com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_RESTORE, restoreStart,
                     )
-                    actions.send(Action.CandidatesReady(requestId, filteredMsg))
+                    actions.send(Action.CandidatesReady(requestId, filteredMsg, fieldGen))
                     return@launch
                 }
                 // P1-1：读开关前先把 prefsListener 标的 dirty 批量
@@ -3418,8 +3462,9 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                     actions.send(
                         Action.CandidatesReady(
-                            requestId,
-                            withContactsInsert(
+                            requestId = requestId,
+                            fieldGen = fieldGen,
+                            message = withContactsInsert(
                             withPoetryPrefix(
                             withSymbolShortcodePrefix(
                             withCalculatorPrefix(
@@ -3452,7 +3497,8 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                     )
                     actions.send(
                         Action.CandidatesReady(
-                            requestId, withContactsInsert(withPoetryPrefix(withSymbolShortcodePrefix(withCalculatorPrefix(
+                            requestId = requestId, fieldGen = fieldGen,
+                            message = withContactsInsert(withPoetryPrefix(withSymbolShortcodePrefix(withCalculatorPrefix(
                                 withPhrasePrefix(
                                 if (savedOrder.isNullOrEmpty()) {
                                     // C01：重排关着时自训提升仍生效（与重排开关
@@ -3513,7 +3559,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
                 com.jobeen.hime.skin.perf.PerfMonitor.noteStage(
                     com.jobeen.hime.skin.perf.PerfMonitor.Event.CANDIDATE_RESTORE, restoreStart,
                 )
-                actions.send(Action.CandidatesReady(requestId, filteredMsg))
+                actions.send(Action.CandidatesReady(requestId, filteredMsg, fieldGen))
             }
         }
     }
@@ -3652,6 +3698,7 @@ class RimeEngine : IEngine, IBehaviorHost, IRimeJob {
         val fieldKey = InputFieldKey.of(info)
         if (!restarting || isInputFieldChanged(lastInputFieldKey, fieldKey)) {
             predictionFieldGen.incrementAndGet()
+            invalidatePendingCandidates()
             // 前端提交队列整队清空：条目带的是旧框代次、再无认
             // 领方，留着只会占住新框的队首（认领侧另有代次校
             // 验兜底，见 FrontendPredictionQueue）

@@ -88,13 +88,48 @@ object JsStagePolicy {
         val h = normalizeHost(host)
         if (h.isEmpty()) return false
         if (h == "localhost") return true
-        // IPv4 字面量：四段 0-255
+        // IPv4 字面量：只认回环/RFC1918/链路本地，公网 IP 走 https——
+        // 否则明文 http 可把 Bearer 密钥发到任意公网地址。
         val parts = h.split('.')
-        if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.all { c -> c.isDigit() } && it.length <= 3 }) return true
-        // IPv6 字面量：只含冒号与十六进制字符，至少一个冒号
-        if (h.contains(':') && h.matches(Regex("^[0-9a-f:]+$"))) return true
+        if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.all { c -> c.isDigit() } && it.length <= 3 }) {
+            val a = parts[0].toInt(); val b = parts[1].toInt()
+            return a == 127 || a == 10 || (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168) || (a == 169 && b == 254)
+        }
+        // IPv6 字面量：只认 ::1 回环、fe80::/10 链路本地、fc00::/7 唯一本地。
+        if (h.contains(':') && h.matches(Regex("^[0-9a-f:]+$"))) {
+            if (h == "::1") return true
+            val first = h.substringBefore(':').toIntOrNull(16) ?: return false
+            return first in 0xfe80..0xfebf || first in 0xfc00..0xfdff
+        }
         // 无 TLD 单标签内网主机（如局域网设备主机名）
         if (SINGLE_LABEL_REGEX.matches(h)) return true
+        return false
+    }
+
+    /**
+     * 明文 HTTP 可达的本地地址：localhost、单标签内网主机名、回环/
+     * 私有/链路本地/CGNAT IPv4、回环/唯一本地/链路本地 IPv6。
+     * 公网 IP 字面量不在内——它只是字面量，不等于内网。
+     */
+    fun isPrivateOrLocalHost(host: String): Boolean {
+        val h = normalizeHost(host)
+        if (h.isEmpty()) return false
+        if (h == "localhost" || SINGLE_LABEL_REGEX.matches(h)) return true
+        val parts = h.split('.')
+        if (parts.size == 4 && parts.all { it.length <= 3 && it.all { c -> c.isDigit() } }) {
+            val octets = parts.map { it.toIntOrNull() ?: return false }
+            if (octets.any { it !in 0..255 }) return false
+            val (a, b) = octets[0] to octets[1]
+            return a == 127 || a == 10 || (a == 172 && b in 16..31) ||
+                (a == 192 && b == 168) || (a == 169 && b == 254) ||
+                (a == 100 && b in 64..127)
+        }
+        if (h.contains(':') && h.matches(Regex("^[0-9a-f:]+$"))) {
+            if (h == "::1") return true
+            val first = h.substringBefore(':').toIntOrNull(16) ?: return false
+            return first in 0xfc00..0xfdff || first in 0xfe80..0xfebf
+        }
         return false
     }
 

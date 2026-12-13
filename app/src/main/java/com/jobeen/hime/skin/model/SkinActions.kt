@@ -283,3 +283,39 @@ sealed interface SkinAction {
      */
     data object SequencePlaceholder : SkinAction
 }
+
+/**
+ * 敏感动作分级：导入皮肤可绑定，但导入报告必须披露（键面标签由
+ * 皮肤控制，未必说明真实动作）。普通打字/切布局类不在此列。
+ */
+val SENSITIVE_WHITELIST_ACTIONS: Set<WhitelistAction> = setOf(
+    WhitelistAction.VOICE_INPUT,
+    WhitelistAction.VOICE_TO_AI,
+    WhitelistAction.OPEN_URL,
+    WhitelistAction.HASH_CUT,
+    WhitelistAction.HASH_COPY,
+    WhitelistAction.HASH_PASTE,
+    WhitelistAction.HASH_CLEAR_CLIPBOARD,
+    WhitelistAction.HASH_RIME_DEPLOY,
+    WhitelistAction.HASH_RIME_SYNC,
+    WhitelistAction.SEND_KEYS,
+    WhitelistAction.SEND_KEY_EVENT,
+)
+
+/** 递归收集动作树中的敏感动作格式名（去重、保序；深度有界）。 */
+fun sensitiveActionNames(action: SkinAction?, depth: Int = 0): List<String> {
+    if (action == null || depth > 32) return emptyList()
+    return when (action) {
+        is SkinAction.Command ->
+            if (action.action in SENSITIVE_WHITELIST_ACTIONS) {
+                listOf(action.action.formatName)
+            } else {
+                emptyList()
+            }
+        is SkinAction.Combine ->
+            action.actions.flatMap { sensitiveActionNames(it, depth + 1) }.distinct()
+        is SkinAction.SendKeys -> listOf(WhitelistAction.SEND_KEYS.formatName)
+        is SkinAction.SendKeyEvent -> listOf(WhitelistAction.SEND_KEY_EVENT.formatName)
+        else -> emptyList()
+    }
+}

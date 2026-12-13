@@ -495,6 +495,8 @@ object InputStats {
     internal var wallMs: () -> Long = { System.currentTimeMillis() }
 
     private val lock = Any()
+    private val flushWriteLock = Any()
+    private var flushGeneration = 0L
     private var statsDir: File? = null
     private var days: MutableMap<String, DayRecord> = mutableMapOf()
     private var lifetimeChars: Long = 0L
@@ -781,9 +783,14 @@ object InputStats {
             pendingFlush = null
             statsDir
         } ?: return
-        val text = synchronized(lock) { serializeLocked() }
+        val (generation, text) = synchronized(lock) { flushGeneration to serializeLocked() }
         runCatching {
-            AtomicFiles.writeAtomically(dir, STATS_FILE, text)
+            synchronized(flushWriteLock) {
+                val current = synchronized(lock) { flushGeneration }
+                if (current == generation) {
+                    AtomicFiles.writeAtomically(dir, STATS_FILE, text)
+                }
+            }
         }.onFailure {
             DiagLog.w(
                 "stats", "stats_save_failed",
@@ -1128,6 +1135,7 @@ object InputStats {
     /** 清除极速记录：仅把基线日推进到当日，其余数据不动。 */
     fun clearFastest() {
         synchronized(lock) {
+            flushGeneration++
             fastestBaseline = dayKeyOf(wallMs())
         }
         flush()
@@ -1157,6 +1165,7 @@ object InputStats {
     /** 清统计：只清周期数据，终身字数与段位保留；爆发峰值与会话是活动记录，同清。 */
     fun clearPeriods() {
         synchronized(lock) {
+            flushGeneration++
             days.clear()
             lastKeyMs = 0L
             pendingDeleteMs = 0L
@@ -1187,6 +1196,7 @@ object InputStats {
     fun importJson(text: String): Boolean {
         val parsed = parseLocked(text) ?: return false
         synchronized(lock) {
+            flushGeneration++
             days = parsed.days
             lifetimeChars = parsed.lifetimeChars
             fastestBaseline = parsed.fastestBaseline
@@ -1537,11 +1547,13 @@ object InputStats {
     private fun parseLocked(
         text: String,
     ): ParsedStats? {
+        if (text.length > 4 * 1024 * 1024) return null
         val tree = runCatching {
             kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject
         }.getOrNull() ?: return null
         if (tree["version"]?.jsonPrimitive?.intOrNull != 1) return null
         val lifetime = tree["lifetimeChars"]?.jsonPrimitive?.longOrNull ?: return null
+        if (lifetime < 0) return null
         val baseline = runCatching {
             tree["fastestBaseline"]?.jsonPrimitive?.content
         }.getOrNull()
@@ -1577,6 +1589,7 @@ object InputStats {
             )
         }
         val daysObj = tree["days"]?.jsonObject ?: return null
+        if (daysObj.size > 400) return null
         val parsed = mutableMapOf<String, DayRecord>()
         for ((key, dayEl) in daysObj) {
             if (!key.matches(DAY_KEY_REGEX)) return null
@@ -1600,9 +1613,13 @@ object InputStats {
                 firstChoiceSelects = longField("firstChoiceSelects") ?: 0L,
                 candidatePageFlips = longField("candidatePageFlips") ?: 0L,
             )
+            if (listOf(total.commits, total.chars, total.keypresses, total.deletes,
+                    total.typingMs).any { it < 0 }) return null
             val schemes = mutableMapOf<String, Counters>()
             val schemesObj = dayObj["schemes"]?.jsonObject ?: return null
+            if (schemesObj.size > 64) return null
             for ((id, cEl) in schemesObj) {
+                if (id.length > 128) return null
                 val cObj = cEl.jsonObject
                 fun cf(name: String): Long? = cObj[name]?.jsonPrimitive?.longOrNull
                 schemes[id] = Counters(
@@ -1625,25 +1642,38 @@ object InputStats {
             val hours = (0 until 24).map { i ->
                 hoursObj[i.toString()]?.jsonPrimitive?.longOrNull ?: return null
             }
+            if (hours.any { it < 0 }) return null
             val categories = mutableMapOf<String, Long>()
             val catsObj = dayObj["categories"]?.jsonObject ?: return null
+            if (catsObj.size > 64) return null
             for ((cat, nEl) in catsObj) {
-                categories[cat] = nEl.jsonPrimitive.longOrNull ?: return null
+                if (cat.length > 64) return null
+                val v = nEl.jsonPrimitive.longOrNull ?: return null
+                if (v < 0) return null
+                categories[cat] = v
             }
             // 热力为新字段：缺失＝旧文件，按空读入（向前采集，不编历史）。
             val heat = mutableMapOf<String, Long>()
             val heatObj = dayObj["heat"]?.jsonObject
             if (heatObj != null) {
+                if (heatObj.size > 256) return null
                 for ((hk, nEl) in heatObj) {
-                    heat[hk] = nEl.jsonPrimitive.longOrNull ?: return null
+                    if (hk.length > 64) return null
+                    val v = nEl.jsonPrimitive.longOrNull ?: return null
+                    if (v < 0) return null
+                    heat[hk] = v
                 }
             }
             // 布局按键数为新字段：缺失＝旧文件，按空读入（向前采集，不编历史）。
             val layoutPresses = mutableMapOf<String, Long>()
             val layoutObj = dayObj["layoutPresses"]?.jsonObject
             if (layoutObj != null) {
+                if (layoutObj.size > 64) return null
                 for ((lp, nEl) in layoutObj) {
-                    layoutPresses[lp] = nEl.jsonPrimitive.longOrNull ?: return null
+                    if (lp.length > 128) return null
+                    val v = nEl.jsonPrimitive.longOrNull ?: return null
+                    if (v < 0) return null
+                    layoutPresses[lp] = v
                 }
             }
             parsed[key] = DayRecord(total, schemes, hours, categories, heat, layoutPresses)

@@ -50,6 +50,9 @@ object ThemeModelBuilder {
     private const val ROW_WIDTH_TARGET = 100.0
     private const val DEFAULT_KEY_WIDTH = 10.0
     private const val MAX_ALIAS_DEPTH = 8
+    private const val MAX_KEYS = 1024
+    private const val MAX_ROWS = 64
+    private const val MAX_PRESET_KEYS = 1024
 
     /** 顶层字段中一期不消费的（记一条汇总 issue，不逐项刷屏）。 */
     // FMT-m35：`round_corner` 曾列在此又被过滤条件排除——extractStyle
@@ -228,14 +231,17 @@ object ThemeModelBuilder {
         val style = (fields["style"] as? MapNode)?.entries?.toMap() ?: emptyMap()
         fun num(key: String): Double? =
             (style[key] as? Scalar)?.text?.toDoubleOrNull()?.takeIf { it.isFinite() }
-        val roundCorner = num("round_corner")
+        fun ranged(key: String, range: ClosedFloatingPointRange<Double>): Double? =
+            num(key)?.takeIf { it in range }
+        val roundCorner = (num("round_corner")
             ?: (fields["round_corner"] as? Scalar)?.text?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() })?.takeIf { it in 0.0..40.0 }
         return SkinStyle(
             colors = emptyMap(),
             typography = SkinStyle.Typography(
-                keySize = num("key_text_size"),
-                secondarySize = num("symbol_text_size"),
-                candidateSize = num("candidate_text_size"),
+                keySize = ranged("key_text_size", 8.0..40.0),
+                secondarySize = ranged("symbol_text_size", 6.0..32.0),
+                candidateSize = ranged("candidate_text_size", 8.0..40.0),
             ),
             keycap = SkinStyle.Keycap(cornerRadius = roundCorner),
         )
@@ -248,7 +254,7 @@ object ThemeModelBuilder {
     private fun extractPresetKeys(node: MapNode?): Map<String, PresetKey> {
         if (node == null) return emptyMap()
         val out = mutableMapOf<String, PresetKey>()
-        for ((name, def) in node.entries) {
+        for ((name, def) in node.entries.take(MAX_PRESET_KEYS)) {
             val map = (def as? MapNode)?.entries?.toMap() ?: continue
             out[name] = PresetKey(
                 label = (map["label"] as? Scalar)?.text,
@@ -269,11 +275,11 @@ object ThemeModelBuilder {
         val rows = mutableListOf<List<CompatKey>>()
         var current = mutableListOf<CompatKey>()
         var widthSum = 0.0
-        for ((index, item) in keys.withIndex()) {
+        for ((index, item) in keys.take(MAX_KEYS).withIndex()) {
             val map = (item as? MapNode)?.entries?.toMap() ?: continue
             val click = (map["click"] as? Scalar)?.text ?: continue
             val width = (map["width"] as? Scalar)?.text?.toDoubleOrNull()
-                ?.takeIf { it.isFinite() && it > 0 } ?: DEFAULT_KEY_WIDTH
+                ?.takeIf { it.isFinite() && it in 0.5..100.0 } ?: DEFAULT_KEY_WIDTH
             val label = displayLabel(click, map, presetKeys)
             val tap = mapClickAction(click, map, presetKeys, issue)
             val compat = CompatKey(
@@ -300,7 +306,7 @@ object ThemeModelBuilder {
             }
         }
         if (current.isNotEmpty() && rows.lastOrNull() != current) rows.add(current.toList())
-        return rows.filter { it.isNotEmpty() }
+        return rows.filter { it.isNotEmpty() }.take(MAX_ROWS)
     }
 
     private fun displayLabel(

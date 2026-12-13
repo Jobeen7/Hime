@@ -52,7 +52,7 @@ struct Tensor {
 // ---- 权重读取工具 ---------------------------------------------------------
 
 bool U32At(const std::vector<uint8_t>& d, size_t at, uint32_t* out) {
-  if (at + 4 > d.size()) return false;
+  if (at > d.size() || d.size() - at < 4) return false;
   *out = static_cast<uint32_t>(d[at]) | (static_cast<uint32_t>(d[at + 1]) << 8) |
          (static_cast<uint32_t>(d[at + 2]) << 16) |
          (static_cast<uint32_t>(d[at + 3]) << 24);
@@ -60,7 +60,7 @@ bool U32At(const std::vector<uint8_t>& d, size_t at, uint32_t* out) {
 }
 
 bool U16At(const std::vector<uint8_t>& d, size_t at, uint16_t* out) {
-  if (at + 2 > d.size()) return false;
+  if (at > d.size() || d.size() - at < 2) return false;
   *out = static_cast<uint16_t>(d[at] | (d[at + 1] << 8));
   return true;
 }
@@ -102,13 +102,20 @@ class Fb {
   size_t Deref(size_t pos) const {
     uint32_t off = 0;
     if (!U32At(d_, pos, &off)) return 0;
+    if (pos > d_.size() || off > d_.size() - pos) return 0;
     return pos + off;
   }
 
   // 取表字段位置；不存在返回 kNone。
   bool Field(size_t table, int id, size_t* out) const {
-    const size_t vt = table - static_cast<size_t>(static_cast<int32_t>(
-                                  static_cast<uint32_t>(ReadU32Raw(table))));
+    if (table > d_.size()) return false;
+    const int64_t vt_signed =
+        static_cast<int64_t>(table) -
+        static_cast<int32_t>(ReadU32Raw(table));
+    if (vt_signed < 0 || vt_signed > static_cast<int64_t>(d_.size())) {
+      return false;
+    }
+    const size_t vt = static_cast<size_t>(vt_signed);
     uint16_t vt_size = 0, obj_size = 0;
     if (!U16At(d_, vt, &vt_size) || !U16At(d_, vt + 2, &obj_size)) {
       return false;
@@ -117,18 +124,24 @@ class Fb {
     if (idx >= vt_size) return false;
     uint16_t off = 0;
     if (!U16At(d_, vt + idx, &off) || off == 0) return false;
+    if (off > d_.size() - table) return false;
     *out = table + off;
     return true;
   }
 
-  // 取向量：(数据起点, 元素个数)。
-  bool Vector(size_t table, int id, size_t* at, size_t* n) const {
+  // 取向量：(数据起点, 元素个数)。声明长度必须装得进剩余字节，
+  // 否则调用方的循环会被几十字节的模型拖进几十亿次空转。
+  bool Vector(size_t table, int id, size_t* at, size_t* n,
+              size_t elem_size = 4) const {
     size_t field = 0;
     if (!Field(table, id, &field)) return false;
     const size_t vec = Deref(field);
     uint32_t len = 0;
     if (!U32At(d_, vec, &len)) return false;
-    *at = vec + 4;
+    const size_t data_start = vec + 4;
+    if (data_start > d_.size()) return false;
+    if (len > (d_.size() - data_start) / elem_size) return false;
+    *at = data_start;
     *n = len;
     return true;
   }
@@ -186,7 +199,7 @@ bool ReadTfliteTensors(const std::vector<uint8_t>& d,
     if (buf_idx == 0 || buf_idx >= n_buf) continue;
     const size_t buffer = fb.Deref(buffers + 4 * buf_idx);
     size_t data_at = 0, len = 0;
-    if (!fb.Vector(buffer, 0, &data_at, &len)) continue;
+    if (!fb.Vector(buffer, 0, &data_at, &len, 1)) continue;
     if (len == 0 || len % 4 != 0 || data_at + len > d.size()) continue;
     size_t name_at = 0;
     if (!fb.TableField(t, 3, &name_at)) continue;

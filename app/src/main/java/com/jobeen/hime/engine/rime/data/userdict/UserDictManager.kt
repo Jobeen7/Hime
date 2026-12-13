@@ -22,6 +22,25 @@ internal fun InputStream.copyToWithLimit(out: OutputStream, maxBytes: Long): Lon
     return total
 }
 
+/** 有界行读取：单行超上限即抛错，不整行物化超长行。 */
+internal fun forEachBoundedLine(file: File, maxChars: Int = 65_536, block: (String) -> Unit) {
+    file.bufferedReader(Charsets.UTF_8).use { reader ->
+        val sb = StringBuilder()
+        while (true) {
+            val c = reader.read()
+            if (c < 0) break
+            if (c == '\n'.code) {
+                block(sb.toString().trimEnd('\r'))
+                sb.setLength(0)
+            } else {
+                if (sb.length >= maxChars) throw IllegalStateException("词典行过长，拒绝导入")
+                sb.append(c.toChar())
+            }
+        }
+        if (sb.isNotEmpty()) block(sb.toString().trimEnd('\r'))
+    }
+}
+
 object UserDictManager {
 
     /** 词典文本/快照文件的大小上限：正常用户词典远小于此值，
@@ -36,8 +55,15 @@ object UserDictManager {
      * （见 [com.jobeen.hime.engine.rime.core.RimeApi.importUserDictLive]），
      * 调用方用完后负责删除临时文件。
      */
+    internal fun safeCacheFileName(textFile: String): String? {
+        val name = textFile.substringAfterLast('/').substringAfterLast('\\')
+        return name.takeIf { it.isNotBlank() && it != "." && it != ".." && !it.contains("..") }
+    }
+
     fun stageImportFile(stream: InputStream, textFile: String): Result<File> {
-        val tempFile = File(appContext.cacheDir, textFile)
+        val safeName = safeCacheFileName(textFile)
+            ?: return Result.failure(IllegalArgumentException("文件名非法"))
+        val tempFile = File(appContext.cacheDir, safeName)
         return try {
             tempFile.outputStream().use {
                 stream.copyToWithLimit(it, MAX_DICT_FILE_BYTES)
@@ -99,8 +125,8 @@ object UserDictManager {
             bytesInChunk = 0
         }
         try {
-            source.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                for (line in lines) {
+            forEachBoundedLine(source) { line ->
+                run {
                     val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1L
                     if (out != null && bytesInChunk + lineBytes > IMPORT_CHUNK_MAX_BYTES) {
                         closeChunk()
@@ -129,7 +155,9 @@ object UserDictManager {
     }
 
     fun exportUserDict(dest: OutputStream, dictName: String, textFile: String): Result<Int> {
-        val tempFile = File(appContext.cacheDir, textFile)
+        val safeName = safeCacheFileName(textFile)
+            ?: return Result.failure(IllegalArgumentException("文件名非法"))
+        val tempFile = File(appContext.cacheDir, safeName)
         try {
             val count = exportUserDict(dictName, tempFile.absolutePath)
             if (count >= 0 && tempFile.exists()) {

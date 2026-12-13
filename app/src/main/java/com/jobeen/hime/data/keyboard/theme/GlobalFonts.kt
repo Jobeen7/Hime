@@ -48,7 +48,11 @@ sealed class FontChoice {
                 raw == "sans" -> System("sans-serif")
                 raw == "serif" -> System("serif")
                 raw == "mono" -> System("monospace")
-                raw.startsWith("file:") && raw.length > 5 -> Imported(raw.removePrefix("file:"))
+                // 导入字体只认 fonts 目录内的合法文件名：恢复/绑定来的
+                // file:../../ 等穿越路径一律回落跟随，不喂原生字体解析。
+                raw.startsWith("file:") &&
+                    GlobalFonts.isDeletableFileName(raw.removePrefix("file:")) ->
+                    Imported(raw.removePrefix("file:"))
                 raw.startsWith("bundled:") -> {
                     val id = raw.removePrefix("bundled:").trim().lowercase()
                     val known = com.jobeen.hime.skin.font.BundledThemeFonts.isKnown(id)
@@ -356,7 +360,11 @@ object GlobalFonts {
     }
 
     private fun importedTypeface(context: Context, fileId: String, style: Int): Typeface? {
-        val file = File(fontsDir(context), fileId)
+        if (!isDeletableFileName(fileId)) return null
+        val dir = fontsDir(context)
+        val file = File(dir, fileId)
+        // 目录内符号链接指向外部同样拒绝：规范路径须仍在 fonts 内。
+        if (file.canonicalFile.parentFile != dir.canonicalFile) return null
         if (!file.isFile) {
             // 备份恢复／用户清理后文件缺失：记一次、回落默认（绝不空白）。
             if (logOnce(loggedMissingFiles, fileId)) {

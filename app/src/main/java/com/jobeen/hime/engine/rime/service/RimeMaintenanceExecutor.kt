@@ -48,15 +48,17 @@ sealed interface MaintenanceResult {
 class RimeMaintenanceExecutor(
     private val ops: RimeMaintenanceOps,
     private val deployTimeoutMs: Long,
-    /** 跨进程文件锁目录（userDataDir）：null 时不取文件锁（旧行为，供单测）。 */
     private val lockDir: File? = null,
+    private val lockDirProvider: (() -> File?)? = null,
+    private val deployTimeoutProvider: (() -> Long)? = null,
 ) {
     private val claim = AtomicBoolean(false)
 
     /** 取跨进程文件锁后执行；锁被占报 Busy、取锁异常报 Failed，不进执行体。 */
     private suspend fun withUserDataLock(block: suspend () -> MaintenanceResult): MaintenanceResult {
-        if (lockDir == null) return block()
-        return when (CrossProcessUserDataLock.tryAcquire(lockDir)) {
+        val dir = lockDirProvider?.invoke() ?: lockDir
+        if (dir == null) return block()
+        return when (CrossProcessUserDataLock.tryAcquire(dir)) {
             CrossProcessUserDataLock.AcquireResult.BUSY -> MaintenanceResult.Busy
             CrossProcessUserDataLock.AcquireResult.FAILED -> MaintenanceResult.Failed
             CrossProcessUserDataLock.AcquireResult.ACQUIRED -> try {
@@ -79,7 +81,7 @@ class RimeMaintenanceExecutor(
         if (!claim.compareAndSet(false, true)) return MaintenanceResult.Busy
         try {
             return withUserDataLock {
-                if (ops.deploy(deployTimeoutMs) == DeployAwaitResult.COMPLETED) {
+                if (ops.deploy(deployTimeoutProvider?.invoke() ?: deployTimeoutMs) == DeployAwaitResult.COMPLETED) {
                     MaintenanceResult.Success
                 } else {
                     MaintenanceResult.Failed

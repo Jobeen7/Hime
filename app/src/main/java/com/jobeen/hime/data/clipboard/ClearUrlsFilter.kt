@@ -47,6 +47,13 @@ object ClearUrlsFilter {
     private const val KEY_ENABLED = "clipboard.clear_urls"
     private const val MAX_URL_CHARS = 64 * 1024
     private const val MAX_REDIRECTS = 8
+    // 导入规则上限：内置资产 206 家，封顶留足余量；超限规则不落盘、
+    // 不编译，避免导入文件在每次复制链接时跑无界正则表。
+    private const val MAX_RULES_CHARS = 8 * 1024 * 1024
+    private const val MAX_PROVIDERS = 1024
+    private const val MAX_RULES_PER_LIST = 1024
+    private const val MAX_PATTERN_CHARS = 2048
+    private const val MAX_CLEAN_MILLIS = 50L
     private const val ASSET_PATH = "clearurls/data.min.json"
     private const val UPDATED_DIR = "clearurls"
     private const val UPDATED_FILE = "rules.json"
@@ -120,13 +127,16 @@ object ClearUrlsFilter {
      * 不让一条坏规则拖垮整表。
      */
     fun parseProviders(rawRules: String): List<Provider> {
+        if (rawRules.length > MAX_RULES_CHARS) return emptyList()
         val providers = runCatching {
             json.parseToJsonElement(rawRules).jsonObject["providers"]?.jsonObject
         }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Provider>(providers.size)
+        val out = ArrayList<Provider>(minOf(providers.size, MAX_PROVIDERS))
         for ((_, value) in providers) {
+            if (out.size >= MAX_PROVIDERS) break
             val obj = value as? JsonObject ?: continue
-            val pattern = obj.stringOrNull("urlPattern")?.takeIf { it.isNotEmpty() } ?: continue
+            val pattern = obj.stringOrNull("urlPattern")
+                ?.takeIf { it.isNotEmpty() && it.length <= MAX_PATTERN_CHARS } ?: continue
             val urlPattern = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
                 ?: continue
             out += Provider(
@@ -146,10 +156,11 @@ object ClearUrlsFilter {
 
     private fun JsonObject.regexList(key: String): List<Regex> {
         val array = (get(key) as? JsonArray) ?: return emptyList()
-        return buildList(array.size) {
+        return buildList(minOf(array.size, MAX_RULES_PER_LIST)) {
             for (item in array) {
+                if (size >= MAX_RULES_PER_LIST) break
                 val raw = (item as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    ?.takeIf { it.isNotEmpty() } ?: continue
+                    ?.takeIf { it.isNotEmpty() && it.length <= MAX_PATTERN_CHARS } ?: continue
                 runCatching { Regex(raw, RegexOption.IGNORE_CASE) }.getOrNull()?.let { add(it) }
             }
         }
@@ -244,7 +255,10 @@ object ClearUrlsFilter {
             var result = text
             val removed = mutableListOf<String>()
             var unwrapped = false
+            val deadline = System.nanoTime() + MAX_CLEAN_MILLIS * 1_000_000L
             for (provider in providers) {
+                // 总清洗预算：超预算原样返回，不输出半成品改写。
+                if (System.nanoTime() > deadline) return StepResult(text, emptyList(), false)
                 // urlPattern 须从串首匹配：提供商域名只出现在查询值
                 // 里时，不许拿它的规则洗外层链接。
                 if (provider.urlPattern.find(result)?.range?.first != 0) continue
@@ -410,7 +424,9 @@ object ClearUrlsFilter {
     private fun loadEngine(context: Context): Engine {
         val updated = updatedRulesFile(context)
         if (updated.exists()) {
-            val text = runCatching { updated.readText() }.getOrNull()
+            val text = runCatching {
+                if (updated.length() > MAX_RULES_CHARS) null else updated.readText()
+            }.getOrNull()
             val providers = text?.let { parseProviders(it) }?.takeIf { it.isNotEmpty() }
             if (providers != null) return Engine(providers, RuleSource.UPDATED_FILE)
         }
@@ -428,6 +444,7 @@ object ClearUrlsFilter {
      * 入库即用新规则。
      */
     fun updateRules(context: Context, jsonText: String): Boolean {
+        if (jsonText.length > MAX_RULES_CHARS) return false
         val providers = parseProviders(jsonText)
         if (providers.isEmpty()) return false
         val app = context.applicationContext

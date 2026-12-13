@@ -153,6 +153,8 @@ fun VoiceSettingsScreen(
     }
     var providerDialog by remember { mutableStateOf(false) }
     var optInConfirmTarget by remember { mutableStateOf<String?>(null) }
+    // 安全：备用云服务商同样走 opt-in 确认，确认目标区分首选/备用。
+    var optInConfirmIsBackup by remember { mutableStateOf(false) }
 
     fun refreshProviderState() {
         // V-低1：总开关也重读 store 真值——写盘失败回滚／外部改动后
@@ -857,6 +859,7 @@ fun VoiceSettingsScreen(
                                             } else if (!optIn) {
                                                 // 选云端插件且开启开关关着：先经隐私确认再同时开开关＋设首选，
                                                 // 不静默改动用户未确认过的云端 consent；确认后进插件页。
+                                                optInConfirmIsBackup = false
                                                 optInConfirmTarget = row.pluginId
                                                 providerDialog = false
                                             } else {
@@ -998,8 +1001,15 @@ fun VoiceSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        pluginStore.setBackupPluginId(id)
-                                        refreshProviderState()
+                                        // 安全：opt-in 关时选云端备用先经隐私确认，
+                                        // 不得先埋备用、待日后开 opt-in 时静默回放音频。
+                                        if (id != null && !optIn) {
+                                            optInConfirmIsBackup = true
+                                            optInConfirmTarget = id
+                                        } else {
+                                            pluginStore.setBackupPluginId(id)
+                                            refreshProviderState()
+                                        }
                                         backupDialog = false
                                     }
                                     .padding(vertical = 12.dp),
@@ -1054,9 +1064,15 @@ fun VoiceSettingsScreen(
                     onConfirm = {
                         optInConfirmTarget = null
                         pluginStore.setOptIn(true)
-                        pluginStore.setPreferred(confirmTarget)
-                        refreshProviderState()
-                        onOpenCloudVoicePlugins(confirmTarget)
+                        if (optInConfirmIsBackup) {
+                            pluginStore.setBackupPluginId(confirmTarget)
+                            refreshProviderState()
+                        } else {
+                            pluginStore.setPreferred(confirmTarget)
+                            refreshProviderState()
+                            onOpenCloudVoicePlugins(confirmTarget)
+                        }
+                        optInConfirmIsBackup = false
                     },
                     dismissText = stringResource(R.string.cancel),
                     onDismiss = { optInConfirmTarget = null },

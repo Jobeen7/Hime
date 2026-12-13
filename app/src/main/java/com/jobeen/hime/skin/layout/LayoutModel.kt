@@ -145,7 +145,7 @@ data class AuxBar(
             }
             val sizePercent = (node["size_percent"] as? JsonPrimitive)?.doubleOrNull
                 ?.coerceIn(5.0, 30.0) ?: 12.0
-            val explicitKeys = (node["keys"] as? JsonArray)
+            val explicitKeys = (node["keys"] as? JsonArray)?.take(64)
                 ?.mapIndexedNotNull { index, item ->
                     (item as? JsonObject)?.let { parseKey(it, index) }
                 }

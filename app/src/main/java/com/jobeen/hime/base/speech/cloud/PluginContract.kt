@@ -70,8 +70,12 @@ data class PluginMetaDiff(
     val capsRemoved: List<String> = emptyList(),
     val settingsAdded: List<String> = emptyList(),
     val settingsRemoved: List<String> = emptyList(),
+    /** 同名设置项的声明变化（类型/标签/选项/默认值任一不同）的键。 */
+    val settingsChanged: List<String> = emptyList(),
     val authAdded: List<String> = emptyList(),
     val authRemoved: List<String> = emptyList(),
+    /** 同名凭证头的声明变化（指向的密钥字段/前缀不同）的头名。 */
+    val authChanged: List<String> = emptyList(),
 ) {
     /** 是否与旧清单完全相同：只有完全相同才可静默升级。 */
     val isIdentical: Boolean get() = this == PluginMetaDiff()
@@ -178,25 +182,38 @@ object PluginContract {
         return null
     }
 
-    /** 新旧元数据差异（hosts 已统一小写比对）。 */
+    /**
+     * 新旧元数据差异（hosts 已统一小写比对）。同名设置项/凭证头
+     * 按整份声明比对：只比名字会漏掉把 Authorization 改指向另一
+     * 个已存密钥字段、或把设置项类型改掉的升级——这类变化必须
+     * 同样触发重新确认，不得静默安装。
+     */
     fun diff(old: PluginMeta, new: PluginMeta): PluginMetaDiff {
         val oldHosts = old.hosts.map { it.lowercase() }.toSet()
         val newHosts = new.hosts.map { it.lowercase() }.toSet()
         val oldCaps = old.capabilities.toSet()
         val newCaps = new.capabilities.toSet()
-        val oldSettings = old.settings.map { it.key }.toSet()
-        val newSettings = new.settings.map { it.key }.toSet()
-        val oldAuth = old.authHeaders.map { it.header.lowercase() }.toSet()
-        val newAuth = new.authHeaders.map { it.header.lowercase() }.toSet()
+        val oldSettings = old.settings.associateBy { it.key }
+        val newSettings = new.settings.associateBy { it.key }
+        val oldAuth = old.authHeaders.associateBy { it.header.lowercase() }
+        val newAuth = new.authHeaders.associateBy { it.header.lowercase() }
         return PluginMetaDiff(
             hostsAdded = (newHosts - oldHosts).sorted(),
             hostsRemoved = (oldHosts - newHosts).sorted(),
             capsAdded = (newCaps - oldCaps).sorted(),
             capsRemoved = (oldCaps - newCaps).sorted(),
-            settingsAdded = (newSettings - oldSettings).sorted(),
-            settingsRemoved = (oldSettings - newSettings).sorted(),
-            authAdded = (newAuth - oldAuth).sorted(),
-            authRemoved = (oldAuth - newAuth).sorted(),
+            settingsAdded = (newSettings.keys - oldSettings.keys).sorted(),
+            settingsRemoved = (oldSettings.keys - newSettings.keys).sorted(),
+            settingsChanged = newSettings.keys.intersect(oldSettings.keys)
+                .filter { oldSettings[it] != newSettings[it] }.sorted(),
+            authAdded = (newAuth.keys - oldAuth.keys).sorted(),
+            authRemoved = (oldAuth.keys - newAuth.keys).sorted(),
+            authChanged = newAuth.keys.intersect(oldAuth.keys)
+                .filter {
+                    val o = oldAuth.getValue(it)
+                    val n = newAuth.getValue(it)
+                    o.field != n.field || o.prefix != n.prefix
+                }.sorted(),
         )
     }
 

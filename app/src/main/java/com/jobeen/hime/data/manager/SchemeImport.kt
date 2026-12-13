@@ -192,11 +192,31 @@ internal fun writeInjectFileAtomically(file: File, text: String): Boolean {
  * - wanxiang_english 不写 candidateKind，段内已有则删行。
  * - 写盘走 tmp＋rename 原子写：写盘失败记 skipped、不中断，且原文件内容不变。
  */
+/**
+ * 主干拼路径前的校验：主干只许单段文件名（无分隔符/穿越），且
+ * 解析后的父目录须恰为 [dir]（符号链接指向目录外同样拒）。
+ */
+private fun schemaFileIn(dir: File, stem: String): File? {
+    if (stem.isEmpty() || stem == "." || stem == ".." ||
+        stem.any { it == '/' || it == '\\' || it.code == 0 }
+    ) {
+        return null
+    }
+    val file = File(dir, "$stem.schema.yaml")
+    val parent = runCatching { file.canonicalFile.parentFile }.getOrNull()
+    val root = runCatching { dir.canonicalFile }.getOrNull()
+    return file.takeIf { parent != null && parent == root }
+}
+
 fun injectT9Fields(dir: File, filenameStems: List<String>): InjectResult {
     var injected = 0
     val skipped = mutableListOf<String>()
     for (stem in filenameStems) {
-        val file = File(dir, "$stem.schema.yaml")
+        val file = schemaFileIn(dir, stem)
+        if (file == null) {
+            skipped.add(stem)
+            continue
+        }
         val disk = try {
             parseSchemaFile(file)
         } catch (_: Exception) {
@@ -275,7 +295,11 @@ fun injectOptionsSegments(dir: File, filenameStems: List<String>): InjectResult 
     var injected = 0
     val skipped = mutableListOf<String>()
     for (stem in filenameStems) {
-        val file = File(dir, "$stem.schema.yaml")
+        val file = schemaFileIn(dir, stem)
+        if (file == null) {
+            skipped.add(stem)
+            continue
+        }
         val disk = try {
             parseSchemaFile(file)
         } catch (_: Exception) {
@@ -287,6 +311,7 @@ fun injectOptionsSegments(dir: File, filenameStems: List<String>): InjectResult 
         }
         val expected = OPTIONS_INJECTIONS[disk.id] ?: continue
         val ok = try {
+            if (file.length() > MAX_SCHEMA_YAML_BYTES) throw java.io.IOException("schema too large")
             val lines = file.readText().split("\n")
             val out = transformOptionsLines(lines, expected)
             if (out != lines) writeInjectFileAtomically(file, out.joinToString("\n")) else true
@@ -406,6 +431,7 @@ private fun injectSchemaFields(
     fields: Map<String, String>,
     deleteCandidateKind: Boolean,
 ): Boolean {
+    if (file.length() > MAX_SCHEMA_YAML_BYTES) return false
     val lines = file.readText().split("\n")
     val out = transformSchemaLines(lines, fields, deleteCandidateKind) ?: return false
     if (out != lines && !writeInjectFileAtomically(file, out.joinToString("\n"))) return false

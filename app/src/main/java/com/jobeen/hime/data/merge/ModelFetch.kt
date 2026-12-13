@@ -37,8 +37,13 @@ object ModelFetch {
         return host.matches(Regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"))
     }
 
-    private fun urlHost(url: String): String =
-        url.removePrefix("https://").substringBefore("/").substringBefore(":").lowercase()
+    private fun urlHost(url: String): String {
+        // 先剥 userinfo 再取 host：https://github.com:443@evil.example 的
+        // 真 host 是 evil.example，手写切分漏剥会把白名单域名误认成 host。
+        val authority = url.removePrefix("https://").substringBefore("/")
+        if ('@' in authority) return ""
+        return authority.substringBefore(":").lowercase()
+    }
 
     fun sizeAllowed(bytes: Long): Boolean = bytes in 1..MAX_MODEL_BYTES
     fun entrySafe(name: String): Boolean {

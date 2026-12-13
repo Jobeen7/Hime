@@ -36,6 +36,9 @@ import timber.log.Timber
  */
 object VoiceToAi {
 
+    /** AI 返回文本的最小长度上限（与 maxChars 的 4 倍取大者）。 */
+    private const val MIN_MAX_AI_OUTPUT_CHARS = 8192
+
     /**
      * 模式源覆盖点：未来驻留模式落地后把 [VoiceAiModeSource]
      * 实现赋给这里；未设置时用 F12 接线（[VoiceAiEngineChain]）。
@@ -101,9 +104,11 @@ object VoiceToAi {
      */
     fun commitRecognized(ic: InputConnection, text: String): Boolean {
         return runCatching {
-            ic.setComposingText(text, 1)
-            ic.finishComposingText()
-            true
+            // 两步的布尔结果都要认：编辑器拒绝时返回 false，
+            // 不记幽灵账（否则日后撤销会删掉用户原有的同文）。
+            val composed = ic.setComposingText(text, 1)
+            val finished = ic.finishComposingText()
+            composed && finished
         }.getOrElse { e ->
             Timber.w(e, "voice ai: commit failed")
             false
@@ -177,7 +182,14 @@ object VoiceToAi {
                     .onSuccess { out ->
                         withContext(mainDispatcher) {
                             if (!isEditorCurrent()) return@withContext
-                            if (out.isNotEmpty()) {
+                            // AI 输出长度上限：发送文本已有 maxChars
+                            // 截断，返回文本同样封顶，防单次响应把
+                            // 兆级文本灌进编辑框。超限整段丢弃。
+                            val maxOutChars = maxOf(MIN_MAX_AI_OUTPUT_CHARS, settings.maxChars * 4)
+                            if (out.length > maxOutChars) {
+                                Timber.w("voice ai: result too long len=%d", out.length)
+                                if (settings.showStatus) showToast("AI 结果过长，已丢弃")
+                            } else if (out.isNotEmpty()) {
                                 // AI 结果追加在原文后面；commitText 成功才记账。
                                 if (runCatching { ic.commitText(out, 1) }.getOrDefault(false)) {
                                     VoiceUndoLedger.recordCommittedSegment(out)

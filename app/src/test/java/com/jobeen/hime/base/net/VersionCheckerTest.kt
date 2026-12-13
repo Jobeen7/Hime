@@ -126,12 +126,12 @@ class VersionCheckerTest {
     fun check_newerPublishedRelease_isAvailableWithDownload() = runBlocking {
         val sha = "a".repeat(64)
         val result = VersionChecker.check("0.0.1.12") {
-            """{"tag_name":"v0.0.2","prerelease":false,"html_url":"https://example.com/r","assets":[{"name":"app-full-release.apk","size":123,"browser_download_url":"https://example.com/app.apk","digest":"sha256:$sha"}]}"""
+            """{"tag_name":"v0.0.2","prerelease":false,"html_url":"https://github.com/Jobeen7/Hime/releases/tag/v0.0.2","assets":[{"name":"app-full-release.apk","size":123,"browser_download_url":"https://example.com/app.apk","digest":"sha256:$sha"}]}"""
         }
         val available = result as UpdateCheckResult.Available
         assertEquals("0.0.2", available.version)
         assertEquals("https://example.com/app.apk", available.apkUrl)
-        assertEquals("https://example.com/r", available.pageUrl)
+        assertEquals("https://github.com/Jobeen7/Hime/releases/tag/v0.0.2", available.pageUrl)
         assertEquals(sha, available.apkSha256)
     }
 

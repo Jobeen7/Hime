@@ -46,7 +46,7 @@ object SyllableSegmenter {
         val memo = HashMap<Int, List<String>?>()
         fun solve(pos: Int): List<String>? {
             if (pos >= s.length) return emptyList()
-            memo[pos]?.let { return it }
+            if (memo.containsKey(pos)) return memo[pos] // 失败（null）也要命中备忘，否则指数回溯
             val c = s[pos]
             if (c !in 'a'..'z') {
                 memo[pos] = null

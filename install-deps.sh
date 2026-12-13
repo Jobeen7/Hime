@@ -62,7 +62,13 @@ sync_dep() {
     local head
     head="$(git -C "$path" rev-parse HEAD)"
     if [ "$head" = "$commit" ]; then
-        echo ">>> 已锁定，跳过: $path ($commit)"
+        # HEAD 对上不等于工作树干净：缓存恢复的 deps 可能带脏改动/未跟踪
+        # 文件（缓存投毒面）。强制回到锁定内容；构建期 vendored 补丁由
+        # CMake 重新应用（与下方 reset 分支同口径）。clean 不带 -ff，
+        # 嵌套的独立仓库（librime/deps/*）不会被删。
+        git -C "$path" reset --hard "$commit" > /dev/null
+        git -C "$path" clean -fd > /dev/null
+        echo ">>> 已锁定并清理工作树: $path ($commit)"
         return
     fi
 
@@ -78,6 +84,7 @@ sync_dep() {
         fi
     fi
     git -C "$path" reset --hard "$commit" > /dev/null
+    git -C "$path" clean -fd > /dev/null
 
     head="$(git -C "$path" rev-parse HEAD)"
     if [ "$head" != "$commit" ]; then
@@ -114,7 +121,14 @@ if [ ! -d "$BOOST_DIR" ]; then
     tar -xf "boost.tar.xz" -C "$BOOST_DIR" --strip-components=1
     rm "boost.tar.xz"
 else
-    echo ">>> Boost 已存在，跳过下载。"
+    # 目录存在不等于内容可信（缓存恢复面）：核对版本标记，对不上就
+    # 明确失败，不拿来历不明的 Boost 继续构建。删掉该目录重跑即可重下。
+    BOOST_LIB_VERSION="$(printf '%s' "$BOOST_VERSION" | cut -d. -f1,2 | tr . _)"
+    if ! grep -q "BOOST_LIB_VERSION \"$BOOST_LIB_VERSION\"" "$BOOST_DIR/boost/version.hpp" 2>/dev/null; then
+        echo "错误: $BOOST_DIR 已存在但版本标记不是 Boost $BOOST_VERSION；请删掉该目录后重跑" >&2
+        exit 1
+    fi
+    echo ">>> Boost 已存在且版本标记核对通过，跳过下载。"
 fi
 
 echo ">>> 开始同步librime Git 依赖..."

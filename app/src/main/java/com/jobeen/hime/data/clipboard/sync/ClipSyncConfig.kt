@@ -126,8 +126,12 @@ object ClipSyncPrefs {
         )
     }
 
-    fun saveConfig(context: Context, config: ClipSyncServerConfig) =
+    fun saveConfig(context: Context, config: ClipSyncServerConfig) {
         saveConfig(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), config)
+        // 配置变更即停旧 SSE 监听：旧服务器不得再触发同步；下次
+        // 同步成功后按新配置重挂。
+        ClipSyncCoordinator.stopOneClipLiveSync()
+    }
 
     /**
      * 写侧：口令经 Keystore 加密后落盘；Keystore 不可用时保留已存值、
@@ -135,6 +139,9 @@ object ClipSyncPrefs {
      */
     fun saveConfig(prefs: SharedPreferences, config: ClipSyncServerConfig) {
         val storedPassword = ClipSyncPasswordCodec.encryptForStorage(config.password)
+        // 加密失败整单不落盘：只写新地址却保留旧口令，会把旧口令
+        // 发到新服务器；旧配置原样保留更安全。
+        if (config.password.isNotEmpty() && storedPassword == null) return
         prefs.edit {
             putString(KEY_BACKEND, config.backend.name.lowercase())
             putString(KEY_ADDRESS, config.serverAddress.trim())

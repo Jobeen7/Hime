@@ -40,7 +40,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import com.jobeen.hime.base.util.DigestUtil
 import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -250,7 +249,11 @@ object ClipSyncTransport {
             transport.execute(request).use { response ->
                 if (response.code == 404 || response.code == 405) return@withContext null
                 if (!response.isSuccessful) throw IOException("SyncClipboard history query failed: ${response.code}")
-                ClipSyncWire.json.decodeFromString(response.bodyStringAtMost())
+                // 历史页正文封顶 8 MiB（每页约 50 条）：20 页全量保留
+                // 时总内存有界，不按单次传输上限 32 MiB/页累积。
+                ClipSyncWire.json.decodeFromString(
+                    response.bodyStringAtMost(8L * 1024 * 1024),
+                )
             }
         }
 
@@ -360,31 +363,40 @@ object ClipSyncTransport {
             }
         }
 
-        suspend fun downloadImage(id: String): ByteArray? = withContext(Dispatchers.IO) {
-            // 服务端 dataName 原样拼 path 会改写路径（../、?、#）：与 downloadFile
-            // 同口径先取 basename，再按路径段编码；空名／"."／".." 直接拒，
-            // 不让服务端字符串改写 URL 结构。
-            val safeId = id.substringAfterLast('/').substringAfterLast('\\')
-            if (safeId.isEmpty() || safeId == "." || safeId == "..") {
-                throw IOException("OneClip image name invalid")
-            }
-            val imageUrl = url("/api/image").toHttpUrl().newBuilder()
-                .addPathSegment(safeId).build()
-            val request = Request.Builder().url(imageUrl).get().build()
-            client.newCall(request).execute().use { response ->
-                if (response.code == 404) return@withContext null
-                if (!response.isSuccessful) throw IOException("OneClip image download failed: ${response.code}")
-                // 有界流式读：超 32 MiB 即抛错，不整读进内存（不抄无界 readBytes）。
-                val body = response.body ?: return@withContext ByteArray(0)
-                val out = ByteArrayOutputStream()
-                body.byteStream().use { input ->
-                    ClipAttachmentTransfer.copyBounded(
-                        input, out, ClipSyncWire.MAX_TRANSFER_BYTES,
-                    )
+        /** 图片本体流式落盘（不整读进内存）；404 返回 false。 */
+        suspend fun downloadImageToFile(id: String, destFile: File): Boolean =
+            withContext(Dispatchers.IO) {
+                // 服务端 dataName 原样拼 path 会改写路径（../、?、#）：与 downloadFile
+                // 同口径先取 basename，再按路径段编码；空名／"."／".." 直接拒，
+                // 不让服务端字符串改写 URL 结构。
+                val safeId = id.substringAfterLast('/').substringAfterLast('\')
+                if (safeId.isEmpty() || safeId == "." || safeId == "..") {
+                    throw IOException("OneClip image name invalid")
                 }
-                out.toByteArray()
+                val imageUrl = url("/api/image").toHttpUrl().newBuilder()
+                    .addPathSegment(safeId).build()
+                val request = Request.Builder().url(imageUrl).get().build()
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 404) return@withContext false
+                    if (!response.isSuccessful) {
+                        throw IOException("OneClip image download failed: ${response.code}")
+                    }
+                    val body = response.body ?: return@withContext false
+                    try {
+                        body.byteStream().use { input ->
+                            destFile.outputStream().use { output ->
+                                ClipAttachmentTransfer.copyBounded(
+                                    input, output, ClipSyncWire.MAX_TRANSFER_BYTES,
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        destFile.delete()
+                        throw e
+                    }
+                    true
+                }
             }
-        }
 
         suspend fun testConnection(): Boolean = withContext(Dispatchers.IO) {
             runCatching {
@@ -559,7 +571,12 @@ object ClipSyncTransport {
                     override fun onMessage(socket: WebSocket, text: String) {
                         // 先按字符数粗拦再解析：超限帧直接丢弃，不进 parseStompFrame
                         // 做头解析与体复制（WebSocket 已整帧到货，解析前不再多分配）。
-                        if (text.length > ClipSyncWire.MAX_TRANSFER_BYTES + 8192) return
+                        if (text.length > ClipSyncWire.MAX_TRANSFER_BYTES + 8192) {
+                            // 超限帧已整帧到货（OkHttp 无帧长上限配置）：
+                            // 立即断开，防服务端连发超大帧反复撑内存。
+                            socket.close(1009, "message too big")
+                            return
+                        }
                         val frame = ClipSyncWire.parseStompFrame(text) ?: return
                         when (frame.command) {
                             "CONNECTED" -> {

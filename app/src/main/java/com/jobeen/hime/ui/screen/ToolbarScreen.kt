@@ -29,6 +29,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -913,23 +917,28 @@ private fun ToolbarIconPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var imageError by remember { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         imageError = false
-        val imported = importToolbarImage(context, imageDir, uri)
-        if (imported != null) {
-            // 换掉旧上传图：旧文件一并删掉，不在图目录里攒孤儿。
-            current?.takeIf { it.startsWith(ToolbarUserStore.IMAGE_ICON_PREFIX) }?.let { old ->
-                ToolbarUserStore.sanitizeImageFile(
-                    old.removePrefix(ToolbarUserStore.IMAGE_ICON_PREFIX),
-                )?.let { name -> runCatching { File(imageDir, name).delete() } }
+        // 安全：选图读流/写盘走 IO 线程，不在主线程同步阻塞。
+        scope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                importToolbarImage(context, imageDir, uri)
             }
-            onSelect(ToolbarUserStore.IMAGE_ICON_PREFIX + imported)
-        } else {
-            imageError = true
+            if (imported != null) {
+                current?.takeIf { it.startsWith(ToolbarUserStore.IMAGE_ICON_PREFIX) }?.let { old ->
+                    ToolbarUserStore.sanitizeImageFile(
+                        old.removePrefix(ToolbarUserStore.IMAGE_ICON_PREFIX),
+                    )?.let { name -> runCatching { File(imageDir, name).delete() } }
+                }
+                onSelect(ToolbarUserStore.IMAGE_ICON_PREFIX + imported)
+            } else {
+                imageError = true
+            }
         }
     }
     SettingsDialog(
@@ -1162,7 +1171,9 @@ internal fun newImageFileName(mime: String?, fallbackExt: String): String {
         "image/webp" -> "webp"
         "image/gif" -> "gif"
         "image/bmp" -> "bmp"
-        else -> fallbackExt.lowercase().ifEmpty { "bin" }
+        // 安全：provider 控制的扩展名只认短字母数字，含斜杠等一律 bin，
+        // 不写出嵌套孤儿文件。
+        else -> fallbackExt.lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,5}")) } ?: "bin"
     }
     return "img_" + UUID.randomUUID().toString().substring(0, 8) + "." + ext
 }
@@ -1595,6 +1606,7 @@ private fun ToolbarCustomFormDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     // G3-P2-1：新建／编辑自定义按钮对话框的字段态改 rememberSaveable——
     // 旋转后对话框不关、已填字段不丢；bindings（Map，非 Bundle 类型）
     // 经 toolbarBindingsSaver 展平成字符串表保存。
@@ -1630,16 +1642,23 @@ private fun ToolbarCustomFormDialog(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         imageError = false
-        val imported = importToolbarImage(context, imageDir, uri)
-        if (imported != null) {
-            val old = imageFile
-            if (old != null && old != imported) {
-                runCatching { File(imageDir, old).delete() }
+        scope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                importToolbarImage(context, imageDir, uri)
             }
-            imageFile = imported
-            kind = CustomDisplayKind.IMAGE
-        } else {
-            imageError = true
+            if (imported != null) {
+                val old = imageFile
+                if (old != null && old != imported) {
+                    // 安全：存储的旧图名删除前先净化（与兄弟删除点同口径）。
+                    ToolbarUserStore.sanitizeImageFile(old)?.let { name ->
+                        runCatching { File(imageDir, name).delete() }
+                    }
+                }
+                imageFile = imported
+                kind = CustomDisplayKind.IMAGE
+            } else {
+                imageError = true
+            }
         }
     }
 
@@ -2040,6 +2059,7 @@ private fun ToolbarToolbarFormDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     // 回调内不可用 stringResource，提前在组合阶段解析（P3-30）。
     val msgToolbarNameEmpty = stringResource(R.string.toolbar_name_empty)
     var name by remember { mutableStateOf(existing?.name ?: "") }
@@ -2059,15 +2079,21 @@ private fun ToolbarToolbarFormDialog(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         imageError = false
-        val imported = importToolbarImage(context, imageDir, uri)
-        if (imported != null) {
-            val old = (background as? ToolbarBackground.Image)?.file
-            if (old != null && old != imported) {
-                runCatching { File(imageDir, old).delete() }
+        scope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                importToolbarImage(context, imageDir, uri)
             }
-            background = ToolbarBackground.Image(imported)
-        } else {
-            imageError = true
+            if (imported != null) {
+                val old = (background as? ToolbarBackground.Image)?.file
+                if (old != null && old != imported) {
+                    ToolbarUserStore.sanitizeImageFile(old)?.let { name ->
+                        runCatching { File(imageDir, name).delete() }
+                    }
+                }
+                background = ToolbarBackground.Image(imported)
+            } else {
+                imageError = true
+            }
         }
     }
 

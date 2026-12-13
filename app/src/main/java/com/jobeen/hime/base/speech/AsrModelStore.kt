@@ -83,6 +83,9 @@ class AsrModelStore(
         /** 损坏标记键（D4 第二层）。 */
         fun corruptedKey(id: String): String = "corrupted_model_$id"
 
+        /** 已验证下载标记键：值是下载时核对过摘要的资产名。 */
+        fun verifiedKey(id: String): String = "verified_model_$id"
+
         fun forApp(context: Context): AsrModelStore = AsrModelStore(
             modelRoot = App.modelDir,
             legacyDir = App.speechModelDir,
@@ -118,6 +121,9 @@ class AsrModelStore(
         // 按条目定位（V1）：保留 streaming 区分与全部 8 架构布局。
         val files = CatalogModelFiles.locate(modelDirFor(id), entry)
             ?: return AsrModelCheck.MISSING
+        // 只认经摘要校验的下载：布局齐全但无已验证标记的在盘
+        // 文件（预置/植入/旧版本遗留）不算就绪，须重下校验包。
+        if (!isVerifiedDownload(id)) return AsrModelCheck.INTEGRITY_ERROR
         // 空文件是不完整下载残留；定位结果含分词目录（FunASR/Qwen3）
         // 时按目录判空，不拿 !isFile 误判目录为损坏。
         return if (files.any { isLocatedEntryDamaged(it) }) {
@@ -156,6 +162,21 @@ class AsrModelStore(
     fun isMarkedCorrupted(id: String): Boolean =
         prefs.getBoolean(corruptedKey(id), false)
 
+    /** 记下该模型已通过摘要校验下载（资产名与编目一致才算）。 */
+    fun markVerifiedDownload(id: String) {
+        val entry = OfflineAsrModelCatalog.modelById(id) ?: return
+        prefs.putString(verifiedKey(id), entry.archiveName)
+    }
+
+    fun isVerifiedDownload(id: String): Boolean {
+        val entry = OfflineAsrModelCatalog.modelById(id) ?: return false
+        return prefs.getString(verifiedKey(id)) == entry.archiveName
+    }
+
+    fun clearVerifiedDownload(id: String) {
+        prefs.putString(verifiedKey(id), null)
+    }
+
     /** 全部记了损坏标记的编目模型 id。 */
     fun corruptedIds(): List<String> =
         OfflineAsrModelCatalog.MODELS.map { it.id }.filter { isMarkedCorrupted(it) }
@@ -176,8 +197,9 @@ class AsrModelStore(
                 name.endsWith(".part")
             if (leftover || (child.isDirectory && name !in known)) {
                 val gone = runCatching {
-                    child.deleteRecursively()
-                    !child.exists()
+                    deleteWithoutFollowingSymlinks(child)
+                    !child.exists() &&
+                        !java.nio.file.Files.isSymbolicLink(child.toPath())
                 }.getOrDefault(false)
                 if (gone) removed += name
             }
@@ -211,12 +233,33 @@ class AsrModelStore(
      */
     fun uninstall(id: String): Boolean {
         val dir = modelDirFor(id)
-        if (!dir.exists()) return false
+        if (!dir.exists() && !java.nio.file.Files.isSymbolicLink(dir.toPath())) {
+            return false
+        }
         return runCatching {
-            dir.deleteRecursively()
-            !dir.exists()
+            deleteWithoutFollowingSymlinks(dir)
+            !dir.exists() && !java.nio.file.Files.isSymbolicLink(dir.toPath())
         }.getOrDefault(false).also { removed ->
-            if (removed) clearCorrupted(id)
+            if (removed) {
+                clearCorrupted(id)
+                clearVerifiedDownload(id)
+            }
         }
     }
+}
+
+/**
+ * 不跟随符号链接的递归删除：链接本身只删链接、绝不进目标
+ * 目录。deleteRecursively 会跟随目录链接，植入的链接能把
+ * 清理/卸载变成删模型根之外的文件。
+ */
+internal fun deleteWithoutFollowingSymlinks(file: File) {
+    if (java.nio.file.Files.isSymbolicLink(file.toPath())) {
+        file.delete()
+        return
+    }
+    if (file.isDirectory) {
+        file.listFiles()?.forEach { deleteWithoutFollowingSymlinks(it) }
+    }
+    file.delete()
 }

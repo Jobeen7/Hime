@@ -26,6 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +63,7 @@ import com.jobeen.hime.ui.theme.prism.prismColors
 @Composable
 fun AppearanceScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     // ---- 字体 ----
     var fontChoices by remember {
         mutableStateOf(FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) })
@@ -80,6 +85,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
         pendingFontRole = null
         if (uri == null || role == null) return@rememberLauncherForActivityResult
         fontImportError = null
+        // 安全：至多 32MB 的读流/写盘/字体解析不在主线程做（防冻结/ANR）。
+        scope.launch {
+        val outcome = withContext(Dispatchers.IO) {
         // m-14：失败原因分流——读流失败/超大/导入校验各有其码，不再
         // 全部坍缩成一个布尔值。
         var failReason: String? = null
@@ -114,17 +122,22 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         ?.substringAfterLast('.', "")
                         ?.lowercase()
                         .orEmpty()
+                        .takeIf { it.matches(Regex("[a-z0-9]{1,5}")) }
+                        .orEmpty()
                 }
                 GlobalFonts.importFont(context, bytes, ext)
             }
         }.getOrNull()
-        when (imported) {
+        imported to failReason
+        }
+        when (val imported = outcome.first) {
             is GlobalFonts.ImportResult.Ok -> {
                 GlobalFonts.setChoice(context, role, FontChoice.Imported(imported.fileId))
                 fontChoices = FontRole.entries.associateWith { GlobalFonts.getChoice(context, it) }
             }
             is GlobalFonts.ImportResult.Failed -> fontImportError = imported.reason
-            else -> fontImportError = failReason ?: "unknown"
+            else -> fontImportError = outcome.second ?: "unknown"
+        }
         }
     }
 

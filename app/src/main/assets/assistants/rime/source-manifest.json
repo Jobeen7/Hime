@@ -2,6 +2,9 @@
   "version": 1,
   "skill": "hime-rime-knowledge",
   "files": {
+    "SKILL.md": "473b6578adeb7d820a10b6b17f69c8d43625c5831774cd02e79d76a795876b9e",
+    "index.md": "67e7bf1889c6ce6795f72693a9583f7c09d72d342fea6c50aa1cfb90a51c53fa",
+    "references/configuration.md": "b933fea43e20d1b8e7cdab3d140be39730a9a2fd26a163a130d51d324631e9f5",
     "rime-knowledge/knowledge/SOURCES.md": "affbb43f92d303115a411767dbefccdd83dea50d0b46181f885d31397f24e026",
     "rime-knowledge/knowledge/rime-gears/SKILL.md": "f0d1d067f71fd20c455623eeccf9466224af4d37f1429827844959c8683ad46e",
     "rime-knowledge/knowledge/rime-gears/references/full-reference.md": "b64d57f5ffe7685130f348beec4ba4eef8e8bc70c7915c8c366b8ddda71de41c",
@@ -18,7 +21,8 @@
     "rime-knowledge/schema-test/fixtures/default.yaml": "5a0a44f9cd232490e33fcb0f6f123e31fbeba361d2e7446ddbf4fcfd7376f43d",
     "rime-knowledge/schema-test/fixtures/rimeapi_qjs_test.dict.yaml": "b34fc69343f06fa39c4a7ea29d6dfa12096dfc68a5decb100285178b0ab79b16",
     "rime-knowledge/schema-test/fixtures/rimeapi_qjs_test.schema.yaml": "f402adbd021ad7d26786983312c3e1e83b8e8f57ddd973cf068460839fd1992c",
-    "rime-knowledge/schema-test/v1/schema-test.schema.json": "5fbb807b6355325d497ce019e4e1f999dff964f2c5e12c9e91166e73c2fa7e0b",
+    "rime-knowledge/schema-test/v1/schema-test.schema.json": "fe101985e2fc8a6e791b96c9eb3227a5b391ecab23a3775f218f6fa26968b1a7",
+    "rime-knowledge/skill-manifest.json": "7eebbfe29a2f91c0cdebc91bd90619ef4cb54449a9935ebbbbdbc5036062c93e",
     "rime-knowledge/skills/rime-schema-edit/SKILL.md": "1fb99f53ab270530708d8cae4c093728567ceb1963906dec851230ec0e128553",
     "rime-knowledge/skills/rime-schema-edit/examples/invalid-path.json": "90ad4b081449ecb022cdb03f726fea59d7b560f05653c2074a589bbbec48b8a9",
     "rime-knowledge/skills/rime-schema-edit/examples/patch.json": "8e40027300329e511a7bc52b3c3e45f672257746cd97a13cc4feae2c5b9a0f16",
@@ -26,6 +30,7 @@
     "rime-knowledge/skills/rime-schema-test/examples/report-cases.json": "91731bfcc3ab32bd3b8c36089be49c390f139d049fb5d3db92562c49db5af687",
     "rime-knowledge/skills/schema-tester-config/SKILL.md": "d1596d14dbfdb5d70965c828a515a3bc07ab9db8059eace65e0fa0f7a291ac0a",
     "rime-knowledge/skills/schema-tester-config/examples/invalid.json": "ec2e8de241d160ddc0ec46483d7cc3632b673270b3711d7b503caa5ad20fcaea",
-    "rime-knowledge/skills/schema-tester-config/examples/valid.json": "e25e54822a39855ab3e57df82c664ca60abb1c6d3a3a012db3f672d5e9211f4c"
+    "rime-knowledge/skills/schema-tester-config/examples/valid.json": "e25e54822a39855ab3e57df82c664ca60abb1c6d3a3a012db3f672d5e9211f4c",
+    "system.md": "700615fbc036188ff4bdb678cbb7042117f1c2330ec739d48f56715a3ed0e8df"
   }
 }

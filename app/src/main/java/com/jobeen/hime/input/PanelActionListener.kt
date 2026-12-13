@@ -165,7 +165,7 @@ class PanelActionListener(
         // 落点，见 RichMediaCommitter 文件头）；门禁未过或无可用源时
         // 返回 false，继续按旧行为提交文本。
         if (tryRichMediaCommit(entry)) return
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(entry.text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(entry.text))
         // 粘贴后返回：收起剪贴板面板回键盘（默认关，不动旧行为）
         if (ClipboardManager.isReturnAfterPasteEnabled(service)) {
             service.keyboardWindow?.panel?.returnToKeyboard()
@@ -210,7 +210,7 @@ class PanelActionListener(
     }
 
     override fun onPhraseClick(phrase: PhraseManager.Phrase) {
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(phrase.text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(phrase.text))
     }
 
     override fun onClipboardClear() {
@@ -222,7 +222,7 @@ class PanelActionListener(
     }
 
     override fun onCopyTextCommit(text: String) {
-        service.keyActionListener?.onKeyAction(KeyboardAction.CommitAction(text))
+        service.keyActionListener?.onKeyAction(KeyboardAction.LiteralCommitAction(text))
     }
 
     /**
@@ -307,6 +307,13 @@ class PanelActionListener(
      */
     private fun runJsPluginApp(action: PanelAction.JsPluginApp) {
         if (!MergeFeatureGate.isEnabled(MergeFeatureGate.Feature.SCRIPT_EXT)) return
+        val startInfo = service.currentInputEditorInfo
+        if (startInfo != null && isSensitiveInputType(startInfo.inputType)) {
+            service.keyboardWindow?.showToast("敏感输入框中不运行插件")
+            return
+        }
+        val startField = InputFieldKey.of(startInfo)
+        val startEpoch = SherpaSpeechClient.currentEditorEpoch()
         appScope.launch {
             val context = service
             val prefs = SharedPrefsStore(context, JsPluginStore.DIR_NAME)
@@ -363,7 +370,11 @@ class PanelActionListener(
                 return@launch
             }
             val ic = service.activeInputConnection()
-            val input = runCatching { ic?.getSelectedText(0)?.toString() }.getOrNull()
+            val input = if (service.currentInputEditorInfo?.let { isSensitiveInputType(it.inputType) } == true) {
+                ""
+            } else {
+                runCatching { ic?.getSelectedText(0)?.toString() }.getOrNull()
+            }
                 .orEmpty().take(JsToolbarRuntime.MAX_INPUT_CHARS)
             val values = JsPluginValues.values(prefs, action.pluginId)
             val runtime = JsToolbarRuntime(secretLookup = { pid, field -> secrets.get(pid, field) })
@@ -402,7 +413,13 @@ class PanelActionListener(
                     is JsToolbarRuntime.RunOutcome.Success -> {
                         toCommit?.let { output ->
                             toCommit = null
-                            service.activeInputConnection()?.commitText(output, 1)
+                            val fresh = service.currentInputEditorInfo
+                            if (InputFieldKey.of(fresh) == startField &&
+                                SherpaSpeechClient.currentEditorEpoch() == startEpoch &&
+                                fresh?.let { isSensitiveInputType(it.inputType) } != true
+                            ) {
+                                service.activeInputConnection()?.commitText(output, 1)
+                            }
                         }
                     }
                     is JsToolbarRuntime.RunOutcome.Denied ->

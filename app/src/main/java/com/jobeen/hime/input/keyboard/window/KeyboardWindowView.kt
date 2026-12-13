@@ -1815,6 +1815,11 @@ class KeyboardWindowView(
         if ((fieldChanged || identityChanged) && cloudVoiceSession != null) {
             stopCloudVoice(discard = true)
         }
+        if (fieldChanged || identityChanged) {
+            panel.cancelCommandRunForFieldChange()
+            com.jobeen.hime.input.neural.NeuralRerankContext.clear()
+            clearCandidateComposingState()
+        }
         // 新输入会话：旧字段的内联胶囊过期，先清；待重放缓存同属旧会话，一并清；
         // 会话标志随即置真。
         hideInlineAutofill()
@@ -1832,10 +1837,22 @@ class KeyboardWindowView(
         keyboardStateManager.startInput(info, fieldChanged)
     }
 
+    private fun clearCandidateComposingState() {
+        lastCandidateList = null
+        lastCandidateFirst = null
+        lastCandidateComment = null
+        lastComposing = null
+        runCatching { hideGlossaryStrip() }
+        pushDynamicTexts()
+    }
+
     /** 输入结束（服务 finishInputView 转发）。 */
     fun onFinishInputView() {
-        // 离开输入框：内联胶囊失效，会话标志置假，迟到的建议回调不再显示；
-        // 待重放缓存同属本会话，一并清。
+        // 输入视图结束即停云端录音并清候选/组字残留，不跨框保留。
+        if (cloudVoiceActive) stopCloudVoice(discard = true)
+        panel.cancelCommandRunForFieldChange()
+        com.jobeen.hime.input.neural.NeuralRerankContext.clear()
+        clearCandidateComposingState()
         inlineFieldActive = false
         pendingInlineAutofill = null
         hideInlineAutofill()
@@ -2606,9 +2623,10 @@ class KeyboardWindowView(
                 if (SyllableStrip.isDuplicateOfPreedit(segments, joinedPreedit)) emptyList()
                 else segments
             preeditPinner.updateDynamicPreedit(items)
-            // 行内联想：组字变化时先算幽灵文本，再按含幽灵文本的宽度显隐
             refreshInlineSuggestion()
-            if (items.isEmpty()) {
+            if (passwordField) {
+                preeditPinner.hide(wm)
+            } else if (items.isEmpty()) {
                 preeditPinner.hide(wm)
             } else {
                 val hPad = dpToPx(KeyboardManager.Keyboard.Padding.getHorizontalDp(context))
@@ -2622,7 +2640,8 @@ class KeyboardWindowView(
         // 藏 span 校验的比对基线（I-S4）：组字串以此为准，空串即清除。
         TypedUndoLedger.noteComposingText(joined)
         lastFedPreedit = joined
-        lastComposing = items.joinToString("") { it.text }.takeIf { it.isNotEmpty() }
+        lastComposing = if (passwordField) null else
+            items.joinToString("") { it.text }.takeIf { it.isNotEmpty() }
         pushDynamicTexts()
         // R-2 重放：组字刚结束（items 为空 → lastComposing 变 null）时，
         // 取出组字中缓存的建议重放一次（先清缓存，只重放一次，不循环）；

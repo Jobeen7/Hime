@@ -93,6 +93,7 @@ import com.jobeen.hime.base.speech.cloud.KeystoreCrypto
 import com.jobeen.hime.base.speech.cloud.KeystoreStringCodec
 import com.jobeen.hime.base.util.appScope
 import com.jobeen.hime.base.update.WanxiangUpdateManager
+import com.jobeen.hime.engine.rime.core.Rime
 import com.jobeen.hime.engine.rime.core.RimeConfig
 import com.jobeen.hime.engine.rime.core.IRimeJob
 import com.jobeen.hime.engine.rime.data.CrossProcessUserDataLock
@@ -355,12 +356,21 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
             } else {
                 runCatching {
                     (EngineFactory.current() as? IRimeJob)?.awaitJob(emptyMap<String, String>()) {
-                        allItems.associate { item ->
-                            item.id to runCatching {
-                                RimeConfig.openSchema(item.id).use {
-                                    it.getString("schema/version").orEmpty()
+                        // 安全：openSchema 是 native 入口，必须走 rime-main
+                        // 串行线（jobs 线程直调与 finalize 形成 UAF 窗口）；
+                        // 方案 id 先验纯 id 形态，畸形 id 不进 native。
+                        Rime.runOnRimeMain {
+                            allItems.associate { item ->
+                                item.id to if (!isPlainSchemaId(item.id)) {
+                                    ""
+                                } else {
+                                    runCatching {
+                                        RimeConfig.openSchema(item.id).use {
+                                            it.getString("schema/version").orEmpty()
+                                        }
+                                    }.getOrDefault("")
                                 }
-                            }.getOrDefault("")
+                            }
                         }
                     } ?: emptyMap()
                 }.getOrDefault(emptyMap()).also {
@@ -632,7 +642,9 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
      */
     suspend fun runImportWithLuaCheck(zipFile: File, fallbackName: String) {
         val hasLua = withContext(Dispatchers.IO) {
-            SchemePackageImport.zipHasLuaScripts(zipFile)
+            // 安全：顶层 rime.lua（及任意位置 *.lua）同为可执行脚本，
+            // 只查 lua/ 前缀会被单文件 rime.lua 绕过信任确认。
+            SchemePackageImport.zipHasLuaScripts(zipFile) || zipHasAnyLuaScript(zipFile)
         }
         if (!hasLua) {
             runImport(zipFile, fallbackName)
@@ -663,8 +675,11 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         if (importBusy || EngineDeployState.isRunning() || dirSwitching || updateBusy()) return
         importBusy = true
         scope.launch {
-            val tmpZip = File(context.cacheDir, IMPORT_TMP_ZIP_NAME)
-            val partZip = File(context.cacheDir, "$IMPORT_TMP_ZIP_NAME.part")
+            // 安全：每次导入唯一暂存名，检查与导入绑定同一份字节，
+            // 并发流程不能换掉已确认的包。
+            val tmpName = "scheme-import-${java.util.UUID.randomUUID()}.zip"
+            val tmpZip = File(context.cacheDir, tmpName)
+            val partZip = File(context.cacheDir, "$tmpName.part")
             try {
                 val displayName = withContext(Dispatchers.IO) {
                     runCatching {
@@ -898,8 +913,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
         downloadProgressTotal = -1L
         downloadProgressName = entryName
         val job = appScope.launch {
+            val tmpZip = File(
+                context.cacheDir, "scheme-import-${java.util.UUID.randomUUID()}.zip",
+            )
             try {
-                val tmpZip = File(context.cacheDir, IMPORT_TMP_ZIP_NAME)
                 val outcome = withContext(Dispatchers.IO) {
                     downloadToFile(url, headers, tmpZip) { bytes, total ->
                         downloadProgressBytes = bytes
@@ -926,7 +943,7 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                File(context.cacheDir, IMPORT_TMP_ZIP_NAME).delete()
+                tmpZip.delete()
                 // 取消后 isActive 为 false：不报网络错。
                 if (isActive) {
                     downloadError = DownloadErrorState(
@@ -986,6 +1003,10 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
                 downloadPrefs.edit {
                     if (enc != null) {
                         putString(key, enc)
+                    } else {
+                        // 安全：加密失败时删旧密文，旧 secret 不得绑到
+                        // 本次编辑可能已更换的新 URL 上继续发送。
+                        remove(key)
                     }
                     // 改名：清旧键（若新旧不同）。
                     if (oldEntryName != null && oldEntryName != name) {
@@ -1013,6 +1034,8 @@ fun SchemaSettingsScreen(onBack: () -> Unit) {
      * 不动已装方案与登记。
      */
     fun deleteDownloadEntry(entry: SchemeDownload.DownloadEntry) {
+        // 安全：删条目同时取消其在途下载，不让已删凭据继续导入方案。
+        if (downloadRunning && downloadProgressName == entry.name) cancelDownload()
         downloadEntries.remove(entry)
         saveDownloadEntries()
         appScope.launch {
@@ -2118,6 +2141,23 @@ private fun downloadErrorText(error: DownloadErrorState): String = when (error.k
 
 /** SAF 选包后复制到的临时 zip 文件名（cacheDir 下，用完即删）。 */
 private const val IMPORT_TMP_ZIP_NAME = "scheme-import.zip"
+
+/** 方案 id 纯形态（字母/数字/下划线/连字符/点，无路径分隔与 ..）。 */
+internal fun isPlainSchemaId(id: String): Boolean =
+    id.isNotEmpty() && id.length <= 128 && !id.contains("..") &&
+        id.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' }
+
+/** 包内任意位置是否存在 *.lua 条目（含顶层 rime.lua）。读失败按无处理，后继导入自会报错。 */
+internal fun zipHasAnyLuaScript(zipFile: File): Boolean {
+    if (!zipFile.isFile) return false
+    return runCatching {
+        java.util.zip.ZipFile(zipFile).use { zip ->
+            zip.entries().asSequence().any {
+                !it.isDirectory && it.name.lowercase().endsWith(".lua")
+            }
+        }
+    }.getOrDefault(false)
+}
 
 /**
  * SAF 复制失败是否空间不足（WO36，纯函数可单测）：

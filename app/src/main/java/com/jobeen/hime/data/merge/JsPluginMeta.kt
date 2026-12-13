@@ -85,10 +85,19 @@ data class JsPluginMeta(
          * 解析失败返回 null（不是空对象）：空对象会被误当成“一个 id 为空的插件”，
          * 而这里要区分“脚本没注册插件”与“返回的东西根本不是 JSON”。
          */
+        const val MAX_HOSTS = 32
+        private const val MAX_FEATURES = 16
+        private const val MAX_APPS = 16
+        private const val MAX_TEXT_CHARS = 200
+        private const val MAX_HOST_CHARS = 253
+
         fun parse(json: String): JsPluginMeta? {
+            if (json.length > MAX_SCRIPT_BYTES) return null
             val obj = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: return null
-            val rawHosts = (obj["hosts"] as? JsonArray).orEmpty().mapNotNull {
-                (it as? JsonPrimitive)?.contentOrNull
+            val hostsArray = (obj["hosts"] as? JsonArray).orEmpty()
+            if (hostsArray.size > MAX_HOSTS) return null
+            val rawHosts = hostsArray.mapNotNull {
+                (it as? JsonPrimitive)?.contentOrNull?.takeIf { h -> h.length <= MAX_HOST_CHARS }
             }
             val normalized = LinkedHashSet<String>()
             val rejected = mutableListOf<String>()
@@ -96,20 +105,24 @@ data class JsPluginMeta(
                 val host = normalizeHost(raw)
                 if (host == null) rejected += raw else normalized += host
             }
-            val features = (obj["features"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val featuresArray = (obj["features"] as? JsonArray).orEmpty()
+            if (featuresArray.size > MAX_FEATURES) return null
+            val features = featuresArray.mapNotNull { element ->
                 (element as? JsonObject)?.let { feature ->
                     val type = feature["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     if (type.isBlank()) return@let null
                     JsPluginFeature(
-                        type = type,
-                        id = feature["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        label = feature["label"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        type = type.take(MAX_TEXT_CHARS),
+                        id = feature["id"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT_CHARS),
+                        label = feature["label"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT_CHARS),
                         sampleRate = feature["sampleRate"]?.jsonPrimitive?.intOrNull,
                     )
                 }
             }
+            val appsArray = (obj["apps"] as? JsonArray).orEmpty()
+            if (appsArray.size > MAX_APPS) return null
             val apps = runCatching {
-                (obj["apps"] as? JsonArray).orEmpty().map { element ->
+                appsArray.map { element ->
                     val app = element.jsonObject
                     val appId = app["id"]?.jsonPrimitive?.content.orEmpty()
                     require(isValidId(appId)) { "Invalid app ID" }
@@ -118,15 +131,15 @@ data class JsPluginMeta(
                     require(permissions.all { it in JsPluginApp.PERMISSIONS }) { "Unsupported app permission" }
                     JsPluginApp(
                         id = appId,
-                        label = app["label"]?.jsonPrimitive?.content.orEmpty().ifBlank { appId },
+                        label = app["label"]?.jsonPrimitive?.content.orEmpty().take(MAX_TEXT_CHARS).ifBlank { appId },
                         permissions = permissions,
                     )
                 }.also { require(it.map(JsPluginApp::id).distinct().size == it.size) }
             }.getOrNull() ?: return null
             return JsPluginMeta(
                 id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(),
-                name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(),
-                version = obj["version"]?.jsonPrimitive?.contentOrNull.orEmpty().trim(),
+                name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().take(MAX_TEXT_CHARS),
+                version = obj["version"]?.jsonPrimitive?.contentOrNull.orEmpty().trim().take(MAX_TEXT_CHARS),
                 hosts = normalized.toList(),
                 rejectedHosts = rejected,
                 features = features,

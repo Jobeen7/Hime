@@ -60,7 +60,8 @@ internal class KeyActionAssistant(
         } else {
             false
         }
-        if (!panelShown) runAssistantDirect(decision, originalText)
+        // 无预览面不直发云端：提交原文，不吞输入。
+        if (!panelShown) commit(originalText)
     }
 
     /** F12 助手面板控制器（触发词路径；与 KawaiiPanel 的工具栏入口各建实例，互不抢弹窗）。 */

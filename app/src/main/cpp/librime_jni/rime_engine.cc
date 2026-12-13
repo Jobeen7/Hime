@@ -323,7 +323,13 @@ namespace {
         std::tuple<int, int, std::vector<CandidateData>> bulkCandidates(
                 int highlighted, int pageNumber, int pageSize) {
             const int stride = pageSize > 0 ? pageSize : kBulkCandidateLimit;
-            const int start = pageNumber > 0 ? pageNumber * stride : 0;
+            // 页号/页宽来自方案配置，乘积先用 64 位算并钳制，避免
+            // int 溢出成负起点。
+            const long long start_ll =
+                pageNumber > 0 ? static_cast<long long>(pageNumber) * stride : 0;
+            const int start = start_ll > 1000000000LL
+                                  ? 1000000000
+                                  : static_cast<int>(start_ll);
             auto list = candidates(start, kBulkCandidateLimit);
             int size = static_cast<int>(list.size()) < kBulkCandidateLimit
                        ? static_cast<int>(list.size())

@@ -56,12 +56,13 @@ class MessageHandler(
                 // 打字上屏入账（拦截态已在上方 return，不落屏不登记；
                 // 空提交由 record 忽略）：下滑撤销在污染会话内凭此
                 // 整段直删，不再把命运交给编辑器撤销栈。
-                if (effects.recordUndo) TypedUndoLedger.record(message.text)
+                val password = isPasswordField()
+                if (effects.recordUndo && !password) TypedUndoLedger.record(message.text)
                 // 上屏回退入账（E01）：与打字撤销账本同口径——只记真正
                 // 落屏的提交；密码框不记（口令不得进账本）。剪贴板／
                 // 常用语／符号等经同一 Commit 通道上屏的文本一并入账，
                 // 故剪贴板上屏内容同样可回退。
-                if (effects.recordUndo && !isPasswordField()) {
+                if (effects.recordUndo && !password) {
                     CommitRollbackLedger.record(message.text)
                     // 自动标点（E06）：与回退记账同口径——只看真正落屏的
                     // 提交、密码框不进；开关未开／模型未装时内部静默返回，

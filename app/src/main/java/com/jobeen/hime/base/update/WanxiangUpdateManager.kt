@@ -604,6 +604,9 @@ object WanxiangUpdateManager {
         // 意图调和先行（见函数文档）：按记录判定两侧是否配套。
         val prefs = com.jobeen.hime.base.util.appContext
             .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        // 意图签名密钥先行落内部 prefs：此后无签名/签名不符的意图
+        // 一律按伪造处理（意图文件在导入包可写的外部目录里）。
+        ensureSwapIntentKey(prefs)
         for (root in listOf(DataManager.sharedDataDir) + schemeDirs) {
             val target = if (root == DataManager.sharedDataDir) {
                 UpdateTarget.Shared
@@ -662,13 +665,51 @@ object WanxiangUpdateManager {
         val gramPublishedAt: String = "",
     )
 
-    /** 换位意图落盘（tmp＋fsync＋rename）。internal 供单测。 */
-    internal fun writeSwapIntent(root: File, intent: SwapIntent) {
+    private const val KEY_SWAP_INTENT_MAC_KEY = "swap_intent_mac_key"
+    private const val MAX_INTENT_BYTES = 4L * 1024
+    private const val MAX_VERSION_BYTES = 256L
+
+    /** 意图签名密钥（内部 prefs，导入包写不到）：无则生成。 */
+    internal fun ensureSwapIntentKey(prefs: android.content.SharedPreferences): String {
+        prefs.getString(KEY_SWAP_INTENT_MAC_KEY, null)?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        val key = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it) }
+        prefs.edit { putString(KEY_SWAP_INTENT_MAC_KEY, key) }
+        return key
+    }
+
+    private fun swapIntentMac(keyHex: String, intent: SwapIntent): String {
+        val key = keyHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"))
+        val payload = listOf(
+            intent.version, intent.dictFp, intent.gramFp, intent.gramPublishedAt,
+        ).joinToString("\n")
+        return mac.doFinal(payload.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * 换位意图落盘（tmp＋fsync＋rename）。[prefs] 非空时附
+     * HMAC 签名行，启动调和据此拒绝导入目录伪造的意图。
+     * internal 供单测。
+     */
+    internal fun writeSwapIntent(
+        root: File,
+        intent: SwapIntent,
+        prefs: android.content.SharedPreferences? = null,
+    ) {
         val text = buildString {
             append("version=").append(intent.version).append('\n')
             append("dictFp=").append(intent.dictFp).append('\n')
             append("gramFp=").append(intent.gramFp).append('\n')
             append("gramPublishedAt=").append(intent.gramPublishedAt).append('\n')
+            if (prefs != null) {
+                append("mac=")
+                    .append(swapIntentMac(ensureSwapIntentKey(prefs), intent))
+                    .append('\n')
+            }
         }
         val tmp = File(root, UPDATE_INTENT_TMP)
         FileOutputStream(tmp).use { out ->
@@ -678,10 +719,12 @@ object WanxiangUpdateManager {
         check(tmp.renameTo(File(root, UPDATE_INTENT_FILE))) { "换位意图落盘失败" }
     }
 
-    /** 读换位意图：缺失或格式非法返回 null。internal 供单测。 */
+    /** 读换位意图：缺失、超限或格式非法返回 null。internal 供单测。 */
     internal fun readSwapIntent(root: File): SwapIntent? = runCatching {
         val file = File(root, UPDATE_INTENT_FILE)
         if (!file.isFile) return null
+        // 意图在导入包可写的目录里：小元数据文件先限大小再读。
+        if (file.length() > MAX_INTENT_BYTES) return null
         val fields = mutableMapOf<String, String>()
         file.readLines().forEach { line ->
             val idx = line.indexOf('=')
@@ -753,6 +796,28 @@ object WanxiangUpdateManager {
             File(root, UPDATE_INTENT_TMP).delete()
             return SwapRecovery.NO_INTENT
         }
+        // 签名门：prefs 里已有密钥时，意图必须带有效 HMAC。
+        // 无密钥（旧版/单测未建钥）时放行，内容指纹门仍在下方。
+        if (prefs != null) {
+            val key = prefs.getString(KEY_SWAP_INTENT_MAC_KEY, null)
+            if (!key.isNullOrEmpty()) {
+                val macLine = runCatching {
+                    File(root, UPDATE_INTENT_FILE).readLines()
+                        .firstOrNull { it.startsWith("mac=") }
+                        ?.removePrefix("mac=")?.trim()
+                }.getOrNull()
+                val expected = swapIntentMac(key, intent)
+                val valid = macLine != null && java.security.MessageDigest.isEqual(
+                    macLine.toByteArray(Charsets.UTF_8),
+                    expected.toByteArray(Charsets.UTF_8),
+                )
+                if (!valid) {
+                    Timber.e("换位意图签名不符，按伪造处理：删意图、不补装、不写记录")
+                    File(root, UPDATE_INTENT_FILE).delete()
+                    return SwapRecovery.UNREPAIRED
+                }
+            }
+        }
         val dictsDir = File(root, "dicts")
         val trashDir = File(root, DICTS_TRASH_DIR)
         val stagingDir = File(root, DICTS_STAGING_DIR)
@@ -786,7 +851,12 @@ object WanxiangUpdateManager {
                 SwapRecovery.ABORTED
             }
             dictsNew && !gramDone -> {
-                if (gramPartial.isFile) {
+                // 补装前验半成品内容与意图指纹一致，损坏/伪造半成品
+                // 不得落盘并记成新版。
+                val partialVerified = gramPartial.isFile &&
+                    runCatching { DigestUtil.sha256Hex(gramPartial) }.getOrNull() ==
+                    intent.gramFp
+                if (partialVerified) {
                     check(gramPartial.renameTo(gramFile)) { "新模型补装失败" }
                     trashDir.deleteRecursivelyNoFollow()
                     writeSwapRecords(prefs, target, intent)
@@ -804,7 +874,11 @@ object WanxiangUpdateManager {
                 }
             }
             gramNew && !dictsDone -> {
-                if (stagingDir.isDirectory && stagingDir.listFiles()?.isNotEmpty() == true) {
+                val stagingVerified = stagingDir.isDirectory &&
+                    stagingDir.listFiles()?.isNotEmpty() == true &&
+                    runCatching { dictsContentFingerprintBlocking(stagingDir) }
+                        .getOrNull() == intent.dictFp
+                if (stagingVerified) {
                     if (trashDir.exists()) trashDir.deleteRecursivelyNoFollow()
                     if (dictsDir.exists()) {
                         check(dictsDir.renameTo(trashDir)) { "旧词库移开失败" }
@@ -884,8 +958,9 @@ object WanxiangUpdateManager {
         readVersionText(File(dirFile, "version.txt"))
 
     private fun readVersionText(f: File): String? = runCatching {
-        if (f.isFile) {
-            f.readText().trim().takeIf { it.isNotEmpty() }?.let { "v$it" }
+        if (f.isFile && f.length() <= MAX_VERSION_BYTES) {
+            f.readText().lineSequence().firstOrNull()?.trim()
+                ?.takeIf { it.isNotEmpty() }?.let { "v$it" }
         } else {
             null
         }
@@ -1549,6 +1624,7 @@ object WanxiangUpdateManager {
                         newGramFp ?: "",
                         info.gramRemotePublishedAt,
                     ),
+                    prefs,
                 )
             }
             extractDir?.let { staging ->
@@ -1644,9 +1720,16 @@ object WanxiangUpdateManager {
         // 用 ZipFile 读中央目录：条目数直接可得，不必像 ZipInputStream 那样
         // 先把整个包流式过一遍（等于完整解压两遍）
         ZipFile(zipFile).use { zf ->
+            // 条目数上限：字节上限封不住海量小文件耗 inode/fsync。
+            if (zf.size() > MAX_DICT_ENTRIES) {
+                throw IllegalStateException("词库包条目数超上限")
+            }
             val entries = zf.entries().asSequence()
                 .filter { !it.isDirectory && isAllowedEntry(it.name.trimEnd('/')) }
                 .toList()
+            if (entries.size > MAX_DICT_ENTRIES) {
+                throw IllegalStateException("词库条目数超上限")
+            }
             val total = entries.size
             for (entry in entries) {
                 if (!currentCoroutineContext().isActive) {
@@ -1705,6 +1788,9 @@ object WanxiangUpdateManager {
     /** 中央目录大小上限：超出说明包结构异常，放弃实时指纹。 */
     private const val MAX_CENTRAL_DIR_BYTES = 8 * 1024 * 1024L
 
+    /** 词库包条目数上限：真实词库集远小于此，超限按异常包拒绝。 */
+    internal const val MAX_DICT_ENTRIES = 4096
+
     /**
      * 实时计算远端方案包的词库指纹：按资产总长（Release 接口的
      * GhAsset.size）发显式区间 Range 只取包尾定位 EOCD，中央目录
@@ -1735,6 +1821,7 @@ object WanxiangUpdateManager {
         }
         // 条目数与 EOCD 声明核对：中央目录被截断/错位时解析可能
         // 「成功」出半份条目，算出的指纹会与本地假比对
+        if (eocd.totalEntries > MAX_DICT_ENTRIES) return null
         val entries = ZipCentralDirectory.parseEntries(cdBytes, eocd.totalEntries) ?: return null
         val parts = entries.asSequence()
             .filter { !it.name.endsWith("/") && isAllowedEntry(it.name) }

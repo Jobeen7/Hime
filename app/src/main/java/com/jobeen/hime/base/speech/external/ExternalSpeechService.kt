@@ -103,6 +103,13 @@ class ExternalSpeechService : Service() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // 关开关即取消全部在途外部会话：撤销必须即时生效，
+        // 已开始的录音不得在开关关闭后继续。
+        switchStore.addOnDisabledListener { manager.cancelAllSessions() }
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {

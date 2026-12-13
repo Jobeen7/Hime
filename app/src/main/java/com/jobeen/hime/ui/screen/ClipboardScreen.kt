@@ -129,9 +129,21 @@ fun ClipboardScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
+            // 安全：规则文件有界读（8MiB），超限整单拒绝，不无界进内存。
             val text = runCatching {
-                context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader().use { it?.readText() }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > 8 * 1024 * 1024) return@use null
+                        out.write(buf, 0, n)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
             }.getOrNull()
             val ok = text != null && ClearUrlsFilter.updateRules(context, text)
             val info = ClearUrlsFilter.ruleInfo(context)

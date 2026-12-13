@@ -60,6 +60,8 @@ data class ResumeCheckpoint(
     val total: Long? = null,
     val verified: Boolean = false,
     val actualSha256: String? = null,
+    /** 来源绑定：URL+资产名/大小/期望摘要的哈希，换来源即作废暂存。 */
+    val sourceKey: String? = null,
 )
 
 object ResumableDownload {
@@ -182,6 +184,35 @@ object ResumableDownload {
      * 时为 false，只预留待下体积——改名不占额外空间，等体积
      * 预留会在近满存储上误拒续传（P2-8）。
      */
+    /**
+     * 跨 host 重定向时剥掉调用方自定义头（如鉴权头）：OkHttp 只剥
+     * Authorization，任意自定义头会原样发给重定向目标。网络拦截器
+     * 对每一跳请求都生效，host 与原始 URL 不同即剥。
+     */
+    internal fun stripCrossHostHeaders(
+        request: Request,
+        originalHost: String,
+        headerNames: List<String>,
+    ): Request {
+        if (request.url.host == originalHost || headerNames.isEmpty()) return request
+        val builder = request.newBuilder()
+        headerNames.forEach { builder.removeHeader(it) }
+        return builder.build()
+    }
+
+    private fun clientWithHeaderGuard(
+        client: OkHttpClient,
+        request: Request,
+        headers: List<Pair<String, String>>,
+    ): OkHttpClient {
+        if (headers.isEmpty()) return client
+        val names = headers.map { it.first }
+        val originalHost = request.url.host
+        return client.newBuilder().addNetworkInterceptor { chain ->
+            chain.proceed(stripCrossHostHeaders(chain.request(), originalHost, names))
+        }.build()
+    }
+
     suspend fun run(
         client: OkHttpClient,
         url: String,
@@ -202,19 +233,41 @@ object ResumableDownload {
         }
         files.prepare()
         var state = files.read()
+        // 检查点绑定来源：同一目标改下别的 URL/资产时，旧暂存不得
+        // 被当作新下载结果。无 sourceKey 的旧检查点只认期望摘要
+        // 钉住的快速路径，续传则在本次写入时补绑来源。
+        val sourceKey = DigestUtil.sha256Hex(
+            "$url\n${asset.name}\n${asset.sizeBytes}\n${expectedHash.orEmpty()}"
+                .toByteArray(Charsets.UTF_8),
+        )
+        val sourceTrusted = state.sourceKey == sourceKey
+        if (state.sourceKey != null && !sourceTrusted) {
+            files.part.delete()
+            state = ResumeCheckpoint(sourceKey = sourceKey)
+            files.write(state)
+        }
         if (state.verified && files.part.isFile && files.part.length() == state.total &&
             (asset.sizeBytes == 0L || files.part.length() == asset.sizeBytes) &&
             digest(files.part, maxBytes) == state.actualSha256 &&
-            (expectedHash == null || state.actualSha256 == expectedHash)
+            (expectedHash == null || state.actualSha256 == expectedHash) &&
+            (sourceTrusted || expectedHash != null)
         ) {
             return
         }
         if (files.part.isFile && expectedHash != null && files.part.length() == asset.sizeBytes &&
             digest(files.part, maxBytes) == expectedHash
         ) {
-            files.write(state.copy(verified = true, total = files.part.length(), actualSha256 = expectedHash))
+            files.write(
+                state.copy(
+                    verified = true,
+                    total = files.part.length(),
+                    actualSha256 = expectedHash,
+                    sourceKey = sourceKey,
+                ),
+            )
             return
         }
+        if (state.sourceKey == null) state = state.copy(sourceKey = sourceKey)
         // 416 / 版本变化（206 回的 ETag 与检查点不符）：清暂存后同一调用内
         // 从 offset 0 重试一次；第二次仍遇此两类才抛错——用户不须手动再点一次，
         // 镜像 fallback 主备 ETag 不同时同样不再直接失败。
@@ -239,7 +292,7 @@ object ResumableDownload {
                         header("If-Range", validator!!)
                     }
                 }.build()
-            val call = client.newCall(request)
+            val call = clientWithHeaderGuard(client, request, headers).newCall(request)
             onCall(call)
             call.execute().use { reply ->
                 if (reply.code == 416) {

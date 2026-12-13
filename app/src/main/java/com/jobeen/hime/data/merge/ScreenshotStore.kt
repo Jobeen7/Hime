@@ -75,12 +75,16 @@ object ScreenshotStore {
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
-        try {
+        val written = try {
             resolver.openOutputStream(uri)?.use { out ->
-                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
-            } ?: return null
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            } ?: false
         } catch (_: Exception) {
-            resolver.delete(uri, null, null)
+            false
+        }
+        if (!written) {
+            // 失败路径删掉 pending 条目，不在相册留半成品。
+            runCatching { resolver.delete(uri, null, null) }
             return null
         }
         values.clear()
@@ -101,6 +105,30 @@ object ScreenshotStore {
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
         }
         return Uri.fromFile(file)
+    }
+
+    /**
+     * 复制专用：写应用私有 cache（FileProvider 的 shared/ 路径）供剪贴板
+     * 取 Uri，不进相册。调用方复制流程应走这里而非 [saveToGallery]。
+     */
+    fun saveToCacheForClipboard(context: Context, bitmap: Bitmap, fileName: String): Uri? {
+        if (bitmap.isRecycled) return null
+        return try {
+            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, fileName.substringAfterLast('/').substringAfterLast('\\'))
+            val ok = FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            if (!ok) {
+                file.delete()
+                return null
+            }
+            androidx.core.content.FileProvider.getUriForFile(
+                context, context.packageName + ".fileprovider", file,
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** 把图片 Uri 复制到剪贴板；失败返回 false。 */

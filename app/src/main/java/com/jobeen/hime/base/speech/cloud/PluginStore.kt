@@ -114,10 +114,7 @@ class PluginStore(
         }.getOrDefault(false)
         if (sameScript && existing.meta == meta) return SeedResult.Unchanged
         val diff = PluginContract.diff(existing.meta, meta)
-        val metaChanged = diff.hostsAdded.isNotEmpty() || diff.hostsRemoved.isNotEmpty() ||
-            diff.capsAdded.isNotEmpty() || diff.capsRemoved.isNotEmpty() ||
-            diff.settingsAdded.isNotEmpty() || diff.settingsRemoved.isNotEmpty() ||
-            diff.authAdded.isNotEmpty() || diff.authRemoved.isNotEmpty()
+        val metaChanged = !diff.isIdentical
         val wasPreferred = getPreferred() == meta.id
         writeInstall(meta, scriptBytes)
         if (metaChanged && wasPreferred) setPreferred(null)
@@ -162,14 +159,24 @@ class PluginStore(
      * 各项各自幂等，任一项失败不影响其余项（只记元数据日志）。
      */
     fun uninstall(id: String, secrets: SecretStore?) {
+        // 旧形态设置键的归属判定须在删目录前做（判定要读全部
+        // 已装插件的声明，含本插件自己的）。
+        val legacyKeys = get(id)?.meta?.settings
+            ?.filter { it.type != SettingType.SECRET }
+            ?.map { legacySettingKey(id, it.key) }
+            ?.filter { isLegacySettingKeyUnique(it) }
+            .orEmpty()
         runCatching { pluginDir(id).deleteRecursively() }
             .onFailure {
                 Timber.w("cloudVoice uninstall dir failed plugin=%s err=%s", id, it.javaClass.simpleName)
             }
         if (getPreferred() == id) setPreferred(null)
-        val settingsPrefix = SETTINGS_PREF_PREFIX + id + "_"
+        // 新形态键带长度前缀、边界无歧义（见 settingKey）；旧形态
+        // 只删能唯一归属本插件声明键的条目，不按前缀误删 id 以
+        // 本 id 加下划线开头的其他插件的设置。
+        val settingsPrefix = settingsKeyPrefix(id)
         for (key in prefs.keys()) {
-            if (key.startsWith(settingsPrefix)) prefs.remove(key)
+            if (key.startsWith(settingsPrefix) || key in legacyKeys) prefs.remove(key)
         }
         if (isBudgetDisabled(id)) setBudgetDisabled(id, false)
         runCatching { secrets?.deleteForPlugin(id) }
@@ -208,21 +215,58 @@ class PluginStore(
         prefs.putBoolean(KEY_BUDGET_DISABLED_PREFIX + id, value)
     }
 
-    /** 插件非密钥设置（密钥字段不在此口，见 SecretStore）。 */
+    /**
+     * 插件非密钥设置（密钥字段不在此口，见 SecretStore）。
+     * 键形态 `plugin_settings_v2_<id 长度>_<id>_<key>`：旧拼接
+     * 形态下 plugin "foo" 的键 "a_b" 与 plugin "foo_a" 的键 "b"
+     * 同名互串。旧条目仅在能唯一归属到已装插件的某个声明键时
+     * 才迁移读入（归属不明的不读，防把别家设置读进本插件），
+     * 迁移后删旧键。
+     */
     fun getSettings(id: String): Map<String, String> {
         val meta = get(id)?.meta ?: return emptyMap()
-        val prefix = SETTINGS_PREF_PREFIX + id + "_"
         val out = LinkedHashMap<String, String>()
         for (decl in meta.settings) {
             if (decl.type == SettingType.SECRET) continue
-            val value = prefs.getString(prefix + decl.key, null) ?: decl.defaultValue
+            val value = prefs.getString(settingKey(id, decl.key), null)
+                ?: migrateLegacySetting(id, decl.key)
+                ?: decl.defaultValue
             out[decl.key] = value
         }
         return out
     }
 
     fun setSetting(id: String, key: String, value: String) {
-        prefs.putString(SETTINGS_PREF_PREFIX + id + "_" + key, value)
+        prefs.putString(settingKey(id, key), value)
+        val legacy = legacySettingKey(id, key)
+        if (isLegacySettingKeyUnique(legacy)) prefs.remove(legacy)
+    }
+
+    private fun settingKey(id: String, key: String): String =
+        settingsKeyPrefix(id) + key
+
+    private fun settingsKeyPrefix(id: String): String =
+        SETTINGS_PREF_PREFIX + "v2_${id.length}_${id}_"
+
+    private fun legacySettingKey(id: String, key: String): String =
+        SETTINGS_PREF_PREFIX + id + "_" + key
+
+    /** 旧形态键在全部已装插件的非密钥声明键中是否只有一个归属。 */
+    private fun isLegacySettingKeyUnique(legacyKey: String): Boolean =
+        list().sumOf { meta ->
+            meta.settings.count {
+                it.type != SettingType.SECRET &&
+                    legacySettingKey(meta.id, it.key) == legacyKey
+            }
+        } == 1
+
+    private fun migrateLegacySetting(id: String, key: String): String? {
+        val legacy = legacySettingKey(id, key)
+        val value = prefs.getString(legacy, null) ?: return null
+        if (!isLegacySettingKeyUnique(legacy)) return null
+        prefs.putString(settingKey(id, key), value)
+        prefs.remove(legacy)
+        return value
     }
 
     /**
@@ -281,6 +325,12 @@ class PluginStore(
                 val meta = metaFromRegisterArg(arg) ?: return MetaRunResult.Malformed
                 MetaRunResult.Ok(meta)
             }
+        } catch (e: OutOfMemoryError) {
+            // 导入前仅读运行的分配炸弹：按导入失败处理，不让
+            // 未确认的脚本把进程带崩（堆增长界见 RhinoSession，
+            // 单次巨额分配仍可能直达 OOM，此处兜底）。
+            Timber.w("cloudVoice metadata run oom")
+            MetaRunResult.Malformed
         } catch (e: Exception) {
             // 只记异常类名，绝不记脚本源码与原始报错文本。
             Timber.w("cloudVoice metadata run failed err=%s", e.javaClass.simpleName)

@@ -17,6 +17,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal object AssistantProtocol {
     const val MAX_RESPONSE = 512 * 1024
     const val MAX_MESSAGE = 32 * 1024
+
+    /** 请求体总字符上限（system＋全部消息）：只限条数不限总长时，
+     *  多轮 read_result 可把数兆提示词反复重发。 */
+    const val MAX_REQUEST_CHARS = 1024 * 1024
     val protocols = listOf("chat", "responses", "anthropic")
     private val routes = mapOf("chat" to "/chat/completions", "responses" to "/responses", "anthropic" to "/messages")
 
@@ -32,6 +36,9 @@ internal object AssistantProtocol {
     fun request(connection: AssistantConnection, system: String, messages: List<AssistantMessage>): JsonObject {
         require(connection.model.isNotBlank() && connection.model.length <= 256)
         require(messages.size <= 64 && messages.all { it.role in setOf("user", "assistant") })
+        val totalChars = system.length.toLong() +
+            messages.sumOf { it.text.length.toLong() }
+        if (totalChars > MAX_REQUEST_CHARS) throw AssistantFailure("response_limit")
         return buildJsonObject {
             put("model", connection.model); put("stream", true)
             when (connection.protocol) {

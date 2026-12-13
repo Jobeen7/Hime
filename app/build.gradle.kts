@@ -44,8 +44,15 @@ fun readBundledWanxiangVersionForStamp(): String {
                 logger.warn("D-L3: resource.zip 内无 shared/version.txt，BUILTIN_SCHEMA_VERSION 回落到 v$fallback")
                 return fallback
             }
-            val text = zip.getInputStream(entry).bufferedReader().readText().trim()
-            if (!text.matches(Regex("\\d+\\.\\d+\\.\\d+.*"))) {
+            // 有界读 + 严格版本形：该字符串会插进生成的 BuildConfig，
+            // 不许任意尾随字符（引号等）跟进来，也不许无界读撑爆构建。
+            val raw = zip.getInputStream(entry).use { it.readNBytes(257) }
+            if (raw.size > 256) {
+                logger.warn("D-L3: shared/version.txt 过长，BUILTIN_SCHEMA_VERSION 回落到 v$fallback")
+                return fallback
+            }
+            val text = String(raw, StandardCharsets.UTF_8).trim()
+            if (!text.matches(Regex("\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?"))) {
                 logger.warn("D-L3: shared/version.txt 内容非法（'$text'），BUILTIN_SCHEMA_VERSION 回落到 v$fallback")
                 return fallback
             }
@@ -149,10 +156,10 @@ fun readBundledWanxiangVersionForStamp(): String {
             applicationIdSuffix = ".debug"
             // 同机并存时与正式版区分应用名/输入法名，避免启用错输入法
             resValue("string", "app_name", "Hime Debug")
-            val ksPath = project.findProperty("HIME_STORE_FILE") as String?
-            if (ksPath != null && file(ksPath).exists()) {
-                signingConfig = signingConfigs.getByName("himeStable")
-            }
+            // debug 不再共用生产签名：.debug 后缀已保证与正式版不同包名、
+            // 可同机并存，稳定签名没有必要；debuggable 的包带着生产签名
+            // 身份只会放大 debug 专属组件/adb 面。回落默认 debug 签名。
+            // 注意：已装的旧 debug 包（生产签名）需卸载后才能装新 debug 包。
         }
         release {
             // 与已发布版本同一把 key，保证覆盖升级；未配 HIME_STORE_FILE 时
@@ -237,8 +244,9 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             val root = assistantRoot.dir(kind).asFile
             val manifestFile = root.resolve(manifestName)
             if (!manifestFile.isFile) {
-                logger.lifecycle("No $kind assistant manifest bundled, skipping")
-                return
+                // 资产已随包发布，manifest 缺失即完整性门失效，必须失败，
+                // 不再静默跳过（删 manifest 不能绕过校验）。
+                error("Missing $kind assistant manifest: $manifestName")
             }
             val manifest = JsonSlurper().parse(manifestFile) as? Map<*, *>
                 ?: error("Invalid $kind assistant manifest")
@@ -258,7 +266,7 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             }
             val actual = fileTree(root).files.filter { it.isFile }.map {
                 it.relativeTo(root).invariantSeparatorsPath
-            }.filterNot { it == manifestName || (kind == "layout" && it == "system.md") }.toSet()
+            }.filterNot { it == manifestName }.toSet()
             require(files.keys == actual) {
                 "$kind assistant manifest differs from bundled files: missing=${actual - files.keys}, extra=${files.keys - actual}"
             }
@@ -281,10 +289,13 @@ val verifyAssistantAssets = tasks.register("verifyAssistantAssets") {
             logger.lifecycle("Verified $kind assistant assets: ${files.size} files")
         }
         verify("layout", "skill-manifest.json", canonicalLf = true)
+        // rime 宿主提示文件（SKILL.md/system.md/index.md/references）与
+        // rime-knowledge 子树同在 source-manifest.json 覆盖内，整树校验。
+        verify("rime", "source-manifest.json", canonicalLf = true)
         // rime-knowledge：Hime 自家重写的 Rime 知识库（25 文件），manifest 在
         // rime/rime-knowledge/skill-manifest.json；键相对 rime-knowledge/。
-        // S4 已删 S1 的 verify("rime", "source-manifest.json")（清单被修剪，
-        // contentRoot 口径一并移除），变基后不恢复该行，只留 layout 与 rime-knowledge。
+        // source-manifest 已补齐宿主文件与嵌套 manifest 的哈希，恢复整树
+        // 校验（旧注释的修剪口径作废）；rime-knowledge 子树另有独立清单。
         verify("rime/rime-knowledge", "skill-manifest.json", canonicalLf = true)
     }
 }
@@ -307,7 +318,29 @@ tasks.named("preBuild") {
 // 原始字符串都对不上 Release 任务名，会漏拦；任务图展开后是真实任务名。
 val himeKsPath = project.findProperty("HIME_STORE_FILE") as String?
 val himeSigningConfigured = himeKsPath != null && file(himeKsPath).exists()
-if (!himeSigningConfigured) {
+// 生产签名证书 SHA-256（与 tools/verify_release.sh EXPECTED_SIGNER_SHA256
+// 同一常量）：本地 release 门不只看 keystore 文件存在，还核对它就是生产
+// key，错 key/调试 key 签出的包在构建期就拦下。CI 用临时 key 只验构建
+// 时显式传 -PHIME_ALLOW_NONPROD_SIGNER=true 豁免（见 ci.yml）。
+val himeExpectedSignerSha256 =
+    "3b7c73facdfe4e2c53b6dc1aafe249662d2d5fd211a65ec6d938e118eb074c5a"
+val himeAllowNonProdSigner =
+    (project.findProperty("HIME_ALLOW_NONPROD_SIGNER") as String?) == "true"
+fun himeSignerSha256(): String? {
+    val ksPath = himeKsPath ?: return null
+    val storePassword = project.findProperty("HIME_STORE_PASSWORD") as String?
+    val keyAlias = project.findProperty("HIME_KEY_ALIAS") as String?
+    if (storePassword == null || keyAlias == null) return null
+    return try {
+        val keyStore = java.security.KeyStore.getInstance(file(ksPath), storePassword.toCharArray())
+        val cert = keyStore.getCertificate(keyAlias) ?: return null
+        MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    } catch (e: Exception) {
+        null
+    }
+}
+run {
     // whenReady 在 Kotlin DSL 里用对象表达式实现 Action，避免 SAM 推断歧义
     gradle.taskGraph.whenReady(
         object : org.gradle.api.Action<org.gradle.api.execution.TaskExecutionGraph> {
@@ -319,11 +352,20 @@ if (!himeSigningConfigured) {
                             name.startsWith("install") || name.startsWith("publish") ||
                             name.startsWith("package") || name.startsWith("sign"))
                 }
-                if (releaseTaskRequested) {
+                if (releaseTaskRequested && !himeSigningConfigured) {
                     throw GradleException(
                         "Hime 签名配置缺失（gradle.properties 未配置 HIME_STORE_FILE 或 key 文件不存在），" +
                             "release 构建已拦截：未签名包无法覆盖升级已发布版本。"
                     )
+                }
+                if (releaseTaskRequested && himeSigningConfigured && !himeAllowNonProdSigner) {
+                    val signer = himeSignerSha256()
+                    if (signer != himeExpectedSignerSha256) {
+                        throw GradleException(
+                            "Hime 签名证书不是生产 key（got=$signer），release 构建已拦截；" +
+                                "只验构建的临时 key 请显式传 -PHIME_ALLOW_NONPROD_SIGNER=true。"
+                        )
+                    }
                 }
             }
         }

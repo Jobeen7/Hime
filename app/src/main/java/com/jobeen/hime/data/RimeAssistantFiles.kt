@@ -333,7 +333,7 @@ internal object RimeAssistantFiles {
         val anchors = linkedMapOf<String, Int>() // anchor -> defining line index
         val aliasUses = mutableListOf<Triple<String, Int, Int>>() // name, line, column
         var depth = 0
-        val scanner = YamlCodeScanner(text)
+        val scanner = YamlCodeScanner(blankBlockScalarContent(text))
         var token = scanner.next()
         while (token != null) {
             when (token.kind) {
@@ -357,18 +357,31 @@ internal object RimeAssistantFiles {
         }
         require(depth == 0) { "Unbalanced YAML brackets" }
         require(aliasUses.size <= 50) { "Too many YAML aliases" }
-        // Same-line self reference is a cycle (e.g. `cycle: &cycle [*cycle]`).
-        // Cross-line expansion is bounded by total size: each anchor expands
-        // to 1 plus the expansions of the aliases on its defining line.
-        val refsByLine = aliasUses.groupBy { it.second }.mapValues { (_, uses) -> uses.map { it.first } }
+        // Anchor expansion counts aliases over the anchor node's full
+        // span (defining line plus following more-indented lines), not
+        // just its defining line: a block anchor with alias items below
+        // it expands exactly like the same-line flow form.
+        val lines = text.lines()
+        fun spanEnd(anchorLine: Int): Int {
+            val indent = lines.getOrElse(anchorLine) { "" }.indentWidth()
+            var end = anchorLine + 1
+            while (end < lines.size) {
+                val line = lines[end]
+                if (line.isNotBlank() && line.indentWidth() <= indent) break
+                end++
+            }
+            return end
+        }
         val expansion = mutableMapOf<String, Long>()
         fun expand(name: String, visiting: Set<String>): Long {
             expansion[name]?.let { return it }
             require(name in anchors) { "Undefined YAML anchor: $name" }
             require(name !in visiting) { "YAML anchor cycle: $name" }
             val line = anchors.getValue(name)
+            val end = spanEnd(line)
             var total = 1L
-            for (ref in refsByLine[line].orEmpty()) {
+            for ((ref, refLine, _) in aliasUses) {
+                if (refLine < line || refLine >= end) continue
                 total += expand(ref, visiting + name)
                 require(total <= 4096) { "YAML anchor expansion exceeds the limit" }
             }
@@ -412,6 +425,50 @@ internal object RimeAssistantFiles {
     }
 
     private fun String.indentWidth(): Int = takeWhile { it == ' ' }.length
+
+    /**
+     * Blank out block-scalar content lines (same length, newlines
+     * kept) so quotes inside literal text cannot swallow real
+     * alias/anchor tokens after the block. Content is the following
+     * blank or more-indented lines.
+     */
+    private fun blankBlockScalarContent(text: String): String {
+        val lines = text.split("\n")
+        val out = lines.toMutableList()
+        var i = 0
+        while (i < lines.size) {
+            if (!isBlockScalarHeader(lines[i])) {
+                i++
+                continue
+            }
+            val indent = lines[i].indentWidth()
+            var j = i + 1
+            while (j < lines.size &&
+                (lines[j].isBlank() || lines[j].indentWidth() > indent)
+            ) {
+                out[j] = " ".repeat(lines[j].length)
+                j++
+            }
+            i = j
+        }
+        return out.joinToString("\n")
+    }
+
+    private fun isBlockScalarHeader(line: String): Boolean {
+        var rest = line.trimEnd().trimEnd('\r').trimEnd()
+        val comment = rest.indexOf(" #")
+        if (comment >= 0) rest = rest.substring(0, comment).trimEnd()
+        if (rest.isEmpty()) return false
+        var tail = rest
+        if (tail.last().isDigit()) tail = tail.dropLast(1)
+        if (tail.isNotEmpty() && (tail.last() == '+' || tail.last() == '-')) {
+            tail = tail.dropLast(1)
+        }
+        if (tail.isEmpty() || (tail.last() != '|' && tail.last() != '>')) return false
+        val before = tail.dropLast(1).trimEnd()
+        return before.endsWith(":") || before.endsWith("-")
+    }
+
 
     /** Remove a `#` comment (only when `#` starts a comment: line start or after whitespace, outside quotes). */
     private fun stripYamlComment(line: String): String {

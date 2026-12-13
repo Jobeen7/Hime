@@ -38,6 +38,18 @@ object SkinCatalog {
     const val SKINS_DIR = "skins"
     const val STAGING_DIR = "staging"
     const val ASSETS_DIR = "assets"
+    const val MAX_CATALOG_BYTES = 4L * 1024 * 1024
+    const val MAX_ENTRIES = 512
+
+    private val ID_PATTERN = Regex("[A-Za-z0-9:_-]{1,64}")
+    private val SOURCE_NAME_PATTERN = Regex("[A-Za-z0-9._-]{1,128}")
+
+    /** 皮肤 id 安全口径：无斜杠/点段，不能拼出 skins/ 之外路径。 */
+    fun isSafeSkinId(id: String): Boolean = ID_PATTERN.matches(id)
+
+    /** 源文件名安全口径：单段文件名，无目录穿越。 */
+    fun isSafeSourceName(name: String?): Boolean =
+        name == null || (SOURCE_NAME_PATTERN.matches(name) && name != "." && name != "..")
 
     @Serializable
     data class Entry(
@@ -75,7 +87,10 @@ object SkinCatalog {
 
     fun file(root: File): File = File(root, FILE_NAME)
 
-    fun skinDir(root: File, skinId: String): File = File(File(root, SKINS_DIR), skinId)
+    fun skinDir(root: File, skinId: String): File {
+        require(isSafeSkinId(skinId)) { "unsafe skin id" }
+        return File(File(root, SKINS_DIR), skinId)
+    }
 
     fun assetDir(root: File, skinId: String): File =
         File(skinDir(root, skinId), ASSETS_DIR)
@@ -103,9 +118,31 @@ object SkinCatalog {
             }
             return Catalog()
         }
-        val parsed = runCatching {
-            json.decodeFromString<Catalog>(f.readText(Charsets.UTF_8))
-        }.getOrNull()
+        val parsed = if (stat.second > MAX_CATALOG_BYTES) {
+            null
+        } else {
+            runCatching {
+                json.decodeFromString<Catalog>(f.readText(Charsets.UTF_8))
+            }.getOrNull()?.let { catalog ->
+                Catalog(
+                    catalog.entries
+                        .filter { isSafeSkinId(it.id) }
+                        .map { entry ->
+                            entry.copy(
+                                name = entry.name.take(128),
+                                layoutSource = entry.layoutSource
+                                    .takeIf { isSafeSourceName(it) },
+                                styleSource = if (entry.source == BUNDLED_SOURCE) {
+                                    entry.styleSource
+                                } else {
+                                    entry.styleSource.takeIf { isSafeSourceName(it) }
+                                },
+                            )
+                        }
+                        .take(MAX_ENTRIES),
+                )
+            }
+        }
         if (parsed == null) {
             // M-I5：登记表损坏不读作空表——记 DiagLog，保留上次内存缓存
             //（与 ThemeStore.refresh“解析失败保留上一个可用状态”同口径）；
@@ -168,6 +205,7 @@ object SkinCatalog {
 
     /** 新增或替换一条记录（按 id 去重，保留原激活态除非调用方显式改）。 */
     fun upsert(root: File, entry: Entry): Boolean {
+        if (!isSafeSkinId(entry.id)) return false
         val catalog = load(root)
         val next = catalog.entries.filter { it.id != entry.id } + entry
         return save(root, Catalog(next))

@@ -18,8 +18,8 @@ data class CompactTheme(
     @SerialName("bd") val binding: CompactBinding? = null,
 ) {
     fun toKeyboardTheme(): KeyboardTheme = KeyboardTheme(
-        id = id,
-        name = name,
+        id = sanitizeId(id),
+        name = name.trim().take(64).ifBlank { sanitizeId(id) },
         colors = colors.toColorScheme(),
     )
 
@@ -27,7 +27,8 @@ data class CompactTheme(
     fun toThemeKeySounds(): com.jobeen.hime.skin.pack.ThemeKeySounds =
         keySounds?.let {
             com.jobeen.hime.skin.pack.ThemeKeySounds(
-                click = it.click, delete = it.delete, modifier = it.modifier,
+                click = it.click?.take(256), delete = it.delete?.take(256),
+                modifier = it.modifier?.take(256),
             )
         } ?: com.jobeen.hime.skin.pack.ThemeKeySounds()
 
@@ -36,8 +37,8 @@ data class CompactTheme(
         binding?.let {
             com.jobeen.hime.skin.pack.ThemeBinding(
                 font = it.font?.let { raw -> FontChoice.parse(raw) },
-                iconThemeId = it.iconThemeId,
-                layoutId = it.layoutId,
+                iconThemeId = it.iconThemeId?.take(128),
+                layoutId = it.layoutId?.take(128),
                 sound = if (it.soundEnabled == null && it.soundVolume == null &&
                     it.soundCustomPath == null
                 ) {
@@ -46,13 +47,27 @@ data class CompactTheme(
                     com.jobeen.hime.skin.pack.ThemeSoundBinding(
                         enabled = it.soundEnabled,
                         volume = it.soundVolume,
-                        customSoundPath = it.soundCustomPath,
+                        customSoundPath = it.soundCustomPath
+                            ?.takeIf { p -> com.jobeen.hime.skin.pack.isSafeRelativeSoundPath(p) },
                     )
                 },
             )
         } ?: com.jobeen.hime.skin.pack.ThemeBinding()
 
     companion object {
+        /** 外部主题 id 只留安全字符并限长，防超长/路径形 id 进入存储。 */
+        fun sanitizeId(raw: String): String =
+            raw.filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == ':' }
+                .take(64).trim('-', '_', ':').ifBlank { "imported-theme" }
+
+        /** 背景资产 id 只认安全相对名，非法一律丢弃（回落无背景图）。 */
+        fun sanitizeAssetId(raw: String?): String? =
+            raw?.trim()?.takeIf {
+                it.length in 1..128 && !it.contains("..") &&
+                    it.all { c -> c.isLetterOrDigit() || c in "._/-" } &&
+                    !it.startsWith("/") && !it.startsWith(".")
+            }
+
         fun from(theme: KeyboardTheme): CompactTheme {
             val colors = theme.colors
             return CompactTheme(
@@ -253,8 +268,9 @@ data class CompactColors(
         ),
         toastBackground = toastBackground ?: specialKeyBackground,
         toastText = toastText ?: keyText,
-        backgroundImageAsset = backgroundImageAsset,
-        backgroundImageMode = backgroundImageMode.ifBlank { "fill" },
+        backgroundImageAsset = CompactTheme.sanitizeAssetId(backgroundImageAsset),
+        backgroundImageMode = backgroundImageMode.trim().lowercase()
+            .takeIf { it in setOf("fill", "fit", "crop", "stretch", "center", "tile") } ?: "fill",
         glassEnabled = glassEnabled,
         keyAltText = keyAltText,
         keyIcon = keyIcon,

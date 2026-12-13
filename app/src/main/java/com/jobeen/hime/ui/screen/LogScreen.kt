@@ -281,8 +281,8 @@ private fun LogLine(entry: AppLogEntry) {
 }
 
 private fun copyLogs(context: Context, text: String, label: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+    // 安全：与崩溃日志复制同口径带敏感标记，不进剪贴板历史/同步。
+    copySensitiveClip(context, text, label)
 }
 
 /**

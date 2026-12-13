@@ -28,6 +28,9 @@ import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import com.jobeen.hime.input.ImeInputMethodService
 import com.jobeen.hime.input.AssistantPanelController
+import com.jobeen.hime.input.InputFieldKey
+import com.jobeen.hime.input.InputKeyGate
+import com.jobeen.hime.input.isSensitiveInputType
 import com.jobeen.hime.input.panel.component.CandidateGridView
 import com.jobeen.hime.input.panel.component.ClipboardView
 import com.jobeen.hime.input.panel.component.ClipboardTab
@@ -1189,10 +1192,13 @@ class KawaiiPanel(
             // sortOrder/createdAt 由 PhraseManager.update 事务内回读保留
             if (newText.isNotEmpty() && newText != phrase.text.trim()) {
                 appScope.launch {
-                    PhraseManager.update(
-                        context,
-                        phrase.copy(text = newText, label = newText.takeCodePoints(12)),
-                    )
+                    val current = PhraseManager.getById(context, phrase.id)
+                    if (current != null) {
+                        PhraseManager.update(
+                            context,
+                            current.copy(text = newText, label = newText.takeCodePoints(12)),
+                        )
+                    }
                     clipboardView.refresh()
                 }
             }
@@ -1759,7 +1765,12 @@ class KawaiiPanel(
      * 打开剪贴板面板（P1-4：#showPasteboardView 键动作入口，
      * 与菜单剪贴板项同目的地、同初始页签）。
      */
+    private fun isSensitiveField(): Boolean =
+        (context as? ImeInputMethodService)?.currentInputEditorInfo
+            ?.let { isSensitiveInputType(it.inputType) } == true
+
     fun showClipboard() {
+        if (isSensitiveField()) return
         clipboardTab = ClipboardTab.CLIPBOARD
         clipboardView.clipTab = ClipboardTab.CLIPBOARD
         state = State.Clipboard
@@ -1776,6 +1787,7 @@ class KawaiiPanel(
      * 自定义指令下次打开自动出现，不写死四条。
      */
     fun showCommandPanel() {
+        if (isSensitiveField()) return
         state = State.CommandPanel
         appScope.launch {
             val instructions = withContext(Dispatchers.IO) {
@@ -1806,6 +1818,7 @@ class KawaiiPanel(
 
     /** 打开助手面板（工具栏“AI 助手”）：面板打不开时只提示，不提交任何文字。 */
     fun showAssistantPanel() {
+        if (isSensitiveField()) return
         val controller = assistantPanelController ?: return
         if (!controller.showForSelection(selectedTextSnapshot())) {
             showGroupToast(context.getString(R.string.assistant_panel_unavailable))
@@ -1815,6 +1828,8 @@ class KawaiiPanel(
     /** 在途的指令运行（流式）；离态取消，不提交。 */
     private var commandRunJob: Job? = null
 
+    fun cancelCommandRunForFieldChange() = cancelCommandRun()
+
     /** 离开命令面板态的收口：在途运行取消、运行态复位。 */
     private fun cancelCommandRun() {
         commandRunJob?.cancel()
@@ -1823,7 +1838,7 @@ class KawaiiPanel(
     }
 
     /** 输入框选中文字快照（读不到为空串；与语音撤销／引擎同款取法）。 */
-    private fun selectedTextSnapshot(): String = runCatching {
+    private fun selectedTextSnapshot(): String = if (isSensitiveField()) "" else runCatching {
         (context as? ImeInputMethodService)?.activeInputConnection()
             ?.getSelectedText(0)?.toString().orEmpty()
     }.getOrDefault("")
@@ -1857,9 +1872,21 @@ class KawaiiPanel(
             }
             // 查服务商期间用户已离开面板：确认框不再弹出。
             if (state != State.CommandPanel) return@launch
+            val preview = if (input.length > 200) {
+                input.take(200) + "\n（共 ${input.length} 字，将全部发送）"
+            } else {
+                input
+            }
             confirmOverlay.confirm(
-                message = context.getString(R.string.ai_run_confirm, providerName, input.take(200)),
-                onConfirm = { runCommandInstruction(instruction, input, selected, clipboard) },
+                message = context.getString(R.string.ai_run_confirm, providerName, preview),
+                onConfirm = {
+                    // 只传已确认的输入，另一快照不进上下文。
+                    if (selected.isNotBlank()) {
+                        runCommandInstruction(instruction, input, input, "")
+                    } else {
+                        runCommandInstruction(instruction, input, "", input)
+                    }
+                },
             )
         }
     }
@@ -1876,6 +1903,12 @@ class KawaiiPanel(
         clipboardText: String,
     ) {
         if (commandRunJob?.isActive == true) return
+        if (isSensitiveField()) return
+        val gate = InputKeyGate()
+        val startEpoch = gate.capture()
+        val startField = InputFieldKey.of(
+            (context as? ImeInputMethodService)?.currentInputEditorInfo,
+        )
         commandPanelView.setRunning(true)
         commandRunJob = appScope.launch {
             val acc = StringBuilder()
@@ -1926,6 +1959,12 @@ class KawaiiPanel(
             val result = acc.toString()
             if (!CommandPanelView.shouldCommit(result)) {
                 showGroupToast(context.getString(R.string.ai_empty_result))
+                return@launch
+            }
+            val freshField = InputFieldKey.of(
+                (context as? ImeInputMethodService)?.currentInputEditorInfo,
+            )
+            if (!gate.isCurrent(startEpoch) || freshField != startField || isSensitiveField()) {
                 return@launch
             }
             listener?.onCommandResultCommit(result)

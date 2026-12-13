@@ -37,6 +37,7 @@ object BdsSkinParser {
     )
 
     private const val MIN_KEYS = 8
+    private const val MAX_KEYS = 256
     // 像素预算与导入层上限取图片供给的统一常量（S9 分层：导入层拦文件、
     // 解码层拦像素，数字只在一处定义）。
     private const val MAX_EXTRACTED_IMAGES = 64
@@ -220,16 +221,17 @@ object BdsSkinParser {
         }
         val data = BdsIni(zip.text(path))
         val placed = mutableListOf<PlacedKey>()
-        data.sections.forEach { (section, value) ->
-            if (!section.matches(Regex("KEY[0-9]+"))) return@forEach
+        for ((section, value) in data.sections) {
+            if (placed.size >= MAX_KEYS) break
+            if (!section.matches(Regex("KEY[0-9]+"))) continue
             val rect = floats(value["VIEW_RECT"])
             if (rect.size != 4 || rect[2] <= 0 || rect[3] <= 0 ||
                 rect[0] < 0 || rect[1] < 0 || rect[0] >= w || rect[1] >= h
-            ) return@forEach
+            ) continue
             val boxW = rect[2].coerceAtMost(w.toFloat())
             val boxH = minOf(rect[3], h - rect[1])
             val center = value["CENTER"].orEmpty()
-            if (center.isBlank()) return@forEach
+            if (center.isBlank()) continue
             val up = value["UP"]
             val spriteRef = run {
                 val backIds = ids(value["BACK_STYLE"], backStyleTruncatedIssue(issue))
@@ -283,10 +285,20 @@ object BdsSkinParser {
         private val issue: (String, String, Int?, List<Any>) -> Unit,
     ) {
         private val extracted = linkedMapOf<String, String>()
+        private val extractedDims = linkedMapOf<String, Pair<Int, Int>>()
+        private val imageRefCache = linkedMapOf<Pair<String, Int>, Pair<String, String>?>()
         private var extractedBytes = 0L
 
         /** STYLE 层引用的图片：返回（资产逻辑 id，`x,y,w,h` 切图矩形）或 null。 */
         fun imageRef(prefix: String, css: BdsIni, styleId: Int): Pair<String, String>? {
+            val cacheKey = prefix to styleId
+            if (cacheKey in imageRefCache) return imageRefCache[cacheKey]
+            val result = imageRefUncached(prefix, css, styleId)
+            imageRefCache[cacheKey] = result
+            return result
+        }
+
+        private fun imageRefUncached(prefix: String, css: BdsIni, styleId: Int): Pair<String, String>? {
             val value = css["STYLE$styleId"]["NM_IMG"] ?: return null
             val parts = value.split(',')
             if (parts.size < 2) return null
@@ -302,7 +314,7 @@ object BdsSkinParser {
             if (rect.size != 4) return null
             val pngPath = "$prefix/$name.png"
             val assetId = extractPng(pngPath) ?: return null
-            val sheet = pngDimensions(zip.read(pngPath))
+            val sheet = extractedDims[pngPath]
             if (sheet != null) {
                 val (sw, sh) = sheet
                 if (rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
@@ -408,6 +420,7 @@ object BdsSkinParser {
             extractedBytes += bytes.size
             val assetId = "$skinId/assets/$fileName"
             extracted[path] = assetId
+            extractedDims[path] = dims
             return assetId
         }
     }

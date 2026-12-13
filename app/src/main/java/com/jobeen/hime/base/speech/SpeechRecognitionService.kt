@@ -197,13 +197,15 @@ class SpeechRecognitionService : Service() {
                     // 主线程不必等它们完事才处理 START。锁内只有
                     // 字段写与 CAS，无 Binder/IO 等阻塞调用
                     val startGate = synchronized(stateLock) {
-                        // 通道先换手再判幂等：重复 START 也把回信通道
-                        // 更新到最新 replyTo（与此前口径一致）
-                        clientMessenger = msg.replyTo
                         if (!sessionActive.compareAndSet(false, true)) {
-                            // 重复 START：已有会话在跑，忽略，避免两个解码协程抢同一个 stream
+                            // 重复 START：已有会话在跑，忽略。回信通道
+                            // 绝不在此换手——否则另一调用方用与在跑
+                            // 会话相同的代次发一记重复 START，就能把
+                            // 在跑会话的 partial/final 劫到自己的
+                            // replyTo 上。通道只随 CAS 成功的会话绑定。
                             null
                         } else {
+                            clientMessenger = msg.replyTo
                             val g = ++sessionGen
                             val cg = runCatching {
                                 msg.data?.getInt(SpeechIpc.KEY_GEN, 0) ?: 0

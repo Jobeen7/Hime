@@ -14,6 +14,12 @@ concurrency:
 
 jobs:
   release:
+    # Signing job runs under the `release` environment: configure required
+    # reviewers / deployment branch+tag rules for it in repo settings so a
+    # preview tag cannot reach signing secrets without approval. The
+    # environment alone (auto-created, no rules) does not block; the rules
+    # are the control and live outside the repo.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -39,10 +45,9 @@ jobs:
           # glass/prism-layer may publish through the draft+prerelease path
           # below before that branch merges to main. Formal three-segment
           # tags still require main. Remove this block once the branch lands.
-          case "$GITHUB_REF_NAME" in
-            v*.*.*.*) ;;
-            *) echo "tag $GITHUB_REF_NAME is not on main" >&2; exit 1 ;;
-          esac
+          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "tag $GITHUB_REF_NAME is not on main" >&2; exit 1
+          fi
           git fetch --no-tags origin glass/prism-layer
           git merge-base --is-ancestor "$GITHUB_REF" FETCH_HEAD || { echo "tag $GITHUB_REF_NAME is not on main or glass/prism-layer" >&2; exit 1; }
           echo "tag $GITHUB_REF_NAME is an annotated preview tag on glass/prism-layer (scoped exception)"
@@ -71,7 +76,7 @@ jobs:
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "21.0.13"
 
       - name: Set up Gradle (with cache)
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
@@ -161,7 +166,7 @@ jobs:
           bash tools/verify_release.sh "$APK" "$VERSION_NAME" "$VERSION_CODE"
 
       - name: Upload R8 mapping
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: r8-mapping-${{ github.sha }}

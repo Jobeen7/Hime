@@ -134,6 +134,7 @@ import com.jobeen.hime.ui.theme.LocalMonetCardColor
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
+import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -333,6 +334,10 @@ fun BuiltinThemeScreen(
         stringResource(R.string.skin_lib_archive_background_missing)
     // 归档导入满槽选槽时，丢图提示随选槽成功弹窗一起给（不静默）。
     var pendingArchiveBackgroundMissing by rememberSaveable { mutableStateOf(false) }
+    // 安全：满槽选槽确认前不落盘随包背景，取消不留已恢复资产。
+    var pendingArchiveBackground by remember {
+        mutableStateOf<ThemeArchive.BackgroundAsset?>(null)
+    }
 
     // 内置主题卡选中态派生（原库页 615-622）：生效主题 id 与键盘侧
     // KeyboardColors.themeFor 同口径（颜色模式唯一决定深浅）。
@@ -632,7 +637,10 @@ fun BuiltinThemeScreen(
             toast(keyboardThemeShareFailedText)
             return
         }
-        val file = File(File(context.cacheDir, "shared").apply { mkdirs() }, "theme_qr.png")
+        // 安全：每次分享唯一文件名，旧接收方的 URI 授权读不到后续分享。
+        val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+        sharedDir.listFiles { f -> f.name.startsWith("theme_qr") }?.forEach { it.delete() }
+        val file = File(sharedDir, "theme_qr-${UUID.randomUUID()}.png")
         FileOutputStream(file).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 90, it)
         }
@@ -671,11 +679,13 @@ fun BuiltinThemeScreen(
         val assetId = CompactTheme.from(theme).colors.backgroundImageAsset ?: return null
         if (!SkinImageStoreLogic.isSafeAssetId(assetId)) return null
         val builtin = runCatching {
-            context.assets.open("skin/$assetId").use { it.readBytes() }
+            context.assets.open("skin/$assetId").use { true }
         }.getOrNull()
         if (builtin != null) return null
         val file = File(App.skinLibraryDir, "assets/$assetId")
         if (!file.isFile) return null
+        // 安全：先查长度再读，不把超限背景整份读进内存才拒绝。
+        if (file.length() > ThemeArchive.MAX_ENTRY_BYTES) return null
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
         if (bytes.size > ThemeArchive.MAX_ENTRY_BYTES) return null
         return ThemeArchive.BackgroundAsset(assetId, bytes)
@@ -691,19 +701,24 @@ fun BuiltinThemeScreen(
     // 导出归档 ZIP：写 cacheDir/shared/ 下的归档文件后走既有
     // FileProvider 分享（与 shareTheme 同款路径；失败 toast 同款文案）。
     fun shareArchive(theme: KeyboardTheme) {
-        val file = runCatching {
-            ThemeArchive.writeArchiveZip(
-                File(
-                    File(context.cacheDir, "shared").apply { mkdirs() },
-                    ThemeArchive.archiveFileName(theme),
-                ),
-                theme,
-                resolveArchiveBackground(theme),
-            )
-        }.getOrNull()
+        // 安全：背景读取与 zip 写盘走 IO 线程；每次分享唯一文件名，
+        // 旧接收方的 URI 授权读不到后续导出。
+        scope.launch {
+        val file = withContext(Dispatchers.IO) {
+            runCatching {
+                val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+                val base = ThemeArchive.archiveFileName(theme).removeSuffix(".zip")
+                sharedDir.listFiles { f -> f.name.startsWith(base) }?.forEach { it.delete() }
+                ThemeArchive.writeArchiveZip(
+                    File(sharedDir, "$base-${UUID.randomUUID()}.zip"),
+                    theme,
+                    resolveArchiveBackground(theme),
+                )
+            }.getOrNull()
+        }
         if (file == null) {
             toast(keyboardThemeShareFailedText)
-            return
+            return@launch
         }
         val uri = FileProvider.getUriForFile(
             context, "${context.packageName}.fileprovider", file,
@@ -716,6 +731,7 @@ fun BuiltinThemeScreen(
         context.startActivity(
             Intent.createChooser(shareIntent, shareChooserTitleText),
         )
+        }
     }
 
     // 归档导入应用：背景先恢复（失败只记日志，不拦主题）；主题走
@@ -726,15 +742,17 @@ fun BuiltinThemeScreen(
         val theme = archive.theme
         val background = archive.backgroundAsset
         var backgroundMissing = archive.backgroundImageMissing
-        if (background != null && !restoreArchiveBackground(background)) {
-            backgroundMissing = true
-            DiagLog.w(
-                "library", "archive_background_restore_failed",
-                mapOf("assetId" to background.assetId),
-            )
-        }
+        // 安全：背景资产在导入判定/选槽确认之后才落盘；满槽待确认时
+        // 只暂存，用户取消不留已恢复资产。
         when (ThemeImport.import(theme)) {
             is ThemeImport.Outcome.Applied -> {
+                if (background != null && !restoreArchiveBackground(background)) {
+                    backgroundMissing = true
+                    DiagLog.w(
+                        "library", "archive_background_restore_failed",
+                        mapOf("assetId" to background.assetId),
+                    )
+                }
                 if (!deactivateImportedSkin()) return
                 clearPackFamily()
                 val activation = ThemeImport.apply(context, theme)
@@ -747,6 +765,7 @@ fun BuiltinThemeScreen(
             }
             is ThemeImport.Outcome.NeedsOverwriteSlot -> {
                 pendingArchiveBackgroundMissing = backgroundMissing
+                pendingArchiveBackground = background
                 pendingLegacyImport = theme
                 showLegacyOverwriteDialog = true
             }
@@ -1345,6 +1364,7 @@ fun BuiltinThemeScreen(
             onDismissRequest = {
                 showLegacyOverwriteDialog = false
                 pendingLegacyImport = null
+                pendingArchiveBackground = null
                 pendingArchiveBackgroundMissing = false
             },
             title = stringResource(R.string.skin_lib_custom_theme_full),
@@ -1364,6 +1384,12 @@ fun BuiltinThemeScreen(
                                     clearPackFamily()
                                     showLegacyOverwriteDialog = false
                                     pendingLegacyImport = null
+                                    // 安全：选槽确认后才恢复随包背景。
+                                    val bg = pendingArchiveBackground
+                                    pendingArchiveBackground = null
+                                    if (bg != null && !restoreArchiveBackground(bg)) {
+                                        pendingArchiveBackgroundMissing = true
+                                    }
                                     ThemeStore.overwrite(index, pending)
                                     val activation = ThemeImport.apply(context, pending)
                                     themeId = activation.themeId
@@ -1394,6 +1420,7 @@ fun BuiltinThemeScreen(
                     onClick = {
                         showLegacyOverwriteDialog = false
                         pendingLegacyImport = null
+                        pendingArchiveBackground = null
                         pendingArchiveBackgroundMissing = false
                     },
                 ),

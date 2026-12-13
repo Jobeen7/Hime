@@ -34,7 +34,8 @@ class SentenceLearner {
      * false = 未记（未开启／密码框／空句）。
      */
     fun record(sentence: String, nowMs: Long, isPasswordField: Boolean, enabled: Boolean): Boolean {
-        if (!enabled || isPasswordField || sentence.isBlank()) return false
+        if (!enabled || isPasswordField || sentence.isBlank() ||
+            sentence.length > SentenceLearnStore.MAX_SENTENCE_CHARS) return false
         prune(sentence, nowMs)
         val stamps = entries.getOrPut(sentence) { ArrayList() }
         stamps.add(nowMs)
@@ -57,7 +58,7 @@ class SentenceLearner {
     fun restore(map: Map<String, List<Long>>) {
         entries.clear()
         for ((k, v) in map) {
-            if (k.isEmpty() || v.isEmpty()) continue
+            if (k.isEmpty() || k.length > SentenceLearnStore.MAX_SENTENCE_CHARS || v.isEmpty()) continue
             entries[k] = v.take(MAX_TIMESTAMPS_PER_SENTENCE).toMutableList()
             if (entries.size >= MAX_SENTENCES) break
         }

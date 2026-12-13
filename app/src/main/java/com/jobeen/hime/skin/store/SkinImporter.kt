@@ -11,6 +11,7 @@ import com.jobeen.hime.skin.model.SkinIssue
 import com.jobeen.hime.skin.model.skinReadIssue
 import com.jobeen.hime.skin.model.SkinSnapshot
 import com.jobeen.hime.skin.model.SkinSource
+import com.jobeen.hime.skin.model.sensitiveActionNames
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -170,7 +171,9 @@ object SkinImporter {
             name = name,
             source = kind.name,
             hash = hash,
-            activated = existing?.activated ?: false,
+            // 内容哈希变化即取消激活：新键动作不得借旧激活直接生效，
+            // 须用户重新选择该皮肤（导入报告同时披露敏感动作）。
+            activated = existing?.activated == true && existing.hash == hash,
             hasLayout = (existing?.hasLayout ?: false) || layoutSource != null,
             layoutSource = layoutSource ?: existing?.layoutSource,
             layoutKind = layoutKind?.name ?: existing?.layoutKind,
@@ -223,7 +226,7 @@ object SkinImporter {
         if (!upsertEntry(root, skinId, snapshot.name, SkinSource.BDS, hash, "skin.bds", SkinSource.BDS, null, null)) {
             return installFailed(skinId)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
     }
 
     /**
@@ -291,7 +294,7 @@ object SkinImporter {
         if (!upsertEntry(root, skinId, parsed.name, SkinSource.YAML_THEME, hash, "theme.yaml", SkinSource.YAML_THEME, null, null)) {
             return installFailed(skinId)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, parsed.issues))
     }
 
     private fun importJson(
@@ -317,7 +320,7 @@ object SkinImporter {
                 ) {
                     return installFailed(skinId)
                 }
-                return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues)
+                return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, decoded.issues))
             }
             if (!installSourceFile(root, skinId, "appearance.json", bytes)) return installFailed(skinId)
             if (!upsertEntry(
@@ -333,7 +336,7 @@ object SkinImporter {
                 skinId,
                 template = R.string.skin_issue_style_stored_pending_layout,
             )
-            return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
+            return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues))
         }
         val tree = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         // FMT-m36：CustomLayoutReader 的解码 issue 透传给导入结果（此前丢弃）。
@@ -352,7 +355,35 @@ object SkinImporter {
         val issues = decodeIssues.map {
             skinReadIssue("layout_decode_issue", "", skinId, template = it.template, args = it.args)
         }
-        return ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues)
+        return withSensitiveDisclosure(ImportResult(SkinSnapshotFactory.peek(skinId), skinId, issues))
+    }
+
+    /**
+     * 敏感动作披露：快照布局中绑定的语音/剪贴板/同步/打开链接/
+     * 直送按键等动作逐名列入导入报告，用户激活前可见。
+     */
+    private fun withSensitiveDisclosure(result: ImportResult): ImportResult {
+        val snapshot = result.snapshot ?: return result
+        val keys = snapshot.layout.rows.flatten() +
+            (snapshot.layout.auxBar?.keys ?: emptyList())
+        val names = keys.flatMap { key ->
+            listOf(
+                key.tap, key.swipeUp, key.swipeDown, key.swipeLeft, key.swipeRight,
+                key.preeditTap, key.preeditSwipeUp, key.preeditSwipeDown,
+                key.preeditSwipeLeft, key.preeditSwipeRight, key.uppercasedTap,
+                key.repeat,
+            ).flatMap { sensitiveActionNames(it) } +
+                (key.longPress ?: emptyList()).flatMap { sensitiveActionNames(it) }
+        }.distinct()
+        if (names.isEmpty()) return result
+        return result.copy(
+            issues = result.issues + skinReadIssue(
+                "sensitive_actions_present",
+                names.joinToString(","),
+                result.skinId ?: snapshot.skinId,
+                args = listOf(names.joinToString(",")),
+            ),
+        )
     }
 
     private fun installSourceFile(root: File, skinId: String, fileName: String, bytes: ByteArray): Boolean {

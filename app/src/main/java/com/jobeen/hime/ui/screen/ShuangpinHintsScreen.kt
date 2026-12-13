@@ -85,6 +85,8 @@ private fun readCappedBytes(stream: InputStream, cap: Int): ByteArray {
 private val shuangpinHttpClient = HttpClientFactory.noRedirects()
     .connectTimeout(10, TimeUnit.SECONDS)
     .readTimeout(10, TimeUnit.SECONDS)
+    // 安全：整次调用总时限，慢滴服务器不能无限占用导入。
+    .callTimeout(30, TimeUnit.SECONDS)
     .build()
 
 @Throws(IOException::class)
@@ -123,6 +125,10 @@ internal fun fetchCappedBytes(
                 }
                 if (!next.host.equals(initial.host, ignoreCase = true)) {
                     throw IOException("Refusing a cross-host redirect")
+                }
+                // 安全：重定向同时钉住有效端口，不跳到同主机其他服务。
+                if (effectivePort(next) != effectivePort(initial)) {
+                    throw IOException("Refusing a cross-port redirect")
                 }
                 current = next
                 return@use null
@@ -724,3 +730,7 @@ fun ShuangpinHintsScreen(onBack: () -> Unit) {
         )
     }
 }
+
+/** URL 有效端口（显式端口优先，否则协议默认端口）。 */
+internal fun effectivePort(url: URL): Int =
+    if (url.port >= 0) url.port else url.defaultPort
