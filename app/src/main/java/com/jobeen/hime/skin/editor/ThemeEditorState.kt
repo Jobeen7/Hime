@@ -131,7 +131,7 @@ class ThemeEditorState(
     var previewLayout: BuiltinPreviewLayout = initialLayout
         private set
 
-    /** 预览框高（dp；默认 200，可拖 96–420，双击复位）。 */
+    /** 预览框高（dp；默认 260，可拖 96–420，双击复位）。 */
     var previewHeightDp: Int = DEFAULT_PREVIEW_HEIGHT_DP
         private set
 
@@ -416,7 +416,7 @@ class ThemeEditorState(
     }
 
     companion object {
-        const val DEFAULT_PREVIEW_HEIGHT_DP = 200
+        const val DEFAULT_PREVIEW_HEIGHT_DP = 260 // 候选栏36+4行x54+底距8，真机行高口径
         const val MIN_PREVIEW_HEIGHT_DP = 96
         const val MAX_PREVIEW_HEIGHT_DP = 420
         const val MAX_UNDO = 50

@@ -112,6 +112,20 @@ internal fun menuPanelHeight(itemCount: Int): Dp = (itemCount * 46).dp + 12.dp
 internal fun menuPanelWidth(longestLabelWidth: Dp): Dp =
     (longestLabelWidth + 36.dp).coerceIn(112.dp, 280.dp)
 
+/**
+ * 锚点菜单面板左缘：右缘贴锚点右缘，但左缘不许越出屏幕边距。
+ * 左侧 chip（右缘约 100dp）打开 140dp 宽的板时，旧口径左缘落到
+ * 负值被裁、面板贴左边缘溢出并遮挡下方页签；夹到 16dp 页边距
+ * （与全站页面水平内边距同口径）后整板在屏内。
+ */
+internal fun anchoredMenuPanelLeft(
+    anchorRight: Dp,
+    panelWidth: Dp,
+    containerWidth: Dp,
+    margin: Dp = 16.dp,
+): Dp = (anchorRight - panelWidth)
+    .coerceIn(margin, (containerWidth - margin - panelWidth).coerceAtLeast(margin))
+
 @Composable
 fun PrismGlassMenu(
     expanded: Boolean,
@@ -170,7 +184,24 @@ fun PrismGlassMenu(
         val safeBottom = maxHeight - 97.dp
         // 面板终高（公式预计算）：判翻向与形变终尺寸共用同一值。
         val estHeight = menuPanelHeight(items.size)
-        val anchorShiftX = if (anchor != null) -(maxWidth - anchor.x - 4.dp) else 0.dp
+        // 板终宽先算：锚点落点要按板宽夹左缘（见 anchoredMenuPanelLeft）。
+        val targetW = remember(items.map { it.label }, labelStyle, density) {
+            menuPanelWidth(
+                with(density) {
+                    items.maxOfOrNull {
+                        textMeasurer.measure(it.label, labelStyle).size.width
+                    }?.toDp() ?: 0.dp
+                },
+            )
+        }
+        val anchorShiftX = if (anchor != null) {
+            // 默认 TopEnd+end4 时左缘 = maxWidth-4-targetW；
+            // 移到夹取后的左缘，右缘随之离开锚点但整板在屏内。
+            anchoredMenuPanelLeft(anchor.x, targetW, maxWidth) -
+                (maxWidth - 4.dp - targetW)
+        } else {
+            0.dp
+        }
         val yPos: androidx.compose.ui.unit.Dp = if (anchor != null) {
             val below = anchor.y
             // 下方放不下 → 翻到被点那一行的上方（上游 的 `_yBelowPoint`：
@@ -213,15 +244,6 @@ fun PrismGlassMenu(
         // ＋36dp 内边距夹 112..280；高＝项数×46+12。无量尺寸帧，
         // 文字第一帧起全程不透明，板长到哪、文字露到哪。
         // 量宽只随菜单项变：形变逐帧重组不重复量字。
-        val targetW = remember(items.map { it.label }, labelStyle, density) {
-            menuPanelWidth(
-                with(density) {
-                    items.maxOfOrNull {
-                        textMeasurer.measure(it.label, labelStyle).size.width
-                    }?.toDp() ?: 0.dp
-                },
-            )
-        }
         val targetH = estHeight
         GlassSurface(
             modifier = placement

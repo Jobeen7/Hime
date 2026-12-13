@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import com.jobeen.hime.R
-import androidx.compose.ui.unit.dp
 import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.keyboard.theme.KeyboardColors
@@ -53,19 +52,26 @@ fun ThemeEditorPreview(
     // 预览按真机顺序算（草稿 → 再叠外观层）。
     appearanceStyle: SkinStyle? = null,
     onKeyTapped: (KeyLayoutGeometry.KeyPath) -> Unit = {},
+    // 调用方状态修订号：状态机是普通类，字段变化不触发重组；
+    // 修订号变化保证预览按最新布局/草稿重算（切布局不生效根因）。
+    revision: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val scheme = remember(
         state.draft.style, state.draft.schemeId, state.draft.revision,
-        baseScheme, appearanceStyle,
+        baseScheme, appearanceStyle, revision,
     ) {
         state.previewScheme(baseScheme, appearanceStyle)
     }
-    val keyDefs = remember(state.previewLayout, state.draft.patches, state.draft.revision, scheme) {
+    val keyDefs = remember(
+        state.previewLayout, state.draft.patches, state.draft.revision, scheme, revision,
+    ) {
         state.previewKeyDefs(scheme)
     }
-    val (layoutId, _) = remember(state.previewLayout) { EditorKeyboards.defs(state.previewLayout) }
+    val (layoutId, _) = remember(state.previewLayout, revision) {
+        EditorKeyboards.defs(state.previewLayout)
+    }
     // 第七遍 G3-P2-3：诊断模板在组合时按当前语言解析，绘制时只做格式化。
     val rowSqueezedTemplate = stringResource(R.string.theme_editor_preview_row_squeezed)
     val previewFailedTemplate = stringResource(R.string.theme_editor_preview_failed)
@@ -127,6 +133,48 @@ fun ThemeEditorPreview(
     }
 }
 
+/** 预览几何量（纯函数，可单测）：缩放、横移、行高、内容宽。 */
+internal data class PreviewMetrics(
+    val scale: Float,
+    val tx: Float,
+    val ty: Float,
+    val rowHeightPx: Float,
+    val candidateHeightPx: Float,
+    val contentWidthPx: Float,
+    val contentHeightPx: Float,
+)
+
+/**
+ * 预览量算：真机键盘铺满窗口宽，预览同口径铺满框宽。
+ * 等比（FIT）：不缩放，行高由框高推出（候选栏+底距外均分），
+ * 框高不足时键变矮但不左右留黑边——旧口径按内容高 260dp
+ * 等比缩小整块键盘，200dp 默认框高下左右各留约 11% 黑边，
+ * 键位比例与真机不符（录屏实测）。
+ * 1:1（CROP）：行高取真机 54dp，内容超出框高时居中裁剪。
+ */
+internal fun previewMetrics(
+    widthPx: Float,
+    heightPx: Float,
+    rows: Int,
+    mode: PreviewMode,
+    density: Float,
+): PreviewMetrics {
+    val candH = 36f * density
+    val bottomPad = 8f * density
+    val rowH = when (mode) {
+        PreviewMode.FIT ->
+            ((heightPx - candH - bottomPad) / rows.coerceAtLeast(1)).coerceAtLeast(1f)
+        PreviewMode.CROP -> 54f * density
+    }
+    val contentH = candH + rowH * rows + bottomPad
+    val ty = if (contentH < heightPx) (heightPx - contentH) / 2f else 0f
+    return PreviewMetrics(
+        scale = 1f, tx = 0f, ty = ty,
+        rowHeightPx = rowH, candidateHeightPx = candH,
+        contentWidthPx = widthPx, contentHeightPx = contentH,
+    )
+}
+
 private data class PreviewGeometry(
     val rects: List<KeyLayoutGeometry.KeyRect>,
     val scale: Float,
@@ -163,18 +211,12 @@ private fun DrawScope.drawPreviewContent(
     val w = size.width
     val h = size.height
     if (w <= 0f || h <= 0f || keyDefs.isEmpty()) return
-    val rowH = 54.dp.toPx()
-    val candH = 36.dp.toPx()
-    val bottomPad = 8.dp.toPx()
-    val kbHeight = rowH * keyDefs.size
-    val contentW = w
-    val contentH = candH + kbHeight + bottomPad
-    val scale = when (state.previewMode) {
-        PreviewMode.FIT -> minOf(w / contentW, h / contentH)
-        PreviewMode.CROP -> maxOf(w / contentW, h / contentH)
-    }
-    val tx = (w - contentW * scale) / 2f
-    val ty = if (contentH * scale < h) (h - contentH * scale) / 2f else 0f
+    val metrics = previewMetrics(w, h, keyDefs.size, state.previewMode, density)
+    val candH = metrics.candidateHeightPx
+    val kbHeight = metrics.rowHeightPx * keyDefs.size
+    val scale = metrics.scale
+    val tx = metrics.tx
+    val ty = metrics.ty
 
     val geometry = KeyLayoutGeometry.layout(
         layoutId = layoutId,
@@ -214,13 +256,68 @@ private fun DrawScope.drawPreviewContent(
                         null
                     }
                 }.getOrNull()
+                // 有副文字时主文字上移（真机 bias 0.25/0.8 同口径）。
+                val mainRect = if (KeyFacePainter.altLabelOf(rect.def).isNotEmpty()) {
+                    RectF(
+                        faceRect.left, faceRect.top,
+                        faceRect.right, faceRect.top + faceRect.height() * 0.7f,
+                    )
+                } else {
+                    faceRect
+                }
                 KeyFacePainter.drawLabel(
                     canvas = native,
-                    rect = faceRect,
+                    rect = mainRect,
                     text = label,
                     textSizeDp = sizeDp,
                     textColor = if (pressed) face.pressedTextColor else face.textColor,
                     typeface = typeface,
+                    density = density,
+                    paint = labelPaint,
+                )
+            }
+        }
+        // 图标键与副文字：与真机同一份 src/尺寸/染色口径，
+        // 不再画空白键（上档/退格/回车/中英此前全空白）。
+        for (rect in geometry.rects) {
+            val face = KeyFacePainter.resolveFace(scheme, rect.def)
+            val pressed = pressedPath == rect.path
+            val faceRect = RectF(rect.faceLeft, rect.faceTop, rect.faceRight, rect.faceBottom)
+            val iconSrc = KeyFacePainter.iconSrcOf(rect.def)
+            if (iconSrc != 0) {
+                val icon = runCatching {
+                    androidx.core.content.ContextCompat.getDrawable(context, iconSrc)
+                        ?.mutate()
+                }.getOrNull()
+                if (icon != null) {
+                    val side = KeyFacePainter.iconSizeDpOf(rect.def) * density
+                    val cx = faceRect.centerX()
+                    val cy = faceRect.centerY()
+                    icon.setTint(if (pressed) face.pressedTextColor else face.textColor)
+                    icon.setBounds(
+                        (cx - side / 2f).toInt(), (cy - side / 2f).toInt(),
+                        (cx + side / 2f).toInt(), (cy + side / 2f).toInt(),
+                    )
+                    icon.draw(native)
+                }
+            }
+            val alt = KeyFacePainter.altLabelOf(rect.def)
+            if (alt.isNotEmpty()) {
+                // 副文字在主文字下方（真机 verticalBias 0.8 同口径），
+                // 色取方案 altText，字号取外观副字号。
+                val altRect = RectF(
+                    faceRect.left,
+                    faceRect.top + faceRect.height() * 0.55f,
+                    faceRect.right,
+                    faceRect.bottom,
+                )
+                KeyFacePainter.drawLabel(
+                    canvas = native,
+                    rect = altRect,
+                    text = alt,
+                    textSizeDp = KeyFacePainter.altLabelSizeDpOf(rect.def),
+                    textColor = scheme.altText,
+                    typeface = null,
                     density = density,
                     paint = labelPaint,
                 )

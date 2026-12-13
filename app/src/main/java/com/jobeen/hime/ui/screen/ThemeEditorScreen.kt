@@ -122,9 +122,24 @@ fun ThemeEditorPage(onBack: () -> Unit) {
         SkinColorMode.LIGHT -> false
         SkinColorMode.SYSTEM -> systemDark
     }
+    // 初始预览布局 = 最后实际显示的键盘（九宫格用户打开编辑页
+    // 应先看到九宫格，不是写死的 26 键）；读不到时回退 26 键。
+    val initialLayout = remember {
+        val lastName = runCatching {
+            context.getSharedPreferences(
+                KeyboardManager.PREFS_NAME, android.content.Context.MODE_PRIVATE,
+            ).getString(
+                com.jobeen.hime.base.log.DiagPackage.KEY_LAST_KEYBOARD_NAME, null,
+            )
+        }.getOrNull()
+        lastName?.let {
+            com.jobeen.hime.skin.library.previewLayoutForName(it)
+        } ?: com.jobeen.hime.skin.library.BuiltinPreviewLayout.QWERTY
+    }
     val editorState = remember(snapshot) {
         ThemeEditorState(
             snapshot,
+            initialLayout = initialLayout,
             initialSchemeId = if (effectiveDark) ThemeDraft.DARK else ThemeDraft.LIGHT,
         )
     }
@@ -326,6 +341,10 @@ fun ThemeEditorScreen(
             )
         },
     ) {
+        // tick 必须在组合里被读：此前只写不读，状态机字段变了
+        // 也不重组——切布局/切配色/点页签全不生效（录屏：下拉
+        // 勾选已是九宫格，chip 与预览仍停在 26 键）。
+        val recomposeTick = tick
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -346,6 +365,7 @@ fun ThemeEditorScreen(
                     // 预览内部已调 state.selectKey；这里只涨 tick 触发
                     // 重组，让按键页显示新选中的键。
                     onKeyTapped = { tick++ },
+                    revision = recomposeTick,
                 )
             }
             // ---- 拖动条（96–420dp；点按复位） ----
