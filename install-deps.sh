@@ -125,8 +125,9 @@ else
     # 明确失败，不拿来历不明的 Boost 继续构建。删掉该目录重跑即可重下。
     BOOST_LIB_VERSION="$(printf '%s' "$BOOST_VERSION" | cut -d. -f1,2 | tr . _)"
     if ! grep -q "BOOST_LIB_VERSION \"$BOOST_LIB_VERSION\"" "$BOOST_DIR/boost/version.hpp" 2>/dev/null; then
-        echo "错误: $BOOST_DIR 已存在但版本标记不是 Boost $BOOST_VERSION；请删掉该目录后重跑" >&2
-        exit 1
+        echo ">>> Boost 已存在但版本标记不符，删除后重新下载校验。"
+        rm -rf "$BOOST_DIR"
+        exec "$0" "$@"
     fi
     echo ">>> Boost 已存在且版本标记核对通过，跳过下载。"
 fi
