@@ -83,10 +83,16 @@ class BSyncBackupTest {
     fun aiRetry_sameIdempotencyKey() {
         val keys = mutableListOf<String>()
         var calls = 0
-        val client = AiHttp.Client { r ->
-            keys += r.idempotencyKey
-            calls++
-            if (calls < 3) AiHttp.Response(false, "", 502) else AiHttp.Response(true, "ok", 200)
+        val client = object : AiHttp.Client {
+            override fun send(r: AiHttp.Request): AiHttp.Response {
+                keys += r.idempotencyKey
+                calls++
+                return if (calls < 3) {
+                    AiHttp.Response(false, "", 502)
+                } else {
+                    AiHttp.Response(true, "ok", 200)
+                }
+            }
         }
         val resp = AiHttp.withRetry(client, AiHttp.Request("https://api.example.com/v1", "hi", 100))
         assertTrue(resp.ok)

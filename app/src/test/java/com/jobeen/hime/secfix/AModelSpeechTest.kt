@@ -112,6 +112,7 @@ class AModelSpeechTest {
             override fun id(word: String): Int = 1
             override fun unigram(wordId: Int): Double = 0.0
             override fun bigram(prevId: Int, wordId: Int): Double = 0.0
+            override fun trigram(prev2Id: Int, prevId: Int, wordId: Int): Double = 0.0
         }
         val first = "甲".repeat(2000)
         val second = "乙".repeat(2000)
