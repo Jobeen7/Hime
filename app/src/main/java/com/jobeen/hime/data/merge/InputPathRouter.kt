@@ -97,28 +97,4 @@ object InputPathRouter {
             PASS
         }
     }
-
-    /**
-     * 构造助手网络请求；未配置（端点为空）或校验不过返回 null，
-     * 调用方见到 null 必须透传、绝不发起网络调用。
-     * maxTokens 取 AiHttp.budget 的固定中间值，不由输入文本决定。
-     */
-    fun buildAssistantRequest(
-        intent: Assistant.Intent,
-        contextText: String,
-        endpoint: String,
-    ): AiHttp.Request? {
-        return try {
-            val ep = endpoint.trim()
-            if (ep.isEmpty()) return null
-            val prompt = Assistant.buildPrompt(intent, contextText)
-            if (prompt.isBlank()) return null
-            val req = AiHttp.Request(ep, prompt, AiHttp.budget(512))
-            if (AiHttp.validate(req) != null) return null
-            req
-        } catch (_: Exception) {
-            null
-        }
-    }
-
 }

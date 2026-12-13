@@ -251,10 +251,6 @@ class G3P2StringsTest {
     // ---- 第七遍 G3-P2-5：零散硬编码片段（红） ----
     @Test
     fun scatteredFragmentsComeFromResources() {
-        val packs = read("ui/screen/TranslationPacksScreen.kt")
-        assertFalse("翻译包仍拼中文片段", packs.contains("约 \$routeSizeMb MB"))
-        assertFalse("翻译包仍拼中文片段", packs.contains("经英语中转，需 2 个包"))
-        assertTrue("翻译包须走格式串", packs.contains("R.string.translation_packs_route_size"))
         val voiceAi = read("ui/screen/VoiceAiSettingsScreen.kt")
         assertFalse("语音 AI 页仍拼中文片段", voiceAi.contains("（当前："))
         assertTrue("语音 AI 页须走格式串", voiceAi.contains("R.string.voice_ai_send_current"))

@@ -237,79 +237,23 @@ class TranslationServiceTest {
         assertEquals(TranslationResult.Fail("empty_result", "翻译服务未返回正文"), result)
     }
 
-    // ── 离线翻译 ────────────────────────────────────────────────
+    // ── 翻译路由 ────────────────────────────────────────────────
 
     @Test
-    fun `offline same language passthrough`() = runBlocking {
-        assertEquals(TranslationResult.Ok("你好"), OfflineTranslator.translate("你好", "zh-Hans", "zh-Hans"))
-    }
-
-    @Test
-    fun `offline phrasebook zh to en`() = runBlocking {
-        assertEquals(TranslationResult.Ok("Hello"), OfflineTranslator.translate("你好", "zh-Hans", "en"))
-        assertEquals(TranslationResult.Ok("Thank you"), OfflineTranslator.translate("谢谢", "zh-Hans", "en"))
-        assertEquals(TranslationResult.Ok("What's your name?"), OfflineTranslator.translate("你叫什么名字", "zh-Hans", "en"))
-    }
-
-    @Test
-    fun `offline phrasebook en to zh case insensitive`() = runBlocking {
-        assertEquals(TranslationResult.Ok("你好"), OfflineTranslator.translate("Hello", "en", "zh-Hans"))
-        assertEquals(TranslationResult.Ok("谢谢"), OfflineTranslator.translate("THANK YOU", "en", "zh-Hans"))
-    }
-
-    @Test
-    fun `offline auto source rejected`() = runBlocking {
-        val result = OfflineTranslator.translate("你好", "auto", "en")
-        assertEquals(TranslationResult.Fail("invalid_input", "离线翻译请指定原文语言"), result)
-    }
-
-    @Test
-    fun `offline unknown phrase is honest missing pack`() = runBlocking {
-        val result = OfflineTranslator.translate("这是一句手册里没有的长句子", "zh-Hans", "en")
-        assertEquals("offline_pack_missing", (result as TranslationResult.Fail).code)
-    }
-
-    @Test
-    fun `offline unsupported direction is honest missing pack`() = runBlocking {
-        val result = OfflineTranslator.translate("Bonjour", "fr", "de")
-        assertEquals("offline_pack_missing", (result as TranslationResult.Fail).code)
-    }
-
-    // ── 路由与目录 ──────────────────────────────────────────────
-
-    @Test
-    fun `router resolves offline ai and online`() {
-        assertEquals(TranslationRouter.Route.OFFLINE, TranslationRouter.resolve("offline"))
+    fun `router resolves ai and online`() {
         assertEquals(TranslationRouter.Route.AI, TranslationRouter.resolve("ai"))
         assertEquals(TranslationRouter.Route.ONLINE, TranslationRouter.resolve("microsoft"))
-        assertEquals(TranslationRouter.Route.ONLINE, TranslationRouter.resolve("google"))
+        // 已删的离线翻译存量 id 不再有离线路由，按在线未知服务商处理。
+        assertEquals(TranslationRouter.Route.ONLINE, TranslationRouter.resolve("offline"))
     }
 
     @Test
-    fun `offline catalog routes direct and via english`() {
-        val installed = listOf(
-            OfflineTranslationCatalog.Pack("zh-Hans", "en"),
-            OfflineTranslationCatalog.Pack("en", "ja"),
-        )
-        assertEquals(
-            listOf(OfflineTranslationCatalog.Pack("zh-Hans", "en")),
-            OfflineTranslationCatalog.route(installed, "zh-Hans", "en"),
-        )
-        assertEquals(
-            listOf(
-                OfflineTranslationCatalog.Pack("zh-Hans", "en"),
-                OfflineTranslationCatalog.Pack("en", "ja"),
-            ),
-            OfflineTranslationCatalog.route(installed, "zh-Hans", "ja"),
-        )
-        assertEquals(emptyList<OfflineTranslationCatalog.Pack>(), OfflineTranslationCatalog.route(installed, "fr", "de"))
-        assertEquals(emptyList<OfflineTranslationCatalog.Pack>(), OfflineTranslationCatalog.route(installed, "en", "en"))
-    }
-
-    @Test
-    fun `vendor options include offline and ai`() {
+    fun `vendor options are online plus ai only`() {
         val ids = TranslationRouter.VENDOR_OPTIONS.map { it.first }
-        assertTrue(ids.containsAll(listOf("microsoft", "tencent", "volcengine", "bilibili", "google", "offline", "ai")))
+        assertEquals(
+            listOf("microsoft", "tencent", "volcengine", "bilibili", "google", "ai"),
+            ids,
+        )
     }
 
     // ── 在线传输：w5-http（G2-D8／G4-P2-1）────────────────────────────

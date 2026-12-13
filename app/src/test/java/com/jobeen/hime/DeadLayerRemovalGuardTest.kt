@@ -97,10 +97,10 @@ class DeadLayerRemovalGuardTest {
         // 真备份唯一入口、符号配对生产实现仍在。
         assertNotNull(Class.forName("com.jobeen.hime.data.backup.BackupManager"))
         assertNotNull(Class.forName("com.jobeen.hime.input.PairingPolicy"))
-        // 端点配置入口的读写桥仍在（值有流通消费方，不是仅保存）。
+        // 旧端点配置读写桥已删（连接只认服务商一份）。
         val wiring = Class.forName("com.jobeen.hime.data.merge.MergeWiring")
         val methods = wiring.methods.map { it.name }.toSet()
-        assertTrue("assistantEndpoint" in methods)
-        assertTrue("setAssistantEndpoint" in methods)
+        assertTrue("assistantEndpoint" !in methods)
+        assertTrue("setAssistantEndpoint" !in methods)
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,18 +24,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
-import com.jobeen.hime.data.merge.AiHttp
-import com.jobeen.hime.data.merge.Assistant
-import com.jobeen.hime.data.merge.ClipboardSync
 import com.jobeen.hime.data.merge.LayoutImport
 import com.jobeen.hime.data.clipboard.sync.ClipSyncCoordinator
 import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.data.merge.MergeWiring
-import com.jobeen.hime.data.merge.NeighborCorrection
-import com.jobeen.hime.data.merge.ScriptExtension
 import com.jobeen.hime.ui.theme.prism.PrismSmallButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
-import com.jobeen.hime.ui.theme.prism.PrismWideButton
 import com.jobeen.hime.skin.store.SkinImporter
 import com.jobeen.hime.ui.theme.prism.prismColors
 import java.io.ByteArrayOutputStream
@@ -125,61 +118,6 @@ fun MergedGateRow(feature: MergeFeatureGate.Feature, standalone: Boolean = false
         Spacer(Modifier.height(16.dp))
     } else {
         row()
-    }
-}
-
-/**
- * 助手分段（命令面板页）：AI_ASSISTANT 门控＋AI 端点。
- * 端点保存后供助手窄链在调用时使用；空端点表示未配置。
- */
-@Composable
-fun MergedAssistantSection() {
-    val context = LocalContext.current
-    var aiEndpointInput by remember { mutableStateOf(MergeWiring.assistantEndpoint(context)) }
-    var endpointNotice by remember { mutableStateOf<String?>(null) }
-    val endpointSavedText = stringResource(R.string.merged_endpoint_saved)
-    val endpointInvalidText = stringResource(R.string.merged_endpoint_invalid)
-
-    MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT, standalone = true)
-    ScreenComponent.SettingsGroup(title = stringResource(R.string.merged_group_endpoints)) {
-        PrismTextField(
-            value = aiEndpointInput,
-            onValueChange = { aiEndpointInput = it; endpointNotice = null },
-            modifier = Modifier.fillMaxWidth()
-                .rowAnchor(stringResource(R.string.merged_ai_endpoint)),
-            label = { Text(stringResource(R.string.merged_ai_endpoint)) },
-            placeholder = { Text(stringResource(R.string.merged_ai_endpoint_hint)) },
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        // 卡内保存动作：右对齐小胶囊（整宽实心块压在卡里与输入框左缘不对齐）。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            PrismSmallButton(
-                text = stringResource(R.string.merged_endpoint_save),
-                selected = true,
-                onClick = {
-                    val ai = aiEndpointInput.trim()
-                    val aiValid = ai.isEmpty() || AiHttp.isAllowedBaseUrl(ai)
-                    if (aiValid) {
-                        MergeWiring.setAssistantEndpoint(context, ai)
-                        aiEndpointInput = ai
-                    }
-                    endpointNotice = if (aiValid) endpointSavedText else endpointInvalidText
-                },
-            )
-        }
-        if (endpointNotice != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = endpointNotice!!,
-                style = MaterialTheme.typography.bodyMedium,
-                color = prismColors.secondaryLabel,
-            )
-        }
     }
 }
 

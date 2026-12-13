@@ -112,6 +112,19 @@ class AssistantPanelStateTest {
     }
 
     @Test
+    fun `initial vendor falls back when stored id is gone`() {
+        // 离线翻译已删：存量偏好里的 offline 不能建出无路由的状态。
+        val state = AssistantPanelStateMachine.initial(
+            tab = AssistantTab.TRANSLATE, input = "hi", vendorId = "offline",
+        )
+        assertEquals(TranslationVendor.MICROSOFT.id, state.vendorId)
+        val kept = AssistantPanelStateMachine.initial(
+            tab = AssistantTab.TRANSLATE, input = "hi", vendorId = "ai",
+        )
+        assertEquals("ai", kept.vendorId)
+    }
+
+    @Test
     fun `language selection rejects unknown codes`() {
         val state = AssistantPanelStateMachine.initial(tab = AssistantTab.TRANSLATE, input = "hi")
         val picked = AssistantPanelStateMachine.selectLanguages(state, "en", "ja")

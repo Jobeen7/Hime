@@ -204,7 +204,9 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
                 },
             )
         }
-        // 说明与结果都进卡（原来裸在极光背景上）。
+        // 说明与结果都进卡（原来裸在极光背景上）。裸卡无组头，
+        // 自带组间上间距，不与上一组卡贴合。
+        Spacer(Modifier.height(16.dp))
         ScreenComponent.GroupCard {
             Text(
                 text = stringResource(R.string.external_rime_dir_note),
@@ -214,6 +216,7 @@ fun ExternalRimeDirScreen(onBack: () -> Unit) {
             )
         }
         status?.let { message ->
+            Spacer(Modifier.height(16.dp))
             ScreenComponent.GroupCard {
                 Text(
                     text = message,

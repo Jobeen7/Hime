@@ -27,7 +27,6 @@ import com.jobeen.hime.engine.data.CandidatePinYin
 import com.jobeen.hime.engine.data.EngineMessage
 import com.jobeen.hime.engine.data.EngineMessage.Candidate
 import com.jobeen.hime.input.ImeInputMethodService
-import com.jobeen.hime.data.merge.MergeWiring
 import com.jobeen.hime.input.AssistantPanelController
 import com.jobeen.hime.input.panel.component.CandidateGridView
 import com.jobeen.hime.input.panel.component.ClipboardView
@@ -1801,7 +1800,6 @@ class KawaiiPanel(
             service = service,
             scope = appScope,
             repository = aiRepository,
-            legacyEndpoint = { runCatching { MergeWiring.assistantEndpoint(service) }.getOrDefault("") },
             commitText = { text -> listener?.onCommandResultCommit(text) },
         )
     }

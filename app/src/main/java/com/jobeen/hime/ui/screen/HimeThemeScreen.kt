@@ -220,6 +220,9 @@ fun HimeThemeScreen(onBack: () -> Unit) {
 
         // 桌面图标／应用语言：原「应用外观」页内两项移入本页（2026-12-12
         // Jobeen 定：应用外观与本页主题模式重复，只留一份；无组标题）。
+        // 裸卡无组头承担组间距，须自带与组间同值的上间距，否则与
+        // 上一张字号卡贴合（玻璃边光下观感即重叠）。
+        Spacer(Modifier.height(16.dp))
         GroupCard {
             NavRow(
                 title = stringResource(R.string.launcher_icon_title),

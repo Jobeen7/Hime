@@ -225,8 +225,6 @@
     <string name="assistant_error_invalid_input">Invalid input: check the text length and language selection</string>
     <string name="assistant_error_local_missing">This build does not include the local LLM runtime; local models are unavailable. Use a cloud provider instead.</string>
     <string name="assistant_error_network">Network request failed. Check your connection and try again.</string>
-    <string name="assistant_error_no_endpoint">No assistant endpoint configured. Set up an AI provider or assistant endpoint in Settings.</string>
-    <string name="assistant_error_offline_pack">Offline translation pack not installed. This language direction requires the Foxlet translation pack (F12b); use online translation or AI translation instead.</string>
     <string name="assistant_error_unknown_vendor">Choose a translation service</string>
     <string name="assistant_input_count">%1$d / %2$d chars</string>
     <string name="assistant_input_hint">Enter the text to process</string>
@@ -1285,8 +1283,6 @@
     <string name="menu_theme">Theme settings</string>
     <string name="menu_traditional_chinese">Traditional Chinese input</string>
     <string name="menu_voice">Voice input</string>
-    <string name="merged_ai_endpoint">AI assistant endpoint</string>
-    <string name="merged_ai_endpoint_hint">https address (http only on LAN); blank = not configured. Saving writes the preference only; no network access, no auto-connect.</string>
     <string name="merged_applied_fail">Apply failed (gate off, invalid layout name, or empty parse result)</string>
     <string name="merged_applied_ok">Applied</string>
     <string name="merged_apply_bds">Choose a skin pack file and apply it</string>
@@ -1305,15 +1301,10 @@
     <string name="merged_dict_hint">Paste dictionary text, one per line: word weight</string>
     <string name="merged_dict_import">Import and write to disk</string>
     <string name="merged_empty_result">Parse result is empty (layout conversion not enabled, or invalid text)</string>
-    <string name="merged_endpoint_invalid">Invalid format; not saved</string>
-    <string name="merged_endpoint_note">Saving does not connect by itself; the endpoint is used when the feature is invoked. AI must pass AiHttp address admission.</string>
-    <string name="merged_endpoint_save">Save endpoint</string>
-    <string name="merged_endpoint_saved">Saved</string>
     <string name="merged_floating_sub">Heavy feature (off by default). When on, the keyboard shows as a floating card that can be dragged and resized; turning it off returns to the normal full-width keyboard.</string>
     <string name="merged_floating_title">Floating keyboard</string>
     <string name="merged_fuzzy_fail">Fuzzy-sound patch not deployed (engine not running or deploy failed; the file is written and takes effect on the next deploy)</string>
     <string name="merged_fuzzy_ok">Fuzzy-sound patch written and deployed; candidate pipeline active</string>
-    <string name="merged_group_endpoints">Service endpoint</string>
     <string name="merged_layout">Layout import demo</string>
     <string name="merged_layout_hint">Paste simplified YAML (label: value) or INI (label=value) text, then parse</string>
     <string name="merged_layout_id_hint">Layout name (letters / digits / _ / -, 1–64 chars)</string>
@@ -1533,7 +1524,6 @@
     <string name="rime_sync_path_server_changed">Change the server address on the user dictionary page; only the sync path and folder can be changed here</string>
     <string name="rime_title">RIME</string>
     <string name="row_sub_about">Version, diagnostics, and developer info</string>
-    <string name="row_sub_ai">Manage command panel, AI, and sub-mode settings</string>
     <string name="row_sub_appearance">Fonts and app appearance</string>
     <string name="row_sub_backup">Settings and data backup</string>
     <string name="row_sub_calculator">Show the result at the top of the candidate bar when typing an expression</string>
@@ -1558,7 +1548,6 @@
     <string name="row_sub_skin">Built-in skins</string>
     <string name="row_sub_smart_prediction">Prediction switch, model management, and learning data</string>
     <string name="row_sub_stats">Typing volume, speed, and ranks</string>
-    <string name="row_sub_translation_packs">Download and manage offline translation language packs</string>
     <string name="row_sub_userdict">Manage personal entries</string>
     <string name="row_sub_voice">Offline recognition and cloud voice plugins</string>
     <string name="row_sub_voice_ai">Send recognition results straight to AI mode</string>
@@ -2163,24 +2152,6 @@
     <string name="toolbar_use_default">Use default toolbar</string>
     <string name="toolbar_value_missing">Value required</string>
     <string name="toolbar_voice_long_only">Long-press only</string>
-    <string name="translation_packs_current_direction">Current direction</string>
-    <string name="translation_packs_route_size">%1$s → %2$s, about %3$d MB</string>
-    <string name="translation_packs_via_english">(via English, needs 2 packs)</string>
-    <string name="translation_packs_delete_failed">Delete failed</string>
-    <string name="translation_packs_delete_title">Delete language pack?</string>
-    <string name="translation_packs_download_current">Download language pack for current direction</string>
-    <string name="translation_packs_download_failed">Download failed. Check your network and storage space, then try again.</string>
-    <string name="translation_packs_downloading">Downloading</string>
-    <string name="translation_packs_installed">Installed language packs</string>
-    <string name="translation_packs_load_failed">Failed to read the language pack. Try again or check storage space.</string>
-    <string name="translation_packs_no_direction">The current direction needs no translation or is not supported yet. Choose the source and target languages first.</string>
-    <string name="translation_packs_none_installed">Not installed yet</string>
-    <string name="translation_packs_note">Uses official Mozilla models; no text is uploaded. Choose the source and target languages first; some directions go through English and need two language packs.</string>
-    <string name="translation_packs_pick_language">Choose language</string>
-    <string name="translation_packs_source">Source language</string>
-    <string name="translation_packs_target">Target language</string>
-    <string name="translation_packs_title">Offline translation packs</string>
-    <string name="translation_packs_unsupported">Offline translation needs a 64-bit ARM device on Android 9 or later. This device can use online translation.</string>
     <string name="update_available">New version available</string>
     <string name="update_cancel_download">Cancel download</string>
     <string name="update_check_failed">Failed to check for updates</string>

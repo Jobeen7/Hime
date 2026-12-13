@@ -47,7 +47,6 @@ class NestedScrollGuardTest {
             "ScreenComponent.kt",
             "SettingsPage.kt",
             "ThemeEditorScreen.kt",
-            "TranslationPacksScreen.kt",
             "RimeFileBrowserScreen.kt",
         )
         val found = main.walkTopDown()

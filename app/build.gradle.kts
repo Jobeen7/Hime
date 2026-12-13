@@ -340,22 +340,6 @@ dependencies {
     // sherpa-onnx 1.13.5-qnn：唯一本地 AAR，来源 k2-fsa/sherpa-onnx releases；
     // sha256: 49fb0cb0e8ff126471080886f47cae6e71fc253ce0e348036da4c7ca7dd74f3a
     implementation(files("libs/sherpa-onnx-1.13.5-qnn.aar"))
-    // F12b Foxlet 离线翻译 0.5.0：上游原版 AAR 的 Kotlin 层用 Kotlin 2.2.10
-    // 重编版（已打 preload 补丁），jni 仅 arm64-v8a，与本工程 abiFilters 一致；
-    // 其 minSdk 28 高于本工程 24，见 AndroidManifest 的 tools:overrideLibrary，
-    // 运行时以 FoxletGate.supported() 门控，绝不在不支持的设备上初始化。
-    // 来源：上游 yinvoke/foxlet-translate v0.5.0（构建提交
-    // 0eff2a15032362115848a496ce1df8ed9fc68650），上游原版 AAR sha256:
-    // 5dbb384907d69c2aba129fd15dba30dda94ede0fa556dc6a167d041ee479ec0e。
-    // 补丁（相对上游原版，实测 diff）：仅 classes.jar 变化（456047 →
-    // 461923 字节），原生库与清单逐字节一致；新增 suspend fun
-    // Translator.preload(LocalModel)（NativeEngine.preload 支撑），
-    // 只加载模型、不翻译占位文本；其余类仅 Kotlin 重编导致的 lambda
-    // 编号漂移。重编脚本见 `tools/rebuild-foxlet-aar.sh`（`verify` 核对在仓
-    // AAR；`rebuild` 只贴补丁并打印手工重编步骤，补丁缺失时明确失败）。
-    // 本仓 AAR sha256: 93a13a1a016c3a82aeae9f42cf1db88a9b39c31ff09410e4e4edff5df5567986
-    // （verify_release.sh 核对该值与 APK 内 libfoxlet.so 在位）。
-    implementation(files("libs/foxlet-v0.5.0.aar"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.timber)
     // B3：图标主题 SVG→Drawable（AndroidSvgRenderer）。

@@ -159,7 +159,7 @@ class MainSettingsCatalogTest {
         // 空转开关行 −1，复核关口
         // G7-02）；旧口径 grep `CatalogRow(R.string` 得 152
         // 是漏数——3 行 CatalogRow( 换行写，首参不在同一行。
-        assertEquals(138, catalogRows().size)
+        assertEquals(136, catalogRows().size)
     }
 
     @Test
@@ -470,17 +470,15 @@ class MainSettingsCatalogTest {
 
     @Test
     fun catalogRows_mergedGateRows_rehomedToNewPages() {
-        // 原合并页门控／端点行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
-        // 助手与 AI 端点行带 sectionKey＝assistant，点行直达命令面板助手分段。
+        // 原合并页门控行按归属分流（脚本扩展行已删，只留 JS 插件页一行）；
+        // 智能助手门控行带 sectionKey＝ai，点行直达 AI 辅助页。
         val byTitle = catalogRows().associateBy { it.titleRes }
         assertEquals("keyboard", byTitle.getValue(R.string.merged_floating_title).pageKey)
         assertEquals("clipboard_sync", byTitle.getValue(R.string.merged_clipboard_title).pageKey)
         assertEquals("ai", byTitle.getValue(R.string.merged_assistant_title).pageKey)
-        assertEquals("assistant", byTitle.getValue(R.string.merged_assistant_title).sectionKey)
+        assertEquals("ai", byTitle.getValue(R.string.merged_assistant_title).sectionKey)
         assertEquals("backup", byTitle.getValue(R.string.merged_backup_title).pageKey)
         assertEquals("layout_editor", byTitle.getValue(R.string.merged_layoutconv_title).pageKey)
-        assertEquals("ai", byTitle.getValue(R.string.merged_ai_endpoint).pageKey)
-        assertEquals("assistant", byTitle.getValue(R.string.merged_ai_endpoint).sectionKey)
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("assistant"))
         assertTrue(FOCUS_CONSUMING_PAGE_KEYS.contains("layout_editor"))
         assertFalse(FOCUS_CONSUMING_PAGE_KEYS.contains("merged"))

@@ -6,11 +6,6 @@
         android:tag="@string/empty_attribution_tag"
         android:label="@string/attribution_label" />
 
-    <!-- F12b：Foxlet AAR 的 minSdk 为 28，高于本工程 24——仅做清单合并放行，
-         运行时以 FoxletGate.supported()（Android 9+ 且 64 位 ARM）门控，
-         绝不在不支持的设备上初始化 Foxlet；在线翻译不受影响。 -->
-    <uses-sdk tools:overrideLibrary="io.github.yinvoker.foxlet" />
-
     <!-- App 内自更新：下载正式版 APK 后调起系统安装 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -42,8 +37,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- P1-5 未闭合：largeHeap 自初版即有、无留存理由；抽查的同类开源
-         输入法当前清单均不设 largeHeap，且原生库（librime/sherpa/
-         foxlet）走 native 堆、不受此项影响。删除前须先在真机上实测
+         输入法当前清单均不设 largeHeap，且原生库（librime/sherpa
+         ）走 native 堆、不受此项影响。删除前须先在真机上实测
          内存峰值（尤其大图全分辨率解码路径），无实测不得删。 -->
 
     <application
@@ -795,12 +790,6 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Ime" />
 
-        <activity
-            android:name=".ui.TranslationPacksActivity"
-            android:exported="false"
-            android:label="@string/translation_packs_title"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Ime" />
 
         <activity
             android:name=".ui.LayoutEditorActivity"

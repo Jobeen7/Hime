@@ -779,21 +779,6 @@ object MergeWiring {
     fun assistantCleanReply(reply: String): String =
         Assistant.cleanReply(reply)
 
-    /**
-     * 助手端点（设置偏好 merge_ai_endpoint，默认空＝未配置）。
-     * 未配置时输入路径绝不发起网络调用（见 InputPathRouter.buildAssistantRequest）。
-     */
-    fun assistantEndpoint(context: Context): String =
-        prefs(context).getString(MergePrefs.KEY_AI_ENDPOINT, "")?.trim().orEmpty()
-
-    /**
-     * 写 AI 端点偏好（trim 后写盘，空=未配置）。纯设置写：不校验、
-     * 不联网、不自动连；合法性由设置页保存时校验（AiHttp 准入）。
-     */
-    fun setAssistantEndpoint(context: Context, value: String) {
-        prefs(context).edit().putString(MergePrefs.KEY_AI_ENDPOINT, value.trim()).apply()
-    }
-
     /** 输入路径路由（带脚本门控）：/script 窄拦截见 InputPathRouter 注释。 */
     fun inputPathDecision(
         text: String,

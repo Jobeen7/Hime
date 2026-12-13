@@ -379,6 +379,7 @@ fun AboutScreen(onBack: () -> Unit, onOpenLogs: () -> Unit = {}, initialSection:
             // 一行版本信息 + 操作按钮，下载中时下方再出一行进度条。
             // 只有点「检查更新」才会走到这里。
             updateInfo?.let { info ->
+                Spacer(Modifier.height(16.dp))
                 GroupCard {
                     ActionRow(
                         title = stringResource(R.string.update_found_version, info.version),

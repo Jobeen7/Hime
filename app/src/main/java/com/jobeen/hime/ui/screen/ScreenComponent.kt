@@ -209,6 +209,9 @@ object ScreenComponent {
      * （PrismMetrics.listRowHorizontalPadding）由本卡提供——行自身传
      * horizontalPadding = 0，内缩只算一次；卡内非行内容（文本、输入框、
      * 按钮）也靠这 24dp 不贴边（.11 是 16dp）。
+     * 裸卡（无组标题）跟在另一张卡后时调用方须先留组间间距
+     * （Spacer 16dp＝PrismMetrics.listSectionGap）：组间距只由组头
+     * 承担，裸卡不补间距即与上一卡 0 间距贴合。
      * 例外（P3-10，已定）：主页“设置”组卡（MainScreen）不用 GroupCard，
      * 其 CategoryRow 自带横向留白，套 GroupCard 会再叠一层。
      */

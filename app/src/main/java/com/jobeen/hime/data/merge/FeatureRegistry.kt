@@ -24,8 +24,6 @@ package com.jobeen.hime.data.merge
  * 主题包（theme_packs）为内置主题包经登记表进键盘配色解析，
  * 逐套切换生效（F09b）。
  * 可达带限含 F02=neighbor_correct (READY)、F12=ai_assistant (PREVIEW，门控窄链真联网）、
- * F12b=foxlet_offline_translation (PREVIEW，包下载／切换／删除接通、
- * 离线可用、真机逐项未验证）、
  * F13=clipboard_sync (PREVIEW，同步传输三后端真实现＋设置页接线、
  * 未配置不联网；历史分页拉取＋图片/文件本体传输已接通（默认关闭）；
  * 历史分组／搜索／置顶／编辑与 Room 真源）、
@@ -131,10 +129,6 @@ object FeatureRegistry {
         // 单测通过，真机逐项尚未验证，核验通过后翻 READY。
         Entry("clipboard_suggestion_timeout", Category.CLIPBOARD, Status.PREVIEW),
         Entry("ai_assistant", Category.AI_PLUGIN, Status.PREVIEW),
-        // F12b Foxlet 离线翻译 + 翻译包：包下载／切换／删除接通、离线可用、
-        // 单测通过；真机逐项（下载／断网翻译／损坏包报错）尚未验证，
-        // 核验通过后翻 READY。
-        Entry("foxlet_offline_translation", Category.AI_PLUGIN, Status.PREVIEW),
         // D06 AI 编辑面板与 LLM 润色：润色提示词选择＋LLM 润色＋语音
         // 指令编辑＋历史缓存音频重跑（AiEditPolisher／AiEditUseCase／
         // AiEditRerunCoordinator，单测通过）；面板挂在 F12 助手 UI 下，

@@ -49,6 +49,7 @@ import com.jobeen.hime.data.ai.isAllowedBaseUrl
 import com.jobeen.hime.data.database.AIProvider
 import com.jobeen.hime.data.database.AIProviderModel
 import com.jobeen.hime.data.database.AiSeeds
+import com.jobeen.hime.data.merge.MergeFeatureGate
 import com.jobeen.hime.ui.theme.prism.PrismTextButton
 import com.jobeen.hime.ui.theme.prism.PrismTextField
 import com.jobeen.hime.ui.theme.prism.prismColors
@@ -143,6 +144,12 @@ fun AiSettingsScreen(
         title = stringResource(R.string.ai_title),
         onBack = onBack,
     ) {
+        // 智能助手门控与服务商配置同一页（原智能助手分段已合并至此，
+        // 连接只认下方服务商一份，不再有单独的端点填写处）。
+        ScreenComponent.GroupCard {
+            MergedGateRow(MergeFeatureGate.Feature.AI_ASSISTANT)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         ScreenComponent.GroupCard {
             Text(
                 text = stringResource(R.string.ai_providers),
@@ -217,20 +224,6 @@ fun AiSettingsScreen(
                         refreshTick++
                         editingId = fresh.id
                     }
-                },
-            )
-        }
-        // F12b 离线翻译语言包：入口行（不支持的设备上包页内如实说明）。
-        ScreenComponent.GroupCard {
-            ScreenComponent.NavRow(
-                title = stringResource(R.string.translation_packs_title),
-                onClick = {
-                    context.startActivity(
-                        android.content.Intent(
-                            context,
-                            com.jobeen.hime.ui.TranslationPacksActivity::class.java,
-                        ),
-                    )
                 },
             )
         }
