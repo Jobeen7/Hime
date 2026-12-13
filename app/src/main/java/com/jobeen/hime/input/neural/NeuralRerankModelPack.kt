@@ -41,12 +41,15 @@ import java.util.concurrent.TimeUnit
 object NeuralRerankModelPack {
 
     /**
-     * 可下载的自训模型（CC BY-SA 4.0，来源与署名见下载页的
-     * NOTICE 资产与 THIRD_PARTY_NOTICES.md）：挂在本项目自己的
-     * Release 下，大小与 SHA-256 钉死，下载后校验不过不落盘。
+     * 可下载的自训模型（CC BY-SA 4.0，来源与署名见上游下载页的
+     * NOTICE 资产与 THIRD_PARTY_NOTICES.md）：上游直链，大小与
+     * SHA-256 钉死，下载后校验不过不落盘。直链含第三方输入法名，
+     * 豁免出处：Lee 2026-12-13 16:52 定长句重排模型改上游直链；
+     * 只豁免该下载 URL 一处（扫查守卫 ProductNameScanGuardTest
+     * 锚定本文件登记），其余禁名仍零命中。
      */
     const val DOWNLOAD_URL: String =
-        "https://github.com/Jobeen7/Hime/releases/download/nnlm-model-2026-11/nnlm.bin"
+        "https://github.com/renwei0416-maker/BambooIME/releases/download/nnlm-model-2026-11/nnlm.bin"
     const val DOWNLOAD_SIZE_BYTES: Long = 8_640_942L
     const val DOWNLOAD_SHA256: String =
         "d50289dfd10c8a4a0da49fc412bdc61a37c6f63ef1a1cbec4bdb74bf5bb7b52b"
@@ -181,7 +184,8 @@ object NeuralRerankModelPack {
      * [ModelFetch] 白名单（github.com），走共用断点续传下载器，
      * 大小与 SHA-256 钉死校验（[DOWNLOAD_SIZE_BYTES] /
      * [DOWNLOAD_SHA256]），校验不过不落盘。直连失败时换国内
-     * 镜像重试一次（与语音/语法模型同口径）。成功后按文件头
+     * 镜像重试一次（gh-proxy.com 代理同一上游直链，与语音/语法
+     * 模型同口径，大小与摘要校验不变）。成功后按文件头
      * 复核种类，落到 `nnlm.bin`；[onProgress] 回报 0..1。
      * 失败抛异常，调用方提示用户，不留半成品冒充已装。
      */

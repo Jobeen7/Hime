@@ -92,9 +92,9 @@ CC-CEDICT 由 MDBG 发布（https://cc-cedict.org/），以 Creative Commons Att
 | 组件 | 用途 | 说明 |
 |---|---|---|
 | 长句重排机制 | 神经长句重排的机制：模型包下载/导入/分辨/偏好、上下文桥、重排决策规则、字级 GPT-2 打分前向 | GPL-3.0-or-later（与 Hime 同许可） |
-| 长句重排自训模型 | `nnlm.bin` 字级语言模型（设置页按需下载，不随包分发） | CC BY-SA 4.0（署名见下载页 NOTICE 资产） |
+| 长句重排自训模型 | `nnlm.bin` 字级语言模型（设置页按需下载，不随包分发） | CC BY-SA 4.0（署名见上游下载页 NOTICE 资产） |
 
-Hime 的实现（`input/neural/`：模型包、重排决策纯逻辑、上下文桥、打分器接线；`cpp/librime_jni/nnlm_scorer.*`：字级 GPT-2 前向）为参照神经长句重排机制以自有命名移植。模型文件不随包分发、不进仓库：自训模型（`nnlm.bin`，CC BY-SA 4.0，来源与署名见下载页的 NOTICE 资产）可在设置页下载，下载后按钉死 SHA-256 校验；外部长句模型文件（`nlrgpt2_nnlm.bin`，专有文件）须由用户自备、从文件导入，Hime 不提供下载。
+Hime 的实现（`input/neural/`：模型包、重排决策纯逻辑、上下文桥、打分器接线；`cpp/librime_jni/nnlm_scorer.*`：字级 GPT-2 前向）为参照神经长句重排机制以自有命名移植。模型文件不随包分发、不进仓库：自训模型（`nnlm.bin`，CC BY-SA 4.0，来源与署名见上游下载页的 NOTICE 资产）经上游直链在设置页下载，下载后按钉死 SHA-256 校验；外部长句模型文件（`nlrgpt2_nnlm.bin`，专有文件）须由用户自备、从文件导入，Hime 不提供下载。
 
 ## 字体
 

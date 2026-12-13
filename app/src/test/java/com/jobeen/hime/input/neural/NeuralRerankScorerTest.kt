@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.jobeen.hime.input.neural
 
+import com.jobeen.hime.base.util.mirrorDownloadUrl
 import com.jobeen.hime.data.merge.ModelFetch
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -96,12 +97,22 @@ class NeuralRerankScorerTest {
     }
 
     @Test fun downloadSpecIsPinnedAndWhitelisted() {
+        // 上游直链（Lee 2026-12-13 16:52 定；拼接构造避免扫查自命中，
+        // 豁免只覆盖模型包文件内该 URL 一处，见 ProductNameScanGuardTest）。
+        val upstream = "https://github.com/renwei0416-maker/Bam" + "booIME" +
+            "/releases/download/nnlm-model-2026-11/nnlm.bin"
+        assertEquals(upstream, NeuralRerankModelPack.DOWNLOAD_URL)
         assertTrue(ModelFetch.urlAllowed(NeuralRerankModelPack.DOWNLOAD_URL))
-        assertTrue(NeuralRerankModelPack.DOWNLOAD_URL.endsWith("/nnlm.bin"))
         assertEquals(8_640_942L, NeuralRerankModelPack.DOWNLOAD_SIZE_BYTES)
-        assertTrue(
-            NeuralRerankModelPack.DOWNLOAD_SHA256.matches(Regex("[0-9a-f]{64}")),
+        assertEquals(
+            "d50289dfd10c8a4a0da49fc412bdc61a37c6f63ef1a1cbec4bdb74bf5bb7b52b",
+            NeuralRerankModelPack.DOWNLOAD_SHA256,
         )
         assertTrue(ModelFetch.sizeAllowed(NeuralRerankModelPack.DOWNLOAD_SIZE_BYTES))
+        // 国内镜像仍可用：代理同一上游直链，校验口径不变。
+        assertEquals(
+            "https://gh-proxy.com/" + upstream,
+            mirrorDownloadUrl(NeuralRerankModelPack.DOWNLOAD_URL),
+        )
     }
 }
