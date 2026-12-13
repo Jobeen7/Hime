@@ -147,6 +147,37 @@ class KeyFacePainterTest {
     }
 
     @Test
+    fun iconKeyHelpers_previewDrawsIconNotBlank() {
+        // 纯图标键（上档/退格/回车/中英）：预览须拿到图标资源与
+        // 尺寸（缺省 24dp，与真机 ImageKeyView 同口径），不画空白键。
+        val def = KeyDef(
+            appearance = KeyDef.Appearance.Image(src = 123, percentWidth = 0.15f),
+            behaviors = emptySet(),
+        )
+        assertEquals(123, KeyFacePainter.iconSrcOf(def))
+        assertEquals(24f, KeyFacePainter.iconSizeDpOf(def))
+        val sized = KeyDef(
+            appearance = KeyDef.Appearance.Image(
+                src = 123, percentWidth = 0.15f, iconSizeDp = 19f,
+            ),
+            behaviors = emptySet(),
+        )
+        assertEquals(19f, KeyFacePainter.iconSizeDpOf(sized))
+    }
+
+    @Test
+    fun imageTextLabel_previewShowsText() {
+        val def = KeyDef(
+            appearance = KeyDef.Appearance.ImageText(
+                displayText = "中", textSize = 16f, src = 123,
+            ),
+            behaviors = emptySet(),
+        )
+        assertEquals("中", KeyFacePainter.labelOf(def))
+        assertEquals(123, KeyFacePainter.iconSrcOf(def))
+    }
+
+    @Test
     fun labelHelpers() {
         val def = textDef()
         assertEquals("q", KeyFacePainter.labelOf(def))

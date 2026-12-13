@@ -20,6 +20,20 @@ class PrismGlassMenuPanelSizeTest {
     }
 
     @Test
+    fun anchoredPanel_leftChipDoesNotOverflowScreenLeft() {
+        // 左侧 chip 右缘约 100dp、板宽 140dp：旧口径右缘贴锚点，
+        // 左缘落到 -40dp 被屏幕裁掉（录屏贴左边缘溢出）。
+        val left = anchoredMenuPanelLeft(100.dp, 140.dp, 400.dp)
+        assertEquals(16.dp, left)
+    }
+
+    @Test
+    fun anchoredPanel_rightRowKeepsRightEdgeOnAnchor() {
+        val left = anchoredMenuPanelLeft(384.dp, 140.dp, 400.dp)
+        assertEquals(244.dp, left)
+    }
+
+    @Test
     fun panelSizeAtZero_isMorphCircle() {
         val (w, h) = menuPanelSizeAt(0f, 138.dp, 288.dp)
         assertEquals(38.dp, w)
