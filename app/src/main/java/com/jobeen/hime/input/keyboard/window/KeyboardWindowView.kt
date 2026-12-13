@@ -1963,7 +1963,7 @@ class KeyboardWindowView(
         }
         // C3：用户自选背景优先于主题自带图（同一解码／挂载路径）。
         val userOverride = UserBackgroundStore.getOverrideAssetId(context)
-        val assetId = userOverride ?: scheme.backgroundImageAsset?.takeIf { it.isNotBlank() }
+        val assetId = KeyboardColors.effectiveWindowBackgroundAsset(userOverride, scheme.backgroundImageAsset)
         if (assetId == null) {
             windowBackgroundAsset = null
             windowBackgroundIsUserOverride = false
@@ -2270,8 +2270,9 @@ class KeyboardWindowView(
      * 解码／挂载路径（C1+C2 的模糊／亮度也对其生效）；未设置回落主题图。
      */
     private fun effectiveBackgroundAssetId(schemeAsset: String?): String? =
-        UserBackgroundStore.getOverrideAssetId(context)
-            ?: schemeAsset?.takeIf { it.isNotBlank() }
+        KeyboardColors.effectiveWindowBackgroundAsset(
+            UserBackgroundStore.getOverrideAssetId(context), schemeAsset,
+        )
 
     fun refreshLayout() = requestLayout()
 
@@ -3450,8 +3451,9 @@ internal fun decideRefreshColors(
     } else {
         windowBackgroundIsUserOverride
     }
-    val effectiveAsset = userOverride
-        ?: resolved.backgroundImageAsset?.takeIf { it.isNotBlank() }
+    val effectiveAsset = KeyboardColors.effectiveWindowBackgroundAsset(
+        userOverride, resolved.backgroundImageAsset,
+    )
     val backgroundNeverApplied = effectiveAsset != null && windowBackgroundAsset == null
     return resolved != cached || orientationChanged || backgroundChanged || backgroundNeverApplied
 }

@@ -46,7 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jobeen.hime.R
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.icon.AndroidSvgRenderer
+import com.jobeen.hime.skin.icon.KeyIconLoadOptions
+import com.jobeen.hime.skin.icon.KeyIconLoader
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
@@ -358,25 +359,38 @@ private fun SystemDefaultPreviewDialog(
     )
 }
 
-/** 单个图标值预览块（SVG 渲染，失败留空块不冒充）。 */
+/**
+ * 图标值 → 预览位图（唯一解码口）：与键面/工具栏同一 [KeyIconLoader]，
+ * SVG/Vector/PNG data URI/svg: 前缀全走值解析——旧预览直连 SVG
+ * 渲染器，PNG 套预览全空白。失败返回 null，调用方留空块不冒充。
+ */
+private fun decodeIconPreview(
+    context: android.content.Context,
+    value: String,
+): Bitmap? = runCatching {
+    val drawable = KeyIconLoader(context.resources).load(
+        value,
+        "preview",
+        KeyIconLoadOptions(
+            baseWidthPx = ICON_PREVIEW_PX,
+            baseHeightPx = ICON_PREVIEW_PX,
+        ),
+    ) ?: return@runCatching null
+    val bmp = Bitmap.createBitmap(
+        ICON_PREVIEW_PX, ICON_PREVIEW_PX, Bitmap.Config.ARGB_8888,
+    )
+    drawable.setBounds(0, 0, ICON_PREVIEW_PX, ICON_PREVIEW_PX)
+    drawable.draw(Canvas(bmp))
+    bmp
+}.getOrNull()
+
+/** 单个图标值预览块（统一加载器渲染，失败留空块不冒充）。 */
 @Composable
 private fun IconValuePreview(svgValue: String) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(null, svgValue) {
-        svgValue.let { svg ->
-            value = withContext(Dispatchers.IO) {
-                runCatching {
-                    val drawable = AndroidSvgRenderer(context.resources)
-                        .render(svg, ICON_PREVIEW_PX, ICON_PREVIEW_PX, null)
-                        ?: return@runCatching null
-                    val bmp = Bitmap.createBitmap(
-                        ICON_PREVIEW_PX, ICON_PREVIEW_PX, Bitmap.Config.ARGB_8888,
-                    )
-                    drawable.setBounds(0, 0, ICON_PREVIEW_PX, ICON_PREVIEW_PX)
-                    drawable.draw(Canvas(bmp))
-                    bmp
-                }.getOrNull()
-            }
+        value = withContext(Dispatchers.IO) {
+            decodeIconPreview(context, svgValue)
         }
     }
     Box(
@@ -402,7 +416,7 @@ private const val ICON_PREVIEW_PX = 96
 
 /**
  * 图标主题预览图块：渲染包的 previewSvg（thumbnail_svg 或代表图标，
- * 复用键盘键面同一 AndroidSvgRenderer），IO 线程出图；渲染失败回落
+ * 复用键盘键面同一 KeyIconLoader），IO 线程出图；渲染失败回落
  * 首字块，不拿默认图标冒充。选中态加主色圆环（行尾另有对勾）。
  */
 @Composable
@@ -411,17 +425,7 @@ private fun IconThemePreview(pack: IconThemePack, isActive: Boolean) {
     val bitmap by produceState<Bitmap?>(null, pack.iconThemeId, pack.previewSvg) {
         value = withContext(Dispatchers.IO) {
             val svg = pack.previewSvg ?: return@withContext null
-            runCatching {
-                val drawable = AndroidSvgRenderer(context.resources)
-                    .render(svg, ICON_PREVIEW_PX, ICON_PREVIEW_PX, null)
-                    ?: return@runCatching null
-                val bmp = Bitmap.createBitmap(
-                    ICON_PREVIEW_PX, ICON_PREVIEW_PX, Bitmap.Config.ARGB_8888,
-                )
-                drawable.setBounds(0, 0, ICON_PREVIEW_PX, ICON_PREVIEW_PX)
-                drawable.draw(Canvas(bmp))
-                bmp
-            }.getOrNull()
+            decodeIconPreview(context, svg)
         }
     }
     Box(

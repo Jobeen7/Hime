@@ -313,6 +313,7 @@ fun BuiltinThemeScreen(
     val addThemeFailedText = stringResource(R.string.theme_add_new_failed)
     // M-A4：包家族激活时编辑器只能改内置槽位主题，拦截提示进 strings.xml。
     val packNotEditableText = stringResource(R.string.theme_editor_pack_not_editable)
+    val skinNotEditableText = stringResource(R.string.theme_editor_skin_not_editable)
     // 切换成功反馈改 Toast（删全屏对勾 Dialog）：格式串在组合期取全。
     val skinSwitchedFormat = stringResource(R.string.skin_lib_switched)
     // 分享流文案在组合期取全（回调里调 stringResource／context.getString
@@ -1108,6 +1109,10 @@ fun BuiltinThemeScreen(
                 onClick = {
                     if (isThemeEditorBlockedByPack(activePackFamily)) {
                         toast(packNotEditableText)
+                    } else if (activeSkin != null) {
+                        // 导入皮肤激活时编辑对象（内置主题）不是生效皮肤，
+                        // 改了也不会上键盘——与包家族同口径拦截，不静默改错。
+                        toast(skinNotEditableText)
                     } else {
                         showThemeEditor = true
                     }

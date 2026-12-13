@@ -96,12 +96,21 @@ enum class PreviewMode { FIT, CROP }
 class ThemeEditorState(
     snapshot: SkinSnapshot,
     initialLayout: BuiltinPreviewLayout = BuiltinPreviewLayout.QWERTY,
+    /**
+     * 初始编辑深浅：调用方按当前生效深浅传（颜色模式决议结果）。
+     * 写死浅色时深色用户改的是浅色槽，真机看不到变化（不生效主因）。
+     */
+    initialSchemeId: String = ThemeDraft.LIGHT,
 ) {
     var draft: ThemeDraft = ThemeDraft(
         themeId = snapshot.skinId,
         themeName = snapshot.name,
         baseStyle = snapshot.style,
-        schemeId = ThemeDraft.LIGHT,
+        schemeId = if (initialSchemeId == ThemeDraft.DARK) {
+            ThemeDraft.DARK
+        } else {
+            ThemeDraft.LIGHT
+        },
         layoutId = EditorKeyboards.defs(initialLayout).first,
     )
         private set
@@ -299,6 +308,12 @@ class ThemeEditorState(
     /** 应用：草稿写覆盖层 → 快照失效 → 基线更新为新快照。 */
     fun apply(context: Context): Boolean {
         if (!SkinSnapshotStore.applyDraft(context, draft)) return false
+        // 应用即生效：外观层叠在主题之上最后赢，不清掉的话刚应用的
+        // 改动被外观色盖住、真机看不到。显式点「应用」以编辑结果为准，
+        // 清外观激活（预设可随时在外观页重选，不丢数据）。
+        if (com.jobeen.hime.skin.appearance.AppearanceStore.getActiveId(context) != null) {
+            com.jobeen.hime.skin.appearance.AppearanceStore.setActiveId(context, null)
+        }
         // 重载失败的回落：沿用草稿当前样式作新基线（文件已写成功，
         // 只丢了重载这一步；下次打开编辑器仍从文件读到完整状态）。
         val snapshot = SkinSnapshotStore.ensureLoaded(context, draft.themeId)

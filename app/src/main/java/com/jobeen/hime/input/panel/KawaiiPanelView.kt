@@ -381,6 +381,7 @@ class KawaiiPanelView(context: Context) : View(context) {
 
     init {
         paints.updateColors(context)
+        barSharedBackground = paints.windowBackgroundShared
         paints.applyDensity(screenDensity)
         val hPad = KeyboardManager.Keyboard.Padding.getHorizontalDp(context).toFloat()
         currentRenderer = ToolbarRenderer(
@@ -435,8 +436,9 @@ class KawaiiPanelView(context: Context) : View(context) {
         // 实际 Paint 字号由 applyDensity 写；此前 refreshTheme 不刷
         // 密度，皮肤字号字段须追加这一行）。
         paints.applyDensity(resources.displayMetrics.density)
-        // 全局样式已删：栏共用背景／栏模糊是纯全局值，无主题／皮肤来源，取默认值。
-        barSharedBackground = false
+        // 窗口有背景图时栏共享窗口背景（图横跨工具栏/候选条/键盘），
+        // 不自绘不透明渐变底盖图；无图时栏自绘主题底（旧行为）。
+        barSharedBackground = paints.windowBackgroundShared
         barBlurAlpha = 255
         // 工具栏配置可能刚被设置页改过、或皮肤刚应用/切换：长驻
         // 渲染器在此重抉择（有皮肤构成用皮肤，否则回落出厂默认）。

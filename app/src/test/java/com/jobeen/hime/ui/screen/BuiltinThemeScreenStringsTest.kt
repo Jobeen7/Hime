@@ -51,7 +51,9 @@ class BuiltinThemeScreenStringsTest {
         assertTrue(section.contains("R.string.icon_theme_default_icon"))
         assertTrue(section.contains("R.string.icon_theme_count"))
         assertTrue(section.contains("pack.previewSvg"))
-        assertTrue(section.contains("AndroidSvgRenderer"))
+        // 预览解码走统一加载口（SVG/PNG 同路），不再直连 SVG 渲染器。
+        assertTrue(section.contains("decodeIconPreview"))
+        assertFalse(section.contains("AndroidSvgRenderer"))
         val toolbar = java.io.File(
             resolveModuleRoot(),
             "src/main/java/com/jobeen/hime/ui/screen/ToolbarScreen.kt",

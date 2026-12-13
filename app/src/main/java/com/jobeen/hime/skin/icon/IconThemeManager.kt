@@ -91,8 +91,10 @@ object IconThemeManager {
         val loader = KeyIconLoader(context.resources)
         val density = context.resources.displayMetrics.density
         val basePx = (24f * density).toInt().coerceAtLeast(1)
-        val scale = activeTheme(context).toolbarIconScale
         return { value ->
+            // 缩放每次取活动主题（内存缓存无 IO）：渲染器长驻、
+            // 主题切换不重建 provider，构造期捕获会用旧主题缩放。
+            val scale = activeTheme(context).toolbarIconScale
             loader.load(
                 value,
                 "toolbar",

@@ -37,7 +37,18 @@ abstract class SidePanelRender(
 
     fun updateTheme(theme: KeyboardColors.ColorScheme) {
         this.theme = theme
-        this.style = Style.fromTheme(theme, appearance)
+        this.style = Style.fromTheme(theme, appearance, sharedWindowBackground(theme))
+    }
+
+    /** 窗口有背景图时侧栏容器共享背景（透明），面板色保持主题半透明键色。 */
+    private fun sharedWindowBackground(theme: KeyboardColors.ColorScheme): Boolean =
+        KeyboardColors.hasWindowBackgroundImage(
+            theme,
+            com.jobeen.hime.skin.image.UserBackgroundStore.getOverrideAssetId(context),
+        )
+
+    init {
+        style = Style.fromTheme(theme, appearance, sharedWindowBackground(theme))
     }
     data class Style(
         @ColorInt val backgroundColor: Int,
@@ -46,8 +57,14 @@ abstract class SidePanelRender(
         val cornerRadiusDp: Float = 8f,
     ) {
         companion object {
-            fun fromTheme(theme: KeyboardColors.ColorScheme, appearance: KeyDef.Appearance) = Style(
-                backgroundColor = theme.background,
+            fun fromTheme(
+                theme: KeyboardColors.ColorScheme,
+                appearance: KeyDef.Appearance,
+                sharedBackground: Boolean = false,
+            ) = Style(
+                // 共享窗口背景时容器透明，背景图透出；面板（panelColor）
+                // 仍画主题键色（风景主题为半透明），条目可读性不变。
+                backgroundColor = if (sharedBackground) Color.TRANSPARENT else theme.background,
                 panelColor = when (appearance.variant) {
                     Variant.Normal, Variant.AltForeground -> theme.keyBackground
                     Variant.Alternative -> theme.specialKeyBackground

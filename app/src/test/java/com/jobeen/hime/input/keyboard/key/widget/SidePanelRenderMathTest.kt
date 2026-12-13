@@ -2,7 +2,10 @@
 
 package com.jobeen.hime.input.keyboard.key.widget
 
+import android.graphics.Color
 import android.graphics.RectF
+import com.jobeen.hime.data.keyboard.theme.KeyboardColors
+import com.jobeen.hime.input.keyboard.key.KeyDef
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -77,5 +80,28 @@ class SidePanelRenderMathTest {
         assertEquals(16, sidePanelIndexAt(2, tall, 5f, 85f, 0f, 17, 10f))
         // 第 8 行第 1 列是第 17 项，不存在
         assertEquals(-1, sidePanelIndexAt(2, tall, 35f, 85f, 0f, 17, 10f))
+    }
+
+    @Test
+    fun `shared window background makes side panel container transparent`() {
+        val scheme = KeyboardColors.ColorScheme(
+            keyBackground = 0xD2FFFFFF.toInt(), keyPressed = 1, keyBorderStroke = 2,
+            specialKeyBackground = 3, specialKeyPressed = 4, specialKeyBorderStroke = 5,
+            accentKeyBackground = 6, accentKeyPressed = 7, accentKeyBorderStroke = 8,
+            keyText = 9, specialKeyText = 10, accentKeyText = 11, altText = 12,
+            background = 0xFF78A0D2.toInt(),
+            backgroundImageAsset = "scenery/ink.png",
+            panel = KeyboardColors.ColorScheme.PanelColors(1, 2, 3, 4, 5, 6, 7, 8, 9),
+            pinner = KeyboardColors.ColorScheme.PinnerColors(1, 2, 3),
+        )
+        val shared = SidePanelRender.Style.fromTheme(
+            scheme, KeyDef.Appearance.Text("x", 14f), sharedBackground = true,
+        )
+        assertEquals(Color.TRANSPARENT, shared.backgroundColor)
+        assertEquals(scheme.keyBackground, shared.panelColor)
+        val opaque = SidePanelRender.Style.fromTheme(
+            scheme, KeyDef.Appearance.Text("x", 14f), sharedBackground = false,
+        )
+        assertEquals(scheme.background, opaque.backgroundColor)
     }
 }

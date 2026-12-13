@@ -246,6 +246,24 @@ object KeyboardColors {
         else -> ColorSource.BUILTIN
     }
 
+    /**
+     * 窗口背景图有效资产（单一事实源）：用户自选图优先于主题自带图，
+     * 空白主题资产按无图。窗口挂图、工具栏/侧栏是否共享窗口背景、
+     * 刷新门控三处共用本函数，不再各算一份——专用皮肤格式的
+     * 背景声明也只落到这一个决议口。
+     */
+    fun effectiveWindowBackgroundAsset(
+        userOverrideAsset: String?,
+        themeAsset: String?,
+    ): String? = userOverrideAsset ?: themeAsset?.takeIf { it.isNotBlank() }
+
+    /** 是否有窗口背景图（工具栏/侧栏据此共享背景、不自绘不透明底）。 */
+    fun hasWindowBackgroundImage(
+        scheme: ColorScheme,
+        userOverrideAsset: String?,
+    ): Boolean =
+        effectiveWindowBackgroundAsset(userOverrideAsset, scheme.backgroundImageAsset) != null
+
     fun resolve(context: Context): ColorScheme {
         val isDark = SkinColorMode.isDark(context)
         // 已激活皮肤快照分支（F10，SkinSnapshotFactory）：已激活皮肤时，

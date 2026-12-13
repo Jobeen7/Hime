@@ -398,8 +398,16 @@ class ToolbarRenderer(
                     if (disabled) {
                         paints.toolbarIconColor = (savedColor and 0x00FFFFFF) or 0x62000000.toInt()
                     }
+                    val themed = iconForThemed(item.action, userCenterIconOverrides)
+                    val uploaded = userCenterIconDrawables[
+                        ToolbarConfig.POOL.find { it.action == item.action }?.id
+                    ]
                     ImageButton(
-                        userCenterIcon(item.action), item.action, iconScale = iconScale,
+                        uploaded ?: themed?.first ?: userCenterIcon(item.action),
+                        item.action,
+                        iconScale = iconScale,
+                        // 主题/上传图自带颜色不染色；默认图照常染色。
+                        applyTint = themed?.second != true && uploaded == null,
                     ).draw(canvas, cx, cy, paints, density)
                     if (disabled) {
                         paints.toolbarIconColor = savedColor
@@ -494,8 +502,10 @@ class ToolbarRenderer(
         // 不占槽位——空白按钮仍可触发动作是误触源；缺图已在 iconFor
         // 记日志（toolbar_icon_unresolved / toolbar_icon_missing）。
         return fallbackCenterActions.mapNotNull { action ->
-            iconFor(action, fallbackCenterIconOverrides)?.let { drawable ->
-                ImageButton(drawable, action, iconScale = iconScale)
+            iconForThemed(action, fallbackCenterIconOverrides)?.let { (drawable, themed) ->
+                ImageButton(
+                    drawable, action, iconScale = iconScale, applyTint = !themed,
+                )
             }
         }
     }
@@ -551,6 +561,22 @@ class ToolbarRenderer(
      * 自身图标。图标 id 与动作 id 共用命名空间，结构图标
      * （菜单/返回/收起/删除/搜索）同理。
      */
+    /**
+     * 图标 + 是否来自图标主题覆盖（自带颜色、不染色）。
+     * 覆盖解不出回落默认图时 themed=false（默认图照常染色）。
+     */
+    private fun iconForThemed(
+        action: PanelAction,
+        iconOverrides: Map<String, String>,
+    ): Pair<Drawable, Boolean>? {
+        val actionId = ToolbarConfig.POOL.find { it.action == action }?.id
+        val override = actionId?.let { iconOverrides[it] }
+        val drawable = iconFor(action, iconOverrides) ?: return null
+        val themed = override != null && isRenderableIconValue(override) &&
+            drawableForIconId(override) === drawable
+        return drawable to themed
+    }
+
     private fun iconFor(action: PanelAction, iconOverrides: Map<String, String>): Drawable? {
         // JS 工具栏插件按钮（F16）：插件自带图标尚未接入，先用命令面板
         // 通用图标占位，按钮文字标签见设置页目录；不得画空白按钮。

@@ -339,4 +339,15 @@ class ThemeEditorStateTest {
         s.resetPreviewHeight()
         assertEquals(ThemeEditorState.DEFAULT_PREVIEW_HEIGHT_DP, s.previewHeightDp)
     }
+
+    @Test
+    fun initialScheme_darkWhenCallerResolvedDark() {
+        val dark = ThemeEditorState(
+            EditorTestFixtures.testSnapshot(),
+            initialSchemeId = ThemeDraft.DARK,
+        )
+        assertEquals(ThemeDraft.DARK, dark.draft.schemeId)
+        val light = ThemeEditorState(EditorTestFixtures.testSnapshot())
+        assertEquals(ThemeDraft.LIGHT, light.draft.schemeId)
+    }
 }
