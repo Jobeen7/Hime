@@ -50,7 +50,7 @@ import com.jobeen.hime.skin.icon.KeyIconLoadOptions
 import com.jobeen.hime.skin.icon.KeyIconLoader
 import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
-import com.jobeen.hime.skin.icon.IconThemeStore
+import com.jobeen.hime.skin.icon.iconThemeSelectionStale
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
 import com.jobeen.hime.skin.pack.IconThemePack
 import com.jobeen.hime.skin.pack.IconThemeParser
@@ -89,11 +89,15 @@ fun IconThemeSection(onOpenEditor: () -> Unit) {
         iconThemes = icons.iconThemes
         iconFailures = icons.failures
         loading = false
-        // 升级对齐：编辑器侧活动名与已选包名不一致时，该选择从未真正
-        // 应用，清掉包 id，避免行上挂着未生效的选中态。
+        // 升级对齐：实际应用主题与已选包不一致、或应用主题图标
+        // 为空时，该选择没有真正生效，清掉包 id，避免行上挂着
+        // “已使用”却无法重应用的选中态。
         val selectedPack = icons.iconThemes.firstOrNull { it.iconThemeId == activeIconTheme }
         if (activeIconTheme != null &&
-            selectedPack?.name != IconThemeStore.getActiveName(context)
+            iconThemeSelectionStale(
+                selectedPack?.name,
+                IconThemeManager.activeTheme(context),
+            )
         ) {
             SkinLibraryPrefs.setActiveIconTheme(context, null)
             activeIconTheme = null

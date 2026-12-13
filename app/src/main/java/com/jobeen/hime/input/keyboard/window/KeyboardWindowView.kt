@@ -715,7 +715,8 @@ class KeyboardWindowView(
             // 全量刷新（refreshColors 内重建键盘，新实例的 lazy
             // 解析器绑定新主题），否则已建键盘键面图标直到进程
             // 重建才变。
-            SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME -> scheduleRefreshDisplaySettings()
+            SkinLibraryPrefs.KEY_ACTIVE_ICON_THEME,
+            SkinLibraryPrefs.KEY_ICON_THEME_REVISION -> scheduleRefreshDisplaySettings()
 
             KeyboardManager.Keyboard.RippleEffect.KEY -> post {
                 keyboardStateManager.setRippleEnabled(

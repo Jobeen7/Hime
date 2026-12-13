@@ -377,3 +377,12 @@ fun toolbarOverridesOf(theme: HimeIconTheme): Map<String, String> {
     }
     return out
 }
+
+/**
+ * 已选包 id 是否已失效（纯函数）：选中态只认包 id 时，若实际
+ * 应用的主题名与包名不一致、或应用主题图标为空（空主题曾覆盖
+ * 全文落盘），行上仍挂“已使用”且确认按钮禁用，用户无法重应用、
+ * 工具栏图标永远不生效。失效时清包 id，回到可重新选择的状态。
+ */
+fun iconThemeSelectionStale(selectedPackName: String?, applied: HimeIconTheme): Boolean =
+    selectedPackName == null || selectedPackName != applied.name || applied.icons.isEmpty()

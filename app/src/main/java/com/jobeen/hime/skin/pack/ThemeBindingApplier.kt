@@ -9,7 +9,6 @@ import com.jobeen.hime.data.keyboard.theme.FontRole
 import com.jobeen.hime.data.keyboard.theme.GlobalFonts
 import com.jobeen.hime.data.manager.KeyboardManager
 import com.jobeen.hime.skin.diag.DiagLog
-import com.jobeen.hime.skin.icon.HimeIconTheme
 import com.jobeen.hime.skin.icon.IconThemeManager
 import com.jobeen.hime.skin.icon.IconThemeStore
 import com.jobeen.hime.skin.library.SkinLibraryPrefs
@@ -128,6 +127,11 @@ object ThemeBindingApplier {
         context: Context,
         binding: ThemeBinding,
         iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: (IconThemePack) -> ByteArray? = { pack ->
+            runCatching {
+                context.assets.open(pack.assetPath).use { it.readBytes() }
+            }.getOrNull()
+        },
     ) {
         binding.font?.let { GlobalFonts.setAllChoices(context, it) }
         binding.iconThemeId?.let { id ->
@@ -135,24 +139,33 @@ object ThemeBindingApplier {
                 SkinLibraryPrefs.setActiveIconTheme(context, null)
                 IconThemeStore.setActiveName(context, null)
                 IconThemeManager.invalidate()
+                SkinLibraryPrefs.bumpIconThemeRevision(context)
             } else {
                 val pack = iconPackOf(id)
-                if (pack != null) {
-                    IconThemeManager.applyTheme(
-                        context,
-                        HimeIconTheme(
-                            name = pack.name,
-                            author = pack.author,
-                            version = pack.version,
-                        ),
-                    )
+                // 全文应用：图标映射必须原样带入（与主题页选中同口径）。
+                // 只带名称／作者／版本的空主题落盘会覆盖已保存的全文，
+                // 工具栏覆盖随之变空、图标主题等于没生效；全文读不到
+                // 时只记包 id、不动已保存主题，不拿空主题冒充应用成功。
+                val full = pack?.let { p ->
+                    iconThemeBytesOf(p)?.let { IconThemeParser.parseFullTheme(it) }
+                }
+                if (pack != null && full != null) {
+                    IconThemeManager.applyTheme(context, full)
                     SkinLibraryPrefs.setActiveIconTheme(context, id)
                 } else {
+                    if (pack != null) {
+                        DiagLog.w(
+                            "theme-binding", "icon_pack_full_theme_unreadable",
+                            mapOf("id" to id),
+                        )
+                    }
                     SkinLibraryPrefs.setActiveIconTheme(context, id)
-                    DiagLog.w(
-                        "theme-binding", "icon_pack_not_found",
-                        mapOf("id" to id),
-                    )
+                    if (pack == null) {
+                        DiagLog.w(
+                            "theme-binding", "icon_pack_not_found",
+                            mapOf("id" to id),
+                        )
+                    }
                 }
             }
         }
@@ -179,6 +192,7 @@ object ThemeBindingApplier {
         SkinLibraryPrefs.setActiveIconTheme(context, snapshot.iconThemeId)
         IconThemeStore.setActiveName(context, snapshot.iconThemeName)
         IconThemeManager.invalidate()
+        SkinLibraryPrefs.bumpIconThemeRevision(context)
         KeyboardManager.Keyboard.setActiveCustomLayoutId(
             context, snapshot.layoutId.ifBlank { null },
         )
@@ -240,6 +254,7 @@ object ThemeBindingApplier {
         newFamilyId: String?,
         bindingOf: (String) -> ThemeBinding?,
         iconPackOf: (String) -> IconThemePack?,
+        iconThemeBytesOf: ((IconThemePack) -> ByteArray?)? = null,
     ) {
         val restored = runCatching {
             loadSnapshot(context)?.let { (_, snapshot) ->
@@ -262,7 +277,11 @@ object ThemeBindingApplier {
         }
         if (saved.isFailure) return
         runCatching {
-            applyBinding(context, binding, iconPackOf)
+            if (iconThemeBytesOf != null) {
+                applyBinding(context, binding, iconPackOf, iconThemeBytesOf)
+            } else {
+                applyBinding(context, binding, iconPackOf)
+            }
         }.onFailure {
             DiagLog.w("theme-binding", "apply_binding_failed", mapOf("error" to (it.message ?: "?")))
         }
